@@ -182,6 +182,21 @@ final hostdStatusProvider = StreamProvider.autoDispose<HostdStatusSnapshot>((ref
   }
 });
 
+/// Asks this computer's daemon, fresh, whether "allow control from my phone and the web" is on.
+/// False whenever the daemon can't be reached or its answer can't be read, so a phone's message is
+/// relayed only while the switch is known to be on (fail closed). A function rather than a value so
+/// each relay reads the switch as it is now, not as it was at the last poll.
+final hostdRemoteControlCheckProvider = Provider<Future<bool> Function()>((ref) {
+  return () async {
+    try {
+      final body = await ref.read(hostdControlClientProvider).status();
+      return parseHostdStatusBody(body).remoteControl;
+    } on Object {
+      return false;
+    }
+  };
+});
+
 /// Parses `GET /status`'s JSON body into a snapshot -- pulled out of [_fetchStatus] so it's
 /// testable against a plain map, without needing a real or fake `HostdControlClient` (whose
 /// conditional web/io export type the analyzer resolves inconsistently between this file's own

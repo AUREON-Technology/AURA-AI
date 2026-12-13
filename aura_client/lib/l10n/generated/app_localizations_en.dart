@@ -4958,7 +4958,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdRemoteControlExplanation =>
-      'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command is approved on that device first. Turn it off here any time.';
+      'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command waits for your approval first, on that device or here. Turn it off here any time.';
 
   @override
   String get hostdRemoteControlConfirmTitle =>
@@ -4966,7 +4966,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdRemoteControlConfirmBody =>
-      'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for approval on that device. You can turn this off here at any time.';
+      'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for your approval, on that device or here. You can turn this off here at any time.';
 
   @override
   String get hostdRemoteControlConfirmAllow => 'Allow';
@@ -7850,7 +7850,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalExplanation =>
-      'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.';
+      'Off by default. When on, a command a paired phone asks for can run in this computer\'s terminal once you approve it. File edits are separate, and every command is still approved first, on the phone or here.';
 
   @override
   String get ideRemoteTerminalConfirmTitle =>
@@ -7858,7 +7858,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalConfirmBody =>
-      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.';
+      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command still waits for your approval, on the phone or here. You can turn this off here at any time.';
 
   @override
   String ideRemoteTerminalFailed(String error) {
@@ -7870,7 +7870,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.';
+      'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the first approval on the phone or here. Denying it sends the phone a refusal.';
 
   @override
   String get ideRemoteKeyLabel => 'Pairing key';
@@ -7910,7 +7910,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalNote =>
-      'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.';
+      'Every command or file change started from the phone waits for your approval first, on the phone or here at the computer. This computer\'s own \"allow control from other devices\" switch still applies.';
 
   @override
   String get engineerNotifTitle => 'Notifications';
@@ -8184,6 +8184,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerRemoteOffline =>
       'That computer is offline. Nothing was sent.';
+
+  @override
+  String get engineerRemoteControlOff =>
+      'Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.';
 
   @override
   String get engineerRemoteGone => 'This session is no longer available.';

@@ -158,12 +158,16 @@ class ChatViewModel extends Notifier<ChatUiState> {
   ///
   /// [desktopTaskIsolation] asks the daemon to do the turn's work in the conversation's own git
   /// worktree (WP4, D-09) -- every Engineer turn on the user's computer does.
+  ///
+  /// [remoteLinkId] marks a message the phone sent over Remote Control that the Desktop IDE
+  /// relays: the server runs that turn under the phone's rules, not the desk's.
   Future<bool> sendMessage(
     String text, {
     String? conversationId,
     String? agentId,
     String? workspaceRoot,
     bool desktopTaskIsolation = false,
+    String? remoteLinkId,
   }) async {
     final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
     final isStreaming = ref.read(streamingMessageIdProvider(sessionId)) != null;
@@ -186,6 +190,7 @@ class ChatViewModel extends Notifier<ChatUiState> {
             agentId: agentId,
             workspaceRoot: workspaceRoot,
             desktopTaskIsolation: desktopTaskIsolation,
+            remoteLinkId: remoteLinkId,
           );
       return true;
     } finally {

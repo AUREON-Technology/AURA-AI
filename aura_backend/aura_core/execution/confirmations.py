@@ -159,6 +159,10 @@ class ResumedTurn:
     #: The custom agent the turn was held under (AG-022). It only ever narrows its base persona, so
     #: the resume re-applies it rather than trust the resuming request to name it again.
     custom_agent_id: str | None = None
+    #: Where the held turn came from (WP8): ``"remote"`` when it was started from the phone, the
+    #: web, or a phone message the IDE relayed. Re-applied on resume, so approving a phone-started
+    #: call at the desk still runs it under the phone's rules (the daemon's switches and approvals).
+    origin: str | None = None
     #: That agent as the kernel reloaded it, owner-scoped, just before the claim; ``None`` for a
     #: built-in persona. Set by the kernel, never read from the stored record.
     custom_agent: Any = None
@@ -176,6 +180,7 @@ class HeldTurn:
     workspace_root: str | None = None
     host_device_id: str | None = None
     custom_agent_id: str | None = None
+    origin: str | None = None
 
 
 class PendingConfirmationStore:
@@ -216,6 +221,7 @@ class PendingConfirmationStore:
         ttl_s: int | None = None,
         host_device_id: str | None = None,
         custom_agent_id: str | None = None,
+        origin: str | None = None,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
 
@@ -250,6 +256,7 @@ class PendingConfirmationStore:
             "workspace_root": workspace_root,
             "host_device_id": host_device_id,
             "custom_agent_id": custom_agent_id,
+            "origin": origin,
             # How long this record lives, so its claim key can be made to outlive it (ENG-B09).
             "ttl_s": hold_ttl_s,
             "plan": _plan_to_dict(plan),
@@ -349,6 +356,7 @@ class PendingConfirmationStore:
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
             custom_agent_id=record.get("custom_agent_id") or None,
+            origin=record.get("origin") or None,
         )
 
     async def describe(
@@ -416,6 +424,7 @@ class PendingConfirmationStore:
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
             custom_agent_id=record.get("custom_agent_id") or None,
+            origin=record.get("origin") or None,
         )
 
     # -- reject --------------------------------------------------------------------------

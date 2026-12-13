@@ -376,6 +376,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     final text = switch (_refusal!) {
       RemoteCommandRefusal.linkIdle => l10n.engineerRemoteIdle,
       RemoteCommandRefusal.desktopOffline => l10n.engineerRemoteOffline,
+      RemoteCommandRefusal.remoteControlOff => l10n.engineerRemoteControlOff,
       RemoteCommandRefusal.notFound => l10n.engineerRemoteGone,
     };
     return Padding(

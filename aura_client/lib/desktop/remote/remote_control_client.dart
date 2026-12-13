@@ -55,11 +55,23 @@ class LinkedPhone {
 /// A command the phone sent to an IDE session (`message` or `stop`). Unknown kinds are dropped
 /// by the reader: the contract is additive.
 class RemoteCommand {
-  const RemoteCommand({required this.seq, required this.kind, this.text});
+  const RemoteCommand({
+    required this.seq,
+    required this.kind,
+    this.text,
+    this.linkId,
+  });
 
   final int seq;
   final String kind;
   final String? text;
+
+  /// The link the command came over, set by the IDE when it reads it (not part of the server's
+  /// row). A relayed message names it, so the server runs the turn under the phone's rules.
+  final String? linkId;
+
+  RemoteCommand withLink(String link) =>
+      RemoteCommand(seq: seq, kind: kind, text: text, linkId: link);
 }
 
 /// What a typed key is worth before it is sent: twelve characters from the key alphabet, shown

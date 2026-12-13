@@ -6587,7 +6587,7 @@
   "@hostdRemoteControlTitle": {
     "description": "Desktop toggle (WP8, D-10b) that lets phone and web Engineer turns use this computer"
   },
-  "hostdRemoteControlExplanation": "When on, the Engineer can work on this computer's granted folders from your phone or the web. Every change and command is approved on that device first. Turn it off here any time.",
+  "hostdRemoteControlExplanation": "When on, the Engineer can work on this computer's granted folders from your phone or the web. Every change and command waits for your approval first, on that device or here. Turn it off here any time.",
   "@hostdRemoteControlExplanation": {
     "description": "One-line explanation under the remote-control toggle"
   },
@@ -6595,7 +6595,7 @@
   "@hostdRemoteControlConfirmTitle": {
     "description": "Confirmation dialog title before remote control is turned on"
   },
-  "hostdRemoteControlConfirmBody": "Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer's granted folders. Each change and command still waits for approval on that device. You can turn this off here at any time.",
+  "hostdRemoteControlConfirmBody": "Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer's granted folders. Each change and command still waits for your approval, on that device or here. You can turn this off here at any time.",
   "@hostdRemoteControlConfirmBody": {
     "description": "Confirmation dialog body before remote control is turned on"
   },
@@ -9484,17 +9484,17 @@
   "@ideRemoteIntro": {"description": "Remote Control dialog: how to pair"},
   "ideRemoteTerminalTitle": "Allow terminal commands from phone",
   "@ideRemoteTerminalTitle": {"description": "Settings > Remote Control: switch, off by default"},
-  "ideRemoteTerminalExplanation": "Off by default. When on, a command you approve on a paired phone can run in this computer's terminal. File edits are separate, and every command is still approved on the phone first.",
+  "ideRemoteTerminalExplanation": "Off by default. When on, a command a paired phone asks for can run in this computer's terminal once you approve it. File edits are separate, and every command is still approved first, on the phone or here.",
   "@ideRemoteTerminalExplanation": {"description": "Settings > Remote Control: what the terminal switch does"},
   "ideRemoteTerminalConfirmTitle": "Allow terminal commands from your phone?",
   "@ideRemoteTerminalConfirmTitle": {"description": "Confirmation before turning the terminal switch on"},
-  "ideRemoteTerminalConfirmBody": "A paired phone will be able to ask the Engineer to run commands in this computer's granted folders. Each command is still approved on the phone first. You can turn this off here at any time.",
+  "ideRemoteTerminalConfirmBody": "A paired phone will be able to ask the Engineer to run commands in this computer's granted folders. Each command still waits for your approval, on the phone or here. You can turn this off here at any time.",
   "@ideRemoteTerminalConfirmBody": {"description": "Confirmation before turning the terminal switch on"},
   "ideRemoteTerminalFailed": "Could not change the terminal setting: {error}",
   "@ideRemoteTerminalFailed": {"description": "Snackbar when the daemon refused or could not be reached", "placeholders": {"error": {"type": "String"}}},
   "ideRemoteApprovalEachTitle": "Require approval for each action",
   "@ideRemoteApprovalEachTitle": {"description": "Settings > Remote Control: switch, off by default"},
-  "ideRemoteApprovalEachExplanation": "Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the approval on the phone. Denying it sends the phone a refusal.",
+  "ideRemoteApprovalEachExplanation": "Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the first approval on the phone or here. Denying it sends the phone a refusal.",
   "@ideRemoteApprovalEachExplanation": {"description": "Settings > Remote Control: what the approval switch does"},
   "ideRemoteKeyLabel": "Pairing key",
   "@ideRemoteKeyLabel": {"description": "Remote Control dialog: key field label"},
@@ -9518,7 +9518,7 @@
   "@ideRemoteTooMany": {"description": "Remote Control dialog: 429 from the server"},
   "ideRemoteFailed": "Could not reach AURA. Check your connection and try again.",
   "@ideRemoteFailed": {"description": "Remote Control dialog: network error"},
-  "ideRemoteApprovalNote": "Every command or file change started from the phone is approved on the phone first. This computer's own \"allow control from other devices\" switch still applies.",
+  "ideRemoteApprovalNote": "Every command or file change started from the phone waits for your approval first, on the phone or here at the computer. This computer's own \"allow control from other devices\" switch still applies.",
   "@ideRemoteApprovalNote": {"description": "Remote Control dialog: what pairing does not grant"},
   "engineerNotifTitle": "Notifications",
   "@engineerNotifTitle": {"description": "Phone Engineer tab"},
@@ -9676,6 +9676,8 @@
   "@engineerRemoteIdle": {"description": "Phone Engineer tab"},
   "engineerRemoteOffline": "That computer is offline. Nothing was sent.",
   "@engineerRemoteOffline": {"description": "Phone Engineer tab"},
+  "engineerRemoteControlOff": "Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.",
+  "@engineerRemoteControlOff": {"description": "Phone Engineer tab: the computer's own Remote Control switch is off, so the phone's message was refused"},
   "engineerRemoteGone": "This session is no longer available.",
   "@engineerRemoteGone": {"description": "Phone Engineer tab"},
   "engineerRemoteLost": "Lost the connection to this session.",

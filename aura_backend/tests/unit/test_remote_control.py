@@ -367,6 +367,7 @@ class TestDesktops:
     def test_the_link_goes_idle_after_the_phone_is_silent_and_reconnect_revives_it(self, env) -> None:
         client, container, _ = env
         _, link = _pair(client, idle_timeout_minutes=5)
+        container.host_agent_registry.connected = {None: _FakeDaemon(True)}  # Remote Control is on
         client.put(f"/api/v3/remote/links/{link}/sessions/s1", headers=A, json={"project_id": "p", "title": "t"})
         container.clock.advance(6 * 60)
         d = client.get("/api/v3/remote/desktops", headers=A).json()["desktops"][0]
@@ -507,8 +508,9 @@ class TestSessions:
         assert client.get("/api/v3/remote/sessions?status=waiting_approval", headers=A).json()["sessions"][0]["session_id"] == "s1"
 
     def test_phone_commands_reach_the_ide_in_order(self, env) -> None:
-        client, _, _ = env
+        client, container, _ = env
         _, link = _pair(client)
+        container.host_agent_registry.connected = {None: _FakeDaemon(True)}  # Remote Control is on
         self._session(client, link)
         assert client.post("/api/v3/remote/sessions/s1/commands", headers=A, json={"kind": "message", "text": "also add tests"}).status_code == 201
         assert client.post("/api/v3/remote/sessions/s1/commands", headers=A, json={"kind": "stop"}).status_code == 201

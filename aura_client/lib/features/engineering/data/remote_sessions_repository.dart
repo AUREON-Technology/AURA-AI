@@ -165,7 +165,7 @@ class RemoteEvents {
 }
 
 /// Why a command was refused, in the terms the page says in words.
-enum RemoteCommandRefusal { linkIdle, desktopOffline, notFound }
+enum RemoteCommandRefusal { linkIdle, desktopOffline, remoteControlOff, notFound }
 
 class RemoteCommandRefused implements Exception {
   const RemoteCommandRefused(this.reason);
@@ -243,6 +243,11 @@ class RemoteSessionsRepository {
       }
       if (e.statusCode == 409 && (e.error == 'desktop_offline' || e.details['error'] == 'desktop_offline')) {
         throw const RemoteCommandRefused(RemoteCommandRefusal.desktopOffline);
+      }
+      // That computer's own "allow control from my phone and the web" switch is off (or unknown).
+      if (e.statusCode == 409 &&
+          (e.error == 'remote_control_disabled' || e.details['error'] == 'remote_control_disabled')) {
+        throw const RemoteCommandRefused(RemoteCommandRefusal.remoteControlOff);
       }
       if (e.statusCode == 404) throw const RemoteCommandRefused(RemoteCommandRefusal.notFound);
       rethrow;

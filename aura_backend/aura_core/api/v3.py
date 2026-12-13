@@ -362,6 +362,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: (a request can only ever name the caller's own computers: sessions are per user).
         #: Absent: the most recently connected computer, as before.
         host_device_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+        #: Desktop IDE only: this turn relays a message sent from the phone over that Remote Control
+        #: link. It runs with the remote origin (the phone's rules: held side effects on this
+        #: computer, the daemon's Remote Control switch and approvals), whatever the token says.
+        #: It can only narrow what the turn may do; the link must be the caller's own (404 otherwise).
+        remote_link_id: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
         #: AR-5: evidence for this turn, carried on the DATA channel (fenced, guarded, tainting)
         #: -- never in `message`, which is the USER channel and is read as instructions.
         context: list[ContextEntry] = Field(default_factory=list, max_length=MAX_CALLER_CONTEXT)
@@ -799,6 +804,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         except ValueError as exc:
             raise ValidationError("X-Correlation-Id is not a valid identifier",
                                   details={"field": "x-correlation-id"}) from exc
+        origin = caller.origin
+        if payload.remote_link_id is not None:
+            if caller.is_service:
+                raise ValidationError("a service key has no linked devices", details={"field": "remote_link_id"})
+            links = getattr(container, "remote_control", None)
+            link = await links.get_link(caller.user_id.value, payload.remote_link_id) if links is not None else None
+            if link is None:
+                raise NotFoundError("link not found", details={"link_id": payload.remote_link_id})
+            # A message the phone sent runs under the phone's rules, never the desk's.
+            origin = "remote"
         preferences = await standing_model_settings(caller)
         if payload.model is not None:
             if caller.is_service:
@@ -839,8 +854,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
             host_device_id=payload.host_device_id,
-            # WP8: from the token's signed claim, never from the request body.
-            origin=caller.origin,
+            # WP8: from the token's signed claim, never from the request body -- except that a
+            # relayed phone message (`remote_link_id`) narrows it to "remote".
+            origin=origin,
             # Defence in depth behind use_tools=False: an empty grant intersects to no tools.
             delegated_tool_grant=frozenset() if caller.is_service else None,
             caller_context=caller_context,

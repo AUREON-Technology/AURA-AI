@@ -143,7 +143,12 @@ Event = { "kind": "message" | "step" | "output" | "file_change" | "status",
 
 Phone -> IDE commands. `POST /remote/sessions/{session_id}/commands` body
 `{ kind: "message"|"stop", text?: string }` -> `201 { command_id, seq }` (refused `409 link_idle`;
-`409 desktop_offline` when the desktop is not online). The IDE reads
+`409 desktop_offline` when the desktop is not online; a `message`, never a `stop`, is refused
+`409 remote_control_disabled` unless that computer's daemon reports its Remote Control switch on,
+which fails closed when there is no daemon or its switch can't be read). The IDE relays a message
+as `POST /chat` with `remote_link_id: <link_id>`, which gives the turn the remote origin (the
+phone's policy hold, the daemon's Remote Control and terminal switches and its approvals); it
+also re-checks the daemon's switch itself and drops the message when it is off. The IDE reads
 `GET /remote/links/{link_id}/sessions/{session_id}/commands?after=<seq>&wait_s=0..25` ->
 `{ commands: [{ seq, command_id, kind, text, at }] }` and acknowledges nothing: it advances `after`.
 A phone `message` is shown in the IDE as a user message. **Approving is not a command**: it goes
