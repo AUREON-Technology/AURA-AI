@@ -168,6 +168,12 @@ export const ar: Dictionary = {
   "login.devMock": "دخول تجريبي (Developer)",
   "login.superMock": "دخول تجريبي (SuperAdmin)",
   "login.fine": "أي تغيير بتأكده هنا بيتسجّل في سجل المراجعة.",
+  "login.signingIn": "بنسجّل دخولك…",
+  "login.googleLoading": "بنحمّل تسجيل الدخول بـ Google…",
+  "login.googleFailed":
+    "تسجيل الدخول بـ Google ما اتحمّلش. اتأكد من الاتصال، أو إن مفيش حاجة بتمنع accounts.google.com، وبعدين اعمل reload للصفحة.",
+  "login.googleMissing":
+    "تسجيل الدخول بـ Google مش متظبط في الكونسول ده (مفيش Google client ID في الـ build)، فمحدش يقدر يدخل هنا لسه. اللي بيعمل deploy للكونسول يقدر يضيفه.",
   "login.roleRequired":
     "كونسول المشغّلين محتاج دور Admin، وحسابك دوره أقل. اطلب من SuperAdmin يديك Admin من صفحة الصلاحيات، وبعدين سجّل دخول تاني.",
 

@@ -166,6 +166,12 @@ export const en = {
   "login.devMock": "Developer mock login",
   "login.superMock": "SuperAdmin mock login",
   "login.fine": "Confirmed changes made here write an audit event.",
+  "login.signingIn": "Signing in…",
+  "login.googleLoading": "Loading Google sign-in…",
+  "login.googleFailed":
+    "Google sign-in did not load. Check your connection, or whether something blocks accounts.google.com, then reload this page.",
+  "login.googleMissing":
+    "Google sign-in is not set up for this console (no Google client ID in its build), so nobody can sign in here yet. Whoever deploys the console can add it.",
   // One text with the login route's 403 message (src/lib/session.ts).
   "login.roleRequired": CONSOLE_ROLE_MESSAGE,
 
