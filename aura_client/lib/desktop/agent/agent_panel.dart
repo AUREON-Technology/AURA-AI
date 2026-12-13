@@ -288,7 +288,19 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
                           }
                         }
                       }
-                      return MessageBubble(message: msg, isUser: msg.role == 'user', userPrompt: userPrompt);
+                      return MessageBubble(
+                        message: msg,
+                        isUser: msg.role == 'user',
+                        userPrompt: userPrompt,
+                        // IDE-3: the Engineer approval card the phone's Engineer session shows --
+                        // Approve/Deny, when the held call expires, where it runs, and no Approve
+                        // while the computer cannot take it -- not the plain Confirm/Cancel one.
+                        // Its inputs reach the IDE too: the turn's folder is in its TurnMeta (the
+                        // panel always sends workspaceRoot), the expiry comes from the server's
+                        // pending approvals or the turn's own time, and the computer's state from
+                        // /host/folders, which counts the desktop's own turns as local.
+                        engineerApproval: true,
+                      );
                     },
                   );
                 },
