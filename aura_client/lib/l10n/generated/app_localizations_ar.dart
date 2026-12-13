@@ -10031,4 +10031,22 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get codeNoProjectsMatchHint => 'جرّب اسمًا آخر، أو امسح البحث.';
+
+  @override
+  String get chatsListTitle => 'المحادثات';
+
+  @override
+  String get chatsListToday => 'النهارده';
+
+  @override
+  String get chatsListYesterday => 'إمبارح';
+
+  @override
+  String get chatsListEarlier => 'قبل كده';
+
+  @override
+  String get chatsListNewChat => 'محادثة جديدة';
+
+  @override
+  String get homeDisclaimer => 'AURA ممكن يغلط، فراجع الإجابات المهمة.';
 }

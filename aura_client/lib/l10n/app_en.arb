@@ -10691,5 +10691,17 @@
   "codeProjectUpdatedYesterday": "Updated yesterday",
   "@codeProjectUpdatedYesterday": {"description": "Phone Code screens (navy redesign)"},
   "codeNoProjectsMatchHint": "Try another name, or clear the search.",
-  "@codeNoProjectsMatchHint": {"description": "Phone Code screens (navy redesign)"}
+  "@codeNoProjectsMatchHint": {"description": "Phone Code screens (navy redesign)"},
+  "chatsListTitle": "Chats",
+  "@chatsListTitle": {"description": "Heading of the chats list (the conversation list beside or in the drawer of Copilot)."},
+  "chatsListToday": "TODAY",
+  "@chatsListToday": {"description": "Section header in the chats list over chats whose newest message is from today (local date). Upper case in English."},
+  "chatsListYesterday": "YESTERDAY",
+  "@chatsListYesterday": {"description": "Section header in the chats list over chats whose newest message is from yesterday (local date). Upper case in English."},
+  "chatsListEarlier": "EARLIER",
+  "@chatsListEarlier": {"description": "Section header in the chats list over chats whose newest message is older than yesterday. Upper case in English."},
+  "chatsListNewChat": "New chat",
+  "@chatsListNewChat": {"description": "Pill button at the bottom of the chats list that starts a new conversation."},
+  "homeDisclaimer": "AURA can make mistakes. Check important answers.",
+  "@homeDisclaimer": {"description": "Small line under the message box on the empty chat (Home) screen."}
 }

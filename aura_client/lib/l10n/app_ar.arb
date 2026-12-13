@@ -2802,5 +2802,11 @@
   "codeGetPairCode": "احصل على رمز ربط",
   "codeProjectUpdatedJustNow": "تم التحديث الآن",
   "codeProjectUpdatedYesterday": "تم التحديث أمس",
-  "codeNoProjectsMatchHint": "جرّب اسمًا آخر، أو امسح البحث."
+  "codeNoProjectsMatchHint": "جرّب اسمًا آخر، أو امسح البحث.",
+  "chatsListTitle": "المحادثات",
+  "chatsListToday": "النهارده",
+  "chatsListYesterday": "إمبارح",
+  "chatsListEarlier": "قبل كده",
+  "chatsListNewChat": "محادثة جديدة",
+  "homeDisclaimer": "AURA ممكن يغلط، فراجع الإجابات المهمة."
 }

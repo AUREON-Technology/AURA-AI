@@ -10036,4 +10036,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get codeNoProjectsMatchHint =>
       'Try another name, or clear the search.';
+
+  @override
+  String get chatsListTitle => 'Chats';
+
+  @override
+  String get chatsListToday => 'TODAY';
+
+  @override
+  String get chatsListYesterday => 'YESTERDAY';
+
+  @override
+  String get chatsListEarlier => 'EARLIER';
+
+  @override
+  String get chatsListNewChat => 'New chat';
+
+  @override
+  String get homeDisclaimer =>
+      'AURA can make mistakes. Check important answers.';
 }
