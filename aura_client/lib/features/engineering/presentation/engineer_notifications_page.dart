@@ -1,4 +1,5 @@
-// The Engineer's Notifications page: three switches and quiet hours (phone spec 6.7).
+// The Engineer's Notifications page: three switches and quiet hours (phone spec 6.7), grouped under
+// uppercase section headers, with the quiet window as one Schedule row.
 //
 // Saving sends the whole list of switched-off kinds back, including the ones this page does not
 // show, so editing three switches never turns billing or other alerts on.
@@ -77,27 +78,64 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
     ));
   }
 
+  /// The window's two ends in a sheet: tapping one opens the time picker for it.
+  Future<void> _editSchedule(NotificationSettings current) async {
+    final l10n = context.l10n;
+    final which = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('quiet-from'),
+              title: Text(l10n.engineerQuietFrom),
+              trailing: Text(_clock(sheet, current.quietHours.startMinute)),
+              onTap: () => Navigator.of(sheet).pop(true),
+            ),
+            ListTile(
+              key: const Key('quiet-to'),
+              title: Text(l10n.engineerQuietTo),
+              trailing: Text(_clock(sheet, current.quietHours.endMinute)),
+              onTap: () => Navigator.of(sheet).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (which == null || !mounted) return;
+    await _pickTime(current, start: which);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
     final async = ref.watch(notificationSettingsProvider);
+    Widget divider() => Divider(height: 1, indent: AuraSpacing.lg, endIndent: AuraSpacing.lg, color: palette.border);
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(backgroundColor: palette.background, title: Text(l10n.engineerNotifTitle)),
+      appBar: AppBar(
+        backgroundColor: palette.background,
+        centerTitle: true,
+        title: Text(l10n.engineerNotifTitle, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+      ),
       body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const _SettingsSkeleton(),
         error: (e, _) => AuraFailureView(
           failure: AuraFailure.from(e),
           onRetry: () => ref.invalidate(notificationSettingsProvider),
         ),
         data: (loaded) {
           final settings = _local ?? loaded;
+          final quiet = settings.quietHours;
           return ListView(
             key: const Key('engineer-notifications'),
             padding: const EdgeInsets.all(AuraSpacing.lg),
             children: [
-              Text(l10n.engineerNotifIntro, style: TextStyle(color: palette.textSecondary)),
+              Text(l10n.engineerNotifIntro, style: text.bodyMedium?.copyWith(color: palette.textSecondary)),
               if (_permission == PushPermission.denied) ...[
                 const SizedBox(height: AuraSpacing.md),
                 _Note(key: const Key('push-denied'), text: l10n.engineerNotifDenied, color: palette.warning),
@@ -105,57 +143,69 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
                 const SizedBox(height: AuraSpacing.md),
                 _Note(key: const Key('push-unsupported'), text: l10n.engineerNotifUnsupported, color: palette.info),
               ],
-              const SizedBox(height: AuraSpacing.md),
+              AuraSectionHeader(title: l10n.codeNotifSessionsSection, overline: true),
               AuraCard(
+                padding: EdgeInsets.zero,
                 child: Material(
                   type: MaterialType.transparency,
                   child: Column(
                     children: [
                       _kindSwitch('needs-approval', l10n.engineerNotifNeedsApproval, l10n.engineerNotifNeedsApprovalHelp,
                           settings, EngineerAlertKinds.needsApproval),
+                      divider(),
                       _kindSwitch('finished', l10n.engineerNotifFinished, l10n.engineerNotifFinishedHelp, settings,
                           EngineerAlertKinds.sessionFinished),
+                      divider(),
                       _kindSwitch('failed', l10n.engineerNotifFailed, l10n.engineerNotifFailedHelp, settings,
                           EngineerAlertKinds.failed),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: AuraSpacing.md),
+              AuraSectionHeader(title: l10n.engineerQuietTitle, overline: true),
               AuraCard(
+                padding: EdgeInsets.zero,
                 child: Material(
                   type: MaterialType.transparency,
                   child: Column(
                     children: [
-                      SwitchListTile(
+                      _switchTile(
                         key: const Key('quiet-hours-switch'),
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(l10n.engineerQuietTitle),
-                        subtitle: Text(l10n.engineerQuietHelp),
-                        value: settings.quietHours.enabled,
+                        title: l10n.codeQuietMute,
+                        help: l10n.engineerQuietHelp,
+                        value: quiet.enabled,
                         onChanged: _saving ? null : (on) => _toggleQuiet(settings, on),
                       ),
-                      if (settings.quietHours.enabled) ...[
+                      if (quiet.enabled) ...[
+                        divider(),
+                        // One row for the window: "Schedule   11 PM – 7 AM  ›"; the sheet edits each end.
                         ListTile(
-                          key: const Key('quiet-from'),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l10n.engineerQuietFrom),
-                          trailing: Text(_clock(context, settings.quietHours.startMinute)),
-                          onTap: _saving ? null : () => _pickTime(settings, start: true),
+                          key: const Key('quiet-schedule'),
+                          contentPadding: const EdgeInsetsDirectional.only(start: AuraSpacing.lg, end: AuraSpacing.md),
+                          title: Text(l10n.codeQuietSchedule, style: text.titleSmall),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${_clock(context, quiet.startMinute)} – ${_clock(context, quiet.endMinute)}',
+                                key: const Key('quiet-range'),
+                                style: text.bodyMedium?.copyWith(color: palette.textSecondary),
+                              ),
+                              const SizedBox(width: AuraSpacing.xs),
+                              Icon(Icons.chevron_right, color: palette.textSecondary),
+                            ],
+                          ),
+                          onTap: _saving ? null : () => _editSchedule(settings),
                         ),
-                        ListTile(
-                          key: const Key('quiet-to'),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l10n.engineerQuietTo),
-                          trailing: Text(_clock(context, settings.quietHours.endMinute)),
-                          onTap: _saving ? null : () => _pickTime(settings, start: false),
-                        ),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            l10n.engineerQuietZone(settings.quietHours.timezone),
-                            key: const Key('quiet-zone'),
-                            style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, 0, AuraSpacing.lg, AuraSpacing.md),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              l10n.engineerQuietZone(quiet.timezone),
+                              key: const Key('quiet-zone'),
+                              style: text.bodySmall?.copyWith(color: palette.textSecondary),
+                            ),
                           ),
                         ),
                       ],
@@ -170,18 +220,59 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
     );
   }
 
+  Widget _switchTile({
+    required Key key,
+    required String title,
+    required String help,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) {
+    final text = Theme.of(context).textTheme;
+    final palette = AuraPalette.of(context);
+    return SwitchListTile(
+      key: key,
+      contentPadding: const EdgeInsetsDirectional.only(start: AuraSpacing.lg, end: AuraSpacing.sm),
+      title: Text(title, style: text.titleSmall),
+      subtitle: Text(help, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+      value: value,
+      onChanged: onChanged,
+    );
+  }
+
   Widget _kindSwitch(String key, String title, String help, NotificationSettings settings, List<String> kinds) =>
-      SwitchListTile(
+      _switchTile(
         key: Key('notif-$key'),
-        contentPadding: EdgeInsets.zero,
-        title: Text(title),
-        subtitle: Text(help),
+        title: title,
+        help: help,
         value: settings.isOn(kinds),
         onChanged: _saving ? null : (on) => _save(settings.withKinds(kinds, on: on)),
       );
 
   static String _clock(BuildContext context, int minute) =>
       TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context);
+}
+
+/// Grouped rows shaped like the settings while they load.
+class _SettingsSkeleton extends StatelessWidget {
+  const _SettingsSkeleton();
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        key: const Key('notifications-loading'),
+        padding: const EdgeInsets.all(AuraSpacing.lg),
+        physics: const NeverScrollableScrollPhysics(),
+        children: const [
+          AuraSkeleton(height: 14, width: 220),
+          SizedBox(height: AuraSpacing.xl),
+          AuraSkeleton(height: 10, width: 100),
+          SizedBox(height: AuraSpacing.sm),
+          AuraSkeleton(height: 168, borderRadius: BorderRadius.all(Radius.circular(AuraRadius.lg))),
+          SizedBox(height: AuraSpacing.xl),
+          AuraSkeleton(height: 10, width: 100),
+          SizedBox(height: AuraSpacing.sm),
+          AuraSkeleton(height: 112, borderRadius: BorderRadius.all(Radius.circular(AuraRadius.lg))),
+        ],
+      );
 }
 
 class _Note extends StatelessWidget {

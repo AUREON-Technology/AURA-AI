@@ -142,9 +142,8 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
                   onClose: _closePairing,
                 ),
               ],
-              const SizedBox(height: AuraSpacing.xl),
-              _Overline(l10n.codeApprovalsSection),
-              const SizedBox(height: AuraSpacing.sm),
+              const SizedBox(height: AuraSpacing.md),
+              AuraSectionHeader(title: l10n.codeApprovalsSection, overline: true),
               AuraCard(
                 key: const Key('rc-approvals'),
                 padding: EdgeInsets.zero,
@@ -188,26 +187,6 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
       ),
     );
   }
-}
-
-/// A small uppercase section label (APPROVALS).
-class _Overline extends StatelessWidget {
-  const _Overline(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.only(start: AuraSpacing.xs),
-        child: Text(
-          label.toUpperCase(),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: AuraPalette.of(context).textSecondary,
-                letterSpacing: 1.0,
-                fontWeight: FontWeight.w600,
-              ),
-        ),
-      );
 }
 
 /// A title, a line under it and a switch that cannot be changed here.
