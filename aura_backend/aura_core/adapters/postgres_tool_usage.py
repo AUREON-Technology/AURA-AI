@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.tool_usage.ToolUsageCounter` (FR-TL-02, DATA-TL-02).
 
-Table owned by Alembic revision 0055; no DDL here, and no other module names the table.
+Table owned by Alembic revision 0056; no DDL here, and no other module names the table.
 
 ``admit`` is one statement. ``INSERT ... ON CONFLICT DO UPDATE ... WHERE calls < cap RETURNING`` takes the
 row lock, re-checks the cap against the committed value and increments, so two connections racing for the
