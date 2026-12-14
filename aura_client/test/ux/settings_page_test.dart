@@ -109,6 +109,15 @@ Future<void> _pump(
 
 String _path(GoRouter router) => router.routerDelegate.currentConfiguration.last.matchedLocation;
 
+/// The full location (with its query) of the page on top. A page a group row stacks with `push`
+/// has a location of its own; the router's configuration keeps the group's, which it was pushed
+/// over.
+String _topLocation(GoRouter router) {
+  final configuration = router.routerDelegate.currentConfiguration;
+  final top = configuration.last;
+  return (top is ImperativeRouteMatch ? top.matches.uri : configuration.uri).toString();
+}
+
 /// Opens [group] from the Settings list: the profile header for Account, a row for the rest.
 Future<void> _openGroup(WidgetTester tester, SettingsGroup group) async {
   final opener = group == SettingsGroup.account
@@ -198,11 +207,30 @@ void main() {
   });
 
   testWidgets('Code pages opened from a group carry the Settings flag', (tester) async {
-    final router = _router(['/engineer-preferences'], initialLocation: SettingsGroup.code.path);
+    for (final (group, key, path) in [
+      (SettingsGroup.code, 'engineer-preferences-tile', '/engineer-preferences'),
+      (SettingsGroup.code, 'engineer-notifications-tile', '/engineer-notifications'),
+      (SettingsGroup.connections, 'remote-control-tile', '/engineer-remote-control'),
+      (SettingsGroup.connections, 'github-tile', '/github-connect'),
+      (SettingsGroup.workspace, 'code-usage-tile', '/usage'),
+    ]) {
+      final router = _router([path], initialLocation: group.path);
+      await _pump(tester, router);
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      expect(find.text('page $path'), findsOneWidget, reason: path);
+      expect(_topLocation(router), '$path?from=settings', reason: path);
+      // Stacked over the group, so back returns to it.
+      expect(router.routerDelegate.currentConfiguration.uri.toString(), group.path, reason: path);
+    }
+  });
+
+  testWidgets('other pages opened from a group carry no flag', (tester) async {
+    final router = _router(['/profile'], initialLocation: SettingsGroup.account.path);
     await _pump(tester, router);
-    await tester.tap(find.byKey(const Key('engineer-preferences-tile')));
+    await tester.tap(find.text(_en.settingsProfileTitle));
     await tester.pumpAndSettle();
-    expect(router.routerDelegate.currentConfiguration.uri.toString(), '/engineer-preferences?from=settings');
+    expect(_topLocation(router), '/profile');
   });
 
   testWidgets('the title is Settings, and the profile header shows the name and opens Account', (tester) async {

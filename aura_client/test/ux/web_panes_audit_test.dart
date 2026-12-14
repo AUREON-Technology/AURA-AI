@@ -108,6 +108,13 @@ Widget _app(GoRouter router, {Locale locale = const Locale('en')}) => ProviderSc
 
 String _location(GoRouter router) => router.routerDelegate.currentConfiguration.uri.toString();
 
+/// The full location of the page on top. A page stacked with `push` has its own; the router's
+/// configuration keeps the location it was pushed over.
+String _topLocation(GoRouter router) {
+  final top = router.routerDelegate.currentConfiguration.last;
+  return top is ImperativeRouteMatch ? top.matches.uri.toString() : _location(router);
+}
+
 /// Scrolls the You menu until [target] is built and on screen.
 Future<void> _reveal(WidgetTester tester, Finder target) async {
   await tester.scrollUntilVisible(target, 200, scrollable: _menuScrollable);
@@ -182,7 +189,10 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text(row.body), findsOneWidget);
           expect(find.byType(SettingsPage), findsOneWidget, reason: 'the menu stayed');
-          expect(_location(router), '${row.path}?from=settings');
+          // Stacked over the group (push): the page carries the Settings flag, the router's own
+          // location stays the group's.
+          expect(_topLocation(router), '${row.path}?from=settings');
+          expect(_location(router), '/settings/${row.group}');
           expect(_railIndex(tester), _settingsIndex, reason: 'Settings, not Code');
           // The group's row stays marked in the menu while its page is open.
           final groupRow = tester.widget<AuraListTile>(find.byKey(ValueKey('settings-group-${row.group}')));

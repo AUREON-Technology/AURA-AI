@@ -297,14 +297,29 @@ void main() {
     expect(find.byKey(const Key('activity-task-todo')), findsOneWidget);
     expect(find.byKey(const Key('activity-task-done')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('code-activity-running')));
-    await settle(tester);
+    // The filters are one row that scrolls sideways on a phone, so a chip past the edge is
+    // scrolled to before it is tapped.
+    Future<void> pick(String filter) async {
+      final chip = find.byKey(ValueKey('code-activity-$filter'));
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await settle(tester);
+      expect(tester.widget<ChoiceChip>(chip).selected, isTrue, reason: filter);
+    }
+
+    await pick('running');
     expect(find.byKey(const Key('activity-task-todo')), findsOneWidget);
     expect(find.byKey(const Key('activity-task-done')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('code-activity-background')));
-    await settle(tester);
+    // Builds are not background work.
+    await pick('background');
     expect(find.byKey(const Key('activity-task-todo')), findsNothing);
+    expect(find.byKey(const Key('activity-task-done')), findsNothing);
+
+    await pick('builds');
+    expect(find.byKey(const Key('activity-task-todo')), findsOneWidget);
+    expect(find.byKey(const Key('activity-task-done')), findsOneWidget);
   });
 
   testWidgets('an address naming a tab opens it', (tester) async {
