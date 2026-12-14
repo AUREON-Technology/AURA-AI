@@ -237,6 +237,7 @@ POST /api/v3/admin/refresh  query=-  body=RefreshTriggerRequest  ok=202=untyped
 POST /api/v3/admin/service-keys  query=-  body=IssueRequest  ok=200=untyped
 POST /api/v3/admin/service-keys/{key_id}/revoke  query=-  body=-  ok=200=untyped
 POST /api/v3/admin/sources  query=-  body=SourceCreateRequest  ok=200=untyped
+POST /api/v3/admin/sources/force-all  query=-  body=SourceForceAllRequest  ok=200=SourceForceAllResult
 POST /api/v3/admin/sources/{source_id}/takedown  query=-  body=SourceTakedownRequest  ok=200=untyped
 POST /api/v3/admin/twin/snapshot  query=-  body=SnapshotRequest|null  ok=200=untyped
 POST /api/v3/admin/twin/versions/{version}/compile  query=-  body=-  ok=200=untyped
