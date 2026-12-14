@@ -151,7 +151,9 @@ void main() {
     });
   });
 
-  group('the approvals dialog', () {
+  // The status bar's approvals item opens them in the Agent panel's Approvals tab (2026-12-13; it
+  // was a dialog).
+  group('the approvals tab', () {
     final app = IdeAppHarness()..register();
     const narrow = Size(800, 600);
 
@@ -173,27 +175,27 @@ void main() {
           await tester.tap(item('approvals'));
           await tester.pumpAndSettle();
 
-          await tester.tap(find.text(l10n.ideApprove));
+          await tester.tap(find.byKey(const ValueKey('host-approval-approve-a0')));
           await tester.pumpAndSettle();
 
-          expect(find.text(l10n.idePendingApprovalsTitle), findsOneWidget);
+          expect(find.byKey(const ValueKey('host-approval-a0')), findsOneWidget);
           expect(find.text('flutter pub get'), findsOneWidget);
           expect(find.byKey(const ValueKey('approval-error-a0')), findsOneWidget);
           expect(find.text(refusal), findsOneWidget);
           expect(responded, isEmpty);
 
           daemon.respondError = null;
-          await tester.tap(find.text(l10n.ideApprove));
+          await tester.tap(find.byKey(const ValueKey('host-approval-approve-a0')));
           await tester.pumpAndSettle();
 
           expect(daemon.responses, [('a0', true)]);
-          expect(find.text(l10n.idePendingApprovalsTitle), findsNothing);
+          expect(find.byKey(const ValueKey('host-approval-a0')), findsNothing);
           expect(responded.map((e) => e.approvalId), ['a0']);
         },
       );
     });
 
-    testWidgets('a daemon that cannot list shows its reason in the dialog', (tester) async {
+    testWidgets('a daemon that cannot list shows its reason in the tab', (tester) async {
       await app.withApp(
         tester,
         TargetPlatform.windows,

@@ -10414,4 +10414,124 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsCodeUsageTitle => 'Code usage';
+
+  @override
+  String get ideActivityAgent => 'Agent';
+
+  @override
+  String ideActivityAgentBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count need you',
+      one: '1 needs you',
+    );
+    return 'Agent, $_temp0';
+  }
+
+  @override
+  String get ideAgentTabChats => 'Chats';
+
+  @override
+  String get ideAgentTabTasks => 'Tasks';
+
+  @override
+  String get ideAgentTabApprovals => 'Approvals';
+
+  @override
+  String ideAgentTabApprovalsCount(int count) {
+    return 'Approvals · $count';
+  }
+
+  @override
+  String get ideAgentTasksWaiting => 'Waiting on you';
+
+  @override
+  String get ideAgentTasksRunning => 'Running';
+
+  @override
+  String get ideAgentTasksDone => 'Done recently';
+
+  @override
+  String get ideAgentTasksEmpty => 'No tasks, runs or background work yet.';
+
+  @override
+  String get ideAgentTasksNew => 'New task';
+
+  @override
+  String get ideAgentTaskBranches => 'Task branches';
+
+  @override
+  String get ideApprovalsOnThisComputer => 'On this computer';
+
+  @override
+  String get ideApprovalsInChats => 'In chats';
+
+  @override
+  String get ideApprovalsEmpty => 'Nothing is waiting for your approval.';
+
+  @override
+  String get ideApprovalsHistory => 'Approval history';
+
+  @override
+  String get ideInboxTitle => 'Inbox';
+
+  @override
+  String ideInboxBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count need you',
+      one: '1 needs you',
+    );
+    return 'Inbox, $_temp0';
+  }
+
+  @override
+  String get ideInboxEmpty => 'Nothing needs you right now.';
+
+  @override
+  String ideInboxRunCommand(String command, String project) {
+    return 'Run $command in $project';
+  }
+
+  @override
+  String ideInboxRun(String command) {
+    return 'Run $command';
+  }
+
+  @override
+  String get ideInboxFromChat => 'From a chat';
+
+  @override
+  String ideInboxTasksWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks ask for you',
+      one: '1 task asks for you',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ideInboxOpenApprovals => 'Open approvals';
+
+  @override
+  String get ideInboxUpdates => 'Updates';
+
+  @override
+  String get ideMenuAgent => 'Agent';
+
+  @override
+  String get ideCmdShowAgentPanel => 'Show Agent Panel';
+
+  @override
+  String get ideCmdShowApprovals => 'Show Approvals';
+
+  @override
+  String get ideSettingsMoreInAccount => 'More in account settings';
+
+  @override
+  String get ideSettingsConnections => 'Connections';
 }

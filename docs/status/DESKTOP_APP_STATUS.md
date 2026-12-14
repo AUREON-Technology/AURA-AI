@@ -3,11 +3,18 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes; see the 2026-12-13 update below).
+[README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes and the simpler IDE layout; see the 2026-12-13 updates below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-13 (simpler IDE layout, branch `claude/simpler-ide-layout`, draft PR; tests
+written but not run when this was written):** the rail is Explorer, Source Control and Agent (the
+five greyed items are gone); one Agent panel with Chats, Tasks (the daemon's task branches included)
+and Approvals; the bell moved to the title bar as the inbox; Settings lists only its live
+categories, with Connections under Account; menus list only what runs. Plan and manual checklist:
+[`docs/plans/simpler-ide-layout_plan.md`](../plans/simpler-ide-layout_plan.md).
 
 **Update 2026-12-13 (launch-gap fixes, branch `claude/ide-launch-gaps`; written for the docs PR
 that merges after it; evidence is in that PR, nothing re-run for this note, not run on Windows or

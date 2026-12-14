@@ -2,20 +2,18 @@
 ///
 /// In the design's order: the remote button, the branch and the error and warning counts; then the
 /// cursor position, tab settings, encoding, line ending and language of the open file, pending
-/// approvals, the update offer, AURA and notifications. The server the computer is paired to
-/// follows the counts.
+/// approvals, the update offer and AURA. The server the computer is paired to follows the counts.
+/// The bell that ended the bar is the title bar's inbox since 2026-12-13.
 ///
 /// Both halves scroll sideways rather than overflow, so no window width, language or text size
 /// breaks the bar. In a narrow window what is cut off first is what matters least: the left half
-/// keeps its start (the remote button) and the right half its end (approvals, AURA, the bell).
+/// keeps its start (the remote button) and the right half its end (approvals, the update, AURA).
 library;
 
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
@@ -28,9 +26,8 @@ import 'package:aura_client/desktop/shell/editor_position.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
-import 'package:aura_client/desktop/update/desktop_update.dart';
 import 'package:aura_client/desktop/update/desktop_update_providers.dart';
-import 'package:aura_client/features/chat/presentation/widgets/sandbox_diff_view.dart';
+import 'package:aura_client/desktop/update/update_flow.dart';
 import 'package:aura_client/features/engineering/presentation/hostd_pairing_flow.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -39,8 +36,6 @@ const double _kLeftReserve = 360;
 
 /// ...in a window wide enough to afford it; below that the right half still gets this share.
 const double _kMinRightShare = 0.4;
-
-const double _kNotificationsWidth = 300;
 
 class StatusBar extends ConsumerWidget {
   const StatusBar({super.key, this.agentPanelFloating = false, this.sidebarFloating = false});
@@ -197,7 +192,8 @@ class StatusBar extends ConsumerWidget {
                   key: const ValueKey('status-bar-language'),
                   text: languageNameFor(languageIdFor(activeTab.path)) ?? l10n.ideStatusPlainText,
                 ),
-              // D5: pending interactive-approval count -- tap to review/approve/reject.
+              // D5: pending interactive-approval count -- tap to review/approve/reject in the Agent
+              // panel's Approvals tab.
               if (pendingApprovals.isNotEmpty)
                 _StatusItem(
                   key: const ValueKey('status-bar-approvals'),
@@ -207,7 +203,7 @@ class StatusBar extends ConsumerWidget {
                       : l10n.ideStatusPendingApprovals(pendingApprovals.length),
                   color: palette.warning,
                   tooltip: l10n.ideStatusPendingApprovals(pendingApprovals.length),
-                  onTap: () => _showApprovalsDialog(context, ref),
+                  onTap: () => _showSidebar(ref, (layout) => layout.showAgentPanel(IdeAgentTab.approvals)),
                 ),
               // M8.10: a newer release (or a deliberate rollback) on the update channel. Only
               // ever an offer -- nothing downloads until the person chooses it.
@@ -215,10 +211,10 @@ class StatusBar extends ConsumerWidget {
                 _StatusItem(
                   key: const ValueKey('status-bar-update'),
                   icon: update.isRollback ? Icons.history : Icons.system_update_alt,
-                  text: compact ? null : _updateAction(l10n, update),
+                  text: compact ? null : desktopUpdateAction(l10n, update),
                   color: palette.warning,
-                  tooltip: _updateNotice(l10n, update),
-                  onTap: () => _confirmUpdate(context, ref, update),
+                  tooltip: desktopUpdateNotice(l10n, update),
+                  onTap: () => confirmDesktopUpdate(context, ref, update),
                 ),
               // Audit D2: a failed check (unreachable channel, bad signature, a build without a
               // signing key) is said, not shown as "up to date". Tap to check again.
@@ -239,12 +235,6 @@ class StatusBar extends ConsumerWidget {
                 onTap: () => ref
                     .read(ideEventBusProvider)
                     .publish(const ShowSettingsRequested(IdeSettingsCategory.account)),
-              ),
-              _Notifications(
-                update: update,
-                checkFailed: updateCheck.hasError,
-                onUpdate: (offer) => _confirmUpdate(context, ref, offer),
-                onRetry: () => ref.invalidate(desktopUpdateProvider),
               ),
             ];
 
@@ -336,14 +326,6 @@ class StatusBar extends ConsumerWidget {
   }
 }
 
-String _updateNotice(AppLocalizations l10n, AvailableUpdate update) => update.isRollback
-    ? l10n.ideStatusRolledBackTooltip(update.version.toString())
-    : l10n.ideStatusUpdateAvailableTooltip(update.version.toString());
-
-String _updateAction(AppLocalizations l10n, AvailableUpdate update) => update.isRollback
-    ? l10n.ideStatusRollBackTo(update.version.toString())
-    : l10n.ideStatusUpdateTo(update.version.toString());
-
 /// One half of the bar. It scrolls sideways when it does not fit; [keepEnd] starts it at its end,
 /// so the start is what goes out of sight.
 class _Half extends StatelessWidget {
@@ -364,276 +346,6 @@ class _Half extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The bell: what there is to tell, which today is the update channel. The same offer stays on the
-/// bar next to it.
-class _Notifications extends StatefulWidget {
-  const _Notifications({
-    required this.update,
-    required this.checkFailed,
-    required this.onUpdate,
-    required this.onRetry,
-  });
-
-  final AvailableUpdate? update;
-  final bool checkFailed;
-  final void Function(AvailableUpdate update) onUpdate;
-  final VoidCallback onRetry;
-
-  @override
-  State<_Notifications> createState() => _NotificationsState();
-}
-
-class _NotificationsState extends State<_Notifications> {
-  final _menu = MenuController();
-
-  Widget _entry(String message, {required Key key, required String action, required VoidCallback onPressed}) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AuraSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(message, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: AuraSpacing.sm),
-          AuraButton(
-            key: key,
-            label: action,
-            expand: true,
-            onPressed: () {
-              _menu.close();
-              onPressed();
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final update = widget.update;
-    final hasNotice = update != null || widget.checkFailed;
-    return MenuAnchor(
-      controller: _menu,
-      menuChildren: [
-        SizedBox(
-          width: _kNotificationsWidth,
-          child: Padding(
-            padding: const EdgeInsets.all(AuraSpacing.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.ideStatusNotifications, style: Theme.of(context).textTheme.titleSmall),
-                if (!hasNotice)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AuraSpacing.md),
-                    child: Text(l10n.ideStatusNoNotifications, style: Theme.of(context).textTheme.bodySmall),
-                  ),
-                if (update != null)
-                  _entry(
-                    _updateNotice(l10n, update),
-                    key: const ValueKey('status-bar-notification-update'),
-                    action: _updateAction(l10n, update),
-                    onPressed: () => widget.onUpdate(update),
-                  ),
-                // Audit D2 again: a check that failed is not "no new notifications".
-                if (widget.checkFailed)
-                  _entry(
-                    l10n.ideStatusUpdateCheckFailed,
-                    key: const ValueKey('status-bar-notification-retry'),
-                    action: l10n.retry,
-                    onPressed: widget.onRetry,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-      child: _StatusItem(
-        key: const ValueKey('status-bar-notifications'),
-        icon: hasNotice ? Icons.notifications_active_outlined : Icons.notifications_none,
-        tooltip: l10n.ideStatusNotifications,
-        onTap: () => _menu.isOpen ? _menu.close() : _menu.open(),
-      ),
-    );
-  }
-}
-
-/// M8.10: asks before updating. On Windows it downloads (checksum-verified), starts the installer
-/// and quits so the installer can replace the app's files; it relaunches the app when done.
-/// Unsaved buffers are flushed to the hot-exit backup first, so they come back after the update.
-/// On Linux there is no in-app installer: this opens the download instead.
-Future<void> _confirmUpdate(BuildContext context, WidgetRef ref, AvailableUpdate update) async {
-  final updater = ref.read(desktopUpdaterProvider);
-  final windows = Platform.isWindows;
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(
-        update.isRollback
-            ? dialogContext.l10n.ideUpdateRollbackTitle(update.version.toString())
-            : dialogContext.l10n.ideUpdateTitle(update.version.toString()),
-      ),
-      content: Text(
-        windows
-            ? (update.isRollback
-                ? dialogContext.l10n.ideUpdateWindowsRollbackBody(update.version.toString())
-                : dialogContext.l10n.ideUpdateWindowsBody(update.version.toString()))
-            : dialogContext.l10n.ideUpdateLinuxBody(update.version.toString()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(dialogContext.l10n.ideNotNow),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(windows ? dialogContext.l10n.ideUpdateInstallRestart : dialogContext.l10n.ideUpdateDownload),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-
-  if (!windows) {
-    await launchUrl(update.asset.url, mode: LaunchMode.externalApplication);
-    return;
-  }
-
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (progressContext) => AlertDialog(
-      content: Row(children: [
-        const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-        const SizedBox(width: AuraSpacing.md),
-        Expanded(child: Text(progressContext.l10n.ideUpdateDownloading)),
-      ]),
-    ),
-  );
-  try {
-    final installer = await updater.download(update);
-    await ref.read(editorNotifierProvider.notifier).flushBackups();
-    await updater.install(installer);
-    exit(0);
-  } catch (error) {
-    if (!context.mounted) return;
-    Navigator.of(context, rootNavigator: true).pop();
-    AuraSnackbar.show(
-      context,
-      message: error is UpdateIntegrityException
-          ? context.l10n.ideUpdateChecksumFailed
-          : context.l10n.ideUpdateFailed(error.toString()),
-      kind: AuraSnackbarKind.error,
-    );
-  }
-}
-
-/// D5's approval review UI: every currently-pending approval, stacked (not a single blocking
-/// modal that would hide the others while more than one is queued), each with its own
-/// Approve/Reject.
-void _showApprovalsDialog(BuildContext context, WidgetRef ref) {
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => Consumer(
-      builder: (context, dialogRef, _) {
-        final approvalState = dialogRef.watch(approvalNotifierProvider);
-        final approvals = approvalState.pendingApprovals;
-        // Audit C3: why the daemon refused an answer (or could not list the approvals at all)
-        // is shown, not swallowed, so the person is not left with an agent that stays blocked.
-        final fetchError = dialogRef.watch(approvalsFetchErrorProvider);
-        final palette = AuraPalette.of(context);
-        if (approvals.isEmpty) Navigator.of(dialogContext).pop();
-        return AlertDialog(
-          backgroundColor: palette.surface,
-          title: Text(context.l10n.idePendingApprovalsTitle),
-          content: SizedBox(
-            width: 480,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 400),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: approvals.length + (fetchError == null ? 0 : 1),
-                separatorBuilder: (_, _) => const Divider(height: AuraSpacing.lg),
-                itemBuilder: (context, index) {
-                  if (fetchError != null && index == 0) {
-                    return Text(
-                      fetchError,
-                      key: const ValueKey('approvals-fetch-error'),
-                      style: TextStyle(fontSize: 12, color: palette.danger),
-                    );
-                  }
-                  final approval = approvals[index - (fetchError == null ? 0 : 1)];
-                  final root = approval.arguments['root'] as String?;
-                  // D6: a write-kind approval (queued by aura_hostd's write-gating retrofit, C.3)
-                  // carries a diff instead of a command string -- render it with the same
-                  // SandboxDiffView the Git panel and chat's own pending-tool-call previews use,
-                  // rather than a new widget.
-                  final isWrite = approval.tool == 'write_files';
-                  final paths = isWrite ? (approval.arguments['paths'] as List?)?.cast<String>() : null;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (isWrite) ...[
-                        Text(
-                          root != null
-                              ? context.l10n.ideApprovalFilesInRoot(paths?.length ?? 0, root)
-                              : context.l10n.ideApprovalFiles(paths?.length ?? 0),
-                          style: TextStyle(fontSize: 12, color: palette.textSecondary, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: AuraSpacing.xs),
-                        SandboxDiffView(diffText: approval.arguments['diff_preview'] as String? ?? '', maxLines: 60),
-                      ] else ...[
-                        Text(
-                          approval.arguments['command'] as String? ?? approval.tool,
-                          style: AuraTypography.code(palette, fontSize: 13),
-                        ),
-                        if (root != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(root, style: TextStyle(fontSize: 11, color: palette.textSecondary)),
-                          ),
-                      ],
-                      if (approvalState.errors[approval.id] case final error?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                          child: Text(
-                            error,
-                            key: ValueKey('approval-error-${approval.id}'),
-                            style: TextStyle(fontSize: 12, color: palette.danger),
-                          ),
-                        ),
-                      const SizedBox(height: AuraSpacing.sm),
-                      Row(
-                        children: [
-                          AuraButton(
-                            label: context.l10n.ideApprove,
-                            onPressed: () => dialogRef.read(approvalNotifierProvider.notifier).respond(approval.id, true),
-                          ),
-                          const SizedBox(width: AuraSpacing.sm),
-                          AuraButton(
-                            label: context.l10n.pendingActionsReject,
-                            variant: AuraButtonVariant.destructive,
-                            onPressed: () => dialogRef.read(approvalNotifierProvider.notifier).respond(approval.id, false),
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(context.l10n.close)),
-          ],
-        );
-      },
-    ),
-  );
 }
 
 /// One thing on the bar. With [onTap] it is a button, named for a screen reader by

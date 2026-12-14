@@ -1,8 +1,10 @@
 /// The Desktop IDE's Settings, drawn over the editor area.
 ///
-/// It lists the design's categories plus Account. Only what really does something is live: the
-/// colour theme, the daemon's remote control switch, and the way to each account screen. The rest
-/// is greyed through [AuraUnavailable].
+/// One Settings (2026-12-13, docs/plans/simpler-ide-layout_plan.md): only the categories with
+/// something behind them are listed -- the colour theme, the daemon's remote control switches and
+/// the account and connection screens You links to -- then "More in account settings". The
+/// design's other categories (Text Editor, Workbench, Window, Features, Agent, Extensions) were
+/// greyed placeholders and are no longer listed; a request for one opens Commonly Used.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,7 +15,6 @@ import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/theme/theme_mode_controller.dart';
-import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
@@ -22,12 +23,12 @@ import 'package:aura_client/features/engineering/presentation/remote_control_tog
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// The categories with something behind them.
-const _liveCategories = {
+/// The categories with something behind them, in the order they are listed.
+const _liveCategories = [
   IdeSettingsCategory.commonlyUsed,
   IdeSettingsCategory.remoteControl,
   IdeSettingsCategory.account,
-};
+];
 
 /// Under this width the categories move from a column beside the settings to a row above them.
 const _sideBySideMinWidth = 560.0;
@@ -73,17 +74,12 @@ class _IdeSettingsViewState extends ConsumerState<IdeSettingsView> {
     super.dispose();
   }
 
-  Widget _category(IdeSettingsCategory category, {required bool selected}) {
-    final label = _categoryLabel(context.l10n, category);
-    final live = _liveCategories.contains(category);
-    final item = _CategoryItem(
-      key: Key('ide-settings-category-${category.name}'),
-      label: label,
-      selected: selected,
-      onTap: live ? () => ref.read(layoutNotifierProvider.notifier).openSettings(category) : null,
-    );
-    return live ? item : AuraUnavailable(label: label, child: item);
-  }
+  Widget _category(IdeSettingsCategory category, {required bool selected}) => _CategoryItem(
+        key: Key('ide-settings-category-${category.name}'),
+        label: _categoryLabel(context.l10n, category),
+        selected: selected,
+        onTap: () => ref.read(layoutNotifierProvider.notifier).openSettings(category),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -120,8 +116,15 @@ class _IdeSettingsViewState extends ConsumerState<IdeSettingsView> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final categories = [
-                    for (final category in IdeSettingsCategory.values)
-                      _category(category, selected: category == shown),
+                    for (final category in _liveCategories) _category(category, selected: category == shown),
+                    // Everything else of the account's, on the full settings page.
+                    _CategoryItem(
+                      key: const Key('ide-settings-more'),
+                      label: l10n.ideSettingsMoreInAccount,
+                      selected: false,
+                      trailing: Icons.open_in_new,
+                      onTap: () => context.push('/settings'),
+                    ),
                   ];
                   final content = switch (shown) {
                     IdeSettingsCategory.remoteControl => const _RemoteControlSettings(),
@@ -138,13 +141,6 @@ class _IdeSettingsViewState extends ConsumerState<IdeSettingsView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            AuraUnavailable(
-                              label: l10n.ideSettingsSearch,
-                              child: TextField(
-                                decoration: InputDecoration(isDense: true, hintText: l10n.ideSettingsSearch),
-                              ),
-                            ),
-                            const SizedBox(height: AuraSpacing.lg),
                             if (constraints.maxWidth >= _sideBySideMinWidth)
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,13 +181,14 @@ class _IdeSettingsViewState extends ConsumerState<IdeSettingsView> {
 }
 
 class _CategoryItem extends StatelessWidget {
-  const _CategoryItem({super.key, required this.label, required this.selected, required this.onTap});
+  const _CategoryItem({super.key, required this.label, required this.selected, required this.onTap, this.trailing});
 
   final String label;
   final bool selected;
+  final VoidCallback onTap;
 
-  /// `null` for a category drawn inside [AuraUnavailable].
-  final VoidCallback? onTap;
+  /// An icon after the label, e.g. for an item that leaves Settings.
+  final IconData? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -207,11 +204,22 @@ class _CategoryItem extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm),
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: selected ? palette.textPrimary : palette.textSecondary,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: selected ? palette.textPrimary : palette.textSecondary,
+                        ),
                   ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: AuraSpacing.xs),
+                  Icon(trailing, size: 14, color: palette.textSecondary),
+                ],
+              ],
             ),
           ),
         ),
@@ -372,13 +380,14 @@ class _DaemonRow extends StatelessWidget {
       );
 }
 
-/// The screens You links to, under the same names. The ones You has beyond these (team chats,
-/// Engineer consent, deleting the account) are behind the last row.
-class _AccountSettings extends StatelessWidget {
+/// The screens You links to, under the same names, then the connections (GitHub, remote control,
+/// this computer's daemon). The ones You has beyond these (team chats, Engineer consent, deleting
+/// the account) are behind the last row.
+class _AccountSettings extends ConsumerWidget {
   const _AccountSettings();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     return _Category(
       category: IdeSettingsCategory.account,
@@ -425,7 +434,30 @@ class _AccountSettings extends StatelessWidget {
           title: l10n.engineerPrefsTitle,
           subtitle: l10n.settingsEngineerPrefsSubtitle,
         ),
+        // The connections You lists, so Settings is the one place for them in the IDE.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AuraSpacing.lg, AuraSpacing.lg, AuraSpacing.lg, AuraSpacing.xs),
+          child: Text(
+            l10n.ideSettingsConnections,
+            key: const Key('ide-settings-connections'),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        _RouteRow(
+          route: '/github-connect',
+          icon: Icons.hub_outlined,
+          title: l10n.settingsGithubTitle,
+          subtitle: l10n.settingsGithubSubtitle,
+        ),
+        AuraListTile(
+          key: const Key('ide-settings-remote-control-row'),
+          icon: Icons.phonelink_outlined,
+          title: l10n.ideSettingsRemoteControl,
+          subtitle: l10n.ideRemotePairTile,
+          onTap: () => ref.read(layoutNotifierProvider.notifier).openSettings(IdeSettingsCategory.remoteControl),
+        ),
         const _DaemonRow(),
+        const SizedBox(height: AuraSpacing.md),
         _RouteRow(route: '/settings', icon: Icons.manage_accounts_outlined, title: l10n.ideSettingsAllAccount),
       ],
     );

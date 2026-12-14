@@ -818,6 +818,8 @@ const _desktopScreens = [
   '/engineer-tasks',
   // Tasks, runs and background work in one list (UX-09); the IDE's Tasks panel opens it.
   kAgentActivityPath,
+  // The IDE's Settings lists GitHub under Connections, as You does (2026-12-13).
+  '/github-connect',
 ];
 
 /// Whether a signed-in build shows this screen. The mobile app has Chat and

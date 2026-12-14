@@ -19,11 +19,10 @@ import 'package:aura_client/desktop/shell/desktop_shortcuts.dart';
 import 'package:aura_client/desktop/shell/resize_handle.dart';
 import 'package:aura_client/desktop/shell/title_bar.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
-import 'package:aura_client/desktop/control_center/control_center_notifier.dart';
 import 'package:aura_client/desktop/editor/editor_empty_state.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
 import 'package:aura_client/desktop/git/git_panel.dart';
-import 'package:aura_client/desktop/tasks/tasks_panel.dart';
+import 'package:aura_client/desktop/agent/agent_hub_panel.dart';
 import 'package:aura_client/desktop/editor/editor_tab_bar.dart';
 import 'package:aura_client/desktop/editor/code_editor_view.dart';
 import 'package:aura_client/desktop/editor/quick_open_dialog.dart';
@@ -90,8 +89,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 
   /// What Source Control's badge counts, asked for when a folder opens, so it is right before the
-  /// panel is first shown: the agent tasks once, and the git status once the folder is shared with
-  /// the daemon (which refuses any other).
+  /// panel is first shown: the git status, once the folder is shared with the daemon (which refuses
+  /// any other). The agent's task branches are no longer counted there (2026-12-13): the Agent
+  /// panel's Tasks tab asks for them when it is shown.
   void _refreshForFolder(({String id, String root, bool shared})? folder) {
     if (folder == null) {
       _openedFolderId = null;
@@ -100,7 +100,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     if (folder.id != _openedFolderId) {
       _openedFolderId = folder.id;
       _askedGitStatus = false;
-      _afterBuild(() => ref.read(controlCenterNotifierProvider.notifier).refresh());
     }
     if (folder.shared && !_askedGitStatus) {
       _askedGitStatus = true;
@@ -270,7 +269,7 @@ class _ShellBody extends ConsumerWidget {
         child: switch (panel) {
           PrimarySidebarPanel.explorer => const ExplorerPanel(),
           PrimarySidebarPanel.sourceControl => const GitPanel(),
-          PrimarySidebarPanel.tasks => const TasksPanel(),
+          PrimarySidebarPanel.agent => const AgentHubPanel(),
         },
       );
 

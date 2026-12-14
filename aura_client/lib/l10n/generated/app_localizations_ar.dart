@@ -10409,4 +10409,134 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsCodeUsageTitle => 'استهلاك الكود';
+
+  @override
+  String get ideActivityAgent => 'الوكيل';
+
+  @override
+  String ideActivityAgentBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count حاجة مستنياك',
+      many: '$count حاجة مستنياك',
+      few: '$count حاجات مستنياك',
+      two: 'حاجتين مستنيينك',
+      one: 'حاجة واحدة مستنياك',
+    );
+    return 'الوكيل، $_temp0';
+  }
+
+  @override
+  String get ideAgentTabChats => 'المحادثات';
+
+  @override
+  String get ideAgentTabTasks => 'المهام';
+
+  @override
+  String get ideAgentTabApprovals => 'الموافقات';
+
+  @override
+  String ideAgentTabApprovalsCount(int count) {
+    return 'الموافقات · $count';
+  }
+
+  @override
+  String get ideAgentTasksWaiting => 'مستنياك';
+
+  @override
+  String get ideAgentTasksRunning => 'شغالة';
+
+  @override
+  String get ideAgentTasksDone => 'خلصت قريب';
+
+  @override
+  String get ideAgentTasksEmpty =>
+      'لسه مفيش مهام ولا تشغيلات ولا شغل في الخلفية.';
+
+  @override
+  String get ideAgentTasksNew => 'مهمة جديدة';
+
+  @override
+  String get ideAgentTaskBranches => 'فروع المهام';
+
+  @override
+  String get ideApprovalsOnThisComputer => 'على الكمبيوتر ده';
+
+  @override
+  String get ideApprovalsInChats => 'في المحادثات';
+
+  @override
+  String get ideApprovalsEmpty => 'مفيش حاجة مستنية موافقتك.';
+
+  @override
+  String get ideApprovalsHistory => 'سجل الموافقات';
+
+  @override
+  String get ideInboxTitle => 'الوارد';
+
+  @override
+  String ideInboxBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count حاجة مستنياك',
+      many: '$count حاجة مستنياك',
+      few: '$count حاجات مستنياك',
+      two: 'حاجتين مستنيينك',
+      one: 'حاجة واحدة مستنياك',
+    );
+    return 'الوارد، $_temp0';
+  }
+
+  @override
+  String get ideInboxEmpty => 'مفيش حاجة مستنياك دلوقتي.';
+
+  @override
+  String ideInboxRunCommand(String command, String project) {
+    return 'تشغيل $command في $project';
+  }
+
+  @override
+  String ideInboxRun(String command) {
+    return 'تشغيل $command';
+  }
+
+  @override
+  String get ideInboxFromChat => 'من محادثة';
+
+  @override
+  String ideInboxTasksWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مهمة مستنياك',
+      many: '$count مهمة مستنياك',
+      few: '$count مهام مستنياك',
+      two: 'مهمتين مستنيينك',
+      one: 'مهمة واحدة مستنياك',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ideInboxOpenApprovals => 'افتح الموافقات';
+
+  @override
+  String get ideInboxUpdates => 'التحديثات';
+
+  @override
+  String get ideMenuAgent => 'الوكيل';
+
+  @override
+  String get ideCmdShowAgentPanel => 'إظهار لوحة الوكيل';
+
+  @override
+  String get ideCmdShowApprovals => 'إظهار الموافقات';
+
+  @override
+  String get ideSettingsMoreInAccount => 'باقي الإعدادات في إعدادات الحساب';
+
+  @override
+  String get ideSettingsConnections => 'الاتصالات';
 }

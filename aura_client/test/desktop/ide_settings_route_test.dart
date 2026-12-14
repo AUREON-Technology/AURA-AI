@@ -54,7 +54,6 @@ void main() {
         l10n.settingsAutomationsTitle,
         l10n.customAgentsTitle,
         l10n.feedbackTitle,
-        l10n.settingsGithubTitle,
         l10n.engineStatusTitle,
         l10n.settingsUsageTitle,
       ];
@@ -184,6 +183,9 @@ void main() {
       expect(find.text(l10n.settingsProfileTitle), findsOneWidget);
       expect(find.text(l10n.appearanceTitle), findsOneWidget);
       expect(find.text(l10n.engineerPrefsTitle), findsOneWidget);
+      // GitHub is routed on desktop since the IDE's Settings lists it under Connections
+      // (simpler IDE layout, 2026-12-13), so You offers it too.
+      expect(find.text(l10n.settingsGithubTitle), findsOneWidget);
     });
   });
 

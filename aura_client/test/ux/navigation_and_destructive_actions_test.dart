@@ -112,6 +112,11 @@ void main() {
       }
     });
 
+    // The IDE's Settings lists GitHub under Connections (2026-12-13).
+    test("desktop: GitHub, which the IDE's Settings lists under Connections", () async {
+      expect(await redirect('/github-connect', desktop: true), isNull);
+    });
+
     test('desktop: every other screen goes to the IDE', () async {
       for (final location in ['/chat', '/engineer-history', '/life', '/knowledge']) {
         expect(await redirect(location, desktop: true), '/ide', reason: location);

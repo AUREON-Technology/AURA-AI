@@ -148,6 +148,9 @@ void main() {
       'view.explorer',
       'view.sourceControl',
       'view.controlCenter',
+      'view.agent',
+      'view.approvals',
+      'view.tasks',
       'view.toggleSidebar',
       'view.togglePanel',
       'view.focusTerminal',
@@ -157,7 +160,7 @@ void main() {
     }
   });
 
-  testWidgets('the old Control Center command now shows Agent tasks, in Source Control', (tester) async {
+  testWidgets('the old Control Center command now shows Agent tasks, in the Agent panel', (tester) async {
     final (commands, ref) = await build(tester);
     final command = byId(commands, 'view.controlCenter');
 
@@ -165,8 +168,27 @@ void main() {
     command.onInvoke!();
     await tester.pumpAndSettle();
 
-    expect(ref.read(layoutNotifierProvider).primarySidebarPanel, PrimarySidebarPanel.sourceControl);
-    expect(ref.read(layoutNotifierProvider).showPrimarySidebar, isTrue);
+    final layout = ref.read(layoutNotifierProvider);
+    expect(layout.primarySidebarPanel, PrimarySidebarPanel.agent);
+    expect(layout.agentTab, IdeAgentTab.tasks);
+    expect(layout.showPrimarySidebar, isTrue);
+  });
+
+  testWidgets('Show Agent opens the Agent panel on the tab it was left on; Show Approvals on Approvals',
+      (tester) async {
+    final (commands, ref) = await build(tester);
+    LayoutState layout() => ref.read(layoutNotifierProvider);
+
+    byId(commands, 'view.approvals').onInvoke!();
+    await tester.pumpAndSettle();
+    expect(layout().primarySidebarPanel, PrimarySidebarPanel.agent);
+    expect(layout().agentTab, IdeAgentTab.approvals);
+
+    ref.read(layoutNotifierProvider.notifier).showExplorerPanel();
+    byId(commands, 'view.agent').onInvoke!();
+    await tester.pumpAndSettle();
+    expect(layout().primarySidebarPanel, PrimarySidebarPanel.agent);
+    expect(layout().agentTab, IdeAgentTab.approvals);
   });
 
   testWidgets('a toggle is titled for what it will do, not for what it is',

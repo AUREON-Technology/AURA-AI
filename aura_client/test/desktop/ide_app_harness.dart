@@ -13,7 +13,9 @@ import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/desktop/editor/providers/flutter_code_editor_provider.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/inbox/ide_inbox.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/features/approvals/data/held_approvals.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/onboarding/presentation/onboarding_gate.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -83,7 +85,8 @@ class IdeAppHarness {
   /// [hostd] is what the daemon's status poll reports (not running, by default) and [control] the
   /// control client; the default one finds no daemon, whatever this machine's config holds.
   /// [completion] answers the editor's inline completion requests instead of the backend, and
-  /// [approvals] is what the daemon has waiting for one.
+  /// [approvals] is what the daemon has waiting for one, and [held] the chats whose calls wait for
+  /// the person (none by default: the real list reads the chats and the server's ledger).
   /// [overrides] are for providers the harness does not override itself.
   Future<void> withApp(
     WidgetTester tester,
@@ -95,6 +98,7 @@ class IdeAppHarness {
     Object? control,
     InlineCompletionRequester? completion,
     List<PendingApprovalSnapshot> approvals = const [],
+    List<HeldApprovalGroup> held = const [],
     List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = size;
@@ -112,6 +116,7 @@ class IdeAppHarness {
           parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
           hostdStatusProvider.overrideWith((ref) => Stream.value(hostd ?? HostdStatusSnapshot(reachable: false))),
           pendingApprovalsProvider.overrideWith((ref) => Stream.value(approvals)),
+          ideHeldApprovalsProvider.overrideWith((ref) => held),
           // `dynamic`: the analyzer resolves the provider's conditional export to the web stub.
           hostdControlClientProvider.overrideWithValue(
             (control ?? HostdControlClient(discoverEndpoint: () async => null)) as dynamic,
