@@ -35,7 +35,9 @@ from ..domain.memory import SHARED_MEMORY_SCOPE, MemoryKind, MemoryQuery, readab
 from ..domain.network import is_internal_address
 from ..security.pinned_http import pinned_transport
 from ..domain.knowledge import is_third_party
-from ..domain.tools import MAY_TAINT_TAG, NETWORK_TAG, PERSONAL_DATA_TAG, ToolCategory, ToolSensitivity
+from ..domain.tools import (
+    MAY_TAINT_TAG, NETWORK_TAG, PERSONAL_DATA_TAG, PUBLIC_WEB_OUTPUT_TAG, ToolCategory, ToolSensitivity,
+)
 from ..ports.runtime import Tool, ToolContext
 from .fact_grounding import check_fact_support
 from ..domain.safety import GuardAction, GuardStage
@@ -887,7 +889,9 @@ def build_http_tool(
         # registry.execute() taints the ToolContext on this tag so a
         # prompt-injection payload here can't get a later PERSONAL-sensitivity
         # propose_* call auto-approved (M4).
-        tags=("untrusted_content", NETWORK_TAG),
+        # Its output is only what a public page returned, so it lifts the turn to INTERNAL, not
+        # SENSITIVE (ADR-030, amendment 2).
+        tags=("untrusted_content", NETWORK_TAG, PUBLIC_WEB_OUTPUT_TAG),
     )
     async def fetch_url(url: str, context: ToolContext, offset: int = 0) -> str:
         _assert_public_url(url, allowlist, "fetch_url")
@@ -1021,7 +1025,7 @@ def build_weather_tool(*, timeout_s: float = 10.0) -> list[Tool]:
         # The forecast text is built from a third party's reply (Open-Meteo), including the place name
         # its geocoder returns, so it reaches the model as untrusted content (TL-010, ADR-006, D-8): a
         # write later in the same turn is held for confirmation, like after `fetch_url`.
-        tags=(NETWORK_TAG, "untrusted_content"),
+        tags=(NETWORK_TAG, "untrusted_content", PUBLIC_WEB_OUTPUT_TAG),
     )
     async def get_weather(location: str) -> str:
         try:

@@ -290,3 +290,35 @@ Known limit: classification can rise during a turn (tool output escalates it). A
 therefore come after a read-only tool already ran, and confirming re-runs the turn from the start.
 Whether a side-effecting tool can have run before such a refusal depends on its own confirmation
 rules (ADR-006); this change does not alter them, and the case is not covered by a test.
+
+## Amendment 2 (2026-12-14): public-web tool output is held at INTERNAL
+
+**Context.** Phase 4 raised a turn to SENSITIVE after *any* tool output, deliberately without a
+list, so a new private tool could not be forgotten. On the production deployment the only
+general-purpose provider takes INTERNAL content (the Claude slot is fenced to the Engineer), so a
+turn that ran `web_search` or `fetch_url` could never be answered: the step after the search was
+refused for content. In a live test (2026-12-14) the Research Agent was asked in Arabic for the
+dollar rate and to search the Central Bank of Egypt's site. It never searched -- the planner was
+skipped for a short message (fixed separately, `tools/web_intent.py`) -- and with planning on, the
+answer after the search would have failed instead.
+
+**Decision.** A tool tagged `public_web_output` (`domain/tools.py::PUBLIC_WEB_OUTPUT_TAG`) raises
+the turn to INTERNAL, not SENSITIVE. The tag means the tool returns only what the public web
+answered for an address or a query, nothing of the person's own and nothing from a connected
+account. Today it is on `web_search`, `fetch_url` and `get_weather`, and
+`tests/security/test_public_web_output_tag.py` pins that exact set by reading every `@tool(...)`
+declaration. Every other tool, `research_topic` included (it reads the person's documents too),
+still raises the turn to SENSITIVE.
+
+**Why INTERNAL is right for these.** A public page is not more private than the person's own
+message, which is INTERNAL and already goes to the hosted provider. The address or query that
+produced it came from that message or from the model working on it.
+
+**What stays the same.** The tagged tools still carry `untrusted_content` and taint the turn
+(ADR-006). Escalation is still monotonic: a turn that is already SENSITIVE (memory, documents,
+session history, any other tool's output) stays SENSITIVE. Mixing a web read with a private tool in
+one turn is SENSITIVE.
+
+**Accepted risk.** A "capability link" -- a document shared as "anyone with the link" -- read with
+`fetch_url` is treated as public, because to this server it is: anyone holding the address can read
+it, and the person gave the address in a message that already goes to the hosted provider.

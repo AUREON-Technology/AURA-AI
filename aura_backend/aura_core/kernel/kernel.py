@@ -4472,9 +4472,16 @@ class AIKernel:
             error_kind=exc.kind,
             total_ms=(time.perf_counter() - started) * 1000.0,
         )
-        logger.warning(
-            "turn failed", extra={"error": exc.kind, "outcome": str(outcome)}
-        )
+        extra: dict[str, Any] = {"error": exc.kind, "outcome": str(outcome)}
+        attempts = getattr(exc, "attempts", None)
+        if attempts:
+            # Which provider failed and how ("hosted1:rate_limited"), never the provider's own
+            # message text: without this a turn that failed every provider left no trace of why.
+            extra["attempts"] = [
+                f"{a.get('provider') or '?'}:{a.get('error') or a.get('reason') or 'unknown'}"
+                for a in attempts if isinstance(a, Mapping)
+            ][:8]
+        logger.warning("turn failed", extra=extra)
         asyncio.ensure_future(self._record(telemetry, request))
         asyncio.ensure_future(
             self._publish(

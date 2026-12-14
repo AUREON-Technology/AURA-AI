@@ -35,6 +35,7 @@ from ..observability.logging import get_logger
 from ..tools.coding import matching_repository_tool
 from ..domain.text import fold_arabic
 from ..tools.personal_os import matching_personal_os_tool, matching_record_tool
+from ..tools.web_intent import WEB_TOOLS_BY_PREFERENCE, has_web_intent, matching_web_tool
 
 __all__ = ["PlanningEngine", "is_follow_up", "follow_up_goal"]
 
@@ -236,6 +237,10 @@ def select_tool_lines(
     """
     goal_words = _words(goal_text)
     goal_lower = goal_text.lower()
+    # A goal in another language than the tool descriptions (Arabic, mostly) overlaps with none
+    # of them, so the web tools could be cut from a full tool block on exactly the turn that
+    # was planned to reach them (``matching_web_tool``). Such a goal ranks them first.
+    web_goal = has_web_intent(goal_text)
     scored: list[tuple[int, int, Mapping[str, Any]]] = []
     for index, tool in enumerate(tools):
         name = str(tool.get("name", ""))
@@ -244,6 +249,8 @@ def select_tool_lines(
         )
         if name and name.lower() in goal_lower:
             score += 100
+        if web_goal and name in WEB_TOOLS_BY_PREFERENCE:
+            score += 50 - WEB_TOOLS_BY_PREFERENCE.index(name)
         scored.append((-score, index, tool))
     scored.sort(key=lambda item: (item[0], item[1]))
     lines: list[str] = []
@@ -332,6 +339,12 @@ class PlanningEngine:
         # produces the model explaining it cannot reach a repository -- with the tools that
         # could have sitting unused. Only fires when such a tool is actually offered.
         if matching_repository_tool(text, available_tools):
+            return True
+        # And for the web tools: "what is the dollar rate today?", "search the central bank's
+        # site", or a pasted link is short and names no second step, yet only web_search or
+        # fetch_url can answer it. Skipping planning there produced "I have no current data"
+        # and "I cannot access the internet" with both tools offered (2026-12-14).
+        if matching_web_tool(text, available_tools):
             return True
         if len(text) < 40:
             return False

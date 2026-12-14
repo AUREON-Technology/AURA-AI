@@ -39,6 +39,7 @@ __all__ = [
     "NETWORK_TAG",
     "PERSONAL_DATA_TAG",
     "MAY_TAINT_TAG",
+    "PUBLIC_WEB_OUTPUT_TAG",
     "may_taint",
 ]
 
@@ -65,6 +66,17 @@ PERSONAL_DATA_TAG = "personal_data"
 #: after it, exactly as they do for ``untrusted_content``: a taint decided at run time is still
 #: a taint a concurrent write must not race.
 MAY_TAINT_TAG = "may_taint"
+
+#: Marks a tool whose output is only what the public web returned for an address or a query --
+#: ``web_search``, ``fetch_url``, ``get_weather``: nothing of the person's own, nothing from a
+#: connected account. Its output raises the turn to INTERNAL, the level of the person's own
+#: message, instead of SENSITIVE (ADR-030, amendment 2): a public page is not more private than
+#: the question that asked for it, and a deployment whose only general-purpose provider takes
+#: INTERNAL content could otherwise never answer from a search it ran. The tag changes nothing
+#: else -- such a tool still carries ``untrusted_content`` and taints the turn. Pinned to an exact
+#: set by ``tests/security/test_public_web_output_tag.py``: a tool that can reach the person's
+#: own data (``research_topic`` reads their documents too) must never carry it.
+PUBLIC_WEB_OUTPUT_TAG = "public_web_output"
 
 
 def may_taint(spec: object) -> bool:
