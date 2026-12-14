@@ -94,6 +94,7 @@ GET /api/v3/agents/subtasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks  query=limit,persona,since,status  body=-  ok=200=untyped
 GET /api/v3/agents/tasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks/{task_id}/artifact  query=-  body=-  ok=200=object
+GET /api/v3/agents/tasks/{task_id}/thread  query=-  body=-  ok=200=TaskThreadResponse
 GET /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
 GET /api/v3/approvals  query=cursor,limit,since,status,tool,until  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}  query=-  body=-  ok=200=object
@@ -252,6 +253,7 @@ POST /api/v3/agents/tasks  query=-  body=TaskCreateRequest  ok=200=untyped
 POST /api/v3/agents/tasks/attachments  query=-  body=Body_upload_attachment_api_v3_agents_tasks_attachments_post  ok=201=untyped
 POST /api/v3/agents/tasks/{task_id}/approve  query=-  body=TaskApproveRequest  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/cancel  query=-  body=-  ok=200=untyped
+POST /api/v3/agents/tasks/{task_id}/follow-up  query=-  body=FollowUpRequest  ok=202=FollowUpResponse
 POST /api/v3/agents/tasks/{task_id}/plan/approve  query=-  body=PlanActionRequest  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/plan/feedback  query=-  body=aura_core__api__agent_tasks__register_agent_task_ops___locals___PlanFeedbackRequest  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/plan/reject  query=-  body=PlanActionRequest  ok=200=untyped

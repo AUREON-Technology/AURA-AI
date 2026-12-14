@@ -232,6 +232,19 @@ def register_agent_task_ops(
         #: The person's next message to the Engineer in this build.
         message: str = Field(min_length=1, max_length=8000)
 
+    class TaskThreadResponse(BaseModel):
+        #: Every turn of the build, oldest first, each as ``AgentTask.public()``.
+        tasks: list[dict[str, Any]]
+        count: int
+
+    class FollowUpResponse(BaseModel):
+        #: The new turn (``task``, its ``queue`` place, ``idempotent_replay``) and the turn it
+        #: continues as ``plan_task``, as ``_plan_response`` writes them.
+        task: dict[str, Any]
+        queue: dict[str, Any] | None = None
+        idempotent_replay: bool | None = None
+        plan_task: dict[str, Any] | None = None
+
     store = container.agent_task_store
     settings = container.settings.agent_tasks
 
@@ -1334,7 +1347,7 @@ def register_agent_task_ops(
                                "text": "Earlier parts of this build's conversation are not carried."})
         return entries
 
-    @router.get("/agents/tasks/{task_id}/thread")
+    @router.get("/agents/tasks/{task_id}/thread", response_model=TaskThreadResponse)
     async def task_thread(
         request: Request, task_id: str, caller: Any = Depends(principal),
     ) -> JSONResponse:
@@ -1346,7 +1359,9 @@ def register_agent_task_ops(
         tasks = await _thread(caller, task)
         return JSONResponse(content={"tasks": [t.public() for t in tasks], "count": len(tasks)})
 
-    @router.post("/agents/tasks/{task_id}/follow-up")
+    @router.post(
+        "/agents/tasks/{task_id}/follow-up", status_code=202, response_model=FollowUpResponse,
+    )
     async def follow_up(
         request: Request, task_id: str, payload: FollowUpRequest,
         caller: Any = Depends(principal),
