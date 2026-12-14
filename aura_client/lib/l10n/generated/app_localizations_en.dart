@@ -6866,6 +6866,46 @@ class AppLocalizationsEn extends AppLocalizations {
       'This is still being sent. Try again in a moment.';
 
   @override
+  String get agentTaskErrFollowUpTaken =>
+      'This build already has a newer message. Open it to carry on from there.';
+
+  @override
+  String get agentTaskErrNotFollowable =>
+      'You can message the Engineer again once this turn has ended.';
+
+  @override
+  String get agentTaskChatHeading => 'Message the Engineer';
+
+  @override
+  String get agentTaskChatNote =>
+      'The Engineer carries on in this build with what was said so far. Each push, commit and pull request still asks you first.';
+
+  @override
+  String get agentTaskChatHint => 'Ask for a change, a fix or the next step';
+
+  @override
+  String get agentTaskChatSend => 'Send';
+
+  @override
+  String get agentTaskChatSentSnack => 'Sent. The Engineer is on it.';
+
+  @override
+  String get agentTaskChatWaitNote =>
+      'You can message the Engineer once this turn ends.';
+
+  @override
+  String get agentTaskConversationHeading => 'Earlier in this build';
+
+  @override
+  String get agentTaskEngineerSaid => 'Engineer';
+
+  @override
+  String get agentTaskOpenNextMessage => 'Open the next message in this build';
+
+  @override
+  String get agentTaskOpenEarlierTurn => 'Open the turn this answers';
+
+  @override
   String get agentTaskStoppingSnack =>
       'Stopping the task. It will stop in a few seconds.';
 
