@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:aura_client/core/ai/chat_previous_agent.dart';
 import 'package:aura_client/core/ai/chat_remote_relay.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
@@ -613,6 +614,16 @@ class ChatRepository {
       // builds the request, and it is cleared below whether or not it was.
       if (confirmModelOverride) _ref.read(chatModelConfirmationsProvider.notifier).add(conversationId);
       if (remoteLinkId != null) _ref.read(chatRemoteRelaysProvider.notifier).set(conversationId, remoteLinkId);
+      // ADR-079: an automatic turn tells the server which agent answered last, so a short
+      // follow-up stays with it. Best effort: without it the server simply routes afresh.
+      if (activeAgentId == kAutoAgentId) {
+        try {
+          final previous = await _lastAnsweringAgent(conversationId, exceptId: assistantMsgId);
+          if (previous != null) _ref.read(chatPreviousAgentsProvider.notifier).set(conversationId, previous);
+        } catch (e) {
+          debugPrint("[ChatRepository] could not read the previous agent: $e");
+        }
+      }
       final sseOutcome = await _sendViaSse(
         message: userContent,
         sessionId: conversationId,
@@ -1555,6 +1566,22 @@ class ChatRepository {
     final meta = TurnMeta.decode(row.turnMetaJson);
     if (meta.skillProposal == null || meta.skillProposalResolved) return;
     await _updateMessageTurnMeta(messageId, meta.copyWith(skillProposalResolved: true));
+  }
+
+  /// The agent that answered [conversationId]'s latest reply before [exceptId] (ADR-079): the
+  /// lead the server picked for an automatic turn, or the persona it resolved to. Null when the
+  /// chat has no earlier reply, or that reply does not say.
+  Future<String?> _lastAnsweringAgent(String conversationId, {required String exceptId}) async {
+    final rows = await (_db.select(_db.messages)
+          ..where((m) =>
+              m.conversationId.equals(conversationId) & m.role.equals('assistant') & m.id.equals(exceptId).not())
+          ..orderBy([(m) => OrderingTerm.desc(m.createdAt)])
+          ..limit(1))
+        .get();
+    if (rows.isEmpty) return null;
+    final meta = TurnMeta.decode(rows.first.turnMetaJson);
+    final agent = meta.route?.lead ?? meta.resolvedAgent;
+    return agent == null || agent.isEmpty || agent == kAutoAgentId ? null : agent;
   }
 
   Future<void> _updateMessageTurnMeta(String messageId, TurnMeta meta) async {

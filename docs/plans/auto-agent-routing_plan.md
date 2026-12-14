@@ -82,8 +82,11 @@ The owner approved this plan ("Build it") on 2026-12-14 at 23:14 UTC.
 ## App (`aura_client`, phone, web and desktop chat)
 - `activeAgentIdProvider` default `auto`; chat sends `agent: auto` and `previous_agent`.
 - Remove `PersonaChip` from `chat_header.dart` (both widths) and `chat_sidebar.dart`; composer hint
-  becomes "Ask AURA anything" (en/ar); the Engineer bar keys on the answering agent, not the picker.
-- `TurnMeta` reads `route`; `TurnStep` gains `agent`; `StepLogPanel` shows `route` and `agent` steps
+  becomes "Ask AURA anything" (en/ar). The Engineer bar still follows a pinned `engineer` (the Agent
+  panel); automatic routing never picks the Engineer, so nothing else changes there.
+- `previous_agent` is read from the chat's latest reply (its route's lead, else `resolved_agent`)
+  and handed to the stream client through a one-send provider, like the Remote Control relay.
+- `TurnMeta` reads `route`; a helper step's detail is its task; `StepLogPanel` shows `route` and `agent` steps
   with their own icons; the bubble badge names the lead and helpers; the mismatch banner is shown
   only for an explicit persona.
 - Retry and approval resends keep the persona the held turn ran as (unchanged).

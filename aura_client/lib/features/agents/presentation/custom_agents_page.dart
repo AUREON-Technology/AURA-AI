@@ -88,7 +88,7 @@ class _CustomAgentsPageState extends ConsumerState<CustomAgentsPage> {
     await _run(agent.id, () async {
       await ref.read(customAgentsRepositoryProvider).delete(agent.id);
       // A chat must not keep naming an agent that no longer exists: the server would answer 404.
-      ref.read(activeAgentIdProvider.notifier).restoreIfStill(agent.id, 'orchestrator');
+      ref.read(activeAgentIdProvider.notifier).restoreIfStill(agent.id, kAutoAgentId);
     }, l10n.customAgentDeleted);
   }
 

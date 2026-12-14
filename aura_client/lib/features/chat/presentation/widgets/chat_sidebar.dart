@@ -15,7 +15,6 @@ import '../../data/chats_list_activity.dart';
 import '../chat_view_model.dart';
 import '../chats_list_grouping.dart';
 import 'conversation_session_sheets.dart';
-import 'persona_picker.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -449,10 +448,6 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Divider(color: palette.border, height: 32),
-                Text(l10n.chatActivePersonaHeader, style: headerStyle),
-                const SizedBox(height: AuraSpacing.md),
-                const PersonaChip(),
-                const SizedBox(height: AuraSpacing.md),
                 Row(
                   children: [
                     Expanded(

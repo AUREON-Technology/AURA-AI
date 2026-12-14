@@ -206,6 +206,7 @@ class _StepRow extends StatelessWidget {
                       fontSize: 12,
                       color: switch (step.status) {
                         'blocked' || 'degraded' => palette.warning,
+                        'failed' when step.kind == 'agent' => palette.warning,
                         'failed' => palette.danger,
                         _ => palette.textSecondary,
                       },
@@ -226,6 +227,14 @@ class _StepRow extends StatelessWidget {
       // The skill step (ADR-076): a skill was picked for this request, or one was found online.
       case 'succeeded' when step.kind == 'skill':
         return Icon(Icons.auto_awesome, size: 16, color: palette.success);
+      // Routing (ADR-079): the agent picked to answer, and each helper that answered its part.
+      case 'succeeded' when step.kind == 'route':
+        return Icon(Icons.alt_route, size: 16, color: palette.success);
+      case 'succeeded' when step.kind == 'agent':
+        return Icon(Icons.group_outlined, size: 16, color: palette.success);
+      // A helper that ran out of time or failed: the lead answers without it, so not an error.
+      case 'failed' when step.kind == 'agent':
+        return Icon(Icons.warning_amber_rounded, size: 16, color: palette.warning);
       // `done` is what the vision step sends on success (ADR-031); plan steps send `succeeded`.
       case 'succeeded':
       case 'done':

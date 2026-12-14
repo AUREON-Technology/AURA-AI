@@ -17847,6 +17847,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connections'**
   String get ideSettingsConnections;
+
+  /// Chat: name for the assistant when it picks the agent for each message itself (ADR-079); also fills the composer hint, e.g. Ask AURA anything
+  ///
+  /// In en, this message translates to:
+  /// **'AURA'**
+  String get chatPersonaAuto;
+
+  /// Chat reply: after the name of the agent that answered, the other agents that helped with parts of the request (ADR-079)
+  ///
+  /// In en, this message translates to:
+  /// **'with help from {names}'**
+  String chatAgentHelpedBy(String names);
 }
 
 class _AppLocalizationsDelegate

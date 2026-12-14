@@ -64,6 +64,10 @@ class TurnMeta {
   // Client-side only: the person approved or dismissed [skillProposal], so its card is not
   // offered again.
   final bool skillProposalResolved;
+  // Who the server picked for an automatic turn (`done.route`, ADR-079): the lead agent that
+  // answered and any helpers it asked. Null for a turn that named its persona, or from an older
+  // backend.
+  final TurnRoute? route;
 
   const TurnMeta({
     this.turnId,
@@ -95,6 +99,7 @@ class TurnMeta {
     this.skillOrigin,
     this.skillProposal,
     this.skillProposalResolved = false,
+    this.route,
   });
 
   /// Whether the reply should still offer the found skill for approval.
@@ -132,6 +137,7 @@ class TurnMeta {
     String? skillOrigin,
     SkillProposal? skillProposal,
     bool? skillProposalResolved,
+    TurnRoute? route,
   }) {
     return TurnMeta(
       turnId: turnId ?? this.turnId,
@@ -163,6 +169,7 @@ class TurnMeta {
       skillOrigin: skillOrigin ?? this.skillOrigin,
       skillProposal: skillProposal ?? this.skillProposal,
       skillProposalResolved: skillProposalResolved ?? this.skillProposalResolved,
+      route: route ?? this.route,
     );
   }
 
@@ -195,6 +202,7 @@ class TurnMeta {
         if (skillName != null) 'skill': {'name': skillName, 'origin': ?skillOrigin},
         if (skillProposal != null) 'skill_proposal': skillProposal!.toJson(),
         if (skillProposalResolved) 'skill_proposal_resolved': true,
+        if (route != null) 'route': route!.toJson(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -265,6 +273,7 @@ class TurnMeta {
           ? SkillProposal.fromJson(Map<String, dynamic>.from(json['skill_proposal'] as Map))
           : null,
       skillProposalResolved: json['skill_proposal_resolved'] == true,
+      route: TurnRoute.tryParse(json['route']),
     );
   }
 
@@ -298,6 +307,81 @@ class TurnMeta {
     if (raw is List) return raw.isNotEmpty;
     return false;
   }
+}
+
+/// Who the server picked for an automatic turn (`route`, `RouteDecision.as_dict`, ADR-079).
+class TurnRoute {
+  const TurnRoute({required this.lead, this.method, this.agents = const []});
+
+  /// The id of the agent that answered: a built-in persona, or `custom:<id>` for the person's own.
+  final String lead;
+
+  /// How the lead was picked: `model`, `words`, `sticky`, `words_fallback`, `fallback` or `off`.
+  final String? method;
+
+  /// The lead first, then each helper in the order it was asked.
+  final List<TurnRouteAgent> agents;
+
+  TurnRouteAgent? get leadAgent => agents.where((a) => a.role == 'lead').firstOrNull;
+  List<TurnRouteAgent> get helpers => agents.where((a) => a.role == 'helper').toList();
+
+  Map<String, dynamic> toJson() => {
+        'lead': lead,
+        'method': ?method,
+        'agents': [for (final agent in agents) agent.toJson()],
+      };
+
+  static TurnRoute? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final lead = raw['lead']?.toString();
+    if (lead == null || lead.isEmpty) return null;
+    final agents = raw['agents'];
+    return TurnRoute(
+      lead: lead,
+      method: raw['method']?.toString(),
+      agents: agents is List
+          ? [
+              for (final agent in agents.whereType<Map>())
+                if (agent['id'] != null) TurnRouteAgent.fromJson(Map<String, dynamic>.from(agent)),
+            ]
+          : const [],
+    );
+  }
+}
+
+/// One agent of an automatic turn: the lead, or a helper with the part it was asked to do.
+class TurnRouteAgent {
+  const TurnRouteAgent({required this.id, this.name, this.role = 'lead', this.status, this.task});
+
+  final String id;
+  final String? name;
+
+  /// `lead` or `helper`.
+  final String role;
+
+  /// For a helper: `done`, `failed`, `timeout` or `pending`.
+  final String? status;
+
+  /// For a helper: the part of the request it was asked to answer.
+  final String? task;
+
+  bool get helped => role == 'helper' && status == 'done';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': ?name,
+        'role': role,
+        'status': ?status,
+        'task': ?task,
+      };
+
+  factory TurnRouteAgent.fromJson(Map<String, dynamic> json) => TurnRouteAgent(
+        id: json['id'].toString(),
+        name: json['name']?.toString(),
+        role: json['role']?.toString() ?? 'lead',
+        status: json['status']?.toString(),
+        task: json['task']?.toString(),
+      );
 }
 
 /// What the server decided about planning one turn (`done.plan_mode`, `PlanDecision.as_dict`):
@@ -465,6 +549,17 @@ class TurnStep {
     return json['command']?.toString();
   }
 
+  /// The step's detail as text. A routing step (ADR-079) sends structured detail: a helper's
+  /// is its task, which is what a person reads; the route's is already in its description.
+  static String? _detailOf(Map<String, dynamic> json) {
+    final detail = json['detail'];
+    if (detail is Map) {
+      if (json['kind'] == 'route') return null;
+      if (json['kind'] == 'agent') return detail['task']?.toString();
+    }
+    return detail?.toString();
+  }
+
   factory TurnStep.fromJson(Map<String, dynamic> json) {
     return TurnStep(
       stepId: (json['step_id'] ?? json['id'])?.toString(),
@@ -475,7 +570,7 @@ class TurnStep {
       // were never worth rendering. `label` here is kept for backward compatibility with any
       // already-persisted `TurnStep` JSON that only ever had that key.
       label: (json['description'] ?? json['label'] ?? json['name'] ?? json['kind'])?.toString(),
-      detail: json['detail']?.toString(),
+      detail: _detailOf(json),
       elapsedMs: (json['elapsed_ms'] as num?)?.toDouble(),
       tool: json['tool']?.toString(),
       outcome: json['outcome']?.toString(),

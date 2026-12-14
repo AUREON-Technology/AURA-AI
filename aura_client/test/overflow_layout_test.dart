@@ -5,9 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
-import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_header.dart';
-import 'package:aura_client/features/chat/presentation/widgets/persona_picker.dart';
 import 'package:aura_client/features/sync/sync_engine.dart';
 
 const _phoneSize = Size(360, 640);
@@ -23,70 +21,7 @@ class _IdleSyncEngine extends SyncEngine {
   SyncState build() => SyncState.synced;
 }
 
-List<AgentInfo> _sevenPersonas() {
-  return const [
-    AgentInfo(
-      id: 'orchestrator',
-      description: 'Routes work across every domain of your life.',
-      version: '1',
-    ),
-    AgentInfo(
-      id: 'task_planner',
-      description: 'Breaks goals into dated, prioritized tasks.',
-      version: '1',
-    ),
-    AgentInfo(
-      id: 'finance_advisor',
-      description: 'Tracks spend, income, and budget tradeoffs.',
-      version: '1',
-    ),
-    AgentInfo(
-      id: 'health_companion',
-      description: 'Logs water, sleep, exercise, and recovery.',
-      version: '1',
-    ),
-    AgentInfo(
-      id: 'research_agent',
-      description: 'Searches knowledge and cites sources.',
-      version: '1',
-    ),
-    AgentInfo(
-      id: 'coding_agent',
-      description: 'Explains code and drafts implementations.',
-      version: '1',
-    ),
-    AgentInfo(
-      id: 'decision_agent',
-      description: 'Weighs options and recommends a next step.',
-      version: '1',
-    ),
-  ];
-}
-
 void main() {
-  testWidgets('persona picker sheet does not overflow on a 360x640 phone', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(_phoneSize);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          agentsProvider.overrideWith((ref) async => _sevenPersonas()),
-        ],
-        child: MaterialApp(
-          theme: AuraThemeV2.dark,
-          home: const Scaffold(body: PersonaPickerSheet()),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Choose a persona'), findsOneWidget);
-    expect(find.text('Orchestrator'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets(
     'section header with a long title ellipsizes instead of overflowing',
     (tester) async {
@@ -116,13 +51,14 @@ void main() {
     },
   );
 
-  testWidgets('mobile ChatHeader fits Health Companion at 360 and 336', (
+  testWidgets('mobile ChatHeader fits at 360 and 336, with no persona picker (ADR-079)', (
     tester,
   ) async {
     for (final size in [_phoneSize, _compactPhoneSize]) {
       await _pumpMobileChatHeader(tester, size);
       expect(tester.takeException(), isNull);
-      expect(find.text('Health Companion'), findsOneWidget);
+      // The server picks the agent for each message, so the header no longer names one.
+      expect(find.text('Health Companion'), findsNothing);
     }
   });
 }

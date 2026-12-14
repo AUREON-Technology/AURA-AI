@@ -2958,5 +2958,7 @@
   "ideCmdShowAgentPanel": "إظهار لوحة الوكيل",
   "ideCmdShowApprovals": "إظهار الموافقات",
   "ideSettingsMoreInAccount": "باقي الإعدادات في إعدادات الحساب",
-  "ideSettingsConnections": "الاتصالات"
+  "ideSettingsConnections": "الاتصالات",
+  "chatPersonaAuto": "أورا",
+  "chatAgentHelpedBy": "بمساعدة {names}"
 }

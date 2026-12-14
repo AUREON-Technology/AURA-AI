@@ -10,7 +10,6 @@ import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'chat_header_action_button.dart';
 import 'chat_header_overflow_menu.dart';
 import 'chat_sync_indicator.dart';
-import 'persona_picker.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class ChatHeader extends ConsumerWidget {
@@ -58,13 +57,10 @@ class ChatHeader extends ConsumerWidget {
           ],
           _HeaderAvatar(palette: palette),
           const SizedBox(width: AuraSpacing.sm),
+          // No persona picker (ADR-079): the server picks the agent for each message, and the
+          // reply says who answered.
           if (isMobile)
-            const Flexible(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: PersonaChip(shrink: true),
-              ),
-            )
+            const Spacer()
           else
             Expanded(
               child: _DesktopTitle(
@@ -93,8 +89,6 @@ class ChatHeader extends ConsumerWidget {
                 onPressed: () => context.push('/voice'),
               ),
             ],
-            const SizedBox(width: AuraSpacing.xs),
-            const PersonaChip(),
             if (onToggleInspector case final toggle?) ...[
               const SizedBox(width: AuraSpacing.xs),
               ChatHeaderActionButton(
