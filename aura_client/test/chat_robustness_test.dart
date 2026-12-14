@@ -202,7 +202,7 @@ void main() {
       final c = session();
       final repo = c.read(chatRepositoryProvider);
       await repo.rehydratePendingConfirmations('conv-1');
-      expect(c.read(activeAgentIdProvider), 'orchestrator', reason: 'the app restarted on the default');
+      expect(c.read(activeAgentIdProvider), kAutoAgentId, reason: 'the app restarted on the default');
 
       final ok = await repo.confirmPendingCalls(
           conversationId: 'conv-1', calls: c.read(pendingConfirmationProvider));

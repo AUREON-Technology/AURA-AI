@@ -189,7 +189,7 @@ void main() {
     expect(repo.cloned, [_id]);
   });
 
-  testWidgets('deleting the agent chat is using hands chat back to the main assistant', (tester) async {
+  testWidgets('deleting the agent chat is using hands chat back to automatic routing', (tester) async {
     final repo = _FakeRepo();
     final container = await _pump(tester, repo);
     container.read(activeAgentIdProvider.notifier).setAgent(_id);
@@ -199,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.deleted, [_id]);
-    expect(container.read(activeAgentIdProvider), 'orchestrator');
+    expect(container.read(activeAgentIdProvider), kAutoAgentId);
     expect(find.byKey(const Key('custom-agents-empty')), findsOneWidget);
   });
 
