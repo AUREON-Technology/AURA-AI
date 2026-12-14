@@ -188,7 +188,10 @@ class TestContainerWiring:
     def test_web_types_keep_the_https_policy_and_connector_is_off_without_track_ap(self, container) -> None:
         fetcher = container.source_fetcher
         assert isinstance(fetcher, CompositeFetcher)
-        assert isinstance(fetcher._fetchers[SourceType.WEB], HttpSourceFetcher)
+        web = fetcher._fetchers[SourceType.WEB]
+        # Europe PMC sources go to its API fetcher (2026-12-14); every other web source keeps
+        # the HTTPS policy fetcher.
+        assert isinstance(web._fallback, HttpSourceFetcher)
         assert SourceType.CONNECTOR not in fetcher._fetchers
 
     async def test_without_track_ap_a_connector_source_is_never_read(self, container) -> None:
