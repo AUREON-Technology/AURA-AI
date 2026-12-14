@@ -10,6 +10,7 @@ import 'package:aura_client/core/hostd/hostd_control_client_io.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/desktop/agent/agent_hub_panel.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
+import 'package:aura_client/desktop/shell/desktop_breakpoint.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/approvals/data/held_approvals.dart';
@@ -39,6 +40,16 @@ class _Control extends Fake implements HostdControlClient {
   Future<List<Map<String, dynamic>>> tasksList() async => [
         {'task_key': 'b1', 'branch': 'aura/branch-1', 'worktree_path': '/tmp/worktrees/b1', 'parent_root': '/tmp/p'},
       ];
+
+  /// The parent project's branch, which a task branch's diff stat is compared against.
+  @override
+  Future<Map<String, dynamic>> gitStatus({required String root}) async => {
+        'branch': 'main',
+        'upstream': null,
+        'ahead': 0,
+        'behind': 0,
+        'files': <Map<String, dynamic>>[],
+      };
 
   @override
   Future<Map<String, dynamic>> gitTaskDiffStat({required String taskKey, required String base}) async =>
@@ -286,7 +297,8 @@ void main() {
   });
 
   for (final locale in const [Locale('en'), Locale('ar')]) {
-    for (final size in const [Size(1280, 800), Size(800, 600)]) {
+    // The smallest window leaves the panel at its 180 px minimum.
+    for (final size in const [Size(1280, 800), Size(800, 600), kMinDesktopWindowSize]) {
       testWidgets('every tab fits ${size.width.toInt()} wide — ${locale.languageCode}', (tester) async {
         final strings = lookupAppLocalizations(locale);
         await app.withApp(

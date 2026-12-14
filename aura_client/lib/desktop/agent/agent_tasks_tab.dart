@@ -32,6 +32,11 @@ import 'package:aura_client/l10n/l10n.dart';
 /// the Agent activity page.
 const int kAgentTasksTabDoneLimit = 8;
 
+/// Below this panel width New task shows as an icon with its name as the tooltip, as the old Tasks
+/// panel drew it: beside the three icon buttons a label would have no room at the panel's 180 px
+/// minimum, which the smallest window always gives it.
+const double kAgentTasksTabLabelledNewMinWidth = 220;
+
 class AgentTasksTab extends ConsumerStatefulWidget {
   const AgentTasksTab({super.key, this.pollEvery = kAgentActivityPollEvery});
 
@@ -193,15 +198,27 @@ class _AgentTasksTabState extends ConsumerState<AgentTasksTab> {
             padding: const EdgeInsetsDirectional.only(start: AuraSpacing.xs, end: AuraSpacing.xs),
             child: Row(
               children: [
-                Flexible(
-                  child: TextButton.icon(
-                    key: const ValueKey('ide-tasks-new'),
-                    icon: const Icon(Icons.add, size: 16),
-                    label: Text(l10n.ideAgentTasksNew, overflow: TextOverflow.ellipsis),
-                    onPressed: () => context.push('/engineer-tasks/new'),
+                // Takes all the room the icons leave, so a long name shortens instead of
+                // overflowing.
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: constraints.maxWidth >= kAgentTasksTabLabelledNewMinWidth
+                        ? TextButton.icon(
+                            key: const ValueKey('ide-tasks-new'),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: Text(l10n.ideAgentTasksNew, overflow: TextOverflow.ellipsis),
+                            onPressed: () => context.push('/engineer-tasks/new'),
+                          )
+                        : IconButton(
+                            key: const ValueKey('ide-tasks-new'),
+                            tooltip: l10n.ideAgentTasksNew,
+                            icon: const Icon(Icons.add, size: 18),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => context.push('/engineer-tasks/new'),
+                          ),
                   ),
                 ),
-                const Spacer(),
                 IconButton(
                   key: const ValueKey('ide-tasks-refresh'),
                   tooltip: l10n.ideTasksRefresh,

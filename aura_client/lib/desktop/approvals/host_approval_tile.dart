@@ -94,20 +94,30 @@ class HostApprovalTile extends ConsumerWidget {
           ),
         ),
       const SizedBox(height: AuraSpacing.sm),
+      // The Agent panel can be as narrow as its 180 px minimum (always so at the smallest
+      // window), which leaves a card about 140 px. Each button keeps its own width where it fits,
+      // takes a row of its own when the two do not, and shortens its label rather than
+      // overflowing when even one does not.
       Wrap(
         spacing: AuraSpacing.sm,
         runSpacing: AuraSpacing.xs,
         children: [
-          AuraButton(
-            key: ValueKey('host-approval-reject-${approval.id}'),
-            label: l10n.pendingActionsReject,
-            variant: AuraButtonVariant.secondary,
-            onPressed: () => _answer(ref, false),
+          IntrinsicWidth(
+            child: AuraButton(
+              key: ValueKey('host-approval-reject-${approval.id}'),
+              label: l10n.pendingActionsReject,
+              variant: AuraButtonVariant.secondary,
+              expand: true,
+              onPressed: () => _answer(ref, false),
+            ),
           ),
-          AuraButton(
-            key: ValueKey('host-approval-approve-${approval.id}'),
-            label: l10n.ideApprove,
-            onPressed: () => _answer(ref, true),
+          IntrinsicWidth(
+            child: AuraButton(
+              key: ValueKey('host-approval-approve-${approval.id}'),
+              label: l10n.ideApprove,
+              expand: true,
+              onPressed: () => _answer(ref, true),
+            ),
           ),
         ],
       ),
