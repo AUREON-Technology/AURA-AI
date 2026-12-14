@@ -144,6 +144,7 @@ and both nginx server blocks. None of it is proven:
 
 ## Changed since 2026-10-01
 
+- 2026-12-14, `claude/knowledge-force-all` (draft PR, not deployed): Knowledge screen's Sources card gains a Super Admin "Force all" button with a reason and typed confirmation (ADR-078 amendment).
 - 2026-12-13, `claude/knowledge-licence-force-add` (draft PR, not deployed): Knowledge screen gains a force checkbox and reason on Register and Provenance, a "forced" licence badge and a "Forced by" line (ADR-078).
 - `1732618` (2026-10-11): `npm audit fix`, Next 15.5.23 → 15.5.27. Self-approvals are now
   recorded in the audit log.

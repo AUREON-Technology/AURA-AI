@@ -294,6 +294,7 @@ That needs a check in the Firebase console.
 
 ## Changed since 2026-10-20
 
+- 2026-12-14, `claude/knowledge-force-all` (draft PR, not deployed): `POST /admin/sources/force-all` forces every global source the licence checks keep out in one Super Admin action, with one reason and the `admin.source.force_all` audit entry (ADR-078 amendment).
 - 2026-12-13, `claude/knowledge-licence-force-add` (draft PR, not deployed): Super Admin force-add for knowledge sources past the licence checks, with a required reason, an `overridden` status, a `license_override` record and the `admin.source.force` audit entry (ADR-078, migration 0057).
 - `e7e0db1`: full-system audit at `699f27b`, with a remediation roadmap.
 - `3090b8f`: OpenRouter free models behind the per-slot `ALLOW_PROMPT_TRAINING` consent.
