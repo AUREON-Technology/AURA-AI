@@ -186,6 +186,7 @@ def test_no_package_joins_the_dependency_knot() -> None:
 #: retrieval, memory, the guard pipeline's output pass. Adding a module here is that decision.
 ROUTER_CALLERS: dict[str, str] = {
     "adaptation/labeling.py": "ADR-026: labels a twin's elements; the model only proposes, offline",
+    "agents/routing.py": "ADR-079: picks the lead and helpers of an auto turn the kernel is running, from agent names and hints",
     "api/v3.py": (
         "POST /complete, D6 inline code completion: a documented kernel bypass, require_local=True, "
         "one-shot with no history, retrieval or tools, under a tight latency budget"

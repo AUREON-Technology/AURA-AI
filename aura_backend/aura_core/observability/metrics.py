@@ -211,6 +211,13 @@ class Metrics:
             ("reason",),
         )
         self.turns_in_flight = self._gauge("turns_in_flight", "Turns currently executing.")
+        # ADR-079: which persona led an ``"auto"`` turn, how that was decided, and whether others
+        # helped. ``agent`` is the built-in persona (a custom agent counts as the one it is built
+        # on), so the label set stays bounded.
+        self.agent_routes = self._counter(
+            "agent_routes_total", "Automatically routed turns by lead persona, method and team.",
+            ("agent", "method", "team"),
+        )
 
         # -- http (F-24) ---------------------------------------------------------------
         # ``route`` is the matched route *template* (``/api/v3/sessions/{session_id}``), never

@@ -164,6 +164,10 @@ class AgentSpec:
     #: (``None`` for a built-in persona). Persona-specific behaviour keys on this, not on ``id``,
     #: which for a custom agent is ``custom:<id>`` and so never equals a built-in id (KAN-196).
     base_id: str | None = None
+    #: One line on what this persona is for, read by the automatic router (``agents/routing.py``,
+    #: ADR-079) when a turn asks for ``agent="auto"``. Empty means the router never picks it on its
+    #: own: ``analyst`` and ``engineer`` are reached only by name, behind their own consent.
+    routing_hint: str = ""
 
     def __post_init__(self) -> None:
         # An empty prefix matches every name: "everything" spelled so that it reads like a
@@ -365,11 +369,13 @@ def build_default_agent_registry(
             AgentSpec(
                 id="orchestrator", name="Orchestrator",
                 prompt_template_id=AGENT_PROMPT_IDS["orchestrator"],
+                routing_hint="General questions, everyday chat, and anything no other agent covers.",
                 allowed_tools=None, risk_ceiling=ToolSensitivity.SYSTEM, memory_scope="shared",
             ),
             AgentSpec(
                 id="task_planner", name="Task Planner",
                 prompt_template_id=AGENT_PROMPT_IDS["task_planner"],
+                routing_hint="Tasks, to-do lists, reminders, calendar events, schedules and planning a day or week.",
                 # propose_* for a client-confirmed write, create_*/list_* (Phase C2) for one this
                 # persona is trusted to make directly -- both reach real storage, the difference
                 # is only whether a human approves first.
@@ -385,6 +391,7 @@ def build_default_agent_registry(
             AgentSpec(
                 id="finance_advisor", name="Finance Advisor",
                 prompt_template_id=AGENT_PROMPT_IDS["finance_advisor"],
+                routing_hint="Money: budgets, expenses, income, savings, debts, prices and money decisions.",
                 allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {
                     "calculator", "propose_expense", "propose_income",
                     "create_finance_record", "list_finance_records",
@@ -395,6 +402,7 @@ def build_default_agent_registry(
             AgentSpec(
                 id="health_companion", name="Health Companion",
                 prompt_template_id=AGENT_PROMPT_IDS["health_companion"],
+                routing_hint="Health and wellbeing: sleep, food, exercise, weight, symptoms, stress and health logs.",
                 allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {
                     "propose_health_log", "create_health_record", "list_health_records",
                     "update_health_record", "delete_health_record",
@@ -404,6 +412,7 @@ def build_default_agent_registry(
             AgentSpec(
                 id="research_agent", name="Research Agent",
                 prompt_template_id=AGENT_PROMPT_IDS["research_agent"],
+                routing_hint="Looking things up: web research, sources, news, facts, summaries of documents and papers.",
                 # fetch_url and web_search are PUBLIC (they read the open web) and opt-in server-side
                 # (CONDITIONAL_TOOLS); naming them here only matters once a deployment configures
                 # them. Every tool below is PERSONAL or lower, so PERSONAL is the ceiling: the
@@ -417,6 +426,7 @@ def build_default_agent_registry(
             AgentSpec(
                 id="coding_agent", name="Coding Agent",
                 prompt_template_id=AGENT_PROMPT_IDS["coding_agent"],
+                routing_hint="Code: writing, explaining, reviewing or debugging code, scripts, SQL and data analysis.",
                 allowed_tools=(
                     _READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {"calculator"}
                     | _CODE_ANALYSIS_TOOLS | _DATA_ANALYSIS_TOOLS | _OPEN_PURE_CODE_TOOLS
@@ -426,6 +436,7 @@ def build_default_agent_registry(
             AgentSpec(
                 id="decision_agent", name="Decision Agent",
                 prompt_template_id=AGENT_PROMPT_IDS["decision_agent"],
+                routing_hint="Weighing a choice: comparing options, pros and cons, trade-offs and a recommendation.",
                 # Read-only and deliberately so: a decision-support persona that can also file a
                 # side-effecting propose_* call is a persona that can act on its own advice
                 # before a human has weighed in. That includes `remember_fact`: a durable write

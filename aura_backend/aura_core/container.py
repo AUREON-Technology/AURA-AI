@@ -841,6 +841,7 @@ class Container:
                 run_index=self.run_index,
                 audit=self.audit,
                 skills=self.skills,
+                agent_router=self._build_agent_router(),
             )
         )
         # ADR-059: with a cache every worker shares (Redis), stop / pause / redirect reach a turn another
@@ -1746,6 +1747,23 @@ class Container:
             library=load_library(), store=self.skills_store,
             matcher=SkillMatcher(self.router, mode=mode, timeout_s=cfg.match_timeout_s),
             source=source, project_root_for=project_root_for, clock=self.clock.now,
+        )
+
+    def _build_agent_router(self) -> Any:
+        """Automatic agent routing (ADR-079). ``AURA_AGENT_ROUTING=off`` leaves it unwired, and an
+        ``"auto"`` turn runs as the orchestrator, alone. As for skills, a deployment whose only
+        provider is the echo stand-in has no model to ask, so the word score decides."""
+        cfg = self.settings.agent_routing
+        if cfg.mode == "off":
+            return None
+        from .agents.routing import AgentRouter
+
+        mode = cfg.mode
+        if mode == "model" and all(p.kind == "echo" for p in self.settings.llm.enabled_providers):
+            mode = "words"
+        return AgentRouter(
+            self.router, mode=mode, timeout_s=cfg.timeout_s, max_agents=cfg.max_agents,
+            helper_deadline_s=cfg.helper_deadline_s,
         )
 
     def _build_cloud_clone(self) -> Any:
