@@ -119,6 +119,10 @@ class LicenseStatus(str, enum.Enum):
     APPROVED = "approved"
     RESTRICTED = "restricted"
     UNKNOWN = "unknown"
+    #: A Super Admin force-added the source past the licence checks, giving a reason. The
+    #: source feeds the global corpus whatever licence it states; ``license_override`` on the
+    #: source records who did it, when, why and which checks were skipped (ADR-078).
+    OVERRIDDEN = "overridden"
 
     def __str__(self) -> str:
         return self.value
@@ -535,6 +539,9 @@ class KnowledgeSource:
     license_status: LicenseStatus = LicenseStatus.UNKNOWN
     #: The credit line a citation must carry when the licence requires attribution (CC BY).
     attribution: str = ""
+    #: The latest Super Admin force-add past the licence checks: ``by``, ``at`` (ISO time),
+    #: ``reason`` and ``skipped_checks``. Kept as a record after the status changes again.
+    license_override: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -550,9 +557,13 @@ class KnowledgeSource:
 
         A source owned by a person or a project is that owner's own content, so the global
         policy does not apply to it. A global source needs an *approved* status **and** a licence
-        id on the allow-list: unknown means "nobody has checked", which is not permission.
+        id on the allow-list: unknown means "nobody has checked", which is not permission. The
+        one exception is ``overridden``: a Super Admin force-added it past these checks.
         """
         if self.owner_id is not None:
+            return True
+        if self.license_status is LicenseStatus.OVERRIDDEN:
+            # A Super Admin chose to skip the policy for this source, and the choice is recorded.
             return True
         if self.license_status is not LicenseStatus.APPROVED or not self.license_spdx:
             return False

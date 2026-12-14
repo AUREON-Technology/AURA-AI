@@ -87,11 +87,11 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/customers/{workspace_id}/void-payment` | — | `aura_admin/app/(console)/customers/page.tsx:103` | — | called |  |
 | GET | `/api/v3/admin/engineer/activity` | — | `aura_admin/app/(console)/engineer/page.tsx:51` | — | called |  |
 | POST | `/api/v3/admin/index/rebuild` | — | — | — | none | to wire: admin console page missing for this route |
-| POST | `/api/v3/admin/index/rollback` | — | `aura_admin/app/(console)/knowledge/page.tsx:663` | — | called |  |
-| GET | `/api/v3/admin/indexes` | — | `aura_admin/app/(console)/knowledge/page.tsx:305` | — | called |  |
+| POST | `/api/v3/admin/index/rollback` | — | `aura_admin/app/(console)/knowledge/page.tsx:722` | — | called |  |
+| GET | `/api/v3/admin/indexes` | — | `aura_admin/app/(console)/knowledge/page.tsx:344` | — | called |  |
 | GET | `/api/v3/admin/jobs/{task_id}` | — | — | — | none | to wire: admin console page missing for this route |
-| DELETE | `/api/v3/admin/knowledge/documents/{document_id}/cag-pin` | — | `aura_admin/app/(console)/knowledge/page.tsx:192` | — | called |  |
-| POST | `/api/v3/admin/knowledge/documents/{document_id}/cag-pin` | — | `aura_admin/app/(console)/knowledge/page.tsx:192` | — | called |  |
+| DELETE | `/api/v3/admin/knowledge/documents/{document_id}/cag-pin` | — | `aura_admin/app/(console)/knowledge/page.tsx:229` | — | called |  |
+| POST | `/api/v3/admin/knowledge/documents/{document_id}/cag-pin` | — | `aura_admin/app/(console)/knowledge/page.tsx:229` | — | called |  |
 | GET | `/api/v3/admin/learning/datasets/{digest}` | — | `aura_admin/app/(console)/learning/page.tsx:56` | — | called |  |
 | GET | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/learning/page.tsx:80` | — | called |  |
 | POST | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/models/page.tsx:99` | — | called |  |
@@ -121,19 +121,19 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/admin/prompts/{template_id}/pin` | — | `aura_admin/app/(console)/prompts/page.tsx:90` | — | called |  |
 | POST | `/api/v3/admin/prompts/{template_id}/pin` | — | `aura_admin/app/(console)/prompts/page.tsx:67` | — | called |  |
 | POST | `/api/v3/admin/providers/{name}/reset-circuit` | — | `aura_admin/app/(console)/providers/page.tsx:78` | — | called |  |
-| POST | `/api/v3/admin/refresh` | — | `aura_admin/app/(console)/knowledge/page.tsx:317` | — | called |  |
-| GET | `/api/v3/admin/refresh/latest` | — | `aura_admin/app/(console)/knowledge/page.tsx:306` | — | called |  |
+| POST | `/api/v3/admin/refresh` | — | `aura_admin/app/(console)/knowledge/page.tsx:356` | — | called |  |
+| GET | `/api/v3/admin/refresh/latest` | — | `aura_admin/app/(console)/knowledge/page.tsx:345` | — | called |  |
 | GET | `/api/v3/admin/scorecard` | — | `aura_admin/src/components/scorecard-card.tsx:51` | — | called |  |
 | GET | `/api/v3/admin/service-keys` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:96` | — | called |  |
 | POST | `/api/v3/admin/service-keys` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:118` | — | called |  |
 | POST | `/api/v3/admin/service-keys/{key_id}/revoke` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:252` | — | called |  |
-| GET | `/api/v3/admin/sources` | — | `aura_admin/app/(console)/knowledge/page.tsx:304` | — | called |  |
-| POST | `/api/v3/admin/sources` | — | `aura_admin/app/(console)/knowledge/page.tsx:602` | — | called |  |
-| DELETE | `/api/v3/admin/sources/{source_id}` | — | `aura_admin/app/(console)/knowledge/page.tsx:552` | — | called |  |
-| PATCH | `/api/v3/admin/sources/{source_id}` | — | `aura_admin/app/(console)/knowledge/page.tsx:470` | — | called |  |
-| GET | `/api/v3/admin/sources/{source_id}/documents` | — | `aura_admin/app/(console)/knowledge/page.tsx:182` | — | called |  |
-| PUT | `/api/v3/admin/sources/{source_id}/provenance` | — | `aura_admin/app/(console)/knowledge/page.tsx:111` | — | called |  |
-| POST | `/api/v3/admin/sources/{source_id}/takedown` | — | `aura_admin/app/(console)/knowledge/page.tsx:150` | — | called |  |
+| GET | `/api/v3/admin/sources` | — | `aura_admin/app/(console)/knowledge/page.tsx:343` | — | called |  |
+| POST | `/api/v3/admin/sources` | — | `aura_admin/app/(console)/knowledge/page.tsx:655` | — | called |  |
+| DELETE | `/api/v3/admin/sources/{source_id}` | — | `aura_admin/app/(console)/knowledge/page.tsx:600` | — | called |  |
+| PATCH | `/api/v3/admin/sources/{source_id}` | — | `aura_admin/app/(console)/knowledge/page.tsx:518` | — | called |  |
+| GET | `/api/v3/admin/sources/{source_id}/documents` | — | `aura_admin/app/(console)/knowledge/page.tsx:219` | — | called |  |
+| PUT | `/api/v3/admin/sources/{source_id}/provenance` | — | `aura_admin/app/(console)/knowledge/page.tsx:148` | — | called |  |
+| POST | `/api/v3/admin/sources/{source_id}/takedown` | — | `aura_admin/app/(console)/knowledge/page.tsx:187` | — | called |  |
 | GET | `/api/v3/admin/status` | — | `aura_admin/app/(console)/page.tsx:25`, `aura_admin/app/(console)/prompts/page.tsx:22` (+1) | — | called |  |
 | GET | `/api/v3/admin/twin/diff` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | POST | `/api/v3/admin/twin/snapshot` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |

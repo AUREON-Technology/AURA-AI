@@ -74,10 +74,19 @@ export type KnowledgeSource = {
   domains?: string[];
   language?: string | null;
   license_spdx?: string | null;
-  license_status?: "approved" | "restricted" | "unknown";
+  license_status?: "approved" | "restricted" | "unknown" | "overridden";
   attribution?: string;
   /** False: the nightly refresh skips it (a global source needs an approved licence). */
   ingestible?: boolean;
+  /** Set while a Super Admin's forced add is what lets the source in (ADR-078). */
+  license_override?: {
+    by: string;
+    by_user_id: string;
+    at: string;
+    reason: string;
+    skipped_checks: string[];
+    license_spdx: string | null;
+  } | null;
 };
 
 /** What a takedown or a source delete retired (aura_core/knowledge/source_retirement.py). */

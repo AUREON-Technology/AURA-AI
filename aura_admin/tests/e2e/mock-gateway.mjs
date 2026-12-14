@@ -2288,7 +2288,24 @@ const server = http.createServer(async (request, response) => {
     };
     try {
       let status = null;
-      if (body.restricted === true) status = "restricted";
+      // ADR-078: a forced update needs a reason and skips the licence checks; a takedown is still
+      // lifted only with restricted: false.
+      if (body.force === true) {
+        const reason = String(body.force_reason || "").trim();
+        if (reason.length < 3) throw new Error("a forced add needs force_reason: say why the licence checks are skipped");
+        if (body.restricted === true) throw new Error("force and restricted=true contradict each other");
+        if (source.license_status === "restricted" && body.restricted !== false) {
+          throw new Error("this source was taken down; send restricted=false with force to bring it back");
+        }
+        const spdx = typeof body.license_spdx === "string" ? body.license_spdx.trim() : source.license_spdx;
+        const skipped = !spdx ? ["licence_not_stated"]
+          : ALLOWED_LICENCES.includes(spdx.toLowerCase()) ? [] : ["licence_not_on_allow_list"];
+        status = skipped.length ? "overridden" : "approved";
+        source.license_override = skipped.length ? {
+          by: "root@aura.local", by_user_id: "root", at: new Date().toISOString(), reason,
+          skipped_checks: skipped, license_spdx: spdx || null,
+        } : source.license_override;
+      } else if (body.restricted === true) status = "restricted";
       else if (body.license_spdx !== undefined && body.license_spdx !== null) {
         status = source.license_status === "restricted" && body.restricted !== false ? null : checked(body.license_spdx);
       } else if (body.restricted === false) status = checked(source.license_spdx);
@@ -2297,7 +2314,8 @@ const server = http.createServer(async (request, response) => {
       }
       if (Array.isArray(body.domains)) source.domains = body.domains.map((d) => String(d).trim().toLowerCase()).filter(Boolean);
       if (status) source.license_status = status;
-      source.ingestible = source.license_status === "approved" && source.enabled;
+      if (source.license_status !== "overridden") source.license_override = null;
+      source.ingestible = ["approved", "overridden"].includes(source.license_status) && source.enabled;
     } catch (err) {
       auraError(response, 422, "validation_error", err.message, false, err.details);
       return;

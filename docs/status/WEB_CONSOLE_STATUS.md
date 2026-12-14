@@ -4,7 +4,7 @@
 (Next 15.5.27). On Railway it moves to its own host, `https://console.aureon-ai.tech/`, served
 from the root; the VPS stacks keep `/console` (see "Domain move" below). The Flutter client's web
 target (`aura_client/web/`) is a different thing: it is built locally but deployed nowhere.
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes; see the 2026-12-13 update in Summary).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary).
 
 ## Domain move to `console.aureon-ai.tech` (2026-11-18)
 
@@ -144,6 +144,7 @@ and both nginx server blocks. None of it is proven:
 
 ## Changed since 2026-10-01
 
+- 2026-12-13, `claude/knowledge-licence-force-add` (draft PR, not deployed): Knowledge screen gains a force checkbox and reason on Register and Provenance, a "forced" licence badge and a "Forced by" line (ADR-078).
 - `1732618` (2026-10-11): `npm audit fix`, Next 15.5.23 → 15.5.27. Self-approvals are now
   recorded in the audit log.
 - `feb32d6` (2026-10-12): the Dockerfile installs with `npm ci` from the lockfile.

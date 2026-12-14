@@ -523,8 +523,8 @@ attestation). That path is fail-closed: only Developer+ receive a session. Mobil
 | `POST /admin/providers/{name}/reset-circuit` | Admin+ | Close a circuit breaker |
 | `GET /admin/sources` | Admin+ | Approved knowledge sources |
 | `PATCH /admin/sources/{id}` | Admin+ | Enable or disable a source |
-| `POST /admin/sources` | SuperAdmin | Register a source (id: letters, digits, `.`, `_`, `:`, `-`; starts with a letter or digit). Optional provenance: `name`, `publisher`, `domains`, `language`, `license_spdx`, `attribution`. A `license_spdx` outside `AURA_KNOWLEDGE_ALLOWED_LICENSES` is a 422; none leaves the source registered but not `ingestible` |
-| `PUT /admin/sources/{id}/provenance` | SuperAdmin | Add or correct a source's provenance and licence. Naming an allowed licence approves it; another is a 422 and nothing changes |
+| `POST /admin/sources` | SuperAdmin | Register a source (id: letters, digits, `.`, `_`, `:`, `-`; starts with a letter or digit). Optional provenance: `name`, `publisher`, `domains`, `language`, `license_spdx`, `attribution`. A `license_spdx` outside `AURA_KNOWLEDGE_ALLOWED_LICENSES` is a 422; none leaves the source registered but not `ingestible`. With `force: true` and a `force_reason`, a missing or unlisted licence is accepted as `overridden` and recorded in `license_override` and the audit log (ADR-078) |
+| `PUT /admin/sources/{id}/provenance` | SuperAdmin | Add or correct a source's provenance and licence. Naming an allowed licence approves it; another is a 422 and nothing changes. `force: true` with a `force_reason` skips the licence checks as on create; a restricted source also needs `restricted=false` (ADR-078) |
 | `DELETE /admin/sources/{id}` | SuperAdmin | Remove a source |
 | `GET /admin/approvals` | Admin+ | Pending and historical approvals |
 | `POST /admin/approvals/{id}/decide` | Admin+; SuperAdmin for `connector_registration` and `blueprint_deployment` | Approve or reject |
