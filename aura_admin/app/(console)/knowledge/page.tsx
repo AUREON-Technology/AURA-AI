@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe, runInBackground } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
+import type { MessageKey } from "@/lib/i18n";
 import type { KnowledgeSource, Me, Retirement, SourceDocument } from "@/lib/types";
 
 /** The latest triggered refresh, as `GET /admin/refresh/latest` returns it (shared across workers). */
@@ -26,11 +27,32 @@ type RefreshRun = {
   report: {
     index_rebuild?: string;
     totals?: Record<string, number>;
-    sources?: { id: string; fetched: number; ingested: number; error: string | null; held: string[]; would_apply: boolean | null }[];
+    sources?: { id: string; fetched: number; ingested: number; error: string | null; held: string[]; would_apply: boolean | null; fetcher?: string | null }[];
   } | null;
 };
 
 const LICENCE_TONE = { approved: "ok", restricted: "bad", unknown: "warn", overridden: "warn" } as const;
+
+/** The console's name for a source reader (aura_core/learning/source_router.py). */
+const FETCHER_KEYS: Record<string, MessageKey> = {
+  "api:europepmc": "knowledge.fetcher.api_europepmc",
+  "api:arxiv": "knowledge.fetcher.api_arxiv",
+  "api:pubmed": "knowledge.fetcher.api_pubmed",
+  "api:wikipedia": "knowledge.fetcher.api_wikipedia",
+  "api:openalex": "knowledge.fetcher.api_openalex",
+  "api:github": "knowledge.fetcher.api_github",
+  site: "knowledge.fetcher.site",
+  "site:feed": "knowledge.fetcher.site_feed",
+  "site:sitemap": "knowledge.fetcher.site_sitemap",
+  "site:crawl": "knowledge.fetcher.site_crawl",
+  "site:page": "knowledge.fetcher.site_page",
+  page: "knowledge.fetcher.page",
+};
+
+function fetcherName(t: (key: MessageKey, vars?: Record<string, string | number>) => string, fetcher: string): string {
+  const key = FETCHER_KEYS[fetcher];
+  return key ? t(key) : fetcher;
+}
 
 /**
  * Super Admin only (ADR-078): skip the licence checks for this source, with a reason the gateway
@@ -490,6 +512,7 @@ export default function KnowledgePage() {
                     : s.held.length > 0
                       ? `${t("knowledge.refreshHeld")} (${s.held.join(", ")})`
                       : t("knowledge.refreshSourceOk", { fetched: s.fetched, ingested: s.ingested })}
+                  {s.fetcher ? <span className="text-muted"> · {fetcherName(t, s.fetcher)}</span> : null}
                 </p>
               ))}
             </>
@@ -536,7 +559,14 @@ export default function KnowledgePage() {
                   {source.id}
                   {source.name ? <div className="text-[12px] font-normal text-muted">{source.name}</div> : null}
                 </TableCell>
-                <TableCell className="max-w-[360px] truncate text-muted">{source.uri}</TableCell>
+                <TableCell className="max-w-[360px] break-all text-muted">
+                  {source.uri}
+                  {source.fetcher ? (
+                    <div className="text-[12px]">
+                      {t("knowledge.fetcherLabel", { fetcher: fetcherName(t, source.fetcher) })}
+                    </div>
+                  ) : null}
+                </TableCell>
                 <TableCell>
                   {source.license_status ? (
                     <>

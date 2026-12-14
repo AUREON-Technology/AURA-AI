@@ -1,0 +1,334 @@
+"""Every knowledge source gets a proper reader by default (owner, 2026-12-14).
+
+Pins the choices of :class:`DefaultSourceFetcher` (API reader by host, else the site reader), the
+site reader's feed / sitemap / links / page modes, the network rules of :class:`GuardedHttp`
+(no redirect off the site, robots.txt honoured), and each API reader's parsing, all over
+``httpx.MockTransport`` so nothing leaves the machine.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Callable
+
+import httpx
+import pytest
+
+from aura_core.domain.errors import AuthorizationError, ValidationError
+from aura_core.domain.knowledge import KnowledgeSource, SourceType
+from aura_core.learning.europepmc import is_europe_pmc, search_query
+from aura_core.learning.open_apis import (
+    ARXIV_DEFAULT_QUERY,
+    ArxivFetcher,
+    GitHubRepoFetcher,
+    HuggingFaceFetcher,
+    OpenAlexFetcher,
+    PubMedFetcher,
+    StackExchangeFetcher,
+    WikipediaFetcher,
+    WorldBankFetcher,
+    arxiv_query,
+    huggingface_target,
+    stackexchange_site,
+    wikipedia_target,
+)
+from aura_core.learning.site_fetcher import SiteFetcher, extract_text, parse_feed, parse_sitemap, safe_xml
+from aura_core.learning.source_router import DefaultSourceFetcher
+from aura_core.learning.web_fetch import GuardedHttp
+
+WORDS = " ".join(f"word{i}" for i in range(200))
+
+
+def _source(uri: str, **changes) -> KnowledgeSource:
+    base = dict(id="S-1", type=SourceType.WEB, uri=uri, max_documents=50)
+    base.update(changes)
+    return KnowledgeSource(**base)
+
+
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def _factory(handler: Handler, *, robots: bool = True):
+    def make(hosts):
+        return GuardedHttp(allowed_hosts=hosts, respect_robots=robots, transport=httpx.MockTransport(handler))
+    return make
+
+
+def _html(body: str, head: str = "") -> str:
+    return f"<html><head><title>T</title>{head}</head><body><main>{body}</main></body></html>"
+
+
+# -- choosing a reader ---------------------------------------------------------------------------
+
+
+class TestRouter:
+    @pytest.mark.parametrize(("uri", "expected"), [
+        ("https://europepmc.org/", "api:europepmc"),
+        ("https://pmc.ncbi.nlm.nih.gov/", "api:europepmc"),
+        ("https://arxiv.org/", "api:arxiv"),
+        ("https://info.arxiv.org/help/bulk_data.html", "api:arxiv"),
+        ("https://pubmed.ncbi.nlm.nih.gov/", "api:pubmed"),
+        ("https://www.ncbi.nlm.nih.gov/home/develop/api/", "api:pubmed"),
+        ("https://ar.wikipedia.org/", "api:wikipedia"),
+        ("https://www.wikibooks.org/", "api:wikipedia"),
+        ("https://openalex.org/", "api:openalex"),
+        ("https://github.com/fastapi/fastapi", "api:github"),
+        ("https://stackoverflow.com/help/licensing", "api:stackexchange"),
+        ("https://api.stackexchange.com/docs", "api:stackexchange"),
+        ("https://huggingface.co/datasets", "api:huggingface"),
+        ("https://www.worldbank.org/en/research", "api:worldbank"),
+        ("https://dumps.wikimedia.org/", "page"),
+        ("https://github.com/", "site"),
+        ("https://docs.python.org/3/", "site"),
+    ])
+    def test_default_reader_by_host(self, uri: str, expected: str) -> None:
+        assert DefaultSourceFetcher.standard().describe(_source(uri)) == expected
+
+    def test_metadata_names_the_reader(self) -> None:
+        router = DefaultSourceFetcher.standard()
+        assert router.describe(_source("https://arxiv.org/", metadata={"fetcher": "page"})) == "page"
+        assert router.describe(_source("https://example.org/", metadata={"fetcher": "sitemap"})) == "site:sitemap"
+        assert router.describe(_source("https://example.org/", metadata={"fetcher": "api:arxiv"})) == "api:arxiv"
+
+    async def test_fetch_stamps_the_reader_name(self) -> None:
+        class Page:
+            async def fetch(self, source):
+                from aura_core.domain.identifiers import DocumentId
+                from aura_core.learning.sources import FetchedDocument
+                return [FetchedDocument(title="t", content="c", document_id=DocumentId("d"), uri=source.uri)]
+
+        router = DefaultSourceFetcher(readers=[], site=Page(), page=Page())
+        [doc] = await router.fetch(_source("https://example.org/"))
+        assert doc.metadata["fetcher"] == "site"
+
+
+# -- the network rules ---------------------------------------------------------------------------
+
+
+class TestGuardedHttp:
+    async def test_refuses_a_redirect_off_the_site(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(302, headers={"location": "https://evil.example/"})
+
+        async with GuardedHttp(allowed_hosts={"a.example"}, respect_robots=False,
+                               transport=httpx.MockTransport(handler)) as http:
+            with pytest.raises(ValidationError):
+                await http.get("https://a.example/")
+
+    async def test_refuses_another_host(self) -> None:
+        async with GuardedHttp(allowed_hosts={"a.example"}, transport=httpx.MockTransport(
+                lambda r: httpx.Response(200))) as http:
+            with pytest.raises(AuthorizationError):
+                await http.get("https://b.example/")
+
+    async def test_honours_robots_txt(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="User-agent: *\nDisallow: /private\n")
+            return httpx.Response(200, text="ok")
+
+        async with GuardedHttp(allowed_hosts={"a.example"}, transport=httpx.MockTransport(handler)) as http:
+            assert (await http.get("https://a.example/public")).text == "ok"
+            with pytest.raises(Exception):
+                await http.get("https://a.example/private/x")
+
+    def test_safe_xml_refuses_entities(self) -> None:
+        with pytest.raises(ValidationError):
+            safe_xml('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "boom">]><x>&e;</x>')
+
+
+# -- the site reader -----------------------------------------------------------------------------
+
+
+class TestSiteReader:
+    def test_parsers(self) -> None:
+        feed = parse_feed(
+            "<rss><channel><item><title>A</title><link>https://s.example/a</link>"
+            "<description>Body of A</description></item></channel></rss>")
+        assert feed[0]["title"] == "A" and feed[0]["link"] == "https://s.example/a"
+        pages, children = parse_sitemap(
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            "<url><loc>https://s.example/a</loc><lastmod>2026-01-01</lastmod></url></urlset>")
+        assert pages and not children
+        text = extract_text(_html("<p>Hello</p><script>x()</script>", ""))
+        assert "Hello" in text and "x()" not in text
+
+    async def test_reads_the_feed_a_page_advertises(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/robots.txt":
+                return httpx.Response(404)
+            if request.url.path == "/feed.xml":
+                items = "".join(
+                    f"<item><title>Post {i}</title><link>https://s.example/p{i}</link>"
+                    f"<description>{WORDS}</description></item>" for i in range(3))
+                return httpx.Response(200, text=f"<rss><channel>{items}</channel></rss>",
+                                      headers={"content-type": "application/rss+xml"})
+            return httpx.Response(200, text=_html("<p>short</p>",
+                                  '<link rel="alternate" type="application/rss+xml" href="/feed.xml">'),
+                                  headers={"content-type": "text/html"})
+
+        docs = await SiteFetcher(http_factory=_factory(handler)).fetch(_source("https://s.example/"))
+        assert len(docs) == 3
+        assert {d.metadata["fetcher"] for d in docs} == {"site:feed"}
+
+    async def test_reads_the_sitemap_under_the_source_path(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path == "/robots.txt":
+                return httpx.Response(200, text="Sitemap: https://s.example/sitemap.xml\n")
+            if path == "/sitemap.xml":
+                urls = "".join(f"<url><loc>https://s.example/{p}</loc></url>"
+                               for p in ("docs/a", "docs/b", "blog/c"))
+                return httpx.Response(200, text=f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
+                                      headers={"content-type": "application/xml"})
+            return httpx.Response(200, text=_html(f"<h1>{path}</h1><p>{WORDS}</p>"),
+                                  headers={"content-type": "text/html"})
+
+        docs = await SiteFetcher(http_factory=_factory(handler)).fetch(_source("https://s.example/docs/"))
+        uris = {d.uri for d in docs}
+        assert "https://s.example/docs/a" in uris and "https://s.example/docs/b" in uris
+        assert "https://s.example/blog/c" not in uris
+        assert {d.metadata["fetcher"] for d in docs} == {"site:sitemap"}
+
+    async def test_follows_same_site_links_when_there_is_no_feed_or_sitemap(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path in {"/robots.txt", "/sitemap.xml", "/sitemap_index.xml"}:
+                return httpx.Response(404)
+            if path == "/":
+                return httpx.Response(200, text=_html(
+                    '<a href="/one">1</a><a href="https://other.example/x">x</a><a href="/two?q=1">2</a>'),
+                    headers={"content-type": "text/html"})
+            return httpx.Response(200, text=_html(f"<p>{WORDS}</p>"), headers={"content-type": "text/html"})
+
+        docs = await SiteFetcher(http_factory=_factory(handler)).fetch(_source("https://s.example/"))
+        assert [d.uri for d in docs] == ["https://s.example/one"]
+        assert docs[0].metadata["fetcher"] == "site:crawl"
+
+    async def test_refuses_a_plain_http_source(self) -> None:
+        with pytest.raises(AuthorizationError):
+            await SiteFetcher(http_factory=_factory(lambda r: httpx.Response(200))).fetch(
+                _source("http://s.example/"))
+
+
+# -- the API readers -----------------------------------------------------------------------------
+
+
+def _json(payload) -> httpx.Response:
+    return httpx.Response(200, text=json.dumps(payload), headers={"content-type": "application/json"})
+
+
+class TestApiReaders:
+    def test_targets(self) -> None:
+        assert arxiv_query(_source("https://arxiv.org/")) == ARXIV_DEFAULT_QUERY
+        assert arxiv_query(_source("https://arxiv.org/list/cs.CL/recent")) == "cat:cs.CL"
+        assert wikipedia_target(_source("https://en.wikipedia.org/wiki/Cairo")) == ("page", "Cairo")
+        assert wikipedia_target(_source("https://ar.wikipedia.org/")) == ("top", "")
+        assert WikipediaFetcher.api_host(_source("https://www.wikibooks.org/")) == "en.wikibooks.org"
+        assert stackexchange_site(_source("https://stackoverflow.com/help/licensing")) == "stackoverflow"
+        assert stackexchange_site(_source("https://math.stackexchange.com/")) == "math"
+        assert huggingface_target(_source("https://huggingface.co/collections/o/arabic-1")) == ("collection", "o/arabic-1")
+        assert huggingface_target(_source("https://huggingface.co/datasets")) == ("datasets", "")
+        assert is_europe_pmc(_source("https://pmc.ncbi.nlm.nih.gov/"))
+        assert "IN_PMC:y" in search_query(_source("https://pmc.ncbi.nlm.nih.gov/"))
+        assert "IN_PMC" not in search_query(_source("https://europepmc.org/"))
+
+    async def test_arxiv(self) -> None:
+        entry = ("<entry><id>http://arxiv.org/abs/2601.00001v1</id><title>Paper</title>"
+                 f"<summary>{WORDS}</summary><published>2026-01-01T00:00:00Z</published>"
+                 "<author><name>A. Person</name></author></entry>")
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.host == "export.arxiv.org"
+            return httpx.Response(200, text=f'<feed xmlns="http://www.w3.org/2005/Atom">{entry}</feed>')
+
+        reader = ArxivFetcher(http_factory=_factory(handler, robots=False))
+        reader.pause_s = 0
+        docs = await reader.fetch(_source("https://arxiv.org/", max_documents=1))
+        assert len(docs) == 1 and docs[0].metadata["fetcher"] == "api:arxiv"
+
+    async def test_pubmed(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("esearch.fcgi"):
+                return _json({"esearchresult": {"idlist": ["123"]}})
+            return httpx.Response(200, text=(
+                "<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID><Article>"
+                "<Journal><Title>J</Title></Journal><ArticleTitle>Title</ArticleTitle>"
+                f"<Abstract><AbstractText>{WORDS}</AbstractText></Abstract></Article></MedlineCitation>"
+                "</PubmedArticle></PubmedArticleSet>"))
+
+        reader = PubMedFetcher(http_factory=_factory(handler, robots=False))
+        reader.pause_s = 0
+        [doc] = await reader.fetch(_source("https://pubmed.ncbi.nlm.nih.gov/"))
+        assert doc.uri == "https://pubmed.ncbi.nlm.nih.gov/123/" and "word5" in doc.content
+
+    async def test_wikipedia(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.host == "ar.wikipedia.org"
+            params = request.url.params
+            if params.get("list") == "mostviewed":
+                return _json({"query": {"mostviewed": [{"title": "Cairo"}, {"title": "Special:Search"}]}})
+            return _json({"query": {"pages": [{"pageid": 7, "title": "Cairo", "extract": WORDS,
+                                               "fullurl": "https://ar.wikipedia.org/wiki/Cairo"}]}})
+
+        [doc] = await WikipediaFetcher(http_factory=_factory(handler, robots=False)).fetch(
+            _source("https://ar.wikipedia.org/"))
+        assert doc.title == "Cairo"
+
+    async def test_openalex(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return _json({"meta": {"next_cursor": None}, "results": [{
+                "id": "https://openalex.org/W1", "title": "Work", "publication_date": "2026-01-01",
+                "abstract_inverted_index": {"hello": [0], "world": [1]},
+            }]})
+
+        docs = await OpenAlexFetcher(http_factory=_factory(handler, robots=False)).fetch(_source("https://openalex.org/"))
+        assert docs and "hello world" in docs[0].content
+
+    async def test_github(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/repos/o/r":
+                return _json({"default_branch": "main"})
+            if request.url.path.startswith("/repos/o/r/git/trees"):
+                return _json({"tree": [{"type": "blob", "path": "README.md", "size": 10},
+                                       {"type": "blob", "path": "src/app.py", "size": 10}]})
+            return httpx.Response(200, text=WORDS)
+
+        [doc] = await GitHubRepoFetcher(http_factory=_factory(handler, robots=False)).fetch(
+            _source("https://github.com/o/r"))
+        assert doc.metadata["path"] == "README.md"
+
+    async def test_stackexchange(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/answers"):
+                return _json({"items": [{"question_id": 1, "body": "<p>Use X.</p>", "score": 9, "is_accepted": True}]})
+            return _json({"items": [{"question_id": 1, "title": "How?", "body": "<p>Question</p>",
+                                     "answer_count": 1, "tags": ["python"], "link": "https://stackoverflow.com/q/1"}]})
+
+        [doc] = await StackExchangeFetcher(http_factory=_factory(handler, robots=False)).fetch(
+            _source("https://stackoverflow.com/help/licensing"))
+        assert "Accepted answer" in doc.content and "Use X." in doc.content
+        assert doc.metadata["article_license"] == "cc-by-sa-4.0"
+
+    async def test_huggingface_collection(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/collections/o/arabic-1":
+                return _json({"items": [{"type": "dataset", "id": "o/ds"}, {"type": "model", "id": "o/m"}]})
+            return httpx.Response(200, text=f"---\nlicense: mit\n---\n# Card\n{WORDS}")
+
+        [doc] = await HuggingFaceFetcher(http_factory=_factory(handler, robots=False)).fetch(
+            _source("https://huggingface.co/collections/o/arabic-1"))
+        assert doc.uri == "https://huggingface.co/datasets/o/ds" and "license: mit" not in doc.content
+
+    async def test_worldbank(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.host == "search.worldbank.org"
+            return _json({"total": 1, "documents": {
+                "D1": {"id": "1", "display_title": "Report", "abstracts": {"cdata!": WORDS},
+                       "docdt": "2026-01-01T00:00:00Z", "docty": "Working Paper", "url": "https://documents.worldbank.org/x"},
+                "facets": {},
+            }})
+
+        [doc] = await WorldBankFetcher(http_factory=_factory(handler, robots=False)).fetch(
+            _source("https://www.worldbank.org/en/research"))
+        assert doc.title == "Report" and "Working Paper 2026-01-01" in doc.content
