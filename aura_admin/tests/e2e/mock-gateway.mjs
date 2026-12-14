@@ -557,6 +557,13 @@ function sourceWithProvenance(id) {
   };
 }
 
+// A global source with no licence stated: the licence checks keep it out until it is forced
+// (ADR-078). Only tests/e2e/knowledge-ops.spec.ts's Force all test changes it.
+function opsSource(id) {
+  if (id !== "unlicensed-feed") return sourceWithProvenance(id);
+  return { ...sourceWithProvenance(id), license_spdx: null, license_status: "unknown", attribution: "", ingestible: false };
+}
+
 // ADM-1: a long digest, so the decide dialog's shortened form is visible.
 function connectorApproval() {
   return {
@@ -621,8 +628,9 @@ const state = {
     { id: "old-wiki", type: "web", uri: "https://example.com/old-wiki", enabled: true, trust_tier: 2, last_success_at: null },
     // The three below carry provenance, as aura_core/api/admin.py _source_payload returns it. They are
     // only touched by tests/e2e/knowledge-ops.spec.ts (reset by /__test/reset-ops): provenance and
-    // CAG pins on "handbook", takedown on "legacy-feed", a partial takedown on "stubborn-feed".
-    ...["handbook", "legacy-feed", "stubborn-feed"].map((id) => sourceWithProvenance(id)),
+    // CAG pins on "handbook", takedown on "legacy-feed", a partial takedown on "stubborn-feed",
+    // Force all on "unlicensed-feed".
+    ...["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed"].map((id) => opsSource(id)),
   ],
   sourceDocumentCounts: { "old-wiki": 3 },
   // What each approval decision sent (ADM-1: the optional note). Read by /__test/approval-decisions.
@@ -776,7 +784,7 @@ function userPlans(subject) {
 // -- Operator operations added with the gateway/console gap fixes: service keys (ADR-029), source
 // provenance, takedown and CAG pins, the scorecard, the model monitor, cloud retention and the
 // billing cycle. Reset by /__test/reset-ops?area=...; each area is read by its own spec.
-const OPS_SOURCES = ["handbook", "legacy-feed", "stubborn-feed"];
+const OPS_SOURCES = ["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed"];
 // SERVICE_ROUTES in aura_core/domain/service_keys.py.
 const SERVICE_ROUTES = ["POST /api/v3/chat", "POST /api/v3/knowledge/documents"];
 const ALLOWED_LICENCES = ["cc0-1.0", "cc-by-4.0", "mit", "apache-2.0"];
@@ -794,6 +802,7 @@ function freshOps() {
     issuedTokens: [],
     issueHeaders: [],
     provenanceWrites: [],
+    forceAlls: [],
     takedowns: [],
     pins: {},
     // Documents a source "has contributed" (GET /admin/sources/{id}/documents lists the first 20).
@@ -829,7 +838,7 @@ state.ops = freshOps();
 // resets only its own area (POST /__test/reset-ops?area=...).
 const OPS_AREAS = {
   "service-keys": ["serviceKeys", "issuedTokens", "issueHeaders"],
-  knowledge: ["provenanceWrites", "takedowns", "pins", "documents"],
+  knowledge: ["provenanceWrites", "forceAlls", "takedowns", "pins", "documents"],
   operations: ["monitor", "rebaselines", "retention"],
   billing: ["billing"],
 };
@@ -838,7 +847,7 @@ function resetOps(area) {
   const fresh = freshOps();
   for (const field of OPS_AREAS[area] ?? []) state.ops[field] = fresh[field];
   if (area === "knowledge") {
-    state.sources = state.sources.filter((row) => !OPS_SOURCES.includes(row.id)).concat(OPS_SOURCES.map(sourceWithProvenance));
+    state.sources = state.sources.filter((row) => !OPS_SOURCES.includes(row.id)).concat(OPS_SOURCES.map(opsSource));
     for (const id of OPS_SOURCES) delete state.sourceDocumentCounts[id];
   }
 }
@@ -1167,7 +1176,7 @@ const server = http.createServer(async (request, response) => {
   if (method === "GET" && path === "/__test/ops") {
     json(response, 200, {
       issued_tokens: state.ops.issuedTokens, issue_headers: state.ops.issueHeaders,
-      provenance_writes: state.ops.provenanceWrites, takedowns: state.ops.takedowns, pins: state.ops.pins,
+      provenance_writes: state.ops.provenanceWrites, force_alls: state.ops.forceAlls, takedowns: state.ops.takedowns, pins: state.ops.pins,
       rebaselines: state.ops.rebaselines, retention_runs: state.ops.retention.runs, billing_cycles: state.ops.billing.cycles,
     });
     return;
@@ -2262,6 +2271,47 @@ const server = http.createServer(async (request, response) => {
     }
     if (!key.revoked_at) Object.assign(key, { revoked_at: new Date().toISOString(), revoked_by: who.email });
     json(response, 200, { key });
+    return;
+  }
+
+  // aura_core/api/admin.py force_all_sources (ADR-078): Super Admin, a reason of 3 to 500
+  // characters. Forces every global source the licence checks keep out, approves one whose
+  // licence is already allowed, and leaves taken-down, per-user and ingestible ones alone. The
+  // older mock rows with no provenance at all ("docs", "flaky", ...) are left out of it, so the
+  // specs that use them in parallel never see them change.
+  if (method === "POST" && path === "/api/v3/admin/sources/force-all") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const reason = String(body.force_reason || "").trim();
+    if (reason.length < 3 || reason.length > 500) {
+      auraError(response, 422, "validation_error", "force_reason must be 3 to 500 characters");
+      return;
+    }
+    state.ops.forceAlls.push(body);
+    const forced = [];
+    const approved = [];
+    const left = [];
+    for (const source of [...state.sources].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (source.license_status === undefined) continue;
+      if (source.owner) left.push({ id: source.id, why: "per_user_source" });
+      else if (source.license_status === "restricted") left.push({ id: source.id, why: "taken_down" });
+      else if (["approved", "overridden"].includes(source.license_status)) left.push({ id: source.id, why: "already_in" });
+      else if (source.license_spdx && ALLOWED_LICENCES.includes(source.license_spdx.toLowerCase())) {
+        source.license_status = "approved";
+        source.ingestible = source.enabled;
+        approved.push(source.id);
+      } else {
+        source.license_status = "overridden";
+        source.license_override = {
+          by: "root@aura.local", by_user_id: "root", at: new Date().toISOString(), reason,
+          skipped_checks: [source.license_spdx ? "licence_not_on_allow_list" : "licence_not_stated"],
+          license_spdx: source.license_spdx || null,
+        };
+        source.ingestible = source.enabled;
+        forced.push(source.id);
+      }
+    }
+    json(response, 200, { forced, approved, left });
     return;
   }
 
