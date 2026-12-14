@@ -98,9 +98,9 @@ class PostgresSourceRegistry:
                         max_documents, max_bytes_per_document, schedule_cron,
                         credentials_ref, last_success_at, metadata,
                         name, publisher, domains, language, license_spdx, license_status,
-                        attribution
+                        attribution, license_override
                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,
-                              $14,$15,$16,$17,$18,$19,$20)
+                              $14,$15,$16,$17,$18,$19,$20,$21::jsonb)
                     """,
                     source.id,
                     str(source.type),
@@ -122,6 +122,8 @@ class PostgresSourceRegistry:
                     source.license_spdx,
                     str(source.license_status),
                     source.attribution,
+                    json.dumps(dict(source.license_override))
+                    if source.license_override is not None else None,
                 )
         except Exception as exc:
             raise _unavailable(f"could not register knowledge source: {exc}") from exc
@@ -183,6 +185,7 @@ class PostgresSourceRegistry:
         license_spdx: str | None = None,
         license_status: LicenseStatus | None = None,
         attribution: str | None = None,
+        license_override: Mapping[str, Any] | None = None,
     ) -> None:
         # One fixed statement: COALESCE keeps a column when its argument is NULL, so a partial
         # update needs no SQL assembled from the argument names.
@@ -198,7 +201,8 @@ class PostgresSourceRegistry:
                         language = COALESCE($5, language),
                         license_spdx = COALESCE($6, license_spdx),
                         license_status = COALESCE($7, license_status),
-                        attribution = COALESCE($8, attribution)
+                        attribution = COALESCE($8, attribution),
+                        license_override = COALESCE($9::jsonb, license_override)
                     WHERE id = $1
                     """,
                     source_id,
@@ -209,6 +213,7 @@ class PostgresSourceRegistry:
                     license_spdx,
                     str(license_status) if license_status is not None else None,
                     attribution,
+                    json.dumps(dict(license_override)) if license_override is not None else None,
                 )
         except Exception as exc:
             raise _unavailable(f"could not update knowledge source provenance: {exc}") from exc
@@ -249,4 +254,5 @@ class PostgresSourceRegistry:
             license_spdx=cls._column(row, "license_spdx", None),
             license_status=LicenseStatus(cls._column(row, "license_status", "unknown")),
             attribution=cls._column(row, "attribution", ""),
+            license_override=_json_value(cls._column(row, "license_override", None), None) or None,
         )

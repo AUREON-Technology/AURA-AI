@@ -39,7 +39,13 @@ from typing import Any, Mapping, Sequence
 from ..domain.events import KnowledgeRefreshCompleted
 from .refresh_state import record_attempt, record_result
 from ..domain.identifiers import GenerationId
-from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES, KnowledgeSource, SourceType, TrustTier
+from ..domain.knowledge import (
+    DEFAULT_ALLOWED_LICENSES,
+    KnowledgeSource,
+    LicenseStatus,
+    SourceType,
+    TrustTier,
+)
 from ..knowledge.index_manager import GateResult
 from ..knowledge.refresh_gate import RefreshContentGate
 from ..observability.logging import LogContext, get_logger
@@ -616,6 +622,10 @@ def _provenance(source: KnowledgeSource) -> dict[str, Any]:
             provenance[key] = value
     if source.domains:
         provenance["domains"] = list(source.domains)
+    if source.license_status is LicenseStatus.OVERRIDDEN:
+        # Ingested because a Super Admin skipped the licence checks (ADR-078), not because the
+        # licence passed them: said on the document so a later review can find it.
+        provenance["license_overridden"] = True
     return provenance
 
 
