@@ -43,6 +43,7 @@ from ..domain.side_effects import mark_side_effect, settle_side_effect
 from ..domain.tool_usage import DAILY_CAP_KIND, next_reset, usage_day
 from ..domain.tools import (
     NESTED_DISPATCH_TAG,
+    PUBLIC_WEB_OUTPUT_TAG,
     ToolPolicyDecision,
     ToolSensitivity,
     ToolSpec,
@@ -643,7 +644,12 @@ class ToolRegistry:
         # connected system -- so from here on this turn's generations are SENSITIVE and stay
         # off any provider that may not see that. Every tool, not a list of the private ones: a
         # list is the thing that goes stale when the next tool is added.
-        escalate(DataClassification.SENSITIVE, "tool_output")
+        # The one exception is a tool that only returns what the public web answered (ADR-030,
+        # amendment 2): its output is held at the person's own message's level, INTERNAL.
+        if PUBLIC_WEB_OUTPUT_TAG in spec.tags:
+            escalate(DataClassification.INTERNAL, "public_web_output")
+        else:
+            escalate(DataClassification.SENSITIVE, "tool_output")
         if spec.output_schema is not None:
             # ADR-025: a result that claims a shape is held to it before the model or a UI sees it.
             problems = _output_problems(spec.output_schema, content)
