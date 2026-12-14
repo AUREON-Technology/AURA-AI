@@ -221,6 +221,17 @@ def register_admin_ops(
         # source and in the audit log, as a single forced add's reason is.
         force_reason: str = Field(min_length=3, max_length=500)
 
+    class SourceLeftAlone(BaseModel):
+        id: str
+        # per_user_source, taken_down or already_in
+        why: str
+
+    class SourceForceAllResult(BaseModel):
+        # What Force all did: the ids it forced, the ids it approved, and the ones it left, with why.
+        forced: list[str]
+        approved: list[str]
+        left: list[SourceLeftAlone]
+
     class SourceTakedownRequest(BaseModel):
         reason: str = Field(min_length=3, max_length=500)
 
@@ -471,7 +482,11 @@ def register_admin_ops(
         updated = await container.sources.get(source_id)
         return JSONResponse(content={"source": _source_payload(updated, allowed)})
 
-    @router.post("/admin/sources/force-all", dependencies=list(idempotent))
+    @router.post(
+        "/admin/sources/force-all",
+        dependencies=list(idempotent),
+        response_model=SourceForceAllResult,
+    )
     async def force_all_sources(
         request: Request, payload: SourceForceAllRequest, caller=Depends(principal)
     ) -> JSONResponse:
