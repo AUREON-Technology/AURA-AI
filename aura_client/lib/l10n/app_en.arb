@@ -8633,6 +8633,54 @@
   "@agentTaskErrInProgress": {
     "description": "Shown when the same request is still being accepted"
   },
+  "agentTaskErrFollowUpTaken": "This build already has a newer message. Open it to carry on from there.",
+  "@agentTaskErrFollowUpTaken": {
+    "description": "Shown when a follow-up is refused because a newer message already continues this task"
+  },
+  "agentTaskErrNotFollowable": "You can message the Engineer again once this turn has ended.",
+  "@agentTaskErrNotFollowable": {
+    "description": "Shown when a follow-up is refused because the task is still running or is a plan"
+  },
+  "agentTaskChatHeading": "Message the Engineer",
+  "@agentTaskChatHeading": {
+    "description": "Task detail: heading over the box for the person's next message in a finished build"
+  },
+  "agentTaskChatNote": "The Engineer carries on in this build with what was said so far. Each push, commit and pull request still asks you first.",
+  "@agentTaskChatNote": {
+    "description": "Task detail: what sending a message in the build does"
+  },
+  "agentTaskChatHint": "Ask for a change, a fix or the next step",
+  "@agentTaskChatHint": {
+    "description": "Task detail: hint in the message box under a finished Engineer turn"
+  },
+  "agentTaskChatSend": "Send",
+  "@agentTaskChatSend": {
+    "description": "Task detail: sends the person's message to the Engineer"
+  },
+  "agentTaskChatSentSnack": "Sent. The Engineer is on it.",
+  "@agentTaskChatSentSnack": {
+    "description": "Snackbar after the person's message started the Engineer's next turn"
+  },
+  "agentTaskChatWaitNote": "You can message the Engineer once this turn ends.",
+  "@agentTaskChatWaitNote": {
+    "description": "Task detail: shown instead of the message box while the Engineer's turn runs"
+  },
+  "agentTaskConversationHeading": "Earlier in this build",
+  "@agentTaskConversationHeading": {
+    "description": "Task detail: heading over the earlier messages and replies of the build"
+  },
+  "agentTaskEngineerSaid": "Engineer",
+  "@agentTaskEngineerSaid": {
+    "description": "Task detail: label over one of the Engineer's earlier replies"
+  },
+  "agentTaskOpenNextMessage": "Open the next message in this build",
+  "@agentTaskOpenNextMessage": {
+    "description": "Task detail: link to the follow-up that continued this task"
+  },
+  "agentTaskOpenEarlierTurn": "Open the turn this answers",
+  "@agentTaskOpenEarlierTurn": {
+    "description": "Task detail: link back to the task a follow-up continued"
+  },
   "agentTaskStoppingSnack": "Stopping the task. It will stop in a few seconds.",
   "@agentTaskStoppingSnack": {
     "description": "Snackbar when a cancel was accepted but the task has not stopped yet"

@@ -77,6 +77,13 @@ class AgentTaskDetailPage extends ConsumerStatefulWidget {
 
 class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
   final _feedback = TextEditingController();
+
+  /// The person's next message to the Engineer in this build (the chat box under a finished turn).
+  final _message = TextEditingController();
+
+  /// One key per message: a retry after a lost answer returns the same follow-up task instead of
+  /// starting a second one. A new key once the text changes or the message is sent.
+  String? _messageKey;
   Timer? _refresh;
   bool _giving = false;
   bool _busy = false;
@@ -92,6 +99,16 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
     _feedback.text = draft.text;
     _giving = draft.open;
     _feedback.addListener(_saveDraft);
+    _message.text = _container.read(engineerSessionDraftProvider(_messageDraftId)).text;
+    _message.addListener(_saveMessage);
+  }
+
+  /// The unsent message outlives this page, like the session composer's (see engineer_drafts.dart).
+  String get _messageDraftId => 'build-follow-up:${widget.taskId}';
+
+  void _saveMessage() {
+    final text = _message.text;
+    Future.microtask(() => _container.read(engineerSessionDraftProvider(_messageDraftId).notifier).setText(text));
   }
 
   void _saveDraft() {
@@ -111,8 +128,10 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
   @override
   void dispose() {
     _feedback.removeListener(_saveDraft);
+    _message.removeListener(_saveMessage);
     _refresh?.cancel();
     _feedback.dispose();
+    _message.dispose();
     super.dispose();
   }
 
@@ -174,6 +193,23 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         _setGiving(false);
         _afterAction(context.l10n.agentTaskPlanRevisingSnack, result.task);
       }
+    });
+  }
+
+  /// Sends the person's next message: the server starts the Engineer's next turn in this build on
+  /// the same branch, with the conversation so far, and the page moves to that turn.
+  Future<void> _sendMessage() async {
+    final text = _message.text.trim();
+    if (text.isEmpty) return;
+    // The next turn is Engineer work: the same consent as starting one.
+    if (!await ensureEngineerConsent(context, ref) || !mounted) return;
+    final key = _messageKey ??= 'follow-up-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}';
+    await _run(() async {
+      final result = await ref.read(agentTaskRepositoryProvider).followUp(widget.taskId, text, clientRequestId: key);
+      _messageKey = null;
+      _message.clear();
+      ref.invalidate(agentTaskThreadProvider(widget.taskId));
+      if (mounted) _afterAction(context.l10n.agentTaskChatSentSnack, result.task);
     });
   }
 
@@ -266,6 +302,8 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AuraSpacing.md),
         children: [
+          // A follow-up turn shows what was said before it, oldest first, like a chat.
+          if (task.isFollowUp) _EarlierTurns(task: task),
           _StatusChip(task: task),
           const SizedBox(height: AuraSpacing.sm),
           Text(task.goal, style: text.titleMedium),
@@ -324,9 +362,52 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
               onPressed: _busy ? null : _stop,
             ),
           ],
+          ..._chatBox(context, task),
         ],
       ),
     );
+  }
+
+  /// The message box under an Engineer turn: once the turn has ended the person can answer it,
+  /// and the Engineer carries on in the same build. While it runs, a line says when they can.
+  List<Widget> _chatBox(BuildContext context, AgentTask task) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final note = Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary);
+    if (task.persona == 'analyst') return const [];
+    if (task.isActive || task.status == 'awaiting_approval') {
+      return [
+        const SizedBox(height: AuraSpacing.md),
+        Text(l10n.agentTaskChatWaitNote, key: const ValueKey('agent-task-chat-wait'), style: note),
+      ];
+    }
+    if (!task.acceptsFollowUp) return const [];
+    return [
+      const SizedBox(height: AuraSpacing.lg),
+      AuraSectionHeader(title: l10n.agentTaskChatHeading),
+      Text(l10n.agentTaskChatNote, style: note),
+      const SizedBox(height: AuraSpacing.sm),
+      AuraTextField(
+        key: const ValueKey('agent-task-chat-field'),
+        controller: _message,
+        hintText: l10n.agentTaskChatHint,
+        maxLines: 4,
+        // The server's limit (FollowUpRequest.message).
+        maxLength: 8000,
+        onChanged: (_) => setState(() => _messageKey = null),
+      ),
+      const SizedBox(height: AuraSpacing.xs),
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: AuraButton(
+          key: const ValueKey('agent-task-chat-send'),
+          label: l10n.agentTaskChatSend,
+          icon: Icons.send_outlined,
+          loading: _busy,
+          onPressed: _busy || _message.text.trim().isEmpty ? null : _sendMessage,
+        ),
+      ),
+    ];
   }
 
   // -- held calls (D-7: each confirmed on its own) ------------------------------------------
@@ -604,18 +685,24 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
     final to = handoff['to_task_id']?.toString();
     final from = handoff['from_task_id']?.toString();
     final kind = handoff['kind']?.toString();
+    // A continued task keeps the link it came from (`kind`) and names the onward one `to_kind`.
+    final toKind = handoff['to_kind']?.toString() ?? kind;
     return [
       const SizedBox(height: AuraSpacing.sm),
       if (to != null)
         _LinkRow(
           key: const ValueKey('agent-task-handoff-to'),
-          label: kind == 'revised' ? l10n.agentTaskOpenRevisedPlan : l10n.agentTaskOpenEngineerTask,
+          label: switch (toKind) {
+            'revised' => l10n.agentTaskOpenRevisedPlan,
+            'follow_up' => l10n.agentTaskOpenNextMessage,
+            _ => l10n.agentTaskOpenEngineerTask,
+          },
           onTap: () => context.push('/engineer-tasks/$to'),
         ),
       if (from != null)
         _LinkRow(
           key: const ValueKey('agent-task-handoff-from'),
-          label: l10n.agentTaskOpenSourcePlan,
+          label: kind == 'follow_up' ? l10n.agentTaskOpenEarlierTurn : l10n.agentTaskOpenSourcePlan,
           onTap: () => context.push('/engineer-tasks/$from'),
         ),
     ];
@@ -893,6 +980,108 @@ class _LinkRow extends StatelessWidget {
               child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.brand)),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What was said in this build before [task], oldest first: the person's messages on the right,
+/// the Engineer's replies (and the plan, if the build started from one) on the left. Each reply is
+/// cut to its opening lines; tapping it opens that turn in full. Nothing shows while it loads or
+/// if it cannot be read: the turn on this page stands on its own.
+class _EarlierTurns extends ConsumerWidget {
+  const _EarlierTurns({required this.task});
+
+  final AgentTask task;
+
+  /// How much of an earlier reply the bubble shows.
+  static const replyPreview = 600;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final thread = ref.watch(agentTaskThreadProvider(task.id)).value;
+    if (thread == null) return const SizedBox.shrink();
+    final at = thread.indexWhere((t) => t.id == task.id);
+    final earlier = at < 0 ? const <AgentTask>[] : thread.sublist(0, at);
+    if (earlier.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      key: const ValueKey('agent-task-conversation'),
+      padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuraSectionHeader(title: l10n.agentTaskConversationHeading),
+          for (final (i, turn) in earlier.indexed) ...[
+            // The person's own words: the build's first message and each follow-up. A revised plan
+            // or the Engineer task an approved plan became was started by a decision, not a message.
+            if (i == 0 || turn.isFollowUp) _Bubble.person(key: ValueKey('agent-task-turn-said-${turn.id}'), text: turn.goal),
+            _Bubble.engineer(
+              key: ValueKey('agent-task-turn-reply-${turn.id}'),
+              label: turn.persona == 'analyst' ? l10n.agentTaskPlanHeading : l10n.agentTaskEngineerSaid,
+              text: _replyText(l10n, turn),
+              onTap: () => context.push('/engineer-tasks/${turn.id}'),
+            ),
+          ],
+          const Divider(height: AuraSpacing.lg),
+        ],
+      ),
+    );
+  }
+
+  String _replyText(AppLocalizations l10n, AgentTask turn) {
+    final reply = turn.resultMessage ?? '';
+    if (reply.isNotEmpty) {
+      return reply.length > replyPreview ? '${reply.substring(0, replyPreview).trimRight()}…' : reply;
+    }
+    return agentTaskErrorText(l10n, turn) ?? agentTaskStatusLabel(l10n, turn.status);
+  }
+}
+
+/// One message in the build's conversation.
+class _Bubble extends StatelessWidget {
+  const _Bubble.person({super.key, required this.text})
+      : fromPerson = true,
+        label = null,
+        onTap = null;
+
+  const _Bubble.engineer({super.key, required this.text, required this.label, required this.onTap})
+      : fromPerson = false;
+
+  final bool fromPerson;
+  final String text;
+  final String? label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final radius = BorderRadius.circular(AuraRadius.lg);
+    final bubble = Container(
+      padding: const EdgeInsets.all(AuraSpacing.sm),
+      decoration: fromPerson
+          ? BoxDecoration(gradient: palette.userBubbleGradient, borderRadius: radius)
+          : BoxDecoration(color: palette.surface, border: Border.all(color: palette.border), borderRadius: radius),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (label != null)
+            Text(label!, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.textSecondary)),
+          Text(text, style: fromPerson ? style?.copyWith(color: palette.onUserBubble) : style),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: AuraSpacing.xs),
+      child: Align(
+        alignment: fromPerson ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+        child: FractionallySizedBox(
+          widthFactor: 0.88,
+          alignment: fromPerson ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+          child: onTap == null ? bubble : InkWell(borderRadius: radius, onTap: onTap, child: bubble),
         ),
       ),
     );

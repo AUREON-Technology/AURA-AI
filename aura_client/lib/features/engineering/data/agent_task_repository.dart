@@ -109,8 +109,21 @@ class AgentTask {
   /// `{repo, base, target, mode, agent_branch?}` for a project task; null otherwise.
   final Map<String, dynamic>? delivery;
 
-  /// `{to_task_id, kind}` on a decided plan, `{from_task_id, kind}` on the task it led to.
+  /// `{to_task_id, kind}` on a decided plan, `{from_task_id, kind}` on the task it led to. A
+  /// follow-up message is `{from_task_id, kind: follow_up}`, and the task it continues gains
+  /// `to_task_id` and `to_kind: follow_up` beside any link it had.
   final Map<String, dynamic>? handoff;
+
+  /// This task is the person's follow-up message in a build.
+  bool get isFollowUp => handoff?['kind'] == 'follow_up' && handoff?['from_task_id'] != null;
+
+  /// The task a later message (or a decided plan) led to; null when nothing follows it.
+  String? get nextTaskId => handoff?['to_task_id']?.toString();
+
+  /// The person can send this build a follow-up from this task: an Engineer turn that has ended
+  /// and that nothing has continued yet (the server's own rule, `POST .../follow-up`).
+  bool get acceptsFollowUp =>
+      persona != 'analyst' && const {'succeeded', 'failed', 'cancelled'}.contains(status) && nextTaskId == null;
 
   /// `low` / `medium` / `high` from the approved plan (ADR-062); null otherwise.
   final String? complexity;
@@ -411,6 +424,26 @@ class AgentTaskRepository {
         clientRequestId,
       );
 
+  /// `POST /agents/tasks/{id}/follow-up`: the person's next message in a finished build. The
+  /// server starts a new Engineer task on the same branch and pull request, carrying the build's
+  /// conversation so far, and links it after [id]. The same [clientRequestId] on a retry returns
+  /// the same task instead of a second one. Each task takes one follow-up: the next message goes
+  /// from the newest task.
+  Future<PlanActionResult> followUp(String id, String message, {String? clientRequestId}) =>
+      _planAction(
+        '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/follow-up',
+        {'message': message, 'client_request_id': ?clientRequestId},
+        clientRequestId,
+      );
+
+  /// `GET /agents/tasks/{id}/thread`: every task of the build [id] belongs to (the plan, the
+  /// Engineer's turns and each follow-up), oldest first.
+  Future<List<AgentTask>> thread(String id) async {
+    final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/thread');
+    final tasks = decoded['tasks'];
+    return tasks is List ? tasks.whereType<Map>().map((t) => AgentTask.fromJson(_asMap(t))).toList() : const [];
+  }
+
   /// `POST /agents/tasks/{id}/plan/reject`: nothing runs.
   Future<AgentTask> rejectPlan(String id) async {
     final decoded = await _api.json(
@@ -604,7 +637,7 @@ String? agentTaskErrorText(AppLocalizations l10n, AgentTask task) {
 }
 
 /// The words for a refused task action, in the app's language. The server names the reason with a
-/// stable code; the four a person can actually meet get a sentence that says what to do (UX-001).
+/// stable code; the ones a person can actually meet get a sentence that says what to do (UX-001).
 /// Anything else is the generic failure text.
 String agentActionErrorText(AppLocalizations l10n, Object? error) {
   if (error is AuraApiError) {
@@ -617,6 +650,10 @@ String agentActionErrorText(AppLocalizations l10n, Object? error) {
         return l10n.agentTaskErrApprovalExpired;
       case 'idempotency_in_progress':
         return l10n.agentTaskErrInProgress;
+      case 'follow_up_taken':
+        return l10n.agentTaskErrFollowUpTaken;
+      case 'task_not_followable':
+        return l10n.agentTaskErrNotFollowable;
     }
   }
   return AuraFailure.from(error).message;
@@ -629,6 +666,12 @@ String agentActionErrorText(AppLocalizations l10n, Object? error) {
 /// deleted task) would only surface after that long. The screens have their own Retry.
 final agentTasksProvider = FutureProvider.autoDispose<List<AgentTask>>(
   (ref) => ref.read(agentTaskRepositoryProvider).list(),
+  retry: (_, _) => null,
+);
+
+/// Every task of the build a task belongs to, oldest first (`GET .../thread`).
+final agentTaskThreadProvider = FutureProvider.autoDispose.family<List<AgentTask>, String>(
+  (ref, id) => ref.read(agentTaskRepositoryProvider).thread(id),
   retry: (_, _) => null,
 );
 
