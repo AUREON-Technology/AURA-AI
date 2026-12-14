@@ -11460,6 +11460,78 @@ abstract class AppLocalizations {
   /// **'This is still being sent. Try again in a moment.'**
   String get agentTaskErrInProgress;
 
+  /// Shown when a follow-up is refused because a newer message already continues this task
+  ///
+  /// In en, this message translates to:
+  /// **'This build already has a newer message. Open it to carry on from there.'**
+  String get agentTaskErrFollowUpTaken;
+
+  /// Shown when a follow-up is refused because the task is still running or is a plan
+  ///
+  /// In en, this message translates to:
+  /// **'You can message the Engineer again once this turn has ended.'**
+  String get agentTaskErrNotFollowable;
+
+  /// Task detail: heading over the box for the person's next message in a finished build
+  ///
+  /// In en, this message translates to:
+  /// **'Message the Engineer'**
+  String get agentTaskChatHeading;
+
+  /// Task detail: what sending a message in the build does
+  ///
+  /// In en, this message translates to:
+  /// **'The Engineer carries on in this build with what was said so far. Each push, commit and pull request still asks you first.'**
+  String get agentTaskChatNote;
+
+  /// Task detail: hint in the message box under a finished Engineer turn
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a change, a fix or the next step'**
+  String get agentTaskChatHint;
+
+  /// Task detail: sends the person's message to the Engineer
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get agentTaskChatSend;
+
+  /// Snackbar after the person's message started the Engineer's next turn
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. The Engineer is on it.'**
+  String get agentTaskChatSentSnack;
+
+  /// Task detail: shown instead of the message box while the Engineer's turn runs
+  ///
+  /// In en, this message translates to:
+  /// **'You can message the Engineer once this turn ends.'**
+  String get agentTaskChatWaitNote;
+
+  /// Task detail: heading over the earlier messages and replies of the build
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier in this build'**
+  String get agentTaskConversationHeading;
+
+  /// Task detail: label over one of the Engineer's earlier replies
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer'**
+  String get agentTaskEngineerSaid;
+
+  /// Task detail: link to the follow-up that continued this task
+  ///
+  /// In en, this message translates to:
+  /// **'Open the next message in this build'**
+  String get agentTaskOpenNextMessage;
+
+  /// Task detail: link back to the task a follow-up continued
+  ///
+  /// In en, this message translates to:
+  /// **'Open the turn this answers'**
+  String get agentTaskOpenEarlierTurn;
+
   /// Snackbar when a cancel was accepted but the task has not stopped yet
   ///
   /// In en, this message translates to:

@@ -360,6 +360,13 @@ def _host_refusal(host: str) -> Optional[str]:
     return None
 
 
+def host_refusal(host: str) -> Optional[str]:
+    """Why ``host`` is refused by name alone (internal names, numeric spellings, the platform's
+    own hosts), else ``None``. The public face of the rule ``check_url`` applies, for callers with a
+    fetch path of their own (``fetch_url`` when it may read any public host)."""
+    return _host_refusal((host or "").strip().lower().rstrip("."))
+
+
 def path_refusal(path: str) -> Optional[str]:
     """Refuse the gateway's API and health paths on any host, however they are spelled.
 

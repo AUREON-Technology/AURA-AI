@@ -1356,8 +1356,10 @@ class ToolSettings:
     #: intended on a staging or production deployment, e.g. a single-user install. Without it such
     #: a deployment refuses to start (R14).
     files_shared_acknowledged: bool = False
-    #: Hosts ``fetch_url`` may reach (``build_http_tool``); subdomains are not implied. Empty (the
-    #: default) registers no ``fetch_url``. Private/loopback addresses are refused regardless.
+    #: Hosts ``fetch_url`` may reach (``build_http_tool``); a host covers its subdomains. ``*`` on
+    #: its own means any public https host, and in a turn that has read outside content only the
+    #: addresses ``web_search`` returned (ADR-042, amendment 1). Empty (the default) registers no
+    #: ``fetch_url``. Private/loopback addresses and the platform's own hosts are refused regardless.
     http_allowed_hosts: tuple[str, ...] = ()
     #: Whether ``get_weather`` (Open-Meteo current conditions, ``build_weather_tool``) is registered.
     #: Off by default so a default install makes no outbound network calls (audit T-06).
@@ -3829,10 +3831,12 @@ class AuraSettings:
             problems.append("AURA_SANDBOX_ALLOWED_EGRESS_HOSTS lists more than 100 hosts")
         problems.extend(self.sandbox.broker_problems())
         for host in self.tools.http_allowed_hosts:
+            if host.strip() == "*":
+                continue  # any public host (ADR-042, amendment 1); the only wildcard there is
             if "://" in host or "/" in host or "*" in host or ":" in host:
                 problems.append(
                     f"AURA_TOOLS_HTTP_ALLOWED_HOSTS entry {host!r} must be a bare host name "
-                    "(no scheme, path, port or wildcard)"
+                    "(no scheme, path, port or wildcard), or `*` on its own for any public host"
                 )
 
         if self.billing.apple_environment not in ("", "Production", "Sandbox"):

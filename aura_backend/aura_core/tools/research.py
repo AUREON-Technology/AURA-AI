@@ -44,6 +44,8 @@ __all__ = ["build_research_tools", "RESEARCH_TOOL_NAMES"]
 RESEARCH_TOOL_NAMES: frozenset[str] = frozenset({"research_topic"})
 _MAX_QUERIES = 5
 _MAX_FETCH = 5
+#: Rounds of page reads: the first, and one more for slots whose page could not be read.
+_READ_ROUNDS = 2
 _PER_SOURCE_TEXT = 20_000
 
 
@@ -153,17 +155,29 @@ def build_research_tools(registry: Callable[[], Any]) -> list[Tool]:
         for entry in ranked:
             sources[entry["n"]]["credibility"] = entry["credibility_score"]
         if use_web and max_sources > 0 and "fetch_url" not in unavailable:
-            to_read = [entry["n"] for entry in ranked][:max_sources]
-            if to_read and over_budget():
-                gaps.append("time budget reached before any page could be read in full")
-            elif to_read:
+            # Read the best pages; a page that cannot be read (not on fetch_url's list, gone, too
+            # big) gives its slot to the next-best result, in one more round, so a couple of
+            # unreadable top results do not leave the report resting on snippets alone.
+            queue = [entry["n"] for entry in ranked]
+            read = 0
+            for _round in range(_READ_ROUNDS):
+                to_read, queue = queue[: max_sources - read], queue[max_sources - read:]
+                if not to_read or "fetch_url" in unavailable:
+                    break
+                if over_budget():
+                    gaps.append("time budget reached before any page could be read in full" if not read
+                                else "time budget reached before more pages could be read in full")
+                    break
                 pages = await asyncio.gather(*(call("fetch_url", {"url": sources[n]["url"]}) for n in to_read))
                 for number, page in zip(to_read, pages):
                     if page:
                         texts[number] = page[:_PER_SOURCE_TEXT]
                         sources[number]["read_as"] = "full page"
+                        read += 1
                     elif "fetch_url" not in unavailable:
                         gaps.append(f"could not read {sources[number]['url']} in full; its snippet was used")
+                if read >= max_sources:
+                    break
         if use_web and "web_search" in unavailable:
             gaps.append(f"web search was not used: {unavailable['web_search']}")
         if use_web and web_numbers and "fetch_url" in unavailable:

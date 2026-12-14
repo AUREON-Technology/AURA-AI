@@ -211,6 +211,10 @@ COVERED = {
         "TestAgentTasks::test_bob_cannot_download_alices_project",
     ("POST", "/api/v3/agents/tasks/{task_id}/retry"):
         "TestAgentTasks::test_bob_cannot_retry_alices_task",
+    ("POST", "/api/v3/agents/tasks/{task_id}/follow-up"):
+        "TestAgentTasks::test_bob_cannot_follow_up_or_read_the_thread_of_alices_build",
+    ("GET", "/api/v3/agents/tasks/{task_id}/thread"):
+        "TestAgentTasks::test_bob_cannot_follow_up_or_read_the_thread_of_alices_build",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/start"):
         "TestEngineeringLifecycle::test_bob_cannot_start_stop_restart_or_stat_alices_workspace",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/stop"):
@@ -770,6 +774,19 @@ class TestAgentTasks:
         task_id = self._alice_task(client)
         assert client.post(f"/api/v3/agents/tasks/{task_id}/retry", headers=AUTH_B, json={}).status_code == 404
         assert client.get(f"/api/v3/agents/tasks/{task_id}", headers=AUTH_A).json()["task"]["status"] == "queued"
+
+    def test_bob_cannot_follow_up_or_read_the_thread_of_alices_build(self, client) -> None:
+        """Ownership is checked before the task's state, so Bob learns nothing -- not even whether
+        the task could take a follow-up -- and nothing is linked to Alice's task."""
+        task_id = self._alice_task(client)
+        refused = client.post(f"/api/v3/agents/tasks/{task_id}/follow-up", headers=AUTH_B,
+                              json={"message": "bob's next step"})
+        assert refused.status_code == 404, refused.text
+        thread = client.get(f"/api/v3/agents/tasks/{task_id}/thread", headers=AUTH_B)
+        assert thread.status_code == 404 and "PELICAN" not in thread.text
+        mine = client.get(f"/api/v3/agents/tasks/{task_id}", headers=AUTH_A).json()["task"]
+        assert mine["status"] == "queued" and not (mine.get("handoff") or {}).get("to_task_id")
+        assert client.get(f"/api/v3/agents/tasks/{task_id}/thread", headers=AUTH_A).json()["count"] == 1
 
     def test_bob_cannot_replay_alices_idempotency_key_into_her_task(self, client) -> None:
         from datetime import datetime, timedelta, timezone

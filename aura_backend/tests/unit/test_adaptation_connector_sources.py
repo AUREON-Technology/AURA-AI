@@ -28,6 +28,7 @@ from aura_core.domain.identifiers import UserId
 from aura_core.domain.knowledge import KnowledgeSource, SourceType, TrustTier
 from aura_core.knowledge.documents import extract_document
 from aura_core.learning import CompositeFetcher, ConnectorSourceFetcher, HttpSourceFetcher
+from aura_core.learning.source_router import DefaultSourceFetcher
 
 BACKEND = Path(__file__).resolve().parents[2]
 PILOTS = BACKEND / "tests" / "fixtures" / "pilots"
@@ -188,7 +189,11 @@ class TestContainerWiring:
     def test_web_types_keep_the_https_policy_and_connector_is_off_without_track_ap(self, container) -> None:
         fetcher = container.source_fetcher
         assert isinstance(fetcher, CompositeFetcher)
-        assert isinstance(fetcher._fetchers[SourceType.WEB], HttpSourceFetcher)
+        web = fetcher._fetchers[SourceType.WEB]
+        # Every web source gets its official API's reader or the site reader (2026-12-14); the
+        # single-page HTTPS policy fetcher stays as the "page" choice.
+        assert isinstance(web, DefaultSourceFetcher)
+        assert isinstance(web._page._fetcher, HttpSourceFetcher)
         assert SourceType.CONNECTOR not in fetcher._fetchers
 
     async def test_without_track_ap_a_connector_source_is_never_read(self, container) -> None:

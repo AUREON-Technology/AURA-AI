@@ -294,6 +294,9 @@ That needs a check in the Firebase console.
 
 ## Changed since 2026-10-20
 
+- 2026-12-14, `claude/knowledge-force-all` (draft PR, not deployed): `POST /admin/sources/force-all` forces every global source the licence checks keep out in one Super Admin action, with one reason and the `admin.source.force_all` audit entry (ADR-078 amendment).
+- 2026-12-14, `claude/europepmc-fetcher` (draft PR, not deployed): sources on europepmc.org are read through the Europe PMC REST API, one document per open-access article, up to 500 per run (`aura_core/learning/europepmc.py`, plan `docs/plans/europepmc-fetcher_plan.md`).
+- 2026-12-14, `claude/source-fetchers` (draft PR on top of #565, not deployed): every web/rss/api source gets a reader by default: official APIs for Europe PMC and PMC, arXiv, PubMed, Wikipedia and Wikibooks, OpenAlex, GitHub repos, Stack Exchange, Hugging Face datasets and the World Bank; otherwise the site's feed, sitemap or same-site links instead of one page. The console and refresh report show which reader each source uses (`aura_core/learning/source_router.py`, plan `docs/plans/source-fetchers_plan.md`).
 - 2026-12-13, `claude/knowledge-licence-force-add` (draft PR, not deployed): Super Admin force-add for knowledge sources past the licence checks, with a required reason, an `overridden` status, a `license_override` record and the `admin.source.force` audit entry (ADR-078, migration 0057).
 - `e7e0db1`: full-system audit at `699f27b`, with a remediation roadmap.
 - `3090b8f`: OpenRouter free models behind the per-slot `ALLOW_PROMPT_TRAINING` consent.

@@ -6894,6 +6894,46 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskErrInProgress => 'لسه بتتبعت. جرّب تاني بعد لحظة.';
 
   @override
+  String get agentTaskErrFollowUpTaken =>
+      'البناء ده فيه رسالة أحدث. افتحها وكمّل من هناك.';
+
+  @override
+  String get agentTaskErrNotFollowable =>
+      'تقدر تكلم المهندس تاني لما الدور ده يخلص.';
+
+  @override
+  String get agentTaskChatHeading => 'ابعت رسالة للمهندس';
+
+  @override
+  String get agentTaskChatNote =>
+      'المهندس بيكمّل في البناء ده باللي اتقال لحد دلوقتي. كل push وcommit وpull request هيستأذنك الأول برضه.';
+
+  @override
+  String get agentTaskChatHint => 'اطلب تعديل أو إصلاح أو الخطوة الجاية';
+
+  @override
+  String get agentTaskChatSend => 'ابعت';
+
+  @override
+  String get agentTaskChatSentSnack => 'اتبعتت. المهندس شغال عليها.';
+
+  @override
+  String get agentTaskChatWaitNote =>
+      'تقدر تبعت رسالة للمهندس لما الدور ده يخلص.';
+
+  @override
+  String get agentTaskConversationHeading => 'قبل كده في البناء ده';
+
+  @override
+  String get agentTaskEngineerSaid => 'المهندس';
+
+  @override
+  String get agentTaskOpenNextMessage => 'افتح الرسالة اللي بعدها في البناء ده';
+
+  @override
+  String get agentTaskOpenEarlierTurn => 'افتح الدور اللي دي ردّ عليه';
+
+  @override
   String get agentTaskStoppingSnack => 'بنوقف المهمة. هتقف في ثواني.';
 
   @override

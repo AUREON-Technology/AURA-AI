@@ -40,9 +40,10 @@ _SUPER_ADMIN_APPROVAL_KINDS = frozenset(
 
 
 def _source_payload(
-    source: KnowledgeSource, allowed_licenses: Sequence[str] = DEFAULT_ALLOWED_LICENSES
+    source: KnowledgeSource, allowed_licenses: Sequence[str] = DEFAULT_ALLOWED_LICENSES,
+    fetcher: str | None = None,
 ) -> dict[str, Any]:
-    return {
+    payload = {
         "id": source.id,
         "type": str(source.type),
         "uri": source.uri,
@@ -72,6 +73,11 @@ def _source_payload(
             else None
         ),
     }
+    if fetcher is not None:
+        # Which reader the refresh uses for it: an official API ("api:arxiv"), the site reader
+        # ("site": feed, sitemap or links) or the single page ("page"). Learning/source_router.py.
+        payload["fetcher"] = fetcher
+    return payload
 
 
 def _checked_licence(spdx: str | None, allowed: Sequence[str]) -> LicenseStatus:
@@ -216,6 +222,22 @@ def register_admin_ops(
         force: bool = False
         force_reason: str | None = Field(default=None, max_length=500)
 
+    class SourceForceAllRequest(BaseModel):
+        # Why every unlicensed source is let in at once (ADR-078 amendment): recorded on each
+        # source and in the audit log, as a single forced add's reason is.
+        force_reason: str = Field(min_length=3, max_length=500)
+
+    class SourceLeftAlone(BaseModel):
+        id: str
+        # per_user_source, taken_down or already_in
+        why: str
+
+    class SourceForceAllResult(BaseModel):
+        # What Force all did: the ids it forced, the ids it approved, and the ones it left, with why.
+        forced: list[str]
+        approved: list[str]
+        left: list[SourceLeftAlone]
+
     class SourceTakedownRequest(BaseModel):
         reason: str = Field(min_length=3, max_length=500)
 
@@ -318,7 +340,10 @@ def register_admin_ops(
         listing = getattr(registry, "list_all", None)
         sources = await listing() if listing else await registry.list_enabled()
         allowed = container.settings.knowledge.allowed_licenses
-        return JSONResponse(content={"sources": [_source_payload(s, allowed) for s in sources]})
+        describe = getattr(container.source_fetcher, "describe", None)
+        return JSONResponse(content={"sources": [
+            _source_payload(s, allowed, describe(s) if describe else None) for s in sources
+        ]})
 
     @router.post("/admin/sources", dependencies=list(idempotent))
     async def create_source(
@@ -465,6 +490,61 @@ def register_admin_ops(
             await _audit_force(request, caller, source_id, override, str(existing.license_status))
         updated = await container.sources.get(source_id)
         return JSONResponse(content={"source": _source_payload(updated, allowed)})
+
+    @router.post(
+        "/admin/sources/force-all",
+        dependencies=list(idempotent),
+        response_model=SourceForceAllResult,
+    )
+    async def force_all_sources(
+        request: Request, payload: SourceForceAllRequest, caller=Depends(principal)
+    ) -> JSONResponse:
+        """Force every global source the licence checks keep out, in one action (ADR-078).
+
+        Each one is forced exactly as ``PUT /admin/sources/{id}/provenance`` with ``force`` would
+        force it: an ``overridden`` status, the override record and an ``admin.source.force``
+        audit entry. Left alone, and listed with why: per-user (connector) sources, sources that
+        were taken down (lifting a takedown stays a deliberate, per-source act) and sources that
+        are already in. Enabled or not is not changed.
+        """
+        require_super_admin(caller)
+        reason = _force_reason(True, payload.force_reason) or ""
+        allowed = container.settings.knowledge.allowed_licenses
+        registry = container.sources
+        listing = getattr(registry, "list_all", None)
+        sources = await listing() if listing else await registry.list_enabled()
+        forced: list[str] = []
+        approved: list[str] = []
+        left: list[dict[str, str]] = []
+        for source in sorted(sources, key=lambda s: s.id):
+            if source.owner_id is not None:
+                left.append({"id": source.id, "why": "per_user_source"})
+                continue
+            if source.license_status is LicenseStatus.RESTRICTED:
+                left.append({"id": source.id, "why": "taken_down"})
+                continue
+            if source.permits_global_corpus(allowed):
+                left.append({"id": source.id, "why": "already_in"})
+                continue
+            spdx = source.license_spdx or None
+            skipped = _skipped_licence_checks(spdx, allowed)
+            if skipped:
+                override = _override_record(caller, reason, skipped, spdx)
+                await registry.update_provenance(
+                    source.id, license_status=LicenseStatus.OVERRIDDEN, license_override=override
+                )
+                await _audit_force(request, caller, source.id, override, str(source.license_status))
+                forced.append(source.id)
+            else:
+                # An allow-listed licence that was never approved: approving is all it needs.
+                await registry.update_provenance(source.id, license_status=LicenseStatus.APPROVED)
+                approved.append(source.id)
+        await audit_admin(
+            request, caller, "admin.source.force_all", "sources", "ok",
+            detail={"reason": reason, "forced": forced, "approved": approved,
+                    "left": [entry["id"] for entry in left]},
+        )
+        return JSONResponse(content={"forced": forced, "approved": approved, "left": left})
 
     @router.patch("/admin/sources/{source_id}")
     async def enable_source(

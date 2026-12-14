@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe, runInBackground } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
+import type { MessageKey } from "@/lib/i18n";
 import type { KnowledgeSource, Me, Retirement, SourceDocument } from "@/lib/types";
 
 /** The latest triggered refresh, as `GET /admin/refresh/latest` returns it (shared across workers). */
@@ -26,11 +27,32 @@ type RefreshRun = {
   report: {
     index_rebuild?: string;
     totals?: Record<string, number>;
-    sources?: { id: string; fetched: number; ingested: number; error: string | null; held: string[]; would_apply: boolean | null }[];
+    sources?: { id: string; fetched: number; ingested: number; error: string | null; held: string[]; would_apply: boolean | null; fetcher?: string | null }[];
   } | null;
 };
 
 const LICENCE_TONE = { approved: "ok", restricted: "bad", unknown: "warn", overridden: "warn" } as const;
+
+/** The console's name for a source reader (aura_core/learning/source_router.py). */
+const FETCHER_KEYS: Record<string, MessageKey> = {
+  "api:europepmc": "knowledge.fetcher.api_europepmc",
+  "api:arxiv": "knowledge.fetcher.api_arxiv",
+  "api:pubmed": "knowledge.fetcher.api_pubmed",
+  "api:wikipedia": "knowledge.fetcher.api_wikipedia",
+  "api:openalex": "knowledge.fetcher.api_openalex",
+  "api:github": "knowledge.fetcher.api_github",
+  site: "knowledge.fetcher.site",
+  "site:feed": "knowledge.fetcher.site_feed",
+  "site:sitemap": "knowledge.fetcher.site_sitemap",
+  "site:crawl": "knowledge.fetcher.site_crawl",
+  "site:page": "knowledge.fetcher.site_page",
+  page: "knowledge.fetcher.page",
+};
+
+function fetcherName(t: (key: MessageKey, vars?: Record<string, string | number>) => string, fetcher: string): string {
+  const key = FETCHER_KEYS[fetcher];
+  return key ? t(key) : fetcher;
+}
 
 /**
  * Super Admin only (ADR-078): skip the licence checks for this source, with a reason the gateway
@@ -153,6 +175,51 @@ function ProvenanceAction({ source, onDone }: { source: KnowledgeSource; onDone:
       }}
     >
       {t("knowledge.provenance")}
+    </ConfirmDialog>
+  );
+}
+
+/**
+ * POST /admin/sources/force-all (Super Admin, ADR-078): force every global source the licence
+ * checks keep out, in one action. The gateway forces each one as a single forced provenance edit
+ * would, approves one whose licence is already allowed, and leaves taken-down and per-user sources
+ * alone. The count shown is what this page sees; the gateway's answer is what happened.
+ */
+function ForceAllAction({
+  sources, onDone,
+}: { sources: KnowledgeSource[]; onDone: (result: { forced: string[]; approved: string[]; left: { id: string; why: string }[] }) => void }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState("");
+  const blocked = sources.filter(
+    (s) => !s.owner && s.license_status !== "restricted" && s.ingestible === false,
+  ).length;
+  return (
+    <ConfirmDialog
+      danger
+      size="md"
+      title={t("knowledge.forceAllTitle")}
+      confirmText={t("knowledge.forceAllWord")}
+      label={t("knowledge.forceAllFor")}
+      body={
+        <div className="grid gap-2">
+          <p className="text-[13px]">{t("knowledge.forceAllBody", { count: blocked })}</p>
+          <Field>
+            {t("knowledge.forceAllReason")}
+            <Input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        </div>
+      }
+      onConfirm={async () => {
+        if (reason.trim().length < 3) throw new Error(t("knowledge.forceAllReasonNeeded"));
+        const result = await api<{ forced: string[]; approved: string[]; left: { id: string; why: string }[] }>(
+          "/admin/sources/force-all",
+          { method: "POST", body: JSON.stringify({ force_reason: reason.trim() }) },
+        );
+        setReason("");
+        onDone(result);
+      }}
+    >
+      {t("knowledge.forceAll")}
     </ConfirmDialog>
   );
 }
@@ -445,6 +512,7 @@ export default function KnowledgePage() {
                     : s.held.length > 0
                       ? `${t("knowledge.refreshHeld")} (${s.held.join(", ")})`
                       : t("knowledge.refreshSourceOk", { fetched: s.fetched, ingested: s.ingested })}
+                  {s.fetcher ? <span className="text-muted"> · {fetcherName(t, s.fetcher)}</span> : null}
                 </p>
               ))}
             </>
@@ -457,6 +525,22 @@ export default function KnowledgePage() {
             <CardTitle>{t("knowledge.sources")}</CardTitle>
             <CardDescription>{t("knowledge.sourcesHelp")}</CardDescription>
           </div>
+          {me?.is_super_admin ? (
+            <ForceAllAction
+              sources={sources}
+              onDone={(result) => {
+                setNotice({
+                  tone: "ok",
+                  text: t("knowledge.forceAllDone", {
+                    forced: result.forced.length,
+                    approved: result.approved.length,
+                    left: result.left.length,
+                  }),
+                });
+                load().catch((err: unknown) => setError(err));
+              }}
+            />
+          ) : null}
         </CardHeader>
         <Table flush>
           <TableHeader>
@@ -475,7 +559,14 @@ export default function KnowledgePage() {
                   {source.id}
                   {source.name ? <div className="text-[12px] font-normal text-muted">{source.name}</div> : null}
                 </TableCell>
-                <TableCell className="max-w-[360px] truncate text-muted">{source.uri}</TableCell>
+                <TableCell className="max-w-[360px] break-all text-muted">
+                  {source.uri}
+                  {source.fetcher ? (
+                    <div className="text-[12px]">
+                      {t("knowledge.fetcherLabel", { fetcher: fetcherName(t, source.fetcher) })}
+                    </div>
+                  ) : null}
+                </TableCell>
                 <TableCell>
                   {source.license_status ? (
                     <>

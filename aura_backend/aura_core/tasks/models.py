@@ -118,6 +118,9 @@ class AgentTask:
     delivery: Mapping[str, Any] | None = None
     #: The link between a plan and the task it led to: ``{"to_task_id", "kind"}`` on an analyst
     #: task whose plan was approved or revised, ``{"from_task_id", "kind"}`` on the task it made.
+    #: A build continued in conversation (``POST /agents/tasks/{id}/follow-up``) links the same
+    #: way with kind ``follow_up``: the new task gets ``{"from_task_id", "kind": "follow_up"}``
+    #: and the task it continues gains ``to_task_id`` and ``to_kind`` beside any link it had.
     handoff: Mapping[str, Any] | None = None
     #: ``low`` / ``medium`` / ``high`` from the approved plan (ADR-062); ``None`` otherwise.
     complexity: str | None = None
