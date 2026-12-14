@@ -32,6 +32,8 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from collections import deque
+from functools import lru_cache
+from html.parser import HTMLParser
 from typing import Any, Callable, Iterable, Sequence
 from urllib.parse import urldefrag, urljoin, urlparse
 
@@ -57,19 +59,22 @@ __all__ = [
 logger = get_logger("aura.learning.site")
 
 SITE_MODES = ("feed", "sitemap", "crawl", "page")
-_DROP = re.compile(
-    r"<(script|style|noscript|svg|template|iframe|nav|header|footer|aside|form)\b.*?</\1\s*>", re.S | re.I
-)
-_COMMENT = re.compile(r"<!--.*?-->", re.S)
-_MAIN = re.compile(r"<(main|article)\b[^>]*>(.*?)</\1\s*>", re.S | re.I)
-_BLOCK = re.compile(r"</?(p|div|section|br|li|ul|ol|h[1-6]|tr|table|blockquote|pre|dd|dt)\b[^>]*>", re.I)
-_TAG = re.compile(r"<[^>]+>")
-_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
-_OG_TITLE = re.compile(r"<meta[^>]+property=[\"']og:title[\"'][^>]*content=[\"']([^\"']+)[\"']", re.I)
-_H1 = re.compile(r"<h1\b[^>]*>(.*?)</h1\s*>", re.S | re.I)
-_LINK_TAG = re.compile(r"<link\b[^>]*>", re.I)
-_ANCHOR = re.compile(r"<a\b[^>]*\bhref\s*=\s*[\"']([^\"'#][^\"']*)[\"']", re.I)
-_ATTR = re.compile(r"([a-zA-Z_:-]+)\s*=\s*[\"']([^\"']*)[\"']")
+#: Elements whose content is page furniture or code, never the page's text. A structural one left
+#: open to the end of the page (a ``<form>`` with no ``</form>``) is kept, as before: dropping the
+#: rest of the page for one missing closing tag would lose real content.
+_SKIP_TAGS = frozenset({"script", "style", "noscript", "svg", "template", "iframe", "nav", "header",
+                        "footer", "aside", "form"})
+#: Raw-text elements: the HTML parser reads everything up to their closing tag as code.
+_RAW_TAGS = frozenset({"script", "style"})
+_MAIN_TAGS = frozenset({"main", "article"})
+_BLOCK_TAGS = frozenset({"p", "div", "section", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6",
+                         "tr", "table", "blockquote", "pre", "dd", "dt"})
+#: ``[^<>]`` rather than ``[^>]``: a ``<`` with no ``>`` after it then costs one step to the next
+#: ``<``, not a scan to the end of the text, so stripping tags stays linear in the text's length.
+_TAG = re.compile(r"<[^<>]*>")
+#: Text inside ``<main>`` or ``<article>`` replaces the whole page's text when it is at least this
+#: long: shorter, and the element is a teaser box rather than the page's content.
+_MAIN_MIN_CHARS = 200
 _FEED_TYPES = ("application/rss+xml", "application/atom+xml", "application/feed+json", "application/xml",
                "text/xml")
 #: File types a crawl never opens: they are not text a person reads.
@@ -97,26 +102,125 @@ def _clean(value: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(_TAG.sub(" ", value or ""))).strip()
 
 
+class _PageParser(HTMLParser):
+    """One pass over an HTML page: its readable text, title and links.
+
+    Replaces regular expressions that scanned from every ``<nav``/``<article``/``<h1`` to the end of
+    the page looking for the closing tag: on a page with many such tags left open (custom elements
+    such as ``<nav-item>`` count, since ``\\b`` matches before the hyphen) that was quadratic, and a
+    2.5 MB page held the interpreter for over a minute. The 2026-12-14 refresh lost its worker that
+    way: the server stops a worker that does not answer its health check within 5 seconds. This
+    parser reads the page once, and it is Python code, so other threads keep running meanwhile.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        #: (text, open skip regions, inside main/article)
+        self.pieces: list[tuple[str, tuple[int, ...], bool]] = []
+        self.closed: set[int] = set()
+        self.title = ""
+        self.og_title = ""
+        self.h1 = ""
+        self.hrefs: list[str] = []
+        self.link_tags: list[dict[str, str]] = []
+        self._skip: list[tuple[str, int]] = []
+        self._regions: tuple[int, ...] = ()
+        self._main = 0
+        self._raw = ""
+        self._in_title = False
+        self._h1_depth = 0
+        self._h1_done = False
+        self._next_region = 0
+
+    def _add(self, text: str) -> None:
+        self.pieces.append((text, self._regions, self._main > 0))
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {k.lower(): (v or "") for k, v in attrs}
+        if tag == "a":
+            href = values.get("href", "").strip()
+            if href and not href.startswith("#"):
+                self.hrefs.append(href)
+        elif tag == "link":
+            self.link_tags.append(values)
+        elif tag == "meta" and values.get("property", "").lower() == "og:title" and not self.og_title:
+            self.og_title = values.get("content", "")
+        elif tag == "title":
+            self._in_title = True
+        elif tag == "h1" and not self._h1_done:
+            self._h1_depth += 1
+        if tag in _RAW_TAGS:
+            self._raw = tag
+        if tag in _SKIP_TAGS:
+            self._next_region += 1
+            self._skip.append((tag, self._next_region))
+            self._regions = tuple(region for _t, region in self._skip)
+        if tag in _MAIN_TAGS:
+            self._main += 1
+        self._add("\n" if tag in _BLOCK_TAGS else " ")
+
+    def handle_endtag(self, tag: str) -> None:
+        self._add("\n" if tag in _BLOCK_TAGS else " ")
+        if tag == self._raw:
+            self._raw = ""
+        if tag == "title":
+            self._in_title = False
+        elif tag == "h1" and self._h1_depth:
+            self._h1_depth -= 1
+            self._h1_done = self._h1_done or (self._h1_depth == 0 and bool(self.h1.strip()))
+        if tag in _MAIN_TAGS and self._main:
+            self._main -= 1
+        if tag in _SKIP_TAGS:
+            for index in range(len(self._skip) - 1, -1, -1):
+                if self._skip[index][0] == tag:
+                    self.closed.update(region for _t, region in self._skip[index:])
+                    del self._skip[index:]
+                    self._regions = tuple(region for _t, region in self._skip)
+                    break
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self.title += data
+        if self._h1_depth and not self._h1_done:
+            self.h1 += data
+        if self._raw:
+            return
+        self._add(data)
+
+    def text(self) -> str:
+        kept = [(text, main) for text, regions, main in self.pieces
+                if not any(region in self.closed for region in regions)]
+        main_text = "".join(text for text, main in kept if main)
+        body = main_text if len(main_text.strip()) >= _MAIN_MIN_CHARS else "".join(text for text, _m in kept)
+        lines = (re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in body.split("\n"))
+        return "\n".join(line for line in lines if line)
+
+
+@lru_cache(maxsize=4)
+def _parse(raw: str) -> _PageParser:
+    """The parsed page, cached: one page is asked for its text, title and links in turn."""
+    parser = _PageParser()
+    try:
+        parser.feed(raw)
+        parser.close()
+    except Exception:  # pragma: no cover - HTMLParser is lenient; keep what was read so far
+        pass
+    return parser
+
+
 def extract_title(raw: str, fallback: str) -> str:
-    for pattern in (_OG_TITLE, _TITLE, _H1):
-        match = pattern.search(raw)
-        if match and _clean(match.group(1)):
-            return _clean(match.group(1))[:200]
+    page = _parse(raw)
+    for candidate in (page.og_title, page.title, page.h1):
+        cleaned = _clean(candidate)
+        if cleaned:
+            return cleaned[:200]
     return fallback[:200]
 
 
 def extract_text(raw: str) -> str:
     """Readable text of an HTML page: menus, headers, footers and scripts removed, the ``<main>`` or
     ``<article>`` part preferred when the page has one, paragraphs kept on their own lines."""
-    body = _COMMENT.sub(" ", raw)
-    body = _DROP.sub(" ", body)
-    mains = [m.group(2) for m in _MAIN.finditer(body)]
-    if mains and sum(len(m) for m in mains) > 500:
-        body = "\n".join(mains)
-    body = _BLOCK.sub("\n", body)
-    body = html.unescape(_TAG.sub(" ", body))
-    lines = (re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in body.split("\n"))
-    return "\n".join(line for line in lines if line)
+    return _parse(raw).text()
 
 
 def _canonical(url: str) -> str:
@@ -125,8 +229,8 @@ def _canonical(url: str) -> str:
 
 def page_links(raw: str, base: str, keep: Callable[[str], bool]) -> list[str]:
     seen: dict[str, None] = {}
-    for href in _ANCHOR.findall(raw):
-        url = _canonical(urljoin(base, html.unescape(href.strip())))
+    for href in _parse(raw).hrefs:
+        url = _canonical(urljoin(base, href))
         if url not in seen and keep(url):
             seen[url] = None
     return list(seen)
@@ -135,11 +239,10 @@ def page_links(raw: str, base: str, keep: Callable[[str], bool]) -> list[str]:
 def feed_links(raw: str, base: str) -> list[str]:
     """Feeds a page advertises with ``<link rel="alternate" type="application/rss+xml" ...>``."""
     found: list[str] = []
-    for tag in _LINK_TAG.findall(raw):
-        attrs = {k.lower(): v for k, v in _ATTR.findall(tag)}
+    for attrs in _parse(raw).link_tags:
         if "alternate" in attrs.get("rel", "").lower() and attrs.get("type", "").lower() in _FEED_TYPES[:2]:
             if attrs.get("href"):
-                found.append(urljoin(base, html.unescape(attrs["href"])))
+                found.append(urljoin(base, attrs["href"]))
     return found
 
 
@@ -361,7 +464,10 @@ class SiteFetcher:
                 except Exception as exc:
                     logger.debug("page unreadable", extra={"source": source.id, "error": type(exc).__name__})
                     return None
-                return self._html_document(source, page, mode, lastmod=(lastmods or {}).get(url, ""))
+                # Parsed in a worker thread: a large page then never stalls the event loop, so the
+                # server keeps answering other requests while a refresh reads a site.
+                return await asyncio.to_thread(self._html_document, source, page, mode,
+                                               lastmod=(lastmods or {}).get(url, ""))
 
         batch = self._concurrency * 4
         for index in range(0, len(urls), batch):
@@ -471,8 +577,13 @@ class SiteFetcher:
                         page = await http.get(url)
                     except Exception:
                         return None, []
-                    links = page_links(page.text, page.url, keep) if page.is_html and depth + 1 < self._crawl_depth else []
-                    return self._html_document(source, page, "crawl"), links
+                    follow = page.is_html and depth + 1 < self._crawl_depth
+
+                    def read() -> tuple[FetchedDocument | None, list[str]]:
+                        links = page_links(page.text, page.url, keep) if follow else []
+                        return self._html_document(source, page, "crawl"), links
+
+                    return await asyncio.to_thread(read)
 
             for index in range(0, len(level), self._concurrency * 4):
                 if len(documents) >= limit or time.monotonic() > deadline:

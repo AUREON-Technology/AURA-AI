@@ -9,6 +9,8 @@ site reader's feed / sitemap / links / page modes, the network rules of :class:`
 from __future__ import annotations
 
 import json
+import threading
+import time
 from typing import Callable
 
 import httpx
@@ -32,7 +34,17 @@ from aura_core.learning.open_apis import (
     stackexchange_site,
     wikipedia_target,
 )
-from aura_core.learning.site_fetcher import SiteFetcher, extract_text, parse_feed, parse_sitemap, safe_xml
+from aura_core.learning.site_fetcher import (
+    SiteFetcher,
+    _clean,
+    extract_text,
+    extract_title,
+    feed_links,
+    page_links,
+    parse_feed,
+    parse_sitemap,
+    safe_xml,
+)
 from aura_core.learning.source_router import DefaultSourceFetcher
 from aura_core.learning.web_fetch import GuardedHttp
 
@@ -138,6 +150,88 @@ class TestGuardedHttp:
 
 
 # -- the site reader -----------------------------------------------------------------------------
+
+
+class TestPageParsing:
+    """The page reader reads a page in one pass (2026-12-14 refresh failure).
+
+    Regular expressions that scanned from each ``<nav``/``<article`` to the end of the page held
+    the interpreter for over a minute on one large page, and the server stopped the worker that
+    ran the refresh because it missed its 5-second health check.
+    """
+
+    def test_drops_page_furniture_but_not_custom_elements(self) -> None:
+        raw = ("<html><body><nav>Menu</nav><nav-item>Kept item</nav-item><header>Top</header>"
+               "<p>Body text</p><form><input>Form words</form><footer>Bottom</footer></body></html>")
+        text = extract_text(raw)
+        assert "Kept item" in text and "Body text" in text
+        assert not any(w in text for w in ("Menu", "Top", "Form words", "Bottom"))
+
+    def test_an_element_left_open_keeps_the_rest_of_the_page(self) -> None:
+        text = extract_text("<html><body><form>Search<p>The article text</p></body></html>")
+        assert "The article text" in text
+
+    def test_scripts_and_comments_are_never_text(self) -> None:
+        text = extract_text("<body><!-- hidden --><p>Seen</p><script>var a = '<p>no</p>';</script>"
+                            "<style>p{}</style></body>")
+        assert text == "Seen"
+
+    def test_prefers_main_content_when_it_is_long_enough(self) -> None:
+        raw = f"<body><div>Sidebar</div><article><p>{WORDS}</p></article></body>"
+        assert "Sidebar" not in extract_text(raw) and "word199" in extract_text(raw)
+        short = "<body><div>Sidebar</div><article><p>Teaser</p></article></body>"
+        assert "Sidebar" in extract_text(short) and "Teaser" in extract_text(short)
+
+    def test_paragraphs_and_entities(self) -> None:
+        assert extract_text("<body><p>One &amp; two</p><p>Three<b>bold</b>four</p></body>") == \
+            "One & two\nThree bold four"
+
+    def test_title_order(self) -> None:
+        og = '<head><meta property="og:title" content="OG"><title>Tab</title></head><h1>Head</h1>'
+        assert extract_title(og, "fb") == "OG"
+        assert extract_title("<title> Tab  name </title><h1>Head</h1>", "fb") == "Tab name"
+        assert extract_title("<body><h1>Head <em>line</em></h1><h1>Second</h1></body>", "fb") == "Head line"
+        assert extract_title("<body><p>none</p></body>", "fallback") == "fallback"
+
+    def test_links(self) -> None:
+        raw = ('<a href="/a?x=1&amp;y=2">A</a><a href="#top">T</a><a href="b">B</a><a href="/a?x=1&y=2">A2</a>'
+               '<link rel="alternate" type="application/rss+xml" href="/feed.xml">')
+        assert page_links(raw, "https://s.example/dir/", lambda u: True) == [
+            "https://s.example/a?x=1&y=2", "https://s.example/dir/b"]
+        assert feed_links(raw, "https://s.example/") == ["https://s.example/feed.xml"]
+
+    def test_large_hostile_page_is_linear_and_lets_other_threads_run(self) -> None:
+        # 2,000 custom elements on a 1.7 MB page: about 20 seconds with the old expressions.
+        raw = "<html><body>" + ("<nav-item>menu</nav-item>" + "<p>text " * 100) * 2000 + "</body></html>"
+        gaps: list[float] = []
+        stop = threading.Event()
+
+        def tick() -> None:
+            last = time.perf_counter()
+            while not stop.is_set():
+                time.sleep(0.01)
+                now = time.perf_counter()
+                gaps.append(now - last)
+                last = now
+
+        ticker = threading.Thread(target=tick, daemon=True)
+        ticker.start()
+        started = time.perf_counter()
+        try:
+            text = extract_text(raw)
+        finally:
+            stop.set()
+            ticker.join()
+        assert "menu" in text
+        assert time.perf_counter() - started < 15
+        # The server's health check waits 5 seconds; another thread must never wait close to that.
+        assert max(gaps) < 2
+
+    def test_clean_is_linear_on_unclosed_angle_brackets(self) -> None:
+        started = time.perf_counter()
+        assert _clean("a < b " * 100_000).startswith("a < b")
+        assert time.perf_counter() - started < 5
+
 
 
 class TestSiteReader:
