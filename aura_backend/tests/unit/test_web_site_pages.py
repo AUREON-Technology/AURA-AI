@@ -104,8 +104,10 @@ def test_the_plan_cta_is_the_site_button() -> None:
 
 
 def test_the_header_row_wraps_instead_of_a_fixed_height() -> None:
-    row = re.search(r"\.top-row \{([^}]*)\}", CSS)
-    links = re.search(r"\.top-links \{([^}]*)\}", CSS)
+    # The shared header's rules moved to site-header.css (2026-12-13; test_web_site_header.py).
+    header_css = (SITE / "desktop-ide" / "assets" / "site-header.css").read_text(encoding="utf-8")
+    row = re.search(r"\.top-row \{([^}]*)\}", header_css)
+    links = re.search(r"\.top-links \{([^}]*)\}", header_css)
     assert row and links
     assert "flex-wrap: wrap" in row.group(1) and "min-height: 60px" in row.group(1)
     assert not re.search(r"(^|[\s;])height:", row.group(1))

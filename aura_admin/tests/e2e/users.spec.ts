@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-// The Users page: a SuperAdmin finds a person by email and sets their role, their own monthly
+// The people directory (the Users page until 2026-12-13, now People and billing > People): a SuperAdmin finds a person by email and sets their role, their own monthly
 // token limit, and the plan of a workspace they belong to (api/admin_platform.py lookup,
 // aura_core/api/admin_plans.py). Mona has a Free personal workspace and is a member of Acme (Team).
 
@@ -19,8 +19,8 @@ async function findMona(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Users" }).click();
-  await expect(page.getByRole("heading", { name: "Users", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "People and billing" }).click();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
   await page.getByLabel("Email they sign in with").fill("Mona@Example.com");
   await page.getByRole("button", { name: "Find" }).click();
   await expect(page.getByTestId("user-card")).toContainText("u-mona");
@@ -107,7 +107,7 @@ test("someone who never signed in is reported, not shown as empty", async ({ pag
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Users" }).click();
+  await page.getByRole("link", { name: "People and billing" }).click();
   await page.getByLabel("Email they sign in with").fill("ghost@example.com");
   await page.getByRole("button", { name: "Find" }).click();
   // Said in words, with the way forward: an email asking them to sign in once.
@@ -115,11 +115,15 @@ test("someone who never signed in is reported, not shown as empty", async ({ pag
   await expect(page.getByRole("button", { name: "Email them to sign in" })).toBeVisible();
 });
 
-test("a Developer is told the page is SuperAdmin-only and has no Users link", async ({ page }) => {
+test("an Admin sees operators and roles but not the directory, and no billing tabs", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Developer mock login" }).click();
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Users" })).toHaveCount(0);
+  // The old Users address still opens the page it moved to.
   await page.goto("/users");
+  await expect(page).toHaveURL(/\/people$/);
   await expect(page.getByText("Only a SuperAdmin can change people's roles, plans and token limits.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operators and roles", level: 2 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "People and billing tabs" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Workspaces", exact: true })).toHaveCount(0);
 });

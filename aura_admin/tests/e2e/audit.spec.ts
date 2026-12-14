@@ -1,14 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The Audit page (UI-021: it had no spec): newest-first events, the action-prefix filter, paging
-// back with `before`, the empty state and a failed load.
+// The audit log (UI-021: it had no spec), on History since 2026-12-13 with the source filter on
+// "Audit log": newest-first events, the action-prefix filter, paging back with `before`, the empty
+// state and a failed load.
 
 async function openAudit(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Audit" }).click();
-  await expect(page.getByRole("heading", { name: "Audit", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "History", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
+  // A Super Admin's History also lists the control center's changes; this spec is the audit log's.
+  await page.getByLabel("Source").selectOption("audit");
 }
 
 test("events list newest first with actor, role, resource and outcome", async ({ page }) => {

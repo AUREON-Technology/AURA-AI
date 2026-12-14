@@ -26,8 +26,9 @@ async function openCustomers(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Customers" }).click();
-  await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "People and billing" }).click();
+  await page.getByRole("link", { name: "Workspaces", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Workspaces", level: 1 })).toBeVisible();
 }
 
 async function confirm(page: Page, word: string) {
@@ -122,7 +123,7 @@ test("the Users page lists everyone who signed in, searches, pages and opens a p
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Users" }).click();
+  await page.getByRole("link", { name: "People and billing" }).click();
   const directory = page.getByRole("region", { name: "Everyone who has signed in" });
   await expect(directory.getByRole("row").filter({ hasText: "amir@example.com" })).toBeVisible();
   // Three to a page, in email order: Mona is the fourth.
@@ -141,7 +142,7 @@ test("the Users page lists everyone who signed in, searches, pages and opens a p
 test("the Users lookup offers to email someone who has no account", async ({ page, request }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
-  await page.getByRole("link", { name: "Users" }).click();
+  await page.getByRole("link", { name: "People and billing" }).click();
   await page.getByLabel("Email they sign in with").fill("ghost@example.com");
   await page.getByRole("button", { name: "Find", exact: true }).click();
   await expect(page.getByTestId("invite-box")).toContainText("ghost@example.com");

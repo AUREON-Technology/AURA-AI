@@ -1,88 +1,138 @@
-import {
-  Boxes,
-  Code2,
-  CreditCard,
-  LayoutDashboard,
-  Library,
-  MessageSquareText,
-  ScrollText,
-  Server,
-  Settings,
-  ShieldCheck,
-  TrendingUp,
-  UserCog,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { Boxes, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 
 import type { MessageKey } from "@/lib/i18n";
 
 /** Labels are dictionary keys (src/lib/i18n), translated where they are rendered. */
-export type NavItem = {
+export type NavTab = {
+  href: string;
+  label: MessageKey;
+  /** Shown only to a Super Admin. The gateway enforces it; hiding it is convenience. */
+  superAdminOnly?: boolean;
+  /** Active only on its own path, not below it (a section's first tab: "/", "/people", "/platform"). */
+  exact?: boolean;
+};
+
+/**
+ * One sidebar destination (simpler layout plan, 2026-12-13: seven sections). A section with tabs
+ * hosts several existing pages under one layout that draws the tabs (src/components/section-tabs.tsx);
+ * its href is its first tab's.
+ */
+export type NavSection = {
   href: string;
   label: MessageKey;
   icon: LucideIcon;
   /** Shown only to a Super Admin. The gateway enforces it; hiding it is convenience. */
   superAdminOnly?: boolean;
+  /** The paths this section owns: an exact path, or a prefix when it ends in "/" (and is not "/"). */
+  paths: string[];
+  tabs?: NavTab[];
+  /** Approvals shows how many are pending (src/components/shell.tsx). */
+  badge?: "pendingApprovals";
 };
-export type NavGroup = { label: MessageKey; items: NavItem[] };
 
-/** The one list of console destinations: the sidebar and the command palette both read it. */
-export const NAV_GROUPS: NavGroup[] = [
+/** The one list of console destinations: the sidebar, the tabs, the breadcrumb and the command palette read it. */
+export const NAV_SECTIONS: NavSection[] = [
   {
-    label: "nav.group.operate",
-    items: [
-      { href: "/", label: "nav.overview", icon: LayoutDashboard },
-      { href: "/providers", label: "nav.providers", icon: Server },
-      { href: "/models", label: "nav.models", icon: Boxes },
-      { href: "/knowledge", label: "nav.knowledge", icon: Library },
-      { href: "/engineer", label: "nav.engineer", icon: Code2 },
+    href: "/",
+    label: "nav.health",
+    icon: HeartPulse,
+    paths: ["/", "/health/"],
+    tabs: [
+      { href: "/", label: "nav.overview", exact: true },
+      { href: "/health/model-monitor", label: "nav.modelMonitor" },
+      { href: "/health/engineer", label: "nav.engineerActivity" },
+      // Grafana Cloud alert rules and uptime checks: a control-center page (ADR-037).
+      { href: "/health/monitoring", label: "settings.tab.monitoring", superAdminOnly: true },
     ],
   },
   {
-    label: "nav.group.intelligence",
-    items: [
-      { href: "/prompts", label: "nav.prompts", icon: MessageSquareText },
-      { href: "/learning", label: "nav.learning", icon: TrendingUp },
+    href: "/ai/providers",
+    label: "nav.aiStack",
+    icon: Boxes,
+    paths: ["/ai", "/ai/"],
+    tabs: [
+      { href: "/ai/providers", label: "nav.providers" },
+      { href: "/ai/models", label: "nav.models" },
+      // The gateway's Cloudflare providers and the Workers AI catalog: control-center calls.
+      { href: "/ai/workers-ai", label: "nav.workersAi", superAdminOnly: true },
+      { href: "/ai/prompts", label: "nav.prompts" },
+      { href: "/ai/learning", label: "nav.learning" },
+    ],
+  },
+  { href: "/knowledge", label: "nav.knowledge", icon: Library, paths: ["/knowledge", "/knowledge/"] },
+  {
+    href: "/people",
+    label: "nav.peopleBilling",
+    icon: Users,
+    paths: ["/people", "/people/"],
+    tabs: [
+      // Operators and roles for an Admin; a SuperAdmin also gets the people directory on it.
+      { href: "/people", label: "nav.people", exact: true },
+      // Audit A10, WP-11, WP-17: every customers, payments and pricing route needs Super Admin.
+      { href: "/people/workspaces", label: "nav.workspaces", superAdminOnly: true },
+      { href: "/people/held", label: "customers.heldLink", superAdminOnly: true },
+      { href: "/people/payments", label: "nav.payments", superAdminOnly: true },
+      { href: "/people/pricing", label: "nav.pricing", superAdminOnly: true },
     ],
   },
   {
-    label: "nav.group.governance",
-    items: [
-      { href: "/approvals", label: "nav.approvals", icon: ShieldCheck },
-      { href: "/audit", label: "nav.audit", icon: ScrollText },
-      { href: "/access", label: "nav.access", icon: Users },
-      // Audit A10: every customers route needs Super Admin (aura_core/api/billing.py).
-      // A person's role, plans and token limit; every route behind it needs Super Admin.
-      { href: "/users", label: "nav.users", icon: UserCog, superAdminOnly: true },
-      { href: "/customers", label: "nav.customers", icon: CreditCard, superAdminOnly: true },
-      // WP-17: prices, VAT, sales and discounts; every route behind it needs Super Admin.
-      { href: "/pricing", label: "nav.pricing", icon: CreditCard, superAdminOnly: true },
-      { href: "/settings", label: "nav.settings", icon: Settings, superAdminOnly: true },
+    href: "/approvals",
+    label: "nav.approvals",
+    icon: ShieldCheck,
+    paths: ["/approvals", "/approvals/"],
+    badge: "pendingApprovals",
+  },
+  { href: "/history", label: "nav.history", icon: ScrollText, paths: ["/history", "/history/"] },
+  {
+    href: "/platform",
+    label: "nav.platform",
+    icon: Settings,
+    // The control center (ADR-037): every page behind it needs Super Admin.
+    superAdminOnly: true,
+    paths: ["/platform", "/platform/"],
+    tabs: [
+      { href: "/platform", label: "settings.tab.overview", exact: true },
+      { href: "/platform/railway", label: "settings.tab.railway" },
+      { href: "/platform/space", label: "settings.tab.space" },
+      { href: "/platform/cloudflare", label: "settings.tab.cloudflare" },
+      { href: "/platform/vector", label: "settings.tab.vector" },
+      { href: "/platform/aura", label: "settings.tab.aura" },
+      { href: "/platform/keys", label: "settings.tab.keys" },
     ],
   },
 ];
 
-export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
+type Who = { is_super_admin: boolean } | null;
 
-/** The destinations this operator may open: Settings (the control center) is Super Admin only. */
-export function navGroupsFor(me: { is_super_admin: boolean } | null): NavGroup[] {
-  return NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => !item.superAdminOnly || Boolean(me?.is_super_admin)),
-  })).filter((group) => group.items.length > 0);
+function allowed(entry: { superAdminOnly?: boolean }, me: Who): boolean {
+  return !entry.superAdminOnly || Boolean(me?.is_super_admin);
 }
 
-export function groupFor(pathname: string): { group: MessageKey; item: NavItem } | null {
-  for (const group of NAV_GROUPS) {
-    const item = group.items.find((entry) =>
-      entry.href === "/" ? pathname === "/" : pathname === entry.href || pathname.startsWith(`${entry.href}/`),
-    );
-    if (item) {
-      return { group: group.label, item };
-    }
+/** The sections this operator may open, each with only the tabs they may open. */
+export function sectionsFor(me: Who): NavSection[] {
+  return NAV_SECTIONS.filter((section) => allowed(section, me)).map((section) => ({
+    ...section,
+    tabs: section.tabs?.filter((tab) => allowed(tab, me)),
+  }));
+}
+
+function owns(section: NavSection, pathname: string): boolean {
+  return section.paths.some((path) =>
+    path !== "/" && path.endsWith("/") ? pathname.startsWith(path) : pathname === path,
+  );
+}
+
+function tabMatches(tab: NavTab, pathname: string): boolean {
+  return tab.exact ? pathname === tab.href : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+}
+
+/** The section a console path belongs to, and its tab when the section has tabs. */
+export function sectionFor(pathname: string): { section: NavSection; tab: NavTab | null } | null {
+  const section = NAV_SECTIONS.find((entry) => owns(entry, pathname));
+  if (!section) {
+    return null;
   }
-  return null;
+  return { section, tab: section.tabs?.find((tab) => tabMatches(tab, pathname)) ?? null };
 }
 
 /** Fired by the top bar's search button; the palette listens for it. */

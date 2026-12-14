@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-// The Service keys tab (ADR-029, Settings; aura_core/api/admin_service_keys.py): list, issue, revoke.
+// Service keys (ADR-029; aura_core/api/admin_service_keys.py): list, issue, revoke. A Settings tab
+// until 2026-12-13, now a part of Platform > Keys with every other key.
 // Super Admin only. The token is in the answer to the issue call once and nowhere else, so these
 // specs check it is shown once, can be copied, and is gone after dismissing it or reloading.
 
@@ -22,7 +23,7 @@ async function openKeys(page: Page) {
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   // Sign-in lands on Overview by a client-side redirect; navigating before it finishes aborts it.
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
-  await page.goto("/settings/service-keys");
+  await page.goto("/platform/keys");
   await expect(page.getByTestId("service-keys-panel")).toBeVisible();
 }
 
@@ -43,8 +44,9 @@ test("the tab lists each key with its principal, routes, rate and status, and no
   await expect(row).toContainText("root@aura.ai");
   await expect(row.getByText("Active")).toBeVisible();
   await expect(page.getByText(/aurask_/)).toHaveCount(0);
-  // The tab is reachable from the Settings tabs.
-  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Service keys" })).toHaveAttribute(
+  // They sit on Platform's Keys tab, under their own heading.
+  await expect(page.getByRole("heading", { name: "Service keys", level: 2 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Platform tabs" }).getByRole("link", { name: "Keys", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -134,7 +136,9 @@ test("an Admin is told the tab is for a SuperAdmin and the gateway is never aske
   await page.goto("/login");
   await page.getByRole("button", { name: "Developer mock login" }).click();
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  // The old address still works: it redirects to Platform > Keys.
   await page.goto("/settings/service-keys");
+  await expect(page).toHaveURL(/\/platform\/keys$/);
   await expect(page.getByTestId("settings-super-only")).toBeVisible();
   await expect(page.getByTestId("service-keys-panel")).toHaveCount(0);
 });
@@ -145,8 +149,9 @@ test("in Arabic the tab, its dialog and the one-time token panel read right to l
   await page.goto("/login");
   await page.getByRole("button", { name: "دخول تجريبي (SuperAdmin)" }).click();
   await expect(page.getByRole("heading", { name: "نظرة عامة", level: 1 })).toBeVisible();
-  await page.goto("/settings/service-keys");
-  await expect(page.getByRole("link", { name: "مفاتيح الخدمات" })).toBeVisible();
+  await page.goto("/platform/keys");
+  await expect(page.getByRole("link", { name: "المفاتيح", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "مفاتيح الخدمات", level: 2 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "إصدار مفتاح" })).toBeVisible();
   const row = page.getByTestId("service-key-flame-in-freefall");
   await expect(row).toContainText("شغّال");

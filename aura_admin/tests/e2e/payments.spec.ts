@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // WP-11 (FR-052): a SuperAdmin reads one workspace's payment history and the payments held for a
-// person, from the Customers page. Both routes are read-only and SuperAdmin-only
+// person, from People and billing (the Workspaces and Held payments tabs). Both routes are read-only and SuperAdmin-only
 // (aura_core/api/billing.py) and answer 503 while billing is off (WP-12). The mock pages both at
 // 2 rows, and has its own state and reset, so this file never disturbs customers.spec.ts.
 
@@ -18,14 +18,15 @@ async function openCustomersAsSuper(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Customers" }).click();
-  await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "People and billing" }).click();
+  await page.getByRole("link", { name: "Workspaces", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Workspaces", level: 1 })).toBeVisible();
 }
 
 test("a SuperAdmin opens a customer's payment history, newest first, and pages back", async ({ page }) => {
   await openCustomersAsSuper(page);
   await page.getByRole("link", { name: "Payments of Ali" }).click();
-  await expect(page).toHaveURL(/\/customers\/payments\?workspace=ws-ali$/);
+  await expect(page).toHaveURL(/\/people\/payments\?workspace=ws-ali$/);
   await expect(page.getByRole("heading", { name: "Payments: Ali", level: 1 })).toBeVisible();
 
   const rows = page.getByTestId("payment-row");
@@ -54,8 +55,8 @@ test("a SuperAdmin opens a customer's payment history, newest first, and pages b
   await expect(offline).toContainText("VC-778812");
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Back to customers" }).click();
-  await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Back to workspaces" }).click();
+  await expect(page.getByRole("heading", { name: "Workspaces", level: 1 })).toBeVisible();
 });
 
 test("a workspace with no payments says so", async ({ page }) => {
@@ -66,7 +67,7 @@ test("a workspace with no payments says so", async ({ page }) => {
 
 test("the held-payments queue lists mismatches, reviews and credits across workspaces", async ({ page }) => {
   await openCustomersAsSuper(page);
-  await page.getByRole("link", { name: "Held payments" }).click();
+  await page.getByRole("link", { name: "Held payments", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Held payments", level: 1 })).toBeVisible();
 
   const rows = page.getByTestId("held-row");
@@ -94,10 +95,10 @@ test("the held-payments queue lists mismatches, reviews and credits across works
 test("while billing is off the pages say so instead of showing nothing", async ({ page, request }) => {
   await request.post(`${gateway}/__test/payments-billing-off`);
   await openCustomersAsSuper(page);
-  await page.goto("/customers/held");
+  await page.goto("/people/held");
   await expect(page.getByText("billing is not enabled on this deployment")).toBeVisible();
   await expect(page.getByText("Nothing is held.")).toHaveCount(0);
-  await page.goto("/customers/payments?workspace=ws-ali");
+  await page.goto("/people/payments?workspace=ws-ali");
   await expect(page.getByText("billing is not enabled on this deployment")).toBeVisible();
 });
 
@@ -109,9 +110,9 @@ test("an operator who is not a SuperAdmin is told, and asks for nothing", async 
   await page.goto("/login");
   await page.getByRole("button", { name: "Developer mock login" }).click();
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
-  await page.goto("/customers/held");
+  await page.goto("/people/held");
   await expect(page.getByText("Only a SuperAdmin can see customers and their billing.")).toBeVisible();
-  await page.goto("/customers/payments?workspace=ws-ali");
+  await page.goto("/people/payments?workspace=ws-ali");
   await expect(page.getByText("Only a SuperAdmin can see customers and their billing.")).toBeVisible();
   expect(asked).toEqual([]);
 });
@@ -121,7 +122,17 @@ test("in Arabic the held-payments queue reads in Arabic", async ({ page, context
   await page.goto("/login");
   await page.getByRole("button", { name: "دخول تجريبي (SuperAdmin)" }).click();
   await expect(page.getByRole("heading", { name: "نظرة عامة", level: 1 })).toBeVisible();
-  await page.goto("/customers/held");
+  await page.goto("/people/held");
   await expect(page.getByRole("heading", { name: "مدفوعات متعلّقة", level: 1 })).toBeVisible();
   await expect(page.getByTestId("held-row").first()).toContainText("اتحسبت أيام");
+});
+
+test("the Payments tab with no workspace asks for one and opens its history", async ({ page }) => {
+  await openCustomersAsSuper(page);
+  await page.getByRole("navigation", { name: "People and billing tabs" }).getByRole("link", { name: "Payments", exact: true }).click();
+  await expect(page).toHaveURL(/\/people\/payments$/);
+  await page.getByLabel("Workspace ID").fill("ws-ali");
+  await page.getByRole("button", { name: "Show payments" }).click();
+  await expect(page).toHaveURL(/\/people\/payments\?workspace=ws-ali$/);
+  await expect(page.getByRole("heading", { name: "Payments: Ali", level: 1 })).toBeVisible();
 });

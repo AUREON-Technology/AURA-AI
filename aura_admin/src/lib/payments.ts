@@ -17,5 +17,5 @@ export function methodText(method: string, t: (key: MessageKey) => string): stri
 
 /** The history page of one workspace. */
 export function paymentsHref(workspaceId: string): string {
-  return `/customers/payments?workspace=${encodeURIComponent(workspaceId)}`;
+  return `/people/payments?workspace=${encodeURIComponent(workspaceId)}`;
 }

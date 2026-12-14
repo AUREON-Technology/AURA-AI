@@ -48,7 +48,7 @@ export function ProvidersSection({
       {!overview.gateway_ready ? (
         <p className="text-[13px] text-muted" data-testid="cf-providers-need-railway">
           {t("settings.cloudflare.providers.needRailway")}{" "}
-          <Link className="underline" href="/settings">{t("settings.tab.overview")}</Link>
+          <Link className="underline" href="/platform">{t("nav.platformOverview")}</Link>
         </p>
       ) : (
         <Card className="p-0">

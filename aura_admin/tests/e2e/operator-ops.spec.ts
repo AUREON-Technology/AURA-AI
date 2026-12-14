@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 // Operator operations that had no console page: the scorecard (Overview), the production model
-// monitor (Models) and cloud session retention (Settings). The billing cycle is in customers.spec.ts,
+// monitor (Health > Model monitor) and cloud session retention (Platform). The billing cycle is in customers.spec.ts,
 // which owns the customer list's request counter.
 
 const gateway = process.env.AURA_API_URL || "http://127.0.0.1:8010";
@@ -48,7 +48,8 @@ test("the model monitor lists drift against the pinned baseline, and re-baselini
   request,
 }) => {
   await login(page, "Developer mock login");
-  await page.getByRole("link", { name: "Models" }).click();
+  await page.getByRole("link", { name: "Model monitor" }).click();
+  await expect(page).toHaveURL(/\/health\/model-monitor$/);
   const card = page.getByTestId("model-monitor");
   await expect(card.getByTestId("monitor-verdict")).toHaveText("1 drifted");
   const drift = card.getByRole("row").filter({ hasText: "qwen2.5-7b" });
@@ -72,7 +73,7 @@ test("the model monitor lists drift against the pinned baseline, and re-baselini
 
 test("cloud retention is a dry run until the gateway is set to delete, and a real run is confirmed", async ({ page, request }) => {
   await login(page, "SuperAdmin mock login");
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Platform", exact: true }).click();
   const card = page.getByTestId("cloud-retention");
   await expect(card.getByTestId("retention-mode")).toHaveText("Dry run only");
   await expect(card).toContainText("only reports what it would delete");
@@ -97,7 +98,8 @@ test("cloud retention is a dry run until the gateway is set to delete, and a rea
 
 test("an Admin sees the scorecard and monitor but never asks for cloud retention", async ({ page }) => {
   await login(page, "Developer mock login");
-  await page.goto("/settings");
+  await page.goto("/platform");
   await expect(page.getByTestId("settings-super-only")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Platform", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("cloud-retention")).toHaveCount(0);
 });
