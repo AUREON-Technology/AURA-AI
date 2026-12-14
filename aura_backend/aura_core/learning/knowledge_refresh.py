@@ -405,11 +405,9 @@ class KnowledgeRefreshPipeline:
         try:
             documents = await self._fetcher.fetch(source)
         except Exception as exc:
-            logger.warning(
-                "source fetch failed",
-                extra={"source": source.id, "error": type(exc).__name__},
-            )
-            staged.error = type(exc).__name__
+            error = _fetch_error(exc)
+            logger.warning("source fetch failed", extra={"source": source.id, "error": error})
+            staged.error = error
             return staged
 
         for document in documents:
@@ -728,3 +726,16 @@ def default_source(uri: str, *, source_id: str, type: SourceType = SourceType.WE
     return KnowledgeSource(
         id=source_id, type=type, uri=uri, trust_tier=TrustTier.VERIFIED
     )
+
+
+def _fetch_error(exc: BaseException) -> str:
+    """What the refresh report says about a failed fetch. An HTTP error keeps its status code
+    ("HTTPStatusError 403"), so an operator can tell a site refusing the fetcher from a page that
+    is gone or a server that is down without reading the gateway's logs. Nothing else of the
+    exception (its message can carry the URL) goes into the report."""
+    name = type(exc).__name__
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    if isinstance(status, int):
+        return f"{name} {status}"
+    return name

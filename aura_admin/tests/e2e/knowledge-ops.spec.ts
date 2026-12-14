@@ -1,13 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 // Knowledge provenance, source takedown and CAG pins (aura_core/api/admin.py): provenance and
-// takedown are Super Admin, pins are Admin. The mock's "handbook", "legacy-feed" and
-// "stubborn-feed" are global sources with provenance, used only here.
+// takedown are Super Admin, pins are Admin. The mock's "handbook", "legacy-feed",
+// "stubborn-feed" and "unlicensed-feed" are global sources with provenance, used only here.
 
 const gateway = process.env.AURA_API_URL || "http://127.0.0.1:8010";
 
 type Ops = {
   provenance_writes: Record<string, unknown>[];
+  force_alls: Record<string, unknown>[];
   takedowns: { id: string; reason: string; idempotency_key: string | null }[];
   pins: Record<string, boolean>;
 };
@@ -114,6 +115,33 @@ test("a Super Admin can force a licence off the allow-list, with a reason that i
   expect(writes[writes.length - 1]).toEqual({
     license_spdx: "GPL-3.0", force: true, force_reason: "Signed licence from the publisher",
   });
+});
+
+test("Force all forces every source the licence checks keep out, with one reason", async ({ page, request }) => {
+  await openKnowledge(page, "SuperAdmin mock login");
+  await expect(row(page, "unlicensed-feed")).toContainText("not ingested");
+  await page.getByRole("button", { name: "Force every source the licence checks keep out" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("1 sources are kept out by the licence checks");
+  await page.getByLabel("Type force all").fill("force all");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  // No reason: refused in the console, nothing reaches the gateway.
+  await expect(dialog.getByText("Give a reason of 3 to 500 characters.")).toBeVisible();
+  expect((await ops(request)).force_alls).toEqual([]);
+
+  await dialog.getByLabel("Why are they all being forced?").fill("Owner's call: ingest every registered source");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("knowledge-notice")).toContainText("Forced 1, approved 0");
+  await expect(row(page, "unlicensed-feed")).toContainText("forced");
+  await expect(row(page, "unlicensed-feed").getByTestId("licence-override")).toContainText("Owner's call");
+  expect((await ops(request)).force_alls).toEqual([{ force_reason: "Owner's call: ingest every registered source" }]);
+});
+
+test("an Admin does not see Force all", async ({ page }) => {
+  await openKnowledge(page, "Developer mock login");
+  await expect(row(page, "unlicensed-feed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Force every source the licence checks keep out" })).toHaveCount(0);
 });
 
 test("marking a source restricted is its own explicit choice", async ({ page, request }) => {

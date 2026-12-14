@@ -158,6 +158,51 @@ function ProvenanceAction({ source, onDone }: { source: KnowledgeSource; onDone:
 }
 
 /**
+ * POST /admin/sources/force-all (Super Admin, ADR-078): force every global source the licence
+ * checks keep out, in one action. The gateway forces each one as a single forced provenance edit
+ * would, approves one whose licence is already allowed, and leaves taken-down and per-user sources
+ * alone. The count shown is what this page sees; the gateway's answer is what happened.
+ */
+function ForceAllAction({
+  sources, onDone,
+}: { sources: KnowledgeSource[]; onDone: (result: { forced: string[]; approved: string[]; left: { id: string; why: string }[] }) => void }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState("");
+  const blocked = sources.filter(
+    (s) => !s.owner && s.license_status !== "restricted" && s.ingestible === false,
+  ).length;
+  return (
+    <ConfirmDialog
+      danger
+      size="md"
+      title={t("knowledge.forceAllTitle")}
+      confirmText={t("knowledge.forceAllWord")}
+      label={t("knowledge.forceAllFor")}
+      body={
+        <div className="grid gap-2">
+          <p className="text-[13px]">{t("knowledge.forceAllBody", { count: blocked })}</p>
+          <Field>
+            {t("knowledge.forceAllReason")}
+            <Input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        </div>
+      }
+      onConfirm={async () => {
+        if (reason.trim().length < 3) throw new Error(t("knowledge.forceAllReasonNeeded"));
+        const result = await api<{ forced: string[]; approved: string[]; left: { id: string; why: string }[] }>(
+          "/admin/sources/force-all",
+          { method: "POST", body: JSON.stringify({ force_reason: reason.trim() }) },
+        );
+        setReason("");
+        onDone(result);
+      }}
+    >
+      {t("knowledge.forceAll")}
+    </ConfirmDialog>
+  );
+}
+
+/**
  * POST /admin/sources/{id}/takedown (Super Admin): withdraw a global source. It stops being
  * fetched and everything it contributed leaves the corpus; the source stays registered as
  * restricted so the decision and its reason stay visible. Confirmed by typing the source id, and
@@ -457,6 +502,22 @@ export default function KnowledgePage() {
             <CardTitle>{t("knowledge.sources")}</CardTitle>
             <CardDescription>{t("knowledge.sourcesHelp")}</CardDescription>
           </div>
+          {me?.is_super_admin ? (
+            <ForceAllAction
+              sources={sources}
+              onDone={(result) => {
+                setNotice({
+                  tone: "ok",
+                  text: t("knowledge.forceAllDone", {
+                    forced: result.forced.length,
+                    approved: result.approved.length,
+                    left: result.left.length,
+                  }),
+                });
+                load().catch((err: unknown) => setError(err));
+              }}
+            />
+          ) : null}
         </CardHeader>
         <Table flush>
           <TableHeader>

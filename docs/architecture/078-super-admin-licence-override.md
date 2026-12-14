@@ -51,6 +51,24 @@ Migration `0057_knowledge_source_licence_override` adds `overridden` to the stat
 nullable `license_override JSONB` column. Its downgrade turns `overridden` rows back to `unknown`,
 which stops them being fetched, and drops the column (needs `AURA_ALLOW_DESTRUCTIVE_DOWNGRADE=true`).
 
+## Amendment 2026-12-14: Force all
+
+The owner asked (2026-12-14) for one action that forces every registered source the licence checks
+keep out, so the whole registry is ingested. `POST /admin/sources/force-all` (Super Admin, one
+`force_reason` of 3 to 500 characters):
+
+1. Walks every registered source. Per-user (connector) sources, taken-down (`restricted`) sources
+   and sources that are already ingestible are left alone, each listed with why (`per_user_source`,
+   `taken_down`, `already_in`). Lifting a takedown stays a deliberate, per-source act.
+2. A source whose licence is missing or off the allow-list is forced exactly as a single forced
+   provenance edit forces it: `overridden`, the `license_override` record and an
+   `admin.source.force` audit entry each.
+3. A source whose licence is already allowed but was never approved is approved, with no record.
+4. Enabled or disabled is not changed, and the run writes one `admin.source.force_all` audit entry
+   with the reason and the forced, approved and left ids. Running it again forces nothing new.
+5. The console shows a "Force all" button on the Knowledge page's Sources card to Super Admins
+   only, with a typed confirmation, the count it would force and the reason.
+
 ## Consequences
 
 - The global corpus can now hold content whose licence D-001 would refuse. Responsibility for that
