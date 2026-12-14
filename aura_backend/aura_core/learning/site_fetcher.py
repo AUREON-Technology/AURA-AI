@@ -86,12 +86,26 @@ _SKIP_EXTENSIONS = re.compile(
 _MIN_WORDS = 40
 
 
+#: A document type declaration that only names an outside DTD, with no internal subset (``[...]``),
+#: as PubMed's E-utilities put at the top of every answer. It declares no entities, and the parser
+#: never fetches the DTD it names, so it is removed and the document read.
+_EXTERNAL_DOCTYPE = re.compile(r"<!DOCTYPE[^\[\]<>]*>", re.I)
+
+
 def safe_xml(text: str) -> ET.Element:
-    """Parse XML from a site, refusing any document type declaration (entity expansion)."""
-    head = text.lstrip()[:4096].lower()
-    if "<!doctype" in head or "<!entity" in text.lower():
+    """Parse XML from a site, refusing entity declarations and internal DTD subsets (entity
+    expansion). A bare reference to an outside DTD is allowed: it is removed before parsing."""
+    body = text.lstrip()
+    if "<!entity" in body.lower():
+        raise ValidationError("XML with an entity declaration is refused")
+    head = body[:4096]
+    match = _EXTERNAL_DOCTYPE.search(head)
+    if match is not None:
+        body = body[:match.start()] + body[match.end():]
+        head = body[:4096]
+    if "<!doctype" in head.lower():
         raise ValidationError("XML with a document type declaration is refused")
-    return ET.fromstring(text.lstrip().encode("utf-8"))
+    return ET.fromstring(body.encode("utf-8"))
 
 
 def _local(tag: str) -> str:

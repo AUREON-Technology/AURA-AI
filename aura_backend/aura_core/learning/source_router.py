@@ -66,8 +66,9 @@ class DefaultSourceFetcher:
         self._by_name = {r.name: r for r in self._readers}
 
     @classmethod
-    def standard(cls) -> "DefaultSourceFetcher":
-        """The production set: every API reader, the site reader, and the single-page fetch."""
+    def standard(cls, *, openalex_api_key: str = "", contact: str = "") -> "DefaultSourceFetcher":
+        """The production set: every API reader, the site reader, and the single-page fetch.
+        ``openalex_api_key`` and ``contact`` come from ``LearningSettings``."""
         from .europepmc import EuropePmcFetcher, is_europe_pmc
         from .open_apis import (
             ArxivFetcher, GitHubRepoFetcher, HuggingFaceFetcher, OpenAlexFetcher, PubMedFetcher,
@@ -79,7 +80,8 @@ class DefaultSourceFetcher:
         return cls(
             readers=[
                 _Named("api:europepmc", EuropePmcFetcher(), is_europe_pmc),
-                ArxivFetcher(), PubMedFetcher(), WikipediaFetcher(), OpenAlexFetcher(), GitHubRepoFetcher(),
+                ArxivFetcher(), PubMedFetcher(), WikipediaFetcher(contact=contact),
+                OpenAlexFetcher(api_key=openalex_api_key), GitHubRepoFetcher(),
                 StackExchangeFetcher(), HuggingFaceFetcher(), WorldBankFetcher(),
             ],
             site=SiteFetcher(),

@@ -1891,6 +1891,18 @@ class LearningSettings:
     #: (strict JSON, validated) instead of only extracting them by keyword; any failure falls back
     #: to the keyword extractor, and lessons still wait in the owner's review queue. Off by default.
     auto_lessons_model_enabled: bool = False
+    #: The environment variable holding OpenAlex's API key (free at openalex.org). OpenAlex has
+    #: asked for a key on every call since February 2026; without one an OpenAlex source fails
+    #: with a note saying so. Like ``GitHubSettings.token_env``, only the variable's *name* is a
+    #: field, so ``as_dict()`` cannot reach the key; :attr:`openalex_api_key` reads it.
+    openalex_api_key_env: str = "AURA_LEARNING_OPENALEX_API_KEY"
+    #: A web address or mailbox the operators of the APIs AURA reads can reach about its reads.
+    #: Goes in the User-Agent where the API asks for one (Wikimedia); empty means AURA's website.
+    source_contact: str = ""
+
+    @property
+    def openalex_api_key(self) -> str:
+        return (os.environ.get(self.openalex_api_key_env, "") or "").strip()
 
     @classmethod
     def from_env(cls) -> "LearningSettings":
@@ -1900,6 +1912,7 @@ class LearningSettings:
             refresh_enabled=_bool("LEARNING_REFRESH_ENABLED", True),
             refresh_cron=_env("LEARNING_REFRESH_CRON", "0 2 * * *") or "0 2 * * *",
             refresh_max_documents=_int("LEARNING_REFRESH_MAX_DOCS", 5000, minimum=1),
+            source_contact=(_env("LEARNING_SOURCE_CONTACT", "") or "").strip(),
             promote_requires_gates=_bool("LEARNING_PROMOTE_REQUIRES_GATES", True),
             gate_max_recall_drop=_float("LEARNING_GATE_RECALL_DROP", 0.02, minimum=0.0, maximum=1.0),
             gate_max_error_rate=_float("LEARNING_GATE_ERROR_RATE", 0.05, minimum=0.0, maximum=1.0),

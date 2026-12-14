@@ -255,6 +255,15 @@ class PubMedFetcher(_ApiFetcher):
         return documents[:limit]
 
 
+class SourceSetupError(ValidationError):
+    """A source cannot be read until an operator changes a setting. ``report_reason`` is shown in
+    the refresh report, so it says what to do in the reader's own words."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.report_reason = reason
+
+
 def search_json(text: str) -> dict[str, Any]:
     import json
 
@@ -282,12 +291,56 @@ def wikipedia_target(source: KnowledgeSource) -> tuple[str, str]:
     return "top", ""
 
 
+#: Who to reach about AURA's reads, put in the User-Agent where an API asks for one (Wikimedia's
+#: User-Agent policy: a client without a way to contact its operator is throttled or blocked).
+DEFAULT_SOURCE_CONTACT = "https://web.aureon-ai.tech"
+
+
+def contact_user_agent(contact: str) -> str:
+    contact = " ".join((contact or "").split())[:200] or DEFAULT_SOURCE_CONTACT
+    return f"AURA-KnowledgeRefresh/3.1 ({contact}) knowledge source reader"
+
+
 class WikipediaFetcher(_ApiFetcher):
     name = "api:wikipedia"
     cap = 100
 
     #: Wikimedia projects whose articles carry plain-text extracts.
     projects = ("wikipedia.org", "wikibooks.org")
+    #: Wikimedia asks API clients to send one request at a time and to wait when told to.
+    pause_s = 0.2
+    #: Waits after a 429 before giving up on the source; each honours ``Retry-After``, capped.
+    retries = 3
+    max_wait_s = 30.0
+
+    def __init__(self, *, max_documents: int | None = None, http_factory: HttpFactory | None = None,
+                 contact: str = "") -> None:
+        user_agent = contact_user_agent(contact)
+        super().__init__(max_documents=max_documents, http_factory=http_factory or (
+            lambda hosts: GuardedHttp(allowed_hosts=hosts, respect_robots=False, user_agent=user_agent)
+        ))
+        self.user_agent = user_agent
+
+    async def _get(self, http: GuardedHttp, api: str, params: dict[str, str]) -> dict[str, Any]:
+        """One API call, waiting and trying again when the wiki answers 429 (too many requests)."""
+        for attempt in range(self.retries + 1):
+            page = await http.get(api, params={"maxlag": "5", **params}, accept="application/json",
+                                  ok_statuses=(200, 429) if attempt < self.retries else (200,))
+            if page.status == 200:
+                body = search_json(page.text)
+                # ``maxlag``: the wiki is behind and asks clients to slow down; it answers 200.
+                if (body.get("error") or {}).get("code") != "maxlag" or attempt == self.retries:
+                    return body
+            await asyncio.sleep(self._wait(page.headers, attempt))
+        return {}  # not reached: the last attempt raises or returns
+
+    def _wait(self, headers: Any, attempt: int) -> float:
+        raw = str((headers or {}).get("retry-after") or (headers or {}).get("Retry-After") or "")
+        try:
+            wait = float(raw)
+        except ValueError:
+            wait = 2.0 * (2 ** attempt)
+        return max(0.0, min(wait, self.max_wait_s))
 
     def matches(self, source: KnowledgeSource) -> bool:
         host = _host(source)
@@ -322,9 +375,7 @@ class WikipediaFetcher(_ApiFetcher):
         else:
             params = {"list": "mostviewed", "pvimlimit": str(min(limit + 20, 500))}
             key, field = "mostviewed", "title"
-        body = search_json((await http.get(api, params={
-            "action": "query", "format": "json", "formatversion": "2", **params,
-        }, accept="application/json")).text)
+        body = await self._get(http, api, {"action": "query", "format": "json", "formatversion": "2", **params})
         titles = [str(row.get(field)) for row in (body.get("query") or {}).get(key, []) if row.get(field)]
         if kind == "top":
             titles = [t for t in titles if ":" not in t and t.lower() != "main page"]
@@ -333,14 +384,13 @@ class WikipediaFetcher(_ApiFetcher):
     async def _fetch(self, source: KnowledgeSource, http: GuardedHttp, limit: int,  # type: ignore[override]
                      api: str = "") -> list[FetchedDocument]:
         titles = await self._titles(source, http, limit, api)
-        semaphore = asyncio.Semaphore(2)
 
         async def one(title: str) -> FetchedDocument | None:
-            async with semaphore:
-                body = search_json((await http.get(api, params={
-                    "action": "query", "format": "json", "formatversion": "2", "prop": "extracts|info",
-                    "explaintext": "1", "inprop": "url", "redirects": "1", "titles": title,
-                }, accept="application/json")).text)
+            await asyncio.sleep(self.pause_s)
+            body = await self._get(http, api, {
+                "action": "query", "format": "json", "formatversion": "2", "prop": "extracts|info",
+                "explaintext": "1", "inprop": "url", "redirects": "1", "titles": title,
+            })
             pages = (body.get("query") or {}).get("pages") or []
             page = pages[0] if pages else {}
             extract = str(page.get("extract") or "").strip()
@@ -353,7 +403,9 @@ class WikipediaFetcher(_ApiFetcher):
                 content_type="text/plain", lastrevid=page.get("lastrevid"),
             )
 
-        documents = [d for d in await asyncio.gather(*(one(t) for t in titles)) if d is not None]
+        # One at a time, as Wikimedia asks: the 2026-12-14 refresh read two at a time and Arabic
+        # Wikipedia answered 429.
+        documents = [d for d in [await one(t) for t in titles] if d is not None]
         return documents[:limit]
 
 
@@ -381,18 +433,45 @@ def _abstract(inverted: Any) -> str:
     return " ".join(word for _pos, word in sorted(positions))
 
 
+#: OpenAlex asks for an API key on every call since February 2026 (free at openalex.org; a call
+#: without one gets a small daily allowance, then 401 or 409).
+OPENALEX_KEY_SETTING = "AURA_LEARNING_OPENALEX_API_KEY"
+
+
 class OpenAlexFetcher(_ApiFetcher):
     name = "api:openalex"
     hosts = frozenset({"openalex.org", "api.openalex.org"})
     api_hosts = ("api.openalex.org",)
 
+    def __init__(self, *, max_documents: int | None = None, http_factory: HttpFactory | None = None,
+                 api_key: str = "") -> None:
+        super().__init__(max_documents=max_documents, http_factory=http_factory)
+        self._api_key = (api_key or "").strip()
+
+    async def _page(self, http: GuardedHttp, params: dict[str, str]) -> dict[str, Any]:
+        if self._api_key:
+            params = {**params, "api_key": self._api_key}
+        page = await http.get("https://api.openalex.org/works", params=params, accept="application/json",
+                              ok_statuses=(200, 401, 403, 409, 429))
+        if page.status in (401, 403):
+            raise SourceSetupError(
+                f"OpenAlex refused the API key; check {OPENALEX_KEY_SETTING}" if self._api_key
+                else f"OpenAlex needs an API key: set {OPENALEX_KEY_SETTING}"
+            )
+        if page.status in (409, 429):
+            raise SourceSetupError(
+                "OpenAlex's daily allowance for this key is used up" if self._api_key
+                else f"OpenAlex's allowance without a key is used up: set {OPENALEX_KEY_SETTING}"
+            )
+        return search_json(page.text)
+
     async def _fetch(self, source: KnowledgeSource, http: GuardedHttp, limit: int) -> list[FetchedDocument]:
         documents: list[FetchedDocument] = []
         cursor = "*"
         while len(documents) < limit and cursor:
-            body = search_json((await http.get("https://api.openalex.org/works", params={
+            body = await self._page(http, {
                 **openalex_params(source), "per-page": str(min(100, limit - len(documents))), "cursor": cursor,
-            }, accept="application/json")).text)
+            })
             results = body.get("results") or []
             for work in results:
                 work_id = str(work.get("id") or "").rsplit("/", 1)[-1]

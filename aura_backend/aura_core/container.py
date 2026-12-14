@@ -454,7 +454,9 @@ class Container:
         # Wikipedia, OpenAlex, GitHub), else the site reader (feed, sitemap or same-site links).
         from .learning.source_router import DefaultSourceFetcher
 
-        http_fetcher = DefaultSourceFetcher.standard()
+        http_fetcher = DefaultSourceFetcher.standard(
+            openalex_api_key=learning.openalex_api_key, contact=learning.source_contact,
+        )
         self.source_fetcher = CompositeFetcher(
             {SourceType.WEB: http_fetcher, SourceType.RSS: http_fetcher, SourceType.API: http_fetcher},
             default=http_fetcher,

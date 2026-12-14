@@ -748,6 +748,10 @@ def _fetch_error(exc: BaseException) -> str:
     name = type(exc).__name__
     response = getattr(exc, "response", None)
     status = getattr(response, "status_code", None)
-    if isinstance(status, int):
-        return f"{name} {status}"
-    return name
+    label = f"{name} {status}" if isinstance(status, int) else name
+    # A reader may name what an operator has to do (``SourceSetupError.report_reason``): text the
+    # reader wrote itself, never a URL or anything the remote site answered.
+    reason = getattr(exc, "report_reason", None)
+    if isinstance(reason, str) and reason:
+        return f"{label}: {reason[:200]}"
+    return label
