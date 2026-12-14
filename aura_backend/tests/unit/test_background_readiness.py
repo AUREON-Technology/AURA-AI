@@ -144,6 +144,10 @@ class TestTheTwoReadsRunTogether:
 
         await container.startup()
         with _client(container) as client:
+            # The app's first request builds every route's validators (hundreds of routes), which
+            # on a slow runner alone can cost more than the margin below. Pay it here, untimed, so
+            # the timing measures only the two bounded reads.
+            client.get("/health/version")
             monkeypatch.setattr(v3, "SCRAPE_REFRESH_TIMEOUT_S", 0.5)
             restore = self._slow(container.cache_backend, hang)
             try:
