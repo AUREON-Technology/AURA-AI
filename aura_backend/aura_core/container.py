@@ -444,16 +444,17 @@ class Container:
         learning = settings.learning
         from .learning.knowledge_refresh import KnowledgeRefreshPipeline
         from .domain.knowledge import SourceType
-        from .learning.sources import CompositeFetcher, HttpSourceFetcher
+        from .learning.sources import CompositeFetcher
 
         # One fetcher per source type (AP10). The web types go over the HTTPS policy; the default
         # keeps any other type a source was registered with fetched exactly as before. Track AP
         # adds the `connector` type below, once its connector registry exists.
-        # A source on europepmc.org is read through Europe PMC's REST API, one document per
-        # article, whatever type it was registered with (owner decision 2026-12-14).
-        from .learning.europepmc import EuropePmcFetcher, HostRoutedFetcher
+        # Every web, feed and API source gets a proper reader by default (owner decisions
+        # 2026-12-14): its official API when its host has one (Europe PMC, arXiv, PubMed,
+        # Wikipedia, OpenAlex, GitHub), else the site reader (feed, sitemap or same-site links).
+        from .learning.source_router import DefaultSourceFetcher
 
-        http_fetcher = HostRoutedFetcher(europe_pmc=EuropePmcFetcher(), fallback=HttpSourceFetcher())
+        http_fetcher = DefaultSourceFetcher.standard()
         self.source_fetcher = CompositeFetcher(
             {SourceType.WEB: http_fetcher, SourceType.RSS: http_fetcher, SourceType.API: http_fetcher},
             default=http_fetcher,

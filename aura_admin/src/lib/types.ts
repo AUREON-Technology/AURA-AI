@@ -78,6 +78,8 @@ export type KnowledgeSource = {
   attribution?: string;
   /** False: the nightly refresh skips it (a global source needs an approved licence). */
   ingestible?: boolean;
+  /** Which reader the refresh uses: "api:arxiv", "site" (feed, sitemap or links), "page"... */
+  fetcher?: string;
   /** Set while a Super Admin's forced add is what lets the source in (ADR-078). */
   license_override?: {
     by: string;

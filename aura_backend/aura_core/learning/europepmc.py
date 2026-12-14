@@ -42,15 +42,26 @@ _API_HOST = "www.ebi.ac.uk"
 #: Hosts whose sources this fetcher takes over from the plain web fetcher.
 EUROPE_PMC_HOSTS: frozenset[str] = frozenset({"europepmc.org", "www.europepmc.org"})
 DEFAULT_QUERY = "HAS_ABSTRACT:y sort_date:y"
+PMC_DEFAULT_QUERY = "IN_PMC:y AND HAS_ABSTRACT:y sort_date:y"
 _PAGE_SIZE = 100
 _TAG = re.compile(r"<[^>]+>")
+
+
+def _is_pmc(source: KnowledgeSource) -> bool:
+    """PubMed Central's site: Europe PMC mirrors its open-access articles, so a PMC source is read
+    through the same API, limited to articles in PMC."""
+    parsed = urlparse(source.uri)
+    host = (parsed.hostname or "").lower()
+    return host == "pmc.ncbi.nlm.nih.gov" or (
+        host in {"ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov"} and parsed.path.startswith("/pmc")
+    )
 
 
 def is_europe_pmc(source: KnowledgeSource) -> bool:
     """True for a source this fetcher reads: one on europepmc.org, or the REST API itself."""
     parsed = urlparse(source.uri)
     host = (parsed.hostname or "").lower()
-    if host in EUROPE_PMC_HOSTS:
+    if host in EUROPE_PMC_HOSTS or _is_pmc(source):
         return True
     return host == _API_HOST and parsed.path.startswith("/europepmc/")
 
@@ -62,9 +73,10 @@ def search_query(source: KnowledgeSource) -> str:
         values = parse_qs(urlparse(source.uri).query).get("query") or []
         query = values[0].strip() if values else ""
     if not query:
-        query = DEFAULT_QUERY
+        query = PMC_DEFAULT_QUERY if _is_pmc(source) else DEFAULT_QUERY
     if "OPEN_ACCESS" not in query.upper():
-        query = f"({query}) AND OPEN_ACCESS:y" if query != DEFAULT_QUERY else f"OPEN_ACCESS:y AND {query}"
+        query = (f"OPEN_ACCESS:y AND {query}" if query in {DEFAULT_QUERY, PMC_DEFAULT_QUERY}
+             else f"({query}) AND OPEN_ACCESS:y")
     return query
 
 

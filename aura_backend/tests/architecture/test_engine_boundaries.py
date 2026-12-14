@@ -256,6 +256,7 @@ NETWORK_MODULES: dict[str, str] = {
     "agents/tasks.py": "socket.gethostname() for the worker id only; opens no connection",
     "learning/sources.py": "ADR-008 HTTP knowledge sources: resolves and checks the host, then httpx",
     "learning/europepmc.py": "Europe PMC REST API source (2026-12-14): the same host checks as learning/sources.py, then httpx over security/pinned_http.py",
+    "learning/web_fetch.py": "default source readers (2026-12-14): GuardedHttp, the same host checks as learning/sources.py, an allowed-host list and robots.txt, then httpx over security/pinned_http.py",
     "security/pinned_http.py": "the SSRF-pinned HTTP client every engine fetch should use",
     "tools/builtin.py": "fetch_url and friends, through pinned_http's checks",
     "tools/open/_ops_common.py": "shared HTTP helper of the open ops tools (check_url, public-address pin)",

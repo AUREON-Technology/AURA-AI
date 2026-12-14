@@ -40,9 +40,10 @@ _SUPER_ADMIN_APPROVAL_KINDS = frozenset(
 
 
 def _source_payload(
-    source: KnowledgeSource, allowed_licenses: Sequence[str] = DEFAULT_ALLOWED_LICENSES
+    source: KnowledgeSource, allowed_licenses: Sequence[str] = DEFAULT_ALLOWED_LICENSES,
+    fetcher: str | None = None,
 ) -> dict[str, Any]:
-    return {
+    payload = {
         "id": source.id,
         "type": str(source.type),
         "uri": source.uri,
@@ -72,6 +73,11 @@ def _source_payload(
             else None
         ),
     }
+    if fetcher is not None:
+        # Which reader the refresh uses for it: an official API ("api:arxiv"), the site reader
+        # ("site": feed, sitemap or links) or the single page ("page"). Learning/source_router.py.
+        payload["fetcher"] = fetcher
+    return payload
 
 
 def _checked_licence(spdx: str | None, allowed: Sequence[str]) -> LicenseStatus:
@@ -323,7 +329,10 @@ def register_admin_ops(
         listing = getattr(registry, "list_all", None)
         sources = await listing() if listing else await registry.list_enabled()
         allowed = container.settings.knowledge.allowed_licenses
-        return JSONResponse(content={"sources": [_source_payload(s, allowed) for s in sources]})
+        describe = getattr(container.source_fetcher, "describe", None)
+        return JSONResponse(content={"sources": [
+            _source_payload(s, allowed, describe(s) if describe else None) for s in sources
+        ]})
 
     @router.post("/admin/sources", dependencies=list(idempotent))
     async def create_source(
