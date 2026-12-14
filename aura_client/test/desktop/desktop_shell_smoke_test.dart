@@ -19,7 +19,9 @@
 /// floating panel must not stop a click from reaching its destination; what the
 /// editor area shows with no file open; the refreshes that make the rail's
 /// Source Control badge right before the panel is opened; and each region's
-/// colour.
+/// colour. The rail's Agent item opens on its Chats tab, which reads only the
+/// local chats here; its Tasks tab reads the server and is pumped with fakes in
+/// agent_hub_panel_test.dart.
 ///
 /// The daemon providers are overridden with a fixed "daemon not reachable"
 /// snapshot, so nothing polls a real `aura_hostd`. That includes the control
@@ -42,12 +44,13 @@ import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
-import 'package:aura_client/desktop/control_center/agent_tasks_section.dart';
+import 'package:aura_client/desktop/agent/agent_hub_panel.dart';
 import 'package:aura_client/desktop/editor/editor_empty_state.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
 import 'package:aura_client/desktop/git/git_panel.dart';
 import 'package:aura_client/desktop/host/host_panel.dart';
+import 'package:aura_client/desktop/inbox/ide_inbox.dart';
 import 'package:aura_client/desktop/shell/activity_bar.dart';
 import 'package:aura_client/desktop/shell/bottom_panel.dart';
 import 'package:aura_client/desktop/shell/desktop_breakpoint.dart';
@@ -55,6 +58,7 @@ import 'package:aura_client/desktop/shell/desktop_shell.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -67,6 +71,7 @@ import 'package:go_router/go_router.dart';
 const _destinations = [
   'Explorer (Ctrl+B)',
   'Source Control',
+  'Agent',
   _showChat,
   _showPanel,
 ];
@@ -165,6 +170,10 @@ void main() {
             (ref) => Stream.value(HostdStatusSnapshot(reachable: false)),
           ),
           pendingApprovalsProvider.overrideWith((ref) => Stream.value(const [])),
+          // The calls held in chats and the Agent panel's chat list: the real ones also ask the
+          // server for its approval ledger.
+          ideHeldApprovalsProvider.overrideWith((ref) => const []),
+          engineerSessionsProvider.overrideWithValue(const AsyncData([])),
           // No daemon, whatever this machine's own config directory holds. (`dynamic`: the
           // analyzer resolves the provider's conditional export to the web stub; this test runs
           // on the VM, where it is this class.)
@@ -269,7 +278,7 @@ void main() {
       for (final entry in {'standard': sizes['standard']!, 'compact': sizes['compact']!}.entries) {
         final label = '${entry.key} ${direction.name}';
 
-        testWidgets('one click reaches Source Control and its Agent tasks while the AI panel floats — ${platform.name} $label',
+        testWidgets('one click reaches Source Control, and the Agent panel, while the AI panel floats — ${platform.name} $label',
             (tester) async {
           await withShell(tester, platform, entry.value, direction, () async {
             await click(tester, _showChat);
@@ -279,7 +288,11 @@ void main() {
             await click(tester, 'Source Control');
             expect(find.byType(AgentPanel), findsNothing);
             expect(find.byType(GitPanel), findsOneWidget);
-            expect(find.byType(AgentTasksSection), findsOneWidget);
+
+            await click(tester, _showChat);
+            await click(tester, 'Agent');
+            expect(find.byType(AgentPanel), findsNothing);
+            expect(find.byType(AgentHubPanel), findsOneWidget);
           });
         });
 
@@ -500,36 +513,33 @@ void main() {
     });
   });
 
-  testWidgets('opening a folder asks once for agent tasks, and once for git status when it is shared',
+  testWidgets('opening a folder asks once for git status when it is shared, and not for agent tasks',
       (tester) async {
     final daemon = _Counting();
     Finder badge(String count) => find.descendant(of: find.byType(ActivityBar), matching: find.text(count));
 
     await withShell(tester, TargetPlatform.windows, sizes['wide']!, TextDirection.ltr, control: daemon, () async {
-      expect(daemon.taskLists, 0);
-
       await openFolder(tester, 'ws-1');
-      expect(daemon.taskLists, 1);
       // Not shared: the daemon is not asked about it.
       expect(daemon.statusRoots, isEmpty);
-      expect(badge('1'), findsOneWidget);
+      expect(badge('2'), findsNothing);
 
       await share(tester, 'ws-1');
       expect(daemon.statusRoots, ['/tmp/ws-1']);
-      // Two changed files and one task, with Source Control never opened.
+      // Two changed files, with Source Control never opened. The task is not counted there: it is
+      // in the Agent panel's Tasks tab (2026-12-13).
       expect(find.byType(GitPanel), findsNothing);
-      expect(badge('3'), findsOneWidget);
+      expect(badge('2'), findsOneWidget);
 
       // The daemon's status poll reports the same roots again and again.
       await share(tester, 'ws-1');
       expect(daemon.statusRoots, hasLength(1));
-      expect(daemon.taskLists, 1);
 
-      // Another folder, not shared: its changes are unknown, so only the task counts.
+      // Another folder, not shared: its changes are unknown, so nothing is counted.
       await openFolder(tester, 'ws-2');
-      expect(daemon.taskLists, 2);
       expect(daemon.statusRoots, hasLength(1));
-      expect(badge('1'), findsOneWidget);
+      expect(badge('2'), findsNothing);
+      expect(daemon.taskLists, 0, reason: 'Source Control no longer lists the agent tasks');
     });
   });
 

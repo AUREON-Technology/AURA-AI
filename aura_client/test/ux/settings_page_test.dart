@@ -1,5 +1,8 @@
-/// Settings (navy redesign, PR 4; docs/plans/client-navy-redesign_plan.md decision 2): You became
-/// Settings, and everything that lived in You moves into it, so nothing is lost.
+/// Settings (navy redesign, PR 4; simpler app layout, 2026-12-13): You became Settings, and its
+/// long list became six rows -- the profile, which opens Account, then Workspace and plan,
+/// Connections, Code, Appearance, and Help and legal -- each group a page of its own. Nothing is
+/// lost: every page the list opened is one tap from a group, or moved to the Inbox, Plan, Library
+/// or Code (those are checked in side_menu_test and you_reconnects_dead_routes_test).
 library;
 
 import 'package:aura_client/core/config/backend_url_settings.dart';
@@ -9,6 +12,8 @@ import 'package:aura_client/features/auth/presentation/delete_account_confirmati
 import 'package:aura_client/features/auth/presentation/legal_links_text.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
+import 'package:aura_client/features/settings/presentation/settings_group_page.dart';
+import 'package:aura_client/features/settings/presentation/settings_groups.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -32,36 +37,45 @@ class _SignedIn extends AuthNotifier {
   Future<void> signOut() async => signOuts++;
 }
 
-/// Every page the You screen opened before the redesign, by route, with the row that opens it.
-/// Server environment is only offered where a build has more than one server to pick.
-Map<String, String> _formerYouRows(AppLocalizations l10n) => {
-      '/plan': l10n.planTitle,
-      '/approvals': l10n.approvalsTitle,
-      '/profile': l10n.settingsProfileTitle,
-      '/appearance': l10n.appearanceTitle,
-      if (BackendUrlSettings.offersEnvironmentChoice) '/server-environment': l10n.serverEnvironmentTitle,
-      '/desktop-devices': l10n.devicesTitle,
-      '/sign-in-methods': l10n.signInMethodsTitle,
-      '/knowledge': l10n.knowledgeTitle,
-      '/memory': l10n.memoryTitle,
-      '/automations': l10n.settingsAutomationsTitle,
-      '/projects': l10n.projectsTitle,
-      '/goals': l10n.goalsPageTitle,
-      '/custom-agents': l10n.customAgentsTitle,
-      '/tools': l10n.toolsTitle,
-      '/feedback': l10n.feedbackTitle,
-      '/engineer-history': l10n.sideMenuCode,
-      '/engineer-preferences': l10n.engineerPrefsTitle,
-      '/engineer-remote-control': l10n.engineerRcTitle,
-      '/github-connect': l10n.settingsGithubTitle,
-      '/models': l10n.engineStatusTitle,
-      '/analytics': l10n.settingsUsageTitle,
+/// Each group's pages, by route, with the row that opens it. Server environment is only offered
+/// where a build has more than one server to pick.
+Map<SettingsGroup, Map<String, String>> _groupRows(AppLocalizations l10n) => {
+      SettingsGroup.account: {
+        '/profile': l10n.settingsProfileTitle,
+        '/sign-in-methods': l10n.signInMethodsTitle,
+        '/two-step': l10n.twoStepTitle,
+      },
+      SettingsGroup.workspace: {
+        '/plan': l10n.planTitle,
+        '/usage': l10n.settingsCodeUsageTitle,
+        '/analytics': l10n.settingsUsageTitle,
+      },
+      SettingsGroup.connections: {
+        '/engineer-remote-control': l10n.engineerRcTitle,
+        '/desktop-devices': l10n.devicesTitle,
+        '/engineer-daemon': l10n.engineerMenuDaemon,
+        '/github-connect': l10n.settingsGithubTitle,
+        '/automations': l10n.settingsAutomationsTitle,
+        if (BackendUrlSettings.offersEnvironmentChoice) '/server-environment': l10n.serverEnvironmentTitle,
+      },
+      SettingsGroup.code: {
+        '/engineer-preferences': l10n.engineerPrefsTitle,
+        '/engineer-notifications': l10n.settingsCodeNotifications,
+      },
+      SettingsGroup.help: {
+        '/feedback': l10n.feedbackTitle,
+        '/models': l10n.engineStatusTitle,
+      },
     };
 
-GoRouter _router(Iterable<String> pages) => GoRouter(
-      initialLocation: '/settings',
+GoRouter _router(Iterable<String> pages, {String initialLocation = '/settings'}) => GoRouter(
+      initialLocation: initialLocation,
       routes: [
         GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+        GoRoute(
+          path: '/settings/:group',
+          builder: (_, state) => SettingsGroupPage(group: SettingsGroup.named(state.pathParameters['group'])!),
+        ),
         for (final path in pages) GoRoute(path: path, builder: (_, _) => Scaffold(body: Text('page $path'))),
       ],
     );
@@ -95,47 +109,132 @@ Future<void> _pump(
 
 String _path(GoRouter router) => router.routerDelegate.currentConfiguration.last.matchedLocation;
 
+/// The full location (with its query) of the page on top. A page a group row stacks with `push`
+/// has a location of its own; the router's configuration keeps the group's, which it was pushed
+/// over.
+String _topLocation(GoRouter router) {
+  final configuration = router.routerDelegate.currentConfiguration;
+  final top = configuration.last;
+  return (top is ImperativeRouteMatch ? top.matches.uri : configuration.uri).toString();
+}
+
+/// Opens [group] from the Settings list: the profile header for Account, a row for the rest.
+Future<void> _openGroup(WidgetTester tester, SettingsGroup group) async {
+  final opener = group == SettingsGroup.account
+      ? find.byKey(const ValueKey('settings-profile-header'))
+      : find.byKey(ValueKey('settings-group-${group.name}'));
+  await tester.tap(opener);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('every page You had is reachable from Settings, and nothing else is lost', (tester) async {
-    final expected = _formerYouRows(_en);
-    final router = _router(expected.keys);
-    await _pump(tester, router);
+  testWidgets('Settings is the profile and five group rows, with no bell and no long list', (tester) async {
+    await _pump(tester, _router(const []));
 
-    final reached = <String>{};
-    for (final MapEntry(key: path, value: title) in expected.entries) {
-      final row = find.widgetWithText(AuraListTile, title);
-      expect(row, findsOneWidget, reason: path);
-      await tester.tap(row);
-      await tester.pumpAndSettle();
-      reached.add(_path(router));
-      // A phone stacks the page over Settings, so back returns to it.
-      expect(router.canPop(), isTrue, reason: path);
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(_path(router), '/settings');
+    expect(find.byKey(const ValueKey('settings-profile-header')), findsOneWidget);
+    for (final name in ['workspace', 'connections', 'code', 'appearance', 'help']) {
+      expect(find.byKey(ValueKey('settings-group-$name')), findsOneWidget, reason: name);
     }
-    expect(reached, expected.keys.toSet());
-
-    // The rows that act in place rather than open a page.
-    for (final type in [WorkspaceTile, TeamChatsTile, DeleteAccountTile, EngineerConsentTile]) {
-      expect(find.byType(type), findsOneWidget, reason: '$type');
-    }
-    // The sections, under uppercase headings, and the notification bell.
-    for (final heading in [
-      _en.settingsSectionAccount,
-      _en.settingsSectionYourAura,
-      _en.sideMenuCode,
-      _en.settingsSectionSystem,
-      _en.settingsSectionLegal,
-      _en.settingsSectionAbout,
+    expect(find.text(_en.settingsGroupWorkspace), findsOneWidget);
+    expect(find.text(_en.settingsGroupConnections), findsOneWidget);
+    expect(find.text(_en.settingsGroupHelp), findsOneWidget);
+    // What moved to the Inbox, Plan and Library is not listed here any more.
+    for (final title in [
+      _en.approvalsTitle,
+      _en.knowledgeTitle,
+      _en.memoryTitle,
+      _en.projectsTitle,
+      _en.goalsPageTitle,
+      _en.customAgentsTitle,
+      _en.toolsTitle,
     ]) {
-      expect(find.text(heading.toUpperCase()), findsOneWidget, reason: heading);
+      expect(find.widgetWithText(AuraListTile, title), findsNothing, reason: title);
     }
-    expect(find.byType(NotificationBellIcon), findsOneWidget);
+    // Notifications are the Inbox's now.
+    expect(find.byType(NotificationBellIcon), findsNothing);
+    // Sign out is on the Account page.
+    expect(find.byKey(const ValueKey('settings-sign-out')), findsNothing);
   });
 
-  testWidgets('the title is Settings, and the profile header shows the name and opens the profile', (tester) async {
-    final router = _router(['/profile']);
+  testWidgets('every group opens its page, and every row there opens the page it always did',
+      (tester) async {
+    final groups = _groupRows(_en);
+    final router = _router([for (final rows in groups.values) ...rows.keys]);
+    await _pump(tester, router);
+
+    for (final MapEntry(key: group, value: rows) in groups.entries) {
+      await _openGroup(tester, group);
+      expect(_path(router), group.path, reason: group.name);
+      expect(find.byKey(ValueKey('settings-group-page-${group.name}')), findsOneWidget);
+
+      for (final MapEntry(key: path, value: title) in rows.entries) {
+        final row = find.widgetWithText(AuraListTile, title);
+        expect(row, findsOneWidget, reason: path);
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(_path(router), path, reason: path);
+        // A phone stacks the page over the group, so back returns to it.
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(_path(router), group.path, reason: path);
+      }
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(_path(router), '/settings', reason: group.name);
+    }
+  });
+
+  testWidgets('Appearance opens its page straight from the Settings list', (tester) async {
+    final router = _router(['/appearance']);
+    await _pump(tester, router);
+    await tester.tap(find.byKey(const ValueKey('settings-group-appearance')));
+    await tester.pumpAndSettle();
+    expect(_path(router), '/appearance');
+  });
+
+  testWidgets('the rows that act in place sit on their group pages', (tester) async {
+    for (final (group, types) in [
+      (SettingsGroup.account, [DeleteAccountTile]),
+      (SettingsGroup.workspace, [WorkspaceTile, TeamChatsTile]),
+      (SettingsGroup.code, [EngineerConsentTile]),
+    ]) {
+      await _pump(tester, _router(const [], initialLocation: group.path));
+      for (final type in types) {
+        expect(find.byType(type), findsOneWidget, reason: '${group.name}: $type');
+      }
+    }
+  });
+
+  testWidgets('Code pages opened from a group carry the Settings flag', (tester) async {
+    for (final (group, key, path) in [
+      (SettingsGroup.code, 'engineer-preferences-tile', '/engineer-preferences'),
+      (SettingsGroup.code, 'engineer-notifications-tile', '/engineer-notifications'),
+      (SettingsGroup.connections, 'remote-control-tile', '/engineer-remote-control'),
+      (SettingsGroup.connections, 'github-tile', '/github-connect'),
+      (SettingsGroup.workspace, 'code-usage-tile', '/usage'),
+    ]) {
+      final router = _router([path], initialLocation: group.path);
+      await _pump(tester, router);
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      expect(find.text('page $path'), findsOneWidget, reason: path);
+      expect(_topLocation(router), '$path?from=settings', reason: path);
+      // Stacked over the group, so back returns to it.
+      expect(router.routerDelegate.currentConfiguration.uri.toString(), group.path, reason: path);
+    }
+  });
+
+  testWidgets('other pages opened from a group carry no flag', (tester) async {
+    final router = _router(['/profile'], initialLocation: SettingsGroup.account.path);
+    await _pump(tester, router);
+    await tester.tap(find.text(_en.settingsProfileTitle));
+    await tester.pumpAndSettle();
+    expect(_topLocation(router), '/profile');
+  });
+
+  testWidgets('the title is Settings, and the profile header shows the name and opens Account', (tester) async {
+    final router = _router(const []);
     await _pump(tester, router);
 
     expect(find.text(_en.settingsPageTitle), findsOneWidget);
@@ -143,11 +242,12 @@ void main() {
     final header = find.byKey(const ValueKey('settings-profile-header'));
     expect(find.descendant(of: header, matching: find.text('Sam')), findsOneWidget);
     expect(find.descendant(of: header, matching: find.text('S')), findsOneWidget);
-    expect(find.descendant(of: header, matching: find.text(_en.settingsEditProfile)), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.text(_en.settingsAccountSubtitle)), findsOneWidget);
 
     await tester.tap(header);
     await tester.pumpAndSettle();
-    expect(_path(router), '/profile');
+    expect(_path(router), SettingsGroup.account.path);
+    expect(find.byKey(const ValueKey('settings-group-page-account')), findsOneWidget);
   });
 
   testWidgets('rows draw a bare accent icon, in rounded cards', (tester) async {
@@ -158,9 +258,10 @@ void main() {
     expect(find.ancestor(of: appearance, matching: find.byType(AuraCard)), findsOneWidget);
   });
 
-  testWidgets('Sign out sits at the foot in the danger colour, and asks before it signs out', (tester) async {
+  testWidgets('Sign out sits at the foot of Account in the danger colour, and asks before it signs out',
+      (tester) async {
     _SignedIn.signOuts = 0;
-    final router = _router(['/login']);
+    final router = _router(['/login'], initialLocation: SettingsGroup.account.path);
     await _pump(tester, router);
 
     final button = find.byKey(const ValueKey('settings-sign-out'));
@@ -169,14 +270,14 @@ void main() {
     final palette = AuraPalette.of(tester.element(button));
     expect(DefaultTextStyle.of(tester.element(label)).style.color, palette.danger);
 
-    // Cancel leaves the person signed in, on Settings.
+    // Cancel leaves the person signed in, on Account.
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.text(_en.signOutConfirmTitle), findsOneWidget);
     await tester.tap(find.text(_en.cancel));
     await tester.pumpAndSettle();
     expect(_SignedIn.signOuts, 0);
-    expect(_path(router), '/settings');
+    expect(_path(router), SettingsGroup.account.path);
 
     // Confirming signs out and opens the login page.
     await tester.tap(button);
@@ -187,32 +288,46 @@ void main() {
     expect(_path(router), '/login');
   });
 
-  testWidgets('the desktop app keeps You as it was: no profile header, no Sign out, tinted icons',
+  testWidgets('the desktop app keeps You as it was: one list, the bell, no profile header, tinted icons',
       (tester) async {
     await _pump(tester, _router(const []));
     expect(find.text(_en.youTitle), findsOneWidget);
+    expect(find.byType(NotificationBellIcon), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-profile-header')), findsNothing);
     expect(find.byKey(const ValueKey('settings-sign-out')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-group-workspace')), findsNothing);
     final appearance = find.widgetWithText(AuraListTile, _en.appearanceTitle);
     expect(find.descendant(of: appearance, matching: find.byType(CircleAvatar)), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('Arabic: Settings reads right to left, in Arabic', (tester) async {
-    await _pump(tester, _router(const []), locale: const Locale('ar'));
+  testWidgets('Arabic: Settings and a group page read right to left, in Arabic', (tester) async {
+    final router = _router(const []);
+    await _pump(tester, router, locale: const Locale('ar'));
     expect(find.text(_ar.settingsPageTitle), findsOneWidget);
-    expect(find.text(_ar.settingsEditProfile), findsOneWidget);
+    expect(find.text(_ar.settingsAccountSubtitle), findsOneWidget);
+    expect(find.text(_ar.settingsGroupConnections), findsOneWidget);
     expect(Directionality.of(tester.element(find.byType(SettingsPage))), TextDirection.rtl);
     // The avatar sits on the right of the name.
     final header = find.byKey(const ValueKey('settings-profile-header'));
     final avatar = tester.getCenter(find.descendant(of: header, matching: find.byType(CircleAvatar)));
     final name = tester.getCenter(find.descendant(of: header, matching: find.text('Sam')));
     expect(avatar.dx, greaterThan(name.dx));
+
+    // A group row's icon is on its right too.
+    final row = find.byKey(const ValueKey('settings-group-connections'));
+    final icon = tester.getCenter(find.descendant(of: row, matching: find.byIcon(Icons.cable_outlined)));
+    final title = tester.getCenter(find.text(_ar.settingsGroupConnections));
+    expect(icon.dx, greaterThan(title.dx));
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text(_ar.engineerRcTitle), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Legal lists the terms, privacy and refund policies, each opening the live page', (tester) async {
+  testWidgets('Help lists the terms, privacy and refund policies, each opening the live page', (tester) async {
     final opened = <Uri>[];
-    await _pump(tester, _router(const []), overrides: [
+    await _pump(tester, _router(const [], initialLocation: SettingsGroup.help.path), overrides: [
       legalPageLauncherProvider.overrideWithValue((uri) async {
         opened.add(uri);
         return true;
@@ -236,12 +351,21 @@ void main() {
   });
 
   testWidgets('a legal page the browser cannot open says so', (tester) async {
-    await _pump(tester, _router(const []), overrides: [
+    await _pump(tester, _router(const [], initialLocation: SettingsGroup.help.path), overrides: [
       legalPageLauncherProvider.overrideWithValue((uri) async => false),
     ]);
     await tester.tap(find.byKey(const Key('settings-legal-privacy')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 750));
     expect(find.text(_en.legalLinkOpenFailed), findsOneWidget);
+  });
+
+  test('a group is named by its address; anything else is no group', () {
+    for (final group in SettingsGroup.values) {
+      expect(SettingsGroup.named(group.name), group);
+      expect(group.path, '/settings/${group.name}');
+    }
+    expect(SettingsGroup.named('appearance'), isNull);
+    expect(SettingsGroup.named(null), isNull);
   });
 }

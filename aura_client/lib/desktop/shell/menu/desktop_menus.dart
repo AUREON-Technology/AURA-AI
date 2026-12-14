@@ -1,9 +1,10 @@
-/// The IDE's menus: File, Edit, Selection, View, Go, Run, Terminal, Help
-/// (docs/design/aura-ide/menus.jpg).
+/// The IDE's menus: File, Edit, View, Go, Run, Terminal, Help (docs/design/aura-ide/menus.jpg,
+/// trimmed on 2026-12-13 to what runs).
 ///
-/// A live entry is a command from `buildDesktopCommands`, the list the command palette shows, so
-/// an entry is live or greyed in one place and carries the same shortcut and the same reason when
-/// it cannot run. Everything else the design draws is shown greyed as "Not available yet".
+/// An entry is a command from `buildDesktopCommands`, the list the command palette shows, so it
+/// is live or greyed in one place and carries the same shortcut and the same reason when it cannot
+/// run. [MenuUnavailable] still draws an entry greyed as "Not available yet"; no menu lists one
+/// today.
 library;
 
 import 'package:flutter/material.dart';
@@ -43,28 +44,23 @@ class DesktopMenu {
   final List<DesktopMenuEntry> entries;
 }
 
-/// The menus as data. [mod] is the platform's modifier name ("Ctrl" or "Cmd") for the shortcuts
-/// of the greyed entries; a live entry shows its command's own.
+/// The menus as data: only what runs (2026-12-13, docs/plans/simpler-ide-layout_plan.md). The
+/// greyed "Not available yet" entries the design drew are no longer listed, nor is the Selection
+/// menu, whose one live entry, Select All, is in Edit. [mod] is the platform's modifier name
+/// ("Ctrl" or "Cmd"), for an entry whose shortcut is not its command's own; today every entry
+/// shows its command's.
 List<DesktopMenu> buildDesktopMenus(AppLocalizations l10n, {required String mod}) {
   const sep = MenuSeparator();
-  MenuUnavailable later(String label, [String? shortcut]) => MenuUnavailable(label, shortcut: shortcut);
 
   return [
     DesktopMenu(l10n.ideMenuFile, [
-      later(l10n.ideMenuNewFile, '$mod+N'),
-      later(l10n.ideMenuNewWindow, '$mod+Shift+N'),
-      sep,
-      later(l10n.ideMenuOpenFile, '$mod+O'),
       MenuCommand('file.openFolder', label: l10n.ideMenuOpenFolder),
       MenuCommand('file.openRecent', label: l10n.ideMenuOpenRecent),
       sep,
       MenuCommand('file.save', label: l10n.ideMenuSave),
-      later(l10n.ideMenuSaveAs, '$mod+Shift+S'),
       MenuCommand('file.saveAll', label: l10n.ideMenuSaveAll),
-      later(l10n.ideMenuAutoSave),
       sep,
       MenuCommand('file.closeTab', label: l10n.ideCmdCloseEditor),
-      later(l10n.ideMenuCloseFolder),
       MenuCommand('view.settings', label: l10n.ideMenuPreferences),
       sep,
       MenuCommand('app.exit', label: l10n.ideMenuExit),
@@ -76,42 +72,19 @@ List<DesktopMenu> buildDesktopMenus(AppLocalizations l10n, {required String mod}
       const MenuCommand('edit.cut'),
       const MenuCommand('edit.copy'),
       const MenuCommand('edit.paste'),
+      const MenuCommand('edit.selectAll'),
       sep,
       MenuCommand('edit.find', label: l10n.ideMenuFind),
-      later(l10n.ideMenuReplace, '$mod+H'),
-      later(l10n.ideMenuFindInFiles, '$mod+Shift+F'),
-      sep,
       MenuCommand('edit.toggleLineComment', label: l10n.ideMenuToggleLineComment),
-      later(l10n.ideMenuToggleBlockComment, 'Shift+Alt+A'),
-    ]),
-    DesktopMenu(l10n.ideMenuSelection, [
-      const MenuCommand('edit.selectAll'),
-      later(l10n.ideMenuExpandSelection, 'Shift+Alt+→'),
-      later(l10n.ideMenuShrinkSelection, 'Shift+Alt+←'),
-      sep,
-      later(l10n.ideMenuCopyLineUp, 'Shift+Alt+↑'),
-      later(l10n.ideMenuCopyLineDown, 'Shift+Alt+↓'),
-      later(l10n.ideMenuMoveLineUp, 'Alt+↑'),
-      later(l10n.ideMenuMoveLineDown, 'Alt+↓'),
-      sep,
-      later(l10n.ideMenuAddCursorAbove, '$mod+Alt+↑'),
-      later(l10n.ideMenuAddCursorBelow, '$mod+Alt+↓'),
     ]),
     DesktopMenu(l10n.ideMenuView, [
       MenuCommand('view.commandPalette', label: l10n.ideMenuCommandPalette),
-      later(l10n.ideMenuOpenView),
-      sep,
-      later(l10n.ideMenuAppearance),
-      later(l10n.ideMenuEditorLayout),
       sep,
       MenuCommand('view.explorer', label: l10n.ideMenuExplorer),
-      later(l10n.ideMenuSearch, '$mod+Shift+F'),
       MenuCommand('view.sourceControl', label: l10n.ideMenuSourceControl),
-      MenuCommand('view.tasks', label: l10n.ideMenuTasks),
-      MenuCommand('view.controlCenter', label: l10n.ideMenuAgentTasks),
+      // One entry for the Agent panel, where the Tasks panel and "Agent tasks" now are.
+      MenuCommand('view.agent', label: l10n.ideMenuAgent),
       MenuCommand('aura.toggleAgentPanel', label: l10n.ideMenuChat),
-      later(l10n.ideMenuRun, '$mod+Shift+D'),
-      later(l10n.ideMenuExtensions, '$mod+Shift+X'),
       sep,
       MenuCommand('view.problems', label: l10n.ideBottomProblems),
       MenuCommand('view.output', label: l10n.ideBottomOutput),
@@ -122,26 +95,14 @@ List<DesktopMenu> buildDesktopMenus(AppLocalizations l10n, {required String mod}
       const MenuCommand('view.togglePanel'),
     ]),
     DesktopMenu(l10n.ideMenuGo, [
-      later(l10n.ideMenuBack, 'Alt+←'),
-      later(l10n.ideMenuForward, 'Alt+→'),
-      sep,
       MenuCommand('file.goToFile', label: l10n.ideCmdGoToFile),
-      later(l10n.ideMenuGoToSymbol, '$mod+Shift+O'),
-      later(l10n.ideMenuGoToDefinition, 'F12'),
-      later(l10n.ideMenuGoToLine, '$mod+G'),
-      sep,
-      later(l10n.ideMenuNextProblem, 'F8'),
-      later(l10n.ideMenuPreviousProblem, 'Shift+F8'),
     ]),
     // Drives the same DebugNotifier as the Debug Console's own controls (desktop_commands.dart).
+    // Kept although the 2026-12-13 mockup leaves Run out: every entry in it works.
     DesktopMenu(l10n.ideMenuRun, [
       MenuCommand('run.start', label: l10n.ideMenuStartDebugging),
-      later(l10n.ideMenuRunWithoutDebugging, '$mod+F5'),
       MenuCommand('run.stop', label: l10n.ideMenuStopDebugging),
       MenuCommand('run.restart', label: l10n.ideMenuRestartDebugging),
-      sep,
-      later(l10n.ideMenuOpenConfigurations),
-      later(l10n.ideMenuAddConfiguration),
       sep,
       MenuCommand('run.stepOver', label: l10n.ideMenuStepOver),
       MenuCommand('run.stepInto', label: l10n.ideMenuStepInto),
@@ -149,27 +110,11 @@ List<DesktopMenu> buildDesktopMenus(AppLocalizations l10n, {required String mod}
       MenuCommand('run.toggleBreakpoint', label: l10n.ideMenuToggleBreakpoint),
     ]),
     DesktopMenu(l10n.ideMenuTerminal, [
-      later(l10n.ideMenuNewTerminal, '$mod+Shift+`'),
-      later(l10n.ideMenuSplitTerminal, '$mod+Shift+5'),
       const MenuCommand('view.focusTerminal'),
-      sep,
-      later(l10n.ideMenuRunTask),
-      later(l10n.ideMenuRunBuildTask, '$mod+Shift+B'),
-      later(l10n.ideMenuRunActiveFile),
-      sep,
-      later(l10n.ideMenuConfigureTasks),
     ]),
     DesktopMenu(l10n.ideMenuHelp, [
-      later(l10n.ideMenuWelcome),
-      later(l10n.ideMenuDocumentation),
       MenuCommand('view.commandPalette', label: l10n.ideMenuShowAllCommands),
-      sep,
-      later(l10n.ideMenuKeyboardShortcuts),
-      later(l10n.ideMenuReportIssue),
-      later(l10n.ideMenuToggleDevTools),
-      sep,
-      later(l10n.ideMenuCheckForUpdates),
-      later(l10n.ideMenuAbout),
+      MenuCommand('view.shortcuts', label: l10n.ideMenuKeyboardShortcuts),
     ]),
   ];
 }

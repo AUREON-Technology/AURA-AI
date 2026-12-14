@@ -12,7 +12,8 @@ test("superadmin can grant and remove a role, forget returns counts, an env-gran
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
 
-  await page.getByRole("link", { name: "Access" }).click();
+  // Operators and roles sit on People and billing > People (the Access page until 2026-12-13).
+  await page.getByRole("link", { name: "People and billing" }).click();
   const ops = page.getByRole("row").filter({ hasText: "ops@aura.ai" });
   const root = page.getByRole("row").filter({ hasText: "root@aura.ai" });
 
@@ -50,7 +51,8 @@ test("the GDPR forget dialog asks for the subject itself, and a fixed word does 
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Access" }).click();
+  // Operators and roles sit on People and billing > People (the Access page until 2026-12-13).
+  await page.getByRole("link", { name: "People and billing" }).click();
 
   const forget = page.getByRole("button", { name: "Forget" });
   await expect(forget).toBeDisabled();

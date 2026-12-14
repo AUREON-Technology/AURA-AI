@@ -17331,6 +17331,450 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Other'**
   String get toolCategoryOther;
+
+  /// Side menu and rail: everything waiting on the person (approvals and updates)
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get sideMenuInbox;
+
+  /// Side menu and rail: Tasks, Goals and Projects in one place (not the subscription plan)
+  ///
+  /// In en, this message translates to:
+  /// **'Plan'**
+  String get sideMenuPlan;
+
+  /// Side menu: quiet hint after Plan, naming what it holds
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks · Goals'**
+  String get sideMenuPlanHint;
+
+  /// Side menu and rail: Memory, Knowledge, Skills, Agents and Tools in one place
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get sideMenuLibrary;
+
+  /// Side menu: quiet hint after Library, naming what it holds
+  ///
+  /// In en, this message translates to:
+  /// **'Memory · Skills'**
+  String get sideMenuLibraryHint;
+
+  /// Screen reader label of the Inbox count in the side menu and rail
+  ///
+  /// In en, this message translates to:
+  /// **'{count} waiting on you'**
+  String inboxBadgeLabel(int count);
+
+  /// Inbox: heading over what waits on the person, with how many
+  ///
+  /// In en, this message translates to:
+  /// **'Needs you · {count}'**
+  String inboxNeedsYou(int count);
+
+  /// Inbox: nothing waits on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is waiting on you.'**
+  String get inboxNothingNeedsYou;
+
+  /// Inbox: heading over notifications (finished builds, decided approvals, alerts)
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get inboxUpdates;
+
+  /// Inbox: no notifications
+  ///
+  /// In en, this message translates to:
+  /// **'No updates yet.'**
+  String get inboxNoUpdates;
+
+  /// Inbox: an approval asked in a chat
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get inboxKindChat;
+
+  /// Inbox: an approval asked in a code session
+  ///
+  /// In en, this message translates to:
+  /// **'Code session'**
+  String get inboxKindCode;
+
+  /// Inbox: a build that waits on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Build'**
+  String get inboxKindBuild;
+
+  /// Inbox: approvals are decided on their own card in the chat or session, not here
+  ///
+  /// In en, this message translates to:
+  /// **'Approve or deny each one on its card, where it was asked.'**
+  String get inboxDecideWhereAsked;
+
+  /// Inbox: button that opens the chat, session or build an item is about
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get inboxOpen;
+
+  /// Inbox: row that opens the record of past approvals
+  ///
+  /// In en, this message translates to:
+  /// **'Approval history'**
+  String get inboxApprovalHistory;
+
+  /// Inbox: subtitle of the approval history row
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA asked to do and what was decided'**
+  String get inboxApprovalHistorySubtitle;
+
+  /// Inbox: app bar action that marks every update read
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read'**
+  String get inboxMarkAllRead;
+
+  /// Inbox: app bar action that opens the notification switches and quiet hours
+  ///
+  /// In en, this message translates to:
+  /// **'Notification settings'**
+  String get inboxNotificationSettings;
+
+  /// Library: tab with the person's custom agents
+  ///
+  /// In en, this message translates to:
+  /// **'Agents'**
+  String get libraryTabAgents;
+
+  /// Code: button that offers a new session, a new build or describing a task by voice
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get codeNew;
+
+  /// Code: title of the sheet the New button opens
+  ///
+  /// In en, this message translates to:
+  /// **'Start something new'**
+  String get codeNewSheetTitle;
+
+  /// Code New sheet: start a code session
+  ///
+  /// In en, this message translates to:
+  /// **'Session'**
+  String get codeNewSession;
+
+  /// Code New sheet: where a session runs
+  ///
+  /// In en, this message translates to:
+  /// **'On your computer or in the cloud'**
+  String get codeNewSessionHint;
+
+  /// Code New sheet: hand a whole job to the agent
+  ///
+  /// In en, this message translates to:
+  /// **'Build'**
+  String get codeNewBuild;
+
+  /// Code New sheet: what a build is
+  ///
+  /// In en, this message translates to:
+  /// **'Hand a whole job to the agent'**
+  String get codeNewBuildHint;
+
+  /// Code New sheet: describe a task by voice
+  ///
+  /// In en, this message translates to:
+  /// **'Describe by voice'**
+  String get codeNewVoice;
+
+  /// Code New sheet: what describing by voice does
+  ///
+  /// In en, this message translates to:
+  /// **'Say what you want built'**
+  String get codeNewVoiceHint;
+
+  /// Code: tab with builds, agent runs, changes and background work
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get codeTabActivity;
+
+  /// Code Activity filter: what is working or waiting on the person
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get codeActivityRunning;
+
+  /// Code Activity filter: builds (agent tasks)
+  ///
+  /// In en, this message translates to:
+  /// **'Builds'**
+  String get codeActivityBuilds;
+
+  /// Code Activity filter: pull requests, branches, commits and commands the Engineer made
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get codeActivityChanges;
+
+  /// Code Activity filter: background subtasks
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get codeActivityBackground;
+
+  /// Settings: what the Account group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Profile, sign-in, delete account'**
+  String get settingsAccountSubtitle;
+
+  /// Settings group: workspace, team, plan and usage
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace and plan'**
+  String get settingsGroupWorkspace;
+
+  /// Settings: what the Workspace and plan group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Team, team chats, plan, usage'**
+  String get settingsGroupWorkspaceSubtitle;
+
+  /// Settings group: computers, GitHub, automations and the server
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get settingsGroupConnections;
+
+  /// Settings: what the Connections group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Computers, GitHub, Gmail, Drive, server'**
+  String get settingsGroupConnectionsSubtitle;
+
+  /// Settings: what the Code group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Engineer preferences, notification hours'**
+  String get settingsGroupCodeSubtitle;
+
+  /// Settings: what Appearance holds
+  ///
+  /// In en, this message translates to:
+  /// **'Theme and language'**
+  String get settingsGroupAppearanceSubtitle;
+
+  /// Settings group: feedback, AURA status and the legal pages
+  ///
+  /// In en, this message translates to:
+  /// **'Help and legal'**
+  String get settingsGroupHelp;
+
+  /// Settings: what the Help and legal group holds
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback, AURA status, terms, privacy'**
+  String get settingsGroupHelpSubtitle;
+
+  /// Settings Code group: the Code alerts and their quiet hours
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications and quiet hours'**
+  String get settingsCodeNotifications;
+
+  /// Settings Workspace and plan group: what Code used this period
+  ///
+  /// In en, this message translates to:
+  /// **'Code usage'**
+  String get settingsCodeUsageTitle;
+
+  /// Desktop IDE activity bar: the Agent item, which opens the Agent panel (chats, tasks and approvals)
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get ideActivityAgent;
+
+  /// Desktop IDE activity bar: screen-reader label of Agent when its badge counts the approvals and tasks waiting for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Agent, {count, plural, =1{1 needs you} other{{count} need you}}'**
+  String ideActivityAgentBadge(int count);
+
+  /// Desktop IDE Agent panel: the tab listing the agent chats
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get ideAgentTabChats;
+
+  /// Desktop IDE Agent panel: the tab listing tasks, runs and background work
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get ideAgentTabTasks;
+
+  /// Desktop IDE Agent panel: the tab listing what waits for the person's approval
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get ideAgentTabApprovals;
+
+  /// Desktop IDE Agent panel: the Approvals tab while some approvals wait, with how many
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals · {count}'**
+  String ideAgentTabApprovalsCount(int count);
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the tasks and runs that wait for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting on you'**
+  String get ideAgentTasksWaiting;
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the tasks, runs and background work still running
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get ideAgentTasksRunning;
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the latest finished, failed or stopped work
+  ///
+  /// In en, this message translates to:
+  /// **'Done recently'**
+  String get ideAgentTasksDone;
+
+  /// Desktop IDE Agent panel, Tasks tab: shown when the server lists nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks, runs or background work yet.'**
+  String get ideAgentTasksEmpty;
+
+  /// Desktop IDE Agent panel, Tasks tab: link that opens the New project page
+  ///
+  /// In en, this message translates to:
+  /// **'New task'**
+  String get ideAgentTasksNew;
+
+  /// Desktop IDE Agent panel, Tasks tab: heading of the daemon's isolated git worktrees, one per agent task (formerly Agent tasks in Source Control)
+  ///
+  /// In en, this message translates to:
+  /// **'Task branches'**
+  String get ideAgentTaskBranches;
+
+  /// Desktop IDE Agent panel, Approvals tab: heading of the commands and file changes the daemon on this computer waits to run
+  ///
+  /// In en, this message translates to:
+  /// **'On this computer'**
+  String get ideApprovalsOnThisComputer;
+
+  /// Desktop IDE Agent panel, Approvals tab: heading of the calls held in chats, approved on their card in the chat
+  ///
+  /// In en, this message translates to:
+  /// **'In chats'**
+  String get ideApprovalsInChats;
+
+  /// Desktop IDE Agent panel, Approvals tab: shown when nothing waits
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is waiting for your approval.'**
+  String get ideApprovalsEmpty;
+
+  /// Desktop IDE Agent panel, Approvals tab: link to the page of past approvals
+  ///
+  /// In en, this message translates to:
+  /// **'Approval history'**
+  String get ideApprovalsHistory;
+
+  /// Desktop IDE title bar: the bell, and the title of the list it opens of what needs the person
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get ideInboxTitle;
+
+  /// Desktop IDE title bar: tooltip and screen-reader label of the bell while something needs the person
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox, {count, plural, =1{1 needs you} other{{count} need you}}'**
+  String ideInboxBadge(int count);
+
+  /// Desktop IDE inbox: shown when nothing needs the person
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you right now.'**
+  String get ideInboxEmpty;
+
+  /// Desktop IDE inbox: a command the daemon waits to run, and the folder it would run in
+  ///
+  /// In en, this message translates to:
+  /// **'Run {command} in {project}'**
+  String ideInboxRunCommand(String command, String project);
+
+  /// Desktop IDE inbox: a command the daemon waits to run, when it names no folder
+  ///
+  /// In en, this message translates to:
+  /// **'Run {command}'**
+  String ideInboxRun(String command);
+
+  /// Desktop IDE inbox: a call held in a chat, approved on its card there
+  ///
+  /// In en, this message translates to:
+  /// **'From a chat'**
+  String get ideInboxFromChat;
+
+  /// Desktop IDE inbox: how many agent tasks wait for a plan review or an approval
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 task asks for you} other{{count} tasks ask for you}}'**
+  String ideInboxTasksWaiting(int count);
+
+  /// Desktop IDE inbox: button that opens the Agent panel on its Approvals tab
+  ///
+  /// In en, this message translates to:
+  /// **'Open approvals'**
+  String get ideInboxOpenApprovals;
+
+  /// Desktop IDE inbox: heading of the update offer
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get ideInboxUpdates;
+
+  /// Desktop IDE View menu: opens the Agent panel (chats, tasks and approvals)
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get ideMenuAgent;
+
+  /// Desktop IDE command palette: opens the Agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show Agent Panel'**
+  String get ideCmdShowAgentPanel;
+
+  /// Desktop IDE command palette: opens the Agent panel on its Approvals tab
+  ///
+  /// In en, this message translates to:
+  /// **'Show Approvals'**
+  String get ideCmdShowApprovals;
+
+  /// Desktop IDE Settings: link under the categories to every account setting
+  ///
+  /// In en, this message translates to:
+  /// **'More in account settings'**
+  String get ideSettingsMoreInAccount;
+
+  /// Desktop IDE Settings, Account: heading of the GitHub, remote control and daemon rows
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get ideSettingsConnections;
 }
 
 class _AppLocalizationsDelegate

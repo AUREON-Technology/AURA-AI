@@ -60,9 +60,22 @@ void main() {
       expect(find.byType(NavigationRail), findsNothing);
 
       await _openMenu(tester);
-      for (final label in [_en.sideMenuNewChat, _en.sideMenuChats, _en.sideMenuProjects, _en.sideMenuCode]) {
+      for (final label in [
+        _en.sideMenuNewChat,
+        _en.sideMenuInbox,
+        _en.sideMenuChats,
+        _en.sideMenuCode,
+        _en.sideMenuPlan,
+        _en.sideMenuLibrary,
+      ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
+      // What Plan and Library hold, in quiet text beside them.
+      expect(find.text(_en.sideMenuPlanHint), findsOneWidget);
+      expect(find.text(_en.sideMenuLibraryHint), findsOneWidget);
+      // Projects and Tasks are tabs of Code and Plan now (simpler app layout).
+      expect(_item('projects'), findsNothing);
+      expect(_item('tasks'), findsNothing);
       expect(find.text(_en.sideMenuRecents.toUpperCase()), findsOneWidget);
       // The profile row: the signed-in person's initial and name.
       expect(find.descendant(of: _item('profile'), matching: find.text('A')), findsWidgets);
@@ -74,8 +87,10 @@ void main() {
   testWidgets('each item opens its page and marks itself; the profile row opens Settings', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
       for (final (name, path) in [
-        ('projects', '/engineer-projects'),
+        ('inbox', '/inbox'),
         ('code', '/engineer-history'),
+        ('plan', '/planner'),
+        ('library', '/library'),
         ('chats', '/chat'),
       ]) {
         await _openMenu(tester);
@@ -86,7 +101,7 @@ void main() {
         expect(find.byKey(const ValueKey('side-menu')), findsNothing, reason: name);
         await _openMenu(tester);
         expect(_selected(tester, name), isTrue, reason: name);
-        for (final other in {'chats', 'projects', 'code'}.difference({name})) {
+        for (final other in {'inbox', 'chats', 'code', 'plan', 'library'}.difference({name})) {
           expect(_selected(tester, other), isFalse, reason: '$name: $other');
         }
         Scaffold.of(tester.element(_item(name))).closeDrawer();
@@ -203,6 +218,32 @@ void main() {
     });
   });
 
+  testWidgets('a page Plan or Library gathers marks its menu item; an old address opens its tab', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+      for (final (address, item, landing) in [
+        ('/tasks', 'plan', '/planner?tab=tasks'),
+        ('/goals', 'plan', '/planner?tab=goals'),
+        ('/projects', 'plan', '/planner?tab=projects'),
+        ('/memory', 'library', '/library?tab=memory'),
+        ('/knowledge', 'library', '/library?tab=knowledge'),
+        ('/skills', 'library', '/library?tab=skills'),
+        ('/custom-agents', 'library', '/library?tab=agents'),
+        ('/tools', 'library', '/library?tab=tools'),
+        ('/approvals', 'inbox', '/approvals'),
+      ]) {
+        router.go(address);
+        await settle(tester);
+        expect(_uri(router), landing, reason: address);
+        tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
+        await settle(tester);
+        expect(_selected(tester, item), isTrue, reason: address);
+        Scaffold.of(tester.element(_item(item))).closeDrawer();
+        await settle(tester);
+      }
+      tester.takeException();
+    });
+  });
+
   testWidgets('Arabic: the side menu opens from the right, in Arabic', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: _phone, locale: const Locale('ar'),
         (router, container) async {
@@ -211,7 +252,14 @@ void main() {
       expect(menu.right, _phone.width);
       expect(menu.left, greaterThan(0));
       expect(Directionality.of(tester.element(_item('chats'))), TextDirection.rtl);
-      for (final label in [_ar.sideMenuNewChat, _ar.sideMenuChats, _ar.sideMenuProjects, _ar.sideMenuCode]) {
+      for (final label in [
+        _ar.sideMenuNewChat,
+        _ar.sideMenuInbox,
+        _ar.sideMenuChats,
+        _ar.sideMenuCode,
+        _ar.sideMenuPlan,
+        _ar.sideMenuLibrary,
+      ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
       // Each item's icon is on its right, before its label in reading order.

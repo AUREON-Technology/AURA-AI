@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The Engineer page (ENG-A01): runs across users, workspace states and connected desktop apps,
+// The Engineer page (ENG-A01; Health > Engineer activity since 2026-12-13): runs across users, workspace states and connected desktop apps,
 // a window switch, the empty and "workspaces off" states, and a failed load.
 
 async function openEngineer(page: Page, who = "SuperAdmin mock login") {
   await page.goto("/login");
   await page.getByRole("button", { name: who }).click();
-  await page.getByRole("link", { name: "Engineer" }).click();
+  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Engineer activity" }).click();
+  await expect(page).toHaveURL(/\/health\/engineer$/);
   await expect(page.getByRole("heading", { name: "Engineer", level: 1 })).toBeVisible();
 }
 

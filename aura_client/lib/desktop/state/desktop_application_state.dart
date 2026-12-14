@@ -440,8 +440,12 @@ class HostState {
 
 /// Which panel occupies the primary sidebar (D5) -- previously `DesktopShell` hardcoded
 /// `ExplorerPanel` there unconditionally, since Explorer was the only panel that had ever
-/// existed.
-enum PrimarySidebarPanel { explorer, sourceControl, tasks }
+/// existed. [agent] is the one Agent panel (chats, tasks and approvals, 2026-12-13); layouts saved
+/// before it was named so call it `tasks`.
+enum PrimarySidebarPanel { explorer, sourceControl, agent }
+
+/// The tabs of the Agent panel ([PrimarySidebarPanel.agent]).
+enum IdeAgentTab { chats, tasks, approvals }
 
 /// The categories of the IDE's Settings view, in the order they are listed. Those with nothing
 /// real behind them yet are drawn greyed.
@@ -470,6 +474,7 @@ class LayoutState {
     this.primarySidebarPanel = PrimarySidebarPanel.explorer,
     this.showSettings = false,
     this.settingsCategory = IdeSettingsCategory.commonlyUsed,
+    this.agentTab = IdeAgentTab.chats,
     this.workspaceId,
   });
 
@@ -487,6 +492,9 @@ class LayoutState {
 
   /// The category [showSettings] shows.
   final IdeSettingsCategory settingsCategory;
+
+  /// The tab the Agent panel shows. Not part of the saved layout.
+  final IdeAgentTab agentTab;
   final String? workspaceId;
 
   LayoutState copyWith({
@@ -499,6 +507,7 @@ class LayoutState {
     PrimarySidebarPanel? primarySidebarPanel,
     bool? showSettings,
     IdeSettingsCategory? settingsCategory,
+    IdeAgentTab? agentTab,
     String? workspaceId,
   }) {
     return LayoutState(
@@ -511,6 +520,7 @@ class LayoutState {
       primarySidebarPanel: primarySidebarPanel ?? this.primarySidebarPanel,
       showSettings: showSettings ?? this.showSettings,
       settingsCategory: settingsCategory ?? this.settingsCategory,
+      agentTab: agentTab ?? this.agentTab,
       workspaceId: workspaceId ?? this.workspaceId,
     );
   }

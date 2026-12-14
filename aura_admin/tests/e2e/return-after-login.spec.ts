@@ -53,13 +53,13 @@ test("a 401 from the API sends the page to /login with next, and back after the 
   await page.route("**/api/v3/admin/audit**", (route) =>
     route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ detail: "expired" }) }),
   );
-  await page.getByRole("link", { name: "Audit", exact: true }).click();
-  await expect(page).toHaveURL(/\/login\?next=%2Faudit$/);
+  await page.getByRole("link", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?next=%2Fhistory$/);
   await page.unroute("**/api/v3/admin/audit**");
 
   await page.getByRole("button", { name: "Developer mock login" }).click();
-  await expect(page.getByRole("heading", { name: "Audit", level: 1 })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/audit");
+  await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/history");
 });
 
 test("the sign-in shows that it is in progress and cannot be started twice", async ({ page }) => {

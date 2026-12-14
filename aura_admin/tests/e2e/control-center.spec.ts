@@ -58,23 +58,33 @@ async function signIn(page: Page, button: "Developer mock login" | "SuperAdmin m
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
-async function openSettings(page: Page) {
+/** Platform, the control center (it was Settings until 2026-12-13). */
+async function openPlatform(page: Page) {
   await signIn(page, "SuperAdmin mock login");
-  await page.getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Platform", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Platform", level: 1 })).toBeVisible();
 }
 
-test("an Admin has no Settings link, and opening the URL shows a refusal and loads nothing", async ({ page }) => {
+/** The control center's change journal (Settings > Changes until 2026-12-13): History, filtered to it. */
+async function openChanges(page: Page) {
+  await page.getByRole("link", { name: "History", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
+  await page.getByLabel("Source").selectOption("changes");
+}
+
+test("an Admin has no Platform link, and opening the URL shows a refusal and loads nothing", async ({ page }) => {
   await signIn(page, "Developer mock login");
-  await expect(page.getByRole("link", { name: "Access" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "People and billing" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Platform", exact: true })).toHaveCount(0);
 
   const controlCalls: string[] = [];
   page.on("request", (req) => {
     if (req.url().includes("/admin/control/")) controlCalls.push(req.url());
   });
+  // The old Settings address redirects to Platform, which refuses the same way.
   await page.goto("/settings");
-  await expect(page.getByTestId("settings-super-only")).toHaveText("Only the Super Admin can open Settings.");
+  await expect(page).toHaveURL(/\/platform$/);
+  await expect(page.getByTestId("settings-super-only")).toHaveText("Only the Super Admin can open this page.");
   await expect(page.getByTestId("platform-railway")).toHaveCount(0);
   expect(controlCalls).toEqual([]);
 });
@@ -83,7 +93,7 @@ test("the Super Admin connects a platform: re-sign-in, typed confirm, and the to
   page,
   request,
 }) => {
-  await openSettings(page);
+  await openPlatform(page);
   await expect(page.getByTestId("settings-release")).toContainText("mock123");
   const hf = page.getByTestId("platform-hf_space");
   await expect(hf).toContainText("Not connected");
@@ -110,14 +120,14 @@ test("the Super Admin connects a platform: re-sign-in, typed confirm, and the to
   await expect(page.getByTestId("platform-railway")).toContainText("Verified");
   expect((await seen(request)).step_ups).toBe(1);
 
-  await page.getByRole("link", { name: "Changes" }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row")).toHaveCount(2);
   await expect(page.getByTestId("change-row").first()).toContainText("Connected Railway");
   expect(await page.content()).not.toContain("railway_secret");
 });
 
 test("signing out drops the step-up grant on the gateway too", async ({ page, request }) => {
-  await openSettings(page);
+  await openPlatform(page);
   await page.getByTestId("platform-railway").getByRole("button", { name: "Connect" }).click();
   await page.getByLabel("Token", { exact: true }).fill("railway_secret");
   await page.getByLabel("Type railway").fill("railway");
@@ -131,7 +141,7 @@ test("signing out drops the step-up grant on the gateway too", async ({ page, re
 });
 
 test("a wrong confirmation word is refused before anything is sent", async ({ page, request }) => {
-  await openSettings(page);
+  await openPlatform(page);
   await page.getByTestId("platform-qdrant").getByRole("button", { name: "Connect" }).click();
   await page.getByLabel("Token", { exact: true }).fill("qdrant-key");
   await page.getByLabel("Type qdrant").fill("yes");
@@ -141,7 +151,7 @@ test("a wrong confirmation word is refused before anything is sent", async ({ pa
 });
 
 test("a token the platform refuses shows why and stays disconnected", async ({ page }) => {
-  await openSettings(page);
+  await openPlatform(page);
   const cf = page.getByTestId("platform-cloudflare");
   await cf.getByRole("button", { name: "Connect" }).click();
   await page.getByLabel("Token", { exact: true }).fill("refused-token");
@@ -153,7 +163,7 @@ test("a token the platform refuses shows why and stays disconnected", async ({ p
 });
 
 test("disconnect asks for the platform name and removes it", async ({ page }) => {
-  await openSettings(page);
+  await openPlatform(page);
   const hf = page.getByTestId("platform-hf_space");
   await hf.getByRole("button", { name: "Connect" }).click();
   await page.getByLabel("Token", { exact: true }).fill("hf_x");
@@ -169,13 +179,13 @@ test("disconnect asks for the platform name and removes it", async ({ page }) =>
 
 test("without the vault key nothing can be connected, and the page says what to set", async ({ page, request }) => {
   await request.post(`${gateway}/__test/reset-control?no-vault=1`);
-  await openSettings(page);
+  await openPlatform(page);
   await expect(page.getByTestId("vault-missing")).toContainText("AURA_SECRETS_ENCRYPTION_KEY");
   await expect(page.getByTestId("platform-railway").getByRole("button", { name: "Connect" })).toBeDisabled();
 });
 
 test("AURA settings: secrets show only set or default, protected rows say where to change them", async ({ page }) => {
-  await openSettings(page);
+  await openPlatform(page);
   await page.getByRole("link", { name: "AURA settings" }).click();
   await expect(page.getByText("AURA_KNOWLEDGE_TOP_K")).toBeVisible();
   await expect(page.getByText("Range 1 to 50")).toBeVisible();
@@ -192,7 +202,7 @@ test("AURA settings: secrets show only set or default, protected rows say where 
 test("Arabic: the control center reads right to left with the same rules", async ({ page, context }) => {
   await signIn(page, "SuperAdmin mock login");
   await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL! }]);
-  await page.goto("/settings");
+  await page.goto("/platform");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByTestId("platform-hf_space")).toContainText("مش متوصّل");
   await page.getByRole("link", { name: "إعدادات AURA" }).click();
@@ -213,14 +223,14 @@ async function connectRailway(page: Page) {
 }
 
 async function openRailway(page: Page) {
-  await openSettings(page);
+  await openPlatform(page);
   await connectRailway(page);
   await page.getByRole("link", { name: "Railway" }).click();
   await expect(page.getByTestId("railway-scope")).toContainText("Project aura · environment production");
 }
 
 test("Railway: before Railway is connected, the tab says where to connect it", async ({ page }) => {
-  await openSettings(page);
+  await openPlatform(page);
   await page.getByRole("link", { name: "Railway" }).click();
   await expect(page.getByTestId("railway-not-connected")).toContainText("Railway is not connected");
 });
@@ -279,7 +289,7 @@ test("Railway: a variable change is checked, applied behind the service name, an
   await expect(page.getByTestId("deployment-row").first()).toContainText("DEPLOYING");
   await expect(page.getByTestId("service-panel")).toContainText("change being watched");
 
-  await page.getByRole("link", { name: "Changes" }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row").first()).toContainText("Changed variables on gateway: AURA_KNOWLEDGE_TOP_K");
 });
 
@@ -335,13 +345,13 @@ test("Railway: redeploy, restart and rollback each ask for the service name", as
 });
 
 test("Railway: AURA settings become editable once Railway is connected", async ({ page, request }) => {
-  await openSettings(page);
+  await openPlatform(page);
   await page.getByRole("link", { name: "AURA settings" }).click();
   await expect(page.getByTestId("settings-source")).toContainText("Read-only");
   await expect(page.getByRole("button", { name: "Edit AURA_KNOWLEDGE_TOP_K" })).toHaveCount(0);
 
-  // The sidebar has its own "Overview": use the Settings tabs.
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Overview" }).click();
+  // Health has its own "Overview" tab: use Platform's.
+  await page.getByRole("navigation", { name: "Platform tabs" }).getByRole("link", { name: "Overview", exact: true }).click();
   await connectRailway(page);
   await page.getByRole("link", { name: "AURA settings" }).click();
   await expect(page.getByTestId("settings-source")).toContainText("gateway");
@@ -360,7 +370,7 @@ test("Railway: AURA settings become editable once Railway is connected", async (
 test("Railway: Arabic: the Railway tab reads right to left", async ({ page, context }) => {
   await openRailway(page);
   await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL! }]);
-  await page.goto("/settings/railway");
+  await page.goto("/platform/railway");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByTestId("service-panel")).toContainText("الـ Gateway ده");
   await expect(page.getByText("المتغيرات")).toBeVisible();
@@ -371,7 +381,7 @@ test("Railway: Arabic: the Railway tab reads right to left", async ({ page, cont
 const SPACE_SECRET = "hf-space-secret-never-shown";
 
 async function openSpace(page: Page) {
-  await openSettings(page);
+  await openPlatform(page);
   const card = page.getByTestId("platform-hf_space");
   await card.getByRole("button", { name: "Connect" }).click();
   await page.getByLabel("Token", { exact: true }).fill("hf_token_value");
@@ -389,7 +399,7 @@ async function confirmWith(page: Page, word: string) {
 }
 
 test("GPU Space: before it is connected, the tab says where to connect it", async ({ page }) => {
-  await openSettings(page);
+  await openPlatform(page);
   await page.getByRole("link", { name: "GPU Space" }).click();
   await expect(page.getByTestId("space-not-connected")).toContainText("The GPU Space is not connected");
 });
@@ -463,14 +473,14 @@ test("GPU Space: pause, resume, hardware and sleep time each ask for the Space n
   await expect(page.getByTestId("space-notice")).toContainText("Sleep time changed");
   expect((await seen(request)).space_events).toEqual(["pause", "restart", "hardware:a10g-large", "sleep:900"]);
 
-  await page.getByRole("link", { name: "Changes" }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row").first()).toContainText("Changed when aura-inference sleeps");
 });
 
 test("GPU Space: Arabic reads right to left", async ({ page, context }) => {
   await openSpace(page);
   await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL! }]);
-  await page.goto("/settings/space");
+  await page.goto("/platform/space");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByText("الـ Secrets")).toBeVisible();
 });
@@ -489,7 +499,7 @@ async function connectPlatform(page: Page, platform: string, target?: string) {
 }
 
 async function openKeys(page: Page, platforms: [string, string?][]) {
-  await openSettings(page);
+  await openPlatform(page);
   for (const [platform, target] of platforms) await connectPlatform(page, platform, target);
   await page.getByRole("link", { name: "Keys", exact: true }).click();
   await expect(page.getByTestId("keys-panel")).toBeVisible();
@@ -545,13 +555,13 @@ test("Keys: a new Cloudflare key is created, and only the unused token can be re
   expect(after.cf_tokens).toEqual(["aura-workersai-new"]);
   noKeyValues(await page.content(), [after.key_values.workersai]);
 
-  await page.getByRole("link", { name: "Changes" }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row").first()).toContainText("Revoked the token aura-workersai-old");
 });
 
 // -- The Cloudflare tab (stage 6, C1): the connection and the account's API tokens ------------
 async function openCloudflare(page: Page, platforms: [string, string?][] = []) {
-  await openSettings(page);
+  await openPlatform(page);
   for (const [platform, target] of platforms) await connectPlatform(page, platform, target);
   await page.getByRole("link", { name: "Cloudflare", exact: true }).click();
   await expect(page.getByTestId("cloudflare-panel")).toBeVisible();
@@ -581,38 +591,57 @@ test("Cloudflare tab: connecting needs the account ID, which is shown; the token
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(card).toContainText("Verified");
   await expect(card).toContainText(ACCOUNT_ID);
-  await expect(page.getByTestId("cf-token-aura-workersai-old")).toBeVisible();
+  // The account's tokens are on the Keys tab, and the providers under AI stack > Workers AI.
+  await expect(page.getByTestId("cf-moved")).toBeVisible();
   await expect(page.getByTestId("cf-connect-first")).toHaveCount(0);
   expect(await page.content()).not.toContain("cf-management-token-xyz");
   expect((await seen(request)).tokens_received).toEqual(["cf-management-token-xyz"]);
 });
 
-test("Cloudflare tab: the token the gateway uses is listed and cannot be revoked", async ({ page }) => {
-  await openCloudflare(page, [["cloudflare", ACCOUNT_ID]]);
+test("Keys: the Cloudflare token the gateway uses is listed and cannot be revoked", async ({ page }) => {
+  await openKeys(page, [["cloudflare", ACCOUNT_ID]]);
   await expect(page.getByTestId("cf-token-aura-workersai-old")).toContainText("in use");
   await expect(page.getByRole("button", { name: "Revoke aura-workersai-old" })).toHaveCount(0);
   noKeyValues(await page.content(), []);
 });
 
-test("Cloudflare tab: the same tokens are on the Keys tab too", async ({ page }) => {
-  await openKeys(page, [["railway"], ["cloudflare", ACCOUNT_ID]]);
+test("Cloudflare tab: once connected it lists no tokens and points to Keys and Workers AI", async ({ page }) => {
+  await openCloudflare(page, [["cloudflare", ACCOUNT_ID]]);
+  await expect(page.getByTestId(/^cf-token-/)).toHaveCount(0);
+  await expect(page.getByTestId("cf-providers")).toHaveCount(0);
+  const moved = page.getByTestId("cf-moved");
+  await moved.getByRole("link", { name: "Keys" }).click();
   await expect(page.getByTestId("cf-token-aura-workersai-old")).toBeVisible();
+  await page.goBack();
+  await page.getByTestId("cf-moved").getByRole("link", { name: "Workers AI" }).click();
+  await expect(page).toHaveURL(/\/ai\/workers-ai$/);
+  await expect(page.getByTestId("workers-ai-panel")).toBeVisible();
 });
 
 test("Cloudflare tab: Arabic reads right to left", async ({ page, context }) => {
   await openCloudflare(page, [["cloudflare", ACCOUNT_ID]]);
   await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL! }]);
-  await page.goto("/settings/cloudflare");
+  await page.goto("/platform/cloudflare");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByText("الاتصال", { exact: true })).toBeVisible();
   await expect(page.getByTestId("platform-cloudflare").locator("code")).toHaveAttribute("dir", "ltr");
 });
 
-// -- The Cloudflare tab (stage 6, C2): the model catalog and the providers the gateway serves from.
-// The mock keeps providers as gateway variables and applies the refusals of control/cloudflare.py;
-// a change stays "watched" (and blocks the next one) until the test ends the watch.
+// -- Workers AI (stage 6, C2; on the Cloudflare tab until 2026-12-13, now AI stack > Workers AI):
+// the model catalog and the providers the gateway serves from. The mock keeps providers as gateway
+// variables and applies the refusals of control/cloudflare.py; a change stays "watched" (and blocks
+// the next one) until the test ends the watch. Platforms are connected on Platform first; the
+// step-up grant carries over, since the shell holds it.
+async function openWorkersAi(page: Page, platforms: [string, string?][] = []) {
+  await openPlatform(page);
+  for (const [platform, target] of platforms) await connectPlatform(page, platform, target);
+  await page.getByRole("link", { name: "AI stack" }).click();
+  await page.getByRole("link", { name: "Workers AI", exact: true }).click();
+  await expect(page.getByTestId("workers-ai-panel")).toBeVisible();
+}
+
 async function openCloudflareProviders(page: Page) {
-  await openCloudflare(page, [["railway"], ["cloudflare", ACCOUNT_ID]]);
+  await openWorkersAi(page, [["railway"], ["cloudflare", ACCOUNT_ID]]);
   await expect(page.getByTestId("cf-model-@cf/openai/gpt-oss-20b")).toBeVisible();
 }
 
@@ -640,13 +669,14 @@ async function addProvider(page: Page, request: APIRequestContext, model: string
 }
 
 test("Cloudflare providers: nothing renders before Cloudflare is connected", async ({ page }) => {
-  await openCloudflare(page);
+  await openWorkersAi(page);
+  await expect(page.getByTestId("workers-ai-connect-first")).toContainText("Connect Cloudflare");
   await expect(page.getByTestId("cf-providers")).toHaveCount(0);
   await expect(page.getByTestId("cf-models")).toHaveCount(0);
 });
 
 test("Cloudflare providers: without Railway the section says so and no model can be added", async ({ page }) => {
-  await openCloudflare(page, [["cloudflare", ACCOUNT_ID]]);
+  await openWorkersAi(page, [["cloudflare", ACCOUNT_ID]]);
   await expect(page.getByTestId("cf-providers-need-railway")).toContainText("Connect Railway first");
   await expect(page.getByTestId("cf-models-need-railway")).toBeVisible();
   // The catalog needs only the account, so the models are listed, but Add is off.
@@ -930,7 +960,7 @@ test("Cloudflare providers: replace changes the model and the limits, and can cr
   expect(state.cf_tokens).toContain("aura-cf-gpt-oss-20b-20261123-1201");
   noKeyValues(await page.content(), [state.provider_vars.AURA_PROVIDER_CF_GPT_OSS_20B_API_KEY]);
 
-  await page.getByRole("link", { name: "Changes", exact: true }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row").first()).toContainText("Replaced the Cloudflare provider cf-gpt-oss-20b");
 });
 
@@ -965,7 +995,7 @@ test("Cloudflare providers: remove lists what goes, refuses a wrong name, and re
   await finishChanges(request);
   expect((await providerState(request)).cf_tokens).toEqual(["aura-workersai-old"]);
 
-  await page.getByRole("link", { name: "Changes", exact: true }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row").first()).toContainText("Removed the Cloudflare provider cf-gpt-oss-20b");
 });
 
@@ -973,7 +1003,7 @@ test("Cloudflare providers: Arabic reads right to left, with model ids and numbe
   await openCloudflareProviders(page);
   await addProvider(page, request, "@cf/openai/gpt-oss-20b", "cf-gpt-oss-20b", "30");
   await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL! }]);
-  await page.goto("/settings/cloudflare");
+  await page.goto("/ai/workers-ai");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByTestId("cf-providers")).toContainText("الـ Providers");
   await expect(page.getByTestId("cf-models")).toContainText("الموديلات");
@@ -994,18 +1024,27 @@ test("Cloudflare providers: Arabic reads right to left, with model ids and numbe
 
 // -- Grafana Cloud and Qdrant Cloud (stage 5) -------------------------------------------------
 async function openTab(page: Page, tab: string, platforms: [string, string?][]) {
-  await openSettings(page);
+  await openPlatform(page);
   for (const [platform, target] of platforms) await connectPlatform(page, platform, target);
   await page.getByRole("link", { name: tab }).click();
 }
 
+/** Monitoring is Health > Monitoring since 2026-12-13; Grafana is still connected on Platform. */
+async function openMonitoring(page: Page, platforms: [string, string?][]) {
+  await openPlatform(page);
+  for (const [platform, target] of platforms) await connectPlatform(page, platform, target);
+  await page.getByRole("link", { name: "Health", exact: true }).click();
+  await page.getByRole("link", { name: "Monitoring", exact: true }).click();
+  await expect(page).toHaveURL(/\/health\/monitoring$/);
+}
+
 test("Monitoring: before Grafana is connected, the tab says where to connect it", async ({ page }) => {
-  await openTab(page, "Monitoring", []);
+  await openMonitoring(page, []);
   await expect(page.getByTestId("monitoring-not-connected")).toContainText("Grafana Cloud is not connected");
 });
 
 test("Monitoring: apply loads every rule group, and the manual steps show exact values", async ({ page, request }) => {
-  await openTab(page, "Monitoring", [["grafana", "https://aurastack.grafana.net"]]);
+  await openMonitoring(page, [["grafana", "https://aurastack.grafana.net"]]);
   await expect(page.getByTestId("monitoring-rules")).toContainText("not all loaded");
   const scrape = page.getByTestId("monitoring-scrape");
   await expect(scrape.getByTestId("scrape-state")).toHaveText("not set up");
@@ -1021,12 +1060,12 @@ test("Monitoring: apply loads every rule group, and the manual steps show exact 
   await expect(page.getByTestId("monitoring-rules")).toContainText("all loaded");
   expect((await seen(request)).grafana_loaded).toHaveLength(6);
 
-  await page.getByRole("link", { name: "Changes" }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row").first()).toContainText("Loaded the alert rules into Grafana Cloud");
 });
 
 test("Monitoring: what cannot be read is unknown, and a changed rule says so", async ({ page, request }) => {
-  await openTab(page, "Monitoring", [["grafana", "https://aurastack.grafana.net"]]);
+  await openMonitoring(page, [["grafana", "https://aurastack.grafana.net"]]);
   await page.getByRole("button", { name: "Apply setup" }).click();
   await confirmWith(page, "grafana");
   await expect(page.getByTestId("monitoring-rules")).toContainText("all loaded");
@@ -1062,14 +1101,14 @@ test("Vector DB: a snapshot, then a restore that keeps the state it replaces", a
   await expect(page.getByTestId("snapshot-row")).toHaveCount(2);
   expect((await seen(request)).qdrant_points["aura-knowledge"]).toBe(1200);
 
-  await page.getByRole("link", { name: "Changes" }).click();
+  await openChanges(page);
   await expect(page.getByTestId("change-row").first()).toContainText("Restored aura-knowledge from a snapshot");
 });
 
 test("Vector DB: Arabic reads right to left", async ({ page, context }) => {
   await openTab(page, "Vector DB", [["qdrant"]]);
   await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL! }]);
-  await page.goto("/settings/vector");
+  await page.goto("/platform/vector");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByText("الـ Collection")).toBeVisible();
 });
@@ -1159,7 +1198,7 @@ test("Cloudflare usage and R2: Arabic reads right to left and numbers and ids st
   await cloudflareViews(request, { r2: "ok" });
   await openCloudflare(page, [["cloudflare", ACCOUNT_ID]]);
   await context.addCookies([{ name: "aura_console_lang", value: "ar", url: process.env.PLAYWRIGHT_BASE_URL! }]);
-  await page.goto("/settings/cloudflare");
+  await page.goto("/platform/cloudflare");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByText("استخدام Workers AI النهارده")).toBeVisible();
   await expect(page.getByTestId("usage-not-for-billing")).toContainText("مش للفوترة");

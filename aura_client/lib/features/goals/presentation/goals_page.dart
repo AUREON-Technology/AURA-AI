@@ -10,7 +10,10 @@ import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class GoalsPage extends ConsumerWidget {
-  const GoalsPage({super.key});
+  const GoalsPage({super.key, this.embedded = false});
+
+  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -24,7 +27,7 @@ class GoalsPage extends ConsumerWidget {
     // greeting live in Settings and on Home, not on this page.
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
+      appBar: embedded ? null : AppBar(
         backgroundColor: palette.background,
         title: Text(context.l10n.goalsPageTitle),
       ),

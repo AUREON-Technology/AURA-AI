@@ -8,7 +8,8 @@ async function openLearning(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
-  await page.getByRole("link", { name: "Learning" }).click();
+  await page.getByRole("link", { name: "AI stack" }).click();
+  await page.getByRole("link", { name: "Learning", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Learning", level: 1 })).toBeVisible();
 }
 

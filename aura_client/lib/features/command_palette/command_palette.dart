@@ -23,10 +23,13 @@ class _Destination {
 }
 
 List<_Destination> _destinations(AppLocalizations l10n) => [
+  _Destination(l10n.sideMenuInbox, Icons.inbox_outlined, '/inbox'),
   _Destination(l10n.sideMenuChats, Icons.chat_bubble_outline, '/chat'),
   _Destination(l10n.sideMenuCode, Icons.code_outlined, '/engineer-history'),
   _Destination(l10n.newProjectTitle, Icons.add_box_outlined, '/engineer-tasks/new'),
+  _Destination(l10n.sideMenuPlan, Icons.event_note_outlined, '/planner'),
   _Destination(l10n.sideMenuTasks, Icons.task_alt, '/tasks'),
+  _Destination(l10n.sideMenuLibrary, Icons.local_library_outlined, '/library'),
   // The desktop app keeps the name You for it, as on its own tab.
   _Destination(canRunDesktopIde ? l10n.navYou : l10n.sideMenuSettings, Icons.settings_outlined, '/settings'),
   _Destination(l10n.knowledgeTitle, Icons.folder_shared_outlined, '/knowledge'),

@@ -8,7 +8,7 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes; see the 2026-12-13 update below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes and the simpler app layout; see the 2026-12-13 entries below).
 
 ## Update 2026-12-13 (launch-gap fixes, branch `claude/app-launch-gaps`)
 
@@ -454,6 +454,9 @@ cleanly, but its CI runs died during the old runner outage, and it has not been 
 - 2026-12-13, `claude/app-launch-gaps`: Tasks route, legal links, Firebase start-up error, release
   signing gate, Firebase/Apple clean-up after deletion, MOB-3/4/6/7/8/9/11/12 (see the 2026-12-13
   update at the top).
+- 2026-12-13, `claude/simpler-app-layout`: menu cut to Inbox, Chats, Code, Plan, Library; Inbox page and
+  badge for approvals; Plan and Library tab hubs; Code tabs and New sheet; Settings in six groups; old
+  addresses redirect (see `docs/plans/simpler-app-layout_plan.md`). Not yet analyzed or tested.
 
 ## Next steps
 

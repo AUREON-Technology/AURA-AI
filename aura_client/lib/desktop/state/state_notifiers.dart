@@ -1236,10 +1236,13 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
   }
 
   /// The panel stored as [name]. Layouts saved before the Control Center moved into Source Control
-  /// as "Agent tasks" name it `controlCenter`.
-  static PrimarySidebarPanel? _panelNamed(Object? name) => name == 'controlCenter'
-      ? PrimarySidebarPanel.sourceControl
-      : PrimarySidebarPanel.values.firstWhereOrNull((p) => p.name == name);
+  /// as "Agent tasks" name it `controlCenter`; those saved before the Agent panel took over the
+  /// Tasks panel name it `tasks`.
+  static PrimarySidebarPanel? _panelNamed(Object? name) => switch (name) {
+        'controlCenter' => PrimarySidebarPanel.sourceControl,
+        'tasks' => PrimarySidebarPanel.agent,
+        _ => PrimarySidebarPanel.values.firstWhereOrNull((p) => p.name == name),
+      };
 
   /// Persists the full current layout immediately -- used for toggles/panel
   /// switches, which are infrequent enough not to need debouncing.
@@ -1326,17 +1329,36 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     unawaited(_persist());
   }
 
-  /// Shows the Tasks panel (the server's agent tasks, WP-04) in the primary sidebar.
-  void showTasksPanel() {
-    state = state.copyWith(showPrimarySidebar: true, primarySidebarPanel: PrimarySidebarPanel.tasks);
+  /// Shows the Agent panel in the primary sidebar, on [tab] -- or on the tab it last showed when
+  /// [tab] is null.
+  void showAgentPanel([IdeAgentTab? tab]) {
+    state = state.copyWith(
+      showPrimarySidebar: true,
+      primarySidebarPanel: PrimarySidebarPanel.agent,
+      agentTab: tab,
+    );
     _publishVisibility('primary', true);
     unawaited(_persist());
   }
+
+  /// Switches the Agent panel's tab without opening or closing anything.
+  void selectAgentTab(IdeAgentTab tab) {
+    if (state.agentTab != tab) state = state.copyWith(agentTab: tab);
+  }
+
+  /// Shows the server's agent tasks (WP-04), now the Agent panel's Tasks tab. Kept for the
+  /// `view.tasks` and `view.controlCenter` commands and anything else that still calls it.
+  void showTasksPanel() => showAgentPanel(IdeAgentTab.tasks);
 
   void toggleSecondarySidebar() {
     state = state.copyWith(showSecondarySidebar: !state.showSecondarySidebar);
     _publishVisibility('secondary', state.showSecondarySidebar);
     unawaited(_persist());
+  }
+
+  /// Opens the chat (the secondary sidebar) if it is closed; leaves it open if it is not.
+  void showChatPanel() {
+    if (!state.showSecondarySidebar) toggleSecondarySidebar();
   }
 
   void toggleBottomPanel() {

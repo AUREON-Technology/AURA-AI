@@ -9,7 +9,10 @@ import 'package:aura_client/l10n/l10n.dart';
 /// category, and where it asks first. The list is the server's, already cut to what this account,
 /// plan and deployment allow.
 class ToolsPage extends ConsumerWidget {
-  const ToolsPage({super.key});
+  const ToolsPage({super.key, this.embedded = false});
+
+  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
+  final bool embedded;
 
   /// The server's categories, in its order. Anything else is listed last, as "Other".
   static const _categories = [
@@ -43,7 +46,7 @@ class ToolsPage extends ConsumerWidget {
     final palette = AuraPalette.of(context);
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
+      appBar: embedded ? null : AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(l10n.toolsTitle, style: Theme.of(context).textTheme.headlineMedium),

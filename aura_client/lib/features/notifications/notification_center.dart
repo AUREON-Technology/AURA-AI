@@ -233,10 +233,16 @@ void showNotificationCenter(BuildContext context, WidgetRef ref) {
   ).whenComplete(() {
     // Mark read on close, not on open, so the badge stays visible while
     // the user is actually looking at the list they just triggered it from.
-    ref.read(databaseProvider).setNotificationsLastRead(DateTime.now());
-    ref.invalidate(notificationsLastReadProvider);
-    _markServerInboxRead(ref);
+    markAllNotificationsRead(ref);
   });
+}
+
+/// Marks every notification read: the device's own by its last-read time, the server inbox's by
+/// asking the server. Used when the sheet closes and by the Inbox's "Mark all as read".
+void markAllNotificationsRead(WidgetRef ref) {
+  ref.read(databaseProvider).setNotificationsLastRead(DateTime.now());
+  ref.invalidate(notificationsLastReadProvider);
+  _markServerInboxRead(ref);
 }
 
 /// Clears the server's unread count when the sheet closes. A failure is not shown: the badge simply
@@ -321,7 +327,7 @@ class _NotificationSheet extends ConsumerWidget {
                               separatorBuilder: (_, _) =>
                                   const Divider(height: 1),
                               itemBuilder: (context, i) =>
-                                  _NotificationTile(item: items[i]),
+                                  NotificationTile(item: items[i]),
                             ),
                       loading: () => const Padding(
                         padding: EdgeInsets.all(AuraSpacing.xl),
@@ -350,16 +356,19 @@ class _NotificationSheet extends ConsumerWidget {
   }
 }
 
-class _NotificationTile extends ConsumerWidget {
+/// One notification. In the notification sheet ([inSheet]) a tap closes the sheet first; on the
+/// Inbox page it opens what the notification is about straight away.
+class NotificationTile extends ConsumerWidget {
   final AppNotification item;
-  const _NotificationTile({required this.item});
+  final bool inSheet;
+  const NotificationTile({super.key, required this.item, this.inSheet = true});
 
   /// Audit C5: an approval notification opens the chat it is about, where the waiting approval is
   /// shown (on this device or, raised elsewhere, as the server's banner).
   void _open(BuildContext context, WidgetRef ref, String conversationId) {
     ref.read(activeConversationIdProvider.notifier).setSession(conversationId);
     final router = GoRouter.maybeOf(context);
-    Navigator.of(context).maybePop();
+    if (inSheet) Navigator.of(context).maybePop();
     if (!isDesktopIde) router?.go('/chat');
   }
 
@@ -389,7 +398,7 @@ class _NotificationTile extends ConsumerWidget {
           unawaited(_markRead(ref));
           // Close the notification sheet, then open what it is about.
           final router = GoRouter.of(context);
-          Navigator.of(context).pop();
+          if (inSheet) Navigator.of(context).pop();
           router.push(route);
         },
         child: tile,

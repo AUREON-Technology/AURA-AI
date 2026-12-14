@@ -1,6 +1,6 @@
-/// The IDE's menus (File, Edit, Selection, View, Go, Run, Terminal, Help): built from the same
-/// command list as the palette, so an entry is live or greyed in one place, and usable without a
-/// mouse.
+/// The IDE's menus (File, Edit, View, Go, Run, Terminal, Help): built from the same command list as
+/// the palette, so an entry is live or disabled-with-a-reason in one place, and usable without a
+/// mouse. Since 2026-12-13 a menu lists only what the IDE can do: nothing greyed as "not built".
 library;
 
 import 'dart:io';
@@ -164,7 +164,7 @@ void main() {
     );
     final menus = buildDesktopMenus(lookupAppLocalizations(const Locale('en')), mod: 'Ctrl');
 
-    expect(menus.map((m) => m.title), ['File', 'Edit', 'Selection', 'View', 'Go', 'Run', 'Terminal', 'Help']);
+    expect(menus.map((m) => m.title), ['File', 'Edit', 'View', 'Go', 'Run', 'Terminal', 'Help']);
     final used = [
       for (final menu in menus)
         for (final entry in menu.entries)
@@ -181,8 +181,8 @@ void main() {
       {
         'file.openFolder', 'file.save', 'file.closeTab', 'view.settings', 'app.exit',
         'edit.undo', 'edit.redo', 'edit.cut', 'edit.copy', 'edit.paste', 'edit.selectAll',
-        'view.commandPalette', 'view.explorer', 'view.sourceControl', 'view.tasks', 'view.controlCenter',
-        'aura.toggleAgentPanel', 'view.problems', 'view.output', 'view.debugConsole',
+        'view.commandPalette', 'view.explorer', 'view.sourceControl', 'view.agent',
+        'aura.toggleAgentPanel', 'view.shortcuts', 'view.problems', 'view.output', 'view.debugConsole',
         'view.focusTerminal', 'view.toggleSidebar', 'view.togglePanel', 'file.goToFile',
         // Since the empty editor replaced the welcome page once a folder is open.
         'file.openRecent',
@@ -191,11 +191,14 @@ void main() {
         'run.toggleBreakpoint',
       },
     );
-    // What the Run menu still draws but cannot do: no run-without-debugging, no launch files.
-    final runUnavailable = menus.firstWhere((m) => m.title == 'Run').entries.whereType<MenuUnavailable>();
-    expect(runUnavailable.map((e) => e.label), [
-      'Run Without Debugging', 'Open Configurations', 'Add Configuration...',
-    ]);
+    // Nothing greyed as "not built yet": a menu lists only what runs.
+    for (final menu in menus) {
+      expect(menu.entries.whereType<MenuUnavailable>(), isEmpty, reason: menu.title);
+    }
+    // View has one way to the Agent panel, not one per tab.
+    final view = menus.firstWhere((m) => m.title == 'View').entries.whereType<MenuCommand>();
+    expect(view.where((e) => e.commandId == 'view.agent'), hasLength(1));
+    expect(view.map((e) => e.commandId), isNot(contains('view.tasks')));
   });
 
   testWidgets('Edit > Select All then Copy act on the focused field', (tester) async {
@@ -203,7 +206,7 @@ void main() {
     await tester.tap(find.byKey(const Key('field')));
     await tester.pumpAndSettle();
 
-    await choose(tester, 'Selection', 'Select All');
+    await choose(tester, 'Edit', 'Select All');
     await choose(tester, 'Edit', 'Copy');
 
     expect(copied, ['abc']);
@@ -225,9 +228,10 @@ void main() {
       findsWidgets,
     );
     // Find now acts on the focused editor like the others (so it is disabled here, with a reason);
-    // Replace is drawn but not built: greyed, and says so.
+    // Replace is not built, so it is not listed.
     expect(tester.widget<MenuItemButton>(menuItem('Find')).onPressed, isNull);
-    expect(find.ancestor(of: find.text('Replace'), matching: find.byType(AuraUnavailable)), findsOneWidget);
+    expect(find.text('Replace'), findsNothing);
+    expect(find.byType(AuraUnavailable), findsNothing);
   });
 
   testWidgets('Exit backs up an unsaved edit before the window closes', (tester) async {
@@ -273,7 +277,7 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.f10);
         await tester.pumpAndSettle();
         // Along the bar to View, open it, and run its first entry, Command Palette.
-        for (var i = 0; i < 3; i++) {
+        for (var i = 0; i < 2; i++) {
           await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
           await tester.pumpAndSettle();
         }

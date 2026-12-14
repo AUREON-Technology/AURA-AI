@@ -54,7 +54,6 @@ void main() {
         l10n.settingsAutomationsTitle,
         l10n.customAgentsTitle,
         l10n.feedbackTitle,
-        l10n.settingsGithubTitle,
         l10n.engineStatusTitle,
         l10n.settingsUsageTitle,
       ];
@@ -184,6 +183,9 @@ void main() {
       expect(find.text(l10n.settingsProfileTitle), findsOneWidget);
       expect(find.text(l10n.appearanceTitle), findsOneWidget);
       expect(find.text(l10n.engineerPrefsTitle), findsOneWidget);
+      // GitHub is routed on desktop since the IDE's Settings lists it under Connections
+      // (simpler IDE layout, 2026-12-13), so You offers it too.
+      expect(find.text(l10n.settingsGithubTitle), findsOneWidget);
     });
   });
 
@@ -217,15 +219,29 @@ void main() {
     });
   });
 
-  testWidgets('mobile keeps every You row and the Ask Copilot button', (tester) async {
+  testWidgets('mobile keeps every one of those pages: in a Settings group or a Library tab', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: const Size(700, 3000), (router, container) async {
       router.go('/you');
       await settle(tester);
-
-      for (final title in mobileOnlyRows()) {
-        expect(find.text(title), findsOneWidget, reason: title);
-      }
       expect(find.byType(FloatingActionButton), findsOneWidget);
+
+      // Since the simpler app layout (2026-12-13) Settings is six rows, each group a page.
+      final where = <String, String>{
+        l10n.devicesTitle: '/settings/connections',
+        l10n.settingsAutomationsTitle: '/settings/connections',
+        l10n.settingsGithubTitle: '/settings/connections',
+        l10n.feedbackTitle: '/settings/help',
+        l10n.engineStatusTitle: '/settings/help',
+        l10n.settingsUsageTitle: '/settings/workspace',
+        l10n.memoryTitle: '/library',
+        l10n.knowledgeTitle: '/library',
+        l10n.libraryTabAgents: '/library',
+      };
+      for (final MapEntry(key: title, value: path) in where.entries) {
+        router.go(path);
+        await settle(tester);
+        expect(find.text(title), findsWidgets, reason: '$title on $path');
+      }
       tester.takeException();
     });
   });

@@ -1,7 +1,8 @@
 /// The IDE's status bar (redesign phase 1, design: docs/design/aura-ide/editor-file-open.jpg).
 ///
 /// On the left the remote button, the branch and the error and warning counts; on the right the
-/// editor readouts, approvals, updates, AURA and notifications. Pumped inside the real shell, so a
+/// editor readouts, approvals, updates and AURA (the bell moved to the title bar on 2026-12-13, as
+/// the inbox: test/desktop/ide_inbox_test.dart). Pumped inside the real shell, so a
 /// tap is checked by where it lands -- including in a narrow window, where panels float over the
 /// editor and a panel opened behind one would change nothing the user can see.
 library;
@@ -469,64 +470,7 @@ void main() {
     });
   });
 
-  testWidgets('the bell says there are no notifications', (tester) async {
-    await app.withApp(tester, TargetPlatform.windows, (router, container) async {
-      expect(find.text(l10n.ideStatusNoNotifications), findsNothing);
-
-      await tap(tester, item('notifications'));
-
-      expect(find.text(l10n.ideStatusNotifications), findsOneWidget);
-      expect(find.text(l10n.ideStatusNoNotifications), findsOneWidget);
-
-      await tap(tester, item('notifications'));
-      expect(find.text(l10n.ideStatusNoNotifications), findsNothing);
-    });
-  });
-
-  testWidgets('the bell lists an available update, which also stays on the bar', (tester) async {
-    await app.withApp(tester, TargetPlatform.windows, overrides: [update(_update)], (router, container) async {
-      expect(inItem('update', find.text(l10n.ideStatusUpdateTo('9.9.9'))), findsOneWidget);
-
-      await tap(tester, item('notifications'));
-      expect(find.text(l10n.ideStatusUpdateAvailableTooltip('9.9.9')), findsOneWidget);
-      expect(find.text(l10n.ideStatusNoNotifications), findsNothing);
-
-      // Its button is the bar item's flow: it asks before anything is downloaded.
-      await tap(tester, find.byKey(const ValueKey('status-bar-notification-update')));
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text(l10n.ideUpdateTitle('9.9.9')), findsOneWidget);
-      await tap(tester, find.text(l10n.ideNotNow));
-      expect(find.byType(AlertDialog), findsNothing);
-
-      await tap(tester, item('update'));
-      expect(find.text(l10n.ideUpdateTitle('9.9.9')), findsOneWidget);
-    });
-  });
-
-  testWidgets('a failed update check is not "no new notifications"', (tester) async {
-    var checks = 0;
-    await app.withApp(
-      tester,
-      TargetPlatform.windows,
-      overrides: [
-        desktopUpdateProvider.overrideWith((ref) async {
-          checks++;
-          throw UpdateSignatureException('no key');
-        }),
-      ],
-      (router, container) async {
-        await tap(tester, item('notifications'));
-        expect(find.text(l10n.ideStatusNoNotifications), findsNothing);
-        final before = checks;
-
-        await tap(tester, find.byKey(const ValueKey('status-bar-notification-retry')));
-
-        expect(checks, before + 1);
-      },
-    );
-  });
-
-  testWidgets('pending approvals open the dialog, which approves and closes', (tester) async {
+  testWidgets('pending approvals open the Agent panel on Approvals, which approves', (tester) async {
     final control = _Control();
     await app.withApp(
       tester,
@@ -537,13 +481,15 @@ void main() {
       (router, container) async {
         await tap(tester, item('approvals'));
 
-        expect(find.text(l10n.idePendingApprovalsTitle), findsOneWidget);
+        final layout = container.read(layoutNotifierProvider);
+        expect(layout.showPrimarySidebar, isTrue);
+        expect(layout.primarySidebarPanel, PrimarySidebarPanel.agent);
+        expect(layout.agentTab, IdeAgentTab.approvals);
         expect(find.text('flutter pub get'), findsOneWidget);
 
-        await tap(tester, find.text(l10n.ideApprove));
+        await tap(tester, find.byKey(const ValueKey('host-approval-approve-a0')));
 
         expect(control.responses, [('a0', true)]);
-        expect(find.text(l10n.idePendingApprovalsTitle), findsNothing);
         expect(item('approvals'), findsNothing);
       },
     );
@@ -584,7 +530,6 @@ void main() {
           item('approvals'),
           item('update'),
           item('account'),
-          item('notifications'),
         ];
         final xs = [for (final finder in order) tester.getCenter(finder).dx];
         expect(xs, [...xs]..sort());
@@ -642,7 +587,7 @@ void main() {
 
             // Whatever the width, what can be acted on at either end is on screen.
             final screen = Offset.zero & size;
-            for (final name in ['account', 'notifications', if (size.width >= 600) 'approvals']) {
+            for (final name in ['account', if (size.width >= 600) 'approvals']) {
               expect(screen.contains(tester.getCenter(item(name))), isTrue, reason: name);
               expect(item(name).hitTestable(), findsOneWidget, reason: name);
             }
@@ -650,8 +595,8 @@ void main() {
             expect(item('repair').hitTestable(), findsOneWidget);
             // The bar mirrors in Arabic; the branch and the URL stay left to right.
             final remoteX = tester.getCenter(item('repair')).dx;
-            final bellX = tester.getCenter(item('notifications')).dx;
-            expect(locale.languageCode == 'ar' ? remoteX > bellX : remoteX < bellX, isTrue);
+            final accountX = tester.getCenter(item('account')).dx;
+            expect(locale.languageCode == 'ar' ? remoteX > accountX : remoteX < accountX, isTrue);
             for (final text in [
               'feature/a-very-long-branch-name-that-goes-on',
               'https://a-rather-long-self-hosted-server.example.internal:8443',
@@ -660,9 +605,13 @@ void main() {
               expect(tester.widget<Text>(find.text(text)).textDirection, TextDirection.ltr, reason: text);
             }
 
-            await tap(tester, item('notifications'));
-            expect(tester.takeException(), isNull);
-            expect(find.text(strings.ideStatusNotifications).hitTestable(), findsOneWidget);
+            // The bar's approvals item opens them in the Agent panel, at every width.
+            if (size.width >= 600) {
+              await tap(tester, item('approvals'));
+              expect(tester.takeException(), isNull);
+              expect(container.read(layoutNotifierProvider).agentTab, IdeAgentTab.approvals);
+              expect(find.text(strings.ideAgentTabApprovalsCount(12)), findsOneWidget);
+            }
           },
         );
       });

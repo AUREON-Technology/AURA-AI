@@ -151,6 +151,36 @@ void main() {
     expect(notifier.state.primarySidebarPanel, PrimarySidebarPanel.sourceControl);
   });
 
+  test('a saved Tasks panel opens the Agent panel; the Agent panel is saved and restored', () async {
+    // The Tasks panel became the Agent panel's Tasks tab on 2026-12-13; a layout saved by an
+    // earlier version must open there, not fall back to the Explorer.
+    await db.into(db.desktopLayoutState).insert(
+          DesktopLayoutStateCompanion.insert(
+            workspaceId: 'ws-tasks',
+            windowGeometryJson: '{}',
+            panelVisibilityJson: '{"showPrimarySidebar":true,"primarySidebarPanel":"tasks"}',
+          ),
+        );
+
+    final first = LayoutNotifier(db, eventBus);
+    eventBus.publish(const WorkspaceOpened('ws-tasks'));
+    await pumpEvents();
+    expect(first.state.primarySidebarPanel, PrimarySidebarPanel.agent);
+    expect(first.state.showPrimarySidebar, isTrue);
+
+    first.showAgentPanel(IdeAgentTab.approvals);
+    await pumpEvents();
+    first.dispose();
+
+    final second = LayoutNotifier(db, eventBus);
+    addTearDown(second.dispose);
+    eventBus.publish(const WorkspaceOpened('ws-tasks'));
+    await pumpEvents();
+    expect(second.state.primarySidebarPanel, PrimarySidebarPanel.agent);
+    // The tab is not saved: the panel opens on Chats.
+    expect(second.state.agentTab, IdeAgentTab.chats);
+  });
+
   test('a workspace that has never been saved falls back to defaults, not another workspace\'s layout', () async {
     final first = LayoutNotifier(db, eventBus);
     eventBus.publish(const WorkspaceOpened('ws-a'));

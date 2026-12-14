@@ -53,10 +53,16 @@ import '../../features/onboarding/presentation/onboarding_gate.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
 import '../../features/projects/presentation/projects_page.dart';
 import '../../features/goals/presentation/goals_page.dart';
+import '../../features/hubs/presentation/library_hub_page.dart';
+import '../../features/hubs/presentation/plan_hub_page.dart';
+import '../../features/inbox/data/inbox_items.dart';
+import '../../features/inbox/presentation/inbox_page.dart';
 import '../../features/tasks/presentation/tasks_page.dart';
 import '../../features/settings/presentation/backend_environment_page.dart';
 import '../../features/settings/presentation/appearance_page.dart';
 import '../../features/settings/presentation/desktop_devices_page.dart';
+import '../../features/settings/presentation/settings_group_page.dart';
+import '../../features/settings/presentation/settings_groups.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/settings/presentation/tools_page.dart';
 import '../../features/workspaces/presentation/invite_accept_page.dart';
@@ -75,6 +81,7 @@ import '../../desktop/shell/desktop_ide_unavailable_page.dart';
 import '../../desktop/shell/desktop_shell.dart';
 import '../../desktop/workspace/workspace_welcome_page.dart';
 import '../../desktop/workspace/workspace_manager_page.dart';
+import 'app_destinations.dart';
 import 'side_menu.dart';
 import 'side_menu_scope.dart';
 
@@ -88,10 +95,11 @@ class ShellLayout extends ConsumerWidget {
 
   const ShellLayout({super.key, required this.child, this.isWeb = kIsWeb});
 
-  /// The shell's tabs. The Windows desktop app is the IDE and You; every other
-  /// build is the one AURA app: Chats, Code and Settings (named Copilot, Engineer and You before
-  /// the navy redesign). On a phone they are the side menu's; on a wider window, the rail's.
-  static List<({IconData icon, IconData selected, String label})> _tabs(
+  /// The shell's tabs. The Windows desktop app is the IDE and You; every other build is the one
+  /// AURA app's menu ([AppDestination]): Inbox, Chats, Code, Plan, Library and Settings (Chats, Code
+  /// and Settings were named Copilot, Engineer and You before the navy redesign). On a phone they
+  /// are the side menu's; on a wider window, the rail's.
+  static List<({IconData icon, IconData selected, String label, String location})> _tabs(
     AppLocalizations? l10n,
   ) {
     if (isDesktopIde) {
@@ -100,32 +108,64 @@ class ShellLayout extends ConsumerWidget {
           icon: Icons.dashboard_customize_outlined,
           selected: Icons.dashboard_customize,
           label: l10n?.settingsDesktopIdeTitle ?? 'Desktop IDE',
+          location: '/ide',
         ),
         (
           icon: Icons.person_outline,
           selected: Icons.person,
           label: l10n?.navYou ?? 'You',
+          location: '/settings',
         ),
       ];
     }
     return [
-      (
-        icon: Icons.chat_bubble_outline,
-        selected: Icons.chat_bubble,
-        label: l10n?.sideMenuChats ?? 'Chats',
-      ),
-      (
-        icon: Icons.code_outlined,
-        selected: Icons.code,
-        label: l10n?.sideMenuCode ?? 'Code',
-      ),
-      (
-        icon: Icons.settings_outlined,
-        selected: Icons.settings,
-        label: l10n?.sideMenuSettings ?? 'Settings',
-      ),
+      for (final destination in AppDestination.values)
+        switch (destination) {
+          AppDestination.inbox => (
+              icon: Icons.inbox_outlined,
+              selected: Icons.inbox,
+              label: l10n?.sideMenuInbox ?? 'Inbox',
+              location: destination.location,
+            ),
+          AppDestination.chats => (
+              icon: Icons.chat_bubble_outline,
+              selected: Icons.chat_bubble,
+              label: l10n?.sideMenuChats ?? 'Chats',
+              location: destination.location,
+            ),
+          AppDestination.code => (
+              icon: Icons.code_outlined,
+              selected: Icons.code,
+              label: l10n?.sideMenuCode ?? 'Code',
+              location: destination.location,
+            ),
+          AppDestination.plan => (
+              icon: Icons.event_note_outlined,
+              selected: Icons.event_note,
+              label: l10n?.sideMenuPlan ?? 'Plan',
+              location: destination.location,
+            ),
+          AppDestination.library => (
+              icon: Icons.local_library_outlined,
+              selected: Icons.local_library,
+              label: l10n?.sideMenuLibrary ?? 'Library',
+              location: destination.location,
+            ),
+          AppDestination.settings => (
+              icon: Icons.settings_outlined,
+              selected: Icons.settings,
+              label: l10n?.sideMenuSettings ?? 'Settings',
+              location: destination.location,
+            ),
+        },
     ];
   }
+
+  /// The tabs Ctrl+1, Ctrl+2 and Ctrl+3 open, by their index in [_tabs]: the desktop app's two,
+  /// and elsewhere Chats, Code and Settings, as before the menu grew.
+  static List<int> get _shortcutTabs => isDesktopIde
+      ? const [0, 1]
+      : [for (final destination in appShortcutDestinations) AppDestination.values.indexOf(destination)];
 
   /// Engineer's pages, which the Engineer tab opens.
   static bool isEngineerPath(String path) =>
@@ -171,8 +211,9 @@ class ShellLayout extends ConsumerWidget {
   static bool isSettingsRoot(String path) => path == '/settings' || path == '/you';
 
   /// Pages with a floating button of their own, which the Ask Copilot button would cover
-  /// (plan decision 12): Memory's Add, Custom agents' New agent, Life hub's add.
-  static const ownFloatingButtonPaths = ['/memory', '/custom-agents', '/life'];
+  /// (plan decision 12): Memory's Add, Custom agents' New agent, Life hub's add, and Library, whose
+  /// tabs are those pages.
+  static const ownFloatingButtonPaths = ['/memory', '/custom-agents', '/life', '/library'];
 
   /// Whether the page at [path] has its own floating button.
   static bool hasOwnFloatingButton(String path) =>
@@ -184,32 +225,19 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/chat') ||
       path == '/engineer-history' ||
       path == '/engineer-projects' ||
+      path == InboxPage.path ||
+      path == PlannerHubPage.path ||
+      path == LibraryHubPage.path ||
       isSettingsRoot(path);
 
   int _calculateSelectedIndex(BuildContext context) {
-    final uri = GoRouterState.of(context).uri;
-    final path = uri.path;
     // The desktop shell only ever shows the IDE and You; You is index 1 there.
     if (isDesktopIde) return 1;
-    if (path.startsWith('/chat')) return 0;
-    if (isEngineerPath(path) && !isOpenedFromSettings(uri)) return 1;
-    return 2;
+    return AppDestination.values.indexOf(appDestinationFor(GoRouterState.of(context).uri));
   }
 
-  void _onDestinationSelected(BuildContext context, int index) {
-    if (isDesktopIde) {
-      context.go(index == 0 ? '/ide' : '/settings');
-      return;
-    }
-    switch (index) {
-      case 0:
-        context.go('/chat');
-      case 1:
-        context.go('/engineer-history');
-      case 2:
-        context.go('/settings');
-    }
-  }
+  void _onDestinationSelected(BuildContext context, int index) =>
+      context.go(_tabs(null)[index].location);
 
   bool _showCaptureFab(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
@@ -225,6 +253,8 @@ class ShellLayout extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedIndex = _calculateSelectedIndex(context);
+    // Held approvals across every chat, on the Inbox item. The desktop app has no Inbox.
+    final waiting = isDesktopIde ? 0 : ref.watch(inboxBadgeCountProvider);
     final width = MediaQuery.of(context).size.width;
     final isMobile = width < 768;
     final isWide = width >= 1100;
@@ -232,14 +262,15 @@ class ShellLayout extends ConsumerWidget {
     final l10n = context.l10n;
 
     // Each bound for Control and Command, from the list the shortcut reference shows.
-    final tabCount = _tabs(l10n).length;
+    final shortcutTabs = _shortcutTabs;
+    final tabCount = shortcutTabs.length;
     final shortcuts = <ShortcutActivator, VoidCallback>{
       for (final key in bothModifiers(AppShortcutKeys.palette)) key: () => showCommandPalette(context, ref),
       for (final key in bothModifiers(AppShortcutKeys.reference))
         key: () => showShortcutReference(context, tabCount: tabCount, web: isWeb),
       if (!isWeb)
         for (final (index, tabKey) in appTabKeys.take(tabCount).indexed)
-          for (final key in bothModifiers(tabKey)) key: () => _onDestinationSelected(context, index),
+          for (final key in bothModifiers(tabKey)) key: () => _onDestinationSelected(context, shortcutTabs[index]),
     };
 
     final fab = _showCaptureFab(context)
@@ -333,23 +364,26 @@ class ShellLayout extends ConsumerWidget {
                 selectedIndex: selectedIndex,
                 onDestinationSelected: (index) =>
                     _onDestinationSelected(context, index),
-                // Wide windows get a labelled sidebar plus direct links into
-                // the pages that otherwise sit two taps deep under Settings; a
-                // narrower window keeps the compact rail.
+                // Wide windows get a labelled sidebar; a narrower window keeps the compact rail.
                 extended: isWide,
                 minExtendedWidth: 232,
                 labelType: isWide
                     ? NavigationRailLabelType.none
                     : NavigationRailLabelType.all,
                 leading: _RailBrand(extended: isWide),
-                trailing: isWide ? const _RailShortcuts() : null,
-                // A short window must not clip the shortcuts.
+                // A short window must not clip the destinations.
                 scrollable: true,
                 destinations: [
                   for (final tab in _tabs(l10n))
                     NavigationRailDestination(
-                      icon: Icon(tab.icon),
-                      selectedIcon: Icon(tab.selected),
+                      icon: _RailIcon(
+                        icon: tab.icon,
+                        count: tab.location == AppDestination.inbox.location ? waiting : 0,
+                      ),
+                      selectedIcon: _RailIcon(
+                        icon: tab.selected,
+                        count: tab.location == AppDestination.inbox.location ? waiting : 0,
+                      ),
                       label: Text(tab.label),
                     ),
                 ],
@@ -432,6 +466,9 @@ class _WebContentFrameState extends State<_WebContentFrame> {
       return widget.child;
     }
     final page = KeyedSubtree(key: _pageKey, child: widget.child);
+    // The Inbox, Plan and Library are menu items of their own, not pages of Settings: a readable
+    // column, with nothing beside it.
+    if (isMenuHubPath(path)) return AuraReadableWidth(enabled: true, child: page);
     return LayoutBuilder(
       builder: (context, box) {
         final engineerPage = ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromSettings(widget.uri);
@@ -679,144 +716,22 @@ class _RailBrand extends StatelessWidget {
   }
 }
 
-/// Direct links, under the extended rail, to the most-used pages that live
-/// under Settings. On a wide screen there is room for them, and they save the trip
-/// through the Settings list for the pages people open every day.
-class _RailShortcuts extends StatelessWidget {
-  const _RailShortcuts();
+/// A rail destination's icon, with how many things wait there when [count] is above zero.
+class _RailIcon extends StatelessWidget {
+  const _RailIcon({required this.icon, required this.count});
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    final path = GoRouterState.of(context).uri.path;
-    final links = <(IconData, String, String)>[
-      (
-        Icons.folder_shared_outlined,
-        l10n.knowledgeTitle,
-        '/knowledge',
-      ),
-      (Icons.psychology_outlined, l10n.memoryTitle, '/memory'),
-      (Icons.task_alt, l10n.sideMenuTasks, '/tasks'),
-      (
-        Icons.bolt_outlined,
-        l10n.settingsAutomationsTitle,
-        '/automations',
-      ),
-    ].where((link) => isReachableRoute(link.$3, desktop: isDesktopIde)).toList();
-    // The desktop app shows none of them, so no heading over an empty list either.
-    if (links.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      width: 232,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AuraSpacing.md,
-          AuraSpacing.xl,
-          AuraSpacing.md,
-          0,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: AuraSpacing.md,
-                bottom: AuraSpacing.sm,
-              ),
-              child: Text(
-                l10n.settingsSectionYourAura.toUpperCase(),
-                style: TextStyle(
-                  color: palette.textDisabled,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                ),
-              ),
-            ),
-            for (final link in links)
-              _RailShortcut(
-                icon: link.$1,
-                label: link.$2,
-                selected: path.startsWith(link.$3),
-                onTap: () => context.go(link.$3),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RailShortcut extends StatelessWidget {
   final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _RailShortcut({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+  final int count;
 
   @override
   Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final color = selected ? palette.textPrimary : palette.textSecondary;
+    if (count <= 0) return Icon(icon);
     return Semantics(
-      button: true,
-      selected: selected,
-      // The highlight eases in and out as the selection moves, instead of
-      // snapping between shortcuts.
-      child: AnimatedContainer(
-        duration: AuraMotion.respecting(context, AuraMotion.standard),
-        curve: AuraMotion.standardCurve,
-        decoration: BoxDecoration(
-          color: selected
-              ? palette.brand.withValues(alpha: 0.14)
-              : palette.brand.withValues(alpha: 0),
-          borderRadius: BorderRadius.circular(AuraRadius.sm),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(AuraRadius.sm),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AuraRadius.sm),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AuraSpacing.md,
-                vertical: AuraSpacing.sm + 2,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 18,
-                    color: selected
-                        ? palette.brandOnSurfaceText
-                        : palette.textSecondary,
-                  ),
-                  const SizedBox(width: AuraSpacing.md),
-                  Expanded(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: color,
-                        fontSize: 13,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      label: context.l10n.inboxBadgeLabel(count),
+      child: Badge(
+        key: const ValueKey('rail-inbox-count'),
+        label: Text(count > 99 ? '99+' : '$count'),
+        child: Icon(icon),
       ),
     );
   }
@@ -903,6 +818,8 @@ const _desktopScreens = [
   '/engineer-tasks',
   // Tasks, runs and background work in one list (UX-09); the IDE's Tasks panel opens it.
   kAgentActivityPath,
+  // The IDE's Settings lists GitHub under Connections, as You does (2026-12-13).
+  '/github-connect',
 ];
 
 /// Whether a signed-in build shows this screen. The mobile app has Chat and
@@ -964,6 +881,12 @@ class EngineerRoute extends GoRoute {
 /// Where `/you`, Settings' old address, goes: `/settings`, with the same query.
 String youRedirect(Uri uri) =>
     Uri(path: '/settings', queryParameters: uri.queryParameters.isEmpty ? null : uri.queryParameters).toString();
+
+/// Where an old address of a page that now sits under a tab of a menu item goes, on a build with
+/// that menu (every build but the desktop IDE): the menu item's page, on that tab. Null keeps the
+/// old page, as the desktop app does.
+String? hubTabRedirect(String hub, String tab, {bool? desktop}) =>
+    (desktop ?? isDesktopIde) ? null : Uri(path: hub, queryParameters: {'tab': tab}).toString();
 
 /// Where `/engineer-daemon/browse` goes when it was opened without the folder it browses
 /// (typed URL, refresh): back to the daemon page, instead of a cast error. Null means proceed.
@@ -1038,9 +961,29 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) =>
                 ChatPage(initialQuery: chatInitialQueryFromExtra(state.extra)),
           ),
+          // The menu's Inbox, Plan and Library (simpler app layout, 2026-12-13). Plan is
+          // `/planner`: `/plan` is the subscription page.
+          GoRoute(path: InboxPage.path, builder: (context, state) => const InboxPage()),
+          GoRoute(
+            path: PlannerHubPage.path,
+            builder: (context, state) => PlannerHubPage(initialTab: state.uri.queryParameters['tab']),
+          ),
+          GoRoute(
+            path: LibraryHubPage.path,
+            builder: (context, state) => LibraryHubPage(initialTab: state.uri.queryParameters['tab']),
+          ),
           GoRoute(
             path: '/settings',
             builder: (context, state) => const SettingsPage(),
+          ),
+          // Settings' groups (Account, Workspace and plan, Connections, Code, Help and legal). A
+          // name no group has lands on Settings itself.
+          GoRoute(
+            path: '/settings/:group',
+            redirect: (context, state) =>
+                SettingsGroup.named(state.pathParameters['group']) == null ? '/settings' : null,
+            builder: (context, state) =>
+                SettingsGroupPage(group: SettingsGroup.named(state.pathParameters['group'])!),
           ),
           GoRoute(path: '/plan', builder: (context, state) => const PlanPage()),
           GoRoute(path: '/approvals', builder: (context, state) => const ApprovalsPage()),
@@ -1062,6 +1005,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/knowledge',
+            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'knowledge'),
             builder: (context, state) => const KnowledgeCenterPage(),
           ),
           GoRoute(
@@ -1070,14 +1014,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/memory',
+            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'memory'),
             builder: (context, state) => const MemoryPage(),
           ),
           GoRoute(
             path: '/feedback',
             builder: (context, state) => const FeedbackPage(),
           ),
+          // The desktop app keeps Tools as a page of its own (it has no Library).
           GoRoute(
             path: '/tools',
+            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'tools'),
             builder: (context, state) => const ToolsPage(),
           ),
           GoRoute(
@@ -1106,15 +1053,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/custom-agents',
+            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'agents'),
             builder: (context, state) => const CustomAgentsPage(),
           ),
           GoRoute(
             path: '/skills',
+            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'skills'),
             builder: (context, state) => const SkillsPage(),
           ),
+          // Code's home: Sessions, Projects and Activity (`?tab=`).
           EngineerRoute(
             path: '/engineer-history',
-            page: (context, state) => const EngineerHomePage(),
+            page: (context, state) => EngineerHomePage(initialTab: state.uri.queryParameters['tab']),
           ),
           EngineerRoute(
             path: '/engineer-session/:id',
@@ -1152,8 +1102,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/engineer-remote-control',
             page: (context, state) => const EngineerRemoteControlPage(),
           ),
+          // Code's Projects tab now; one project keeps its own page below.
           EngineerRoute(
             path: '/engineer-projects',
+            redirect: (context, state) => '/engineer-history?tab=projects',
             page: (context, state) => const EngineerProjectsPage(),
           ),
           EngineerRoute(
@@ -1236,18 +1188,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/projects',
+            redirect: (context, state) => hubTabRedirect(PlannerHubPage.path, 'projects'),
             builder: (context, state) => const ProjectsPage(),
           ),
           GoRoute(
             path: '/goals',
+            redirect: (context, state) => hubTabRedirect(PlannerHubPage.path, 'goals'),
             builder: (context, state) => const GoalsPage(),
           ),
           // Tasks came back for this release (owner decision F-8, 2026-12-10): Copilot's add_task
           // still runs, and a task it saves has to be somewhere the person can see, tick and delete.
-          // A Settings page on the wide layout, like Projects and Goals, and an item of the phone
-          // side menu. It has no floating button of its own, so Ask Copilot shows, as on Knowledge.
+          // The first tab of Plan now; it has no floating button of its own, so Ask Copilot shows.
           GoRoute(
             path: '/tasks',
+            redirect: (context, state) => hubTabRedirect(PlannerHubPage.path, 'tasks'),
             builder: (context, state) => const TasksPage(),
           ),
         ],

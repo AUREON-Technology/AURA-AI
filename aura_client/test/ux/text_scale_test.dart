@@ -18,6 +18,8 @@ import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';
 import 'package:aura_client/features/chat/presentation/widgets/empty_state_chat.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
+import 'package:aura_client/features/settings/presentation/settings_group_page.dart';
+import 'package:aura_client/features/settings/presentation/settings_groups.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -90,6 +92,19 @@ void main() {
         await tester.pumpWidget(ProviderScope(overrides: [unreadNotificationCountProvider.overrideWithValue(0)], child: _app(locale, const SettingsPage())));
         await tester.pump();
         expect(_exceptions(tester), isEmpty);
+      });
+
+      testWidgets('Settings group pages', (tester) async {
+        _narrow(tester);
+        for (final group in SettingsGroup.values) {
+          await tester.pumpWidget(ProviderScope(
+            overrides: [unreadNotificationCountProvider.overrideWithValue(0)],
+            child: _app(locale, SettingsGroupPage(group: group)),
+          ));
+          await tester.pump();
+          expect(_exceptions(tester), isEmpty, reason: group.name);
+          await tester.pumpWidget(const SizedBox());
+        }
       });
     });
   }

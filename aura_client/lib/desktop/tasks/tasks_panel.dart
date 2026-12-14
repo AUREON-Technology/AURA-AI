@@ -8,6 +8,11 @@
 ///
 /// It reuses the repository, the grouping, the stop confirmation and the error wording of the
 /// mobile Tasks page, so the two cannot disagree about what a task is or what a refusal means.
+///
+/// Since 2026-12-13 the IDE shows tasks in the Agent panel's Tasks tab (`agent_tasks_tab.dart`),
+/// which reuses [TaskPanelTile], [cancelAgentTask] and [waitingTaskCountProvider] from here and
+/// adds runs and background work to the same list. [TasksPanel] itself is no longer placed in the
+/// shell.
 /// It sends nothing itself: starting a project opens the New project page, which checks Engineer
 /// consent. Not named "Agent Tasks": the Source Control section of that name lists the daemon's
 /// isolated git worktrees, a different thing.
@@ -73,21 +78,6 @@ class _TasksPanelState extends ConsumerState<TasksPanel> {
     _poll ??= Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted) ref.invalidate(agentTasksProvider);
     });
-  }
-
-  Future<void> _cancel(AgentTask task) async {
-    // The same question every other place that stops work asks (UX-001).
-    if (!await confirmStopTask(context) || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    try {
-      final result = await ref.read(agentTaskRepositoryProvider).cancelTask(task.id);
-      AuraSnackbar.showOn(messenger, palette: palette, message: stopTaskMessage(l10n, result), kind: AuraSnackbarKind.info);
-    } catch (e) {
-      AuraSnackbar.showOn(messenger, palette: palette, message: agentActionErrorText(l10n, e), kind: AuraSnackbarKind.error);
-    }
-    ref.invalidate(agentTasksProvider);
   }
 
   @override
@@ -168,7 +158,7 @@ class _TasksPanelState extends ConsumerState<TasksPanel> {
                   padding: const EdgeInsets.all(AuraSpacing.sm),
                   children: [
                     for (final project in projects)
-                      _PanelTile(project: project, onCancel: () => _cancel(project.latest)),
+                      TaskPanelTile(project: project, onCancel: () => cancelAgentTask(context, ref, project.latest)),
                     // The server hands back at most this many and has no next page (UX-002).
                     if (tasks.length >= kAgentTaskListLimit)
                       Padding(
@@ -199,8 +189,26 @@ class _TasksPanelState extends ConsumerState<TasksPanel> {
   }
 }
 
-class _PanelTile extends StatelessWidget {
-  const _PanelTile({required this.project, required this.onCancel});
+/// Stops [task] after asking, as every other place that stops work asks (UX-001), says how it
+/// went and reads the list again.
+Future<void> cancelAgentTask(BuildContext context, WidgetRef ref, AgentTask task) async {
+  if (!await confirmStopTask(context) || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final palette = AuraPalette.of(context);
+  final l10n = context.l10n;
+  try {
+    final result = await ref.read(agentTaskRepositoryProvider).cancelTask(task.id);
+    AuraSnackbar.showOn(messenger, palette: palette, message: stopTaskMessage(l10n, result), kind: AuraSnackbarKind.info);
+  } catch (e) {
+    AuraSnackbar.showOn(messenger, palette: palette, message: agentActionErrorText(l10n, e), kind: AuraSnackbarKind.error);
+  }
+  ref.invalidate(agentTasksProvider);
+}
+
+/// One project: its latest status in words, its goal, and Review (when it waits for the person) or
+/// Stop (while it runs). Opens the task's own page.
+class TaskPanelTile extends StatelessWidget {
+  const TaskPanelTile({super.key, required this.project, required this.onCancel});
 
   final AgentProject project;
   final VoidCallback onCancel;

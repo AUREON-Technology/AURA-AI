@@ -80,7 +80,7 @@ test("signing in and rendering the console raises no CSP violation", async ({ pa
   await page.goto("/login");
   await page.getByRole("button", { name: "Developer mock login" }).click();
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Providers" }).click();
+  await page.getByRole("link", { name: "AI stack" }).click();
   await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
