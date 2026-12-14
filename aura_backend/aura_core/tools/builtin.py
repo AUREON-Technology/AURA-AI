@@ -27,7 +27,7 @@ from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Collection, Sequence
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 
 from ..domain.errors import ToolExecutionError
@@ -46,6 +46,7 @@ from .open_pure import build_open_pure_tools
 from .base import param, tool
 from .coding import build_github_tools, build_sandbox_tools
 from .confinement import resolve_within as _resolve_within
+from .open._ops_common import host_refusal
 from .open._input import SourceRead, SourceReadError, is_pdf_bytes, read_source_file, read_source_bytes
 from .media import build_media_tools
 from .open_exec import build_open_exec_tools
@@ -725,12 +726,37 @@ def _assert_public_url(url: str, allowed_hosts: frozenset[str], tool_name: str) 
         address = None
     if address is not None and is_internal_address(address):
         raise ToolExecutionError("private and link-local addresses are not permitted", tool=tool_name)
-    if not any(host == allowed or host.endswith(f".{allowed}") for allowed in allowed_hosts):
-        raise ToolExecutionError(
-            f"host {host!r} is not in the configured allowlist", tool=tool_name,
-            details={"allowlist": sorted(allowed_hosts)},
-        )
-    return url
+    if _host_listed(host, allowed_hosts):
+        return url
+    if OPEN_WEB in allowed_hosts:
+        # Any public host (ADR-042, amendment 1): the name rules every other outbound tool applies
+        # (internal suffixes, single-label service names, numeric spellings, the platform's own
+        # hosts) stand in for the allowlist. DNS is still checked and pinned by the caller.
+        refusal = host_refusal(host)
+        if refusal:
+            raise ToolExecutionError(refusal, tool=tool_name)
+        return url
+    raise ToolExecutionError(
+        f"host {host!r} is not in the configured allowlist", tool=tool_name,
+        details={"allowlist": sorted(allowed_hosts)},
+    )
+
+
+#: The ``AURA_TOOLS_HTTP_ALLOWED_HOSTS`` entry that lets ``fetch_url`` read any public https host.
+OPEN_WEB = "*"
+#: Redirects ``fetch_url`` follows, each hop checked like the first URL.
+_MAX_REDIRECTS = 5
+
+
+def _host_listed(host: str, allowed_hosts: Collection[str]) -> bool:
+    """Whether ``host`` is one of the named hosts or a subdomain of one (``*`` names none)."""
+    return any(
+        allowed != OPEN_WEB and (host == allowed or host.endswith(f".{allowed}")) for allowed in allowed_hosts
+    )
+
+
+def _without_fragment(url: str) -> str:
+    return url.split("#", 1)[0]
 
 
 async def _assert_resolves_publicly(host: str, tool_name: str) -> tuple[str, ...]:
@@ -805,7 +831,7 @@ def build_http_tool(
     *, allowed_hosts: Sequence[str], timeout_s: float = 15.0, max_body_bytes: int = 1_000_000,
     max_pdf_bytes: int = 25_000_000,
 ) -> list[Tool]:
-    """Fetch a page from an allowlisted host.
+    """Fetch a page from an allowlisted host -- or, with ``*`` in the list, from any public host.
 
     Returns an empty list when no hosts are configured: an HTTP tool with an empty allowlist
     would be advertised to the model and then refuse every call, which wastes a generation and
@@ -820,17 +846,34 @@ def build_http_tool(
 
     A PDF is read in **full** or refused, never cut: ``max_pdf_bytes`` bounds it, and a PDF over it
     is an error, because the text of the first N pages passed off as the document would be worse.
+
+    **Redirects** are followed, at most ``_MAX_REDIRECTS``, and every hop is checked exactly like
+    the first URL: https only, default port, permitted host, every DNS answer public and pinned for
+    that hop's connection. Before this, any redirect was refused, which made ordinary pages (a
+    ``/latest`` link, a moved document, a trailing slash) unreadable.
+
+    **Open web** (``*``, ADR-042 amendment 1): any public https host the name rules allow. Once the
+    turn has read outside content (``context.tainted``), only an address ``web_search`` returned in
+    this turn, or a host named in the list, may be opened: otherwise text on a page could send the
+    next fetch to an address that carries the user's data in its path or query.
     """
     allowlist = frozenset(h.lower().lstrip(".") for h in allowed_hosts if h.strip())
     if not allowlist:
         return []
+    open_web = OPEN_WEB in allowlist
+    named = sorted(h for h in allowlist if h != OPEN_WEB)
+    if open_web:
+        scope = "Any public https host" + (f" (always: {', '.join(named)})" if named else "") + (
+            ". After the turn has read outside content, only addresses web_search returned in this "
+            "turn" + (" or those hosts" if named else "") + " can be opened.")
+    else:
+        scope = "Only these hosts are permitted: " + ", ".join(named)
 
     @tool(
         "fetch_url",
         "Fetch the text content of a web page, or of a PDF (read in full, every page). Long content "
         "comes back in parts: the result says which characters it holds and the offset to pass to "
-        "read the next. Only these hosts are permitted: "
-        + ", ".join(sorted(allowlist)),
+        "read the next. Redirects are followed. " + scope,
         param("url", "string", "The https URL to fetch.", max_length=2000),
         param("offset", "integer", "Character offset to continue from when a result says it is not "
               "the whole text. Omit to start at the beginning.", required=False, minimum=0, default=0),
@@ -846,72 +889,106 @@ def build_http_tool(
         # propose_* call auto-approved (M4).
         tags=("untrusted_content", NETWORK_TAG),
     )
-    async def fetch_url(url: str, offset: int = 0) -> str:
+    async def fetch_url(url: str, context: ToolContext, offset: int = 0) -> str:
         _assert_public_url(url, allowlist, "fetch_url")
-        host = urlparse(url).hostname or ""
-        addresses = await _assert_resolves_publicly(host, "fetch_url")
+        first_host = (urlparse(url).hostname or "").lower()
+        if open_web and getattr(context, "tainted", False) and not _host_listed(first_host, allowlist):
+            vouched = {_without_fragment(u) for u in (getattr(context, "search_result_urls", None) or ())}
+            if _without_fragment(url) not in vouched:
+                raise ToolExecutionError(
+                    "this turn has read outside content, so fetch_url opens only an address web_search "
+                    "returned in this turn" + (" or a host on the list" if named else "")
+                    + "; search for the page first, or ask the user to send the link in a new message",
+                    tool="fetch_url",
+                )
         try:
             import httpx
         except ImportError as exc:  # pragma: no cover
             raise ToolExecutionError("httpx is not installed", tool="fetch_url") from exc
 
         notes: list[str] = []
-        async with httpx.AsyncClient(
-            timeout=timeout_s, follow_redirects=False, headers={"User-Agent": "AURA/3.0"},
-            transport=_pinned_transport(host, addresses),
-        ) as client:
-            # Redirects are not followed: a redirect is a trivial allowlist bypass, since the
-            # allowed host can redirect to an internal address.
-            async with client.stream("GET", url) as response:
-                if response.is_redirect:
-                    raise ToolExecutionError(
-                        "the URL redirected; redirects are not followed", tool="fetch_url"
-                    )
-                if response.status_code >= 400:
-                    raise ToolExecutionError(
-                        f"HTTP {response.status_code}", tool="fetch_url"
-                    )
-                content_type = response.headers.get("content-type", "").lower()
-                is_pdf = "application/pdf" in content_type
-                if not is_pdf and not any(t in content_type for t in ("text/", "json", "xml")):
-                    raise ToolExecutionError(
-                        f"unsupported content type {content_type!r}", tool="fetch_url"
-                    )
-                budget = max_pdf_bytes if is_pdf else max_body_bytes
-                declared = response.headers.get("content-length")
-                if declared and declared.isdigit() and int(declared) > budget:
-                    raise ToolExecutionError(
-                        f"the response is {int(declared):,} bytes, over the {budget:,}-byte "
-                        "budget; not read",
-                        tool="fetch_url",
-                    )
-                # Streamed, and stopped at the budget: the server's size claim (if any) is not
-                # what bounds memory here, the count of bytes actually received is.
-                received = bytearray()
-                cut = False
-                async for chunk in response.aiter_bytes():
-                    if len(received) >= budget:
-                        cut = True  # more data exists beyond the budget
-                        break
-                    room = budget - len(received)
-                    received += chunk[:room]
-                    if len(chunk) > room:
-                        cut = True
-                        break
-                encoding = response.encoding or "utf-8"
+        current = _without_fragment(url)  # never sent to a server anyway
+        hops = 0
+        while True:
+            host = urlparse(current).hostname or ""
+            addresses = await _assert_resolves_publicly(host, "fetch_url")
+            location: str | None = None
+            async with httpx.AsyncClient(
+                timeout=timeout_s, follow_redirects=False, headers={"User-Agent": "AURA/3.0"},
+                transport=_pinned_transport(host, addresses),
+            ) as client:
+                # httpx never follows a redirect itself: a hop is a new host, so it is checked and
+                # pinned here, by the same rules as the first URL, before anything connects to it.
+                async with client.stream("GET", current) as response:
+                    if response.is_redirect:
+                        location = response.headers.get("location", "")
+                    else:
+                        if response.status_code >= 400:
+                            raise ToolExecutionError(
+                                f"HTTP {response.status_code}", tool="fetch_url"
+                            )
+                        content_type = response.headers.get("content-type", "").lower()
+                        is_pdf = "application/pdf" in content_type
+                        if not is_pdf and not any(t in content_type for t in ("text/", "json", "xml")):
+                            raise ToolExecutionError(
+                                f"unsupported content type {content_type!r}", tool="fetch_url"
+                            )
+                        budget = max_pdf_bytes if is_pdf else max_body_bytes
+                        declared = response.headers.get("content-length")
+                        if declared and declared.isdigit() and int(declared) > budget:
+                            raise ToolExecutionError(
+                                f"the response is {int(declared):,} bytes, over the {budget:,}-byte "
+                                "budget; not read",
+                                tool="fetch_url",
+                            )
+                        # Streamed, and stopped at the budget: the server's size claim (if any) is
+                        # not what bounds memory here, the count of bytes actually received is.
+                        received = bytearray()
+                        cut = False
+                        async for chunk in response.aiter_bytes():
+                            if len(received) >= budget:
+                                cut = True  # more data exists beyond the budget
+                                break
+                            room = budget - len(received)
+                            received += chunk[:room]
+                            if len(chunk) > room:
+                                cut = True
+                                break
+                        encoding = response.encoding or "utf-8"
+            if location is None:
+                break
+            hops += 1
+            if hops > _MAX_REDIRECTS:
+                raise ToolExecutionError(
+                    f"more than {_MAX_REDIRECTS} redirects; not followed further", tool="fetch_url"
+                )
+            if not location:
+                raise ToolExecutionError("the URL redirected without a Location", tool="fetch_url")
+            try:
+                target = urljoin(current, location)
+            except ValueError as exc:
+                raise ToolExecutionError("the URL redirected to an address that is not valid",
+                                         tool="fetch_url") from exc
+            # The hop is the server's choice, not the model's, so the search-result rule above does
+            # not apply to it; every network rule does.
+            _assert_public_url(target, allowlist, "fetch_url")
+            current = _without_fragment(target)
+        if hops:
+            notes.append(f"Followed {hops} redirect(s); the page was read from {_without_fragment(current)}.")
         if is_pdf:
             if cut:
                 raise ToolExecutionError(
                     f"the PDF is larger than the {budget:,}-byte budget; not read", tool="fetch_url"
                 )
-            name = (urlparse(url).path.rsplit("/", 1)[-1] or "document.pdf")[:80]
+            name = (urlparse(current).path.rsplit("/", 1)[-1] or "document.pdf")[:80]
             try:
                 pdf = await asyncio.to_thread(
                     read_source_bytes, bytes(received), name=name, ocr_time_budget_s=60.0
                 )
             except SourceReadError as exc:
                 raise ToolExecutionError(str(exc), tool="fetch_url") from exc
-            return _present(pdf.text, _pdf_notes(name, pdf), offset or 0, 18_000, "fetch_url", "fetch_url")
+            return _present(pdf.text, notes + _pdf_notes(name, pdf), offset or 0, 18_000, "fetch_url",
+                            "fetch_url")
         if cut:
             notes.append(
                 f"The page is larger than the {budget:,}-byte read budget; only its first part was read."

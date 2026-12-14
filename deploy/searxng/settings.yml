@@ -1,0 +1,26 @@
+# SearXNG settings for AURA's web_search tool (ADR-042). Only what differs from SearXNG's defaults.
+# The secret comes from SEARXNG_SECRET at run time; never commit one here.
+use_default_settings: true
+
+general:
+  instance_name: "AURA search"
+  enable_metrics: false
+
+search:
+  # web_search asks with format=json; without `json` here SearXNG answers 403.
+  formats:
+    - html
+    - json
+  safe_search: 1
+  autocomplete: ""
+
+server:
+  # Private network only: AURA-AI is the one client, so SearXNG's bot limiter (which needs a
+  # Valkey/Redis of its own) is off. Do not give this service a public domain.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+ui:
+  static_use_hash: true
