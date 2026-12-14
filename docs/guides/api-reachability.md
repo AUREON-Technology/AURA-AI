@@ -9,11 +9,11 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | Method | Path | Flutter caller | Admin caller | hostd caller | Status | Triage |
 | --- | --- | --- | --- | --- | --- | --- |
 | POST | `/api/v3/account/delete` | `aura_client/lib/core/auth/account_client.dart:11`, `aura_client/lib/core/auth/account_client.dart:55` | — | — | called |  |
-| GET | `/api/v3/admin/approvals` | — | `aura_admin/app/(console)/approvals/page.tsx:100`, `aura_admin/app/(console)/models/page.tsx:46` (+1) | — | called |  |
+| GET | `/api/v3/admin/approvals` | — | `aura_admin/app/(console)/ai/models/page.tsx:45`, `aura_admin/app/(console)/ai/models/page.tsx:49` (+2) | — | called |  |
 | POST | `/api/v3/admin/approvals/{approval_id}/decide` | — | `aura_admin/app/(console)/approvals/page.tsx:75` | — | called |  |
-| GET | `/api/v3/admin/audit` | — | `aura_admin/app/(console)/audit/page.tsx:33` | — | called |  |
-| GET | `/api/v3/admin/billing/held` | — | `aura_admin/app/(console)/customers/held/page.tsx:59` | — | called |  |
-| POST | `/api/v3/admin/billing/run-cycle` | — | `aura_admin/app/(console)/customers/page.tsx:207` | — | called |  |
+| GET | `/api/v3/admin/audit` | — | `aura_admin/app/(console)/history/page.tsx:91` | — | called |  |
+| GET | `/api/v3/admin/billing/held` | — | `aura_admin/app/(console)/people/held/page.tsx:59` | — | called |  |
+| POST | `/api/v3/admin/billing/run-cycle` | — | `aura_admin/app/(console)/people/workspaces/page.tsx:203` | — | called |  |
 | GET | `/api/v3/admin/blueprints` | — | — | — | none | to wire: Console blueprint review and deploy are Track AP phase AP9 |
 | GET | `/api/v3/admin/blueprints/active` | — | — | — | none | to wire: Console blueprint review and deploy are Track AP phase AP9 |
 | POST | `/api/v3/admin/blueprints/rollback` | — | — | — | none | to wire: Console blueprint review and deploy are Track AP phase AP9 |
@@ -33,8 +33,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/connectors/{connector_id}/disable` | — | — | — | none | to wire: Console Project Factory is Track AP phase AP9 |
 | POST | `/api/v3/admin/connectors/{connector_id}/discover` | — | — | — | none | to wire: Console Project Factory is Track AP phase AP9 |
 | POST | `/api/v3/admin/connectors/{connector_id}/health` | — | — | — | none | to wire: Console Project Factory is Track AP phase AP9 |
-| GET | `/api/v3/admin/control/changes` | — | `aura_admin/app/(console)/settings/changes/page.tsx:38` | — | called |  |
-| GET | `/api/v3/admin/control/cloudflare` | — | `aura_admin/app/(console)/settings/cloudflare/page.tsx:33` | — | called |  |
+| GET | `/api/v3/admin/control/changes` | — | `aura_admin/app/(console)/history/page.tsx:108` | — | called |  |
+| GET | `/api/v3/admin/control/cloudflare` | — | `aura_admin/app/(console)/ai/workers-ai/page.tsx:27`, `aura_admin/app/(console)/platform/cloudflare/page.tsx:30` | — | called |  |
 | GET | `/api/v3/admin/control/cloudflare/models` | — | `aura_admin/src/components/cloudflare/models-section.tsx:72` | — | called |  |
 | POST | `/api/v3/admin/control/cloudflare/providers` | — | `aura_admin/src/components/cloudflare/provider-dialog.tsx:188` | — | called |  |
 | POST | `/api/v3/admin/control/cloudflare/providers/validate` | — | `aura_admin/src/components/cloudflare/provider-dialog.tsx:170`, `aura_admin/src/components/cloudflare/remove-provider.tsx:24` | — | called |  |
@@ -42,91 +42,91 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/control/cloudflare/providers/{name}/replace` | — | `aura_admin/src/components/cloudflare/provider-dialog.tsx:190` | — | called |  |
 | GET | `/api/v3/admin/control/cloudflare/r2` | — | `aura_admin/src/components/cloudflare/r2-panel.tsx:31` | — | called |  |
 | GET | `/api/v3/admin/control/cloudflare/usage` | — | `aura_admin/src/components/cloudflare/usage-panel.tsx:34` | — | called |  |
-| GET | `/api/v3/admin/control/keys` | — | `aura_admin/app/(console)/settings/keys/page.tsx:100` | — | called |  |
+| GET | `/api/v3/admin/control/keys` | — | `aura_admin/app/(console)/platform/keys/page.tsx:101` | — | called |  |
 | GET | `/api/v3/admin/control/keys/cloudflare/tokens` | — | `aura_admin/src/components/cloudflare-tokens.tsx:31` | — | called |  |
 | POST | `/api/v3/admin/control/keys/cloudflare/tokens/{token_id}/revoke` | — | `aura_admin/src/components/cloudflare-tokens.tsx:78` | — | called |  |
-| POST | `/api/v3/admin/control/keys/{slot}/replace` | — | `aura_admin/app/(console)/settings/keys/page.tsx:28` | — | called |  |
-| POST | `/api/v3/admin/control/keys/{slot}/rotate` | — | `aura_admin/app/(console)/settings/keys/page.tsx:39` | — | called |  |
-| GET | `/api/v3/admin/control/monitoring` | — | `aura_admin/app/(console)/settings/monitoring/page.tsx:36` | — | called |  |
-| POST | `/api/v3/admin/control/monitoring/apply` | — | `aura_admin/app/(console)/settings/monitoring/page.tsx:111` | — | called |  |
-| GET | `/api/v3/admin/control/overview` | — | `aura_admin/app/(console)/settings/cloudflare/page.tsx:32`, `aura_admin/app/(console)/settings/page.tsx:20` | — | called |  |
+| POST | `/api/v3/admin/control/keys/{slot}/replace` | — | `aura_admin/app/(console)/platform/keys/page.tsx:29` | — | called |  |
+| POST | `/api/v3/admin/control/keys/{slot}/rotate` | — | `aura_admin/app/(console)/platform/keys/page.tsx:40` | — | called |  |
+| GET | `/api/v3/admin/control/monitoring` | — | `aura_admin/src/components/platform/monitoring-panel.tsx:37` | — | called |  |
+| POST | `/api/v3/admin/control/monitoring/apply` | — | `aura_admin/src/components/platform/monitoring-panel.tsx:112` | — | called |  |
+| GET | `/api/v3/admin/control/overview` | — | `aura_admin/app/(console)/platform/cloudflare/page.tsx:29`, `aura_admin/app/(console)/platform/page.tsx:20` | — | called |  |
 | POST | `/api/v3/admin/control/platforms/{platform}/credential` | — | `aura_admin/src/components/platform-card.tsx:44` | — | called |  |
 | POST | `/api/v3/admin/control/platforms/{platform}/disconnect` | — | `aura_admin/src/components/platform-card.tsx:57` | — | called |  |
-| GET | `/api/v3/admin/control/railway` | — | `aura_admin/app/(console)/settings/railway/page.tsx:388` | — | called |  |
-| GET | `/api/v3/admin/control/railway/services/{service_id}/deployments` | — | `aura_admin/app/(console)/settings/railway/page.tsx:193` | — | called |  |
-| GET | `/api/v3/admin/control/railway/services/{service_id}/deployments/{deployment_id}/logs` | — | `aura_admin/app/(console)/settings/railway/page.tsx:146` | — | called |  |
-| POST | `/api/v3/admin/control/railway/services/{service_id}/redeploy` | — | `aura_admin/app/(console)/settings/railway/page.tsx:233` | — | called |  |
-| POST | `/api/v3/admin/control/railway/services/{service_id}/restart` | — | `aura_admin/app/(console)/settings/railway/page.tsx:234` | — | called |  |
-| POST | `/api/v3/admin/control/railway/services/{service_id}/rollback` | — | `aura_admin/app/(console)/settings/railway/page.tsx:243` | — | called |  |
-| GET | `/api/v3/admin/control/railway/services/{service_id}/variables` | — | `aura_admin/app/(console)/settings/railway/page.tsx:192` | — | called |  |
-| POST | `/api/v3/admin/control/railway/services/{service_id}/variables` | — | `aura_admin/app/(console)/settings/aura/page.tsx:217`, `aura_admin/app/(console)/settings/railway/page.tsx:293` | — | called |  |
-| POST | `/api/v3/admin/control/railway/services/{service_id}/variables/validate` | — | `aura_admin/app/(console)/settings/aura/page.tsx:213`, `aura_admin/app/(console)/settings/railway/page.tsx:289` | — | called |  |
-| GET | `/api/v3/admin/control/settings` | — | `aura_admin/app/(console)/settings/aura/page.tsx:168` | — | called |  |
-| GET | `/api/v3/admin/control/space` | — | `aura_admin/app/(console)/settings/space/page.tsx:224` | — | called |  |
-| POST | `/api/v3/admin/control/space/hardware` | — | `aura_admin/app/(console)/settings/space/page.tsx:331` | — | called |  |
-| GET | `/api/v3/admin/control/space/logs` | — | `aura_admin/app/(console)/settings/space/page.tsx:177` | — | called |  |
-| POST | `/api/v3/admin/control/space/pause` | — | `aura_admin/app/(console)/settings/space/page.tsx:303` | — | called |  |
-| POST | `/api/v3/admin/control/space/restart` | — | `aura_admin/app/(console)/settings/space/page.tsx:297`, `aura_admin/app/(console)/settings/space/page.tsx:309` (+1) | — | called |  |
-| GET | `/api/v3/admin/control/space/secrets` | — | `aura_admin/app/(console)/settings/space/page.tsx:226` | — | called |  |
-| POST | `/api/v3/admin/control/space/secrets` | — | `aura_admin/app/(console)/settings/space/page.tsx:81`, `aura_admin/app/(console)/settings/space/page.tsx:142` | — | called |  |
-| POST | `/api/v3/admin/control/space/sleep-time` | — | `aura_admin/app/(console)/settings/space/page.tsx:343` | — | called |  |
-| GET | `/api/v3/admin/control/space/variables` | — | `aura_admin/app/(console)/settings/space/page.tsx:225` | — | called |  |
-| POST | `/api/v3/admin/control/space/variables` | — | `aura_admin/app/(console)/settings/space/page.tsx:359` | — | called |  |
-| POST | `/api/v3/admin/control/space/variables/validate` | — | `aura_admin/app/(console)/settings/space/page.tsx:356` | — | called |  |
+| GET | `/api/v3/admin/control/railway` | — | `aura_admin/app/(console)/platform/railway/page.tsx:388` | — | called |  |
+| GET | `/api/v3/admin/control/railway/services/{service_id}/deployments` | — | `aura_admin/app/(console)/platform/railway/page.tsx:193` | — | called |  |
+| GET | `/api/v3/admin/control/railway/services/{service_id}/deployments/{deployment_id}/logs` | — | `aura_admin/app/(console)/platform/railway/page.tsx:146` | — | called |  |
+| POST | `/api/v3/admin/control/railway/services/{service_id}/redeploy` | — | `aura_admin/app/(console)/platform/railway/page.tsx:233` | — | called |  |
+| POST | `/api/v3/admin/control/railway/services/{service_id}/restart` | — | `aura_admin/app/(console)/platform/railway/page.tsx:234` | — | called |  |
+| POST | `/api/v3/admin/control/railway/services/{service_id}/rollback` | — | `aura_admin/app/(console)/platform/railway/page.tsx:243` | — | called |  |
+| GET | `/api/v3/admin/control/railway/services/{service_id}/variables` | — | `aura_admin/app/(console)/platform/railway/page.tsx:192` | — | called |  |
+| POST | `/api/v3/admin/control/railway/services/{service_id}/variables` | — | `aura_admin/app/(console)/platform/aura/page.tsx:217`, `aura_admin/app/(console)/platform/railway/page.tsx:293` | — | called |  |
+| POST | `/api/v3/admin/control/railway/services/{service_id}/variables/validate` | — | `aura_admin/app/(console)/platform/aura/page.tsx:213`, `aura_admin/app/(console)/platform/railway/page.tsx:289` | — | called |  |
+| GET | `/api/v3/admin/control/settings` | — | `aura_admin/app/(console)/platform/aura/page.tsx:168` | — | called |  |
+| GET | `/api/v3/admin/control/space` | — | `aura_admin/app/(console)/platform/space/page.tsx:224` | — | called |  |
+| POST | `/api/v3/admin/control/space/hardware` | — | `aura_admin/app/(console)/platform/space/page.tsx:331` | — | called |  |
+| GET | `/api/v3/admin/control/space/logs` | — | `aura_admin/app/(console)/platform/space/page.tsx:177` | — | called |  |
+| POST | `/api/v3/admin/control/space/pause` | — | `aura_admin/app/(console)/platform/space/page.tsx:303` | — | called |  |
+| POST | `/api/v3/admin/control/space/restart` | — | `aura_admin/app/(console)/platform/space/page.tsx:297`, `aura_admin/app/(console)/platform/space/page.tsx:309` (+1) | — | called |  |
+| GET | `/api/v3/admin/control/space/secrets` | — | `aura_admin/app/(console)/platform/space/page.tsx:226` | — | called |  |
+| POST | `/api/v3/admin/control/space/secrets` | — | `aura_admin/app/(console)/platform/space/page.tsx:81`, `aura_admin/app/(console)/platform/space/page.tsx:142` | — | called |  |
+| POST | `/api/v3/admin/control/space/sleep-time` | — | `aura_admin/app/(console)/platform/space/page.tsx:343` | — | called |  |
+| GET | `/api/v3/admin/control/space/variables` | — | `aura_admin/app/(console)/platform/space/page.tsx:225` | — | called |  |
+| POST | `/api/v3/admin/control/space/variables` | — | `aura_admin/app/(console)/platform/space/page.tsx:359` | — | called |  |
+| POST | `/api/v3/admin/control/space/variables/validate` | — | `aura_admin/app/(console)/platform/space/page.tsx:356` | — | called |  |
 | POST | `/api/v3/admin/control/step-up` | — | `aura_admin/src/lib/control.ts:167` | — | called |  |
 | POST | `/api/v3/admin/control/step-up/challenge` | — | `aura_admin/src/lib/control.ts:160` | — | called |  |
 | POST | `/api/v3/admin/control/step-up/revoke` | — | `aura_admin/app/api/auth/logout/route.ts:19` | — | called |  |
-| GET | `/api/v3/admin/control/vector` | — | `aura_admin/app/(console)/settings/vector/page.tsx:120` | — | called |  |
-| POST | `/api/v3/admin/control/vector/collections/{collection}/restore` | — | `aura_admin/app/(console)/settings/vector/page.tsx:90` | — | called |  |
-| GET | `/api/v3/admin/control/vector/collections/{collection}/snapshots` | — | `aura_admin/app/(console)/settings/vector/page.tsx:33` | — | called |  |
-| POST | `/api/v3/admin/control/vector/collections/{collection}/snapshots` | — | `aura_admin/app/(console)/settings/vector/page.tsx:52` | — | called |  |
-| GET | `/api/v3/admin/customers` | — | `aura_admin/app/(console)/customers/page.tsx:134` | — | called |  |
-| POST | `/api/v3/admin/customers/{workspace_id}/extend-grace` | — | `aura_admin/app/(console)/customers/page.tsx:71` | — | called |  |
-| GET | `/api/v3/admin/customers/{workspace_id}/payments` | — | `aura_admin/app/(console)/customers/payments/page.tsx:61` | — | called |  |
+| GET | `/api/v3/admin/control/vector` | — | `aura_admin/app/(console)/platform/vector/page.tsx:120` | — | called |  |
+| POST | `/api/v3/admin/control/vector/collections/{collection}/restore` | — | `aura_admin/app/(console)/platform/vector/page.tsx:90` | — | called |  |
+| GET | `/api/v3/admin/control/vector/collections/{collection}/snapshots` | — | `aura_admin/app/(console)/platform/vector/page.tsx:33` | — | called |  |
+| POST | `/api/v3/admin/control/vector/collections/{collection}/snapshots` | — | `aura_admin/app/(console)/platform/vector/page.tsx:52` | — | called |  |
+| GET | `/api/v3/admin/customers` | — | `aura_admin/app/(console)/people/workspaces/page.tsx:134` | — | called |  |
+| POST | `/api/v3/admin/customers/{workspace_id}/extend-grace` | — | `aura_admin/app/(console)/people/workspaces/page.tsx:71` | — | called |  |
+| GET | `/api/v3/admin/customers/{workspace_id}/payments` | — | `aura_admin/app/(console)/people/payments/page.tsx:87` | — | called |  |
 | POST | `/api/v3/admin/customers/{workspace_id}/record-payment` | — | `aura_admin/src/components/record-payment-panel.tsx:206` | — | called |  |
-| POST | `/api/v3/admin/customers/{workspace_id}/void-payment` | — | `aura_admin/app/(console)/customers/page.tsx:103` | — | called |  |
-| GET | `/api/v3/admin/engineer/activity` | — | `aura_admin/app/(console)/engineer/page.tsx:51` | — | called |  |
+| POST | `/api/v3/admin/customers/{workspace_id}/void-payment` | — | `aura_admin/app/(console)/people/workspaces/page.tsx:103` | — | called |  |
+| GET | `/api/v3/admin/engineer/activity` | — | `aura_admin/app/(console)/(health)/health/engineer/page.tsx:51` | — | called |  |
 | POST | `/api/v3/admin/index/rebuild` | — | — | — | none | to wire: admin console page missing for this route |
 | POST | `/api/v3/admin/index/rollback` | — | `aura_admin/app/(console)/knowledge/page.tsx:663` | — | called |  |
 | GET | `/api/v3/admin/indexes` | — | `aura_admin/app/(console)/knowledge/page.tsx:305` | — | called |  |
 | GET | `/api/v3/admin/jobs/{task_id}` | — | — | — | none | to wire: admin console page missing for this route |
 | DELETE | `/api/v3/admin/knowledge/documents/{document_id}/cag-pin` | — | `aura_admin/app/(console)/knowledge/page.tsx:192` | — | called |  |
 | POST | `/api/v3/admin/knowledge/documents/{document_id}/cag-pin` | — | `aura_admin/app/(console)/knowledge/page.tsx:192` | — | called |  |
-| GET | `/api/v3/admin/learning/datasets/{digest}` | — | `aura_admin/app/(console)/learning/page.tsx:56` | — | called |  |
-| GET | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/learning/page.tsx:80` | — | called |  |
-| POST | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/models/page.tsx:99` | — | called |  |
-| GET | `/api/v3/admin/learning/jobs/{job_id}` | — | `aura_admin/app/(console)/learning/page.tsx:56` | — | called |  |
-| GET | `/api/v3/admin/learning/recommendation` | — | `aura_admin/app/(console)/learning/page.tsx:79` | — | called |  |
-| POST | `/api/v3/admin/learning/request-approval` | — | `aura_admin/app/(console)/learning/page.tsx:187` | — | called |  |
-| GET | `/api/v3/admin/local-models` | — | `aura_admin/app/(console)/models/page.tsx:45` | — | called |  |
-| POST | `/api/v3/admin/local-models/pull` | — | `aura_admin/app/(console)/models/page.tsx:330` | — | called |  |
-| DELETE | `/api/v3/admin/local-models/{name:path}` | — | `aura_admin/app/(console)/models/page.tsx:303` | — | called |  |
+| GET | `/api/v3/admin/learning/datasets/{digest}` | — | `aura_admin/app/(console)/ai/learning/page.tsx:56` | — | called |  |
+| GET | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/ai/learning/page.tsx:80` | — | called |  |
+| POST | `/api/v3/admin/learning/jobs` | — | `aura_admin/app/(console)/ai/models/page.tsx:98` | — | called |  |
+| GET | `/api/v3/admin/learning/jobs/{job_id}` | — | `aura_admin/app/(console)/ai/learning/page.tsx:56` | — | called |  |
+| GET | `/api/v3/admin/learning/recommendation` | — | `aura_admin/app/(console)/ai/learning/page.tsx:79` | — | called |  |
+| POST | `/api/v3/admin/learning/request-approval` | — | `aura_admin/app/(console)/ai/learning/page.tsx:187` | — | called |  |
+| GET | `/api/v3/admin/local-models` | — | `aura_admin/app/(console)/ai/models/page.tsx:44` | — | called |  |
+| POST | `/api/v3/admin/local-models/pull` | — | `aura_admin/app/(console)/ai/models/page.tsx:329` | — | called |  |
+| DELETE | `/api/v3/admin/local-models/{name:path}` | — | `aura_admin/app/(console)/ai/models/page.tsx:302` | — | called |  |
 | GET | `/api/v3/admin/me` | — | `aura_admin/app/(console)/layout.tsx:24`, `aura_admin/app/api/auth/login/route.ts:47` (+2) | — | called |  |
 | GET | `/api/v3/admin/model-monitor` | — | `aura_admin/src/components/model-monitor-card.tsx:34` | — | called |  |
 | POST | `/api/v3/admin/model-monitor/rebaseline` | — | `aura_admin/src/components/model-monitor-card.tsx:78` | — | called |  |
-| GET | `/api/v3/admin/models` | — | `aura_admin/app/(console)/models/page.tsx:44` | — | called |  |
-| POST | `/api/v3/admin/models/import` | — | `aura_admin/app/(console)/models/page.tsx:271` | — | called |  |
-| POST | `/api/v3/admin/models/{model_id}/request-promotion` | — | `aura_admin/app/(console)/models/page.tsx:156` | — | called |  |
-| POST | `/api/v3/admin/models/{model_id}/rollback` | — | `aura_admin/app/(console)/models/page.tsx:220` | — | called |  |
-| POST | `/api/v3/admin/models/{model_id}/transition` | — | `aura_admin/app/(console)/models/page.tsx:201` | — | called |  |
+| GET | `/api/v3/admin/models` | — | `aura_admin/app/(console)/ai/models/page.tsx:43` | — | called |  |
+| POST | `/api/v3/admin/models/import` | — | `aura_admin/app/(console)/ai/models/page.tsx:270` | — | called |  |
+| POST | `/api/v3/admin/models/{model_id}/request-promotion` | — | `aura_admin/app/(console)/ai/models/page.tsx:155` | — | called |  |
+| POST | `/api/v3/admin/models/{model_id}/rollback` | — | `aura_admin/app/(console)/ai/models/page.tsx:219` | — | called |  |
+| POST | `/api/v3/admin/models/{model_id}/transition` | — | `aura_admin/app/(console)/ai/models/page.tsx:200` | — | called |  |
 | GET | `/api/v3/admin/operations/{operation_id}` | — | `aura_admin/src/lib/api.ts:159` | — | called |  |
-| GET | `/api/v3/admin/operators` | — | `aura_admin/app/(console)/access/page.tsx:37` | — | called |  |
-| POST | `/api/v3/admin/operators/{email}/revoke-sessions` | — | `aura_admin/app/(console)/access/page.tsx:158` | — | called |  |
-| PATCH | `/api/v3/admin/operators/{email}/role` | — | `aura_admin/app/(console)/access/page.tsx:87`, `aura_admin/app/(console)/access/page.tsx:127` (+2) | — | called |  |
-| GET | `/api/v3/admin/pricing` | — | `aura_admin/app/(console)/pricing/page.tsx:220` | — | called |  |
-| PUT | `/api/v3/admin/pricing/plans/{plan_id}` | — | `aura_admin/app/(console)/pricing/page.tsx:57` | — | called |  |
-| POST | `/api/v3/admin/pricing/sales` | — | `aura_admin/app/(console)/pricing/page.tsx:161` | — | called |  |
-| POST | `/api/v3/admin/pricing/sales/{sale_id}/cancel` | — | `aura_admin/app/(console)/pricing/page.tsx:182` | — | called |  |
-| PUT | `/api/v3/admin/pricing/vat` | — | `aura_admin/app/(console)/pricing/page.tsx:90` | — | called |  |
-| DELETE | `/api/v3/admin/prompts/{template_id}/pin` | — | `aura_admin/app/(console)/prompts/page.tsx:90` | — | called |  |
-| POST | `/api/v3/admin/prompts/{template_id}/pin` | — | `aura_admin/app/(console)/prompts/page.tsx:67` | — | called |  |
-| POST | `/api/v3/admin/providers/{name}/reset-circuit` | — | `aura_admin/app/(console)/providers/page.tsx:78` | — | called |  |
+| GET | `/api/v3/admin/operators` | — | `aura_admin/src/components/people/access-panel.tsx:40` | — | called |  |
+| POST | `/api/v3/admin/operators/{email}/revoke-sessions` | — | `aura_admin/src/components/people/access-panel.tsx:161` | — | called |  |
+| PATCH | `/api/v3/admin/operators/{email}/role` | — | `aura_admin/src/components/people/access-panel.tsx:90`, `aura_admin/src/components/people/access-panel.tsx:130` (+2) | — | called |  |
+| GET | `/api/v3/admin/pricing` | — | `aura_admin/app/(console)/people/pricing/page.tsx:220` | — | called |  |
+| PUT | `/api/v3/admin/pricing/plans/{plan_id}` | — | `aura_admin/app/(console)/people/pricing/page.tsx:57` | — | called |  |
+| POST | `/api/v3/admin/pricing/sales` | — | `aura_admin/app/(console)/people/pricing/page.tsx:161` | — | called |  |
+| POST | `/api/v3/admin/pricing/sales/{sale_id}/cancel` | — | `aura_admin/app/(console)/people/pricing/page.tsx:182` | — | called |  |
+| PUT | `/api/v3/admin/pricing/vat` | — | `aura_admin/app/(console)/people/pricing/page.tsx:90` | — | called |  |
+| DELETE | `/api/v3/admin/prompts/{template_id}/pin` | — | `aura_admin/app/(console)/ai/prompts/page.tsx:90` | — | called |  |
+| POST | `/api/v3/admin/prompts/{template_id}/pin` | — | `aura_admin/app/(console)/ai/prompts/page.tsx:67` | — | called |  |
+| POST | `/api/v3/admin/providers/{name}/reset-circuit` | — | `aura_admin/app/(console)/ai/providers/page.tsx:78` | — | called |  |
 | POST | `/api/v3/admin/refresh` | — | `aura_admin/app/(console)/knowledge/page.tsx:317` | — | called |  |
 | GET | `/api/v3/admin/refresh/latest` | — | `aura_admin/app/(console)/knowledge/page.tsx:306` | — | called |  |
 | GET | `/api/v3/admin/scorecard` | — | `aura_admin/src/components/scorecard-card.tsx:51` | — | called |  |
-| GET | `/api/v3/admin/service-keys` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:96` | — | called |  |
-| POST | `/api/v3/admin/service-keys` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:118` | — | called |  |
-| POST | `/api/v3/admin/service-keys/{key_id}/revoke` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:252` | — | called |  |
+| GET | `/api/v3/admin/service-keys` | — | `aura_admin/src/components/platform/service-keys-panel.tsx:97` | — | called |  |
+| POST | `/api/v3/admin/service-keys` | — | `aura_admin/src/components/platform/service-keys-panel.tsx:119` | — | called |  |
+| POST | `/api/v3/admin/service-keys/{key_id}/revoke` | — | `aura_admin/src/components/platform/service-keys-panel.tsx:253` | — | called |  |
 | GET | `/api/v3/admin/sources` | — | `aura_admin/app/(console)/knowledge/page.tsx:304` | — | called |  |
 | POST | `/api/v3/admin/sources` | — | `aura_admin/app/(console)/knowledge/page.tsx:602` | — | called |  |
 | DELETE | `/api/v3/admin/sources/{source_id}` | — | `aura_admin/app/(console)/knowledge/page.tsx:552` | — | called |  |
@@ -134,22 +134,22 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/admin/sources/{source_id}/documents` | — | `aura_admin/app/(console)/knowledge/page.tsx:182` | — | called |  |
 | PUT | `/api/v3/admin/sources/{source_id}/provenance` | — | `aura_admin/app/(console)/knowledge/page.tsx:111` | — | called |  |
 | POST | `/api/v3/admin/sources/{source_id}/takedown` | — | `aura_admin/app/(console)/knowledge/page.tsx:150` | — | called |  |
-| GET | `/api/v3/admin/status` | — | `aura_admin/app/(console)/page.tsx:25`, `aura_admin/app/(console)/prompts/page.tsx:22` (+1) | — | called |  |
+| GET | `/api/v3/admin/status` | — | `aura_admin/app/(console)/(health)/page.tsx:25`, `aura_admin/app/(console)/ai/prompts/page.tsx:22` (+1) | — | called |  |
 | GET | `/api/v3/admin/twin/diff` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | POST | `/api/v3/admin/twin/snapshot` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | GET | `/api/v3/admin/twin/versions` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | GET | `/api/v3/admin/twin/versions/{version}` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | POST | `/api/v3/admin/twin/versions/{version}/compile` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | GET | `/api/v3/admin/twin/versions/{version}/plan` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
-| GET | `/api/v3/admin/users` | — | `aura_admin/app/(console)/users/page.tsx:201` | — | called |  |
+| GET | `/api/v3/admin/users` | — | `aura_admin/src/components/people/users-directory.tsx:207` | — | called |  |
 | POST | `/api/v3/admin/users/invite-signin` | — | `aura_admin/src/components/invite-to-sign-in.tsx:25` | — | called |  |
-| GET | `/api/v3/admin/users/lookup` | — | `aura_admin/app/(console)/users/page.tsx:253`, `aura_admin/src/components/record-payment-panel.tsx:272` | — | called |  |
-| POST | `/api/v3/admin/users/{subject}/forget` | — | `aura_admin/app/(console)/access/page.tsx:203` | — | called |  |
-| GET | `/api/v3/admin/users/{user_id}/plans` | — | `aura_admin/app/(console)/users/page.tsx:225`, `aura_admin/src/components/record-payment-panel.tsx:273` | — | called |  |
-| PUT | `/api/v3/admin/users/{user_id}/token-limit` | — | `aura_admin/app/(console)/users/page.tsx:95`, `aura_admin/app/(console)/users/page.tsx:408` | — | called |  |
-| DELETE | `/api/v3/admin/workspaces/{workspace_id}/discount` | — | `aura_admin/app/(console)/pricing/page.tsx:200` | — | called |  |
+| GET | `/api/v3/admin/users/lookup` | — | `aura_admin/src/components/people/users-directory.tsx:259`, `aura_admin/src/components/record-payment-panel.tsx:272` | — | called |  |
+| POST | `/api/v3/admin/users/{subject}/forget` | — | `aura_admin/src/components/people/access-panel.tsx:206` | — | called |  |
+| GET | `/api/v3/admin/users/{user_id}/plans` | — | `aura_admin/src/components/people/users-directory.tsx:231`, `aura_admin/src/components/record-payment-panel.tsx:273` | — | called |  |
+| PUT | `/api/v3/admin/users/{user_id}/token-limit` | — | `aura_admin/src/components/people/users-directory.tsx:97`, `aura_admin/src/components/people/users-directory.tsx:413` | — | called |  |
+| DELETE | `/api/v3/admin/workspaces/{workspace_id}/discount` | — | `aura_admin/app/(console)/people/pricing/page.tsx:200` | — | called |  |
 | PUT | `/api/v3/admin/workspaces/{workspace_id}/discount` | — | `aura_admin/src/components/discount-action.tsx:55` | — | called |  |
-| PUT | `/api/v3/admin/workspaces/{workspace_id}/plan` | — | `aura_admin/app/(console)/users/page.tsx:165` | — | called |  |
+| PUT | `/api/v3/admin/workspaces/{workspace_id}/plan` | — | `aura_admin/src/components/people/users-directory.tsx:167` | — | called |  |
 | GET | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:79`, `aura_client/lib/features/chat/data/agents_repository.dart:11` (+5) | — | — | called |  |
 | POST | `/api/v3/agents` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:99`, `aura_client/lib/features/chat/data/agents_repository.dart:11` (+4) | — | — | called |  |
 | POST | `/api/v3/agents/pause` | `aura_client/lib/features/engineering/data/run_history_repository.dart:373` | — | — | called |  |
@@ -208,7 +208,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/billing/google/notify` | — | — | — | none | server-only: Play RTDN via Pub/Sub push (SaaS P1-D2) |
 | POST | `/api/v3/billing/paymob/notify` | — | — | — | none | server-only: Paymob's server callback |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:78` (+6) | — | — | called |  |
-| POST | `/api/v3/chat` | — | `aura_admin/app/(console)/settings/service-keys/page.tsx:30`, `aura_admin/app/(console)/settings/service-keys/page.tsx:34` | — | called |  |
+| POST | `/api/v3/chat` | — | `aura_admin/src/components/platform/service-keys-panel.tsx:30`, `aura_admin/src/components/platform/service-keys-panel.tsx:34` | — | called |  |
 | POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:77`, `aura_client/lib/features/chat/data/chat_repository.dart:1003` (+1) | — | — | called |  |
 | GET | `/api/v3/chat/runs/{run_id}` | — | — | — | none | to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED |
 | GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:431` | — | — | called |  |
@@ -275,9 +275,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/keys/data` | `aura_client/lib/core/security/data_key_client.dart:12`, `aura_client/lib/core/security/data_key_client.dart:44` (+2) | — | — | called |  |
 | GET | `/api/v3/knowledge` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:63`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:14` | — | — | called |  |
 | GET | `/api/v3/knowledge/cag` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:486` | — | — | called |  |
-| DELETE | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+2) | `aura_admin/app/(console)/settings/service-keys/page.tsx:31` | — | called |  |
-| GET | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+3) | `aura_admin/app/(console)/settings/service-keys/page.tsx:31` | — | called |  |
-| POST | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+2) | `aura_admin/app/(console)/settings/service-keys/page.tsx:31` | — | called |  |
+| DELETE | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+2) | `aura_admin/src/components/platform/service-keys-panel.tsx:31` | — | called |  |
+| GET | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+3) | `aura_admin/src/components/platform/service-keys-panel.tsx:31` | — | called |  |
+| POST | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+2) | `aura_admin/src/components/platform/service-keys-panel.tsx:31` | — | called |  |
 | POST | `/api/v3/knowledge/documents/upload` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:357`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:385` (+2) | — | — | called |  |
 | DELETE | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:458`, `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20` (+1) | — | — | called |  |
 | GET | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:12` | — | — | called |  |
@@ -314,7 +314,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/notifications/unread-count` | — | — | — | none | not needed by the app: it lists the inbox (and reads unread_count from that list), marks all read and deletes one; POST /notifications/{id}/read and GET /notifications/unread-count would repeat what the list and read-all already give (api/notifications.py) |
 | DELETE | `/api/v3/notifications/{notification_id}` | `aura_client/lib/features/notifications/notifications_client.dart:100` | — | — | called |  |
 | POST | `/api/v3/notifications/{notification_id}/read` | `aura_client/lib/features/notifications/notifications_client.dart:97` | — | — | called |  |
-| GET | `/api/v3/plans` | `aura_client/lib/features/workspaces/data/workspace_models.dart:122`, `aura_client/lib/features/workspaces/data/workspaces_client.dart:85` (+1) | `aura_admin/app/(console)/users/page.tsx:225`, `aura_admin/src/components/record-payment-panel.tsx:273` | — | called |  |
+| GET | `/api/v3/plans` | `aura_client/lib/features/workspaces/data/workspace_models.dart:122`, `aura_client/lib/features/workspaces/data/workspaces_client.dart:85` (+1) | `aura_admin/src/components/people/users-directory.tsx:231`, `aura_admin/src/components/record-payment-panel.tsx:273` | — | called |  |
 | GET | `/api/v3/public/plans` | — | — | — | none | website-only: the public plans and prices page (aura_web/site/plans/assets/plans.js) reads it without a session; the app reads GET /plans |
 | POST | `/api/v3/push/devices` | `aura_client/lib/core/notifications/push_registration.dart:5`, `aura_client/lib/core/notifications/push_registration.dart:36` | — | — | called |  |
 | DELETE | `/api/v3/push/devices/{device_id}` | `aura_client/lib/core/notifications/push_registration.dart:49` | — | — | called |  |
