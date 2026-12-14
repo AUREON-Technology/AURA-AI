@@ -70,3 +70,14 @@ All caps are also limited by the source's `max_documents`. Readers take optional
 ## Verification
 `tests/unit/test_source_fetchers.py` (router choices, network rules, each mode and reader),
 `tests/architecture` (web_fetch.py registered as a network module), console `tsc`.
+
+## Fixes after the first production refresh (2026-12-14)
+- PubMed efetch answers start with an outside-DTD `<!DOCTYPE>`; `safe_xml` now removes a DOCTYPE
+  that has no internal subset. Entity declarations and internal subsets are still refused.
+- OpenAlex asks for an API key on every call (since February 2026). Set
+  `AURA_LEARNING_OPENALEX_API_KEY` on the services that run the refresh; without it the source
+  fails with a report note naming that setting.
+- Wikimedia throttles clients without a contact in their User-Agent. The Wikipedia reader names
+  `AURA_LEARNING_SOURCE_CONTACT` (default AURA's website), reads one page at a time with
+  `maxlag=5`, and waits on 429 as `Retry-After` says.
+

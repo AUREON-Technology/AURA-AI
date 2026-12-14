@@ -8,6 +8,7 @@ site reader's feed / sitemap / links / page modes, the network rules of :class:`
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 import time
@@ -34,6 +35,8 @@ from aura_core.learning.open_apis import (
     stackexchange_site,
     wikipedia_target,
 )
+from aura_core.learning.knowledge_refresh import _fetch_error
+from aura_core.learning.open_apis import SourceSetupError, contact_user_agent
 from aura_core.learning.site_fetcher import (
     SiteFetcher,
     _clean,
@@ -426,3 +429,140 @@ class TestApiReaders:
         [doc] = await WorldBankFetcher(http_factory=_factory(handler, robots=False)).fetch(
             _source("https://www.worldbank.org/en/research"))
         assert doc.title == "Report" and "Working Paper 2026-01-01" in doc.content
+
+
+# -- the three sources that failed in the 2026-12-14 refresh -------------------------------------
+
+#: What E-utilities' efetch really starts with: the test above had no DOCTYPE, so it passed while
+#: every production PubMed read failed with ValidationError.
+PUBMED_HEAD = ('<?xml version="1.0" ?>\n<!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD PubMedArticle, '
+               '1st January 2025//EN" "https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd">\n')
+
+
+class TestRefreshFailures:
+    def test_xml_naming_an_outside_dtd_is_read(self) -> None:
+        assert safe_xml(PUBMED_HEAD + "<PubmedArticleSet/>").tag == "PubmedArticleSet"
+
+    @pytest.mark.parametrize("text", [
+        '<!DOCTYPE x [<!ENTITY a "aaaa">]><x>&a;</x>',
+        '<!DOCTYPE x SYSTEM "x.dtd" [<!ELEMENT x ANY>]><x/>',
+        '<?xml version="1.0"?><!DOCTYPE x [ ]><x/>',
+    ])
+    def test_internal_subsets_and_entities_stay_refused(self, text: str) -> None:
+        with pytest.raises(ValidationError):
+            safe_xml(text)
+
+    async def test_pubmed_reads_real_efetch_answers(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("esearch.fcgi"):
+                return _json({"esearchresult": {"idlist": ["123"]}})
+            return httpx.Response(200, text=PUBMED_HEAD + (
+                "<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID><Article>"
+                "<Journal><Title>J</Title></Journal><ArticleTitle>Title</ArticleTitle>"
+                f"<Abstract><AbstractText>{WORDS}</AbstractText></Abstract></Article></MedlineCitation>"
+                "</PubmedArticle></PubmedArticleSet>"))
+
+        reader = PubMedFetcher(http_factory=_factory(handler, robots=False))
+        reader.pause_s = 0
+        [doc] = await reader.fetch(_source("https://pubmed.ncbi.nlm.nih.gov/"))
+        assert doc.metadata["pmid"] == "123"
+
+    async def test_openalex_sends_its_key(self) -> None:
+        seen: list[str | None] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request.url.params.get("api_key"))
+            return _json({"meta": {"next_cursor": None}, "results": [{
+                "id": "https://openalex.org/W1", "title": "Work",
+                "abstract_inverted_index": {"hello": [0], "world": [1]},
+            }]})
+
+        docs = await OpenAlexFetcher(http_factory=_factory(handler, robots=False), api_key=" k-1 ").fetch(
+            _source("https://openalex.org/"))
+        assert docs and seen == ["k-1"]
+
+    @pytest.mark.parametrize(("key", "status", "words"), [
+        ("", 401, "needs an API key: set AURA_LEARNING_OPENALEX_API_KEY"),
+        ("bad", 401, "refused the API key"),
+        ("", 409, "allowance without a key is used up"),
+        ("k", 429, "allowance for this key is used up"),
+    ])
+    async def test_openalex_says_what_to_set(self, key: str, status: int, words: str) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(status, text="{}")
+
+        with pytest.raises(SourceSetupError) as raised:
+            await OpenAlexFetcher(http_factory=_factory(handler, robots=False), api_key=key).fetch(
+                _source("https://openalex.org/"))
+        report = _fetch_error(raised.value)
+        assert words in report and report.startswith("SourceSetupError")
+        assert "bad" not in report  # the key itself never reaches the report
+
+    def test_report_keeps_other_errors_bare(self) -> None:
+        assert _fetch_error(ValidationError("https://x.example/?api_key=secret")) == "ValidationError"
+
+    def test_wikipedia_names_a_contact(self) -> None:
+        assert "(https://web.aureon-ai.tech)" in contact_user_agent("")
+        assert "(ops@example.org)" in contact_user_agent("  ops@example.org ")
+        assert WikipediaFetcher(contact="ops@example.org").user_agent == contact_user_agent("ops@example.org")
+
+    async def test_wikipedia_waits_on_429_and_reads_one_page_at_a_time(self, monkeypatch) -> None:
+        waits: list[float] = []
+        real_sleep = asyncio.sleep
+
+        async def sleep(seconds: float) -> None:
+            waits.append(seconds)
+            await real_sleep(0)
+
+        monkeypatch.setattr("aura_core.learning.open_apis.asyncio.sleep", sleep)
+        calls = {"extract": 0, "open": 0, "most_open": 0, "limited": 0}
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            params = request.url.params
+            assert params.get("maxlag") == "5"
+            if params.get("list") == "mostviewed":
+                return _json({"query": {"mostviewed": [{"title": "A"}, {"title": "B"}, {"title": "C"}]}})
+            calls["extract"] += 1
+            if calls["extract"] == 2 and not calls["limited"]:
+                calls["limited"] = 1
+                return httpx.Response(429, headers={"retry-after": "7"}, text="")
+            calls["open"] += 1
+            calls["most_open"] = max(calls["most_open"], calls["open"])
+            await real_sleep(0)
+            calls["open"] -= 1
+            title = params["titles"]
+            return _json({"query": {"pages": [{"pageid": ord(title), "title": title, "extract": WORDS}]}})
+
+        docs = await WikipediaFetcher(http_factory=_factory(handler, robots=False)).fetch(
+            _source("https://ar.wikipedia.org/"))
+        assert [d.title for d in docs] == ["A", "B", "C"]
+        assert 7.0 in waits and calls["most_open"] == 1
+
+    async def test_wikipedia_gives_up_after_its_retries(self, monkeypatch) -> None:
+        async def sleep(_seconds: float) -> None:
+            return None
+
+        monkeypatch.setattr("aura_core.learning.open_apis.asyncio.sleep", sleep)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(429, headers={"retry-after": "999"}, text="")
+
+        reader = WikipediaFetcher(http_factory=_factory(handler, robots=False))
+        assert reader._wait({"retry-after": "999"}, 0) == reader.max_wait_s
+        with pytest.raises(httpx.HTTPStatusError) as raised:
+            await reader.fetch(_source("https://ar.wikipedia.org/"))
+        assert _fetch_error(raised.value) == "HTTPStatusError 429"
+
+    def test_standard_router_passes_settings(self, monkeypatch) -> None:
+        from aura_core.config.settings import LearningSettings
+
+        monkeypatch.setenv("AURA_LEARNING_OPENALEX_API_KEY", " k-2 ")
+        monkeypatch.setenv("AURA_LEARNING_SOURCE_CONTACT", "ops@example.org")
+        settings = LearningSettings.from_env()
+        assert settings.openalex_api_key == "k-2" and settings.source_contact == "ops@example.org"
+        assert "k-2" not in repr(settings)
+        router = DefaultSourceFetcher.standard(openalex_api_key=settings.openalex_api_key,
+                                               contact=settings.source_contact)
+        readers = {r.name: r for r in router._readers}
+        assert readers["api:openalex"]._api_key == "k-2"
+        assert "ops@example.org" in readers["api:wikipedia"].user_agent
