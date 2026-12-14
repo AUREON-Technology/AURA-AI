@@ -294,6 +294,7 @@ That needs a check in the Firebase console.
 
 ## Changed since 2026-10-20
 
+- 2026-12-14, `claude/europepmc-fetcher` (draft PR, not deployed): sources on europepmc.org are read through the Europe PMC REST API, one document per open-access article, up to 500 per run (`aura_core/learning/europepmc.py`, plan `docs/plans/europepmc-fetcher_plan.md`).
 - 2026-12-13, `claude/knowledge-licence-force-add` (draft PR, not deployed): Super Admin force-add for knowledge sources past the licence checks, with a required reason, an `overridden` status, a `license_override` record and the `admin.source.force` audit entry (ADR-078, migration 0057).
 - `e7e0db1`: full-system audit at `699f27b`, with a remediation roadmap.
 - `3090b8f`: OpenRouter free models behind the per-slot `ALLOW_PROMPT_TRAINING` consent.
