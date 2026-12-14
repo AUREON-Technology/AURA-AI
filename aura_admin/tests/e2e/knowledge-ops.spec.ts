@@ -94,6 +94,28 @@ test("provenance sends only what changed, and a licence off the allow-list is re
   expect(writes[writes.length - 2]).toEqual({ license_spdx: "GPL-3.0" });
 });
 
+test("a Super Admin can force a licence off the allow-list, with a reason that is shown", async ({ page, request }) => {
+  await openKnowledge(page, "SuperAdmin mock login");
+  await row(page, "handbook").getByRole("button", { name: "Edit the provenance of handbook" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Licence (SPDX id)").fill("GPL-3.0");
+  await dialog.getByTestId("force-licence").check();
+  await page.getByLabel("Type save").fill("save");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  // No reason: the gateway refuses and nothing changes.
+  await expect(dialog.getByText("a forced add needs force_reason", { exact: false })).toBeVisible();
+
+  await dialog.getByLabel("Why (kept on the source and in the audit log)").fill("Signed licence from the publisher");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "handbook")).toContainText("forced");
+  await expect(row(page, "handbook").getByTestId("licence-override")).toContainText("Signed licence from the publisher");
+  const writes = (await ops(request)).provenance_writes;
+  expect(writes[writes.length - 1]).toEqual({
+    license_spdx: "GPL-3.0", force: true, force_reason: "Signed licence from the publisher",
+  });
+});
+
 test("marking a source restricted is its own explicit choice", async ({ page, request }) => {
   await openKnowledge(page, "SuperAdmin mock login");
   await row(page, "handbook").getByRole("button", { name: "Edit the provenance of handbook" }).click();

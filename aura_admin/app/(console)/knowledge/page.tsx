@@ -30,7 +30,37 @@ type RefreshRun = {
   } | null;
 };
 
-const LICENCE_TONE = { approved: "ok", restricted: "bad", unknown: "warn" } as const;
+const LICENCE_TONE = { approved: "ok", restricted: "bad", unknown: "warn", overridden: "warn" } as const;
+
+/**
+ * Super Admin only (ADR-078): skip the licence checks for this source, with a reason the gateway
+ * records on the source and in the audit log. The gateway enforces both the role and the reason.
+ */
+function ForceFields({
+  force, reason, onForce, onReason,
+}: { force: boolean; reason: string; onForce: (v: boolean) => void; onReason: (v: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <label className="flex items-start gap-2 text-[13px]">
+        <input
+          type="checkbox"
+          data-testid="force-licence"
+          className="mt-0.5 size-4 accent-brand"
+          checked={force}
+          onChange={(e) => onForce(e.target.checked)}
+        />
+        <span>{t("knowledge.forceLabel")}</span>
+      </label>
+      {force ? (
+        <Field>
+          {t("knowledge.forceReason")}
+          <Input value={reason} maxLength={500} onChange={(e) => onReason(e.target.value)} />
+        </Field>
+      ) : null}
+    </>
+  );
+}
 
 /** Domains as typed: comma or space separated, as the gateway stores them (lower-case, no blanks). */
 function parseDomains(text: string): string[] {
@@ -52,6 +82,8 @@ function ProvenanceAction({ source, onDone }: { source: KnowledgeSource; onDone:
   const [licence, setLicence] = useState(source.license_spdx ?? "");
   const [attribution, setAttribution] = useState(source.attribution ?? "");
   const [restricted, setRestricted] = useState(source.license_status === "restricted");
+  const [force, setForce] = useState(false);
+  const [forceReason, setForceReason] = useState("");
 
   return (
     <ConfirmDialog
@@ -95,6 +127,7 @@ function ProvenanceAction({ source, onDone }: { source: KnowledgeSource; onDone:
             />
             <span>{t("knowledge.provRestricted")}</span>
           </label>
+          <ForceFields force={force} reason={forceReason} onForce={setForce} onReason={setForceReason} />
         </div>
       }
       onConfirm={async () => {
@@ -107,6 +140,10 @@ function ProvenanceAction({ source, onDone }: { source: KnowledgeSource; onDone:
         if (licence.trim() !== (source.license_spdx ?? "")) body.license_spdx = licence.trim();
         if (attribution.trim() !== (source.attribution ?? "")) body.attribution = attribution.trim();
         if (restricted !== (source.license_status === "restricted")) body.restricted = restricted;
+        if (force) {
+          body.force = true;
+          body.force_reason = forceReason.trim();
+        }
         if (Object.keys(body).length === 0) throw new Error(t("knowledge.provNothing"));
         await api(`/admin/sources/${encodeURIComponent(source.id)}/provenance`, {
           method: "PUT",
@@ -292,6 +329,8 @@ export default function KnowledgePage() {
   const [indexes, setIndexes] = useState<{ physical_name: string; active: boolean }[]>([]);
   const [id, setId] = useState("");
   const [uri, setUri] = useState("https://");
+  const [forceAdd, setForceAdd] = useState(false);
+  const [forceReason, setForceReason] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
@@ -446,6 +485,15 @@ export default function KnowledgePage() {
                       {source.license_spdx ? (
                         <div className="mt-1 text-[12px] text-muted" dir="ltr">{source.license_spdx}</div>
                       ) : null}
+                      {source.license_override ? (
+                        <div className="mt-1 max-w-[260px] text-[12px] text-muted" data-testid="licence-override">
+                          {t("knowledge.forcedBy", {
+                            by: source.license_override.by,
+                            at: source.license_override.at.slice(0, 10),
+                            reason: source.license_override.reason,
+                          })}
+                        </div>
+                      ) : null}
                       {source.ingestible === false && source.license_status !== "restricted" ? (
                         <div className="mt-1 text-[12px] text-muted">{t("knowledge.notIngestible")}</div>
                       ) : null}
@@ -598,12 +646,23 @@ export default function KnowledgePage() {
               size="md"
               title={t("knowledge.registerTitle")}
               confirmText={id || t("knowledge.registerWord")}
+              body={
+                <div className="grid gap-2.5">
+                  <ForceFields force={forceAdd} reason={forceReason} onForce={setForceAdd} onReason={setForceReason} />
+                </div>
+              }
               onConfirm={async () => {
                 await api("/admin/sources", {
                   method: "POST",
-                  body: JSON.stringify({ id, type: "web", uri }),
+                  body: JSON.stringify(
+                    forceAdd
+                      ? { id, type: "web", uri, force: true, force_reason: forceReason.trim() }
+                      : { id, type: "web", uri },
+                  ),
                 });
                 setId("");
+                setForceAdd(false);
+                setForceReason("");
                 await load();
               }}
             >
