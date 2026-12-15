@@ -571,6 +571,30 @@ def purge_audit_and_telemetry_task() -> dict:
         return {"status": "error", "error": type(e).__name__}
 
 
+@celery_app.task(name="tasks.purge_sync_tombstones_task", queue="realtime")
+def purge_sync_tombstones_task() -> dict:
+    """Delete sync tombstones older than ``AURA_SYNC_TOMBSTONE_MAX_AGE_DAYS`` (KAN-230).
+
+    The same function ``scripts/sync_tombstone_gc.py`` runs; it also moves the purge watermark that
+    tells a long-offline device to resync. Without a beat (Railway today) run the script from a cron.
+    """
+    logger.info("Celery task: Purging old sync tombstones...")
+
+    async def run() -> dict:
+        from infrastructure.db.base import get_session_factory, is_configured
+        from services import sync_retention
+
+        if not is_configured():
+            return {"status": "skipped", "reason": "database_not_configured"}
+        return await sync_retention.purge_tombstones(get_session_factory())
+
+    try:
+        return _run_async(run())
+    except Exception as e:
+        logger.error("Sync tombstone purge failed: %s", e, exc_info=True)
+        return {"status": "error", "error": type(e).__name__}
+
+
 @celery_app.task(name="tasks.purge_idempotency_keys_task", queue="realtime")
 def purge_idempotency_keys_task() -> dict:
     """Delete `Idempotency-Key` records past their TTL (roadmap P1.4).

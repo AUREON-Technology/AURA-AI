@@ -370,8 +370,9 @@ class SyncClient {
   Future<SyncResult> _pull() async {
     final tokens = _ref.read(tokenManagerProvider);
     final session = tokens.sessionGeneration;
-    final cursor = await _db.getSyncCursor();
+    var cursor = await _db.getSyncCursor();
     String? page;
+    var resynced = false;
 
     /// Runs [write] in a transaction unless the session changed; false when it did.
     Future<bool> writeForSession(Future<void> Function() write) async {
@@ -411,6 +412,23 @@ class SyncClient {
         }
 
         final body = jsonDecode(response.body) as Map<String, dynamic>;
+        if (body["resync_required"] == true) {
+          // The server purged old tombstones while this device was offline (KAN-230): a delete made
+          // elsewhere may be missing from every pull from now on. Drop the synced rows (keeping what is
+          // still waiting to be pushed) and the cursor, and pull everything again -- once: a server
+          // that keeps asking would otherwise loop forever.
+          if (resynced) {
+            debugPrint("[SyncClient] the server asked for a second resync in one pull; stopping");
+            return const SyncResult.fail(SyncFailureKind.unknown);
+          }
+          resynced = true;
+          if (!await writeForSession(() => _db.resetSyncedRowsForResync())) {
+            return const SyncResult.fail(SyncFailureKind.unauthorized);
+          }
+          cursor = null;
+          page = null;
+          continue;
+        }
         final data = body["data"] as Map<String, dynamic>;
 
         if (!await writeForSession(() => _applyRows(data))) {

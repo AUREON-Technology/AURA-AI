@@ -35,8 +35,8 @@ idempotent upsert, so that is harmless.
 
 **A pull can be paged (INT-013).** A client that sends `limit` gets at most that many rows, plus
 `has_more` and an opaque `next_page` token to send instead of `since` for the next page; the
-cursor it stores is the one on the last page. Without `limit` the pull is one response, as every
-client before paging expects. Pages walk the tables in a fixed order and each table by
+cursor it stores is the one on the last page. A pull without `limit` is capped at `MAX_PULL_LIMIT` rows and
+paged the same way (KAN-230); it used to be the whole account in one response. Pages walk the tables in a fixed order and each table by
 `(sync_txid, id)`, and the final cursor is the *first* page's snapshot xmin (carried in the
 token), so a row written while the pages were being fetched has a txid at or past it and the next
 pull returns it -- the same argument as above, stretched over several requests.
@@ -55,6 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from infrastructure.db.base import get_db, is_configured
 from infrastructure.db.models import SYNCABLE_MODELS
 from infrastructure.db.user_repo import get_or_create_user as _get_or_create_user
+from services import sync_retention
 from services.jwt_auth import verify_access_token
 
 router = APIRouter(prefix="/api/v3", tags=["sync"])
@@ -340,6 +341,11 @@ class SyncPullResponse(BaseModel):
     #: More rows remain; fetch them with `page=next_page`. Always False on an unpaged pull.
     has_more: bool = False
     next_page: Optional[str] = None
+    #: True when the cursor the device sent is at or below the tombstone purge watermark: a delete
+    #: it never saw may have been purged, so it must discard its synced rows and pull from scratch
+    #: (KAN-230). The response then carries no rows and an empty cursor. A client that does not know
+    #: the flag stores the empty cursor and the next pull is a full one, which still repairs it.
+    resync_required: bool = False
 
 
 class SyncMutation(BaseModel):
@@ -396,31 +402,33 @@ async def pull_sync(
     """One round trip for a full delta sync across every domain table, or one page of it.
 
     `since` is the opaque cursor a previous pull returned. The new cursor is this pull's snapshot
-    xmin, read before any row (module docstring). With `limit` the response is one page, and
-    `page=<next_page>` fetches the next one (INT-013).
+    xmin, read before any row (module docstring). The response is one page of at most
+    `MAX_PULL_LIMIT` rows -- `limit` (capped there) or, when omitted, that maximum -- and
+    `page=<next_page>` fetches the next one (INT-013). A cursor behind the tombstone purge
+    watermark answers `resync_required` (KAN-230).
     """
     _require_db_configured()
     user = await _get_or_create_user(db, user_info)
 
     snapshot = (await db.execute(_SNAPSHOT_SQL)).one()
 
-    if limit is None:
-        since_txid = decode_cursor(since, xmax=snapshot.xmax)
-        data: dict[str, list[dict[str, Any]]] = {}
-        for table_name, model in SYNCABLE_MODELS.items():
-            stmt = select(model).where(model.user_id == user.id)
-            if since_txid is not None:
-                stmt = stmt.where(model.sync_txid >= since_txid)
-            rows = (await db.execute(stmt)).scalars().all()
-            data[table_name] = [_row_to_dict(r) for r in rows]
-
-        await db.commit()
-        return SyncPullResponse(data=data, cursor=encode_cursor(snapshot.xmin))
-
-    limit = min(limit, MAX_PULL_LIMIT)
+    # Never an unbounded response (KAN-230): a pull without `limit` used to return the whole
+    # account in one body. It is now the first page of a paged pull, `has_more`/`next_page` say so,
+    # and every shipped client already sends `limit` (`SyncClient.pullPageSize`).
+    limit = MAX_PULL_LIMIT if limit is None else min(limit, MAX_PULL_LIMIT)
     token = decode_page(page, xmax=snapshot.xmax)
     if token is None:
-        token = PageToken(since=decode_cursor(since, xmax=snapshot.xmax), cursor=snapshot.xmin, table=0)
+        # The first page of a pull (a valid token is a continuation, already past this check).
+        since_txid = decode_cursor(since, xmax=snapshot.xmax)
+        watermark = await sync_retention.read_watermark(db)
+        if watermark is not None and since_txid is not None and since_txid <= watermark:
+            # The cursor predates a purge of tombstones: this device may never have heard of a
+            # delete that no longer exists as a row. No rows are sent; it starts over.
+            await db.commit()
+            logger.info("sync pull behind the tombstone watermark; full resync required")
+            return SyncPullResponse(
+                data={name: [] for name in SYNCABLE_MODELS}, cursor="", resync_required=True)
+        token = PageToken(since=since_txid, cursor=snapshot.xmin, table=0)
 
     data = {name: [] for name in SYNCABLE_MODELS}
     remaining = limit
@@ -650,6 +658,25 @@ def _lock_conflict(exc: BaseException) -> bool:
     return False
 
 
+def _is_upsert(raw: dict[str, Any]) -> bool:
+    return str(raw.get("op", "upsert")).lower() != "delete"
+
+
+async def _row_exists(db: AsyncSession, user_id, raw: dict[str, Any]) -> bool:
+    """Whether the mutation edits a row the person already has (so it adds no row)."""
+    model = SYNCABLE_MODELS.get(str(raw.get("table", "")))
+    try:
+        row_id = uuid.UUID(str(raw.get("id", "")))
+    except ValueError:
+        return False
+    if model is None:
+        return False
+    found = (await db.execute(
+        select(model.id).where(model.id == row_id, model.user_id == user_id)
+    )).first()
+    return found is not None
+
+
 @router.post("/sync", response_model=list[SyncMutationResult], response_model_exclude_none=True)
 async def push_sync(
     body: SyncPushRequest,
@@ -687,11 +714,28 @@ async def push_sync(
 
     results: list[SyncMutationResult] = []
     written: dict[tuple[str, uuid.UUID], datetime] = {}
+    quota = sync_retention.quota_from_env()
+    usage = await sync_retention.usage_for(db, user_id) if (quota.max_rows or quota.max_ciphertext_bytes) else None
     for raw in body.mutations:
+        if usage is not None and _is_upsert(raw):
+            growth = sync_retention.payload_ciphertext_bytes(raw.get("payload") if isinstance(raw.get("payload"), dict) else None)
+            refusal = quota.refusal(usage, adding_bytes=growth)
+            if refusal and not await _row_exists(db, user_id, raw):
+                # A new row would push the person past their quota. Edits to rows they already
+                # have, and deletes, are never refused: they must always be able to get under it.
+                results.append(SyncMutationResult(
+                    id=str(raw.get("id", "")), table=str(raw.get("table", "")),
+                    status="error", detail=refusal, retryable=False))
+                continue
         try:
             async with db.begin_nested():
                 outcome = await _apply_mutation(db, user_id, raw, now=now, written=written)
             results.append(outcome)
+            if outcome.status == "applied" and usage is not None and _is_upsert(raw):
+                # Conservative: an edit counts as growth too. The next push measures afresh.
+                usage.rows += 1
+                usage.ciphertext_bytes += sync_retention.payload_ciphertext_bytes(
+                    raw.get("payload") if isinstance(raw.get("payload"), dict) else None)
             if outcome.status == "applied":
                 # Validated already, or it could not have applied.
                 clock = bounded_client_clock(SyncMutation.model_validate(raw).client_updated_at, now=now)
