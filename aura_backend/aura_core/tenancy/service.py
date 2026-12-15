@@ -314,6 +314,7 @@ class TenancyService:
         # still be recorded with the audit entry (D-BILL-3). Nothing is erased, so the earlier
         # ``erase_knowledge`` step no longer applies: the shared knowledge stays, unreachable.
         detail = await self.deleting(workspace_id) if self.deleting is not None else {}
+        members = [m.user_id for m in await self.store.list_members(workspace_id)]
         archive_id = secrets.token_hex(12)
         now = self.clock.now()
         if not await self.store.archive_workspace(workspace_id, archive_id=archive_id, archived_by=actor,
@@ -324,6 +325,8 @@ class TenancyService:
             # shares, dropping caches) is repaired by a retry and never exposes anything.
             await self.workspace_archived(workspace_id, now)
         await self._audit("delete", actor, mine.role, workspace_id, {**detail, "archive_id": archive_id})
+        for member in members:
+            await self._tell_member_removed(workspace_id, member)
         return archive_id
 
     # -- helpers --------------------------------------------------------------------------

@@ -41,6 +41,7 @@ KNOWN_PATHS: dict[tuple[str, str, str], str] = {
     ("users", "sql", "aura_core/adapters/postgres_github_identity.py"): "reads users to resolve the identity's owner",
     ("users", "sql", "aura_core/adapters/postgres_goals.py"): "joins users to scope goals to their owner",
     ("users", "sql", "aura_core/adapters/postgres_insights.py"): "reads users to resolve the insight owner",
+    ("users", "sql", "api/admin_platform.py"): "archive_account marks the row deleted and records the archive (decision register: archive, never erase); moves to the users owner with R7",
     ("users", "sql", "scripts/audit_user_continuity.py"): "operator audit: read-only scan of accounts",
     ("users", "sql", "scripts/import_users_to_firebase.py"): "one-shot operator export to Firebase Auth",
     ("users", "orm", "api/admin_platform.py"): "legacy admin routes: role assignment, erasure (R7)",
