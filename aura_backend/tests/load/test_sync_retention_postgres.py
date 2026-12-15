@@ -213,3 +213,19 @@ class TestPushQuota:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as other:
             theirs = (await other.post("/api/v3/sync", json={"mutations": [_mutation(uuid.uuid4()) for _ in range(2)]})).json()
         assert [r["status"] for r in theirs] == ["applied", "applied"]
+
+
+class TestBeforeTheMigration:
+    async def test_a_pull_still_works_when_the_watermark_table_does_not_exist(self, stack) -> None:
+        """Code deployed ahead of migration 0058 (or a schema built without Alembic, as the legacy
+        integration test does) must not turn every pull into a 500."""
+        import asyncpg
+
+        await _seed_user(stack)
+        conn = await asyncpg.connect(stack.url)
+        try:
+            await conn.execute("DROP TABLE aura_sync_state")
+        finally:
+            await conn.close()
+        body = await stack.client.get("/api/v3/sync", params={"since": "txid:1", "limit": 10})
+        assert body.status_code == 200 and body.json()["resync_required"] is False

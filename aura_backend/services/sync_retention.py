@@ -70,9 +70,19 @@ def tombstone_max_age_days() -> int:
 
 async def read_watermark(db: Any) -> Optional[int]:
     """The highest purged tombstone ``sync_txid``, or ``None`` when nothing was ever purged."""
-    value = (await db.execute(
-        text("SELECT value FROM aura_sync_state WHERE key = :k"), {"k": WATERMARK_KEY}
-    )).scalar()
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        # In a SAVEPOINT: a failed statement would otherwise abort the pull's whole transaction.
+        async with db.begin_nested():
+            value = (await db.execute(
+                text("SELECT value FROM aura_sync_state WHERE key = :k"), {"k": WATERMARK_KEY}
+            )).scalar()
+    except ProgrammingError:
+        # Migration 0058 has not run yet (code deployed first, or a schema built without Alembic):
+        # nothing was ever purged, so there is no watermark. A pull must not fail for that.
+        logger.warning("aura_sync_state is missing; run `alembic upgrade head` (migration 0058)")
+        return None
     return None if value is None else int(value)
 
 
