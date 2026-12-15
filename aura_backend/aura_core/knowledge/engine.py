@@ -43,6 +43,7 @@ from ..ports.llm import EmbeddingProvider, Reranker
 from ..ports.storage import GLOBAL_OWNER, DocumentStore, VectorPoint, VectorStore
 from .chunking import ChunkingConfig, chunk_with_headings
 from .documents import ExtractedBlock
+from .global_corpus import GlobalCorpus
 from .graph_pipeline import KnowledgeGraphPipeline
 from .index_manager import IndexManager
 from .retrieval import BM25Index, HeuristicReranker, reciprocal_rank_fusion
@@ -206,8 +207,13 @@ class KnowledgeEngine:
         metrics: Any = None,
         event_bus: Any = None,
         graph_pipeline: KnowledgeGraphPipeline | None = None,
+        global_corpus: GlobalCorpus | None = None,
     ) -> None:
         self._documents = documents
+        # ADR-081: with AURA_GLOBAL_CORPUS_INFERENCE=cloud the global corpus has its own
+        # collection, embedded by hosted inference, and never enters the shared index or this
+        # process's BM25 index. ``None`` is the local mode, where nothing below changes.
+        self._global = global_corpus
         self._vectors = vectors
         self._embedder = embedder
         self._indexes = index_manager
@@ -253,6 +259,14 @@ class KnowledgeEngine:
         # other. In-process only: across gateway workers the `Idempotency-Key` header is what
         # absorbs a retried request (roadmap P1.4).
         self._ingest_locks = _KeyedLocks()
+
+    def _routes_global(self, owner_id: UserId | None) -> bool:
+        """Whether this owner's chunks go to the hosted-inference collection (ADR-081)."""
+        return self._global is not None and _owner_key(owner_id) == GLOBAL_OWNER
+
+    @property
+    def global_corpus(self) -> GlobalCorpus | None:
+        return self._global
 
     # -- ingestion ---------------------------------------------------------------------
 
@@ -501,7 +515,10 @@ class KnowledgeEngine:
         chunks = build_chunks(document, pieces, chunk_metadata=piece_metadata or None)
 
         identity = await self._indexes.ensure_ready()
-        await self._embed_and_write(chunks, identity)
+        if self._routes_global(owner_id):
+            await self._global.write(chunks)  # type: ignore[union-attr]
+        else:
+            await self._embed_and_write(chunks, identity)
 
         await self._documents.put(document, chunks)
         if previous is not None:
@@ -515,8 +532,9 @@ class KnowledgeEngine:
                 )
             )
 
-        for chunk in chunks:
-            self._lexical.add(chunk.id.value, chunk.content, group=_owner_key(chunk.owner_id))
+        if not self._routes_global(owner_id):
+            for chunk in chunks:
+                self._lexical.add(chunk.id.value, chunk.content, group=_owner_key(chunk.owner_id))
 
         if self._graph_pipeline is not None:
             # Extract from what survived the context guard, not the raw upload: a quarantined
@@ -610,6 +628,8 @@ class KnowledgeEngine:
         if not old_chunks:
             return
         ids = [c.id.value for c in old_chunks]
+        if self._routes_global(previous.owner_id):
+            await self._global.delete(ids)  # type: ignore[union-attr]
         await self._vectors.delete(identity, point_ids=ids)
         for chunk_id in ids:
             self._lexical.remove(chunk_id)
@@ -670,6 +690,8 @@ class KnowledgeEngine:
         removed = await self._documents.tombstone(document_id, owner_id=owner_id)
         for chunk in chunks:
             self._lexical.remove(chunk.id.value)
+        if self._routes_global(document.owner_id):
+            await self._global.delete([c.id.value for c in chunks])  # type: ignore[union-attr]
         await self._remove_points([c.id.value for c in chunks])
         return removed
 
@@ -700,6 +722,10 @@ class KnowledgeEngine:
         return KnowledgeReconciler(
             documents=self._documents, vectors=self._vectors, embedder=self._embedder,
             index_manager=self._indexes, metrics=self._metrics, orphan_grace_s=orphan_grace_s,
+            # The global corpus lives in its own collection in cloud mode: re-embedding it into
+            # the shared index here would undo ADR-081, and deleting the points it still has
+            # there would remove the rollback (they go only with the backfill's cleanup step).
+            skip_owners=frozenset({GLOBAL_OWNER}) if self._global is not None else frozenset(),
         )
 
     async def erase_owner(self, owner_id: UserId) -> int:
@@ -766,23 +792,49 @@ class KnowledgeEngine:
 
         # Dense and lexical run concurrently: they are independent, and serialising them adds
         # the slower one's latency to every turn for no benefit.
+        # ADR-081: in cloud mode the shared index holds users' content only, and the global corpus
+        # is searched in its own collection -- dense with the same local query vector, sparse
+        # with AURA's tokenizer. With no owner, the shared index has nothing to give.
+        split_global = self._global is not None and include_global
+        shared_dense = owner_id is not None or not split_global
         dense_task = asyncio.create_task(
-            self._dense_search(text, identity, owner_id, include_global, filters)
+            self._dense_search(text, identity, owner_id, include_global and not split_global, filters)
+            if shared_dense
+            else self._empty_dense()
         )
         lexical_task = asyncio.create_task(
             self._lexical_search(text, owner_id, include_global)
             if self._hybrid
             else self._empty()
         )
-        dense_hits, lexical_hits = await asyncio.gather(dense_task, lexical_task)
+        global_task = asyncio.create_task(
+            self._global_search(text, filters) if split_global else self._empty_global()
+        )
+        dense_hits, lexical_hits, (global_dense, global_lexical) = await asyncio.gather(
+            dense_task, lexical_task, global_task
+        )
+        if global_dense:
+            # One model on both sides (validated at startup), so cosine scores compare and the
+            # two dense lists merge into one ranking.
+            dense_hits = sorted(
+                [*dense_hits, *global_dense], key=lambda hit: hit[1], reverse=True
+            )[: self._candidate_k]
         if dense_hits:
             dense_hits = await self._drop_inactive_dense(dense_hits)
+        if global_lexical:
+            kept = {
+                chunk_id
+                for chunk_id, _s, _p in await self._drop_inactive_dense(
+                    [(chunk_id, score, {}) for chunk_id, score in global_lexical]
+                )
+            }
+            global_lexical = [hit for hit in global_lexical if hit[0] in kept]
         if lexical_hits:
             lexical_hits = await self._drop_inactive_lexical(
                 lexical_hits, {chunk_id for chunk_id, _score, _payload in dense_hits}
             )
 
-        if not dense_hits and not lexical_hits:
+        if not dense_hits and not lexical_hits and not global_lexical:
             if self._metrics is not None:
                 self._metrics.retrieval_total.labels(strategy=strategy, result="empty").inc()
             return RetrievalResult(query=query, strategy=strategy, candidates_considered=0)
@@ -792,10 +844,18 @@ class KnowledgeEngine:
         lexical_scores = dict(lexical_hits)
         dense_ranking = [c for c, _ in sorted(dense_scores.items(), key=lambda i: i[1], reverse=True)]
         lexical_ranking = [c for c, _ in sorted(lexical_scores.items(), key=lambda i: i[1], reverse=True)]
+        # The global sparse list is its own ranking: its scores (Qdrant IDF dot products) are
+        # not on the in-process BM25 scale, and RRF needs only the order.
+        global_lexical_ranking = [c for c, _ in sorted(global_lexical, key=lambda i: i[1], reverse=True)]
+        lexical_rank_of = {c: i + 1 for i, c in enumerate(lexical_ranking)}
+        for i, chunk_id in enumerate(global_lexical_ranking):
+            lexical_rank_of.setdefault(chunk_id, i + 1)
+            lexical_scores.setdefault(chunk_id, dict(global_lexical)[chunk_id])
 
+        lexical_rankings = [r for r in (lexical_ranking, global_lexical_ranking) if r]
         fused = (
-            reciprocal_rank_fusion([dense_ranking, lexical_ranking], k=self._rrf_k)
-            if self._hybrid and lexical_ranking
+            reciprocal_rank_fusion([dense_ranking, *lexical_rankings], k=self._rrf_k)
+            if self._hybrid and lexical_rankings
             else [(c, dense_scores[c]) for c in dense_ranking]
         )
         candidates = fused[: self._candidate_k]
@@ -822,7 +882,7 @@ class KnowledgeEngine:
                 lexical_score=lexical_scores.get(chunk_id),
                 rerank_score=score if self._rerank_enabled else None,
                 dense_rank=dense_ranking.index(chunk_id) + 1 if chunk_id in dense_scores else None,
-                lexical_rank=lexical_ranking.index(chunk_id) + 1 if chunk_id in lexical_scores else None,
+                lexical_rank=lexical_rank_of.get(chunk_id),
             )
             (results if score >= threshold else below).append(retrieved)
 
@@ -852,6 +912,29 @@ class KnowledgeEngine:
     @staticmethod
     async def _empty() -> list[tuple[str, float]]:
         return []
+
+    @staticmethod
+    async def _empty_dense() -> list[tuple[str, float, Mapping[str, Any]]]:
+        return []
+
+    @staticmethod
+    async def _empty_global() -> tuple[list[tuple[str, float, Mapping[str, Any]]], list[tuple[str, float]]]:
+        return [], []
+
+    async def _global_search(
+        self, text: str, filters: Mapping[str, Any] | None
+    ) -> tuple[list[tuple[str, float, Mapping[str, Any]]], list[tuple[str, float]]]:
+        """The global corpus in its own collection (ADR-081). The query vector is the one the
+        shared search computes -- ``embed_query`` shares it within the turn -- so the question
+        itself is never sent for hosted inference."""
+        assert self._global is not None
+        try:
+            vector: Sequence[float] | None = (await embed_query(self._embedder, text)).first
+        except EmbeddingError:
+            vector = None  # the sparse half still searches the real corpus
+        return await self._global.search(
+            text, vector, limit=self._candidate_k, filters=filters, lexical=self._hybrid
+        )
 
     async def _dense_search(
         self,
@@ -892,7 +975,8 @@ class KnowledgeEngine:
         # global ones. No identity reads only the global group. Selecting shards replaces the
         # per-query pass over every chunk's owner that used to build an allow-list (F-30).
         groups = [owner_id.value] if owner_id else []
-        if include_global:
+        if include_global and self._global is None:
+            # In cloud mode the global corpus has no shard here; its own collection answers.
             groups.append(GLOBAL_OWNER)
         if not groups:
             return []
@@ -1213,6 +1297,8 @@ class KnowledgeEngine:
         count = 0
         async for batch in self._documents.iter_all_chunks(batch_size=500):
             for chunk in batch:
+                if self._routes_global(chunk.owner_id):
+                    continue  # ADR-081: the global corpus is searched in its own collection
                 self._lexical.add(chunk.id.value, chunk.content, group=_owner_key(chunk.owner_id))
                 count += 1
         logger.info("lexical index rebuilt", extra={"chunks": count})

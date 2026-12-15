@@ -369,7 +369,9 @@ class Container:
             batch_size=settings.llm.embedding_batch_size,
         )
 
+        self.global_corpus = self._build_global_corpus()
         self.knowledge = KnowledgeEngine(
+            global_corpus=self.global_corpus,
             documents=self.documents,
             vectors=self.vectors,
             embedder=self.embedder,
@@ -1091,6 +1093,43 @@ class Container:
         raise ConfigurationError(
             f"embedding provider {name!r} is not configured",
             details={"known": [p.name for p in self.settings.llm.providers]},
+        )
+
+    def _build_global_corpus(self) -> Any:
+        """The global corpus on Qdrant Cloud Inference, or ``None`` in the default local mode
+        (ADR-081). Validation (``AuraSettings.validate``) has already refused a ``cloud`` setting
+        without a Qdrant Cloud cluster or with a different local embedding model; this re-checks
+        so a container built without validation cannot half-enable it."""
+        knowledge = self.settings.knowledge
+        if knowledge.global_corpus_inference != "cloud":
+            return None
+        from .config.settings import global_corpus_inference_problems
+
+        problems = global_corpus_inference_problems(
+            knowledge, self.settings.infrastructure, self.settings.llm
+        )
+        if problems:
+            raise ConfigurationError(problems[0], details={"setting": "AURA_GLOBAL_CORPUS_INFERENCE"})
+        from .adapters.qdrant_global import QdrantGlobalCorpus
+        from .knowledge.global_corpus import GlobalCorpus, global_identity
+
+        return GlobalCorpus(
+            store=QdrantGlobalCorpus(
+                url=self.settings.infrastructure.qdrant_url,
+                api_key=self.settings.infrastructure.qdrant_api_key,
+                model=knowledge.cloud_inference_model,
+            ),
+            embedder=self.embedder,
+            identity=global_identity(
+                logical_name=knowledge.global_index_name,
+                schema_version=knowledge.schema_version,
+                model=knowledge.cloud_inference_model,
+                dimension=self.settings.llm.embedding_dimension,
+            ),
+            payload_for=self.index_manager.payload_for,
+            model=knowledge.cloud_inference_model,
+            batch_size=self.settings.llm.embedding_batch_size,
+            metrics=self.metrics,
         )
 
     def _build_vector_store(self) -> Any:
@@ -3554,6 +3593,7 @@ class Container:
             ("embedder", self.embedder),
             ("cache", self.cache_backend),  # Redis
             ("vector store", self.vectors),  # Qdrant
+            ("global corpus", getattr(getattr(self, "global_corpus", None), "store", None)),  # ADR-081
             ("docker sandbox", getattr(self, "docker_sandbox_runner", None)),
             ("host agent relay", getattr(getattr(self, "host_agent_registry", None), "relay", None)),
             ("github client", self.github_client),
@@ -3810,6 +3850,11 @@ class Container:
             "vectors": {
                 "backend": self.settings.infrastructure.vector_backend,
                 "payload_content": self.vector_payload_content,
+            },
+            # ADR-081. Informational, never gates readiness: where the global corpus is embedded.
+            "knowledge": {
+                "global_inference": self.settings.knowledge.global_corpus_inference,
+                **({"global_index": self.global_corpus.status()} if self.global_corpus else {}),
             },
             "embedding": {
                 "provider": self.settings.llm.embedding_provider,

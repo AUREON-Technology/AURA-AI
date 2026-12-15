@@ -36,6 +36,8 @@ __all__ = [
     "GLOBAL_OWNER",
     "require_point_owner",
     "VectorStore",
+    "GlobalPoint",
+    "GlobalCorpusIndex",
     "DocumentStore",
     "MemoryStore",
     "PersonalOsStore",
@@ -155,6 +157,79 @@ class VectorStore(Protocol):
 
     async def drop_index(self, identity: IndexIdentity) -> None:
         """Destroy an index. Implementations must refuse while any alias points at it."""
+        ...
+
+
+class GlobalPoint:
+    """One global-corpus chunk for :class:`GlobalCorpusIndex` (ADR-081).
+
+    ``text`` is what the index's host embeds when ``vector`` is ``None``; it is never stored in
+    the payload. ``vector`` is set when this host embedded the chunk itself (the fallback when
+    hosted inference is unavailable). ``sparse`` is ``(indices, values)`` from
+    :func:`aura_core.knowledge.retrieval.sparse_terms`.
+    """
+
+    __slots__ = ("id", "text", "vector", "sparse", "payload")
+
+    def __init__(
+        self,
+        id: str,
+        *,
+        text: str,
+        payload: Mapping[str, Any],
+        sparse: tuple[Sequence[int], Sequence[float]] = ((), ()),
+        vector: Sequence[float] | None = None,
+    ) -> None:
+        self.id = id
+        self.text = text
+        self.payload = dict(payload)
+        self.sparse = (tuple(int(i) for i in sparse[0]), tuple(float(v) for v in sparse[1]))
+        self.vector = None if vector is None else tuple(float(v) for v in vector)
+
+    def __repr__(self) -> str:  # pragma: no cover - diagnostics
+        return f"GlobalPoint(id={self.id!r}, hosted={self.vector is None})"
+
+
+@runtime_checkable
+class GlobalCorpusIndex(Protocol):
+    """A collection that holds **only** the global corpus, embedded by the index's host (ADR-081).
+
+    Separate from :class:`VectorStore` on purpose: a user's point must never reach a store that
+    sends text to hosted inference, so every implementation refuses a point whose ``owner_id`` is
+    not :data:`GLOBAL_OWNER`, and nothing that writes users' content holds this port.
+    """
+
+    async def ensure_global_index(self, identity: IndexIdentity) -> None:
+        """Create the collection (dense + IDF sparse) if absent; never alter or recreate one."""
+        ...
+
+    async def upsert_global(self, identity: IndexIdentity, points: Sequence[GlobalPoint]) -> int:
+        """Write points. Raises :class:`ValidationError` on a non-global point and
+        ``InferenceUnavailableError`` when the host could not embed."""
+        ...
+
+    async def search_global(
+        self,
+        identity: IndexIdentity,
+        *,
+        vector: Sequence[float] | None,
+        sparse: tuple[Sequence[int], Sequence[float]] | None,
+        limit: int,
+        filters: Mapping[str, Any] | None = None,
+    ) -> tuple[list[tuple[str, float, Mapping[str, Any]]], list[tuple[str, float]]]:
+        """``(dense hits, sparse hits)``, each best first. A part not asked for is empty."""
+        ...
+
+    async def delete_global(self, identity: IndexIdentity, *, point_ids: Sequence[str]) -> int:
+        ...
+
+    async def count_global(self, identity: IndexIdentity) -> int:
+        ...
+
+    async def scan_global(
+        self, identity: IndexIdentity, *, batch_size: int = 1000
+    ) -> AsyncIterator[list[str]]:
+        """Every point id, a batch at a time; absent collection = empty."""
         ...
 
 

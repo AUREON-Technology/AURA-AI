@@ -1,7 +1,25 @@
 # Plan: Qdrant Cloud Inference for the global knowledge corpus
 
-Status: **proposed, not built** (2026-12-15). Nothing here changes behaviour until the owner approves
-the plan and the build ships behind a setting that defaults to today's behaviour.
+Status: **built, not deployed** (2026-12-15, owner said "Build it"). Off by default
+(`AURA_GLOBAL_CORPUS_INFERENCE=local`), so merging changes nothing live. Recorded in ADR-081.
+
+## As built (where the code differs from the plan below)
+- The adapter is its own file, `aura_core/adapters/qdrant_global.py` (`QdrantGlobalCorpus`), and the
+  engine side is `aura_core/knowledge/global_corpus.py` (`GlobalCorpus`), not new methods on
+  `qdrant_store.py`.
+- The global collection uses a physical name from `global_identity()` (no alias); its logical name
+  is `AURA_KNOWLEDGE_GLOBAL_INDEX_NAME` (default `aura_knowledge_global`).
+- `search_global` sends the dense and sparse requests in one `query_batch_points` call and the
+  engine fuses them with the user's rankings by RRF (global dense hits join the dense ranking by
+  cosine; global sparse hits are their own ranking), instead of server-side RRF.
+- `verify` checks that the global collection holds exactly the active global chunks and that each
+  sampled chunk finds itself in its top 5 (self recall ≥ 0.9), instead of `evaluate_promotion`.
+- In cloud mode the reconciler skips the `global` owner in the shared collection. After a rollback to
+  `local`, the reconciler re-embeds missing global chunks locally on its own, so no manual re-ingest
+  is needed.
+- Cloud mode is its own opt-in: it is a deliberate exception to the "no inference leaves our
+  infrastructure" rule, for public corpus text only, and `AURA_ALLOW_HOSTED_INFERENCE` does not
+  cover it (ADR-081).
 
 ## Goal
 On 2026-12-15 the owner received Qdrant's newsletter saying every Qdrant-hosted embedding model is now
@@ -70,7 +88,7 @@ cannot leave AURA-AI's memory.
 Sources: qdrant.tech/documentation/cloud/inference, /documentation/inference/cloud-inference,
 /documentation/inference/inference-bm25, /documentation/embeddings/qdrant-cloud-inference.
 
-## Decisions (proposed; owner to confirm before build)
+## Decisions (owner approved by asking to build, 2026-12-15)
 1. **Scope: global corpus only.** Points whose owner is a user are never sent as text. Enforced in
    the adapter, not just by callers (a guard that raises if any `owner_id != "global"`).
 2. **Dense: `intfloat/multilingual-e5-small` via Cloud Inference for global ingest.** Queries keep
@@ -164,8 +182,7 @@ and the global point count; additive.
 
 **Rollback:** set `AURA_GLOBAL_CORPUS_INFERENCE=local` and redeploy. Reads go back to the shared
 collection, which still has the global points until step 6. Global documents ingested while on
-`cloud` exist only in the global collection, so after rollback run a re-ingest of those sources
-(Run now) to write them back locally.
+`cloud` exist only in the global collection; after rollback the reconciler re-embeds them locally.
 
 ## Tests
 - Settings: defaults, validation errors for `cloud` with memory backend or mismatched model.

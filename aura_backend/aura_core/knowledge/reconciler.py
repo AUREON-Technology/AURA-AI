@@ -35,9 +35,12 @@ class KnowledgeReconciler:
     def __init__(
         self, *, documents: DocumentStore, vectors: VectorStore, embedder: EmbeddingProvider,
         index_manager: IndexManager, metrics: Any = None, batch_size: int = 64,
-        orphan_grace_s: float = 120.0,
+        orphan_grace_s: float = 120.0, skip_owners: frozenset[str] = frozenset(),
     ) -> None:
         self._documents = documents
+        # Owner keys this index does not reconcile at all: neither restored nor treated as
+        # orphans. The global sentinel, when the global corpus has its own collection (ADR-081).
+        self._skip = skip_owners
         self._vectors = vectors
         self._embedder = embedder
         self._indexes = index_manager
@@ -62,9 +65,11 @@ class KnowledgeReconciler:
         points: dict[str, set[str]] = {}
         async for batch in self._vectors.scan_points(identity):
             for point_id, owner in batch:
+                if owner in self._skip:
+                    continue
                 points.setdefault(owner, set()).add(point_id)
         report.indexed = sum(len(v) for v in points.values())
-        owners = sorted(set(await self._documents.active_owner_keys()))
+        owners = sorted(set(await self._documents.active_owner_keys()) - self._skip)
         report.owners = len(owners)
 
         wanted_by_owner: dict[str, set[str]] = {}
