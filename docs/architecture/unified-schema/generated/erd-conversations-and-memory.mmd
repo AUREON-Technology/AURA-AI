@@ -1,0 +1,40 @@
+erDiagram
+  aura_assets {
+    text id PK
+    text workspace_id FK
+  }
+  aura_feedback {
+    text id PK
+  }
+  aura_memories {
+    text id PK
+    text archive_id FK
+  }
+  aura_message_assets {
+    uuid message_id PK
+    text asset_id PK
+  }
+  aura_shared_conversations {
+    text id PK
+    text workspace_id FK
+  }
+  aura_turn_telemetry {
+    text turn_id PK
+  }
+  conversations {
+    uuid id PK
+    uuid user_id FK
+    text workspace_id FK
+  }
+  memories {
+    uuid id PK
+    uuid user_id FK
+  }
+  messages {
+    uuid id PK
+    character_varying conversation_id FK
+    uuid user_id FK
+  }
+  aura_assets ||--o{ aura_message_assets : "aura_message_assets_asset_id_fkey"
+  messages ||--o{ aura_message_assets : "aura_message_assets_message_id_fkey"
+  conversations ||--o{ messages : "messages_conversation_fkey"

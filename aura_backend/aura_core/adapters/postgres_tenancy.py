@@ -11,6 +11,7 @@ enforced by partial unique indexes, so a race the code missed still cannot break
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
@@ -90,6 +91,13 @@ class PostgresTenancyStore:
     async def get_workspace(self, workspace_id: str) -> Workspace | None:
         pool = await self._conn()
         async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                f"SELECT {_WS} FROM aura_workspaces WHERE id = $1 AND archived_at IS NULL", workspace_id)
+        return _workspace(row) if row else None
+
+    async def get_workspace_including_archived(self, workspace_id: str) -> Workspace | None:
+        pool = await self._conn()
+        async with pool.acquire() as conn:
             row = await conn.fetchrow(f"SELECT {_WS} FROM aura_workspaces WHERE id = $1", workspace_id)
         return _workspace(row) if row else None
 
@@ -97,15 +105,44 @@ class PostgresTenancyStore:
         pool = await self._conn()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                f"SELECT {_WS} FROM aura_workspaces WHERE personal_owner = $1", user_id
+                f"SELECT {_WS} FROM aura_workspaces WHERE personal_owner = $1 AND archived_at IS NULL", user_id
             )
         return _workspace(row) if row else None
 
-    async def delete_workspace(self, workspace_id: str) -> None:
+    async def archive_workspace(self, workspace_id: str, *, archive_id: str, archived_by: str,
+                                reason: str | None, at: datetime) -> bool:
         pool = await self._conn()
         async with pool.acquire() as conn:
-            # Members and invites go with it (ON DELETE CASCADE).
-            await conn.execute("DELETE FROM aura_workspaces WHERE id = $1", workspace_id)
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    "SELECT id FROM aura_workspaces WHERE id = $1 AND archived_at IS NULL FOR UPDATE", workspace_id)
+                if row is None:
+                    return False
+                members = await conn.fetch(
+                    "SELECT user_id, role FROM aura_workspace_members WHERE workspace_id = $1 ORDER BY joined_at, user_id",
+                    workspace_id)
+                snapshot = json.dumps([{"user_id": m["user_id"], "role": m["role"]} for m in members])
+                await conn.execute(
+                    "INSERT INTO aura_archives (id, scope_type, scope_id, attributed_type, attributed_id, archived_by, "
+                    "archived_at, reason, state, owner_snapshot) VALUES ($1, 'workspace', $2, 'workspace', $2, $3, $4, $5, "
+                    "'archived', $6::jsonb)", archive_id, workspace_id, archived_by, at, reason, snapshot)
+                await conn.execute(
+                    "UPDATE aura_workspaces SET archived_at = $1, archive_id = $2 WHERE id = $3", at, archive_id, workspace_id)
+        return True
+
+    async def restore_workspace(self, workspace_id: str, *, at: datetime) -> bool:
+        pool = await self._conn()
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    "SELECT archive_id FROM aura_workspaces WHERE id = $1 AND archived_at IS NOT NULL FOR UPDATE",
+                    workspace_id)
+                if row is None:
+                    return False
+                await conn.execute("UPDATE aura_workspaces SET archived_at = NULL, archive_id = NULL WHERE id = $1",
+                                   workspace_id)
+                await conn.execute("UPDATE aura_archives SET state = 'restored' WHERE id = $1", row["archive_id"])
+        return True
 
     async def memberships_of(self, user_id: str) -> list[tuple[Workspace, Membership]]:
         pool = await self._conn()
@@ -114,7 +151,7 @@ class PostgresTenancyStore:
                 "SELECT w.id, w.kind, w.name, w.created_by, w.created_at, "
                 "m.workspace_id, m.user_id, m.role, m.invited_by, m.joined_at, m.email "
                 "FROM aura_workspace_members m JOIN aura_workspaces w ON w.id = m.workspace_id "
-                "WHERE m.user_id = $1 ORDER BY w.created_at, w.id",
+                "WHERE m.user_id = $1 AND w.archived_at IS NULL ORDER BY w.created_at, w.id",
                 user_id,
             )
         return [(_workspace(r), _member(r)) for r in rows]
@@ -123,7 +160,8 @@ class PostgresTenancyStore:
         pool = await self._conn()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                f"SELECT {_MEMBER} FROM aura_workspace_members WHERE workspace_id = $1 AND user_id = $2",
+                f"SELECT {_MEMBER} FROM aura_workspace_members m WHERE workspace_id = $1 AND user_id = $2 "
+                "AND NOT EXISTS (SELECT 1 FROM aura_workspaces w WHERE w.id = m.workspace_id AND w.archived_at IS NOT NULL)",
                 workspace_id, user_id,
             )
         return _member(row) if row else None

@@ -22,6 +22,8 @@ class InMemoryTenancyStore:
         self._workspaces: dict[str, Workspace] = {}
         self._members: dict[tuple[str, str], Membership] = {}
         self._invites: dict[str, Invite] = {}
+        #: workspace id -> (archive id, archived_by, reason, at, owner snapshot)
+        self.archives: dict[str, dict] = {}
         self._lock = asyncio.Lock()
 
     async def create_workspace(self, ws: Workspace, owner: Membership) -> None:
@@ -40,29 +42,41 @@ class InMemoryTenancyStore:
         return None
 
     async def get_workspace(self, workspace_id: str) -> Workspace | None:
+        return None if workspace_id in self.archives else self._workspaces.get(workspace_id)
+
+    async def get_workspace_including_archived(self, workspace_id: str) -> Workspace | None:
         return self._workspaces.get(workspace_id)
 
     async def personal_workspace(self, user_id: str) -> Workspace | None:
-        return self._personal(user_id)
+        ws = self._personal(user_id)
+        return None if ws is not None and ws.id in self.archives else ws
 
-    async def delete_workspace(self, workspace_id: str) -> None:
+    async def archive_workspace(self, workspace_id: str, *, archive_id: str, archived_by: str,
+                                reason: str | None, at: datetime) -> bool:
         async with self._lock:
-            self._workspaces.pop(workspace_id, None)
-            for key in [k for k in self._members if k[0] == workspace_id]:
-                del self._members[key]
-            for key in [k for k, i in self._invites.items() if i.workspace_id == workspace_id]:
-                del self._invites[key]
+            if workspace_id not in self._workspaces or workspace_id in self.archives:
+                return False
+            self.archives[workspace_id] = {
+                "archive_id": archive_id, "archived_by": archived_by, "reason": reason, "at": at,
+                "owner_snapshot": [{"user_id": u, "role": m.role.value}
+                                   for (w, u), m in self._members.items() if w == workspace_id],
+            }
+            return True
+
+    async def restore_workspace(self, workspace_id: str, *, at: datetime) -> bool:
+        async with self._lock:
+            return self.archives.pop(workspace_id, None) is not None
 
     async def memberships_of(self, user_id: str) -> list[tuple[Workspace, Membership]]:
         found = [
             (self._workspaces[ws_id], m)
             for (ws_id, uid), m in self._members.items()
-            if uid == user_id and ws_id in self._workspaces
+            if uid == user_id and ws_id in self._workspaces and ws_id not in self.archives
         ]
         return sorted(found, key=lambda pair: (pair[0].created_at, pair[0].id))
 
     async def get_membership(self, workspace_id: str, user_id: str) -> Membership | None:
-        return self._members.get((workspace_id, user_id))
+        return None if workspace_id in self.archives else self._members.get((workspace_id, user_id))
 
     async def list_members(self, workspace_id: str) -> list[Membership]:
         members = [m for (ws_id, _), m in self._members.items() if ws_id == workspace_id]

@@ -92,30 +92,47 @@ async def test_former_owner_keeps_invites_an_admin_may_send(service) -> None:
 # -- F10 ------------------------------------------------------------------------------------------
 
 
-async def test_deleting_a_team_erases_its_knowledge(container) -> None:
+async def test_deleting_a_team_archives_it_and_keeps_its_knowledge(container) -> None:
+    """Decision register: deleting a workspace archives it. Its corpus is kept but nothing can reach it:
+    the workspace no longer resolves, so no retrieval scope is ever built for it."""
+    from aura_core.domain.errors import AuthorizationError
     tenancy = container.tenancy
-    tenancy.erase_knowledge = container.knowledge.erase_owner
+    seen: list[str] = []
+
+    async def hook(workspace_id, now):
+        seen.append(workspace_id)
+
+    tenancy.workspace_archived = hook
     team = await tenancy.create_team("owner", "Acme")
     other = await tenancy.create_team("owner", "Other")
     scope, other_scope = UserId(workspace_scope(team.id)), UserId(workspace_scope(other.id))
     await container.knowledge.ingest(content="Shared runbook for the team.", title="Runbook", owner_id=scope)
     await container.knowledge.ingest(content="Another team's notes.", title="Notes", owner_id=other_scope)
-    assert await container.documents.list_active(owner_id=scope, limit=10)
-    await tenancy.delete_team("owner", team.id)
-    left = await container.documents.list_active(owner_id=scope, limit=10)
-    assert [d for d in left if d.owner_id is not None and d.owner_id.value == scope.value] == []
+    archive_id = await tenancy.delete_team("owner", team.id)
+    assert archive_id and seen == [team.id]
+    with pytest.raises(AuthorizationError):
+        await tenancy.resolve("owner", team.id)                       # unreachable ...
+    listed = [w.id for w, _m in await tenancy.list_for("owner")]
+    assert team.id not in listed and other.id in listed
+    kept = await container.documents.list_active(owner_id=scope, limit=10)
+    assert [d for d in kept if d.owner_id is not None and d.owner_id.value == scope.value]   # ... but kept
     assert await container.documents.list_active(owner_id=other_scope, limit=10)
 
 
-async def test_failed_erasure_keeps_the_team(service) -> None:
-    async def broken(owner_id):
-        raise RuntimeError("vector store down")
+async def test_a_failing_archive_hook_does_not_undo_the_archive(service) -> None:
+    from aura_core.domain.errors import AuthorizationError
 
-    service.erase_knowledge = broken
+    async def broken(workspace_id, now):
+        raise RuntimeError("cache backend down")
+
+    service.workspace_archived = broken
     ws = await service.create_team("owner", "Acme")
     with pytest.raises(RuntimeError):
         await service.delete_team("owner", ws.id)
-    assert await service.store.get_workspace(ws.id) is not None   # retry-able, not orphaned
+    # The workspace is already unreachable; a failed follow-up never re-exposes it.
+    with pytest.raises(AuthorizationError):
+        await service.resolve("owner", ws.id)
+    assert await service.store.get_workspace_including_archived(ws.id) is not None
 
 
 # -- F41 ------------------------------------------------------------------------------------------

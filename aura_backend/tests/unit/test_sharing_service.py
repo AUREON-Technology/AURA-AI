@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from aura_core.adapters.sharing import InMemorySharedConversationStore
-from aura_core.domain.errors import AuthorizationError, ValidationError
+from aura_core.domain.errors import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from aura_core.domain.sharing import MAX_SHARED_CHARS, MAX_SHARED_MESSAGES
 from aura_core.domain.tenancy import WorkspaceRole
 from aura_core.sharing import SharingService
@@ -102,3 +102,39 @@ async def test_sharing_is_audited_without_content(container, sharing) -> None:
     await sharing.share("amy", ws, "c1", "Secret plan", MSGS)
     events = [e for e in await container.audit.query(limit=50) if e.action.startswith("workspace.share")]
     assert events and "Railway" not in repr([e.detail for e in events])
+
+
+async def test_unshare_revokes_and_reshare_restarts_the_thirty_day_expiry(container, sharing, clock) -> None:
+    from datetime import timedelta
+    from aura_core.domain.sharing import SHARE_TTL
+    ws = await _team(container, ("amy", WorkspaceRole.MEMBER))
+    first = await sharing.share("amy", ws, "chat-1", "v1", MSGS)
+    assert first.expires_at == first.created_at + SHARE_TTL
+    await sharing.unshare("amy", ws, first.id)
+    with pytest.raises(NotFoundError):
+        await sharing.get("amy", ws, first.id)
+    clock.advance(3 * 86400)
+    again = await sharing.share("amy", ws, "chat-1", "v2", MSGS)
+    assert again.id == first.id and again.expires_at == clock.now() + SHARE_TTL
+
+
+async def test_a_share_stops_being_readable_after_it_expires(container, sharing, clock) -> None:
+    from datetime import timedelta
+    from aura_core.domain.sharing import SHARE_TTL
+    ws = await _team(container, ("amy", WorkspaceRole.MEMBER))
+    shared = await sharing.share("amy", ws, "chat-1", "t", MSGS)
+    clock.advance(SHARE_TTL.total_seconds() + 1)
+    assert await sharing.list("amy", ws) == []
+    with pytest.raises(NotFoundError):
+        await sharing.get("amy", ws, shared.id)
+
+
+async def test_the_cap_counts_only_active_shares(container, sharing, monkeypatch) -> None:
+    import aura_core.sharing.service as svc
+    monkeypatch.setattr(svc, "MAX_SHARES_PER_MEMBER", 1)
+    ws = await _team(container, ("amy", WorkspaceRole.MEMBER))
+    a = await sharing.share("amy", ws, "chat-1", "t", MSGS)
+    with pytest.raises(ConflictError):
+        await sharing.share("amy", ws, "chat-2", "t", MSGS)
+    await sharing.unshare("amy", ws, a.id)
+    await sharing.share("amy", ws, "chat-2", "t", MSGS)

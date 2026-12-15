@@ -12,7 +12,8 @@ __all__ = ["register_sharing_ops"]
 
 def _summary(c: Any) -> dict:
     return {"id": c.id, "title": c.title, "shared_by": c.shared_by, "source_id": c.source_id,
-            "created_at": c.created_at.isoformat()}
+            "created_at": c.created_at.isoformat(),
+            "expires_at": c.expires_at.isoformat() if c.expires_at else None}
 
 
 def register_sharing_ops(router: Any, container: Any, *, principal: Callable, Depends: Any,

@@ -80,17 +80,17 @@ class TestForgetIsAudited:
         assert event.detail["forgotten"] is True
 
     async def test_a_partial_erasure_is_recorded_as_one(self, container, no_database, monkeypatch) -> None:
-        async def broken(_owner):
-            raise RuntimeError("vector store down")
+        async def broken(*_a, **_k):
+            raise RuntimeError("database down")
 
-        monkeypatch.setattr(container.memory, "forget_owner", broken)
+        monkeypatch.setattr(container.sharing.store, "revoke_by_sharer", broken)
 
         response = _app(container).post("/api/v3/admin/users/someone/forget", headers=_root_headers())
 
         assert response.status_code == 200, response.text
         [event] = await container.audit.query(action="admin.user.forget")
         assert event.outcome == "partial"
-        assert "memories" in event.detail["failed"]
+        assert "shared_chats_hidden" in event.detail["failed"]
 
 
 def vars_of(event) -> dict:

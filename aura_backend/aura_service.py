@@ -243,6 +243,14 @@ def _register_auth_state_handler(app) -> None:
         )
 
 
+def _register_account_deleted_handler(app) -> None:
+    from infrastructure.db.user_repo import AccountDeletedError
+
+    @app.exception_handler(AccountDeletedError)
+    async def account_deleted_handler(request, exc: AccountDeletedError):
+        return JSONResponse(status_code=403, content={"detail": {"error": "account_deleted"}})
+
+
 def _register_inference_budget_handler(app) -> None:
     from services.budget import InferenceBudgetExceededException
 
@@ -442,6 +450,7 @@ def create_app():
     _warn_if_no_console_operator(settings)
     _register_inference_budget_handler(app)
     _register_auth_state_handler(app)
+    _register_account_deleted_handler(app)
     _apply_http_limits(app, settings)
     _apply_cors(app)
     # Last, so outermost: a request the size limit, rate limiter or CORS refuses is counted too.

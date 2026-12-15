@@ -85,3 +85,25 @@ async def test_operator_forget_refuses_a_team_owner_too(container, monkeypatch) 
         await erase_account(container, "own", unknown_user_ok=True)
     assert refused.value.status_code == 409 and refused.value.detail["error"] == "owns_team_workspaces"
     assert len(await container.memory._store.list_for_owner(UserId("own"), include_superseded=True)) == 1
+
+
+async def test_deleting_an_account_archives_instead_of_erasing(client, container) -> None:
+    """Decision register: archive, never erase. Seats are released, shares hidden, the personal workspace
+    archived; memories and everything else stay."""
+    from aura_core.domain.sharing import SHARE_TTL  # noqa: F401  (the share is created below)
+    ws = await _team(container)
+    personal = await container.tenancy.ensure_personal("amy")
+    await container.memory.remember(owner_id=UserId("amy"), content="keep me", subject="s")
+    await container.sharing.share("amy", ws.id, "chat-1", "Plan", [{"role": "user", "text": "hi"}])
+    assert len(await container.sharing.list("own", ws.id)) == 1
+
+    body = _delete(client, "amy").json()
+    assert body["forgotten"] is True and body["archived"] is True
+    assert body["counts"]["shared_chats_hidden"] == 1 and body["counts"]["seats_released"] == 1
+
+    assert await container.sharing.list("own", ws.id) == []                       # hidden, quota freed
+    assert await container.tenancy.store.get_membership(ws.id, "amy") is None     # seat released
+    assert await container.tenancy.store.get_workspace(personal.id) is None       # personal workspace archived
+    assert (await container.tenancy.store.get_workspace_including_archived(personal.id)) is not None
+    assert len(await container.memory._store.list_for_owner(UserId("amy"), include_superseded=True)) == 1
+    assert any("permanent erasure is not enabled" in line for line in body["not_erased"])
