@@ -37,6 +37,8 @@ _DOES_NOT = [
     "انت مين؟",
     "translate 'good morning' to French",
     "النتيجة النهائية للحل؟",
+    "What should I cook tonight?",
+    "remind me to call mom tonight",
 ]
 
 
