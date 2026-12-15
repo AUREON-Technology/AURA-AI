@@ -19,6 +19,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import ipaddress
+import json
 import math
 import operator
 import re
@@ -761,6 +762,39 @@ def _without_fragment(url: str) -> str:
     return url.split("#", 1)[0]
 
 
+def _first_result_url(value: str) -> str | None:
+    """The first result's address when ``value`` is a ``web_search`` result (``{"results": [...]}``)
+    or a JSON list of results or addresses, else ``None``.
+
+    A plan that reads "the top search result" hands fetch_url the search step's whole output
+    (``${s1.output}``): the planner cannot know the address before the search has run.
+    """
+    text = value.strip()
+    if not text.startswith(("{", "[")):
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    items = data.get("results") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return None
+    for item in items:
+        candidate = item.get("url") if isinstance(item, dict) else item
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return None
+
+
+def _https_form(url: str) -> str:
+    """``url`` with a plain ``http://`` scheme read as ``https://``. Search engines still list many
+    sites by their old http address; fetch_url never sends a request in the clear, so it asks for
+    the same address over https instead of refusing the link outright."""
+    if url[:7].lower() == "http://":
+        return "https://" + url[7:]
+    return url
+
+
 async def _assert_resolves_publicly(host: str, tool_name: str) -> tuple[str, ...]:
     """Resolve ``host`` once, refuse it if any answer is private, and return the answers.
 
@@ -876,7 +910,10 @@ def build_http_tool(
         "Fetch the text content of a web page, or of a PDF (read in full, every page). Long content "
         "comes back in parts: the result says which characters it holds and the offset to pass to "
         "read the next. Redirects are followed. " + scope,
-        param("url", "string", "The https URL to fetch.", max_length=2000),
+        # Room for a whole web_search result (at most 12,000 characters), whose first result is
+        # read: that is what a plan step's "${s1.output}" hands over.
+        param("url", "string", "The URL to fetch (a plain http link is read over https), or a "
+              "web_search step's output, whose first result is read.", max_length=12_000),
         param("offset", "integer", "Character offset to continue from when a result says it is not "
               "the whole text. Omit to start at the beginning.", required=False, minimum=0, default=0),
         category=ToolCategory.KNOWLEDGE,
@@ -894,10 +931,22 @@ def build_http_tool(
         tags=("untrusted_content", NETWORK_TAG, PUBLIC_WEB_OUTPUT_TAG),
     )
     async def fetch_url(url: str, context: ToolContext, offset: int = 0) -> str:
+        notes: list[str] = []
+        picked = _first_result_url(url)
+        if picked is not None:
+            url = picked
+            notes.append(f"Read the first search result: {_without_fragment(url)}.")
+        listed = url.strip()
+        url = _https_form(listed)
+        if url != listed:
+            notes.append("The link was plain http; the page was asked for over https.")
         _assert_public_url(url, allowlist, "fetch_url")
         first_host = (urlparse(url).hostname or "").lower()
         if open_web and getattr(context, "tainted", False) and not _host_listed(first_host, allowlist):
-            vouched = {_without_fragment(u) for u in (getattr(context, "search_result_urls", None) or ())}
+            vouched = {
+                _https_form(_without_fragment(u))
+                for u in (getattr(context, "search_result_urls", None) or ())
+            }
             if _without_fragment(url) not in vouched:
                 raise ToolExecutionError(
                     "this turn has read outside content, so fetch_url opens only an address web_search "
@@ -910,7 +959,6 @@ def build_http_tool(
         except ImportError as exc:  # pragma: no cover
             raise ToolExecutionError("httpx is not installed", tool="fetch_url") from exc
 
-        notes: list[str] = []
         current = _without_fragment(url)  # never sent to a server anyway
         hops = 0
         while True:

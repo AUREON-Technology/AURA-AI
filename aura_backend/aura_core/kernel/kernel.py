@@ -114,6 +114,7 @@ from ..llm.complexity import assess_complexity
 from ..llm.deadline import generation_budget, no_generation_budget, paused_generation_budget
 from ..llm.router import (
     TurnBudget,
+    attempt_label,
     current_turn_budget,
     generation_purpose,
     no_turn_budget,
@@ -593,6 +594,59 @@ def _clear_cancellation() -> None:
     if uncancel is not None:
         while task.cancelling() > 0:
             uncancel()
+
+
+_WEB_RESULT_TOOLS = frozenset({"web_search"})
+_WEB_RESULTS_SHOWN = 5
+
+
+def _web_results_answer(tool_results: Sequence[tuple[str, str]]) -> str | None:
+    """A plain answer listing what this turn's web searches found, or ``None`` when they found
+    nothing (or no search ran).
+
+    Used only when every provider failed on the final answer *after* the plan's steps ran: the
+    person still gets the pages, not just "Cloud AI is currently unavailable". Titles and
+    addresses only -- never a snippet, which is untrusted page text -- each title flattened to one
+    line and cut, each address kept only when it is plain http(s) with no spaces.
+    """
+    seen: set[str] = set()
+    lines: list[str] = []
+    for label, text in tool_results:
+        if label not in _WEB_RESULT_TOOLS or not isinstance(text, str):
+            continue
+        try:
+            data = json.loads(text)
+        except (ValueError, RecursionError):
+            continue
+        items = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            url = item.get("url")
+            if (
+                not isinstance(url, str)
+                or not url.lower().startswith(("https://", "http://"))
+                or any(c.isspace() for c in url)
+                or url in seen
+            ):
+                continue
+            seen.add(url)
+            title = " ".join(str(item.get("title") or "").split())[:120] or url
+            lines.append(f"{len(lines) + 1}. {title}: {url}")
+            if len(lines) >= _WEB_RESULTS_SHOWN:
+                break
+        if len(lines) >= _WEB_RESULTS_SHOWN:
+            break
+    if not lines:
+        return None
+    return (
+        "The cloud model didn't answer this time, so I couldn't summarise what I found. "
+        "Here are the pages my search returned:\n\n"
+        + "\n".join(lines)
+        + "\n\nPlease try again in a moment for a full answer."
+    )
 
 
 def _stream_error_outcome(exc: AuraError) -> TurnOutcome:
@@ -1467,27 +1521,45 @@ class AIKernel:
                 provider = model = None
                 ttft_ms: float | None = None
                 stage_start = time.perf_counter()
-                async for chunk in deps.router.stream(completion, budget=budget):
-                    if chunk.usage is not None:
-                        last_usage = chunk.usage
-                    provider = chunk.provider or provider
-                    model = chunk.model or model
-                    if chunk.delta:
-                        if ttft_ms is None:
-                            ttft_ms = (time.perf_counter() - started) * 1000.0
-                        collected.append(chunk.delta)
-                        yield {"type": "token", "text": chunk.delta}
-                    if chunk.tool_calls:
-                        # Informational only. Dispatching these would bypass taint/confirmation
-                        # (ADR-006); planning/execution above is the only execute path.
-                        saw_tool_calls = True
-                        yield {
-                            "type": "tool_calls",
-                            "calls": [
-                                {"name": c.name, "arguments": dict(c.arguments)}
-                                for c in chunk.tool_calls
-                            ],
-                        }
+                answer_from_tools = False
+                try:
+                    async for chunk in deps.router.stream(completion, budget=budget):
+                        if chunk.usage is not None:
+                            last_usage = chunk.usage
+                        provider = chunk.provider or provider
+                        model = chunk.model or model
+                        if chunk.delta:
+                            if ttft_ms is None:
+                                ttft_ms = (time.perf_counter() - started) * 1000.0
+                            collected.append(chunk.delta)
+                            yield {"type": "token", "text": chunk.delta}
+                        if chunk.tool_calls:
+                            # Informational only. Dispatching these would bypass taint/confirmation
+                            # (ADR-006); planning/execution above is the only execute path.
+                            saw_tool_calls = True
+                            yield {
+                                "type": "tool_calls",
+                                "calls": [
+                                    {"name": c.name, "arguments": dict(c.arguments)}
+                                    for c in chunk.tool_calls
+                                ],
+                            }
+                except AllProvidersFailedError as exc:
+                    # Every provider failed on the answer itself, after the plan's steps had run.
+                    # When nothing was streamed yet and the web steps found pages, the turn still
+                    # gives the person what they found instead of losing it all to an error.
+                    found = None if collected else _web_results_answer(tool_results)
+                    if found is None:
+                        raise
+                    logger.warning(
+                        "answer generation failed after tools; showing what the tools found",
+                        extra={"attempts": [
+                            attempt_label(a) for a in exc.attempts if isinstance(a, Mapping)
+                        ][:8]},
+                    )
+                    answer_from_tools = True
+                    collected.append(found)
+                    yield {"type": "token", "text": found}
 
                 answer = "".join(collected)
                 empty_generation_fallback = empty_unanswered = False
@@ -1614,8 +1686,14 @@ class AIKernel:
                     route=request.route,
                     agent=resolved_agent,
                     requested_agent=request.agent,
-                    outcome=TurnOutcome.DEGRADED if empty_unanswered else TurnOutcome.SUCCESS,
-                    error_kind="empty_generation" if empty_unanswered else None,
+                    outcome=(
+                        TurnOutcome.DEGRADED if empty_unanswered or answer_from_tools
+                        else TurnOutcome.SUCCESS
+                    ),
+                    error_kind=(
+                        "empty_generation" if empty_unanswered
+                        else "generation_failed" if answer_from_tools else None
+                    ),
                     provider=provider,
                     model=model,
                     # A failover before the first token is invisible in the frames (audit C2).
@@ -1662,6 +1740,8 @@ class AIKernel:
                 degraded_reasons = list(telemetry.degraded_reasons)
                 if searched_empty and "empty_retrieval" not in degraded_reasons:
                     degraded_reasons.append("empty_retrieval")
+                if answer_from_tools:
+                    degraded_reasons.append("generation_failed")
                 lookups = current_turn_lookups()
                 if lookups is not None and lookups.skipped_private_context:
                     degraded_reasons.append("private_context_skipped")
@@ -4594,10 +4674,9 @@ class AIKernel:
         if attempts:
             # Which provider failed and how ("hosted1:rate_limited"), never the provider's own
             # message text: without this a turn that failed every provider left no trace of why.
-            extra["attempts"] = [
-                f"{a.get('provider') or '?'}:{a.get('error') or a.get('reason') or 'unknown'}"
-                for a in attempts if isinstance(a, Mapping)
-            ][:8]
+            # With the HTTP status and the provider's short error code when it sent them
+            # ("hosted1:provider_error:400:tool_use_failed").
+            extra["attempts"] = [attempt_label(a) for a in attempts if isinstance(a, Mapping)][:8]
         logger.warning("turn failed", extra=extra)
         asyncio.ensure_future(self._record(telemetry, request))
         asyncio.ensure_future(

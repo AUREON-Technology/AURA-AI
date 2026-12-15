@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from typing import Any, AsyncIterator, Mapping, Sequence
 
 from ...domain.errors import ProviderError, TimeoutError as AuraTimeoutError
@@ -30,6 +31,34 @@ from ...ports.llm import HealthStatus
 from ..quota import retry_after_seconds
 
 __all__ = ["BaseProvider", "http_client", "WireMessage", "flatten_conversation", "attach_images"]
+
+_ERROR_CODE = re.compile(r"^[A-Za-z0-9_.\-]{1,48}$")
+_ERROR_CODE_FIELD = re.compile(r'"code"\s*:\s*"([A-Za-z0-9_.\-]{1,48})"')
+
+
+def provider_error_code(body: Any) -> str | None:
+    """The provider's own short error code from an error body (``{"error": {"code": ...}}``,
+    else its ``type``), or ``None``. Only an identifier-shaped value is kept -- never message
+    text -- so it is safe to log: "tool_use_failed", "rate_limit_exceeded", "context_length_exceeded".
+    """
+    error: Any = body
+    if isinstance(body, (str, bytes)):
+        text = body.decode("utf-8", "replace") if isinstance(body, bytes) else body
+        try:
+            error = json.loads(text)
+        except (ValueError, TypeError):
+            # A cut or non-JSON body: the first "code" field, if it looks like one.
+            found = _ERROR_CODE_FIELD.search(text)
+            return found.group(1) if found else None
+    if isinstance(error, Mapping) and "error" in error:
+        error = error["error"]
+    if not isinstance(error, Mapping):
+        return None
+    for key in ("code", "type"):
+        value = error.get(key)
+        if isinstance(value, str) and _ERROR_CODE.match(value):
+            return value
+    return None
 
 
 class WireMessage(dict):
@@ -244,10 +273,17 @@ class BaseProvider:
         # Read a bounded slice of the body: enough to diagnose, not enough to dump a model's
         # entire echoed prompt into logs.
         try:
-            body = response.text[:512]
+            if not getattr(response, "is_stream_consumed", True) and not getattr(response, "is_closed", True):
+                # A streamed response's body is not read yet, and `.text` raises on it: the error
+                # body of every failed stream used to be lost, and with it the reason.
+                await response.aread()
+            full = response.text
         except Exception:  # pragma: no cover - defensive
-            body = ""
+            full = ""
+        body = full[:512]
         retryable = response.status_code >= 500 or response.status_code == 429
+        # Read from more than the logged slice: a long message can push the code past it.
+        code = provider_error_code(full[:16_384])
         raise ProviderError(
             f"{self.name}: {operation} returned HTTP {response.status_code}",
             provider=self.name,
@@ -257,6 +293,7 @@ class BaseProvider:
                 "status": response.status_code,
                 "body": body,
                 "operation": operation,
+                **({"error_code": code} if code else {}),
                 **_rate_limit_details(response.status_code, response),
             },
         )

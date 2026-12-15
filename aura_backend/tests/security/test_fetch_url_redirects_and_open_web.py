@@ -145,7 +145,8 @@ class TestOpenWeb:
         "https://printer.local/",
         "https://127.1/",                                 # a numeric spelling of loopback
         "https://169.254.169.254/latest/meta-data/",
-        "http://example.org/",                            # still https only
+        "http://169.254.169.254/latest/meta-data/",       # read as https, still refused
+        "ftp://example.org/",                             # never another scheme
     ])
     async def test_internal_and_platform_hosts_stay_refused(self, monkeypatch, ctx, url: str) -> None:
         monkeypatch.setattr(socket, "getaddrinfo", _resolver({}))
@@ -155,6 +156,18 @@ class TestOpenWeb:
         with pytest.raises(ToolExecutionError):
             await fetch.execute({"url": url}, ctx)
         assert transport.seen == []
+
+    async def test_a_plain_http_link_is_read_over_https_never_in_the_clear(self, monkeypatch, ctx) -> None:
+        monkeypatch.setattr(socket, "getaddrinfo", _resolver({}))
+        transport = _Transport({"https://news.example.org/story": _page("story")})
+        transport.install(monkeypatch)
+        (fetch,) = build_http_tool(allowed_hosts=["*"])
+
+        out = await fetch.execute({"url": "http://news.example.org/story"}, ctx)
+
+        assert "story" in out
+        assert "asked for over https" in out
+        assert all(str(u).startswith("https://") for u in transport.seen)
 
     async def test_a_public_name_that_resolves_inside_is_still_refused(self, monkeypatch, ctx) -> None:
         monkeypatch.setattr(socket, "getaddrinfo", _resolver({}, default="10.0.0.5"))
@@ -181,6 +194,33 @@ class TestOpenWeb:
         tainted.search_result_urls.add("https://news.example.org/story")
         (fetch,) = build_http_tool(allowed_hosts=["*"])
         assert await fetch.execute({"url": "https://news.example.org/story#part-2"}, tainted) == "story"
+
+    async def test_a_search_steps_whole_output_reads_its_first_result(self, monkeypatch, tainted) -> None:
+        # A plan's "read the top result" step is handed the search step's output, not an address.
+        monkeypatch.setattr(socket, "getaddrinfo", _resolver({}))
+        transport = _Transport({"https://news.example.org/story": _page("story")})
+        transport.install(monkeypatch)
+        (fetch,) = build_http_tool(allowed_hosts=["*"])
+        tainted.search_result_urls.update({"http://news.example.org/story", "https://b.example.org/2"})
+        output = json.dumps({"query": "q", "count": 2, "results": [
+            {"title": "Story", "url": "http://news.example.org/story", "snippet": "s"},
+            {"title": "Other", "url": "https://b.example.org/2", "snippet": "t"},
+        ]})
+
+        out = await fetch.execute({"url": output}, tainted)
+
+        assert "story" in out
+        assert "first search result" in out
+        assert transport.seen == ["https://news.example.org/story"]
+
+    async def test_output_with_no_result_is_still_refused(self, monkeypatch, tainted) -> None:
+        monkeypatch.setattr(socket, "getaddrinfo", _resolver({}))
+        transport = _Transport({})
+        transport.install(monkeypatch)
+        (fetch,) = build_http_tool(allowed_hosts=["*"])
+        with pytest.raises(ToolExecutionError):
+            await fetch.execute({"url": json.dumps({"query": "q", "count": 0, "results": []})}, tainted)
+        assert transport.seen == []
 
     async def test_a_named_host_stays_open_in_a_tainted_turn(self, monkeypatch, tainted) -> None:
         monkeypatch.setattr(socket, "getaddrinfo", _resolver({}))

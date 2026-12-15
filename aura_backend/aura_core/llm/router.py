@@ -232,16 +232,40 @@ def _quota_user(hint: WorkloadHint) -> str | None:
     return None if hint.user_quota_exempt else hint.user_key
 
 
+def attempt_label(attempt: Mapping[str, Any]) -> str:
+    """``provider:error``, then the HTTP status and the provider's own short error code when the
+    failure carried them: ``hosted1:provider_error:400:tool_use_failed``. Never message text."""
+    parts = [
+        str(attempt.get("provider") or "?"),
+        str(attempt.get("error") or attempt.get("reason") or "unknown"),
+    ]
+    if attempt.get("status"):
+        parts.append(str(attempt["status"]))
+    if attempt.get("code"):
+        parts.append(str(attempt["code"]))
+    return ":".join(parts)
+
+
+def _failed_attempt(name: str, exc: BaseException, kind: str) -> dict[str, Any]:
+    """One failed attempt's record, with the status and error code a :class:`ProviderError`
+    carries (``details``), so a turn that failed says how, not only that it did."""
+    attempt: dict[str, Any] = {"provider": name, "error": kind}
+    details = getattr(exc, "details", None)
+    if isinstance(details, Mapping):
+        status = details.get("status")
+        if isinstance(status, int):
+            attempt["status"] = status
+        code = details.get("error_code")
+        if isinstance(code, str) and code:
+            attempt["code"] = code[:48]
+    return attempt
+
+
 def _attempt_summary(attempts: Sequence[Mapping[str, Any]]) -> str:
     """Compact `` (name:error, ...)`` suffix so SSE error text names the failure, not just the count."""
     if not attempts:
         return ""
-    parts: list[str] = []
-    for attempt in attempts:
-        name = attempt.get("provider") or "?"
-        error = attempt.get("error") or attempt.get("reason") or "unknown"
-        parts.append(f"{name}:{error}")
-    return f" ({', '.join(parts)})"
+    return f" ({', '.join(attempt_label(a) for a in attempts)})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -1341,7 +1365,7 @@ class ProviderRouter:
                     fault = _fault_kind(exc)
                     verdict = fault == "health"
                     self._record_failure(name, exc, health=verdict)
-                    attempts.append({"provider": name, "error": exc.kind, "detail": exc.message})
+                    attempts.append({**_failed_attempt(name, exc, exc.kind), "detail": exc.message})
                     if fault == "credentials":
                         self._log_credential_fault(name, exc)
                         # This provider's configuration, not the request: another can serve it.
@@ -1599,7 +1623,7 @@ class ProviderRouter:
                 kind = getattr(exc, "kind", None) or (
                     "timeout" if isinstance(exc, asyncio.TimeoutError) else type(exc).__name__
                 )
-                attempts.append({"provider": name, "error": kind})
+                attempts.append(_failed_attempt(name, exc, kind))
                 if emitted:
                     # Output already reached the caller. Failover here would duplicate text.
                     raise ProviderError(

@@ -368,7 +368,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     if (queued != null) {
       hint = l10n.chatQueuedFieldHint;
     } else if (isStreaming && widget.enabled) {
-      hint = l10n.chatComposerQueueHint(personaLabel);
+      // On a phone the long hint wrapped over four lines in the narrow field while a reply ran.
+      hint = widget.isMobile ? l10n.chatComposerQueueHintShort : l10n.chatComposerQueueHint(personaLabel);
     } else if (locked && widget.enabled) {
       // "Waiting" only while a reply is on the way, not when sending is off.
       hint = l10n.chatComposerWaiting(personaLabel);
@@ -433,13 +434,26 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
               // Send stays at the bottom edge as the field grows to several lines.
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                ContextOptionsButton(enabled: !locked, conversationId: id),
-                LayoutBuilder(
-                  builder: (context, c) =>
-                      ChatModelChip(conversationId: id, enabled: !locked, compact: widget.isMobile || c.maxWidth < 560),
+                // On a phone the four buttons before the field are drawn compact, so the field
+                // keeps room for a line of text instead of a narrow column.
+                _CompactOnPhone(
+                  compact: widget.isMobile,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ContextOptionsButton(enabled: !locked, conversationId: id),
+                      LayoutBuilder(
+                        builder: (context, c) => ChatModelChip(
+                          conversationId: id,
+                          enabled: !locked,
+                          compact: widget.isMobile || c.maxWidth < 560,
+                        ),
+                      ),
+                      AttachImageButton(conversationId: id, enabled: !locked),
+                      AttachDocumentButton(key: _documentButton, enabled: !locked),
+                    ],
+                  ),
                 ),
-                AttachImageButton(conversationId: id, enabled: !locked),
-                AttachDocumentButton(key: _documentButton, enabled: !locked),
                 Expanded(
                   // Arabic typed into an English app reads right-to-left, and English or code typed
                   // into an Arabic app left-to-right: the field follows its own first strong letter.
@@ -467,6 +481,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                           textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
                           decoration: InputDecoration(
                             hintText: hint,
+                            // A hint never wraps: one line, cut with an ellipsis if it must be.
+                            hintMaxLines: 1,
                             // Inside Home's box the box is the border.
                             border: noBorder,
                             enabledBorder: noBorder,
@@ -803,6 +819,30 @@ class ContextOptionsButton extends ConsumerWidget {
           child: Icon(Icons.tune, color: palette.textSecondary),
         ),
       ),
+    );
+  }
+}
+
+/// Draws the [IconButton]s in [child] with compact density and tighter padding when [compact].
+class _CompactOnPhone extends StatelessWidget {
+  const _CompactOnPhone({required this.compact, required this.child});
+
+  final bool compact;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!compact) return child;
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.all(8),
+          minimumSize: const Size(40, 40),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ),
+      child: child,
     );
   }
 }

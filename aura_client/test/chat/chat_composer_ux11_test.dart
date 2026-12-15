@@ -74,7 +74,7 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> pumpComposer(WidgetTester tester) async {
+  Future<void> pumpComposer(WidgetTester tester, {bool isMobile = false}) async {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: scope,
@@ -88,7 +88,7 @@ void main() {
               alignment: Alignment.bottomCenter,
               child: ChatComposer(
                 controller: controller,
-                isMobile: false,
+                isMobile: isMobile,
                 isWeb: false,
                 onSend: () {
                   // As the screens do: read the field, then clear it.
@@ -202,6 +202,19 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('chat-slash-menu')), findsNothing);
       expect(controller.text, '/pl');
+    });
+  });
+
+  group('phone composer while a reply streams', () {
+    testWidgets('the hint is one short line, so the field does not shrink to a column', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      scope.read(streamingMessagesProvider.notifier).start(_conversation, 'reply-1');
+      await pumpComposer(tester, isMobile: true);
+
+      final field = tester.widget<TextField>(find.byKey(const ValueKey('chat-composer-field')));
+      expect(field.decoration?.hintText, 'Type your next message…');
+      expect(field.decoration?.hintMaxLines, 1);
     });
   });
 
