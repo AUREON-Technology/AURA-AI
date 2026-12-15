@@ -1,10 +1,11 @@
-"""Admin erasure against a REAL Postgres (testcontainers, like ``test_insights_integration.py``).
+"""Admin forget against a REAL Postgres (testcontainers, like ``test_insights_integration.py``).
 
-``POST /api/v3/admin/users/{subject}/forget`` used to soft-delete six sync tables -- leaving the
-ciphertext, projects, goals, insights and the GitHub link -- and answer ``forgotten: true``. It
-now erases the aura_core stores, revokes sessions and devices, and deletes the ``users`` row,
-which removes every v2 row through the schema's ``ON DELETE CASCADE``. This checks the cascade
-on a real database, where it lives.
+``POST /api/v3/admin/users/{subject}/forget`` used to soft-delete six sync tables and answer
+``forgotten: true`` while the data stayed. Deleting an account now **archives** it (revision 0058,
+decision register: archive, never erase): the ``users`` row becomes ``status='deleted'`` with an
+archive id, sessions and devices are revoked, and every row the person owns -- projects, goals,
+messages, insights -- stays, reachable only through an approved restore request. The schema is built
+by ``alembic upgrade head`` because the archive tables are not ORM models.
 
 Skips itself cleanly when Docker isn't reachable.
 """
@@ -34,20 +35,20 @@ class TestErasureIntegration(unittest.TestCase):
         settings.database_url = cls.postgres.get_connection_url().replace(
             "postgresql+psycopg2", "postgresql+asyncpg"
         )
+        import subprocess
+        import sys
+        from pathlib import Path
+
         import infrastructure.db.base as db_base
-        import infrastructure.db.models  # noqa: F401
-        from infrastructure.db.base import Base, get_engine
 
         db_base._engine = None
         db_base._session_factory = None
-
-        async def create():
-            engine = get_engine()
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-            await engine.dispose()
-
-        asyncio.run(create())
+        done = subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=Path(__file__).resolve().parent,
+            env={**os.environ, "DATABASE_URL": settings.database_url}, capture_output=True, text=True, timeout=180,
+        )
+        if done.returncode != 0:
+            raise AssertionError(f"alembic upgrade head failed:\n{done.stdout}\n{done.stderr}")
 
     def setUp(self):
         import infrastructure.db.base as db_base
@@ -69,7 +70,7 @@ class TestErasureIntegration(unittest.TestCase):
         else:
             os.environ["SUPERADMIN_EMAILS"] = self._env
 
-    def test_forget_deletes_the_user_and_everything_they_own(self):
+    def test_forget_archives_the_user_and_keeps_everything_they_own(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from sqlalchemy import func, select
@@ -129,22 +130,24 @@ class TestErasureIntegration(unittest.TestCase):
             async def remaining():
                 async with get_session_factory()() as db:
                     counts = {}
-                    for model in (User, Task, Project, Goal, Message, Insight):
-                        column = model.id if model is User else model.user_id
+                    for model in (Task, Project, Goal, Message, Insight):
                         counts[model.__tablename__] = await db.scalar(
-                            select(func.count()).select_from(model).where(column == user_id)
+                            select(func.count()).select_from(model).where(model.user_id == user_id)
                         )
-                    return counts
+                    row = (await db.execute(select(User.status, User.archive_id).where(User.id == user_id))).one()
+                    return counts, row
 
-            left = client.portal.call(remaining)
+            left, (status, archive_id) = client.portal.call(remaining)
 
         self.assertTrue(body["forgotten"], body)
         self.assertEqual(body["failed"], [])
-        self.assertEqual(body["counts"]["memories"], 1)
         self.assertEqual(body["counts"]["devices"], 1)
         self.assertEqual(body["counts"]["user"], 1)
         self.assertTrue(body["not_erased"])
-        self.assertEqual(set(left.values()), {0}, left)
+        # Archived, not erased: the account is marked deleted and nothing it owned was removed.
+        self.assertEqual(status, "deleted")
+        self.assertTrue(archive_id)
+        self.assertEqual(set(left.values()), {1}, left)
         self.assertTrue(is_device_revoked(device["device_id"]))
 
 
