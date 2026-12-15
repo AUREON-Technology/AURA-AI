@@ -210,7 +210,8 @@ async def test_personal_and_team_metered_separately(client, container) -> None:
     assert _chat(client, _as("fay")).status_code == 200
 
 
-async def test_engineer_turn_refused_on_free(client, container) -> None:
+async def test_engineer_turn_refused_on_free(client, no_engineer_free) -> None:
+    container = no_engineer_free
     refused = _chat(client, _as("gus"), agent="engineer")
     assert refused.status_code == 402 and refused.json()["details"]["limit"] == "engineer"
     assert await _used(container, "gus") == 0
@@ -257,7 +258,8 @@ async def test_new_version_settles_against_the_previous_one(client, container) -
     assert (await container.plans.usage(ws))["storage_used"] == 0
 
 
-async def test_engineer_capability_dropped_when_the_plan_lacks_it(client, container, monkeypatch) -> None:
+async def test_engineer_capability_dropped_when_the_plan_lacks_it(client, no_engineer_free, monkeypatch) -> None:
+    container = no_engineer_free
     """Review C#2: the gate is the workspace's plan, not the persona name -- an orchestrator turn
     from a Free workspace must not carry the engineer_agent capability even if a role grants it."""
     seen = {}

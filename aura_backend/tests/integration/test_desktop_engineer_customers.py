@@ -81,8 +81,9 @@ def _approve(client, token: str):
     return start, response
 
 
-async def test_pro_customer_desktop_login_is_capped_and_device_bound(client, container, switch) -> None:
+async def test_pro_customer_desktop_login_is_capped_and_device_bound(client, no_engineer_free, switch) -> None:
     """Review focus #1: even an operator's address on a customer desktop session is a User."""
+    container = no_engineer_free
     await _plan(container, "pam", "pro")
     with patch.dict("os.environ", {"SUPERADMIN_EMAILS": "pam@example.com"}):
         response = _login(client, _person("pam"))
@@ -109,8 +110,10 @@ async def test_capped_customer_session_stays_user_on_refresh_even_if_listed(clie
     assert claims["role"] == "User" and claims["channel"] == "consumer_desktop"
 
 
-async def test_free_customer_cannot_sign_in_pair_or_refresh(client, container, switch) -> None:
-    """Spec 6.1 #10: a Free or downgraded workspace cannot pair or refresh a desktop session."""
+async def test_free_customer_cannot_sign_in_pair_or_refresh(client, no_engineer_free, switch) -> None:
+    """Spec 6.1 #10: a workspace whose plan leaves the Engineer out (here Free, as an operator's
+    ``AURA_PLAN_CATALOGUE`` can still set it) cannot pair or refresh a desktop session."""
+    container = no_engineer_free
     refused = _login(client, _person("rex"))
     assert refused.status_code == 403 and "Pro or Team" in refused.json()["detail"]
     _start, approve = _approve(client, _web_token("rex"))
@@ -124,6 +127,22 @@ async def test_free_customer_cannot_sign_in_pair_or_refresh(client, container, s
     _start, approve = _approve(client, _web_token("rex"))
     assert approve.status_code == 403
     assert approve.headers["X-Aura-Refusal"] == "plan_required"
+
+
+async def test_every_plan_includes_the_desktop_ide_by_default(client, container, switch) -> None:
+    """Owner decision 2026-12-15: every built-in plan includes the Engineer, so a Free customer
+    signs in to the desktop IDE, pairs a daemon and refreshes, capped like any customer."""
+    signed_in = _login(client, _person("una"))
+    assert signed_in.status_code == 200, signed_in.text
+    claims = _claims(signed_in.json()["access_token"])
+    assert claims["role"] == "User" and claims["channel"] == "consumer_desktop" and claims["device_id"]
+    refreshed = client.post("/api/v3/auth/refresh", json={"refresh_token": signed_in.json()["refresh_token"]})
+    assert refreshed.status_code == 200, refreshed.text
+    _start, approve = _approve(client, _web_token("una"))
+    assert approve.status_code == 200, approve.text
+    team = await container.tenancy.create_team("own", "Acme")
+    await container.plans.set_plan("sa", team.id, "free", 1)
+    assert await container.plans.engineer_entitled("own") is True
 
 
 async def test_switch_off_keeps_operators_only(client, container, switch) -> None:
