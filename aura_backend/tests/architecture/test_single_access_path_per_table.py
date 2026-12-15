@@ -34,6 +34,8 @@ REVIEWED_EXCEPTIONS = {
     ("aura_memories", "scripts/reencrypt_fields.py"):
         "operator re-encryption job: must read and rewrite the stored ciphertext itself, which the "
         "store deliberately never exposes",
+    ("aura_memories", "scripts/key_escrow_drill.py"):
+        "KAN-228 drill: proves the restored column is ciphertext (a read through the store would decrypt it)",
     ("aura_personal_os_records", "scripts/reencrypt_fields.py"): "same: ciphertext in place",
     ("aura_user_data_keys", "scripts/reencrypt_fields.py"): "same: wraps/rotates the stored keys",
     ("aura_generated_documents", "scripts/reencrypt_fields.py"): "same: title and PDF bytes in place (ADR-074)",

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 __all__ = [
     "OWNER_COLUMNS", "ATTRIBUTION_COLUMNS", "OwnerTable", "OWNER_TABLES", "ERASE_CASCADE",
     "ERASE_STEP", "ERASE_RETAINED", "EXPORT_SECTION", "EXPORT_EXCLUDED", "erase_steps",
+    "export_sections",
 ]
 
 #: Columns that say "this row belongs to one person".
@@ -144,6 +145,84 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
        "one integer revision counter per owner key, read by workers to refresh their lexical "
        "shards; it holds no content, and erasing documents advances it so every worker drops the index"),
 )}
+
+
+_S = EXPORT_SECTION
+_X = EXPORT_EXCLUDED
+_DERIVED = "derived from the person's documents and rebuilt from them; no content of its own"
+_OPS = "operator or platform record, not the person's own data"
+
+#: ``/me/export`` classification of every table above (KAN-229): the bundle section that carries it,
+#: or the reason it is left out. ``tests/architecture/test_export_covers_owner_tables.py`` fails when
+#: a table is missing here, names a section the bundle does not have, or is excluded without a reason.
+_EXPORT: dict[str, tuple[str, str]] = {
+    "aura_memories": (_S, "memories"),
+    "aura_documents": (_S, "knowledge_documents"),
+    "aura_chunks": (_X, "the document text, served by /knowledge/documents/{id}; chunks are its pieces"),
+    "aura_graph_entities": (_X, _DERIVED), "aura_graph_entity_aliases": (_X, _DERIVED),
+    "aura_graph_entity_provenance": (_X, _DERIVED), "aura_graph_relations": (_X, _DERIVED),
+    "aura_graph_relation_provenance": (_X, _DERIVED),
+    "aura_knowledge_sources": (_S, "knowledge_sources"),
+    "aura_personal_os_records": (_X, "legacy table drained into the synced tables (ADR-032); exported from there"),
+    "aura_agent_runs": (_X, "Engineer run ledger (tool calls and outcomes): shown in the app's Engineer tab, not yet in the bundle"),
+    "aura_agent_steps": (_X, "steps of the Engineer run ledger above"),
+    "aura_engineer_runs": (_X, "Engineer run ledger: shown in the app's Engineer tab, not yet in the bundle"),
+    "aura_agent_workspaces": (_S, "agent_workspaces"),
+    "aura_cloud_sandboxes": (_X, "runtime handle of a workspace at the sandbox vendor; no personal content (the workspace is exported)"),
+    "aura_cloud_sessions": (_S, "cloud_sessions"),
+    "aura_cloud_consents": (_S, "consents"),
+    "aura_engineer_consents": (_S, "consents"),
+    "aura_sandbox_usage": (_X, "usage figures: GET /me/usage"),
+    "aura_custom_agents": (_S, "custom_agents"),
+    "aura_notifications": (_S, "notifications"),
+    "aura_notification_settings": (_S, "notification_settings"),
+    "aura_user_model_settings": (_S, "model_settings"),
+    "aura_tool_approvals": (_S, "approvals"),
+    "aura_push_devices": (_S, "push_devices"),
+    **{t: (_X, "pairing keys and command history of remote control: key material and device telemetry; the paired phones are listed in the app")
+       for t in ("aura_remote_attempts", "aura_remote_commands", "aura_remote_events", "aura_remote_files",
+                 "aura_remote_keys", "aura_remote_links", "aura_remote_projects", "aura_remote_sessions")},
+    "aura_user_token_limits": (_X, "an operator-set limit, not the person's data; limits are shown with /me/usage"),
+    "aura_generated_documents": (_S, "generated_documents"),
+    "aura_user_skills": (_S, "skills"),
+    "aura_skill_proposals": (_S, "skill_proposals"),
+    "aura_tool_usage": (_X, "per-day call counters, no content: usage is GET /me/usage"),
+    "aura_feedback": (_S, "feedback"),
+    "aura_idempotency_keys": (_X, "replay cache for retried requests; holds copies of responses that are in other sections, and expires"),
+    "aura_turn_telemetry": (_X, "pseudonymous usage telemetry keyed by an HMAC reference, not by the person's id"),
+    "aura_shared_conversations": (_S, "shared_chats"),
+    "aura_audit_events": (_X, "security record kept for accountability; available through the operator, not self-service"),
+    "aura_workspace_invites": (_X, "holds other people's email addresses (the invitee's)"),
+    "aura_workspace_members": (_S, "team_memberships"),
+    "aura_user_data_keys": (_X, "key material: a key inside a download would defeat the sealing it provides"),
+    "aura_workspaces": (_S, "team_memberships"),
+    "tasks": (_S, "synced_tasks"), "calendar_events": (_S, "synced_calendar_events"),
+    "finance_records": (_S, "synced_finance_records"), "health_records": (_S, "synced_health_records"),
+    "memories": (_S, "synced_memories"), "insights": (_S, "synced_insights"),
+    "messages": (_S, "synced_messages"), "conversations": (_S, "synced_conversations"),
+    "projects": (_S, "synced_projects"), "goals": (_S, "synced_goals"),
+    "github_identities": (_X, "OAuth tokens (secrets); the linked GitHub login is shown in Settings"),
+    "users": (_S, "account"),
+}
+_EXPORT.update({
+    t: (_X, _OPS) for t in (
+        "aura_adaptation_blueprints", "aura_adaptation_twin_versions", "aura_adaptation_blueprint_active",
+        "aura_connectors", "aura_prompt_pins", "aura_approvals", "aura_control_changes",
+        "aura_control_step_up", "aura_price_versions", "aura_sales", "aura_service_keys",
+        "aura_store_bindings", "aura_workspace_discounts", "aura_billing_contacts",
+        "aura_workspace_entitlements", "aura_corpus_revisions",
+    )
+})
+
+OWNER_TABLES = {
+    name: OwnerTable(t.table, t.erase, t.erase_detail, *_EXPORT.get(name, (EXPORT_EXCLUDED, "not yet classified")))
+    for name, t in OWNER_TABLES.items()
+}
+
+
+def export_sections() -> frozenset[str]:
+    """Every bundle section the registry says carries a table."""
+    return frozenset(t.export_detail for t in OWNER_TABLES.values() if t.export == EXPORT_SECTION)
 
 
 def erase_steps() -> frozenset[str]:

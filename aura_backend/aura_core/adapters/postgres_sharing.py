@@ -80,6 +80,16 @@ class PostgresSharedConversationStore:
                 workspace_id, shared_by,
             ))
 
+    async def list_by_sharer(self, shared_by: str, *, limit: int, offset: int = 0) -> list[SharedConversation]:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT id, workspace_id, shared_by, source_id, title, messages, created_at "
+                "FROM aura_shared_conversations WHERE shared_by = $1 ORDER BY created_at, id "
+                "LIMIT $2 OFFSET $3", shared_by, limit, offset,
+            )
+        return [_row(r) for r in rows]
+
     async def delete_by_sharer(self, shared_by: str) -> int:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:

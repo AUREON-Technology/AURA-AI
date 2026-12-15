@@ -248,6 +248,7 @@ class Container:
         self.tenancy.seat_limit = self.plans.seat_limit
         self.tenancy.plan_of = self.plans.plan_id
         self.sharing = self._build_sharing()
+        self.account_export_reader = self._build_account_export_reader()
         self.generated_documents = self._build_generated_documents()
         # FR-TL-02: per-person daily tool counts (None when no cap is configured -- nothing to count).
         self.tool_usage = self._build_tool_usage()
@@ -2248,6 +2249,19 @@ class Container:
             prices=prices, locks=locks, contacts=contacts, notifier=self.notifier,
             heartbeat=self.cache_backend, inbox=self.inbox, pricing=pricing,
         )
+
+    def _build_account_export_reader(self) -> Any:
+        """The reader ``GET /me/export`` uses for the synced tables (KAN-229)."""
+        if self.settings.infrastructure.memory_backend == "postgres":
+            from .adapters.postgres_account_export import PostgresSyncedAccountReader
+
+            return PostgresSyncedAccountReader(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool(),
+                keys=self.user_data_keys,
+            )
+        from .adapters.account_export_memory import InMemorySyncedAccountReader
+
+        return InMemorySyncedAccountReader()
 
     def _build_sharing(self) -> Any:
         """Chats shared with a team (SaaS P1-F1)."""
