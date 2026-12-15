@@ -9761,6 +9761,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get chatComposerQueueHintShort => 'Type your next message…';
+
+  @override
   String get chatQueueButton => 'Queue this message';
 
   @override

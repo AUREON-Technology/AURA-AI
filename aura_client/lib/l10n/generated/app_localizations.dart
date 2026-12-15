@@ -16444,6 +16444,12 @@ abstract class AppLocalizations {
   /// **'Type your next message. It sends after {persona} finishes'**
   String chatComposerQueueHint(String persona);
 
+  /// Short composer hint on narrow screens while a reply streams: what is typed now is queued and sent after the reply
+  ///
+  /// In en, this message translates to:
+  /// **'Type your next message…'**
+  String get chatComposerQueueHintShort;
+
   /// Tooltip of the button that queues the typed message while a reply streams
   ///
   /// In en, this message translates to:

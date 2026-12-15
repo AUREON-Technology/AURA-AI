@@ -2725,6 +2725,7 @@
   "shortcutsIdeSettings": "الإعدادات",
   "shortcutsIdeSuggest": "اقترح كود هنا",
   "chatComposerQueueHint": "اكتب رسالتك الجاية. هتتبعت بعد ما {persona} يخلّص",
+  "chatComposerQueueHintShort": "اكتب رسالتك الجاية…",
   "chatQueueButton": "حط الرسالة دي في الدور",
   "chatQueuedFieldHint": "رسالتك الجاية في الدور",
   "chatQueuedWaiting": "في الدور. هتتبعت لما الرد ده يخلص.",

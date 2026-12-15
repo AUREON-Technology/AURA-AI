@@ -31,9 +31,36 @@ from ...domain.llm import (
 )
 from ...domain.messages import ToolCall
 from ...ports.llm import HealthStatus
-from .base import BaseProvider, attach_images, flatten_conversation
+from .base import BaseProvider, attach_images, flatten_conversation, provider_error_code
 
 __all__ = ["OpenAICompatibleProvider"]
+
+#: What a provider answers when the model called a tool in a request that offered none. Groq does
+#: this with gpt-oss, whose training includes built-in browser and code tools: a final answer
+#: written over web search results is where it most often tries to "open" a link (HTTP 400,
+#: ``tool_use_failed``). Nothing was generated, so asking once more, with a plain note, is clean.
+_TOOL_USE_FAILED = "tool_use_failed"
+_NO_TOOLS_NOTE = (
+    "No tools, browser or functions are available in this reply. Write the answer as plain text "
+    "from what is already in this conversation; do not call any tool."
+)
+
+
+def _called_a_tool_it_was_not_given(exc: ProviderError, request: CompletionRequest) -> bool:
+    details = exc.details if isinstance(exc.details, Mapping) else {}
+    return not request.tools and details.get("error_code") == _TOOL_USE_FAILED
+
+
+def _with_no_tools_note(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """``payload`` with :data:`_NO_TOOLS_NOTE` added to its system message (or as one)."""
+    messages = [dict(m) for m in payload.get("messages") or []]
+    for message in messages:
+        if message.get("role") == "system" and isinstance(message.get("content"), str):
+            message["content"] = f"{message['content']}\n\n{_NO_TOOLS_NOTE}"
+            break
+    else:
+        messages.insert(0, {"role": "system", "content": _NO_TOOLS_NOTE})
+    return {**payload, "messages": messages}
 
 _FINISH_REASONS = {
     "stop": FinishReason.STOP,
@@ -158,6 +185,7 @@ class OpenAICompatibleProvider(BaseProvider):
         code = error.get("code") if isinstance(error, Mapping) else None
         status = code if isinstance(code, int) and 100 <= code < 600 else None
         retryable = status is None or status >= 500 or status == 429
+        error_code = provider_error_code({"error": error}) if isinstance(error, Mapping) else None
         return ProviderError(
             f"{self.name}: {operation} reported an upstream error",
             provider=self.name,
@@ -167,6 +195,7 @@ class OpenAICompatibleProvider(BaseProvider):
                 "operation": operation,
                 "upstream_error": str(message)[:300],
                 **({"status": status} if status else {}),
+                **({"error_code": error_code} if error_code else {}),
             },
         )
 
@@ -229,12 +258,20 @@ class OpenAICompatibleProvider(BaseProvider):
     async def complete(self, request: CompletionRequest) -> CompletionResponse:
         client = await self._get_client()
         started = time.perf_counter()
-        try:
-            response = await client.post("/chat/completions", json=self._payload(request, stream=False))
-        except Exception as exc:
-            raise self._translate(exc, operation="complete") from exc
-
-        await self._raise_for_status(response, operation="complete")
+        payload = self._payload(request, stream=False)
+        for attempt in range(2):
+            try:
+                response = await client.post("/chat/completions", json=payload)
+            except Exception as exc:
+                raise self._translate(exc, operation="complete") from exc
+            try:
+                await self._raise_for_status(response, operation="complete")
+            except ProviderError as exc:
+                if attempt == 0 and _called_a_tool_it_was_not_given(exc, request):
+                    payload = _with_no_tools_note(payload)
+                    continue
+                raise
+            break
         try:
             body = response.json()
         except Exception as exc:
@@ -287,14 +324,26 @@ class OpenAICompatibleProvider(BaseProvider):
 
         # Open the connection before yielding anything: the port contract requires connection
         # failures to be raisable, so the router can still fail over.
-        try:
-            context = client.stream("POST", "/chat/completions", json=payload)
-            response = await context.__aenter__()
-        except Exception as exc:
-            raise self._translate(exc, operation="stream") from exc
+        for attempt in range(2):
+            try:
+                context = client.stream("POST", "/chat/completions", json=payload)
+                response = await context.__aenter__()
+            except Exception as exc:
+                raise self._translate(exc, operation="stream") from exc
+            try:
+                await self._raise_for_status(response, operation="stream")
+            except ProviderError as exc:
+                await context.__aexit__(None, None, None)
+                if attempt == 0 and _called_a_tool_it_was_not_given(exc, request):
+                    payload = _with_no_tools_note(payload)
+                    continue
+                raise
+            except BaseException:
+                await context.__aexit__(None, None, None)
+                raise
+            break
 
         try:
-            await self._raise_for_status(response, operation="stream")
 
             # Tool-call fragments arrive spread across chunks and must be reassembled by index.
             pending: dict[int, dict[str, Any]] = {}

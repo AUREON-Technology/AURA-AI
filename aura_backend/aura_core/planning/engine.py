@@ -24,6 +24,7 @@ import inspect
 import json
 import re
 import time
+from dataclasses import replace
 from typing import Any, Mapping, Sequence
 
 from ..domain.errors import PlanningError
@@ -124,6 +125,16 @@ _STEP_OUTPUT_TOKEN = re.compile(r"\$\{\s*([A-Za-z0-9_.\-]+)\.output\s*\}")
 
 _CANONICAL_STEP_ID = re.compile(r"^s(\d+)$")
 
+#: Ways a model writes an earlier step's output that are not the ``${id.output}`` token:
+#: ``{{s1.output}}``, ``${s1.output.results[0].url}``, ``${s1.output[0]}``. None of them is ever
+#: resolved, so the tool got the placeholder text itself (a production fetch_url was handed one
+#: and refused it as "only https URLs are permitted"). Each is rewritten to the plain token: the
+#: tool then receives the whole output, and a tool that wants one part of it (fetch_url takes the
+#: first result of a web_search) picks that part itself.
+_LOOSE_OUTPUT_REFERENCE = re.compile(
+    r"\$?\{\{?\s*([A-Za-z0-9_\-]+)\.output(?:[.\[][^{}\s]*)?\s*\}\}?"
+)
+
 
 def _remap_output_tokens(arguments: Mapping[str, Any], mapping: Mapping[str, str]) -> dict[str, Any]:
     """``arguments`` with every ``${old.output}`` token whose step was renumbered rewritten to
@@ -138,6 +149,57 @@ def _remap_output_tokens(arguments: Mapping[str, Any], mapping: Mapping[str, str
         key: _STEP_OUTPUT_TOKEN.sub(repl, value) if isinstance(value, str) else value
         for key, value in arguments.items()
     }
+
+
+def _normalise_output_references(arguments: Mapping[str, Any], step_ids: set[str]) -> dict[str, Any]:
+    """``arguments`` with every loose reference to a known step's output (see
+    ``_LOOSE_OUTPUT_REFERENCE``) rewritten as the ``${id.output}`` token. A reference to a name
+    that is not a step of this plan is left exactly as written."""
+
+    def repl(match: re.Match[str]) -> str:
+        ref = match.group(1)
+        return "${" + ref + ".output}" if ref in step_ids else match.group(0)
+
+    return {
+        key: _LOOSE_OUTPUT_REFERENCE.sub(repl, value) if isinstance(value, str) else value
+        for key, value in arguments.items()
+    }
+
+
+def _tools_before_answer_steps(steps: list[PlanStep]) -> list[PlanStep]:
+    """``steps`` with every tool step ahead of the non-tool (respond / generate) steps, renumbered
+    ``s1``, ``s2``, ... in that order, and each non-tool step depending on every tool step.
+
+    A respond step stands for the answer, which is written after every tool has run. Listed
+    between a search and a page read, it showed the person "summarise" before "read the page",
+    and it ran beside the read instead of after it. Left as it is when a tool step depends on a
+    non-tool step (only an authoring plan's ``generate`` step feeds a tool), since that order is
+    the data flow itself.
+    """
+    tools = [s for s in steps if s.kind is StepKind.TOOL]
+    others = [s for s in steps if s.kind is not StepKind.TOOL]
+    if not tools or not others:
+        return steps
+    other_ids = {s.id for s in others}
+    if any(d in other_ids for s in tools for d in s.depends_on):
+        return steps
+    ordered = tools + others
+    mapping = {s.id.value: f"s{i + 1}" for i, s in enumerate(ordered)}
+    tool_ids = tuple(StepId(mapping[s.id.value]) for s in tools)
+    renumbered: list[PlanStep] = []
+    for step in ordered:
+        depends = {StepId(mapping[d.value]) for d in step.depends_on if d.value in mapping}
+        if step.kind is not StepKind.TOOL:
+            depends.update(tool_ids)
+        renumbered.append(
+            replace(
+                step,
+                id=StepId(mapping[step.id.value]),
+                depends_on=tuple(sorted(depends, key=lambda d: int(d.value[1:]))),
+                arguments=_remap_output_tokens(step.arguments, mapping),
+            )
+        )
+    return renumbered
 
 
 def _render_tool_line(tool: Mapping[str, Any]) -> str:
@@ -563,6 +625,7 @@ class PlanningEngine:
 
             arguments = dict(raw.get("arguments") or {})
             declared_ids = set(declared.values())
+            arguments = _normalise_output_references(arguments, set(declared) | declared_ids)
             for value in arguments.values():
                 for match in _STEP_OUTPUT_TOKEN.finditer(str(value)):
                     ref = match.group(1)
@@ -587,7 +650,7 @@ class PlanningEngine:
                     priority=Priority.NORMAL,
                 )
             )
-        return steps
+        return _tools_before_answer_steps(steps)
 
     # -- replanning --------------------------------------------------------------------
 

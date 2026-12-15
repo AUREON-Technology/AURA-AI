@@ -1224,10 +1224,10 @@ class ChatRepository {
               // G-14d: a later frame for the same `step_id` is that step's new status.
               upsertStep(steps, event.step!);
               meta = meta.copyWith(steps: List.of(steps));
-              await _updateMessageTurnMeta(assistantMsgId, meta);
-              if (applyStepToToolCalls(toolCalls, event.step!)) {
-                await _updateMessageToolCalls(assistantMsgId, toolCalls);
-              }
+              // One write for the step list and the chips: written apart, the list showed a
+              // step as failed while its chip still said Running until the second write landed.
+              final chipsChanged = applyStepToToolCalls(toolCalls, event.step!);
+              await _updateMessageTurnMeta(assistantMsgId, meta, toolCalls: chipsChanged ? toolCalls : null);
             }
             break;
           case SseEventKind.actions:
@@ -1584,11 +1584,18 @@ class ChatRepository {
     return agent == null || agent.isEmpty || agent == kAutoAgentId ? null : agent;
   }
 
-  Future<void> _updateMessageTurnMeta(String messageId, TurnMeta meta) async {
+  /// Writes the turn's meta and, when given, its [toolCalls] in the same row update, so the step
+  /// list and the tool chips under a reply never show two different states of one step.
+  Future<void> _updateMessageTurnMeta(
+    String messageId,
+    TurnMeta meta, {
+    List<Map<String, dynamic>>? toolCalls,
+  }) async {
     await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
       MessagesCompanion(
         turnId: Value(meta.turnId),
         turnMetaJson: Value(meta.encode()),
+        toolCallsJson: toolCalls == null ? const Value.absent() : Value(jsonEncode(toolCalls)),
         updatedAt: Value(DateTime.now()),
       ),
     );

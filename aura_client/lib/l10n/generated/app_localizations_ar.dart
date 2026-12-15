@@ -9754,6 +9754,9 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get chatComposerQueueHintShort => 'اكتب رسالتك الجاية…';
+
+  @override
   String get chatQueueButton => 'حط الرسالة دي في الدور';
 
   @override

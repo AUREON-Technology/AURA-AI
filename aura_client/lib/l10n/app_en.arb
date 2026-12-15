@@ -10578,6 +10578,8 @@
   "@shortcutsIdeSuggest": {"description": "Shortcut reference: IDE inline completion"},
   "chatComposerQueueHint": "Type your next message. It sends after {persona} finishes",
   "@chatComposerQueueHint": {"description": "Composer hint while a reply streams: what is typed now is queued", "placeholders": {"persona": {"type": "String"}}},
+  "chatComposerQueueHintShort": "Type your next message…",
+  "@chatComposerQueueHintShort": {"description": "Short composer hint on narrow screens while a reply streams: what is typed now is queued and sent after the reply"},
   "chatQueueButton": "Queue this message",
   "@chatQueueButton": {"description": "Tooltip of the button that queues the typed message while a reply streams"},
   "chatQueuedFieldHint": "Your next message is queued",
