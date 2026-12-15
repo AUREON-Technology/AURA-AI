@@ -466,7 +466,7 @@ class TestPersonalOsSyncIntegration(unittest.TestCase):
         self.assertEqual(len({r.primary.kid for r in rings}), 1)
 
     def test_the_user_row_cannot_be_deleted_out_from_under_their_keys(self):
-        """Deleting an account archives it (revision 0058): nothing cascades from ``users``, so a raw
+        """Deleting an account archives it (revision 0059): nothing cascades from ``users``, so a raw
         ``DELETE FROM users`` is refused while the person's data key exists, and the key stays."""
         import asyncpg
 

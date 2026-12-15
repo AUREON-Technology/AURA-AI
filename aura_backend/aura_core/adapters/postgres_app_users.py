@@ -36,3 +36,13 @@ async def ensure_user_id(conn: Any, subject: str) -> uuid.UUID:
     if created is None:  # pragma: no cover - only if the email placeholder collided
         raise RuntimeError("could not create the users row for this subject")
     return created
+
+
+async def account_profile(conn: Any, subject: str) -> dict[str, Any] | None:
+    """The ``users`` row of ``subject`` as plain values, for the person's own data export (KAN-229)."""
+    row = await conn.fetchrow("SELECT * FROM users WHERE auth_subject = $1", subject)
+    if row is None:
+        return None
+    wanted = ("email", "display_name", "created_at", "role", "locale", "timezone")
+    return {k: (row[k].isoformat() if hasattr(row[k], "isoformat") else row[k])
+            for k in wanted if k in row.keys()}

@@ -78,7 +78,7 @@ def register_agent_ops(
     from ..security.rate_limit import SlidingWindowRateLimiter
 
     store = container.custom_agents
-    limiter = SlidingWindowRateLimiter(container.cache_backend, policies=(), metrics=getattr(container, "metrics", None))
+    limiter = SlidingWindowRateLimiter(container.state_backend, policies=(), metrics=getattr(container, "metrics", None))
 
     class CreateAgent(BaseModel):
         model_config = ConfigDict(extra="forbid")

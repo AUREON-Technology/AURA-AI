@@ -77,6 +77,8 @@ def register_knowledge_ops(
     notify_plan_limit: Callable,
 ) -> None:
     from fastapi import File, Form, HTTPException, Query, UploadFile
+
+    from .uploads import read_upload
     from pydantic import BaseModel, Field
 
     settings = container.settings
@@ -215,12 +217,8 @@ def register_knowledge_ops(
         """
         await enforce_rate_limit(request, caller, "ingest")
         require_knowledge_write(caller)
-        data = await file.read()
-        if len(data) > settings.knowledge.max_document_bytes:
-            raise ValidationError(
-                "uploaded file exceeds the configured size limit",
-                details={"limit_bytes": settings.knowledge.max_document_bytes},
-            )
+        # Streamed: refused at the first byte past the limit, never held whole (KAN-234). 413, not 422.
+        data = await read_upload(file, settings.knowledge.max_document_bytes, reason="document_too_large")
 
         from ..knowledge.documents import (
             apply_ocr, extract_document, extract_pdf_async, image_extraction_available,

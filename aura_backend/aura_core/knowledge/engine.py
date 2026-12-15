@@ -693,6 +693,15 @@ class KnowledgeEngine:
                     extra={"index": identity.physical_name, "error": type(exc).__name__},
                 )
 
+    def reconciler(self, *, orphan_grace_s: float = 120.0) -> "KnowledgeReconciler":
+        """Postgres-versus-Qdrant drift: measure it, repair it (KAN-231)."""
+        from .reconciler import KnowledgeReconciler
+
+        return KnowledgeReconciler(
+            documents=self._documents, vectors=self._vectors, embedder=self._embedder,
+            index_manager=self._indexes, metrics=self._metrics, orphan_grace_s=orphan_grace_s,
+        )
+
     async def erase_owner(self, owner_id: UserId) -> int:
         """Erasure: everything ``owner_id`` ever ingested, gone from every index and the store.
 

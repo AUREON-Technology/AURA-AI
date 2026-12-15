@@ -1,11 +1,11 @@
 {
  "alembic": {
-  "revision": "0057",
+  "revision": "0058",
   "table": true
  },
- "column_count": 845,
+ "column_count": 848,
  "server_version": "16.15",
- "table_count": 92,
+ "table_count": 93,
  "tables": {
   "aura_adaptation_blueprint_active": {
    "columns": [
@@ -6616,6 +6616,47 @@
     {
      "definition": "CREATE UNIQUE INDEX aura_subscriptions_pkey ON public.aura_subscriptions USING btree (workspace_id)",
      "name": "aura_subscriptions_pkey"
+    }
+   ],
+   "triggers": []
+  },
+  "aura_sync_state": {
+   "columns": [
+    {
+     "default": "",
+     "generated": false,
+     "name": "key",
+     "not_null": true,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "generated": false,
+     "name": "value",
+     "not_null": true,
+     "type": "bigint"
+    },
+    {
+     "default": "now()",
+     "generated": false,
+     "name": "updated_at",
+     "not_null": true,
+     "type": "timestamp with time zone"
+    }
+   ],
+   "constraints": [
+    {
+     "definition": "PRIMARY KEY (key)",
+     "kind": "PRIMARY KEY",
+     "name": "aura_sync_state_pkey",
+     "on_delete": "",
+     "references": ""
+    }
+   ],
+   "indexes": [
+    {
+     "definition": "CREATE UNIQUE INDEX aura_sync_state_pkey ON public.aura_sync_state USING btree (key)",
+     "name": "aura_sync_state_pkey"
     }
    ],
    "triggers": []

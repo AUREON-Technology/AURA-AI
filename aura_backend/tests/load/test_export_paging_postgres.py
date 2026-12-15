@@ -56,14 +56,9 @@ async def test_memories_are_paged_completely_when_they_all_share_a_timestamp(dat
                 created_at=T0, last_accessed_at=T0,
             ))
         monkeypatch.setattr(export_module, "_PAGE", 7)
-        rows, truncated = await export_module.collect(lambda **page: store.list_for_owner(ALICE, **page), 1000)
-        assert sorted(r.id.value for r in rows) == sorted(IDS), "every memory exactly once"
-        assert truncated is False
-
-        rows, truncated = await export_module.collect(lambda **page: store.list_for_owner(ALICE, **page), 300)
-        assert len(rows) == 300 and truncated is False, "exactly the cap is not a cut"
-        rows, truncated = await export_module.collect(lambda **page: store.list_for_owner(ALICE, **page), 299)
-        assert len(rows) == 299 and len({r.id.value for r in rows}) == 299 and truncated is True
+        rows = [r async for r in export_module.paged(
+            lambda **page: store.list_for_owner(ALICE, include_superseded=True, **page))]
+        assert sorted(r.id.value for r in rows) == sorted(IDS), "every memory exactly once, none capped"
     finally:
         await pool.close()
 
@@ -92,8 +87,55 @@ async def test_documents_are_paged_completely_when_they_all_share_a_timestamp(da
         assert tied == 1, "the setup must really tie every row"
 
         monkeypatch.setattr(export_module, "_PAGE", 7)
-        rows, truncated = await export_module.collect(lambda **page: documents.list_active(owner_id=ALICE, **page), 1000)
+        rows = [d async for d in export_module.paged(lambda **page: documents.list_active(owner_id=ALICE, **page))]
         assert sorted(d.id.value for d in rows) == sorted(wanted), "every document exactly once"
-        assert truncated is False
     finally:
         await documents.close()
+
+
+async def test_the_synced_tables_are_read_decrypted_and_a_device_sealed_value_is_flagged(database_url) -> None:
+    """KAN-229: ``PostgresSyncedAccountReader`` pages a person's synced rows by id, opens the ``gcm2``
+    values the server holds the key for, flags a legacy device-sealed one, and never mixes people."""
+    import uuid
+
+    from aura_core.adapters.field_crypto import FieldCipher
+    from aura_core.adapters.personal_data_crypto import encrypt_field
+    from aura_core.adapters.postgres_account_export import PostgresSyncedAccountReader
+    from aura_core.adapters.postgres_app_users import ensure_user_id
+    from aura_core.adapters.postgres_user_data_keys import PostgresUserDataKeyStore
+    from cryptography.fernet import Fernet
+
+    pool = PostgresPool(database_url, min_size=1, max_size=2)
+    try:
+        keys = PostgresUserDataKeyStore(database_url, pool=pool, cipher=FieldCipher([Fernet.generate_key().decode()]))
+        keyring = await keys.keyring(ALICE, create=True)
+        raw = await pool._get_pool()
+        async with raw.acquire() as conn:
+            alice_id = await ensure_user_id(conn, ALICE.value)
+            bob_id = await ensure_user_id(conn, "bob")
+            for n in range(25):  # more than one page
+                await conn.execute(
+                    "INSERT INTO tasks (id, title_enc, user_id) VALUES ($1, $2, $3)",
+                    uuid.UUID(int=n + 1), encrypt_field(keyring, f"task {n}"), alice_id)
+            await conn.execute("INSERT INTO tasks (id, title_enc, user_id) VALUES ($1, $2, $3)",
+                               uuid.UUID(int=999), "gcm:legacy-device-sealed", alice_id)
+            await conn.execute("INSERT INTO tasks (id, title_enc, user_id) VALUES ($1, $2, $3)",
+                               uuid.UUID(int=1000), "bob's", bob_id)
+        reader = PostgresSyncedAccountReader(database_url, pool=pool, keys=keys)
+        rows, after = [], None
+        while True:
+            page, after = await reader.read_page(ALICE.value, "tasks", after=after, limit=10)
+            rows += list(page)
+            if after is None:
+                break
+        assert len(rows) == 26
+        assert sorted(r["title"] for r in rows if r["title"]) == sorted(f"task {n}" for n in range(25))
+        flagged = [r for r in rows if r.get("title_unreadable_by_server")]
+        assert len(flagged) == 1 and flagged[0]["title"] is None
+        assert "user_id" not in rows[0] and "sync_txid" not in rows[0]
+        assert not any("bob" in str(r) for r in rows)
+        assert (await reader.account(ALICE.value))["email"].endswith("@unknown.local")
+        with pytest.raises(Exception):
+            await reader.read_page(ALICE.value, "users; DROP TABLE tasks", after=None, limit=1)
+    finally:
+        await pool.close()

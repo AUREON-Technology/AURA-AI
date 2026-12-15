@@ -1,7 +1,7 @@
 """training datasets and learning events, outbox scope, approval and audit links
 
-Revision ID: 0062
-Revises: 0061
+Revision ID: 0063
+Revises: 0062
 Create Date: 2026-12-07
 
 * ``aura_training_datasets`` (verified metadata; the bytes stay in object storage) and ``aura_learning_events``
@@ -17,14 +17,14 @@ Create Date: 2026-12-07
   archive's lifetime; the purge job honours it).
 
 Everything is additive; existing rows stay valid and older gateway workers keep working. Downgrade restores
-0061's schema exactly and is refused by the global downgrade guard (KAN-80) unless allowed.
+0062's schema exactly and is refused by the global downgrade guard (KAN-80) unless allowed.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0062"
-down_revision: Union[str, None] = "0061"
+revision: str = "0063"
+down_revision: Union[str, None] = "0062"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

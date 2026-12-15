@@ -130,6 +130,15 @@ class ValidationError(AuraError):
     http_status = 422
 
 
+class PayloadTooLargeError(AuraError):
+    """An upload is larger than the route accepts (413). Raised by ``api/uploads.read_upload`` the moment
+    the bytes read pass the limit, so an oversized body is refused without being held in memory.
+    ``details`` carry ``limit_bytes`` and a ``reason`` code, never any of the content."""
+
+    kind = "payload_too_large"
+    http_status = 413
+
+
 class ContextOverflowError(AuraError):
     """A turn's irreducible prompt -- instructions, fence rules, pinned notes and the user's own
     message, after every history message, summary, memory, document and tool output that could

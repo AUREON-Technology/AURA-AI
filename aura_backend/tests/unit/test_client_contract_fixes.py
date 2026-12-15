@@ -57,7 +57,8 @@ class TestCapabilitiesAdvertiseTheKnowledgeUploadLimit:
                 files={"file": ("small.pdf", b"x" * advertised, "application/pdf")},
             )
         assert advertised == 4096
-        assert refused.status_code == 422, refused.text
+        assert refused.status_code == 413, refused.text      # Payload Too Large, as the middleware answers it (KAN-234)
+        assert refused.json()["error"] == "payload_too_large"
         assert refused.json()["details"]["limit_bytes"] == advertised
         # Exactly the advertised size is not refused for size (it fails later, as a bad PDF).
         assert "limit_bytes" not in accepted_size.text
@@ -80,7 +81,7 @@ class TestCapabilitiesAdvertiseTheAttachmentLimit:
                 files={"file": ("big.txt", b"x" * (advertised + 1), "text/plain")},
             )
         assert advertised == 2048
-        assert refused.status_code == 422, refused.text
+        assert refused.status_code == 413, refused.text      # Payload Too Large (KAN-234); was 422
         assert refused.json()["details"]["limit_bytes"] == advertised
 
     def test_default_is_advertised(self, container) -> None:

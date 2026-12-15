@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import datetime
+from typing import Sequence
 
 from ..domain.errors import ConflictError, NotFoundError
 from ..domain.tenancy import Invite, Membership, Workspace, WorkspaceKind, WorkspaceRole
@@ -108,6 +109,20 @@ class InMemoryTenancyStore:
                 return False
             del self._members[(workspace_id, user_id)]
             return True
+
+    async def erase_user(self, user_id: str, *, emails: Sequence[str] = ()) -> int:
+        lowered = {e.strip().lower() for e in emails if e and e.strip()}
+        async with self._lock:
+            doomed_invites = [
+                k for k, i in self._invites.items()
+                if i.created_by == user_id or i.accepted_by == user_id or i.email.lower() in lowered
+            ]
+            for key in doomed_invites:
+                del self._invites[key]
+            doomed_members = [k for k in self._members if k[1] == user_id]
+            for key in doomed_members:
+                del self._members[key]
+        return len(doomed_invites) + len(doomed_members)
 
     async def transfer_ownership(self, workspace_id: str, from_user: str, to_user: str) -> None:
         async with self._lock:

@@ -615,7 +615,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from ..security.rate_limit import ROUTE_COSTS, SlidingWindowRateLimiter
 
     service_limiter = rate_limiter or SlidingWindowRateLimiter(
-        container.cache_backend, policies=(), metrics=getattr(container, "metrics", None)
+        container.state_backend, policies=(), metrics=getattr(container, "metrics", None)
     )
 
     async def enforce_rate_limit(request: Request, caller: Principal, route_class: str) -> None:
@@ -1372,11 +1372,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         )
         if english_only:
             hint = None
-        data = await file.read()
-        if len(data) > MAX_AUDIO_BYTES:
-            raise ValidationError(
-                "uploaded audio exceeds the size limit", details={"limit_bytes": MAX_AUDIO_BYTES}
-            )
+        from .uploads import read_upload
+
+        # Streamed: refused at the first byte past the limit, never held whole (KAN-234). 413, not 422.
+        data = await read_upload(file, MAX_AUDIO_BYTES, reason="audio_too_large")
         if detail == "segments":
             if not isinstance(engine, TimestampedSpeechToText):
                 raise DependencyUnavailableError(
@@ -1545,7 +1544,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     #: Own budget, independent of the general limiter (which may be disabled): a DEK changes
     #: rarely, and a client fetches it once per install plus once per rotation.
     data_key_limiter = SlidingWindowRateLimiter(
-        container.cache_backend, policies=(), metrics=getattr(container, "metrics", None)
+        container.state_backend, policies=(), metrics=getattr(container, "metrics", None)
     )
     data_key_headers = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"}
 
@@ -2972,6 +2971,117 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "gate_failures": list(gate.failures),
             "measurements": dict(gate.measurements),
         }
+
+    class MemoryReindexResult(BaseModel):
+        """What a memory re-embed did (KAN-226), or the operation to poll (``?background=true``)."""
+
+        model_config = {"extra": "allow"}
+
+        index: str | None = None
+        owners: int | None = None
+        scanned: int | None = None
+        embedded: int | None = None
+        failures: int | None = None
+        duration_ms: float | None = None
+        promoted: bool | None = None
+        operation: dict[str, Any] | None = None
+
+    class MemoryIndexStatus(BaseModel):
+        """Whether recall can see the memories that exist (KAN-226)."""
+
+        model_config = {"extra": "allow"}
+
+        enabled: bool
+        published: str | None = None
+        required: str | None = None
+        active_memories: int | None = None
+        indexed_points: int | None = None
+        coverage: float | None = None
+        matches_embedder: bool | None = None
+        needs_reembed: bool | None = None
+
+    class VectorReconcileResult(BaseModel):
+        """Per store: the drift found and what was repaired (KAN-231), or the operation to poll."""
+
+        model_config = {"extra": "allow"}
+
+        memory: dict[str, Any] | None = None
+        knowledge: dict[str, Any] | None = None
+        operation: dict[str, Any] | None = None
+
+    @router.post("/admin/memory/reindex", dependencies=idempotent, response_model=MemoryReindexResult,
+                 response_model_exclude_none=True)
+    async def reindex_memory(
+        request: Request, caller: Principal = Depends(principal),
+        background: bool = Query(default=False),
+    ) -> JSONResponse:
+        """Re-embed every active memory into the index the running embedder reads, then publish
+        it (KAN-226). Needed after an embedding-model change: until then recall returns nothing."""
+        require_admin(caller)
+        if container.memory is None:
+            raise ConflictError("memory is disabled in this deployment")
+        sync = container.memory.index_sync
+
+        async def _work() -> dict[str, Any]:
+            report = await sync.reembed()
+            await audit_admin(
+                request, caller, "admin.memory.reindex", report.identity.physical_name,
+                "promoted" if report.promoted else "incomplete",
+                detail={"embedded": report.embedded, "failures": report.failures},
+            )
+            return report.as_dict()
+
+        if not background:
+            return JSONResponse(content=await _work())
+        from .admin_operations import operations_for
+
+        operation = await operations_for(container).start(
+            "memory_reindex", target=sync.identity.physical_name,
+            started_by=caller.email or caller.user_id.value, work=_work,
+        )
+        if operation is None:
+            raise ConflictError("a memory re-embed is already running", details={"kind": "memory_reindex"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
+    @router.post("/admin/index/reconcile", dependencies=idempotent, response_model=VectorReconcileResult,
+                 response_model_exclude_none=True)
+    async def reconcile_vector_indexes(
+        request: Request, caller: Principal = Depends(principal),
+        store: Literal["all", "memory", "knowledge"] = Query(default="all"),
+        repair: bool = Query(default=True),
+        background: bool = Query(default=False),
+    ) -> JSONResponse:
+        """Compare memory and knowledge in Postgres with their Qdrant points and (``repair=true``)
+        re-embed what is missing and delete what is not wanted (KAN-231). Run it after any Qdrant
+        restore. ``repair=false`` only measures and sets ``aura_vector_drift_ratio``."""
+        require_admin(caller)
+        stores = ("memory", "knowledge") if store == "all" else (store,)
+
+        async def _work() -> dict[str, Any]:
+            result = await container.reconcile_vectors(repair=repair, stores=stores)
+            await audit_admin(request, caller, "admin.index.reconcile", store, "ok" if repair else "measured",
+                              detail={k: {f: v.get(f) for f in ("missing", "orphans", "repaired", "removed")}
+                                      for k, v in result.items()})
+            return result
+
+        if not background:
+            return JSONResponse(content=await _work())
+        from .admin_operations import operations_for
+
+        operation = await operations_for(container).start(
+            "vector_reconcile", target=store,
+            started_by=caller.email or caller.user_id.value, work=_work,
+        )
+        if operation is None:
+            raise ConflictError("a vector reconcile is already running", details={"kind": "vector_reconcile"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
+    @router.get("/admin/memory/index", response_model=MemoryIndexStatus, response_model_exclude_none=True)
+    async def memory_index_status(caller: Principal = Depends(principal)) -> JSONResponse:
+        require_admin(caller)
+        if container.memory is None:
+            return JSONResponse(content={"enabled": False})
+        return JSONResponse(content={"enabled": True, **await container.memory.index_sync.status(max_age_s=0)})
 
     @router.post("/admin/prompts/{template_id}/pin")
     async def pin_prompt(

@@ -54,6 +54,8 @@ from ..llm.turn_embeddings import embed_query
 from ..observability.logging import get_logger
 from ..ports.llm import EmbeddingProvider
 from ..ports.storage import MemoryStore, VectorPoint, VectorStore
+from .index_sync import MemoryIndexSync, memory_point_payload
+from .reconciler import MemoryReconciler
 
 __all__ = ["MemoryEngine"]
 
@@ -133,6 +135,27 @@ class MemoryEngine:
             dimension=embedder.dimension,
         )
         self._index_ready = False
+        self._index_alias = index_alias
+        self._sync: MemoryIndexSync | None = None
+
+    @property
+    def index_sync(self) -> MemoryIndexSync:
+        """Re-embed and mismatch detection for this engine's index (KAN-226)."""
+        if self._sync is None:
+            self._sync = MemoryIndexSync(
+                store=self._store, vectors=self._vectors, embedder=self._embedder,
+                identity=self._identity, alias=self._index_alias,
+                payload_content=self.payload_content, metrics=self._metrics, clock=self._clock,
+            )
+        return self._sync
+
+    @property
+    def reconciler(self) -> MemoryReconciler:
+        """Postgres-versus-Qdrant drift: measure it, repair it (KAN-231)."""
+        return MemoryReconciler(
+            store=self._store, vectors=self._vectors, embedder=self._embedder,
+            identity=self._identity, payload_content=self.payload_content, metrics=self._metrics,
+        )
 
     @property
     def index_identity(self) -> IndexIdentity:
@@ -313,16 +336,9 @@ class MemoryEngine:
                 VectorPoint(
                     id=record.id.value,
                     vector=embedding,
-                    payload={
-                        "memory_id": record.id.value,
-                        "kind": str(kind),
-                        "owner_id": owner_id.value,
-                        **({"subject": subject or ""} if self.payload_content else {}),
-                        "scope": scope or SHARED_MEMORY_SCOPE,
-                        # What forget_source filters on (audit FSA-066): without it the rows
-                        # went and every vector point stayed behind.
-                        "source": source,
-                    },
+                    # What forget_source filters on (audit FSA-066) is in the payload: without it
+                    # the rows went and every vector point stayed behind.
+                    payload=memory_point_payload(record, payload_content=self.payload_content),
                 )
             ],
         )

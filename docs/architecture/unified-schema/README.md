@@ -5,8 +5,8 @@ Nothing in `generated/` or the PDF is typed by hand. Everything is computed from
 | File | Kind | Purpose |
 |---|---|---|
 | `data/baseline-0045.catalog.json` | generated | Catalog of the recorded baseline (`origin/fares` at `84ce058d`, revision 0045). |
-| `data/base-0057.catalog.json` | generated | Catalog of the base this change sits on (`main`, revision 0057). |
-| `data/final-0062.catalog.json` | generated | Catalog of this change (revision 0062, single head). |
+| `data/base-0058.catalog.json` | generated | Catalog of the base this change sits on (`main`, revision 0058). |
+| `data/final-0064.catalog.json` | generated | Catalog of this change (revision 0063, single head). |
 | `pdf-mapping.json` | hand-kept | The 59 PDF table definitions mapped to repository tables, both directions. |
 | `decision-register.json` | hand-kept | Approved, proposed and unresolved decisions, each with its evidence. |
 | `generated/` | generated | `DICTIONARY.md`, `MAPPING.md`, Mermaid ERDs (`erd-*.mmd`), `counts.json`. |
@@ -17,12 +17,12 @@ Nothing in `generated/` or the PDF is typed by hand. Everything is computed from
 ```bash
 cd aura_backend
 createdb cat_head && DATABASE_URL=postgresql+asyncpg://localhost/cat_head alembic upgrade head
-DATABASE_URL=postgresql://localhost/cat_head python scripts/schema_catalog.py > ../docs/architecture/unified-schema/data/final-0062.catalog.json
+DATABASE_URL=postgresql://localhost/cat_head python scripts/schema_catalog.py > ../docs/architecture/unified-schema/data/final-0064.catalog.json
 D=../docs/architecture/unified-schema
-python scripts/schema_docs.py --catalog $D/data/final-0062.catalog.json --mapping $D/pdf-mapping.json \
-    --baseline $D/data/base-0057.catalog.json --out $D/generated
-PYTHONPATH=scripts python scripts/schema_pdf.py --catalog $D/data/final-0062.catalog.json \
-    --baseline $D/data/baseline-0045.catalog.json --base $D/data/base-0057.catalog.json \
+python scripts/schema_docs.py --catalog $D/data/final-0064.catalog.json --mapping $D/pdf-mapping.json \
+    --baseline $D/data/base-0058.catalog.json --out $D/generated
+PYTHONPATH=scripts python scripts/schema_pdf.py --catalog $D/data/final-0064.catalog.json \
+    --baseline $D/data/baseline-0045.catalog.json --base $D/data/base-0058.catalog.json \
     --mapping $D/pdf-mapping.json --decisions $D/decision-register.json --out $D/JERA_Unified_Schema.pdf \
     --baseline-sha <84ce058d...> --base-sha <4b2ae4ea...> --head-sha <HEAD>
 ```

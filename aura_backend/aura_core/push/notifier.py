@@ -63,6 +63,10 @@ class PushNotifier:
     async def unregister(self, user_id: str, device_id: str) -> bool:
         return await self._store.remove(user_id, device_id)
 
+    async def devices_of(self, user_id: str) -> list[Any]:
+        """The person's registered devices (data export, KAN-229). The caller must not reveal ``token``."""
+        return list(await self._store.for_user(user_id))
+
     async def erase_user(self, user_id: str) -> int:
         """Account erasure: forget every push token the person registered."""
         return await self._store.delete_for_user(user_id)

@@ -1,6 +1,6 @@
 # JERA unified schema: data dictionary (generated)
 
-Generated from the migrated PostgreSQL 16.15 catalog at Alembic revision `0063`: **126 tables, 1183 columns, 125 primary keys, 105 foreign keys, 22 unique constraints, 302 check constraints, 311 indexes, 9 triggers.** Do not edit by hand: run `python scripts/schema_docs.py` (see the README beside this file).
+Generated from the migrated PostgreSQL 16.15 catalog at Alembic revision `0064`: **127 tables, 1186 columns, 126 primary keys, 105 foreign keys, 22 unique constraints, 302 check constraints, 312 indexes, 9 triggers.** Do not edit by hand: run `python scripts/schema_docs.py` (see the README beside this file).
 
 ## Identity and tenancy (10 tables)
 
@@ -294,7 +294,7 @@ Triggers:
 
 ### `aura_archive_holds`
 
-PDF definition: none: Holds blocking deletion (0058).
+PDF definition: none: Holds blocking deletion (0059).
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -324,7 +324,7 @@ Indexes:
 
 ### `aura_archive_objects`
 
-PDF definition: none: S3 objects covered by an archive (0058).
+PDF definition: none: S3 objects covered by an archive (0059).
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -356,7 +356,7 @@ Indexes:
 
 ### `aura_archive_requests`
 
-PDF definition: none: Restore requests (0058); permanent erasure is not enabled.
+PDF definition: none: Restore requests (0059); permanent erasure is not enabled.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -394,7 +394,7 @@ Indexes:
 
 ### `aura_archives`
 
-PDF definition: none: Archive manifest (0058); no PDF definition yet: to be added to the PDF.
+PDF definition: none: Archive manifest (0059); no PDF definition yet: to be added to the PDF.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1198,7 +1198,7 @@ Triggers:
 
 - `aura_messages_ensure_conversation`
 
-## Files, projects and sync (19 tables)
+## Files, projects and sync (20 tables)
 
 ### `aura_code_projects`
 
@@ -1470,6 +1470,24 @@ Indexes:
 
 - `aura_sync_operations_pkey`: `CREATE UNIQUE INDEX aura_sync_operations_pkey ON public.aura_sync_operations USING btree (id)`
 - `ix_aura_sync_operations_pending`: `CREATE INDEX ix_aura_sync_operations_pending ON public.aura_sync_operations USING btree (device_id) WHERE (state = 'pending'::text)`
+
+### `aura_sync_state`
+
+PDF definition: none: Tombstone purge watermark for /api/v3/sync (main revision 0058, KAN-230); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `key` | `text` | NOT NULL |  |
+| `value` | `bigint` | NOT NULL |  |
+| `updated_at` | `timestamp with time zone` | NOT NULL | `now()` |
+
+Constraints:
+
+- `aura_sync_state_pkey` (PRIMARY KEY): `PRIMARY KEY (key)`
+
+Indexes:
+
+- `aura_sync_state_pkey`: `CREATE UNIQUE INDEX aura_sync_state_pkey ON public.aura_sync_state USING btree (key)`
 
 ### `aura_sync_watermarks`
 

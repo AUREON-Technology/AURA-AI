@@ -28,7 +28,7 @@ from fastapi import HTTPException, Request, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from config import settings
-from infrastructure.redis_client import get_redis_client
+from infrastructure.redis_client import get_auth_redis_client as get_redis_client  # KAN-232: auth/rate-limit state
 
 logger = logging.getLogger("aura_backend.jwt_auth")
 

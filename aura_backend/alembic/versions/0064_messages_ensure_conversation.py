@@ -1,10 +1,10 @@
 """messages: the parent ``conversations`` row appears when a message needs it
 
-Revision ID: 0063
-Revises: 0062
+Revision ID: 0064
+Revises: 0063
 Create Date: 2026-12-06
 
-Revision 0060 added ``messages_conversation_fkey`` (``messages (user_id, conversation_id)`` ->
+Revision 0061 added ``messages_conversation_fkey`` (``messages (user_id, conversation_id)`` ->
 ``conversations (user_id, conversation_key)``, ``ON DELETE RESTRICT``) and backfilled parents only for the
 messages that existed at that moment. But a chat is not a row: it is the ``conversation_id`` its messages share,
 and the ``conversations`` row exists only once someone sets a title, pins or archives it
@@ -24,15 +24,15 @@ Effect to be aware of: a chat whose first message arrives by sync now has a serv
 no title, not pinned, not archived. That is what the chat list already treats a missing row as, and the row travels
 to other devices through the ``conversations`` sync model like any other.
 
-Downgrade drops the trigger and its function and restores the 0062 schema exactly. Nothing is deleted: the
-parent rows the trigger made stay, and the key from 0060 is still valid for them.
+Downgrade drops the trigger and its function and restores the 0063 schema exactly. Nothing is deleted: the
+parent rows the trigger made stay, and the key from 0061 is still valid for them.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0063"
-down_revision: Union[str, None] = "0062"
+revision: str = "0064"
+down_revision: Union[str, None] = "0063"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

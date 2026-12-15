@@ -1,7 +1,7 @@
 """the shared-knowledge lifecycle: snapshots, claims, evidence, versions, reviews, jobs, history
 
-Revision ID: 0061
-Revises: 0060
+Revision ID: 0062
+Revises: 0061
 Create Date: 2026-12-07
 
 One PostgreSQL database holds private user data and shared knowledge (decision: single database). What
@@ -28,14 +28,14 @@ verification and expire within 90 days (a CHECK). Expired knowledge is excluded 
 application's SQL (``status = 'approved' AND valid_until > now()``), so it needs no purge to disappear.
 
 No data exists to migrate: every table is new. ``aura_documents.snapshot_id`` is NULL for existing documents.
-Downgrade restores 0060 exactly and is refused by the global downgrade guard (KAN-80) unless allowed.
+Downgrade restores 0061 exactly and is refused by the global downgrade guard (KAN-80) unless allowed.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0061"
-down_revision: Union[str, None] = "0060"
+revision: str = "0062"
+down_revision: Union[str, None] = "0061"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

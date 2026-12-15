@@ -1,7 +1,7 @@
 """billing: payers, versioned plans, payment methods, subscription history, invoices, currency evidence
 
-Revision ID: 0059
-Revises: 0058
+Revision ID: 0060
+Revises: 0059
 Create Date: 2026-12-07
 
 Decisions this implements (unified-schema decision register):
@@ -29,15 +29,15 @@ Decisions this implements (unified-schema decision register):
 * **Refunds** are rows (``kind = 'refund'``, ``parent_id`` -> the charge), not a status flip.
 
 Existing rows keep working: every column is nullable or defaulted. Backfills are idempotent. Downgrade
-restores 0058's schema exactly; it drops tables, so the global downgrade guard (KAN-80) refuses it unless
+restores 0059's schema exactly; it drops tables, so the global downgrade guard (KAN-80) refuses it unless
 explicitly allowed.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0059"
-down_revision: Union[str, None] = "0058"
+revision: str = "0060"
+down_revision: Union[str, None] = "0059"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

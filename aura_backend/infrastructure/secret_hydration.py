@@ -38,6 +38,10 @@ def hydrate_secrets_from_files() -> None:
     if redis_password and not os.environ.get("AURA_REDIS_URL"):
         host = os.environ.get("REDIS_HOST", "redis")
         os.environ["AURA_REDIS_URL"] = f"redis://:{redis_password}@{host}:6379/0"
+    # The dedicated noeviction instance for auth and rate-limit state (KAN-232), same password.
+    auth_host = os.environ.get("AUTH_REDIS_HOST")
+    if redis_password and auth_host and not os.environ.get("AURA_AUTH_REDIS_URL"):
+        os.environ["AURA_AUTH_REDIS_URL"] = f"redis://:{redis_password}@{auth_host}:6379/0"
 
     # AURA_DATA_ENCRYPTION_KEYS may hold several keys, one per line (newest first) -- the file's
     # internal newlines survive strip() and aura_core splits on them (config.settings).

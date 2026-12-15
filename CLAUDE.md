@@ -279,7 +279,7 @@ Postgres and requires each one after `0016` to restore its parent's schema exact
 database now fails requests as well as `/health/ready`, so both deploy targets must keep running
 `alembic upgrade head` before the app starts (Railway's pre-deploy command, `vps-update.sh`).
 
-**Deleting a workspace or an account archives it; nothing is erased (revision 0058).** The `users` and
+**Deleting a workspace or an account archives it; nothing is erased (revision 0059).** The `users` and
 `aura_workspaces` foreign keys that used to cascade are `RESTRICT`, so a `DELETE` of either row is refused while
 anything references it. `TenancyService.delete_team` and `api.admin_platform.archive_account` write an
 `aura_archives` manifest row and mark the row archived instead: an archived workspace no longer resolves

@@ -42,6 +42,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
+    PayloadTooLargeError,
     AuthorizationError,
     ConfirmationInvalidError,
     ConflictError,
@@ -53,6 +54,7 @@ from ..domain.caller_context import CallerContext, safe_context_source, split_co
 from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
 from ..domain.project import plan_complexity
 from ..domain.identifiers import CorrelationId
+from ..domain.plans import PlanLimitError
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
@@ -620,6 +622,24 @@ def register_agent_task_ops(
 
     from fastapi import File, UploadFile
 
+    async def attachment_quota(caller: Any) -> tuple[int, str]:
+        """What one person may hold in unexpired attachments, and the plan that says so: the
+        deployment's ``attachment_user_quota_bytes``, lowered to the plan's ``storage_bytes`` when the
+        person's workspace has a plan with less (KAN-234). ``unmetered`` where no plan applies."""
+        quota, plan_id = settings.attachment_user_quota_bytes, "unmetered"
+        plans = getattr(container, "plans", None)
+        if plans is None:
+            return quota, plan_id
+        try:
+            workspace = await plans.metered_workspace(caller)
+            if workspace is not None:
+                plan, _ = await plans.entitlement(workspace)
+                plan_id = plan.id
+                quota = min(quota, int(plan.storage_bytes))
+        except Exception:  # a plan lookup that fails must not turn into "unlimited" or "refused"
+            logger.warning("attachment quota: plan lookup failed; using the deployment limit", exc_info=True)
+        return quota, plan_id
+
     @router.post("/agents/tasks/attachments", status_code=201)
     async def upload_attachment(
         request: Request, file: UploadFile = File(...), caller: Any = Depends(principal),
@@ -632,13 +652,24 @@ def register_agent_task_ops(
         task. Kept ``AGENT_TASKS_ATTACHMENT_TTL_S`` (24 h) until then."""
         from ..tasks.intake import is_image, ocr_image_attachment, read_attachment
 
+        from .uploads import read_upload
+
         await enforce_rate_limit(request, caller, "ingest")
+        owner = caller.user_id.value
         limit = settings.attachment_max_bytes
-        data = await file.read(limit + 1)
-        if len(data) > limit:
-            raise ValidationError(
-                "the file is larger than the upload limit",
-                details={"limit_bytes": limit, "reason": "attachment_too_large"},
+        quota, plan_id = await attachment_quota(caller)
+        held = await container.task_attachments.usage(owner)
+        # Refused before the body is read when the declared size already cannot fit what is left.
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > limit + 64 * 1024:
+            raise PayloadTooLargeError("the file is larger than the upload limit",
+                                       details={"limit_bytes": limit, "reason": "attachment_too_large"})
+        # Streamed: refused at the first byte past the limit, never held whole. 413, not 422 (KAN-234).
+        data = await read_upload(file, limit, reason="attachment_too_large")
+        if held + len(data) > quota:
+            raise PlanLimitError(
+                "you have reached the limit for attached files; they expire after a day, or send fewer",
+                limit="attachment_storage", plan=plan_id, used=held, allowed=quota,
             )
         name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "attachment").rsplit("/", 1)[-1])[:200] or "attachment"
         read = await asyncio.to_thread(read_attachment, name, data)

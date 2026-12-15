@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.sharing.SharedConversationStore` (SaaS P1-F1).
 
-Table owned by Alembic revisions 0028 and 0058 (expiry and revocation); no DDL here.
+Table owned by Alembic revisions 0028 and 0059 (expiry and revocation); no DDL here.
 """
 
 from __future__ import annotations
@@ -151,6 +151,16 @@ class PostgresSharedConversationStore:
                 "AND ($3::text IS NULL OR workspace_id = $3)", reason, shared_by, workspace_id,
             )
         return int(status.rsplit(" ", 1)[-1])
+
+    async def list_by_sharer(self, shared_by: str, *, limit: int, offset: int = 0) -> list[SharedConversation]:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT id, workspace_id, shared_by, source_id, title, messages, created_at "
+                "FROM aura_shared_conversations WHERE shared_by = $1 ORDER BY created_at, id "
+                "LIMIT $2 OFFSET $3", shared_by, limit, offset,
+            )
+        return [_row(r) for r in rows]
 
     async def delete_by_sharer(self, shared_by: str) -> int:
         pool = await self._pool._get_pool()

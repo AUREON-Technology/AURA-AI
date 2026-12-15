@@ -38,7 +38,7 @@ def register_skill_routes(
     from ..skills import load_library
 
     store = container.skills_store
-    limiter = SlidingWindowRateLimiter(container.cache_backend, policies=(), metrics=getattr(container, "metrics", None))
+    limiter = SlidingWindowRateLimiter(container.state_backend, policies=(), metrics=getattr(container, "metrics", None))
 
     def person_only(caller: Any) -> Any:
         if caller.is_service:

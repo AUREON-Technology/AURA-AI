@@ -97,7 +97,7 @@ async def test_existing_chats_are_listed_from_their_messages_with_no_backfill(en
     client, sessions = env
     await _seed(sessions, "alice", "chat-a", count=3, start=NOW)
     await _seed(sessions, "alice", "chat-b", count=1, start=NOW + timedelta(hours=1))
-    # Revision 0063 makes the parent row at message-write time, so the chats exist as rows already; what this test
+    # Revision 0064 makes the parent row at message-write time, so the chats exist as rows already; what this test
     # pins is that *listing* never writes one (the list is derived from the messages, with no backfill pass).
     async with sessions() as db:
         rows_before = (await db.execute(text("SELECT count(*) FROM conversations"))).scalar_one()

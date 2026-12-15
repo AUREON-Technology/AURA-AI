@@ -462,6 +462,7 @@ NOT_ERASED = (
     # every erased person; the prompt, response, correction, comment and turn link are removed.
     "feedback ratings (the rating and its date only; the text and every link to you are removed)",
     "audit log events (kept; the actor is pseudonymised and the source IP dropped)",
+    "team and billing records keep the opaque account id of who created or invited (no name, email or content)",
     "LLM response cache (expires within an hour)",
     "conversation transcripts never synced to this server (expire after 30 days)",
 )
@@ -659,6 +660,17 @@ async def _erase_core(
         # ST-003: undelivered events. Theirs go; a tool-call journal that would otherwise write
         # un-pseudonymised audit rows after this erasure is rewritten with the same pseudonym.
         await step("event_outbox", lambda: outbox.erase_owner(names, pseudonym=pseudonym))
+    sources = getattr(container, "sources", None)
+    if sources is not None and hasattr(sources, "remove_owner"):
+        # KAN-227: a knowledge source the person registered (a URL they pointed AURA at). The table
+        # keys on a plain text owner with no FK to users, so the account-row cascade misses it.
+        await step("knowledge_sources", lambda: sources.remove_owner(owner_id))
+    tenancy = getattr(container, "tenancy", None)
+    if tenancy is not None and hasattr(getattr(tenancy, "store", None), "erase_user"):
+        # KAN-227: their membership rows and the invites they sent, accepted or were sent (an invite
+        # holds an email address). Membership also cascades from the users row, but a person with
+        # no users row (`unknown_user_ok`) never reached that cascade.
+        await step("team_memberships_and_invites", lambda: tenancy.store.erase_user(owner, emails=names))
     settings = getattr(container, "settings", None)
     if settings is not None and getattr(settings.tools, "files_per_user", False):
         import asyncio

@@ -511,6 +511,40 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  /// Discards the synced rows the server told this device to rebuild (`resync_required`: the server
+  /// purged old tombstones while this device was offline, so a delete it never heard of may be
+  /// missing from its pull for good) and the sync cursor, so the next pull is a full one.
+  ///
+  /// A row with a change still waiting in the outbox, or a delete waiting in [pendingDeletes], is
+  /// kept: that is the person's unsynced work, and the push that follows sends it. Everything else
+  /// is replaced by what the full pull returns, which is what removes the rows deleted elsewhere.
+  Future<void> resetSyncedRowsForResync() async {
+    await transaction(() async {
+      final pending = <String, Set<String>>{};
+      for (final e in await select(outboxEntries).get()) {
+        pending.putIfAbsent(e.targetTable, () => {}).add(e.recordId);
+      }
+      for (final d in await select(pendingDeletes).get()) {
+        pending.putIfAbsent(d.targetTable, () => {}).add(d.recordId);
+      }
+      Future<void> clear<T extends Table, D>(TableInfo<T, D> table, String name, Expression<String> Function(T) id) async {
+        final keep = pending[name] ?? const <String>{};
+        await (delete(table)..where((t) => id(t).isNotIn(keep))).go();
+      }
+
+      await clear(tasks, 'tasks', (t) => t.id);
+      await clear(calendarEvents, 'calendar_events', (t) => t.id);
+      await clear(financeRecords, 'finance_records', (t) => t.id);
+      await clear(healthRecords, 'health_records', (t) => t.id);
+      await clear(messages, 'messages', (t) => t.id);
+      await clear(conversations, 'conversations', (t) => t.id);
+      await clear(userMemories, 'memories', (t) => t.id);
+      await clear(projects, 'projects', (t) => t.id);
+      await clear(goals, 'goals', (t) => t.id);
+      await (delete(syncMetadata)..where((t) => t.key.equals('cursor'))).go();
+    });
+  }
+
   /// Removes everything that belongs to the signed-in account, for sign-out.
   ///
   /// Local tables carry no user column and the outbox and sync cursor are

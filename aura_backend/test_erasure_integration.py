@@ -1,7 +1,7 @@
 """Admin forget against a REAL Postgres (testcontainers, like ``test_insights_integration.py``).
 
 ``POST /api/v3/admin/users/{subject}/forget`` used to soft-delete six sync tables and answer
-``forgotten: true`` while the data stayed. Deleting an account now **archives** it (revision 0058,
+``forgotten: true`` while the data stayed. Deleting an account now **archives** it (revision 0059,
 decision register: archive, never erase): the ``users`` row becomes ``status='deleted'`` with an
 archive id, sessions and devices are revoked, and every row the person owns -- projects, goals,
 messages, insights -- stays, reachable only through an approved restore request. The schema is built

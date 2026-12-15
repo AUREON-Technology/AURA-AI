@@ -7,7 +7,7 @@ exactly one Owner, and an invite is accepted at most once and never past the sea
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Protocol
+from typing import Sequence, Protocol
 
 from ..domain.tenancy import Invite, Membership, Workspace, WorkspaceRole
 
@@ -41,6 +41,11 @@ class TenancyStore(Protocol):
 
     async def restore_workspace(self, workspace_id: str, *, at: datetime) -> bool:
         """Undo :meth:`archive_workspace` (an approved restore request). False if it is not archived."""
+
+    async def erase_user(self, user_id: str, *, emails: Sequence[str] = ()) -> int:
+        """Account erasure (KAN-227): the person's membership rows in every workspace and the
+        invites they sent, accepted, or that were addressed to ``emails``. Team workspaces
+        themselves stay (``sole_ownerships`` blocks erasing a sole owner). Returns rows removed."""
 
     async def memberships_of(self, user_id: str) -> list[tuple[Workspace, Membership]]: ...
 

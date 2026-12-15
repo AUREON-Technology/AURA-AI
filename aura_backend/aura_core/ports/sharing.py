@@ -57,6 +57,10 @@ class SharedConversationStore(Protocol):
         purpose is never brought back by a restoration. Expired shares stay expired."""
         ...
 
+    async def list_by_sharer(self, shared_by: str, *, limit: int, offset: int = 0) -> list[SharedConversation]:
+        """Every copy ``shared_by`` shared, with its messages, oldest first (data export, KAN-229)."""
+        ...
+
     async def delete(self, workspace_id: str, conversation_id: str) -> bool: ...
 
     async def find_source(self, workspace_id: str, shared_by: str, source_id: str) -> str | None:
