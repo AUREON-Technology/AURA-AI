@@ -221,7 +221,9 @@ async def test_another_persons_session_is_a_404_on_every_route_and_nothing_chang
     assert await world.manager.list_for_user(UserId(BOB)) == []  # and opened nothing of his own
 
 
-async def test_a_customer_without_the_engineer_is_refused_and_a_pro_customer_is_not(world) -> None:
+async def test_a_customer_without_the_engineer_is_refused_and_a_pro_customer_is_not(
+        world, no_engineer_free) -> None:
+    # Every built-in plan includes the Engineer; this is a catalogue that leaves it out of Free.
     await world.checkout(CAROL)
     await world.work(CAROL)
     with TestClient(world.app()) as client:
