@@ -17,6 +17,10 @@ Three signals, each enough on its own:
 * it asks for something that changes from day to day ("latest", "today", "news", "exchange rate",
   "price", "سعر", "اليوم", "الان", "اخبار").
 
+"tonight" is deliberately not a signal: it names when the user plans something far more often than
+it asks for news ("what should I cook tonight?", "remind me tonight"), and "weather tonight" is
+still caught by "weather".
+
 Arabic is matched after :func:`fold_arabic`, so hamza and taa-marbuta spellings meet, and an
 attached prefix (و، ف، ب، ل، ال) does not hide a word.
 """
@@ -45,7 +49,7 @@ _ENGLISH = re.compile(
     r"\b(?:search(?:es|ed|ing)?|look(?:ing)?\s+(?:it\s+)?up|google\s+(?:it|for|this)|browse|"
     r"online|on\s+the\s+(?:web|internet|net)|internet|web\s*(?:site|page)s?|"
     r"open\s+(?:the\s+)?(?:link|site|page|url)|this\s+(?:link|url|site|page)|"
-    r"latest|current(?:ly)?|today'?s?|tonight|right\s+now|this\s+(?:week|morning)|"
+    r"latest|current(?:ly)?|today'?s?|right\s+now|this\s+(?:week|morning)|"
     r"news|headlines?|exchange\s+rates?|(?:stock|share|gold|oil|fuel)\s+prices?|"
     r"price\s+of|how\s+much\s+(?:is|does|are)\b.{0,40}\b(?:cost|worth|now|today)|"
     r"weather|forecast|scores?\s+(?:of|for|in)|who\s+won)\b",
