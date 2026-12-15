@@ -168,8 +168,10 @@ def test_a_non_operator_is_refused_while_customers_are_off(client, switch) -> No
     assert "X-Aura-Refusal" not in response.headers
 
 
-async def test_customers_by_plan_when_switched_on(client, container, switch) -> None:
-    """T-6 at the exchange: Free refused with the upgrade reason, Pro capped at consumer_desktop."""
+async def test_customers_by_plan_when_switched_on(client, no_engineer_free, switch) -> None:
+    """T-6 at the exchange: a plan without the Engineer refused with the upgrade reason, Pro capped
+    at consumer_desktop."""
+    container = no_engineer_free
     switch(True)
     refused = _sign_in(client, _person("fay"))
     assert refused.status_code == 403 and "Pro or Team" in refused.json()["detail"]

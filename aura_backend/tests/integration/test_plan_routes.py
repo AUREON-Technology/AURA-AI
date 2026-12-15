@@ -46,7 +46,7 @@ def test_member_reads_plan_and_usage(client) -> None:
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["plan"] == "free" and body["messages_used"] == 0
-    assert body["messages_allowed"] == 50 and body["seat_limit"] == 3 and body["engineer"] is False
+    assert body["messages_allowed"] == 50 and body["seat_limit"] == 3 and body["engineer"] is True
     assert body["resets_at"]
 
 

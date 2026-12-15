@@ -1,8 +1,11 @@
 # Desktop Engineer for customers: setup (SaaS P1-E)
 
-With this switched on, a customer on **Pro or Team** can run the Engineer agent on their own
-computer: sign in to the desktop app, pair `aura_hostd`, and ask the Engineer to work in folders
-they granted it. Free workspaces cannot. The design and threat model are in ADR-011, section
+With this switched on, every customer, on any plan (Free, Pro or Team), can run the Engineer agent
+on their own computer: sign in to the desktop app, pair `aura_hostd`, and ask the Engineer to work
+in folders they granted it (owner decision 2026-12-15: every built-in plan includes the Engineer,
+`docs/plans/desktop-ide-all-plans_plan.md`). A plan that `AURA_PLAN_CATALOGUE` sets to
+`"engineer": false`, and a workspace that is read-only because it is over its seats or storage,
+are still refused. The design and threat model are in ADR-011, section
 "Customers".
 
 ## Before turning it on
@@ -30,12 +33,13 @@ deployment that does not serve customers' Engineers.
 ## Turn it on
 
 1. Set `AURA_ENGINEER_FOR_CUSTOMERS=true` on the Railway service `AURA-AI` and redeploy.
-2. Check that a Pro test account can:
+2. Check that a Free and a Pro test account can each:
    - sign in to the desktop app;
    - pair `aura_hostd` (`aura_hostd pair`, then approve the code in the app);
    - run an Engineer turn that lists a granted folder.
-3. Check that a Free test account gets "The desktop Engineer needs a Pro or Team plan" at
-   desktop sign-in and when approving a pairing code.
+3. Only if `AURA_PLAN_CATALOGUE` turns the Engineer off for a plan: check that an account on
+   that plan gets "The desktop Engineer needs a Pro or Team plan" at desktop sign-in and when
+   approving a pairing code.
 
 ## What customers get, and what limits them
 

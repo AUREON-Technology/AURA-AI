@@ -13,6 +13,13 @@ from aura_core.domain.identifiers import UserId
 from aura_core.domain.tenancy import WorkspaceRole
 
 
+@pytest.fixture(autouse=True)
+def _free_without_engineer(no_engineer_free):
+    """These tests are about the plan gate: Free stands for a plan without the Engineer, which
+    every built-in plan includes since 2026-12-15 (``AURA_PLAN_CATALOGUE`` can still leave it out)."""
+    return no_engineer_free
+
+
 @pytest.fixture
 def switch(container):
     def set_to(on: bool) -> None:

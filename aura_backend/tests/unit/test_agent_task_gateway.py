@@ -124,11 +124,13 @@ class TestSubmitPollResult:
             assert [g["key"] for g in by_task["groups"]] == [task["id"]]
             assert by_task["groups"][0]["turns"] == 1
 
-    def test_the_task_runs_with_the_owners_capabilities_never_more(self, container) -> None:
+    def test_the_task_runs_with_the_owners_capabilities_never_more(self, no_engineer_free) -> None:
         """The grant is fixed from the principal at submission and stored with the task. An
         ordinary user asking for the Engineer persona is refused exactly as on /chat (their plan
         has no Engineer), and an Engineer-capable person's task carries that capability -- and
-        nothing beyond it."""
+        nothing beyond it. Their plan here is a Free plan without the Engineer, which
+        ``AURA_PLAN_CATALOGUE`` can still set (every built-in plan includes it since 2026-12-15)."""
+        container = no_engineer_free
         container.router.get("echo").queue(ScriptedTurn(text="hi"))
         with TestClient(_app(container)) as client:
             chat = client.post("/api/v3/chat", headers=AUTH_A, json={

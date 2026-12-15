@@ -56,8 +56,10 @@ def customers_on(container):
         container.settings.security, engineer_for_customers=True))
 
 
-async def test_a_pro_customers_engineer_tools_are_listed(container, customers_on) -> None:
+async def test_a_pro_customers_engineer_tools_are_listed(no_engineer_free, customers_on) -> None:
     from fastapi.testclient import TestClient
+
+    container = no_engineer_free  # a Free plan without the Engineer, as AURA_PLAN_CATALOGUE can set
 
     ws = (await container.tenancy.ensure_personal("pro-user")).id
     await container.plans.set_plan("sa", ws, "pro", 1)

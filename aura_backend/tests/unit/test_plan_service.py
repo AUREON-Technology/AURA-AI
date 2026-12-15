@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -66,8 +67,18 @@ async def test_release_returns_the_unit(services) -> None:
     assert (await plans.usage(ws))["messages_used"] == 0
 
 
-async def test_engineer_refused_on_free_allowed_on_pro(services) -> None:
+async def test_every_built_in_plan_includes_the_engineer(services) -> None:
+    """The desktop IDE for every plan (owner decision 2026-12-15)."""
     tenancy, plans = services
+    ws = await _personal(tenancy)
+    await plans.require_engineer(ws)
+    assert await plans.engineer_entitled("u1") is True
+    assert all(plan.engineer for plan in DEFAULT_CATALOGUE.values())
+
+
+async def test_engineer_refused_on_a_plan_without_it_allowed_on_pro(services) -> None:
+    tenancy, plans = services
+    plans.catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], engineer=False)}
     ws = await _personal(tenancy)
     with pytest.raises(PlanLimitError) as refused:
         await plans.require_engineer(ws)

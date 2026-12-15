@@ -114,8 +114,10 @@ class World:
 
 
 @pytest.fixture
-async def world(container) -> World:
-    w = World(container)
+async def world(no_engineer_free) -> World:
+    # "Free" here stands for a plan without the Engineer: every built-in plan includes it since
+    # 2026-12-15, and ``AURA_PLAN_CATALOGUE`` can still leave it out of one.
+    w = World(no_engineer_free)
     await w.plans()
     return w
 

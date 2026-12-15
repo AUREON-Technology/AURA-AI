@@ -12,11 +12,16 @@ limits there.
 
 ## Changing the numbers (no code change)
 
+Every built-in plan includes the Engineer, so every customer can use the desktop IDE (owner
+decision 2026-12-15, `docs/plans/desktop-ide-all-plans_plan.md`). If `AURA_PLAN_CATALOGUE` is set
+on Railway, it replaces these numbers: set `"engineer": true` on every plan there too, or that
+plan's customers are still refused at desktop sign-in.
+
 The built-in numbers are placeholders until prices are set (spec §8.1):
 
 | Plan | Messages / month | Tokens / member / month | Engineer | Storage | Seats | Workspaces |
 |---|---|---|---|---|---|---|
-| free | 50 | 200,000 | no | 25 MiB | 1–3 | personal, team |
+| free | 50 | 200,000 | yes (since 2026-12-15) | 25 MiB | 1–3 | personal, team |
 | pro | 1500 | 3,000,000 | yes | 1 GiB | 1 | personal |
 | team | 1500 per seat, pooled | 3,000,000 each | yes | 5 GiB | 2–50 | team |
 
@@ -27,7 +32,7 @@ leaves it out, or sets 0, has no token limit (tokens are still counted and shown
 
 ```json
 {
-  "free": {"messages_per_month": 50, "messages_pooled_per_seat": false, "engineer": false,
+  "free": {"messages_per_month": 50, "messages_pooled_per_seat": false, "engineer": true,
            "storage_bytes": 26214400, "min_seats": 1, "max_seats": 3, "workspace_kinds": ["personal", "team"],
            "tokens_per_user_per_month": 200000},
   "pro":  {"messages_per_month": 1500, "messages_pooled_per_seat": false, "engineer": true,

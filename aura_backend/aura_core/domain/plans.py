@@ -86,7 +86,10 @@ _BOTH = frozenset({WorkspaceKind.PERSONAL, WorkspaceKind.TEAM})
 
 DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
     # Token allowances are placeholders sized from the message limits (a turn is ~1-3k tokens).
-    "free": PlanLimits("free", 50, False, False, 25 * _MIB, 1, 3, _BOTH, 200_000),
+    # Every plan includes the Engineer, so every customer can use the desktop IDE (owner decision
+    # 2026-12-15, docs/plans/desktop-ide-all-plans_plan.md). Free still has its own message and
+    # token limits. ``AURA_PLAN_CATALOGUE`` can still turn it off for a plan.
+    "free": PlanLimits("free", 50, False, True, 25 * _MIB, 1, 3, _BOTH, 200_000),
     "pro": PlanLimits("pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 3_000_000),
     "team": PlanLimits("team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000),
 })

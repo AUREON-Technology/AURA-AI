@@ -270,6 +270,23 @@ def container() -> Container:
 
 
 @pytest.fixture
+def no_engineer_free(container: Container) -> Container:
+    """``container`` with a Free plan that leaves the Engineer out.
+
+    Every built-in plan includes the Engineer since 2026-12-15 (the desktop IDE for every plan,
+    ``docs/plans/desktop-ide-all-plans_plan.md``), but an operator can still turn it off for a plan
+    through ``AURA_PLAN_CATALOGUE``. Tests of the refusals that then apply use this catalogue."""
+    from types import MappingProxyType
+
+    from aura_core.domain.plans import DEFAULT_CATALOGUE
+
+    catalogue = dict(container.plans.catalogue or DEFAULT_CATALOGUE)
+    catalogue["free"] = dataclasses.replace(catalogue["free"], engineer=False)
+    container.plans.catalogue = MappingProxyType(catalogue)
+    return container
+
+
+@pytest.fixture
 def container_with_every_record_kind() -> Container:
     """The same container with no record kind hidden (``AURA_PERSONAL_OS_HIDDEN_KINDS=none``).
 
