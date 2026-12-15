@@ -75,3 +75,76 @@ capability until a drill report shows it.
 4. Include the `.env`, secret material (sealed) and the pinned model digests in the recovery kit.
 5. Page on `AuraBackupStale` / `AuraBackupOffsiteFailed` / `AuraBackupUnderReplicated` /
    `AuraBackupOffsiteStale`. Confirm Alertmanager routes to a human.
+
+## 6. Encryption keys: escrow, rotation and restore (KAN-228)
+
+A restored backup is only as useful as the keys that open it. Postgres dumps hold **ciphertext**
+for everything below, and `backup.sh` deliberately leaves `secrets/` and `.env` out (section 3), so
+**without the key list a restore recovers rows nobody can read** and, for the personal-OS tables,
+no way to recover the per-user data keys either. There are two independent key sets.
+
+### 6.1 What each key opens (audit of every `FieldCipher` use, 2026-12-15)
+
+| Key set | Setting | Opens | Rotated by | Lost key means |
+|---|---|---|---|---|
+| **Data key list (KEK)** | `AURA_DATA_ENCRYPTION_KEYS` | `aura_memories.content` (`adapters/postgres_store.py`); legacy `aura_personal_os_records.fields` (`postgres_personal_os.py`); `aura_user_data_keys.wrapped_key` (`postgres_user_data_keys.py`), which wraps every user's data key and therefore every synced `*_enc` row in `tasks`, `calendar_events`, `finance_records`, `health_records` (`postgres_synced_personal_os.py`); `aura_cloud_sessions.payload` (`postgres_cloud_sessions.py`); `aura_generated_documents.title/content` (`postgres_generated_documents.py`); `aura_subscriptions.card_token/customer_profile_id` (`postgres_billing.py`); the server-run-turn log in the cache (`cache_turn_run_log.py`, expires with its TTL, never restored from backup) | `scripts/reencrypt_fields.py --tables data` | **Every user's memories and personal-OS data are unrecoverable.** Not a degraded mode: permanent loss |
+| **Secrets key list** | `AURA_SECRETS_ENCRYPTION_KEY` | third-party credentials: `aura_connector_credentials`, GitHub OAuth tokens in `github_identities` (`secrets_crypto.py`, `credential_vault.py`, `postgres_adaptation.py`) | `scripts/reencrypt_fields.py --tables secrets` | Users reconnect GitHub; connectors need their credentials re-entered. Annoying, not data loss |
+
+Checked and **not** under either key: `aura_shared_conversations.messages` (plaintext at rest; shared
+chats are a copy the user chose to share, and key loss does not affect them), knowledge documents and
+chunks (plaintext, GAP-016), and the client-sealed `*_enc` columns of the v2 sync tables a device wrote
+itself. `scripts/reencrypt_fields.py` covers every database column in the table above; the cache
+turn log is deliberately excluded because it is not a backup source.
+`tests/unit/test_key_escrow_runbook.py` fails if a new module starts using `FieldCipher` without
+being added here, which is what keeps this table honest.
+
+### 6.2 Escrow: where the key list lives, and who owns it
+
+| Item | Requirement |
+|---|---|
+| **What is escrowed** | The *complete current* `AURA_DATA_ENCRYPTION_KEYS` value (every key, newest first) and the current `AURA_SECRETS_ENCRYPTION_KEY` value, as two lines of one text file. A copy of the setting, in the same grammar (`scripts/key_escrow_drill.py` parses it) |
+| **Where** | **Independent of the database and of every backup set.** Two copies, in two different custody systems: (1) the Platform Owner's team password manager, in a vault item named `AURA production data keys`; (2) an offline copy, printed or on an encrypted drive, held by the deputy. **Never** in the backup bucket, in the repository, in CI, or in the same Railway project as the database: a dump plus its key in one place removes the point of encrypting at rest |
+| **Owner** | The **Platform Owner** (the Railway project owner and Super-Admin) is accountable and may not be the only person who can reach the escrow. A named **deputy** (second operator) holds copy (2) and can open (1). Both names are recorded in the vault item's notes, and the item is reviewed on every owner or operator change |
+| **How many old keys to retain** | After a rotation keep the **previous key** in the list until `scripts/reencrypt_fields.py` (run without `--dry-run`) reports nothing left under it **and** every backup set that predates the rotation has aged out of retention (`BACKUP_RETENTION_DAYS`, default 14, offsite retention longer) *or* has been re-taken. A backup written under key K is unreadable once K leaves the list. Archive a retired key in the vault for the length of the longest offsite retention, then destroy it |
+| **When it must be updated** | In the same change that edits the Railway variable. Order matters: (1) prepend the new key in the vault copy, (2) set the Railway variable and redeploy, (3) run `reencrypt_fields.py`, (4) update the offline copy. Never the other way round: a deploy with a key that exists nowhere else is the one unrecoverable state |
+
+> **To be completed by the owner (the repository cannot know them):** the actual vault name and
+> location, the names of the owner and deputy, and the date the offline copy was last verified.
+> Until a drill has been run from the real escrow copy (6.4) this procedure is **documented, not
+> proven**.
+
+### 6.3 Rotation (summary; the commands are in `scripts/reencrypt_fields.py`)
+
+1. Generate a key: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+2. Add it to the escrow vault **first** (6.2).
+3. Prepend it to `AURA_DATA_ENCRYPTION_KEYS` (comma-separated, newest first), redeploy.
+4. `python scripts/reencrypt_fields.py --dry-run`, then without `--dry-run`, until it reports nothing
+   left under an older key. (Memories, legacy personal-OS rows, wrapped data keys, cloud sessions,
+   generated documents and stored card tokens are all covered.)
+5. Take a fresh backup, run the drill (6.4) against it with the escrow file, then retire the old key per 6.2.
+
+### 6.4 Restore with only the escrowed keys
+
+1. Fetch and open the backup set (`docs/deployment/backups.md` section 5/6; `backup-open.sh`).
+2. Restore Postgres into the target (`restore.sh`; `alembic upgrade head` if the schema is behind).
+3. Set `AURA_DATA_ENCRYPTION_KEYS` and `AURA_SECRETS_ENCRYPTION_KEY` on the new gateway **from the
+   escrow copy**, never from memory or from the lost host. Start the gateway; `/health/ready` must be healthy.
+4. Verify decryption before declaring recovery: sign in as a test user and recall a memory; read a task
+   in the app; or run `python scripts/reencrypt_fields.py --dry-run`, which opens every sealed row and
+   exits 1 listing the ids it cannot open (a missing key).
+5. Rebuild the vector indexes from Postgres (section 7).
+
+**Drill (repeatable, any machine with Postgres client tools):**
+
+```bash
+cd aura_backend
+python scripts/key_escrow_drill.py --admin-url postgresql://USER:PW@HOST:5432/postgres \
+    --report ../docs/reports/key-escrow-drill-$(date +%F).md
+```
+
+It creates a throwaway database, seals a memory and a synced personal-OS task under a rotated key
+list, takes a `pg_dump`, restores it into a clean database, then reads both rows back in a clean-room
+interpreter whose only source of keys is the escrow file, and checks that no key, a wrong key, and a
+list that dropped the old key all fail. Result of the first run: `docs/reports/key-escrow-drill-2026-12-15.md`
+(PASS, local Postgres 16, throwaway keys; **not** run against the real escrow copy or Railway). The same
+check is `tests/load/test_key_escrow_drill.py` (`pytest -m load`, needs `AURA_TEST_DATABASE_URL`).
