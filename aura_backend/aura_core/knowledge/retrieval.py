@@ -31,6 +31,7 @@ __all__ = [
     "reciprocal_rank_fusion",
     "HeuristicReranker",
     "maximal_marginal_relevance",
+    "sparse_terms",
     "tokenize",
 ]
 
@@ -68,6 +69,43 @@ def tokenize(text: str, *, keep_stopwords: bool = False) -> list[str]:
         elif keep_stopwords or token not in _STOPWORDS:
             result.append(token)
     return result
+
+
+def _term_id(term: str) -> int:
+    """A stable unsigned 32-bit id for a term. ``hash()`` is salted per process, so it cannot
+    name a sparse dimension that another worker, or next week's deploy, must agree on."""
+    import hashlib
+
+    return int.from_bytes(hashlib.blake2b(term.encode("utf-8"), digest_size=4).digest(), "big")
+
+
+def sparse_terms(
+    text: str, *, query: bool = False, k1: float = 1.2, b: float = 0.75, avg_len: float = 160.0,
+) -> tuple[tuple[int, ...], tuple[float, ...]]:
+    """``text`` as a sparse vector of :func:`tokenize` terms, for a Qdrant ``IDF`` sparse index
+    (ADR-081).
+
+    The same tokens as the in-process :class:`BM25Index`, so Arabic folding and light stemming
+    match document and query forms alike. A document term carries BM25's saturated, length-
+    normalised term frequency; Qdrant multiplies it by the collection's IDF at query time. A query
+    term carries 1.0, which makes the dot product a BM25 score. Ids are 32-bit hashes, and the
+    rare collision sums into one dimension rather than raising.
+    """
+    tokens = tokenize(text)
+    if not tokens:
+        return (), ()
+    counts = Counter(tokens)
+    weights: dict[int, float] = {}
+    if query:
+        for term in counts:
+            weights[_term_id(term)] = 1.0
+    else:
+        norm = k1 * (1.0 - b + b * len(tokens) / avg_len)
+        for term, tf in counts.items():
+            index = _term_id(term)
+            weights[index] = weights.get(index, 0.0) + tf * (k1 + 1.0) / (tf + norm)
+    ordered = sorted(weights.items())
+    return tuple(i for i, _ in ordered), tuple(v for _, v in ordered)
 
 
 # -- reranker-only English normalisation ----------------------------------------------------------

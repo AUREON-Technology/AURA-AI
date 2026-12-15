@@ -1120,10 +1120,29 @@ class KnowledgeSettings:
     #: SPDX ids the global corpus accepts (owner decision D-001: CC0, CC BY and permissive). A
     #: global source whose licence is not approved against this list is never refreshed.
     allowed_licenses: tuple[str, ...] = DEFAULT_ALLOWED_LICENSES
+    #: Where the global (public, licensed) corpus is embedded (ADR-081). ``local`` -- the default
+    #: -- embeds it on this host and keeps it in the shared index with users' content, as before.
+    #: ``cloud`` writes it to its own Qdrant collection and lets Qdrant Cloud Inference embed it,
+    #: so the gateway stops spending CPU on the corpus refresh and stops holding the global BM25
+    #: shard in memory. Only public corpus text is ever sent: users' documents, memories and
+    #: queries stay on the local embedder (the query vector is still computed here). Opting in
+    #: is this setting alone; it is the deployment's explicit agreement to that one exception to
+    #: the self-hosting rule, and ``AURA_ALLOW_HOSTED_INFERENCE`` neither implies nor covers it.
+    global_corpus_inference: str = "local"
+    #: Logical name of the global collection used when ``global_corpus_inference == "cloud"``.
+    global_index_name: str = "aura_knowledge_global"
+    #: The model Qdrant Cloud Inference embeds the global corpus with. Must be the same model as
+    #: the local embedder (validated), because queries keep using the local vector.
+    cloud_inference_model: str = "intfloat/multilingual-e5-small"
 
     @classmethod
     def from_env(cls) -> "KnowledgeSettings":
         return cls(
+            global_corpus_inference=(_env("GLOBAL_CORPUS_INFERENCE", "local") or "local").strip().lower(),
+            global_index_name=_env("KNOWLEDGE_GLOBAL_INDEX_NAME", "aura_knowledge_global")
+            or "aura_knowledge_global",
+            cloud_inference_model=_env("KNOWLEDGE_CLOUD_INFERENCE_MODEL", "intfloat/multilingual-e5-small")
+            or "intfloat/multilingual-e5-small",
             allowed_licenses=_list("KNOWLEDGE_ALLOWED_LICENSES", DEFAULT_ALLOWED_LICENSES),
             vector_payload_content=(
                 None if not _env("KNOWLEDGE_VECTOR_PAYLOAD_CONTENT", "")
@@ -1748,6 +1767,57 @@ def vector_payload_content_enabled(knowledge: "KnowledgeSettings", infrastructur
     if infrastructure.vector_backend != "qdrant":
         return True
     return _vector_store_is_on_host(infrastructure.qdrant_url)
+
+
+GLOBAL_CORPUS_INFERENCE_MODES = ("local", "cloud")
+
+
+def _model_key(model: str) -> str:
+    """``intfloat/multilingual-e5-small`` and ``multilingual-e5-small`` name the same weights."""
+    return (model or "").strip().lower().rsplit("/", 1)[-1]
+
+
+def global_corpus_inference_problems(
+    knowledge: "KnowledgeSettings", infrastructure: "InfrastructureSettings", llm: "LLMSettings",
+) -> list[str]:
+    """Why ``AURA_GLOBAL_CORPUS_INFERENCE`` cannot take effect as configured (ADR-081).
+
+    ``cloud`` needs a Qdrant Cloud cluster (Cloud Inference exists nowhere else), and the local
+    embedder must be the hosted model with the same dimension: queries are still embedded on
+    this host and compared against vectors Qdrant made, so two different models would give
+    scores that mean nothing -- a failure that looks like poor relevance, not like an error.
+    """
+    mode = knowledge.global_corpus_inference
+    if mode not in GLOBAL_CORPUS_INFERENCE_MODES:
+        return [f"AURA_GLOBAL_CORPUS_INFERENCE must be one of {GLOBAL_CORPUS_INFERENCE_MODES}, not {mode!r}"]
+    if mode == "local":
+        return []
+    problems: list[str] = []
+    if infrastructure.vector_backend != "qdrant" or not infrastructure.qdrant_url:
+        problems.append("AURA_GLOBAL_CORPUS_INFERENCE=cloud requires AURA_VECTOR_BACKEND=qdrant and AURA_QDRANT_URL")
+    elif _vector_store_is_on_host(infrastructure.qdrant_url):
+        problems.append(
+            "AURA_GLOBAL_CORPUS_INFERENCE=cloud requires a Qdrant Cloud cluster; AURA_QDRANT_URL is on this host"
+        )
+    if _model_key(llm.embedding_model) != _model_key(knowledge.cloud_inference_model):
+        problems.append(
+            f"AURA_GLOBAL_CORPUS_INFERENCE=cloud requires AURA_EMBEDDING_MODEL to be "
+            f"{knowledge.cloud_inference_model!r} (queries are embedded locally), not {llm.embedding_model!r}"
+        )
+    if llm.embedding_dimension != CLOUD_INFERENCE_DIMENSIONS.get(_model_key(knowledge.cloud_inference_model)):
+        problems.append(
+            f"AURA_GLOBAL_CORPUS_INFERENCE=cloud: {knowledge.cloud_inference_model!r} is not a supported "
+            f"hosted model with dimension {llm.embedding_dimension}"
+        )
+    return problems
+
+
+#: Dense models Qdrant Cloud Inference hosts, by :func:`_model_key`, with their dimension.
+CLOUD_INFERENCE_DIMENSIONS: dict[str, int] = {
+    "multilingual-e5-small": 384,
+    "all-minilm-l6-v2": 384,
+    "mxbai-embed-large-v1": 1024,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -4093,6 +4163,7 @@ class AuraSettings:
 
         if self.infrastructure.vector_backend == "qdrant" and not self.infrastructure.qdrant_url:
             problems.append("vector_backend='qdrant' requires AURA_QDRANT_URL")
+        problems.extend(global_corpus_inference_problems(self.knowledge, self.infrastructure, self.llm))
         if self.infrastructure.cache_backend == "redis" and not self.infrastructure.redis_url:
             problems.append("cache_backend='redis' requires AURA_REDIS_URL")
         if (

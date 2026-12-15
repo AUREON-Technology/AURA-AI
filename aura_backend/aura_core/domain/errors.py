@@ -37,6 +37,7 @@ __all__ = [
     "BudgetExceededError",
     "TimeoutError",
     "DependencyUnavailableError",
+    "InferenceUnavailableError",
     "FeatureDisabledError",
     "ProviderError",
     "AllProvidersFailedError",
@@ -277,6 +278,12 @@ class DependencyUnavailableError(AuraError):
         details.setdefault("dependency", dependency)
         super().__init__(message, details=details, **kwargs)
         self.dependency = dependency
+
+
+class InferenceUnavailableError(DependencyUnavailableError):
+    """A vector store's hosted inference could not embed a write (ADR-081): the model is not
+    enabled on the cluster, a quota ran out, or the call timed out. Distinct from the store being
+    down, because the caller can still write the same points with vectors it computed itself."""
 
 
 # --------------------------------------------------------------------------------------
