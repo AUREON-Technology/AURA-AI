@@ -3670,6 +3670,27 @@ class Container:
             "durable": backend == "redis",
         }
 
+    async def reconcile_vectors(
+        self, *, repair: bool = True, stores: tuple[str, ...] = ("memory", "knowledge"),
+        orphan_grace_s: float = 120.0,
+    ) -> dict[str, Any]:
+        """Compare memory and knowledge in Postgres with their Qdrant points, and repair the drift
+        (KAN-231). ``repair=False`` only measures (and still sets the drift gauges). A store that
+        raises is reported under its name and does not stop the other."""
+        out: dict[str, Any] = {}
+        jobs: dict[str, Any] = {}
+        if "memory" in stores and self.memory is not None:
+            jobs["memory"] = lambda: self.memory.reconciler.reconcile(repair=repair)
+        if "knowledge" in stores:
+            jobs["knowledge"] = lambda: self.knowledge.reconciler(orphan_grace_s=orphan_grace_s).reconcile(repair=repair)
+        for name, job in jobs.items():
+            try:
+                out[name] = (await job()).as_dict()
+            except Exception as exc:  # noqa: BLE001 - reported, not raised
+                logger.exception("vector reconcile failed", extra={"store": name})
+                out[name] = {"store": name, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+        return out
+
     async def health(self) -> dict[str, Any]:
         """Dependency health, for the readiness probe."""
         providers = await self.router.health(max_age_s=self._provider_health_max_age_s())

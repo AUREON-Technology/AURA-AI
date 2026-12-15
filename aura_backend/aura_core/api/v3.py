@@ -3006,6 +3006,38 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             raise ConflictError("a memory re-embed is already running", details={"kind": "memory_reindex"})
         return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
 
+    @router.post("/admin/index/reconcile", dependencies=idempotent)
+    async def reconcile_vector_indexes(
+        request: Request, caller: Principal = Depends(principal),
+        store: Literal["all", "memory", "knowledge"] = Query(default="all"),
+        repair: bool = Query(default=True),
+        background: bool = Query(default=False),
+    ) -> JSONResponse:
+        """Compare memory and knowledge in Postgres with their Qdrant points and (``repair=true``)
+        re-embed what is missing and delete what is not wanted (KAN-231). Run it after any Qdrant
+        restore. ``repair=false`` only measures and sets ``aura_vector_drift_ratio``."""
+        require_admin(caller)
+        stores = ("memory", "knowledge") if store == "all" else (store,)
+
+        async def _work() -> dict[str, Any]:
+            result = await container.reconcile_vectors(repair=repair, stores=stores)
+            await audit_admin(request, caller, "admin.index.reconcile", store, "ok" if repair else "measured",
+                              detail={k: {f: v.get(f) for f in ("missing", "orphans", "repaired", "removed")}
+                                      for k, v in result.items()})
+            return result
+
+        if not background:
+            return JSONResponse(content=await _work())
+        from .admin_operations import operations_for
+
+        operation = await operations_for(container).start(
+            "vector_reconcile", target=store,
+            started_by=caller.email or caller.user_id.value, work=_work,
+        )
+        if operation is None:
+            raise ConflictError("a vector reconcile is already running", details={"kind": "vector_reconcile"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
     @router.get("/admin/memory/index")
     async def memory_index_status(caller: Principal = Depends(principal)) -> JSONResponse:
         require_admin(caller)

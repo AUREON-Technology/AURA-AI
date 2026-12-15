@@ -581,6 +581,28 @@ class Metrics:
             "else 0. Set whenever readiness is evaluated (KAN-226).",
             multiprocess_mode="livemostrecent",
         )
+        self.vector_drift_ratio = self._gauge(
+            "vector_drift_ratio",
+            "Fraction of a store's points that disagree with Postgres (missing + orphan), as measured "
+            "by the last reconcile before any repair (KAN-231). 0 when in step.",
+            ["store"], multiprocess_mode="livemostrecent",
+        )
+        self.vector_drift_points = self._gauge(
+            "vector_drift_points",
+            "Points that disagree with Postgres at the last reconcile, by kind: missing (a row with "
+            "no point; recall/retrieval cannot find it) or orphan (a point with no wanted row).",
+            ["store", "kind"], multiprocess_mode="livemostrecent",
+        )
+        self.vector_reconcile_repaired_total = self._counter(
+            "vector_reconcile_repaired_total",
+            "Points the reconciler re-embedded (kind=missing) or deleted (kind=orphan).",
+            ["store", "kind"],
+        )
+        self.vector_reconcile_last_success_timestamp = self._gauge(
+            "vector_reconcile_last_success_timestamp_seconds",
+            "Unix time of the last reconcile that compared a store and repaired every batch it tried.",
+            ["store"], multiprocess_mode="livemostrecent",
+        )
         self.refresh_last_success_timestamp = self._gauge(
             "refresh_last_success_timestamp_seconds",
             "Unix time of the last successful refresh: no source failed to fetch and the index "

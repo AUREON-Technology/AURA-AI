@@ -195,6 +195,14 @@ class InMemoryVectorStore:
             return len(index)
         return sum(1 for p in index.values() if p.payload.get("owner_id") == owner_id.value)
 
+    async def scan_points(self, identity: IndexIdentity, *, batch_size: int = 1000):
+        index = self._indexes.get(identity.physical_name)
+        if not index:
+            return
+        pairs = [(point.id, str(point.payload.get("owner_id") or "")) for point in list(index.values())]
+        for start in range(0, len(pairs), batch_size):
+            yield pairs[start:start + batch_size]
+
     async def set_alias(self, alias: str, identity: IndexIdentity) -> None:
         await self.ensure_index(identity)
         self._aliases[alias] = identity.physical_name
@@ -390,6 +398,12 @@ class InMemoryDocumentStore:
 
     async def corpus_revisions(self, owner_keys: Sequence[str]) -> dict[str, int]:
         return {key: self._revisions[key] for key in owner_keys if key in self._revisions}
+
+    async def active_owner_keys(self) -> list[str]:
+        return sorted({
+            _owner_key_of(document) for document in list(self._documents.values())
+            if document.status is DocumentStatus.ACTIVE
+        })
 
     async def active_chunk_ids(self, owner_key: str) -> list[str]:
         return [

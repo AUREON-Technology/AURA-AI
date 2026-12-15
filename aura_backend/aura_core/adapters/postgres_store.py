@@ -681,6 +681,18 @@ class PostgresDocumentStore:
             raise _unavailable(f"could not read corpus revisions: {exc}") from exc
         return {row["owner_key"]: int(row["revision"]) for row in rows}
 
+    async def active_owner_keys(self) -> list[str]:
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                rows = await conn.fetch(
+                    "SELECT DISTINCT COALESCE(owner_id, $1) AS k FROM aura_documents WHERE status = 'active'",
+                    GLOBAL_OWNER,
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not list document owners: {exc}") from exc
+        return sorted(row["k"] for row in rows)
+
     async def active_chunk_ids(self, owner_key: str) -> list[str]:
         """Ids only: a worker refreshing its lexical shard diffs these against what it holds
         and fetches content just for the difference (`active_chunks`). Branches on the global

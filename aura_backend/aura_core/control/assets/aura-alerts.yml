@@ -242,6 +242,31 @@ groups:
             /api/v3/admin/memory/reindex). Postgres holds every memory; nothing is lost. The gauge
             is set when readiness is evaluated, so it needs /health/ready to be probed.
 
+      - alert: AuraVectorDrift
+        expr: aura_vector_drift_ratio > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Qdrant disagrees with Postgres for {{ $labels.store }}"
+          description: >
+            More than 5% of the {{ $labels.store }} points are missing from Qdrant (a row recall or
+            retrieval cannot find) or have no wanted row. The gauge is what the last reconcile measured
+            before repairing, so this also fires for drift that run has just fixed. Run
+            `python scripts/reconcile_vectors.py` (or POST /api/v3/admin/index/reconcile) and read
+            `missing` and `orphans` per owner. After a Qdrant restore this is expected until it runs.
+
+      - alert: AuraVectorReconcileStale
+        expr: |
+          aura_vector_reconcile_last_success_timestamp_seconds > 0
+          and time() - aura_vector_reconcile_last_success_timestamp_seconds > 259200
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The {{ $labels.store }} vector reconcile has not succeeded for 3 days"
+          description: >
+            Drift between Postgres and Qdrant goes unmeasured while this is stale. Check the daily job
+            (Celery beat `reconcile-vectors`, or the Railway cron running scripts/reconcile_vectors.py).
+
       - alert: AuraBackupStale
         expr: |
           aura_backup_last_success_timestamp_seconds > 0

@@ -217,6 +217,13 @@ _beat_schedule = {
         "schedule": crontab(minute=20, hour=3),
         "options": {"queue": "realtime"},
     },
+    # KAN-231: Postgres versus Qdrant. Daily, after the 02:30 consolidation (which supersedes memories
+    # and so creates the orphan points this removes). Repairs missing points and sets the drift gauge.
+    "reconcile-vectors": {
+        "task": "tasks.reconcile_vectors_task",
+        "schedule": crontab(minute=50, hour=3),
+        "options": {"queue": "learning"},
+    },
     # KAN-230: sync tombstones older than the device-offline window (AURA_SYNC_TOMBSTONE_MAX_AGE_DAYS,
     # 90 days; 0 keeps them). Daily, off the hour, after the audit purge. Moves the purge watermark
     # that makes a long-offline device resync instead of keeping a row deleted elsewhere.

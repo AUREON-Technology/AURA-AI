@@ -55,6 +55,7 @@ from ..observability.logging import get_logger
 from ..ports.llm import EmbeddingProvider
 from ..ports.storage import MemoryStore, VectorPoint, VectorStore
 from .index_sync import MemoryIndexSync, memory_point_payload
+from .reconciler import MemoryReconciler
 
 __all__ = ["MemoryEngine"]
 
@@ -147,6 +148,14 @@ class MemoryEngine:
                 payload_content=self.payload_content, metrics=self._metrics, clock=self._clock,
             )
         return self._sync
+
+    @property
+    def reconciler(self) -> MemoryReconciler:
+        """Postgres-versus-Qdrant drift: measure it, repair it (KAN-231)."""
+        return MemoryReconciler(
+            store=self._store, vectors=self._vectors, embedder=self._embedder,
+            identity=self._identity, payload_content=self.payload_content, metrics=self._metrics,
+        )
 
     @property
     def index_identity(self) -> IndexIdentity:
