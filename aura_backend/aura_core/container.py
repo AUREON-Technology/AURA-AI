@@ -188,6 +188,10 @@ class Container:
         )
 
         self.cache_backend = self._build_cache()
+        #: Where rate-limit counters and per-user profiles live (KAN-232). The cache evicts under
+        #: memory pressure (``allkeys-lru``), which resets a limit and forgets a ``strict`` profile; with
+        #: ``AURA_AUTH_REDIS_URL`` set they go to the dedicated ``noeviction`` instance instead.
+        self.state_backend = self._build_state_backend()
         self.embedder = self._build_embedder()
         self.vectors = self._build_vector_store()
         self.documents = self._build_document_store()
@@ -778,11 +782,15 @@ class Container:
         from .tools.autonomy import AutonomyStore
 
         # ADR-041: the user's review profile, in the cache port (see tools/autonomy.py for why).
-        self.autonomy = AutonomyStore(self.cache_backend, default=settings.tools.autonomy_default)
+        self.autonomy = AutonomyStore(self.state_backend, default=settings.tools.autonomy_default)
         #: ``async (uid: str) -> list[dict]`` revoking the paired desktop devices ``uid`` owns,
         #: attached by ``aura_service`` because the device registry lives outside aura_core
         #: (ADR-002). ``None`` where it is not attached; ``stop-all`` then reports it unavailable.
         self.device_revoker = None
+        #: ``async () -> {"auth": {...}, "cache": {...}}``: the eviction policy and count of the auth
+        #: and cache Redis instances, attached by ``aura_service`` (the clients are in the legacy
+        #: ``infrastructure`` package, ADR-002). ``None`` where not attached. KAN-232.
+        self.redis_eviction_probe = None
         # ADR-043: per-turn usage and the opt-in run-goal preview, both in the cache port (Redis
         # in production) -- no table. The kernel writes them; the usage and run-search routes read.
         usage = settings.usage
@@ -1031,6 +1039,14 @@ class Container:
         from .learning.finetune import ScriptedTrainer
 
         return ScriptedTrainer()
+
+    def _build_state_backend(self) -> Any:
+        url = self.settings.infrastructure.auth_redis_url
+        if url and self.settings.infrastructure.cache_backend == "redis":
+            from .adapters.redis_cache import RedisCache
+
+            return RedisCache(url, metrics=self.metrics)
+        return self.cache_backend
 
     def _build_cache(self) -> Any:
         backend = self.settings.infrastructure.cache_backend
@@ -3670,6 +3686,31 @@ class Container:
             "durable": backend == "redis",
         }
 
+    async def _redis_eviction_state(self) -> dict[str, Any]:
+        """The eviction policy and eviction count of the auth and cache Redis instances (KAN-232).
+
+        Informational, never gating: an `auth` instance that can evict is a risk to report, not a
+        reason to take the gateway out of the load balancer. The reading itself is
+        ``redis_eviction_probe``, attached by ``aura_service`` because the Redis clients live in the
+        legacy ``infrastructure`` package that ``aura_core`` may not import (ADR-002). Skipped where no
+        probe is attached or no Redis is configured; never raises."""
+        probe = self.redis_eviction_probe
+        if probe is None or self.settings.infrastructure.cache_backend != "redis":
+            return {"configured": False}
+        try:
+            state = await probe()
+        except Exception as exc:  # a probe defect
+            logger.warning("redis eviction probe failed", extra={"error": type(exc).__name__})
+            return {"configured": True, "error": type(exc).__name__}
+        for role in ("auth", "cache"):
+            if state.get(role, {}).get("reachable"):
+                self.metrics.redis_evicted_keys.labels(instance=role).set(state[role]["evicted_keys"])
+        auth = state.get("auth", {})
+        if auth.get("reachable"):
+            self.metrics.redis_policy_unsafe.labels(instance="auth").set(
+                0 if auth["policy_safe_for_auth_state"] else 1)
+        return {"configured": True, **state}
+
     async def reconcile_vectors(
         self, *, repair: bool = True, stores: tuple[str, ...] = ("memory", "knowledge"),
         orphan_grace_s: float = 120.0,
@@ -3737,8 +3778,10 @@ class Container:
             extraction["model"] = extractor.model_id
             extraction["cooling_down"] = not (await extractor.health()).healthy
 
+        redis_state = await self._redis_eviction_state()
         payload = {
             "providers": providers,
+            "redis": redis_state,
             "index": knowledge_index["published"],
             # Which index is published versus which the running embedder needs. A mismatch means
             # every retrieval returns nothing until an admin rebuilds (scripts/rebuild_index.py).

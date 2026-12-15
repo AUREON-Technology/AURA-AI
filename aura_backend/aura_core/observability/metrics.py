@@ -581,6 +581,20 @@ class Metrics:
             "else 0. Set whenever readiness is evaluated (KAN-226).",
             multiprocess_mode="livemostrecent",
         )
+        self.redis_evicted_keys = self._gauge(
+            "redis_evicted_keys",
+            "Keys the Redis instance has evicted since it started (INFO stats evicted_keys), by role: "
+            "`auth` (refresh tokens, nonces, rate-limit state) or `cache`. Any increase on `auth` "
+            "means a session or a replay-protection entry was silently forgotten (KAN-232). Set when "
+            "readiness is evaluated.",
+            ["instance"], multiprocess_mode="livemostrecent",
+        )
+        self.redis_policy_unsafe = self._gauge(
+            "redis_policy_unsafe",
+            "1 when the `auth` Redis uses a maxmemory-policy other than noeviction (it can evict "
+            "refresh tokens, nonces and rate-limit counters under memory pressure), else 0.",
+            ["instance"], multiprocess_mode="livemostrecent",
+        )
         self.vector_drift_ratio = self._gauge(
             "vector_drift_ratio",
             "Fraction of a store's points that disagree with Postgres (missing + orphan), as measured "

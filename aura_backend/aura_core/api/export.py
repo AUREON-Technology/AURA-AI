@@ -167,7 +167,7 @@ def register_export_ops(
 
     from ..security.rate_limit import SlidingWindowRateLimiter
 
-    limiter = SlidingWindowRateLimiter(container.cache_backend, policies=(), metrics=getattr(container, "metrics", None))
+    limiter = SlidingWindowRateLimiter(container.state_backend, policies=(), metrics=getattr(container, "metrics", None))
 
     def now() -> datetime:
         clock = getattr(container, "clock", None)

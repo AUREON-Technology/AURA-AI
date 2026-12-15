@@ -1761,6 +1761,9 @@ class InfrastructureSettings:
 
     database_url: str = ""
     redis_url: str = ""
+    #: Redis for auth and rate-limit state (KAN-232): the dedicated ``noeviction`` instance. Empty =
+    #: share ``redis_url`` (the cache), which evicts under memory pressure.
+    auth_redis_url: str = ""
     qdrant_url: str = ""
     qdrant_api_key_env: str = "AURA_QDRANT_API_KEY"
     vector_backend: str = "memory"  # memory | qdrant
@@ -1803,6 +1806,7 @@ class InfrastructureSettings:
         return cls(
             database_url=_env("DATABASE_URL", "") or "",
             redis_url=_env("REDIS_URL", "") or "",
+            auth_redis_url=_env("AUTH_REDIS_URL", "") or "",
             qdrant_url=_env("QDRANT_URL", "") or "",
             qdrant_api_key_env=_env("QDRANT_API_KEY_ENV", "AURA_QDRANT_API_KEY") or "AURA_QDRANT_API_KEY",
             vector_backend=(_env("VECTOR_BACKEND", "memory") or "memory").lower(),

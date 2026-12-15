@@ -615,7 +615,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from ..security.rate_limit import ROUTE_COSTS, SlidingWindowRateLimiter
 
     service_limiter = rate_limiter or SlidingWindowRateLimiter(
-        container.cache_backend, policies=(), metrics=getattr(container, "metrics", None)
+        container.state_backend, policies=(), metrics=getattr(container, "metrics", None)
     )
 
     async def enforce_rate_limit(request: Request, caller: Principal, route_class: str) -> None:
@@ -1545,7 +1545,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     #: Own budget, independent of the general limiter (which may be disabled): a DEK changes
     #: rarely, and a client fetches it once per install plus once per rotation.
     data_key_limiter = SlidingWindowRateLimiter(
-        container.cache_backend, policies=(), metrics=getattr(container, "metrics", None)
+        container.state_backend, policies=(), metrics=getattr(container, "metrics", None)
     )
     data_key_headers = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"}
 

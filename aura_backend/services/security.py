@@ -6,7 +6,7 @@ from typing import Optional, Dict, Any
 from config import debug_bypass_allowed, environment_is_production_like, settings
 from googleapiclient.discovery import build
 from google.oauth2 import service_account
-from infrastructure.redis_client import get_redis_client
+from infrastructure.redis_client import get_auth_redis_client as get_redis_client  # KAN-232: auth/rate-limit state
 
 logger = logging.getLogger("aura_backend.security")
 

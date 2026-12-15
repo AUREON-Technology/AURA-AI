@@ -262,6 +262,7 @@ volumes:
   postgres_data:
   qdrant_data:
   redis_data:
+  redis_auth_data:
   ollama_models:
   # Only used when the optional `gpu` profile is enabled -- Hugging Face cache for vllm's
   # weights, so a container restart does not re-download several GB of model.
@@ -445,6 +446,8 @@ x-worker-env: &worker_env
     AURA_DATA_ENCRYPTION_KEYS_FILE: /run/secrets/data_encryption_keys
     POSTGRES_HOST: postgres
     REDIS_HOST: redis
+    # Auth and rate-limit state lives on its own `noeviction` instance (KAN-232).
+    AUTH_REDIS_HOST: redis_auth
     DATA_DIR: /var/lib/aura/workspace
     AURA_LEARNING_DATASET_DIR: /var/lib/aura/datasets
     DEBUG_MODE: "false"
@@ -725,6 +728,8 @@ services:
       AURA_DATA_ENCRYPTION_KEYS_FILE: /run/secrets/data_encryption_keys
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
+      # Auth and rate-limit state lives on its own `noeviction` instance (KAN-232).
+      AUTH_REDIS_HOST: redis_auth
       # config.py (the v1/v2 legacy settings, not aura_core) reads this directly as a file
       # path -- no _FILE-suffix hydration needed, it already supports pointing at any path.
       FIREBASE_SERVICE_ACCOUNT_PATH: /run/secrets/firebase_credentials
@@ -950,6 +955,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
       qdrant: {condition: service_started}
     healthcheck:
       # Liveness, not readiness (audit F-25). This status is what `depends_on: service_healthy`
@@ -1175,6 +1181,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
     deploy:
       resources:
         limits: {cpus: "1.0", memory: 1G}
@@ -1200,6 +1207,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
       qdrant: {condition: service_started}
     deploy:
       resources:
@@ -1241,6 +1249,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
       ollama: {condition: service_started}
     deploy:
       resources:
@@ -1265,6 +1274,7 @@ services:
     networks: [data]
     depends_on:
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
     deploy:
       resources:
         limits: {cpus: "0.25", memory: 256M}
@@ -1409,8 +1419,10 @@ services:
     image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
     <<: *restart
     logging: *logging
-    # requirepass from a secret file, appendonly for durability (refresh tokens and rate
-    # limit state live here), and a bounded maxmemory with LRU so a cache flood cannot OOM.
+    # The CACHE and the Celery broker. requirepass from a secret file, appendonly, and a bounded
+    # maxmemory with LRU so a cache flood cannot OOM -- which is also why refresh tokens, nonces and
+    # rate-limit state no longer live here: allkeys-lru evicts them first. They are on `redis_auth`
+    # (noeviction), reached through AUTH_REDIS_HOST (KAN-232).
     command: >
       sh -c 'redis-server
       --requirepass "$$(cat /run/secrets/redis_password)"
@@ -1431,6 +1443,36 @@ services:
     deploy:
       resources:
         limits: {cpus: "0.5", memory: 768M}
+
+  redis_auth:
+    image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    <<: *restart
+    logging: *logging
+    # Auth and rate-limit state only (KAN-232): refresh tokens and their revocation sets, attestation
+    # nonces (replay protection), device pairing, GitHub OAuth state, rate-limit counters. NOT
+    # `allkeys-lru`: that evicts exactly these first under memory pressure (a session, a nonce or a
+    # counter silently forgotten). `noeviction` makes a full instance refuse writes loudly instead.
+    # Small on purpose: this state is tiny and every key has a TTL; the cache lives on `redis`.
+    command: >
+      sh -c 'redis-server
+      --requirepass "$$(cat /run/secrets/redis_password)"
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 128mb
+      --maxmemory-policy noeviction
+      --protected-mode yes'
+    secrets: [redis_password]
+    volumes:
+      - redis_auth_data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$(cat /run/secrets/redis_password)\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 256M}
 
   qdrant:
     image: qdrant/qdrant:latest@sha256:057ee3a8da769fe7310dd3537b4dc7583bf87a95ce8ac43c0af5a46bc580d1fc
@@ -1623,6 +1665,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
       qdrant: {condition: service_started}
     deploy:
       resources:

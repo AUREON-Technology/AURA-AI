@@ -60,7 +60,7 @@ def register_billing_ops(
 
     billing = container.billing
     stores = container.store_billing
-    limiter = SlidingWindowRateLimiter(container.cache_backend, policies=(), metrics=getattr(container, "metrics", None))
+    limiter = SlidingWindowRateLimiter(container.state_backend, policies=(), metrics=getattr(container, "metrics", None))
 
     class CheckoutRequest(BaseModel):
         model_config = ConfigDict(extra="forbid")
