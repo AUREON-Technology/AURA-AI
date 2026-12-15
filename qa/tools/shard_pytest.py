@@ -22,7 +22,9 @@ SKIP_COPY = shutil.ignore_patterns("__pycache__", ".pytest_cache", "local_qdrant
 #: Files that need the shared database server quiet, run after the shards. The sync cursor is
 #: Postgres' `pg_snapshot_xmin`, which is server-wide: another shard's open transaction, in
 #: another database, holds it back and rows already pulled come again.
-ALONE = ("tests/load/test_sync_postgres.py",)
+#: ``test_sync_retention_postgres.py`` reads the same cursor (a pull after a purge must not ask for a resync),
+#: so it flaked the same way once more load tests shared the server (confirmed twice on #571).
+ALONE = ("tests/load/test_sync_postgres.py", "tests/load/test_sync_retention_postgres.py")
 
 
 def main(out: Path, fail_under: str, pattern: str = "tests/**/test_*.py", extra: tuple[str, ...] = ()) -> int:
