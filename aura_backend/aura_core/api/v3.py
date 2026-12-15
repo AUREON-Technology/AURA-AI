@@ -2972,7 +2972,45 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "measurements": dict(gate.measurements),
         }
 
-    @router.post("/admin/memory/reindex", dependencies=idempotent)
+    class MemoryReindexResult(BaseModel):
+        """What a memory re-embed did (KAN-226), or the operation to poll (``?background=true``)."""
+
+        model_config = {"extra": "allow"}
+
+        index: str | None = None
+        owners: int | None = None
+        scanned: int | None = None
+        embedded: int | None = None
+        failures: int | None = None
+        duration_ms: float | None = None
+        promoted: bool | None = None
+        operation: dict[str, Any] | None = None
+
+    class MemoryIndexStatus(BaseModel):
+        """Whether recall can see the memories that exist (KAN-226)."""
+
+        model_config = {"extra": "allow"}
+
+        enabled: bool
+        published: str | None = None
+        required: str | None = None
+        active_memories: int | None = None
+        indexed_points: int | None = None
+        coverage: float | None = None
+        matches_embedder: bool | None = None
+        needs_reembed: bool | None = None
+
+    class VectorReconcileResult(BaseModel):
+        """Per store: the drift found and what was repaired (KAN-231), or the operation to poll."""
+
+        model_config = {"extra": "allow"}
+
+        memory: dict[str, Any] | None = None
+        knowledge: dict[str, Any] | None = None
+        operation: dict[str, Any] | None = None
+
+    @router.post("/admin/memory/reindex", dependencies=idempotent, response_model=MemoryReindexResult,
+                 response_model_exclude_none=True)
     async def reindex_memory(
         request: Request, caller: Principal = Depends(principal),
         background: bool = Query(default=False),
@@ -3005,7 +3043,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             raise ConflictError("a memory re-embed is already running", details={"kind": "memory_reindex"})
         return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
 
-    @router.post("/admin/index/reconcile", dependencies=idempotent)
+    @router.post("/admin/index/reconcile", dependencies=idempotent, response_model=VectorReconcileResult,
+                 response_model_exclude_none=True)
     async def reconcile_vector_indexes(
         request: Request, caller: Principal = Depends(principal),
         store: Literal["all", "memory", "knowledge"] = Query(default="all"),
@@ -3037,7 +3076,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             raise ConflictError("a vector reconcile is already running", details={"kind": "vector_reconcile"})
         return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
 
-    @router.get("/admin/memory/index")
+    @router.get("/admin/memory/index", response_model=MemoryIndexStatus, response_model_exclude_none=True)
     async def memory_index_status(caller: Principal = Depends(principal)) -> JSONResponse:
         require_admin(caller)
         if container.memory is None:

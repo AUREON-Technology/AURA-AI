@@ -37,6 +37,7 @@ ERROR_KIND_STATUS: Mapping[str, int] = {
     "configuration_error": 500,
     "validation_error": 422,
     "context_overflow": 413,
+    "payload_too_large": 413,
     "output_invalid": 422,
     "not_found": 404,
     "conflict": 409,

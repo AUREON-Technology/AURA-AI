@@ -67,6 +67,7 @@ GET /api/v3/admin/learning/jobs  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/learning/jobs/{job_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/learning/recommendation  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/local-models  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/memory/index  query=-  body=-  ok=200=MemoryIndexStatus
 GET /api/v3/admin/model-monitor  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/models  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/operations/{operation_id}  query=-  body=-  ok=200=untyped
@@ -127,7 +128,7 @@ GET /api/v3/knowledge/documents  query=limit,offset  body=-  ok=200=untyped
 GET /api/v3/knowledge/documents/{document_id}  query=content  body=-  ok=200=untyped
 GET /api/v3/knowledge/graph  query=include_expired,limit,query,type  body=-  ok=200=untyped
 GET /api/v3/knowledge/graph/entities/{entity_key}  query=depth  body=-  ok=200=untyped
-GET /api/v3/me/export  query=-  body=-  ok=200=object
+GET /api/v3/me/export  query=format  body=-  ok=200=object
 GET /api/v3/me/model-settings  query=-  body=-  ok=200=object
 GET /api/v3/me/notification-settings  query=-  body=-  ok=200=object
 GET /api/v3/me/usage  query=-  body=-  ok=200=object
@@ -220,11 +221,13 @@ POST /api/v3/admin/customers/{workspace_id}/extend-grace  query=-  body=GraceReq
 POST /api/v3/admin/customers/{workspace_id}/record-payment  query=-  body=OfflinePaymentRequest  ok=200=untyped
 POST /api/v3/admin/customers/{workspace_id}/void-payment  query=-  body=VoidPaymentRequest  ok=200=untyped
 POST /api/v3/admin/index/rebuild  query=background  body=-  ok=200=untyped
+POST /api/v3/admin/index/reconcile  query=background,repair,store  body=-  ok=200=VectorReconcileResult
 POST /api/v3/admin/index/rollback  query=-  body=IndexRollbackRequest  ok=200=untyped
 POST /api/v3/admin/knowledge/documents/{document_id}/cag-pin  query=-  body=-  ok=200=untyped
 POST /api/v3/admin/learning/jobs  query=-  body=FineTuneJobRequest  ok=200=untyped
 POST /api/v3/admin/learning/request-approval  query=-  body=LearningApprovalRequest  ok=200=untyped
 POST /api/v3/admin/local-models/pull  query=background  body=LocalModelPullRequest  ok=200=untyped
+POST /api/v3/admin/memory/reindex  query=background  body=-  ok=200=MemoryReindexResult
 POST /api/v3/admin/model-monitor/rebaseline  query=model  body=-  ok=200=untyped
 POST /api/v3/admin/models/import  query=-  body=ModelImportRequest  ok=200=untyped
 POST /api/v3/admin/models/{model_id}/request-promotion  query=version  body=PromotionApprovalRequest  ok=200=untyped
