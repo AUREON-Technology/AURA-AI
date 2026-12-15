@@ -79,3 +79,13 @@ payment records; no encryption-at-rest model; no billing; RPO/RTO left unset; th
 3. Separate knowledge database (A6) and RLS (A7): required, or is signature-level `owner_id` enforcement accepted?
 
 Nothing here was verified on a live target.
+
+## Decision update 2026-12-15 (KAN-234)
+
+**C1 is resolved: object storage is a non-goal for now** (`docs/architecture/080-object-storage-non-goal.md`).
+The PDFs' IDE storage scope (cloud code sync, object storage, assets) is not in AURA's roadmap, so A1, A2, A3, A9
+and A15 are *not applicable by decision*, not gaps. What was a real gap, and is closed (TESTED locally, not
+deployed): every upload route read the whole file before checking its size, and task attachments had no per-person
+total (the "uploads" half of A16). Now every route streams and answers `413 payload_too_large` at the first byte
+past its limit, and unexpired attachments are metered per person against `min(100 MB, plan storage_bytes)`.
+

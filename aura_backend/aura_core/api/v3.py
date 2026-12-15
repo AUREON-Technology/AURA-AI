@@ -1372,11 +1372,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         )
         if english_only:
             hint = None
-        data = await file.read()
-        if len(data) > MAX_AUDIO_BYTES:
-            raise ValidationError(
-                "uploaded audio exceeds the size limit", details={"limit_bytes": MAX_AUDIO_BYTES}
-            )
+        from .uploads import read_upload
+
+        # Streamed: refused at the first byte past the limit, never held whole (KAN-234). 413, not 422.
+        data = await read_upload(file, MAX_AUDIO_BYTES, reason="audio_too_large")
         if detail == "segments":
             if not isinstance(engine, TimestampedSpeechToText):
                 raise DependencyUnavailableError(

@@ -2849,6 +2849,10 @@ class AgentTaskSettings:
     artifact_ttl_s: int = 7 * 86_400
     #: A project attachment upload (ADR-064): its size limit and how long it waits to be attached.
     attachment_max_bytes: int = 25_000_000
+    #: The most one person may hold in attachments that have not yet expired (KAN-234), whatever the
+    #: per-file limit: four 25 MB files at the default. A plan with less storage lowers it for that
+    #: person; it is never raised above it.
+    attachment_user_quota_bytes: int = 100_000_000
     attachment_ttl_s: int = 86_400
     #: How long a background task's held push/commit/PR waits for approval (ADR-065).
     approval_ttl_s: int = 86_400
@@ -2913,6 +2917,8 @@ class AgentTaskSettings:
             record_ttl_s=_int("AGENT_TASKS_RECORD_TTL_S", 7 * 86_400, minimum=3600, maximum=90 * 86_400),
             artifact_ttl_s=_int("AGENT_TASKS_ARTIFACT_TTL_S", 7 * 86_400, minimum=3600, maximum=30 * 86_400),
             attachment_max_bytes=_int("AGENT_TASKS_ATTACHMENT_MAX_BYTES", 25_000_000, minimum=1, maximum=100_000_000),
+            attachment_user_quota_bytes=_int(
+                "AGENT_TASKS_ATTACHMENT_USER_QUOTA_BYTES", 100_000_000, minimum=1, maximum=10_000_000_000),
             attachment_ttl_s=_int("AGENT_TASKS_ATTACHMENT_TTL_S", 86_400, minimum=600, maximum=7 * 86_400),
             approval_ttl_s=_int("AGENT_TASKS_APPROVAL_TTL_S", 86_400, minimum=3600, maximum=7 * 86_400),
             heartbeat_s=_float("AGENT_TASKS_HEARTBEAT_S", 10.0, minimum=0.2, maximum=300.0),
