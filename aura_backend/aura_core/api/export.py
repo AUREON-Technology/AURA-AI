@@ -11,41 +11,58 @@ the older turns plus the turns not yet folded into it, kept for 30 days. That is
 with ``complete: false`` and how many earlier messages the summary stands in for. A complete copy is
 the client's job, from its own decrypted database.
 
-**The bundle is the caller's personal scope, in plain text, and nothing else**: custom agents, model
-and notification settings, the notification inbox, the tool-approval ledger (kinds and digests, no
-arguments: ``execution/confirmations.py``), long-term memories, the *list* of personal knowledge
-documents (title, version, status -- not their text, which is the document store's to serve) and the *list* of
-PDFs an agent wrote for the person (ADR-074: title, size, pages, source, date -- never the file). A
-team's knowledge, plan and billing belong to the team, not to a person's download, and a person's
-account is not a place to read them from. Usage has its own route (``/me/usage``). No credentials,
-tokens or keys are ever in it: no store the bundle reads holds one.
+**The bundle is the caller's personal scope, in plain text, and nothing else** -- and since KAN-229
+all of it: every owner-keyed store the server holds is either a section of the bundle or on a
+written exclusion list (``aura_core/security/owner_tables.py``, enforced by
+``tests/architecture/test_export_covers_owner_tables.py``). That is the account, custom agents,
+model and notification settings, the notification inbox, the tool-approval ledger (kinds and
+digests, no arguments), long-term memories (superseded ones too), personal knowledge documents
+(title, version, status -- not their text, which the document store serves), knowledge sources, PDFs
+an agent wrote (details, never the file), the synced tasks, calendar, finance, health, goals,
+projects, insights, memories, conversations and messages (decrypted where the server holds the key;
+a value only the person's devices can open is flagged ``*_unreadable_by_server``), skills,
+Engineer workspaces and cloud sessions, consents, push devices (no token), feedback, chats shared
+into a team, and team memberships. A team's knowledge, plan and billing belong to the team. Usage has
+its own route (``/me/usage``). No credentials, tokens or keys are ever in it.
 
-Each section is read on its own. One store failing marks that section ``available: false`` and the
-rest still come back, so a person is never told "no export" because the notification table was
-unwell. Every list is capped; ``truncated`` says when the cap cut it.
+**Nothing is capped and nothing is built in memory.** The response is streamed: each store is read a
+page at a time and written out as it arrives, so a person with 100 000 memories costs the server one
+page of memory, not the whole bundle. ``GET /me/export`` is one JSON document (the shape clients have
+always read); ``GET /me/export?format=ndjson`` is one JSON object per line, for tools that would
+rather not parse a large document. ``truncated`` is kept for compatibility and is always ``false``.
+
+Each section is read on its own. One store failing marks that section ``available: false`` (or, when
+it fails after rows were already sent, ``complete: false``) and the rest still come back, so a person
+is never told "no export" because the notification table was unwell.
 
 Both routes are owner-scoped like every personal route: another person's session id is
 indistinguishable from one that does not exist (404), and a service key has no person to export
 (403). No ``from __future__ import annotations``, like the other API modules.
 """
 
+import json
 import logging
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Literal
+from typing import Any, AsyncIterator, Awaitable, Callable, Literal
 
 from ..domain.errors import AuthorizationError, NotFoundError, RateLimitedError, ValidationError
 from ..domain.identifiers import SessionId
+from ..ports.account_export import SYNCED_TABLES
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["register_export_ops", "EXPORT_VERSION", "BUNDLE_SECTIONS"]
 
 #: Bumped when a field of the bundle changes meaning, so a reader can tell which shape it holds.
-EXPORT_VERSION = 1
+#: 2: every owner-keyed store is a section, nothing is capped, the response is streamed.
+EXPORT_VERSION = 2
 
-#: The sections of ``/me/export``, in the order they appear.
+#: The sections of ``/me/export``, in the order they appear. ``tests/architecture`` requires every
+#: section the owner-table registry names to be here.
 BUNDLE_SECTIONS = (
+    "account",
     "custom_agents",
     "model_settings",
     "notification_settings",
@@ -53,18 +70,32 @@ BUNDLE_SECTIONS = (
     "approvals",
     "memories",
     "knowledge_documents",
+    "knowledge_sources",
     "generated_documents",
+    "skills",
+    "skill_proposals",
+    "feedback",
+    "shared_chats",
+    "team_memberships",
+    "agent_workspaces",
+    "cloud_sessions",
+    "consents",
+    "push_devices",
+    *(f"synced_{table}" for table in SYNCED_TABLES),
 )
 
-#: Rows per list. Generous for a person; a cap all the same, because the response is built in memory.
-MAX_MEMORIES = 1000
-MAX_DOCUMENTS = 1000
-MAX_GENERATED_DOCUMENTS = 1000
-MAX_APPROVALS = 500
-_PAGE = 100
+#: Rows fetched per round trip. A page size, not a limit: every page is read until a store is empty.
+_PAGE = 200
+#: For a store whose own listing takes only ``limit``: its per-person population is small and bounded
+#: by its own policy (agents, skills, workspaces), so "all of it" is one call with this ceiling.
+_ALL = 1_000_000
 
 #: Exports per person per minute. A person downloads their data now and then; a loop is not that.
 EXPORTS_PER_MINUTE = 5
+
+
+class SectionUnavailable(Exception):
+    """This deployment has no store for the section (or it cannot answer): ``available: false``."""
 
 
 def _safe_name(value: str) -> str:
@@ -72,21 +103,20 @@ def _safe_name(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", value)[:64] or "conversation"
 
 
-async def collect(fetch: Callable[..., Any], cap: int) -> tuple[list[Any], bool]:
-    """Up to ``cap`` rows from a paged ``fetch(limit=, offset=)``, and whether there were more.
+def _iso(value: Any) -> Any:
+    return value.isoformat() if hasattr(value, "isoformat") else value
 
-    Asks for one row beyond the cap, so a person with exactly ``cap`` rows is not told their list was
-    cut: ``truncated`` is true only when a row was actually left out."""
-    rows: list[Any] = []
+
+async def paged(fetch: Callable[..., Awaitable[Any]]) -> AsyncIterator[Any]:
+    """Every row of a store that pages by ``fetch(limit=, offset=)``, one page at a time."""
     offset = 0
-    while len(rows) <= cap:
-        wanted = min(_PAGE, cap + 1 - len(rows))
-        page = list(await fetch(limit=wanted, offset=offset))
-        rows += page
-        if len(page) < wanted:
-            break
+    while True:
+        page = list(await fetch(limit=_PAGE, offset=offset))
+        for row in page:
+            yield row
+        if len(page) < _PAGE:
+            return
         offset += len(page)
-    return rows[:cap], len(rows) > cap
 
 
 def conversation_markdown(session_id: str, summary: str, messages: list[dict[str, str]], note: str) -> str:
@@ -98,6 +128,27 @@ def conversation_markdown(session_id: str, summary: str, messages: list[dict[str
         speaker = "You" if message["role"] == "user" else "AURA"
         lines += [f"## {speaker}", "", message["content"], ""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _log_section_failure(name: str, exc: Exception) -> None:
+    if isinstance(exc, SectionUnavailable):  # not configured here: expected, not an incident
+        logger.info("export section not available on this deployment", extra={"section": name})
+    else:
+        logger.warning("export section could not be read", exc_info=True, extra={"section": name})
+
+
+def _dump(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str, separators=(",", ":"))
+
+
+@dataclass(frozen=True)
+class _Section:
+    name: str
+    #: ``items(owner)`` yields one dict per row; ``value(owner)`` returns the one object of a
+    #: single-object section. Exactly one is set.
+    items: Callable[[Any], AsyncIterator[dict[str, Any]]] | None = None
+    value: Callable[[Any], Awaitable[dict[str, Any]]] | None = None
+    note: str | None = None
 
 
 def register_export_ops(
@@ -112,11 +163,11 @@ def register_export_ops(
     Request: Any,
 ) -> None:
     from fastapi import Query
-    from fastapi.responses import Response
+    from fastapi.responses import Response, StreamingResponse
 
     from ..security.rate_limit import SlidingWindowRateLimiter
 
-    limiter = SlidingWindowRateLimiter(container.cache_backend, policies=(), metrics=getattr(container, "metrics", None))
+    limiter = SlidingWindowRateLimiter(container.state_backend, policies=(), metrics=getattr(container, "metrics", None))
 
     def now() -> datetime:
         clock = getattr(container, "clock", None)
@@ -160,8 +211,8 @@ def register_export_ops(
         ]
         note = (
             "Partial: this is the server's working transcript of the conversation -- a summary of "
-            "older turns plus the turns not yet summarised, kept for 30 days. The full chat lives, "
-            "encrypted, on your devices."
+            "older turns plus the turns not yet summarised, kept for 30 days. The full chat is encrypted at rest and is in "
+            "the synced_conversations / synced_messages sections of GET /me/export."
         )
         if format == "markdown":
             body = conversation_markdown(session.value, state.summary, messages, note)
@@ -181,157 +232,265 @@ def register_export_ops(
             "messages": messages,
         })
 
-    # -- everything held about the caller --------------------------------------------------
+    # -- the sections of the bundle --------------------------------------------------------
 
-    async def section(read: Callable[[], Any]) -> dict[str, Any]:
-        """One section of the bundle, or ``available: false`` when its store would not answer."""
-        try:
-            body = await read()
-        except Exception:
-            logger.warning("export section could not be read", exc_info=True)
-            return {"available": False}
-        return {"available": True, **body}
-
-    async def custom_agents(owner: Any) -> dict[str, Any]:
-        store = getattr(container, "custom_agents", None)
+    def need(name: str) -> Any:
+        store = getattr(container, name, None)
         if store is None:
-            return {"available": False}
-        rows = await store.list_for_owner(owner)
-        return {"items": [a.as_dict() for a in rows]}
+            raise SectionUnavailable(name)
+        return store
+
+    async def account(owner: Any) -> dict[str, Any]:
+        found = await need("account_export_reader").account(owner.value)
+        return {"user_id": owner.value, "profile": dict(found) if found else None}
+
+    async def custom_agents(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for agent in await need("custom_agents").list_for_owner(owner):
+            yield agent.as_dict()
 
     async def model_settings(owner: Any) -> dict[str, Any]:
-        store = getattr(container, "model_settings", None)
-        found = await store.get(owner) if store is not None else None
+        found = await need("model_settings").get(owner)
         return {"settings": found.as_dict() if found is not None else None}
 
     async def notification_settings(owner: Any) -> dict[str, Any]:
-        store = getattr(container, "notification_settings", None)
-        found = await store.get(owner) if store is not None else None
+        found = await need("notification_settings").get(owner)
         return {"disabled_kinds": sorted(found.disabled_kinds) if found is not None else []}
 
-    async def notifications(owner: Any) -> dict[str, Any]:
+    async def notifications(owner: Any) -> AsyncIterator[dict[str, Any]]:
         from ..ports.notifications import MAX_PER_OWNER
 
-        store = getattr(container, "notification_store", None)
-        if store is None:
-            return {"available": False}
-        rows = await store.list(owner, limit=MAX_PER_OWNER)
-        return {"items": [n.as_dict() for n in rows]}
+        for n in await need("notification_store").list(owner, limit=MAX_PER_OWNER):
+            yield n.as_dict()
 
-    async def approvals(owner: Any) -> dict[str, Any]:
-        ledger = getattr(container, "approval_ledger", None)
-        if ledger is None:
-            return {"available": False}
+    async def approvals(owner: Any) -> AsyncIterator[dict[str, Any]]:
         at = now()
-        rows = list(await ledger.list(owner, now=at, limit=MAX_APPROVALS + 1))
-        return {"items": [a.as_dict(at) for a in rows[:MAX_APPROVALS]], "truncated": len(rows) > MAX_APPROVALS}
+        for a in await need("approval_ledger").list(owner, now=at, limit=_ALL):
+            yield a.as_dict(at)
 
-    async def memories(owner: Any) -> dict[str, Any]:
-        store = getattr(container, "memory_store", None)
-        if store is None or getattr(container, "memory", None) is None:
-            return {"available": False}
-        rows, truncated = await collect(lambda **page: store.list_for_owner(owner, **page), MAX_MEMORIES)
-        items = [
-            {
-                "id": r.id.value,
-                "kind": str(r.kind),
-                "subject": r.subject,
-                "content": r.content,
-                "confidence": round(r.confidence, 3),
-                "created_at": r.created_at.isoformat(),
+    async def memories(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        store = need("memory_store")
+        if getattr(container, "memory", None) is None:
+            raise SectionUnavailable("memory")
+        async for r in paged(lambda **p: store.list_for_owner(owner, include_superseded=True, **p)):
+            yield {
+                "id": r.id.value, "kind": str(r.kind), "subject": r.subject, "content": r.content,
+                "confidence": round(r.confidence, 3), "created_at": r.created_at.isoformat(),
+                "active": r.is_active, "superseded_by": r.superseded_by.value if r.superseded_by else None,
+                "source": r.provenance.source,
             }
-            for r in rows
-        ]
-        return {"items": items, "truncated": truncated}
 
-    async def documents(owner: Any) -> dict[str, Any]:
-        store = getattr(container, "documents", None)
-        if store is None:
-            return {"available": False}
-        rows, truncated = await collect(lambda **page: store.list_active(owner_id=owner, **page), MAX_DOCUMENTS)
-        items = [
-            {
-                "document_id": d.id.value,
-                "title": d.title,
-                "version": d.version,
-                "status": str(d.status),
-                "cag_pinned": d.cag_pinned,
-                "created_at": d.created_at.isoformat(),
+    async def documents(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        store = need("documents")
+        async for d in paged(lambda **p: store.list_active(owner_id=owner, **p)):
+            yield {
+                "document_id": d.id.value, "title": d.title, "version": d.version,
+                "status": str(d.status), "cag_pinned": d.cag_pinned, "created_at": d.created_at.isoformat(),
             }
-            for d in rows
-        ]
-        return {
-            "items": items,
-            "truncated": truncated,
-            "note": "titles and status only; document text is served by /knowledge/documents/{id}",
-        }
 
-    async def generated_documents(owner: Any) -> dict[str, Any]:
-        """The library of agent-written PDFs (ADR-074): what each is, never its bytes. The store pages
-        by keyset cursor, not offset, so this does not use ``collect``."""
-        store = getattr(container, "generated_documents", None)
-        if store is None:
-            return {"available": False}
-        rows: list[Any] = []
+    async def knowledge_sources(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for source in await need("sources").list_all():
+            if source.owner_id is not None and source.owner_id.value == owner.value:
+                yield {"id": source.id, "type": str(source.type), "uri": source.uri,
+                       "enabled": source.enabled, "last_success_at": _iso(source.last_success_at)}
+
+    async def generated_documents(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        """The agent-written PDF library (ADR-074): what each is, never its bytes. Keyset-paged."""
+        store = need("generated_documents")
         before = None
-        while len(rows) <= MAX_GENERATED_DOCUMENTS:
-            wanted = min(_PAGE, MAX_GENERATED_DOCUMENTS + 1 - len(rows))
-            page = list(await store.list(owner.value, wanted, before))
-            rows += page
-            if len(page) < wanted:
-                break
+        while True:
+            page = list(await store.list(owner.value, _PAGE, before))
+            for d in page:
+                yield {
+                    "document_id": d.id, "title": d.title, "media_type": d.media_type, "language": d.language,
+                    "page_count": d.page_count, "size_bytes": d.size_bytes, "source_kind": d.source_kind,
+                    "source_id": d.source_id, "created_at": d.created_at.isoformat(),
+                }
+            if len(page) < _PAGE:
+                return
             before = (page[-1].created_at, page[-1].id)
-        truncated = len(rows) > MAX_GENERATED_DOCUMENTS
-        items = [
-            {
-                "document_id": d.id,
-                "title": d.title,
-                "media_type": d.media_type,
-                "language": d.language,
-                "page_count": d.page_count,
-                "size_bytes": d.size_bytes,
-                "source_kind": d.source_kind,
-                "source_id": d.source_id,
-                "created_at": d.created_at.isoformat(),
-            }
-            for d in rows[:MAX_GENERATED_DOCUMENTS]
-        ]
-        return {"items": items, "truncated": truncated, "note": "details only; the PDF files are not in this bundle"}
+
+    async def skills(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for skill in await need("skills_store").list_skills(owner):
+            yield {**skill.as_dict(), "body": skill.body}
+
+    async def skill_proposals(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        from ..domain.skills import PROPOSAL_STATUSES
+
+        store = need("skills_store")
+        for status in PROPOSAL_STATUSES:
+            for proposal in await store.list_proposals(owner, status=status):
+                yield proposal.as_dict()
+
+    async def feedback(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for f in await need("feedback").list_for_owner(owner, limit=_ALL):
+            yield {"id": f.id, "rating": f.rating, "prompt": f.prompt, "response": f.response,
+                   "correction": f.correction, "model": f.model, "agent": f.agent,
+                   "created_at": _iso(f.created_at)}
+
+    async def shared_chats(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        store = need("sharing").store
+        async for c in paged(lambda **p: store.list_by_sharer(owner.value, **p)):
+            yield {"id": c.id, "workspace_id": c.workspace_id, "source_id": c.source_id, "title": c.title,
+                   "created_at": c.created_at.isoformat(),
+                   "messages": [{"role": m.role, "text": m.text} for m in c.messages]}
+
+    async def team_memberships(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for workspace, membership in await need("tenancy").store.memberships_of(owner.value):
+            yield {"workspace_id": workspace.id, "name": workspace.name, "kind": workspace.kind.value,
+                   "role": membership.role.value, "joined_at": membership.joined_at.isoformat(),
+                   "email": membership.email}
+
+    async def agent_workspaces(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for w in await need("workspaces").list_for_user(owner):
+            yield {"id": w.id.value, "repo": w.repo, "status": str(w.status), "branch": w.branch,
+                   "provider": w.provider, "created_at": _iso(w.created_at),
+                   "last_active_at": _iso(w.last_active_at)}
+
+    async def cloud_sessions(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for session in await need("cloud_sessions").list(owner.value, include_archived=True, limit=_ALL):
+            yield session.as_dict()
+
+    async def consents(owner: Any) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for label, name in (("engineer", "engineer_consent"), ("cloud", "cloud_consent")):
+            store = getattr(container, name, None)
+            found = await store.get(owner) if store is not None else None
+            out[label] = None if found is None else {
+                "notice_version": found.notice_version, "accepted_at": _iso(found.accepted_at),
+                "withdrawn_at": _iso(found.withdrawn_at)}
+        return out
+
+    async def push_devices(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        for d in await need("push_notifier").devices_of(owner.value):  # never the token itself
+            yield {"device_id": d.device_id, "platform": d.platform, "updated_at": _iso(d.updated_at)}
+
+    def synced(table: str) -> Callable[[Any], AsyncIterator[dict[str, Any]]]:
+        async def rows(owner: Any) -> AsyncIterator[dict[str, Any]]:
+            reader, after = need("account_export_reader"), None
+            while True:
+                page, after = await reader.read_page(owner.value, table, after=after, limit=_PAGE)
+                for row in page:
+                    yield dict(row)
+                if after is None:
+                    return
+        return rows
+
+    sections: dict[str, _Section] = {s.name: s for s in (
+        _Section("account", value=account),
+        _Section("custom_agents", items=custom_agents),
+        _Section("model_settings", value=model_settings),
+        _Section("notification_settings", value=notification_settings),
+        _Section("notifications", items=notifications),
+        _Section("approvals", items=approvals),
+        _Section("memories", items=memories),
+        _Section("knowledge_documents", items=documents,
+                 note="titles and status only; document text is served by /knowledge/documents/{id}"),
+        _Section("knowledge_sources", items=knowledge_sources),
+        _Section("generated_documents", items=generated_documents,
+                 note="details only; the PDF files are not in this bundle"),
+        _Section("skills", items=skills),
+        _Section("skill_proposals", items=skill_proposals),
+        _Section("feedback", items=feedback),
+        _Section("shared_chats", items=shared_chats),
+        _Section("team_memberships", items=team_memberships),
+        _Section("agent_workspaces", items=agent_workspaces),
+        _Section("cloud_sessions", items=cloud_sessions),
+        _Section("consents", value=consents),
+        _Section("push_devices", items=push_devices, note="device ids and platforms; the push tokens are not exported"),
+        *(_Section(f"synced_{t}", items=synced(t),
+                   note="a value only your devices can open is flagged <field>_unreadable_by_server")
+          for t in SYNCED_TABLES),
+    )}
+    assert tuple(sections) == BUNDLE_SECTIONS
+
+    NOT_INCLUDED = [
+        "team knowledge, plan and billing (they belong to the team)",
+        "usage (GET /me/usage)",
+        "secrets: pairing keys, OAuth tokens, push tokens and the keys that seal your data",
+        "security audit events and operational counters (see the exclusion list in the data-map)",
+    ]
+
+    # -- streaming -------------------------------------------------------------------------
+
+    async def stream_json(owner: Any, at: datetime) -> AsyncIterator[bytes]:
+        """One JSON document, written as it is read. Valid whatever happens mid-way: a section that
+        fails after rows were sent is closed with ``complete: false``."""
+        header = {"version": EXPORT_VERSION, "exported_at": at.isoformat(), "user_id": str(owner),
+                  "scope": "personal", "not_included": NOT_INCLUDED}
+        yield (_dump(header)[:-1]).encode()
+        for name, spec in sections.items():
+            yield f',{_dump(name)}:'.encode()
+            note = f',"note":{_dump(spec.note)}' if spec.note else ""
+            if spec.value is not None:
+                try:
+                    body = await spec.value(owner)
+                except Exception as exc:
+                    _log_section_failure(name, exc)
+                    yield b'{"available":false}'
+                    continue
+                yield _dump({"available": True, **body}).encode()
+                continue
+            count, opened = 0, False
+            try:
+                async for item in spec.items(owner):
+                    yield ((b',' if opened else b'{"available":true,"items":[') + _dump(item).encode())
+                    opened = True
+                    count += 1
+            except Exception as exc:
+                _log_section_failure(name, exc)
+                if not opened:
+                    yield b'{"available":false}'
+                else:
+                    yield f'],"truncated":false,"complete":false,"count":{count}{note}}}'.encode()
+                continue
+            if not opened:
+                yield f'{{"available":true,"items":[],"truncated":false,"count":0{note}}}'.encode()
+            else:
+                yield f'],"truncated":false,"complete":true,"count":{count}{note}}}'.encode()
+        yield b"}"
+
+    async def stream_ndjson(owner: Any, at: datetime) -> AsyncIterator[bytes]:
+        def line(obj: Any) -> bytes:
+            return (_dump(obj) + "\n").encode()
+
+        yield line({"export": {"version": EXPORT_VERSION, "exported_at": at.isoformat(),
+                               "user_id": str(owner), "scope": "personal", "not_included": NOT_INCLUDED,
+                               "sections": list(sections)}})
+        for name, spec in sections.items():
+            count = 0
+            try:
+                if spec.value is not None:
+                    yield line({"section": name, "object": await spec.value(owner)})
+                    count = 1
+                else:
+                    async for item in spec.items(owner):
+                        yield line({"section": name, "item": item})
+                        count += 1
+            except Exception as exc:
+                _log_section_failure(name, exc)
+                yield line({"section": name, "end": True, "complete": False, "count": count,
+                            "available": count > 0})
+                continue
+            yield line({"section": name, "end": True, "complete": True, "count": count})
+        yield line({"end": True})
 
     @router.get("/me/export")
-    async def export_my_data(request: Request, caller: Any = Depends(principal)) -> Any:
+    async def export_my_data(
+        request: Request, caller: Any = Depends(principal),
+        format: Literal["json", "ndjson"] = Query(default="json"),
+    ) -> Any:
         await enforce_rate_limit(request, caller, "read")
         owner = person(caller)
         await export_budget(caller)
-        readers: dict[str, Callable[[Any], Any]] = {
-            "custom_agents": custom_agents,
-            "model_settings": model_settings,
-            "notification_settings": notification_settings,
-            "notifications": notifications,
-            "approvals": approvals,
-            "memories": memories,
-            "knowledge_documents": documents,
-            "generated_documents": generated_documents,
-        }
-        assert tuple(readers) == BUNDLE_SECTIONS
         at = now()
-        body: dict[str, Any] = {
-            "version": EXPORT_VERSION,
-            "exported_at": at.isoformat(),
-            "user_id": str(owner),
-            "scope": "personal",
-            "not_included": [
-                # R21 / ST-008: not end-to-end. Since ADR-032 the server holds the per-user keys.
-                "synced chat history (encrypted at rest on AURA's servers with a key for your "
-                "account, which the service holds; export it from the app)",
-                "team knowledge, plan and billing (they belong to the team)",
-                "usage (GET /me/usage)",
-            ],
-        }
-        for name, read in readers.items():
-            # ``read`` is bound per iteration through the default argument, not closed over.
-            body[name] = await section(lambda read=read: read(owner))
-        return JSONResponse(
-            content=body,
-            headers={"Content-Disposition": f'attachment; filename="aura-data-{at.date().isoformat()}.json"'},
+        stem = f"aura-data-{at.date().isoformat()}"
+        if format == "ndjson":
+            return StreamingResponse(
+                stream_ndjson(owner, at), media_type="application/x-ndjson",
+                headers={"Content-Disposition": f'attachment; filename="{stem}.ndjson"',
+                         "Cache-Control": "no-store"},
+            )
+        return StreamingResponse(
+            stream_json(owner, at), media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="{stem}.json"', "Cache-Control": "no-store"},
         )

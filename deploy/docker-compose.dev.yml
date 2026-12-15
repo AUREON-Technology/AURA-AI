@@ -219,6 +219,7 @@ volumes:
   postgres_data_dev:
   qdrant_data_dev:
   redis_data_dev:
+  redis_auth_data_dev:
   aura_workspace_dev:
   aura_datasets_dev:
   # Written by `sandbox-proxy-filter`, read by `sandbox-proxy` (ADR-041).
@@ -420,6 +421,8 @@ services:
       AURA_DATA_ENCRYPTION_KEYS_FILE: /run/secrets/data_encryption_keys
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
+      # Auth and rate-limit state lives on its own `noeviction` instance (KAN-232).
+      AUTH_REDIS_HOST: redis_auth
       FIREBASE_SERVICE_ACCOUNT_PATH: /run/secrets/firebase_credentials
       AURA_DOMAIN: ${AURA_DOMAIN}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1,http://localhost:8080,http://127.0.0.1:8080,https://${AURA_DOMAIN}}
@@ -605,6 +608,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
       qdrant: {condition: service_started}
     healthcheck:
       # Liveness, not readiness -- see prod's `gateway` healthcheck (audit F-25).
@@ -816,6 +820,8 @@ services:
       AURA_DATA_ENCRYPTION_KEYS_FILE: /run/secrets/data_encryption_keys
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
+      # Auth and rate-limit state lives on its own `noeviction` instance (KAN-232).
+      AUTH_REDIS_HOST: redis_auth
       DATA_DIR: /var/lib/aura/workspace
       AURA_LEARNING_DATASET_DIR: /var/lib/aura/datasets
       LEARNING_FINETUNE_ALLOW_CPU: ${LEARNING_FINETUNE_ALLOW_CPU:-true}
@@ -825,6 +831,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
     deploy:
       resources:
         limits: {cpus: "0.75", memory: 768M}
@@ -849,6 +856,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
       qdrant: {condition: service_started}
     deploy:
       resources:
@@ -883,6 +891,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
     deploy:
       resources:
         limits: {cpus: "2.0", memory: 4G}
@@ -903,6 +912,7 @@ services:
     networks: [data]
     depends_on:
       redis: {condition: service_healthy}
+      redis_auth: {condition: service_healthy}
     deploy:
       resources:
         limits: {cpus: "0.25", memory: 256M}
@@ -955,6 +965,36 @@ services:
     deploy:
       resources:
         limits: {cpus: "0.25", memory: 384M}
+
+  redis_auth:
+    image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    <<: *restart
+    logging: *logging
+    # Auth and rate-limit state only (KAN-232): refresh tokens and their revocation sets, attestation
+    # nonces (replay protection), device pairing, GitHub OAuth state, rate-limit counters. NOT
+    # `allkeys-lru`: that evicts exactly these first under memory pressure (a session, a nonce or a
+    # counter silently forgotten). `noeviction` makes a full instance refuse writes loudly instead.
+    # Small on purpose: this state is tiny and every key has a TTL; the cache lives on `redis`.
+    command: >
+      sh -c 'redis-server
+      --requirepass "$$(cat /run/secrets/redis_password)"
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 64mb
+      --maxmemory-policy noeviction
+      --protected-mode yes'
+    secrets: [redis_password]
+    volumes:
+      - redis_auth_data_dev:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$(cat /run/secrets/redis_password)\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 256M}
 
   qdrant:
     image: qdrant/qdrant:latest@sha256:057ee3a8da769fe7310dd3537b4dc7583bf87a95ce8ac43c0af5a46bc580d1fc

@@ -9,7 +9,7 @@ argument that is ``None`` by default -- one missing argument leaks another user'
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
+from typing import AsyncIterator, Any, Mapping, Protocol, Sequence, runtime_checkable
 
 from ..domain.errors import ValidationError
 from ..domain.events import DomainEvent
@@ -136,6 +136,15 @@ class VectorStore(Protocol):
     async def count(self, identity: IndexIdentity, *, owner_id: UserId | None = None) -> int:
         ...
 
+    async def scan_points(
+        self, identity: IndexIdentity, *, batch_size: int = 1000
+    ) -> AsyncIterator[list[tuple[str, str]]]:
+        """Every point id in ``identity`` with the owner key it carries (:data:`GLOBAL_OWNER` for
+        global content, ``""`` for a point that names no owner), a batch at a time. Ids and owners
+        only -- never vectors or text -- and absent index = empty. The reconciler's read (KAN-231);
+        like :meth:`count`, an admin/maintenance operation, never reachable from a request."""
+        ...
+
     async def set_alias(self, alias: str, identity: IndexIdentity) -> None:
         """Atomically point ``alias`` at ``identity``. The promotion and rollback primitive
         (ADR-007) -- O(1), no data movement."""
@@ -238,6 +247,12 @@ class DocumentStore(Protocol):
         """
         ...
 
+    async def active_owner_keys(self) -> Sequence[str]:
+        """Every owner key (:data:`GLOBAL_OWNER` included) that has an active document version.
+        What the vector reconciler walks (KAN-231): a lost index has no points to enumerate owners
+        from, so the owners must come from here."""
+        ...
+
     async def active_chunk_ids(self, owner_key: str) -> Sequence[str]:
         """The ids of every chunk of every active document version this owner key owns."""
         ...
@@ -307,6 +322,11 @@ class MemoryStore(Protocol):
         ...
 
     async def count(self, owner_id: UserId, *, kind: MemoryKind | None = None) -> int:
+        ...
+
+    async def count_active(self) -> int:
+        """Memories recall can return, across every owner: not superseded, not expired (KAN-226).
+        What the memory index is measured against; one aggregate query, not one per owner."""
         ...
 
     async def owner_ids(self) -> Sequence[UserId]:

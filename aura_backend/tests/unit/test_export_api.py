@@ -3,8 +3,8 @@
 What these routes promise, asserted against inputs fixed in the test (never against the code under
 test): a conversation export is **partial and says so** (the server never holds the encrypted chat,
 only its own working transcript -- ADR-032), the bundle carries the caller's personal data and
-nothing of anyone else's, one unreadable store takes down only its own section, and a list is
-marked ``truncated`` only when a row was really left out.
+nothing of anyone else's, one unreadable store takes down only its own section, and nothing is capped
+(``truncated`` is always false) and the response is streamed.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import pytest
 
 from aura_core.api import export as export_module
-from aura_core.api.export import BUNDLE_SECTIONS, EXPORT_VERSION, EXPORTS_PER_MINUTE, collect, conversation_markdown
+from aura_core.api.export import BUNDLE_SECTIONS, EXPORT_VERSION, EXPORTS_PER_MINUTE, conversation_markdown, paged
 from aura_core.domain.approvals import ToolApproval
 from aura_core.domain.identifiers import SessionId, UserId
 from aura_core.memory.session import EpisodicMemory
@@ -215,7 +215,7 @@ class TestBundle:
         assert response.headers["content-disposition"].endswith('.json"')
         assert body["version"] == EXPORT_VERSION and body["user_id"] == ALICE and body["scope"] == "personal"
         assert body["exported_at"].endswith("+00:00")
-        assert len(body["not_included"]) == 3
+        assert len(body["not_included"]) == 4
         # R21 / ST-008: synced chat is encrypted server-side with keys the service holds (ADR-032);
         # telling people it is end-to-end encrypted is false.
         assert not any("end-to-end" in item.lower() or "end to end" in item.lower()
@@ -269,23 +269,23 @@ class TestBundle:
                              "source_kind", "source_id", "created_at"}
         assert "%PDF" not in str(body) and "content" not in item
 
-    def test_more_documents_than_the_cap_are_cut_and_said_so(self, container, monkeypatch) -> None:
+    def test_every_pdf_is_listed_not_just_the_first_page_of_them(self, container, monkeypatch) -> None:
         from aura_core.api import export as export_module
         from tests.unit.test_generated_documents_store import BIG, doc as generated_doc
 
-        monkeypatch.setattr(export_module, "MAX_GENERATED_DOCUMENTS", 2)
         monkeypatch.setattr(export_module, "_PAGE", 2)
         base = datetime(2026, 11, 20, 12, tzinfo=timezone.utc)
 
         async def seed() -> None:
-            for n in range(3):
+            for n in range(5):
                 record, data = generated_doc(ALICE, title=f"pdf-{n}", at=base.replace(minute=n))
                 await container.generated_documents.put(record, data, BIG)
 
         asyncio.run(seed())
         with _client(container) as client:
             section = client.get("/api/v3/me/export", headers=_as(ALICE)).json()["generated_documents"]
-        assert [d["title"] for d in section["items"]] == ["pdf-2", "pdf-1"] and section["truncated"] is True
+        assert [d["title"] for d in section["items"]] == [f"pdf-{n}" for n in (4, 3, 2, 1, 0)]
+        assert section["truncated"] is False and section["complete"] is True and section["count"] == 5
 
     def test_one_store_that_will_not_answer_takes_down_only_its_own_section(self, container) -> None:
         asyncio.run(_seed(container, ALICE, "A"))
@@ -331,26 +331,30 @@ class TestBundle:
         assert other == 200, "one person's exports must not spend another's budget"
 
 
-class TestCaps:
-    def test_a_list_is_truncated_only_when_a_row_was_left_out(self, container, monkeypatch) -> None:
-        async def remember(*facts: str) -> None:
-            for fact in facts:
-                await container.memory.remember(owner_id=UserId(ALICE), content=fact, subject=fact[:6], source="t")
+class TestNothingIsCapped:
+    def test_fifteen_hundred_memories_all_come_back_and_truncated_is_never_true(self, container) -> None:
+        owner = UserId(ALICE)
 
-        monkeypatch.setattr(export_module, "MAX_MEMORIES", 3)
-        monkeypatch.setattr(export_module, "_PAGE", 2)
-        asyncio.run(remember("Lives in Alexandria", "Prefers tea over coffee", "Works at a bank"))
+        async def remember_many() -> None:
+            store = container.memory_store
+            from aura_core.domain.identifiers import MemoryId
+            from aura_core.domain.memory import MemoryKind, MemoryRecord, Provenance
+
+            for n in range(1500):  # straight into the store: the engine's own quota is not under test
+                await store.put(MemoryRecord(
+                    id=MemoryId.new(), kind=MemoryKind.SEMANTIC, owner_id=owner,
+                    content=f"fact number {n}", provenance=Provenance(source="t"), subject=f"s{n}"))
+
+        asyncio.run(remember_many())
         with _client(container) as client:
-            exactly = client.get("/api/v3/me/export", headers=_as(ALICE)).json()["memories"]
-            asyncio.run(remember("Has two cats"))
-            more = client.get("/api/v3/me/export", headers=_as(ALICE)).json()["memories"]
+            body = client.get("/api/v3/me/export", headers=_as(ALICE)).json()
+        section = body["memories"]
+        assert len(section["items"]) == 1500 and section["count"] == 1500
+        assert {m["content"] for m in section["items"]} == {f"fact number {n}" for n in range(1500)}
+        assert section["truncated"] is False and section["complete"] is True
+        assert not any(v.get("truncated") for v in body.values() if isinstance(v, dict))
 
-        assert len(exactly["items"]) == 3 and exactly["truncated"] is False, "exactly the cap is not a cut"
-        assert len(more["items"]) == 3 and more["truncated"] is True
-
-    def test_documents_and_approvals_are_capped_the_same_way(self, container, monkeypatch) -> None:
-        monkeypatch.setattr(export_module, "MAX_DOCUMENTS", 2)
-        monkeypatch.setattr(export_module, "MAX_APPROVALS", 2)
+    def test_documents_and_approvals_are_not_capped_either(self, container, monkeypatch) -> None:
         monkeypatch.setattr(export_module, "_PAGE", 1)
 
         async def seed(n: int) -> None:
@@ -361,59 +365,133 @@ class TestCaps:
                                  created_at=container.clock.now(), expires_at=container.clock.now().replace(year=2099)),
                 ])
 
-        asyncio.run(seed(3))
+        asyncio.run(seed(4))
         with _client(container) as client:
             body = client.get("/api/v3/me/export", headers=_as(ALICE)).json()
-        assert len(body["knowledge_documents"]["items"]) == 2 and body["knowledge_documents"]["truncated"] is True
-        assert len(body["approvals"]["items"]) == 2 and body["approvals"]["truncated"] is True
+        assert len(body["knowledge_documents"]["items"]) == 4 and body["knowledge_documents"]["truncated"] is False
+        assert len(body["approvals"]["items"]) == 4 and body["approvals"]["truncated"] is False
 
-
-    def test_exactly_the_cap_of_approvals_is_not_a_cut(self, container, monkeypatch) -> None:
-        monkeypatch.setattr(export_module, "MAX_APPROVALS", 2)
-
+    def test_superseded_memories_are_exported_and_marked_inactive(self, container) -> None:
         async def seed() -> None:
-            for i in range(2):
-                await container.approval_ledger.record_held([
-                    ToolApproval(id=f"a{i}", owner_id=UserId(ALICE), tool="t", call_id=f"c{i}", digest="d" * 8,
-                                 created_at=container.clock.now(), expires_at=container.clock.now().replace(year=2099)),
-                ])
+            owner = UserId(ALICE)
+            await container.memory.remember(owner_id=owner, content="The manager is Sara.", subject="manager", source="t")
+            await container.memory.remember(owner_id=owner, content="The manager is Omar.", subject="manager",
+                                            source="t", corrects_subject=True)
 
         asyncio.run(seed())
         with _client(container) as client:
-            approvals = client.get("/api/v3/me/export", headers=_as(ALICE)).json()["approvals"]
-        assert len(approvals["items"]) == 2 and approvals["truncated"] is False
+            items = client.get("/api/v3/me/export", headers=_as(ALICE)).json()["memories"]["items"]
+        assert sorted((m["content"], m["active"]) for m in items) == [
+            ("The manager is Omar.", True), ("The manager is Sara.", False)]
 
 
-class TestCollect:
-    async def _fetch_from(self, rows):
+class TestStreamingAndTheRestOfTheStores:
+    def test_the_response_is_streamed_and_ndjson_carries_the_same_rows(self, container) -> None:
+        asyncio.run(_seed(container, ALICE, "A"))
+        with _client(container) as client:
+            as_json = client.get("/api/v3/me/export", headers=_as(ALICE))
+            as_lines = client.get("/api/v3/me/export?format=ndjson", headers=_as(ALICE))
+        assert "content-length" not in as_json.headers, "a streamed body has no length known up front"
+        assert as_lines.headers["content-type"].startswith("application/x-ndjson")
+        assert as_lines.headers["content-disposition"].endswith('.ndjson"')
+        import json as _json
+
+        records = [_json.loads(line) for line in as_lines.text.splitlines()]
+        assert records[0]["export"]["sections"] == list(BUNDLE_SECTIONS) and records[-1] == {"end": True}
+        memories = [r["item"]["content"] for r in records if r.get("section") == "memories" and "item" in r]
+        assert memories == [m["content"] for m in as_json.json()["memories"]["items"]] == ["memory-A"]
+        ends = {r["section"]: r for r in records if r.get("end") and "section" in r}
+        assert set(ends) == set(BUNDLE_SECTIONS) and all(e["complete"] for e in ends.values())
+
+    def test_a_section_that_fails_midway_is_closed_and_the_document_stays_valid_json(self, container, monkeypatch) -> None:
+        class Flaky:
+            def __init__(self, inner): self.inner, self.calls = inner, 0
+            async def list_for_owner(self, owner, **kw):
+                self.calls += 1
+                if self.calls > 1:
+                    raise RuntimeError("connection reset")
+                return await self.inner.list_for_owner(owner, **kw)
+
+        monkeypatch.setattr(export_module, "_PAGE", 1)
+        asyncio.run(_seed(container, ALICE, "A"))
+        asyncio.run(container.memory.remember(owner_id=UserId(ALICE), content="second memory", subject="two", source="t"))
+        container.memory_store = Flaky(container.memory_store)
+        with _client(container) as client:
+            body = client.get("/api/v3/me/export", headers=_as(ALICE)).json()
+        assert body["memories"]["complete"] is False and body["memories"]["count"] == 1
+        assert body["memories"]["truncated"] is False
+        assert body["custom_agents"]["available"] is True
+
+    def test_the_synced_tables_the_audit_found_missing_are_exported_decrypted(self, container) -> None:
+        reader = container.account_export_reader
+        reader.accounts[ALICE] = {"email": "alice@example.com", "display_name": "Alice"}
+        reader.rows[(ALICE, "tasks")] = [{"id": "00000000-0000-0000-0000-000000000001", "title": "Pay rent"}]
+        reader.rows[(ALICE, "messages")] = [
+            {"id": "00000000-0000-0000-0000-000000000002", "content": None, "content_unreadable_by_server": True,
+             "conversation_id": "c1", "role": "user"}]
+        reader.rows[(BOB, "goals")] = [{"id": "00000000-0000-0000-0000-000000000009", "title": "Bob's goal"}]
+        with _client(container) as client:
+            body = client.get("/api/v3/me/export", headers=_as(ALICE)).json()
+        assert body["account"]["profile"]["email"] == "alice@example.com"
+        assert body["synced_tasks"]["items"] == [{"id": "00000000-0000-0000-0000-000000000001", "title": "Pay rent"}]
+        assert body["synced_messages"]["items"][0]["content_unreadable_by_server"] is True
+        assert body["synced_goals"]["items"] == [] and "Bob's goal" not in str(body)
+
+    def test_shared_chats_feedback_consents_and_memberships_are_in_the_bundle(self, container) -> None:
+        async def seed() -> None:
+            from aura_core.domain.sharing import SharedConversation, SharedMessage
+            from aura_core.learning.curation import FeedbackRecord
+
+            team = await container.tenancy.create_team(ALICE, "Alice's team", owner_email="alice@example.com")
+            await container.sharing.store.put(SharedConversation(
+                id="s1", workspace_id=team.id, shared_by=ALICE, source_id="c1", title="Plan",
+                messages=(SharedMessage("user", "hello"),), created_at=container.clock.now()))
+            await container.feedback.put(FeedbackRecord(id="f1", prompt="p", response="r", rating=4),
+                                         owner_id=UserId(ALICE))
+            await container.engineer_consent.accept(UserId(ALICE), "v1", at=container.clock.now()) \
+                if hasattr(container.engineer_consent, "accept") else None
+
+        asyncio.run(seed())
+        with _client(container) as client:
+            body = client.get("/api/v3/me/export", headers=_as(ALICE)).json()
+        assert [c["title"] for c in body["shared_chats"]["items"]] == ["Plan"]
+        assert body["shared_chats"]["items"][0]["messages"] == [{"role": "user", "text": "hello"}]
+        assert [f["rating"] for f in body["feedback"]["items"]] == [4]
+        assert [m["role"] for m in body["team_memberships"]["items"]] == ["owner"]
+        assert set(body["consents"]) >= {"available", "engineer", "cloud"}
+
+    def test_push_devices_never_carry_the_token(self, container) -> None:
+        from aura_core.domain.push import PushDevice
+
+        async def seed() -> None:
+            await container.push_notifier._store.upsert(PushDevice(
+                user_id=ALICE, device_id="phone-1", token="SECRET-FCM-TOKEN", platform="android",
+                updated_at=container.clock.now()))
+
+        asyncio.run(seed())
+        with _client(container) as client:
+            body = client.get("/api/v3/me/export", headers=_as(ALICE))
+        assert "SECRET-FCM-TOKEN" not in body.text
+        assert [d["device_id"] for d in body.json()["push_devices"]["items"]] == ["phone-1"]
+
+
+class TestPaged:
+    async def test_it_pages_through_everything(self, monkeypatch) -> None:
+        monkeypatch.setattr(export_module, "_PAGE", 2)
         calls = []
 
         async def fetch(*, limit, offset):
             calls.append((limit, offset))
-            return rows[offset:offset + limit]
+            return list(range(5))[offset:offset + limit]
 
-        return fetch, calls
-
-    async def test_it_pages_through_everything_below_the_cap(self, monkeypatch) -> None:
-        monkeypatch.setattr(export_module, "_PAGE", 2)
-        fetch, calls = await self._fetch_from(list(range(5)))
-        rows, truncated = await collect(fetch, 10)
-        assert rows == [0, 1, 2, 3, 4] and truncated is False
+        assert [row async for row in paged(fetch)] == [0, 1, 2, 3, 4]
         assert calls == [(2, 0), (2, 2), (2, 4)]
 
-    async def test_it_cuts_at_the_cap_and_says_so(self, monkeypatch) -> None:
-        monkeypatch.setattr(export_module, "_PAGE", 2)
-        fetch, _ = await self._fetch_from(list(range(9)))
-        rows, truncated = await collect(fetch, 4)
-        assert rows == [0, 1, 2, 3] and truncated is True
+    async def test_an_empty_source_is_one_call(self, monkeypatch) -> None:
+        calls = []
 
-    async def test_a_source_with_exactly_the_cap_is_not_truncated(self, monkeypatch) -> None:
-        monkeypatch.setattr(export_module, "_PAGE", 2)
-        fetch, _ = await self._fetch_from(list(range(4)))
-        rows, truncated = await collect(fetch, 4)
-        assert rows == [0, 1, 2, 3] and truncated is False
+        async def fetch(*, limit, offset):
+            calls.append(1)
+            return []
 
-    async def test_an_empty_source_is_one_call(self) -> None:
-        fetch, calls = await self._fetch_from([])
-        assert await collect(fetch, 5) == ([], False)
-        assert len(calls) == 1
+        assert [row async for row in paged(fetch)] == [] and len(calls) == 1

@@ -32,7 +32,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
-from infrastructure.redis_client import get_redis_client
+from infrastructure.redis_client import get_auth_redis_client as get_redis_client  # KAN-232: auth/rate-limit state
 
 logger = logging.getLogger("aura_backend.device_pairing")
 

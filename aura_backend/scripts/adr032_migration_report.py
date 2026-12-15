@@ -8,7 +8,7 @@ Steps, each an existing script with its own safety properties (idempotent, never
 
 1. ``reencrypt_fields.py``          seal legacy plaintext / retired-key rows, re-wrap data keys
 2. ``move_personal_os_records.py``  copy the agent's old personal-OS rows into the synced tables
-3. ``rebuild_index.py``             rebuild, gate and promote the knowledge index
+3. ``rebuild_index.py``             rebuild, gate and promote the knowledge index and re-embed the memory index (KAN-226)
 
 Every step first runs with ``--dry-run``. The writing pass starts only with ``--apply`` and only
 if **every** dry run exited 0 -- a dry run that cannot decrypt a row would otherwise be found
@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 STEPS: list[tuple[str, str, list[str]]] = [
     ("Re-encrypt legacy rows and re-wrap data keys", "reencrypt_fields.py", []),
     ("Move personal-OS records into the synced tables", "move_personal_os_records.py", []),
-    ("Rebuild and promote the knowledge index", "rebuild_index.py", []),
+    ("Rebuild the knowledge index and re-embed memory", "rebuild_index.py", ["--all"]),
 ]
 
 

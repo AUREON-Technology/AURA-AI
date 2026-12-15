@@ -38,6 +38,11 @@ class InMemorySharedConversationStore:
     async def count_by(self, workspace_id: str, shared_by: str) -> int:
         return sum(1 for r in self._rows.values() if (r.workspace_id, r.shared_by) == (workspace_id, shared_by))
 
+    async def list_by_sharer(self, shared_by: str, *, limit: int, offset: int = 0) -> list:
+        mine = sorted((r for r in self._rows.values() if r.shared_by == shared_by),
+                      key=lambda r: (r.created_at, r.id))
+        return mine[offset:offset + limit]
+
     async def delete_by_sharer(self, shared_by: str) -> int:
         doomed = [k for k, r in self._rows.items() if r.shared_by == shared_by]
         for key in doomed:

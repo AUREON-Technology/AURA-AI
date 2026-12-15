@@ -138,6 +138,16 @@ database name. Redis and Qdrant are restored by hand from the decrypted set
 (`backup-open.sh`): load `redis-*.rdb` into a Redis, and upload each
 `qdrant-<stamp>/<collection>.snapshot` through Qdrant's snapshot-recovery API.
 
+## 7. The encryption keys are not in the backup (KAN-228)
+
+The set you just restored holds **ciphertext** for memories, personal-OS data, per-user data keys,
+cloud sessions, generated documents and card tokens. It opens only with `AURA_DATA_ENCRYPTION_KEYS`
+(and `AURA_SECRETS_ENCRYPTION_KEY` for connector and GitHub credentials), which the cron service
+never sees and `backup.sh` never copies. Keep them in an escrow **separate from the backup bucket**,
+owned by the Platform Owner with a named deputy, and rehearse the restore with
+`aura_backend/scripts/key_escrow_drill.py`. Full runbook, retention rule for old keys and what each
+key opens: `docs/production/DISASTER_RECOVERY.md` section 6.
+
 ## Known limits
 
 - **Qdrant Cloud with several nodes.** A collection snapshot is taken by the node that answers.

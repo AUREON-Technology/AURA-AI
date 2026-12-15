@@ -229,6 +229,67 @@ groups:
             keeps working, so nothing else shows this. The gauge is set when readiness is
             evaluated, so it needs /health/ready to be probed.
 
+      - alert: AuraMemoryIndexMismatch
+        expr: aura_memory_index_mismatch > 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Memory recall cannot see the memories that exist"
+          description: >
+            The memory vector index the running embedder reads is empty or missing most of the
+            active memories (typically after AURA_EMBEDDING_MODEL changed). Recall returns nothing,
+            silently. Run `python scripts/rebuild_index.py --memory` (or POST
+            /api/v3/admin/memory/reindex). Postgres holds every memory; nothing is lost. The gauge
+            is set when readiness is evaluated, so it needs /health/ready to be probed.
+
+      - alert: AuraAuthRedisEvicting
+        expr: increase(aura_redis_evicted_keys{instance="auth"}[15m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "The auth Redis evicted keys: a session or replay-protection entry was forgotten"
+          description: >
+            The Redis holding refresh tokens, their revocation sets, attestation nonces and rate-limit
+            counters evicted at least one key in the last 15 minutes. Users are signed out, a replay can
+            succeed, a limit resets. It should be a `noeviction` instance that refuses writes instead
+            (deploy/docker-compose.*.yml `redis_auth`; Railway: docs/deployment/redis-eviction.md). Read
+            `redis.auth` in /health/ready for its policy, used memory and maxmemory.
+
+      - alert: AuraAuthRedisUnsafePolicy
+        expr: aura_redis_policy_unsafe{instance="auth"} == 1
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "The auth Redis can evict (its maxmemory-policy is not noeviction)"
+          description: >
+            Refresh tokens, nonces and rate-limit state share an instance whose policy evicts under
+            memory pressure (typically `allkeys-lru`, the cache's). Give them their own `noeviction`
+            instance (AUTH_REDIS_HOST / AURA_AUTH_REDIS_URL) or set the policy; docs/deployment/redis-eviction.md.
+
+      - alert: AuraVectorDrift
+        expr: aura_vector_drift_ratio > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Qdrant disagrees with Postgres for {{ $labels.store }}"
+          description: >
+            More than 5% of the {{ $labels.store }} points are missing from Qdrant (a row recall or
+            retrieval cannot find) or have no wanted row. The gauge is what the last reconcile measured
+            before repairing, so this also fires for drift that run has just fixed. Run
+            `python scripts/reconcile_vectors.py` (or POST /api/v3/admin/index/reconcile) and read
+            `missing` and `orphans` per owner. After a Qdrant restore this is expected until it runs.
+
+      - alert: AuraVectorReconcileStale
+        expr: |
+          aura_vector_reconcile_last_success_timestamp_seconds > 0
+          and time() - aura_vector_reconcile_last_success_timestamp_seconds > 259200
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The {{ $labels.store }} vector reconcile has not succeeded for 3 days"
+          description: >
+            Drift between Postgres and Qdrant goes unmeasured while this is stale. Check the daily job
+            (Celery beat `reconcile-vectors`, or the Railway cron running scripts/reconcile_vectors.py).
+
       - alert: AuraBackupStale
         expr: |
           aura_backup_last_success_timestamp_seconds > 0

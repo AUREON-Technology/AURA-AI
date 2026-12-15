@@ -413,6 +413,24 @@ def create_app():
     from services.jwt_auth import renew_device_token
 
     container.device_token_renewer = renew_device_token
+
+    # KAN-232: report the eviction policy of the auth and cache Redis in /health/ready. The clients are
+    # synchronous, so the reads run in a thread; INFO is allowed on a managed Redis that forbids CONFIG.
+    import asyncio
+
+    from infrastructure.redis_client import (
+        auth_redis_is_dedicated, eviction_status, get_auth_redis_client, get_redis_client,
+    )
+
+    async def _redis_eviction_probe() -> dict:
+        auth, cache = await asyncio.gather(
+            asyncio.to_thread(lambda: eviction_status(get_auth_redis_client())),
+            asyncio.to_thread(lambda: eviction_status(get_redis_client())),
+        )
+        auth["dedicated"] = auth_redis_is_dedicated()
+        return {"auth": auth, "cache": cache}
+
+    container.redis_eviction_probe = _redis_eviction_probe
     authenticator = _build_authenticator(
         settings, service_keys=container.service_keys, tenancy=container.tenancy
     )
@@ -420,7 +438,7 @@ def create_app():
     rate_limiter = None
     if settings.security.rate_limit_enabled:
         rate_limiter = SlidingWindowRateLimiter.from_settings(
-            container.cache_backend, settings.security, metrics=container.metrics
+            container.state_backend, settings.security, metrics=container.metrics
         )
 
     _register_schema_readiness(container)

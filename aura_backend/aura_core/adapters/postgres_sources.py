@@ -143,6 +143,19 @@ class PostgresSourceRegistry:
             raise _unavailable(f"could not remove knowledge source: {exc}") from exc
         return str(result).endswith("1")
 
+    async def remove_owner(self, owner_id: UserId) -> int:
+        """Account erasure (KAN-227): the sources this person registered (a URL they pointed
+        AURA at can name them or their employer). Global sources have a NULL owner and stay."""
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                result = await conn.execute(
+                    "DELETE FROM aura_knowledge_sources WHERE owner_id = $1", owner_id.value
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not erase knowledge sources: {exc}") from exc
+        return int(str(result).rsplit(" ", 1)[-1])
+
     async def set_enabled(self, source_id: str, enabled: bool) -> None:
         pool = await self._pool._get_pool()
         try:

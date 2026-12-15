@@ -12,7 +12,7 @@ enforced by partial unique indexes, so a race the code missed still cannot break
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from ..domain.errors import ConflictError, NotFoundError
 from ..domain.tenancy import Invite, Membership, Workspace, WorkspaceKind, WorkspaceRole
@@ -200,6 +200,19 @@ class PostgresTenancyStore:
                     "UPDATE aura_workspace_members SET role = 'owner' WHERE workspace_id = $1 AND user_id = $2",
                     workspace_id, to_user,
                 )
+
+    async def erase_user(self, user_id: str, *, emails: Sequence[str] = ()) -> int:
+        pool = await self._conn()
+        lowered = [e.strip().lower() for e in emails if e and e.strip()]
+        async with pool.acquire() as conn, conn.transaction():
+            removed = 0
+            for sql, args in (
+                ("DELETE FROM aura_workspace_invites WHERE created_by = $1 OR accepted_by = $1 "
+                 "OR lower(email) = ANY($2::text[])", (user_id, lowered)),
+                ("DELETE FROM aura_workspace_members WHERE user_id = $1", (user_id,)),
+            ):
+                removed += int(str(await conn.execute(sql, *args)).rsplit(" ", 1)[-1])
+        return removed
 
     async def put_invite(self, i: Invite) -> None:
         pool = await self._conn()

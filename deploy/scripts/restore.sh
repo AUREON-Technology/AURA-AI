@@ -104,6 +104,9 @@ pg_restore --clean --if-exists --no-owner --no-privileges --jobs=2 \
 finished=$(date +%s)
 
 echo "timing: verify+decrypt $((verified - started))s, pg_restore $((finished - restore_started))s (excludes the confirmation prompt)"
-echo "done. Rebuild the vector index before serving traffic:"
-echo "  POST /api/v3/admin/index/rebuild   (documents are the source of truth; ADR-007)"
+echo "done. Rebuild the vector indexes before serving traffic (Postgres is canonical; Qdrant is derived):"
+echo "  python scripts/rebuild_index.py --all   (knowledge: gate + promote, memory: re-embed; inside the gateway container)"
+echo "  or POST /api/v3/admin/index/rebuild   AND   POST /api/v3/admin/memory/reindex   (documents and memories are the source of truth; ADR-007)"
+echo "  If Qdrant was restored from a snapshot instead, reconcile it: python scripts/reconcile_vectors.py"
+echo "  Runbook and measured times: docs/production/DISASTER_RECOVERY.md section 7"
 echo "Qdrant snapshots and the Redis RDB are in the same set; decrypt them with backup-open.sh."

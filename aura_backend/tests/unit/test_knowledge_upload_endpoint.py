@@ -93,8 +93,9 @@ class TestUploadOversized:
                 files={"file": ("doc.pdf", _text_pdf("x" * 500), "application/pdf")},
                 data={"title": "too-big.pdf"},
             )
-        assert response.status_code == 422
-        assert response.json()["error"] == "validation_error"
+        assert response.status_code == 413      # Payload Too Large (KAN-234); was 422
+        assert response.json()["error"] == "payload_too_large"
+        assert response.json()["details"]["limit_bytes"] == 100
 
 
 @pytest.mark.skipif(

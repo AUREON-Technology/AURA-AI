@@ -475,6 +475,28 @@ class QdrantVectorStore:
             results.append((key, float(scored.score), payload))
         return results
 
+    async def scan_points(self, identity: IndexIdentity, *, batch_size: int = 1000):
+        """Scroll the whole collection for ids and owners, without vectors or text (KAN-231)."""
+        offset = None
+        while True:
+            try:
+                points, offset = await self._get_client().scroll(
+                    collection_name=identity.physical_name, limit=batch_size, offset=offset,
+                    with_payload=["owner_id", "_point_key"], with_vectors=False,
+                )
+            except Exception as exc:
+                if "not found" in str(exc).lower() or "doesn't exist" in str(exc).lower():
+                    return
+                raise _unavailable(f"could not scan {identity.physical_name!r}: {exc}") from exc
+            batch = [
+                (str((p.payload or {}).get("_point_key") or p.id), str((p.payload or {}).get("owner_id") or ""))
+                for p in points
+            ]
+            if batch:
+                yield batch
+            if offset is None:
+                return
+
     async def _count_with_filter(self, identity: IndexIdentity, query: Any) -> int:
         response = await self._get_client().count(
             collection_name=identity.physical_name, count_filter=query, exact=True

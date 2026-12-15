@@ -66,6 +66,39 @@ changed `celery_app.py` -- do not edit it in production):
 - a second beat started deliberately logs `BeatLockRefused` and exits non-zero after about two
   minutes (ADR-074 exit criterion 4). Stop it again.
 
+## Sync tombstones and quotas (KAN-230)
+
+A delete in the app reaches the user's other devices as a tombstone row (`deleted_at` set, content
+blanked); nothing pruned them, so the synced tables only grew. `scripts/sync_tombstone_gc.py`
+(and `tasks.purge_sync_tombstones_task`, scheduled daily at 03:40 UTC where a beat runs) deletes tombstones
+older than `AURA_SYNC_TOMBSTONE_MAX_AGE_DAYS` (default **90**: the longest a device may stay offline and
+still sync incrementally; `0` keeps them). **Railway has no beat today, so run the script from a Railway
+cron service (daily) or by hand:**
+
+```bash
+railway ssh                                    # into the gateway service
+python scripts/sync_tombstone_gc.py --dry-run  # counts per table, deletes nothing
+python scripts/sync_tombstone_gc.py            # purge; prints counts as JSON
+```
+
+It needs migration `0058` (`aura_sync_state`). The purge records a **watermark** (the highest `sync_txid`
+it removed) in the same transaction as the delete. A device whose cursor is at or below it may have missed a
+delete, so `GET /api/v3/sync` answers `resync_required: true` with no rows; the app drops its synced rows
+(keeping unsynced work) and pulls everything again. An older app stores the empty cursor and pulls in full,
+which still repairs it, only without removing the stale rows. Other limits in the same change:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `MAX_PULL_LIMIT` (code) | 5000 | A pull without `limit` is now the first page of a paged pull (`has_more`, `next_page`), never the whole account |
+| `AURA_SYNC_MAX_ROWS_PER_USER` | 250000 | A push that would add a row beyond it gets a non-retryable per-mutation `error` ("sync row quota reached"). Edits and deletes are never refused |
+| `AURA_SYNC_MAX_CIPHERTEXT_BYTES_PER_USER` | 536870912 (512 MiB) | The same for the `*_enc` bytes a person holds |
+
+`0` turns a quota off; a value that is not a non-negative integer is ignored (the default stays), so a typo
+cannot disable a limit. Usage is measured per person at most every 30 seconds and counted conservatively in
+between, so a quota can be overshot by one window's pushes, no more.
+**Not proven live:** nothing has run against the Railway database; the evidence is
+`tests/load/test_sync_retention_postgres.py` (real Postgres 16, 9 tests) and `aura_client/test/sync_resync_required_test.dart`.
+
 ## Evidence (fill in)
 
 | Field | Value |
