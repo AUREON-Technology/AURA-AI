@@ -3664,6 +3664,15 @@ class Container:
         # rebuild repairs this, so evicting the gateway from the load balancer would not help.
         # The gauge is what an alert reads (AuraKnowledgeIndexMismatch).
         self.metrics.knowledge_index_mismatch.set(0 if knowledge_index["matches_embedder"] else 1)
+        # Memory has the same failure mode (KAN-226): an embedder change points recall at an empty
+        # collection and it returns [] without an error. Informational for the same reason.
+        memory_index: dict[str, Any] | None = None
+        if self.memory is not None:
+            try:
+                memory_index = await self.memory.index_sync.status()
+            except Exception as exc:  # a probe defect, not evidence about memory
+                logger.warning("memory index status failed", extra={"error": type(exc).__name__})
+                memory_index = {"matches_embedder": True, "detail": f"status raised {type(exc).__name__}"}
         # A passive provider (health_probe=passive) was not called, so its "healthy" means only
         # "not known to be broken". It cannot carry readiness on its own while a provider that
         # *was* checked is down; it counts only when every provider is passive.
@@ -3699,6 +3708,9 @@ class Container:
             # Which index is published versus which the running embedder needs. A mismatch means
             # every retrieval returns nothing until an admin rebuilds (scripts/rebuild_index.py).
             "knowledge_index": knowledge_index,
+            # Whether recall can see the memories that exist. `matches_embedder: false` means
+            # recall returns nothing until `scripts/rebuild_index.py --memory` (KAN-226).
+            "memory_index": memory_index,
             "tools": len(self.tools),
             "prompts": len(self.prompts),
             "agents": len(self.agents),

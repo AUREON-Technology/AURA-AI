@@ -574,6 +574,13 @@ class Metrics:
             "(retrieval returns nothing), else 0. Set whenever readiness is evaluated.",
             multiprocess_mode="livemostrecent",
         )
+        self.memory_index_mismatch = self._gauge(
+            "memory_index_mismatch",
+            "1 when memories exist that the memory index the running embedder reads cannot return "
+            "(embedder changed and not re-embedded, or under 90% of active memories indexed), "
+            "else 0. Set whenever readiness is evaluated (KAN-226).",
+            multiprocess_mode="livemostrecent",
+        )
         self.refresh_last_success_timestamp = self._gauge(
             "refresh_last_success_timestamp_seconds",
             "Unix time of the last successful refresh: no source failed to fetch and the index "

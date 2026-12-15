@@ -2973,6 +2973,46 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "measurements": dict(gate.measurements),
         }
 
+    @router.post("/admin/memory/reindex", dependencies=idempotent)
+    async def reindex_memory(
+        request: Request, caller: Principal = Depends(principal),
+        background: bool = Query(default=False),
+    ) -> JSONResponse:
+        """Re-embed every active memory into the index the running embedder reads, then publish
+        it (KAN-226). Needed after an embedding-model change: until then recall returns nothing."""
+        require_admin(caller)
+        if container.memory is None:
+            raise ConflictError("memory is disabled in this deployment")
+        sync = container.memory.index_sync
+
+        async def _work() -> dict[str, Any]:
+            report = await sync.reembed()
+            await audit_admin(
+                request, caller, "admin.memory.reindex", report.identity.physical_name,
+                "promoted" if report.promoted else "incomplete",
+                detail={"embedded": report.embedded, "failures": report.failures},
+            )
+            return report.as_dict()
+
+        if not background:
+            return JSONResponse(content=await _work())
+        from .admin_operations import operations_for
+
+        operation = await operations_for(container).start(
+            "memory_reindex", target=sync.identity.physical_name,
+            started_by=caller.email or caller.user_id.value, work=_work,
+        )
+        if operation is None:
+            raise ConflictError("a memory re-embed is already running", details={"kind": "memory_reindex"})
+        return JSONResponse(status_code=202, content={"operation": operation.as_dict()})
+
+    @router.get("/admin/memory/index")
+    async def memory_index_status(caller: Principal = Depends(principal)) -> JSONResponse:
+        require_admin(caller)
+        if container.memory is None:
+            return JSONResponse(content={"enabled": False})
+        return JSONResponse(content={"enabled": True, **await container.memory.index_sync.status(max_age_s=0)})
+
     @router.post("/admin/prompts/{template_id}/pin")
     async def pin_prompt(
         request: Request,

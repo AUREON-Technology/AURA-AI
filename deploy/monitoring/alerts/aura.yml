@@ -229,6 +229,19 @@ groups:
             keeps working, so nothing else shows this. The gauge is set when readiness is
             evaluated, so it needs /health/ready to be probed.
 
+      - alert: AuraMemoryIndexMismatch
+        expr: aura_memory_index_mismatch > 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Memory recall cannot see the memories that exist"
+          description: >
+            The memory vector index the running embedder reads is empty or missing most of the
+            active memories (typically after AURA_EMBEDDING_MODEL changed). Recall returns nothing,
+            silently. Run `python scripts/rebuild_index.py --memory` (or POST
+            /api/v3/admin/memory/reindex). Postgres holds every memory; nothing is lost. The gauge
+            is set when readiness is evaluated, so it needs /health/ready to be probed.
+
       - alert: AuraBackupStale
         expr: |
           aura_backup_last_success_timestamp_seconds > 0
