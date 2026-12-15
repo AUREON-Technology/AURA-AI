@@ -1,5 +1,6 @@
-/// "Agent tasks": the section at the foot of Source Control that lists the Engineer's isolated
-/// task branches (D9, once the Control Center, a sidebar panel of its own).
+/// "Task branches": the section of the Agent panel's Tasks tab that lists the Engineer's isolated
+/// task branches (D9; once the Control Center, a sidebar panel of its own, then "Agent tasks" at
+/// the foot of Source Control).
 ///
 /// One card per isolated per-task worktree (`GET /tasks`), each with an inline branch-range diff
 /// (reusing `SandboxDiffView`) and the two human-only actions D9 adds on top of the existing D5/D6
@@ -8,7 +9,7 @@
 ///
 /// The tasks are not those of the open workspace (a task's worktree lives inside whichever project
 /// it was carved from), so the section depends on no workspace, no shared folder and no git status:
-/// `GitPanel` shows it under all of its states.
+/// the Agent panel shows it whatever folder is open.
 ///
 /// Note on scope: `aura_hostd` does not track a `status` field
 /// (`in_progress`/`awaiting_review`/`merged`/`discarded`) for a task -- it only knows whether a
@@ -29,7 +30,10 @@ import 'package:aura_client/l10n/l10n.dart';
 /// Collapsible, as tall as its content, and never taller than the height its parent allows: past
 /// that the task list scrolls under the header.
 class AgentTasksSection extends ConsumerStatefulWidget {
-  const AgentTasksSection({super.key});
+  const AgentTasksSection({super.key, this.title});
+
+  /// The heading; "Agent tasks" when null.
+  final String? title;
 
   @override
   ConsumerState<AgentTasksSection> createState() => _AgentTasksSectionState();
@@ -127,7 +131,7 @@ class _AgentTasksSectionState extends ConsumerState<AgentTasksSection> {
                           const SizedBox(width: AuraSpacing.xs),
                           Flexible(
                             child: Text(
-                              context.l10n.controlCenterTitle,
+                              widget.title ?? context.l10n.controlCenterTitle,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: palette.textPrimary, fontWeight: FontWeight.w600),
                             ),
@@ -268,7 +272,7 @@ class _TaskCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: AuraSpacing.xs),
               child: Text(
                 task.diffStat!.trim().isEmpty ? context.l10n.controlCenterNoChanges : task.diffStat!.trim(),
-                style: TextStyle(color: palette.textSecondary, fontSize: 11, fontFamily: 'Courier'),
+                style: TextStyle(color: palette.textSecondary, fontSize: 11, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
               ),
             ),
           if (hasConflict)
@@ -287,7 +291,7 @@ class _TaskCard extends StatelessWidget {
                     style: TextStyle(color: palette.warning, fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                   for (final file in conflictedFiles)
-                    Text('  $file', style: TextStyle(color: palette.warning, fontSize: 11, fontFamily: 'Courier')),
+                    Text('  $file', style: TextStyle(color: palette.warning, fontSize: 11, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback)),
                 ],
               ),
             ),

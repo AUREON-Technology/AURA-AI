@@ -42,6 +42,10 @@ case "${BACKEND_URL}" in
   *) echo "BACKEND_URL must be https:// for a web build served over https (got '${BACKEND_URL}')" >&2; exit 1 ;;
 esac
 
+# The app's CSP (aura_web/nginx/security-headers-app.conf) only lets the page connect to hosts it
+# lists; a BACKEND_URL outside connect-src builds fine and then fails every request in the browser.
+"${SCRIPT_DIR}/check-web-backend-csp.sh" "${BACKEND_URL}"
+
 defines=("--dart-define=BACKEND_URL=${BACKEND_URL}" "--dart-define=APP_BASE_URL=${APP_BASE_URL}")
 for key in FIREBASE_WEB_API_KEY FIREBASE_WEB_APP_ID FIREBASE_WEB_PROJECT_ID \
            FIREBASE_WEB_AUTH_DOMAIN FIREBASE_WEB_MESSAGING_SENDER_ID APPLE_SIGN_IN_WEB; do

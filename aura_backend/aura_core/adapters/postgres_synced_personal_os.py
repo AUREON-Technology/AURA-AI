@@ -38,7 +38,12 @@ from typing import Any, Mapping
 
 from ..domain.errors import AuraError, DataIntegrityError, DependencyUnavailableError, ValidationError
 from ..domain.identifiers import PersonalOsRecordId, UserId
-from ..domain.personal_os import ADDITIVE_HEALTH_FIELDS, PersonalOsRecord, RecordKind
+from ..domain.personal_os import (
+    ADDITIVE_HEALTH_FIELDS,
+    THIRD_PARTY_SYNC_SOURCE,
+    PersonalOsRecord,
+    RecordKind,
+)
 from ..domain.user_keys import UserKeyring
 from .personal_data_crypto import decrypt_field, encrypt_field
 from .postgres_app_users import ensure_user_id, find_user_id
@@ -65,6 +70,9 @@ class _Table:
     name: str
     columns: tuple[_Col, ...]
     natural_key: str | None = None
+    #: A column that is set only on a row the app imported from Google. Its presence means the
+    #: text was written by someone other than the user (AG-033).
+    external_id_column: str | None = None
 
     @property
     def enc_columns(self) -> tuple[_Col, ...]:
@@ -81,14 +89,14 @@ TABLES: dict[RecordKind, _Table] = {
         _Col("category", "category", "text"),
         _Col("due_date", "due_date", "date"),
         _Col("completed", "completed_at", "done"),
-    )),
+    ), external_id_column="google_task_id"),
     RecordKind.CALENDAR_EVENT: _Table("calendar_events", (
         _Col("title", "title_enc", "enc", required=True),
         _Col("description", "description_enc", "enc"),
         _Col("start_time", "start_time", "ts", required=True),
         _Col("end_time", "end_time", "ts", required=True),
         _Col("all_day", "all_day", "bool"),
-    )),
+    ), external_id_column="google_event_id"),
     RecordKind.FINANCE_RECORD: _Table("finance_records", (
         _Col("type", "type", "text", required=True),
         _Col("amount", "amount", "float", required=True),
@@ -243,10 +251,13 @@ class PostgresSyncedPersonalOsStore:
         self, kind: RecordKind, row: Mapping[str, Any], owner_id: UserId,
         keyring: UserKeyring | None,
     ) -> PersonalOsRecord:
+        external = TABLES[kind].external_id_column
+        imported = external is not None and bool(row.get(external))
         return PersonalOsRecord(
             id=PersonalOsRecordId(str(row["id"])), owner_id=owner_id, kind=kind,
             fields=from_row(kind, row, keyring), created_at=_utc(row["created_at"]),
-            updated_at=_utc(row["updated_at"]), source="sync",
+            updated_at=_utc(row["updated_at"]),
+            source=THIRD_PARTY_SYNC_SOURCE if imported else "sync",
         )
 
     async def _run(self, what: str, work):
@@ -418,24 +429,25 @@ class PostgresSyncedPersonalOsStore:
         records.sort(key=lambda r: r.created_at, reverse=True)
         return records[:limit]
 
-    async def update(self, record: PersonalOsRecord) -> None:
+    async def update(self, record: PersonalOsRecord) -> bool:
         table = TABLES[record.kind]
         row_id = _as_uuid(record.id.value)
         if row_id is None:
-            return
+            return False
         keyring = await self._keys.keyring(record.owner_id, create=True)
         now = datetime.now(timezone.utc)
         columns = to_columns(record.kind, record.fields, keyring, now=now)
         if not columns:
-            return
+            return True  # nothing to change is not a failure to find the record
 
         async def work(conn):
             user_id = await find_user_id(conn, record.owner_id.value)
             if user_id is None:
                 return False
+            # Live rows only (``_write`` without ``revive``): a deleted record is not updated.
             return await self._write(conn, table, row_id, user_id, columns, now)
 
-        await self._run("update the personal-OS record", work)
+        return bool(await self._run("update the personal-OS record", work))
 
     async def delete(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> bool:
         row_id = _as_uuid(record_id.value)

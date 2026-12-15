@@ -29,6 +29,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:aura_client/core/hostd/hostd_operator_secret.dart';
 import 'package:aura_client/core/hostd/hostd_supervisor_state.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -133,11 +134,13 @@ class HostdSupervisor {
     final generation = ++_generation;
     _process = process;
     _startedAt = _now();
-    _pipe(process.stdout);
-    _pipe(process.stderr);
+    _pipe(process.stdout, generation: generation, carriesSecret: true);
+    _pipe(process.stderr, generation: generation);
     _emit(HostdSupervisorState(phase: HostdSupervisorPhase.running, restarts: _restarts));
     unawaited(process.exitCode.then((code) {
       _log('[aura_hostd exited with code $code]');
+      // OD-5: the secret dies with the process that printed it (a restart prints a new one).
+      if (generation == _generation) HostdOperatorSecret.set(null);
       if (generation == _generation) _onExit(code);
     }));
   }
@@ -209,9 +212,19 @@ class HostdSupervisor {
     ));
   }
 
-  void _pipe(Stream<List<int>> stream) {
+  void _pipe(Stream<List<int>> stream, {required int generation, bool carriesSecret = false}) {
     stream.transform(utf8.decoder).transform(const LineSplitter()).listen(
-          _log,
+          (line) {
+            // OD-5: the daemon's per-launch operator secret is taken from its stdout and never
+            // shown -- the log is on screen and in bug reports.
+            if (carriesSecret && line.startsWith(hostdOperatorSecretLinePrefix)) {
+              if (generation == _generation) {
+                HostdOperatorSecret.set(line.substring(hostdOperatorSecretLinePrefix.length).trim());
+              }
+              return;
+            }
+            _log(line);
+          },
           onError: (Object error) => _log('[log stream error: $error]'),
         );
   }
@@ -234,6 +247,7 @@ class HostdSupervisor {
     _pendingRestart?.cancel();
     _pendingRestart = null;
     _generation++;
+    HostdOperatorSecret.set(null);
     _process?.kill(ProcessSignal.sigterm);
     _process = null;
     _emit(HostdSupervisorState.idle);

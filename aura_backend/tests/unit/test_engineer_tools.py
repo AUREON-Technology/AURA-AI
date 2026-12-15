@@ -89,6 +89,25 @@ class TestSandboxTools:
         await tools["write_file"].execute({"path": "hello.txt", "content": "hi"}, ctx)
         assert seen_user_ids == [ctx.user_id]
 
+    async def test_another_person_sending_the_same_correlation_id_gets_their_own_sandbox(
+        self, ctx
+    ) -> None:
+        """The correlation id can come from a request header, so the cache must not hand one
+        person's live sandbox to another who sent the same id (audit 2026-12-08, ENG-B03)."""
+        from aura_core.tools.coding import _SandboxSessionCache
+
+        cache = _SandboxSessionCache(InMemorySandboxRunner())
+        stranger = ToolContext(
+            user_id=UserId("someone-else"), correlation_id=ctx.correlation_id, deadline_s=30.0,
+        )
+
+        mine = await cache.get(ctx)
+        theirs = await cache.get(stranger)
+
+        assert theirs.task_id != mine.task_id
+        assert (await cache.get(ctx)).task_id == mine.task_id, "the owner still reuses their own"
+
+
 
 class TestSandboxToolDescriptionsAreHonestAboutRouting:
     """`CompositeSandboxRunner` (adapters/host_agent.py) decides per-task, not per-deployment,

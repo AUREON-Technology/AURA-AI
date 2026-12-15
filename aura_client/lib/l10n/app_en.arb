@@ -234,15 +234,15 @@
   "@onboardingPrivacyTitle": {
     "description": "Onboarding page 2 title: where requests are processed. Must not claim that everything stays with AURA: Engineer turns go to Anthropic after consent (D-02, D-03)"
   },
-  "onboardingPrivacyBody": "Nothing is processed on this phone. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.",
+  "onboardingPrivacyBody": "Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.",
   "@onboardingPrivacyBody": {
     "description": "Onboarding page 2 body. Must match the backend's routing: sensitive content stays on self-hosted models (ADR-030), except Engineer turns, which go to Claude (Anthropic) only after the user's in-app consent (ADR-033 amendment, D-02/D-03); hosted open-weight providers are opt-in and see only internal-classified requests"
   },
-  "onboardingTourTitle": "Today, Copilot, Life Hub, You",
+  "onboardingTourTitle": "Chats, Code, Tasks and Settings",
   "@onboardingTourTitle": {
-    "description": "Onboarding page 3 title: the four main tabs"
+    "description": "Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings"
   },
-  "onboardingTourBody": "Capture from anywhere. Browse tasks, calendar, finance, and health in Life Hub. Account tools live under You.",
+  "onboardingTourBody": "Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.",
   "@onboardingTourBody": {
     "description": "Onboarding page 3 body"
   },
@@ -860,28 +860,28 @@
   "@chatSuggestExplainPrompt": {
     "description": "Prompt sent when the suggestion is tapped"
   },
-  "chatSuggestHealthTitle": "Log Health",
-  "@chatSuggestHealthTitle": {
+  "chatSuggestTaskTitle": "Add a Task",
+  "@chatSuggestTaskTitle": {
     "description": "Empty chat suggestion title"
   },
-  "chatSuggestHealthSubtitle": "Log water intake and exercise duration for today",
-  "@chatSuggestHealthSubtitle": {
+  "chatSuggestTaskSubtitle": "Note something to do and when it is due",
+  "@chatSuggestTaskSubtitle": {
     "description": "Empty chat suggestion subtitle"
   },
-  "chatSuggestHealthPrompt": "Log 500ml of water and 30 minutes of exercise",
-  "@chatSuggestHealthPrompt": {
+  "chatSuggestTaskPrompt": "Remind me to call the bank on Thursday",
+  "@chatSuggestTaskPrompt": {
     "description": "Prompt sent when the suggestion is tapped"
   },
-  "chatSuggestFinanceTitle": "Financial Health",
-  "@chatSuggestFinanceTitle": {
+  "chatSuggestWriteTitle": "Draft a Message",
+  "@chatSuggestWriteTitle": {
     "description": "Empty chat suggestion title"
   },
-  "chatSuggestFinanceSubtitle": "Show my current balance and expense distribution",
-  "@chatSuggestFinanceSubtitle": {
+  "chatSuggestWriteSubtitle": "Get a short, polite email or reply written for you",
+  "@chatSuggestWriteSubtitle": {
     "description": "Empty chat suggestion subtitle"
   },
-  "chatSuggestFinancePrompt": "How are my expenses this month?",
-  "@chatSuggestFinancePrompt": {
+  "chatSuggestWritePrompt": "Help me write a short email asking to move tomorrow's meeting",
+  "@chatSuggestWritePrompt": {
     "description": "Prompt sent when the suggestion is tapped"
   },
   "chatSuggestMemoryTitle": "Agent Memory",
@@ -2008,6 +2008,15 @@
     }
   },
   "hostOrphanedCommandsNotice": "{count, plural, =1{A command from a dropped connection is still running on this computer. Its output will not reach the Engineer.} other{{count} commands from a dropped connection are still running on this computer. Their output will not reach the Engineer.}}",
+  "hostStopOrphanedCommands": "Stop them",
+  "@hostStopOrphanedCommands": {
+    "description": "Host panel button that ends the commands still running from a dropped connection"
+  },
+  "hostOrphanedCommandsStopped": "{count, plural, =0{No commands were still running.} =1{Stopped 1 command.} other{Stopped {count} commands.}}",
+  "@hostOrphanedCommandsStopped": {
+    "description": "Snackbar after the Host panel's Stop button ended the orphaned commands",
+    "placeholders": {"count": {"type": "int"}}
+  },
   "@hostOrphanedCommandsNotice": {
     "description": "IDE Host panel: commands still running after the connection to the server dropped (audit D7)",
     "placeholders": {
@@ -2316,7 +2325,7 @@
   "@terminalGrantWorkspace": {
     "description": "IDE terminal: workspace not granted to the daemon"
   },
-  "terminalUntrusted": "Workspace is not trusted. Trust it from the Host panel to use the terminal.",
+  "terminalUntrusted": "Workspace is not trusted. Trust it in the daemon settings to use the terminal.",
   "@terminalUntrusted": {
     "description": "IDE terminal: workspace not trusted"
   },
@@ -2337,9 +2346,34 @@
   "@terminalSessionEnded": {
     "description": "IDE terminal: session ended without an exit code"
   },
+  "terminalCouldNotStart": "Couldn't start the terminal.",
+  "@terminalCouldNotStart": {
+    "description": "IDE terminal: banner under a terminal whose shell never started (daemon unreachable or it refused); not the same as a session that ended"
+  },
   "terminalRestart": "Restart",
   "@terminalRestart": {
     "description": "IDE terminal: restart the session"
+  },
+  "terminalNew": "New terminal",
+  "@terminalNew": {
+    "description": "IDE terminal: button/tooltip that opens another terminal in the workspace"
+  },
+  "terminalClose": "Close terminal",
+  "@terminalClose": {
+    "description": "IDE terminal: tooltip on a tab's close button; ends that terminal"
+  },
+  "terminalTabLabel": "Terminal {number}",
+  "@terminalTabLabel": {
+    "description": "IDE terminal: label of one terminal tab, numbered within its workspace",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalNoneOpen": "No terminal is open in this workspace.",
+  "@terminalNoneOpen": {
+    "description": "IDE terminal: empty state after the last terminal was closed"
   },
   "outputFilterAll": "All",
   "@outputFilterAll": {
@@ -2606,18 +2640,6 @@
   "@engineeringPairSignInFirst": {
     "description": "Engineer daemon page: pairing error when the app has no valid session"
   },
-  "engineeringPairApprovalRejected": "Approval rejected: HTTP {status} {body}",
-  "@engineeringPairApprovalRejected": {
-    "description": "Engineer daemon page: pairing error when the server rejected the approval; status is the HTTP code, body the raw server response",
-    "placeholders": {
-      "status": {
-        "type": "int"
-      },
-      "body": {
-        "type": "String"
-      }
-    }
-  },
   "engineeringPaired": "Paired.",
   "@engineeringPaired": {
     "description": "Engineer daemon page: snackbar after a successful pairing (device name unknown)"
@@ -2765,7 +2787,7 @@
   "@engineeringNoRoots": {
     "description": "Engineer daemon page: empty state for granted folders"
   },
-  "engineeringRootTrusted": "Trusted -- the agent's commands run without asking, as you, and can reach anything your account can. Paths outside this folder and any git push ask first.",
+  "engineeringRootTrusted": "Trusted -- the agent's commands run without asking, as you, and can reach anything your account can. Paths outside this folder, any git push, and code run from a string (sh -c, eval, python -c, piping into a shell) ask first.",
   "@engineeringRootTrusted": {
     "description": "Engineer daemon page: what a trusted granted folder allows. Must not promise confinement (D-06, UX-04)"
   },
@@ -3053,23 +3075,6 @@
   "automationsGmailImportedTask": "Imported task: {title}",
   "@automationsGmailImportedTask": {
     "description": "Automations Gmail tab: snackbar after importing a task",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailSuggestedEvent": "Suggested Calendar Event",
-  "@automationsGmailSuggestedEvent": {
-    "description": "Automations Gmail tab: heading over a suggested calendar event"
-  },
-  "automationsGmailScheduleEvent": "Schedule Event",
-  "@automationsGmailScheduleEvent": {
-    "description": "Automations Gmail tab: tooltip to add the suggested event to the calendar"
-  },
-  "automationsGmailScheduledEvent": "Scheduled event: {title}",
-  "@automationsGmailScheduledEvent": {
-    "description": "Automations Gmail tab: snackbar after adding the event",
     "placeholders": {
       "title": {
         "type": "String"
@@ -3438,6 +3443,56 @@
   "ideActivityExtensions": "Extensions",
   "@ideActivityExtensions": {
     "description": "Desktop IDE activity bar: extensions (not available yet)"
+  },
+  "ideActivityTasks": "Tasks",
+  "@ideActivityTasks": {
+    "description": "Desktop IDE activity bar: the server's agent tasks (projects the Engineer is working on)"
+  },
+  "ideCmdShowTasks": "Show Tasks",
+  "@ideCmdShowTasks": {
+    "description": "Desktop IDE command palette: opens the Tasks panel"
+  },
+  "ideMenuTasks": "Tasks",
+  "@ideMenuTasks": {
+    "description": "Desktop IDE View menu entry: opens the Tasks panel"
+  },
+  "ideTasksTitle": "Tasks",
+  "@ideTasksTitle": {
+    "description": "Desktop IDE Tasks panel: header"
+  },
+  "ideTasksNew": "New project",
+  "@ideTasksNew": {
+    "description": "Desktop IDE Tasks panel: starts a project"
+  },
+  "ideTasksOpenAll": "Open all tasks",
+  "@ideTasksOpenAll": {
+    "description": "Desktop IDE Tasks panel: opens the full Tasks page"
+  },
+  "ideTasksRefresh": "Refresh tasks",
+  "@ideTasksRefresh": {
+    "description": "Desktop IDE Tasks panel: reloads the list"
+  },
+  "ideTasksEmpty": "No tasks yet. Start one with New project.",
+  "@ideTasksEmpty": {
+    "description": "Desktop IDE Tasks panel: nothing to show"
+  },
+  "ideActivityTasksBadge": "Tasks, {count, plural, =1{1 waiting for you} other{{count} waiting for you}}",
+  "@ideActivityTasksBadge": {
+    "description": "Desktop IDE activity bar: screen-reader label of Tasks when its badge counts the tasks waiting for the person",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ideTasksUnsent": "{count, plural, =1{1 task is waiting to send.} other{{count} tasks are waiting to send.}} Open all tasks to see them.",
+  "@ideTasksUnsent": {
+    "description": "Desktop IDE Tasks panel: tasks saved on this device that have not been sent yet",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "ideActivitySourceControlBadge": "Source Control, {count, plural, =1{1 pending item} other{{count} pending items}}",
   "@ideActivitySourceControlBadge": {
@@ -4900,6 +4955,10 @@
   "@coreHostdNotRunning": {
     "description": "Desktop IDE: the local Host Daemon (aura_hostd) is not running"
   },
+  "coreHostdNotRunningTerminal": "aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.",
+  "@coreHostdNotRunningTerminal": {
+    "description": "Desktop IDE terminal: the Host Daemon is not running; says where to start it and that Restart retries (the session never started)"
+  },
   "coreHostdUnreachable": "Could not reach aura_hostd: {error}",
   "@coreHostdUnreachable": {
     "description": "Desktop IDE: the local Host Daemon did not answer; error = technical cause, left untranslated",
@@ -5193,6 +5252,10 @@
   "chatServerApprovalsReject": "Reject",
   "@chatServerApprovalsReject": {
     "description": "Chat: refuse the held calls listed in the server approvals banner"
+  },
+  "chatServerApprovalsNotSent": "Couldn't send your approval. Wait for the current reply to finish or check your connection, then try again.",
+  "@chatServerApprovalsNotSent": {
+    "description": "Chat: shown when Approve and run in the server approvals banner did not reach the server (a reply is streaming, or the request failed); nothing ran (audit C12)"
   },
   "chatTurnPrivateContextSkipped": "This answer didn't use your documents or memories: this server can't send them to its model yet.",
   "@chatTurnPrivateContextSkipped": {
@@ -5872,6 +5935,10 @@
   "@homeInsightsLoadFailedMessage": {
     "description": "Home: insights section error message"
   },
+  "homeRefreshInsights": "Refresh insights",
+  "@homeRefreshInsights": {
+    "description": "Home: tooltip and screen-reader label of the button that asks the server to analyse today's data again"
+  },
   "homeDismissInsight": "Dismiss insight",
   "@homeDismissInsight": {
     "description": "Home: screen-reader label of the button that dismisses an insight"
@@ -6112,6 +6179,14 @@
   "@hostdCodeFileNotUtf8": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code file_not_utf8)"
   },
+  "hostdCodeOperatorSecretRequired": "Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.",
+  "@hostdCodeOperatorSecretRequired": {
+    "description": "Host Daemon refusal/error shown in the desktop app (daemon code operator_secret_required)"
+  },
+  "hostdCodeNotARegularFile": "This isn't a regular file (it's a folder, pipe or device), so it can't be read or written here.",
+  "@hostdCodeNotARegularFile": {
+    "description": "Host Daemon refusal/error shown in the desktop app (daemon code not_a_regular_file)"
+  },
   "hostdCodeApprovalNotFound": "This request was already answered or has expired.",
   "@hostdCodeApprovalNotFound": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code approval_not_found)"
@@ -6173,6 +6248,14 @@
         "description": "The underlying error, untranslated (tool or system output)"
       }
     }
+  },
+  "hostdCodeTerminalHelperMissing": "The terminal needs perl, which isn't installed or isn't on your PATH. Install the \"perl\" package, then restart the terminal.",
+  "@hostdCodeTerminalHelperMissing": {
+    "description": "Host Daemon error shown in the desktop app (daemon code terminal_helper_missing): the Linux terminal starts the shell through perl and could not find it"
+  },
+  "hostdCodeTerminalLimitReached": "This workspace already has as many terminals open as it can hold. Close one, then try again.",
+  "@hostdCodeTerminalLimitReached": {
+    "description": "Host Daemon refusal shown in the desktop app (daemon code terminal_limit_reached): the per-workspace cap on live terminals was reached"
   },
   "hostdCodeDebugStartFailed": "Couldn't start the debugger (debugpy): {detail}",
   "@hostdCodeDebugStartFailed": {
@@ -6475,7 +6558,7 @@
   "@hostdRemoteControlTitle": {
     "description": "Desktop toggle (WP8, D-10b) that lets phone and web Engineer turns use this computer"
   },
-  "hostdRemoteControlExplanation": "When on, the Engineer can work on this computer's granted folders from your phone or the web. Every change and command is approved on that device first. Turn it off here any time.",
+  "hostdRemoteControlExplanation": "When on, the Engineer can work on this computer's granted folders from your phone or the web. Every change and command waits for your approval first, on that device or here. Turn it off here any time.",
   "@hostdRemoteControlExplanation": {
     "description": "One-line explanation under the remote-control toggle"
   },
@@ -6483,7 +6566,7 @@
   "@hostdRemoteControlConfirmTitle": {
     "description": "Confirmation dialog title before remote control is turned on"
   },
-  "hostdRemoteControlConfirmBody": "Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer's granted folders. Each change and command still waits for approval on that device. You can turn this off here at any time.",
+  "hostdRemoteControlConfirmBody": "Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer's granted folders. Each change and command still waits for your approval, on that device or here. You can turn this off here at any time.",
   "@hostdRemoteControlConfirmBody": {
     "description": "Confirmation dialog body before remote control is turned on"
   },
@@ -6527,6 +6610,10 @@
   "hostdCodeGitPushNeedsApproval": "Any git push by the agent waits for your approval.",
   "@hostdCodeGitPushNeedsApproval": {
     "description": "aura_hostd error code git_push_needs_approval (hostd_error_codes.dart)"
+  },
+  "hostdCodeShellEscapeNeedsApproval": "This command runs code from a string (like sh -c, eval or python -c), so even in a trusted folder it waits for your approval.",
+  "@hostdCodeShellEscapeNeedsApproval": {
+    "description": "Host Daemon refusal/error shown in the desktop app (daemon code shell_escape_needs_approval)"
   },
   "hostdCodePathOutsideTrustedFolder": "This command reaches outside this trusted folder, so it waits for your approval.",
   "@hostdCodePathOutsideTrustedFolder": {
@@ -6912,6 +6999,14 @@
       }
     }
   },
+  "teamDeleteStoreWarningApple": "This team's subscription was bought in the App Store. Deleting the team does not cancel it: Apple keeps charging you until you cancel it there. On your iPhone or iPad, open Settings, tap your name, then Subscriptions, and cancel AURA. We'll also email this to the team's billing address.",
+  "@teamDeleteStoreWarningApple": {
+    "description": "Shown when deleting a team whose App Store subscription is still renewing (D-BILL-3)"
+  },
+  "teamDeleteStoreWarningGoogle": "This team's subscription was bought on Google Play. Deleting the team does not cancel it: Google keeps charging you until you cancel it there. In the Google Play app, tap your profile picture, then Payments & subscriptions, then Subscriptions, and cancel AURA. We'll also email this to the team's billing address.",
+  "@teamDeleteStoreWarningGoogle": {
+    "description": "Shown when deleting a team whose Google Play subscription is still renewing (D-BILL-3)"
+  },
   "teamReadOnlyNote": "Only the owner and admins can invite or change members.",
   "@teamReadOnlyNote": {
     "description": "Shown to members in team settings"
@@ -7157,6 +7252,31 @@
   "checkoutHowTo": "Pay at any Fawry outlet, from your mobile wallet, or in the myFawry app using this reference number. Your plan starts as soon as the payment arrives.",
   "@checkoutHowTo": {
     "description": "How to pay"
+  },
+  "checkoutCardTitle": "Pay by card or wallet",
+  "@checkoutCardTitle": {
+    "description": "Checkout result title when the payment is made on Paymob's hosted payment page"
+  },
+  "checkoutCardHowTo": "Open the secure payment page from Paymob to pay by bank card or mobile wallet. Your plan starts as soon as the payment arrives.",
+  "@checkoutCardHowTo": {
+    "description": "How to pay on Paymob's hosted payment page"
+  },
+  "checkoutOpenPage": "Open payment page",
+  "@checkoutOpenPage": {
+    "description": "Button that opens Paymob's hosted payment page in the browser"
+  },
+  "checkoutOpenFailed": "The payment page could not be opened. Check your browser and try again.",
+  "@checkoutOpenFailed": {
+    "description": "Shown when the browser could not open the payment page"
+  },
+  "planPaymentWaiting": "A payment of {amount} is waiting to be completed.",
+  "@planPaymentWaiting": {
+    "description": "Plan page: a Paymob checkout was started and not finished",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
   },
   "seePlans": "See plans",
   "@seePlans": {
@@ -7695,6 +7815,21 @@
   "@runMetricIterations": {
     "description": "Run detail metric label"
   },
+  "runStopReason": "Stopped: {reason}",
+  "@runStopReason": {
+    "description": "Run detail: why the run stopped (the server's stop_reason, shown as sent)",
+    "placeholders": {"reason": {"type": "String"}}
+  },
+  "runBudgetExhausted": "Budget used up: {budget}",
+  "@runBudgetExhausted": {
+    "description": "Run detail: which budget ended the run early (exhausted_budget, shown as sent)",
+    "placeholders": {"budget": {"type": "String"}}
+  },
+  "runRetryOf": "Retry of run {run}",
+  "@runRetryOf": {
+    "description": "Run detail: the earlier run this one retries",
+    "placeholders": {"run": {"type": "String"}}
+  },
   "runSeconds": "{seconds} s",
   "@runSeconds": {
     "description": "Duration in seconds",
@@ -7822,6 +7957,10 @@
   "@webDaemonUnavailableMessage": {
     "description": "Web only: why the daemon page is unavailable and what to do"
   },
+  "phoneDaemonUnavailableMessage": "A phone can't run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it's paired, turn on remote control and the Engineer can use it from here.",
+  "@phoneDaemonUnavailableMessage": {
+    "description": "Phone app only: why the Engineer daemon page is unavailable on a phone and what to do"
+  },
   "webGetDesktopApp": "Get the desktop app",
   "@webGetDesktopApp": {
     "description": "Web only: button that opens the desktop installer page"
@@ -7854,6 +7993,12 @@
   "@chatRiskAdvisory": {
     "description": "Confirmation card: reminder that the risk chips are automatic and advisory"
   },
+  "chatRiskLevelHigh": "High risk",
+  "@chatRiskLevelHigh": {"description": "Screen-reader level of a risk chip on an approval card (ENG-C06)"},
+  "chatRiskLevelMedium": "Medium risk",
+  "@chatRiskLevelMedium": {"description": "Screen-reader level of a risk chip on an approval card (ENG-C06)"},
+  "chatRiskLevelLow": "Low risk",
+  "@chatRiskLevelLow": {"description": "Screen-reader level of a risk chip on an approval card (ENG-C06)"},
   "chatRiskCommand": "Risky command",
   "@chatRiskCommand": {
     "description": "Confirmation card: chatRiskCommand"
@@ -7883,7 +8028,7 @@
     "description": "Confirmation card: chatRiskLargeChange"
   },
   "agentStopAllTitle": "Stop all agent activity",
-  "agentStopAllMessage": "This stops everything your agent is doing right now, on this server and on your paired computer. An action waiting for your approval stays waiting. Nothing already finished is undone.",
+  "agentStopAllMessage": "This stops everything your agent is doing right now, on this server and on your paired computer. Queued, scheduled and waiting tasks are cancelled too, including ones waiting for your approval. Nothing already finished is undone.",
   "agentStopAllConfirm": "Stop now",
   "agentStopAllDone": "Stopped {turns} running turn(s) and closed {sessions} computer session(s).",
   "@agentStopAllDone": {
@@ -7893,6 +8038,30 @@
         "type": "int"
       },
       "sessions": {
+        "type": "int"
+      }
+    }
+  },
+  "agentStopAllDoneTasks": "Stopped {turns} running turn(s), closed {sessions} computer session(s) and cancelled {tasks} task(s).",
+  "@agentStopAllDoneTasks": {
+    "description": "Snackbar after stop-all when queued or waiting tasks were cancelled too",
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "sessions": {
+        "type": "int"
+      },
+      "tasks": {
+        "type": "int"
+      }
+    }
+  },
+  "agentStopAllTasksFailed": "{failed} task(s) could not be cancelled. Open the task list and cancel them one by one.",
+  "@agentStopAllTasksFailed": {
+    "description": "Snackbar after stop-all when some tasks could not be cancelled",
+    "placeholders": {
+      "failed": {
         "type": "int"
       }
     }
@@ -8264,6 +8433,14 @@
   "customAgentRisk": "Most sensitive data its tools may reach",
   "customAgentRiskSameAs": "Same as {base}",
   "@customAgentRiskSameAs": {"placeholders": {"base": {"type": "String"}}},
+  "customAgentToolsTitle": "Tools ({on} of {total} on)",
+  "@customAgentToolsTitle": {"placeholders": {"on": {"type": "int"}, "total": {"type": "int"}}},
+  "customAgentToolsHint": "Switch off tools this agent should not use. It can only use tools its base agent has.",
+  "customAgentToolsAllOn": "Turn all on",
+  "customAgentToolNotSetUp": "Not set up on this server",
+  "customAgentToolNotPermitted": "Not included in your plan or role",
+  "customAgentToolsTooMany": "An agent can keep at most {max} tools. Switch more off.",
+  "@customAgentToolsTooMany": {"placeholders": {"max": {"type": "int"}}},
   "riskCeilingPublic": "Public information only",
   "riskCeilingPersonal": "Up to your personal data",
   "riskCeilingConfidential": "Up to confidential data",
@@ -8439,6 +8616,87 @@
   "agentTaskStoppedSnack": "Task stopped.",
   "@agentTaskStoppedSnack": {
     "description": "Snackbar after stopping a task"
+  },
+  "agentTaskErrPlanActionTaken": "This plan was already approved, revised or rejected. Refresh to see where it went.",
+  "@agentTaskErrPlanActionTaken": {
+    "description": "Shown when a plan action is refused because the plan was already acted on"
+  },
+  "agentTaskErrNotRetryable": "This task can't be retried. Send it again as a new task.",
+  "@agentTaskErrNotRetryable": {
+    "description": "Shown when Retry is refused for a task that cannot be retried"
+  },
+  "agentTaskErrApprovalExpired": "This approval expired. Open the task to see what it needs now.",
+  "@agentTaskErrApprovalExpired": {
+    "description": "Shown when an approval is refused because it expired"
+  },
+  "agentTaskErrInProgress": "This is still being sent. Try again in a moment.",
+  "@agentTaskErrInProgress": {
+    "description": "Shown when the same request is still being accepted"
+  },
+  "agentTaskErrFollowUpTaken": "This build already has a newer message. Open it to carry on from there.",
+  "@agentTaskErrFollowUpTaken": {
+    "description": "Shown when a follow-up is refused because a newer message already continues this task"
+  },
+  "agentTaskErrNotFollowable": "You can message the Engineer again once this turn has ended.",
+  "@agentTaskErrNotFollowable": {
+    "description": "Shown when a follow-up is refused because the task is still running or is a plan"
+  },
+  "agentTaskChatHeading": "Message the Engineer",
+  "@agentTaskChatHeading": {
+    "description": "Task detail: heading over the box for the person's next message in a finished build"
+  },
+  "agentTaskChatNote": "The Engineer carries on in this build with what was said so far. Each push, commit and pull request still asks you first.",
+  "@agentTaskChatNote": {
+    "description": "Task detail: what sending a message in the build does"
+  },
+  "agentTaskChatHint": "Ask for a change, a fix or the next step",
+  "@agentTaskChatHint": {
+    "description": "Task detail: hint in the message box under a finished Engineer turn"
+  },
+  "agentTaskChatSend": "Send",
+  "@agentTaskChatSend": {
+    "description": "Task detail: sends the person's message to the Engineer"
+  },
+  "agentTaskChatSentSnack": "Sent. The Engineer is on it.",
+  "@agentTaskChatSentSnack": {
+    "description": "Snackbar after the person's message started the Engineer's next turn"
+  },
+  "agentTaskChatWaitNote": "You can message the Engineer once this turn ends.",
+  "@agentTaskChatWaitNote": {
+    "description": "Task detail: shown instead of the message box while the Engineer's turn runs"
+  },
+  "agentTaskConversationHeading": "Earlier in this build",
+  "@agentTaskConversationHeading": {
+    "description": "Task detail: heading over the earlier messages and replies of the build"
+  },
+  "agentTaskEngineerSaid": "Engineer",
+  "@agentTaskEngineerSaid": {
+    "description": "Task detail: label over one of the Engineer's earlier replies"
+  },
+  "agentTaskOpenNextMessage": "Open the next message in this build",
+  "@agentTaskOpenNextMessage": {
+    "description": "Task detail: link to the follow-up that continued this task"
+  },
+  "agentTaskOpenEarlierTurn": "Open the turn this answers",
+  "@agentTaskOpenEarlierTurn": {
+    "description": "Task detail: link back to the task a follow-up continued"
+  },
+  "agentTaskStoppingSnack": "Stopping the task. It will stop in a few seconds.",
+  "@agentTaskStoppingSnack": {
+    "description": "Snackbar when a cancel was accepted but the task has not stopped yet"
+  },
+  "agentTaskAlreadyFinishedSnack": "That task had already finished, so nothing changed.",
+  "@agentTaskAlreadyFinishedSnack": {
+    "description": "Snackbar when cancelling a task that had already finished"
+  },
+  "agentTasksCutoffNote": "Showing your {count} most recent tasks. Older ones are not listed here.",
+  "@agentTasksCutoffNote": {
+    "description": "Under the Tasks list when it may have been cut off at its limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "agentTaskDeliveryHeading": "Delivery",
   "@agentTaskDeliveryHeading": {
@@ -8654,6 +8912,15 @@
   "attachStatusFailed": "Upload failed",
   "@attachStatusFailed": {
     "description": "Attachment status"
+  },
+  "attachTooLarge": "This file is over the {limit} limit for a project attachment. Attach a smaller one, or split it.",
+  "@attachTooLarge": {
+    "description": "Attachment upload refused for size; limit is e.g. '25 MB'",
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
   },
   "attachRemove": "Remove",
   "@attachRemove": {
@@ -9236,17 +9503,17 @@
   "@ideRemoteIntro": {"description": "Remote Control dialog: how to pair"},
   "ideRemoteTerminalTitle": "Allow terminal commands from phone",
   "@ideRemoteTerminalTitle": {"description": "Settings > Remote Control: switch, off by default"},
-  "ideRemoteTerminalExplanation": "Off by default. When on, a command you approve on a paired phone can run in this computer's terminal. File edits are separate, and every command is still approved on the phone first.",
+  "ideRemoteTerminalExplanation": "Off by default. When on, a command a paired phone asks for can run in this computer's terminal once you approve it. File edits are separate, and every command is still approved first, on the phone or here.",
   "@ideRemoteTerminalExplanation": {"description": "Settings > Remote Control: what the terminal switch does"},
   "ideRemoteTerminalConfirmTitle": "Allow terminal commands from your phone?",
   "@ideRemoteTerminalConfirmTitle": {"description": "Confirmation before turning the terminal switch on"},
-  "ideRemoteTerminalConfirmBody": "A paired phone will be able to ask the Engineer to run commands in this computer's granted folders. Each command is still approved on the phone first. You can turn this off here at any time.",
+  "ideRemoteTerminalConfirmBody": "A paired phone will be able to ask the Engineer to run commands in this computer's granted folders. Each command still waits for your approval, on the phone or here. You can turn this off here at any time.",
   "@ideRemoteTerminalConfirmBody": {"description": "Confirmation before turning the terminal switch on"},
   "ideRemoteTerminalFailed": "Could not change the terminal setting: {error}",
   "@ideRemoteTerminalFailed": {"description": "Snackbar when the daemon refused or could not be reached", "placeholders": {"error": {"type": "String"}}},
   "ideRemoteApprovalEachTitle": "Require approval for each action",
   "@ideRemoteApprovalEachTitle": {"description": "Settings > Remote Control: switch, off by default"},
-  "ideRemoteApprovalEachExplanation": "Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.",
+  "ideRemoteApprovalEachExplanation": "Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the first approval on the phone or here. Denying it sends the phone a refusal.",
   "@ideRemoteApprovalEachExplanation": {"description": "Settings > Remote Control: what the approval switch does"},
   "ideRemoteKeyLabel": "Pairing key",
   "@ideRemoteKeyLabel": {"description": "Remote Control dialog: key field label"},
@@ -9270,7 +9537,7 @@
   "@ideRemoteTooMany": {"description": "Remote Control dialog: 429 from the server"},
   "ideRemoteFailed": "Could not reach AURA. Check your connection and try again.",
   "@ideRemoteFailed": {"description": "Remote Control dialog: network error"},
-  "ideRemoteApprovalNote": "Every command or file change started from the phone is approved on the phone first. This computer's own \"allow control from other devices\" switch still applies.",
+  "ideRemoteApprovalNote": "Every command or file change started from the phone waits for your approval first, on the phone or here at the computer. This computer's own \"allow control from other devices\" switch still applies.",
   "@ideRemoteApprovalNote": {"description": "Remote Control dialog: what pairing does not grant"},
   "engineerNotifTitle": "Notifications",
   "@engineerNotifTitle": {"description": "Phone Engineer tab"},
@@ -9324,6 +9591,8 @@
   "@engineerRcRemoteOn": {"description": "Phone Engineer tab"},
   "engineerRcRemoteOff": "Remote Control is off at the computer",
   "@engineerRcRemoteOff": {"description": "Phone Engineer tab"},
+  "engineerRcSilent": "A computer is connected but is not answering right now.",
+  "@engineerRcSilent": {"description": "Phone Engineer tab: the daemon holds a connection but did not answer the server's status call (GET /host/status reachable=false)"},
   "engineerRcDisconnect": "Disconnect",
   "@engineerRcDisconnect": {"description": "Phone Engineer tab"},
   "engineerRcDisconnectTitle": "Disconnect {name}?",
@@ -9426,6 +9695,8 @@
   "@engineerRemoteIdle": {"description": "Phone Engineer tab"},
   "engineerRemoteOffline": "That computer is offline. Nothing was sent.",
   "@engineerRemoteOffline": {"description": "Phone Engineer tab"},
+  "engineerRemoteControlOff": "Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.",
+  "@engineerRemoteControlOff": {"description": "Phone Engineer tab: the computer's own Remote Control switch is off, so the phone's message was refused"},
   "engineerRemoteGone": "This session is no longer available.",
   "@engineerRemoteGone": {"description": "Phone Engineer tab"},
   "engineerRemoteLost": "Lost the connection to this session.",
@@ -9562,14 +9833,14 @@
   "@engineerCloudStatusExpired": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudApprovalNotYet": "This session is waiting for an approval. Approving from the cloud isn't available yet, so it can't continue.",
   "@engineerCloudApprovalNotYet": {"description": "Cloud sessions (ADR-072, WP-09)"},
-  "engineerCloudFilesNotYet": "Changed files and undo aren't available for cloud sessions yet.",
-  "@engineerCloudFilesNotYet": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudMessageHint": "Message this session…",
   "@engineerCloudMessageHint": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudSend": "Send",
   "@engineerCloudSend": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudStop": "Stop",
   "@engineerCloudStop": {"description": "Cloud sessions (ADR-072, WP-09)"},
+  "engineerCloudStopFailed": "Couldn't stop the turn. It may still be running — check again.",
+  "@engineerCloudStopFailed": {"description": "Cloud sessions: Stop was pressed and the server did not confirm it"},
   "engineerCloudBusy": "A turn is already running. Your message is kept — send it when the turn ends.",
   "@engineerCloudBusy": {"description": "Cloud sessions (ADR-072, WP-09)"},
   "engineerCloudServerRunOff": "This server can't run turns in the background yet, so this session can't take a message.",
@@ -9588,6 +9859,15 @@
   "@engineerApprovalExpires": {"description": "Phone Engineer tab (WP-06)", "placeholders": {"when": {"type": "String"}}},
   "engineerApprovalExpired": "This approval has expired. Nothing was run.",
   "@engineerApprovalExpired": {"description": "Phone Engineer tab (WP-06)"},
+  "engineerRejectNotDelivered": "Couldn't tell the server you said no. Until it expires, this action can still be approved from your other devices.",
+  "@engineerRejectNotDelivered": {"description": "Shown when a Deny did not reach the server (audit 2026-12-08, ENG-C05)"},
+  "engineerApprovalRunsOnComputer": "Runs on your computer, in {folder}",
+  "@engineerApprovalRunsOnComputer": {
+    "description": "Phone Engineer tab approval card: where the approved calls run (audit 2026-12-08)",
+    "placeholders": {"folder": {"type": "String"}}
+  },
+  "engineerApprovalRunsOnServer": "Runs on AURA's server, not on your computer",
+  "@engineerApprovalRunsOnServer": {"description": "Phone Engineer tab approval card: the approved calls run server-side (audit 2026-12-08)"},
   "engineerApproveBlockedOffline": "Can't approve now: your computer isn't connected. Approving would use up this approval before it could run.",
   "@engineerApproveBlockedOffline": {"description": "Phone Engineer tab (WP-06)"},
   "engineerApproveBlockedRemoteOff": "Can't approve now: control from the phone is off on your computer. Turn it on in AURA on the computer first.",
@@ -9771,5 +10051,995 @@
   "gitGraphLane": "Branch line {lane} of {lanes}",
   "@gitGraphLane": {"description": "Screen reader label of a commit's node in the Git graph", "placeholders": {"lane": {"type": "int"}, "lanes": {"type": "int"}}},
   "gitGraphLaneMerge": "Branch line {lane} of {lanes}, merge commit",
-  "@gitGraphLaneMerge": {"description": "Screen reader label of a merge commit's node in the Git graph", "placeholders": {"lane": {"type": "int"}, "lanes": {"type": "int"}}}
+  "@gitGraphLaneMerge": {"description": "Screen reader label of a merge commit's node in the Git graph", "placeholders": {"lane": {"type": "int"}, "lanes": {"type": "int"}}},
+  "chatPlanMenuItem": "Plan and definition of done",
+  "@chatPlanMenuItem": {"description": "Composer options menu entry that opens the plan sheet"},
+  "chatPlanSheetTitle": "How this chat plans",
+  "@chatPlanSheetTitle": {"description": "Title of the plan sheet"},
+  "chatPlanSheetIntro": "Applies to this chat only, on this device. It only matters when the assistant has tools to use.",
+  "@chatPlanSheetIntro": {"description": "Intro under the plan sheet title"},
+  "chatPlanToolsOff": "Tools are off for this chat, so nothing will be planned.",
+  "@chatPlanToolsOff": {"description": "Note in the plan sheet when the Tools option is off"},
+  "chatPlanModeAutomatic": "Automatic",
+  "@chatPlanModeAutomatic": {"description": "Plan mode option: nothing is sent, the server decides"},
+  "chatPlanModeAutomaticDesc": "AURA decides for each message (the default).",
+  "@chatPlanModeAutomaticDesc": {"description": "Description of the Automatic plan mode"},
+  "chatPlanModeFast": "Fast",
+  "@chatPlanModeFast": {"description": "Plan mode option: answer without planning"},
+  "chatPlanModeFastDesc": "Answers directly without planning. A request that asks for an action is still planned.",
+  "@chatPlanModeFastDesc": {"description": "Description of the Fast plan mode"},
+  "chatPlanModePlan": "Plan first",
+  "@chatPlanModePlan": {"description": "Plan mode option: plan, then run"},
+  "chatPlanModePlanDesc": "Plans the steps, then runs them.",
+  "@chatPlanModePlanDesc": {"description": "Description of the Plan first mode"},
+  "chatPlanModeReview": "Review the plan",
+  "@chatPlanModeReview": {"description": "Plan mode option: plan, then wait for approval"},
+  "chatPlanModeReviewDesc": "Plans, then stops and shows you the steps. Nothing runs until you approve.",
+  "@chatPlanModeReviewDesc": {"description": "Description of the Review the plan mode"},
+  "chatPlanCriteriaTitle": "Definition of done",
+  "@chatPlanCriteriaTitle": {"description": "Heading of the acceptance criteria section"},
+  "chatPlanCriteriaIntro": "Optional. Say what must be true when this task is finished. It is sent with your next message, then cleared. Afterwards each item is checked against what the tools reported, not against the answer; if no tool runs, items stay unverified.",
+  "@chatPlanCriteriaIntro": {"description": "Explains what the definition of done does and does not promise"},
+  "chatPlanCriterionHint": "For example: all tests pass",
+  "@chatPlanCriterionHint": {"description": "Hint of the definition of done text field"},
+  "chatPlanCriterionAdd": "Add",
+  "@chatPlanCriterionAdd": {"description": "Button that adds one definition of done item"},
+  "chatPlanCriterionRemove": "Remove \"{text}\"",
+  "@chatPlanCriterionRemove": {"description": "Tooltip of the button that removes one definition of done item", "placeholders": {"text": {"type": "String"}}},
+  "chatPlanCriteriaFull": "You can add up to {max} items.",
+  "@chatPlanCriteriaFull": {"description": "Shown when the definition of done list is full", "placeholders": {"max": {"type": "int"}}},
+  "chatTurnPlanEscalated": "You chose Fast, but this request asks for an action, so it was planned.",
+  "@chatTurnPlanEscalated": {"description": "Note under an answer whose Fast mode was raised to planning"},
+  "chatTurnPlanUnavailable": "A plan was requested, but planning was not available, so this was answered directly.",
+  "@chatTurnPlanUnavailable": {"description": "Note under an answer when a requested plan did not happen"},
+  "chatTurnAcceptance": "Definition of done: {met} of {total} shown met by the tool results ({unmet} not met, {unverified} unverified).",
+  "@chatTurnAcceptance": {"description": "Note under an answer with the acceptance check result", "placeholders": {"met": {"type": "int"}, "total": {"type": "int"}, "unmet": {"type": "int"}, "unverified": {"type": "int"}}},
+  "chatCheckpointMenuItem": "Checkpoint",
+  "@chatCheckpointMenuItem": {"description": "Conversation menu entry that opens the checkpoint sheet"},
+  "chatCheckpointTitle": "Conversation checkpoint",
+  "@chatCheckpointTitle": {"description": "Title of the checkpoint sheet"},
+  "chatCheckpointIntro": "A short note of where this conversation stands, kept on the server so you can pick it up later.",
+  "@chatCheckpointIntro": {"description": "Intro of the checkpoint sheet"},
+  "chatCheckpointNone": "No checkpoint has been saved for this conversation yet.",
+  "@chatCheckpointNone": {"description": "Checkpoint sheet when none exists"},
+  "chatCheckpointSave": "Save checkpoint now",
+  "@chatCheckpointSave": {"description": "Button that writes a checkpoint"},
+  "chatCheckpointUpdate": "Update checkpoint",
+  "@chatCheckpointUpdate": {"description": "Button that writes a new checkpoint over the saved one"},
+  "chatCheckpointSaved": "Checkpoint saved.",
+  "@chatCheckpointSaved": {"description": "Snackbar after a checkpoint was written"},
+  "chatCheckpointEmptySession": "The server holds nothing for this conversation yet, so there is nothing to write down. Send a message first.",
+  "@chatCheckpointEmptySession": {"description": "Shown when writing a checkpoint is refused because the conversation is empty on the server"},
+  "chatCheckpointDecisions": "Decisions",
+  "@chatCheckpointDecisions": {"description": "Checkpoint section heading"},
+  "chatCheckpointCompleted": "Completed",
+  "@chatCheckpointCompleted": {"description": "Checkpoint section heading"},
+  "chatCheckpointBlockers": "Blockers",
+  "@chatCheckpointBlockers": {"description": "Checkpoint section heading"},
+  "chatCheckpointNextSteps": "Next steps",
+  "@chatCheckpointNextSteps": {"description": "Checkpoint section heading"},
+  "chatCheckpointNothingListed": "Nothing listed.",
+  "@chatCheckpointNothingListed": {"description": "Checkpoint section with no items"},
+  "chatCheckpointSourceModel": "Written by the model",
+  "@chatCheckpointSourceModel": {"description": "Checkpoint provenance: model-written"},
+  "chatCheckpointSourceExtractive": "Extracted from the conversation",
+  "@chatCheckpointSourceExtractive": {"description": "Checkpoint provenance: extractive"},
+  "chatCheckpointMeta": "Covers {count} messages. Saved {when}.",
+  "@chatCheckpointMeta": {"description": "Checkpoint size and time line", "placeholders": {"count": {"type": "int"}, "when": {"type": "String"}}},
+  "chatExportMenuItem": "Export conversation",
+  "@chatExportMenuItem": {"description": "Conversation menu entry that exports it"},
+  "chatExportTitle": "Export conversation",
+  "@chatExportTitle": {"description": "Title of the export sheet"},
+  "chatExportPartialNote": "This is the server's working transcript: a summary of older turns plus the recent ones, kept for 30 days. The full chat lives, encrypted, on your devices.",
+  "@chatExportPartialNote": {"description": "Says an exported conversation is partial"},
+  "chatExportMarkdown": "Save as Markdown (.md)",
+  "@chatExportMarkdown": {"description": "Export option"},
+  "chatExportJson": "Save as JSON (.json)",
+  "@chatExportJson": {"description": "Export option"},
+  "chatExportSaved": "Saved {fileName}.",
+  "@chatExportSaved": {"description": "Snackbar after an exported conversation was saved", "placeholders": {"fileName": {"type": "String"}}},
+  "chatExportNothing": "The server holds no transcript of this conversation yet. Send a message first.",
+  "@chatExportNothing": {"description": "Shown when the export is refused with 404"},
+  "chatExportTooSoon": "Too many exports. Try again in a minute.",
+  "@chatExportTooSoon": {"description": "Shown when the export is rate limited"},
+  "chatFeedbackComment": "Optional comment",
+  "@chatFeedbackComment": {"description": "Feedback sheet comment field label"},
+  "engineerMenuBackgroundTasks": "Background tasks",
+  "@engineerMenuBackgroundTasks": {"description": "Engineer menu entry and title of the page listing work handed to other agents in the background"},
+  "bgTasksIntro": "Work the assistant handed to another agent to finish in the background. Finished tasks stay here for about an hour.",
+  "@bgTasksIntro": {"description": "Background tasks: explanation above the list"},
+  "bgTasksEmptyTitle": "No background tasks",
+  "@bgTasksEmptyTitle": {"description": "Background tasks: empty list title"},
+  "bgTasksEmptyMessage": "When the assistant hands work to another agent to do in the background, it shows up here.",
+  "@bgTasksEmptyMessage": {"description": "Background tasks: empty list message"},
+  "bgTasksUnavailableTitle": "Background tasks are not turned on",
+  "@bgTasksUnavailableTitle": {"description": "Background tasks: shown when the server does not offer them"},
+  "bgTasksUnavailableMessage": "This server does not run background tasks, so there is nothing to show here.",
+  "@bgTasksUnavailableMessage": {"description": "Background tasks: message when the server does not offer them"},
+  "bgTaskStatusQueued": "Waiting",
+  "@bgTaskStatusQueued": {"description": "Background task status"},
+  "bgTaskStatusRunning": "Running",
+  "@bgTaskStatusRunning": {"description": "Background task status"},
+  "bgTaskStatusStopping": "Stopping",
+  "@bgTaskStatusStopping": {"description": "Background task status: a cancel was requested"},
+  "bgTaskStatusSucceeded": "Finished",
+  "@bgTaskStatusSucceeded": {"description": "Background task status"},
+  "bgTaskStatusFailed": "Failed",
+  "@bgTaskStatusFailed": {"description": "Background task status"},
+  "bgTaskStatusCancelled": "Cancelled",
+  "@bgTaskStatusCancelled": {"description": "Background task status"},
+  "bgTaskStatusInterrupted": "Interrupted",
+  "@bgTaskStatusInterrupted": {"description": "Background task status: the server restarted or lost the worker"},
+  "bgTaskAgent": "Agent: {agent}",
+  "@bgTaskAgent": {"description": "Background task: which agent it was handed to", "placeholders": {"agent": {"type": "String"}}},
+  "bgTaskStarted": "Started {when}",
+  "@bgTaskStarted": {"description": "Background task: start time", "placeholders": {"when": {"type": "String"}}},
+  "bgTaskEnded": "ended {when}",
+  "@bgTaskEnded": {"description": "Background task: end time, after the start time on the same line", "placeholders": {"when": {"type": "String"}}},
+  "bgTaskRequest": "What it was asked to do",
+  "@bgTaskRequest": {"description": "Background task detail section"},
+  "bgTaskResult": "Result",
+  "@bgTaskResult": {"description": "Background task detail section"},
+  "bgTaskError": "What went wrong",
+  "@bgTaskError": {"description": "Background task detail section"},
+  "bgTaskNoResult": "It finished without any text to show.",
+  "@bgTaskNoResult": {"description": "Background task finished with an empty answer"},
+  "bgTaskGone": "This task is no longer available. Finished tasks are kept for about an hour.",
+  "@bgTaskGone": {"description": "Background task expired on the server"},
+  "bgTaskCancel": "Cancel task",
+  "@bgTaskCancel": {"description": "Background task cancel button"},
+  "bgTaskCancelTitle": "Cancel this task?",
+  "@bgTaskCancelTitle": {"description": "Background task cancel dialog title"},
+  "bgTaskCancelMessage": "The agent stops as soon as it can. Anything it already did is not undone.",
+  "@bgTaskCancelMessage": {"description": "Background task cancel dialog message"},
+  "bgTaskCancelConfirm": "Cancel task",
+  "@bgTaskCancelConfirm": {"description": "Background task cancel dialog confirm button"},
+  "bgTaskKeepRunning": "Keep running",
+  "@bgTaskKeepRunning": {"description": "Background task cancel dialog dismiss button"},
+  "bgTaskCancelRequested": "Stop requested. It ends within a few seconds.",
+  "@bgTaskCancelRequested": {"description": "Background task: a cancel was sent and the task has not stopped yet"},
+  "bgTaskCancelled": "Task cancelled.",
+  "@bgTaskCancelled": {"description": "Snackbar after a background task was cancelled"},
+  "voiceTaskTitle": "Describe a task",
+  "@voiceTaskTitle": {"description": "Describe a task screen title, Tasks button and Engineer menu entry"},
+  "voiceTaskIntro": "Say or type what you want done. AURA reads it, asks about anything that is missing, and sends nothing until you confirm.",
+  "@voiceTaskIntro": {"description": "Describe a task: explanation at the top"},
+  "voiceTaskHint": "What should the agent do?",
+  "@voiceTaskHint": {"description": "Describe a task: text field hint"},
+  "voiceTaskCheck": "Check my request",
+  "@voiceTaskCheck": {"description": "Describe a task: button that sends the text to be read into a task"},
+  "voiceTaskQuestionsTitle": "A few things to settle first",
+  "@voiceTaskQuestionsTitle": {"description": "Describe a task: heading above the questions"},
+  "voiceTaskAnswerHint": "Your answer",
+  "@voiceTaskAnswerHint": {"description": "Describe a task: answer field hint"},
+  "voiceTaskCheckAgain": "Check again",
+  "@voiceTaskCheckAgain": {"description": "Describe a task: re-check with the answers added"},
+  "voiceTaskUseAsWritten": "Use it as written",
+  "@voiceTaskUseAsWritten": {"description": "Describe a task: continue without settling every question"},
+  "voiceTaskUseAsWrittenNote": "Your words and answers go out as they are. The agent may still ask you about what is unclear.",
+  "@voiceTaskUseAsWrittenNote": {"description": "Describe a task: explains what Use it as written does"},
+  "voiceTaskAnswerNeeded": "Answer at least one question, or use it as written.",
+  "@voiceTaskAnswerNeeded": {"description": "Describe a task: shown when Check again is pressed with no answers"},
+  "voiceTaskConfirmTitle": "Ready to send",
+  "@voiceTaskConfirmTitle": {"description": "Describe a task: confirmation heading"},
+  "voiceTaskTaskLabel": "The task",
+  "@voiceTaskTaskLabel": {"description": "Describe a task: label above the task text to confirm"},
+  "voiceTaskPriorityLabel": "Priority",
+  "@voiceTaskPriorityLabel": {"description": "Describe a task: priority label"},
+  "voiceTaskPriorityHigh": "High",
+  "@voiceTaskPriorityHigh": {"description": "Task priority"},
+  "voiceTaskPriorityNormal": "Normal",
+  "@voiceTaskPriorityNormal": {"description": "Task priority"},
+  "voiceTaskPriorityLow": "Low",
+  "@voiceTaskPriorityLow": {"description": "Task priority"},
+  "voiceTaskSend": "Send task",
+  "@voiceTaskSend": {"description": "Describe a task: the confirm button that sends it"},
+  "voiceTaskEdit": "Edit",
+  "@voiceTaskEdit": {"description": "Describe a task: go back to the text"},
+  "voiceTaskPlanNote": "It goes to the analyst, who writes a plan for you to approve before anything is built.",
+  "@voiceTaskPlanNote": {"description": "Describe a task: says where the task goes"},
+  "voiceTaskOptionPullRequest": "A pull request",
+  "@voiceTaskOptionPullRequest": {"description": "Deliverable choice"},
+  "voiceTaskOptionSummary": "A summary",
+  "@voiceTaskOptionSummary": {"description": "Deliverable choice"},
+  "voiceTaskOptionReport": "A report",
+  "@voiceTaskOptionReport": {"description": "Deliverable choice"},
+  "voiceTaskOptionDocument": "A document",
+  "@voiceTaskOptionDocument": {"description": "Deliverable choice"},
+  "voiceTaskOptionAnswer": "An answer",
+  "@voiceTaskOptionAnswer": {"description": "Deliverable choice"},
+  "runStatusCancelled": "Cancelled",
+  "@runStatusCancelled": {"description": "Agent run status"},
+  "runStatusStuck": "Stopped, going in circles",
+  "@runStatusStuck": {"description": "Agent run status: the loop was repeating itself and stopped on purpose"},
+  "runLiveFollowing": "Following live",
+  "@runLiveFollowing": {"description": "Run timeline: live updates are on"},
+  "runLivePaused": "Live updates paused",
+  "@runLivePaused": {"description": "Run timeline: live updates are paused"},
+  "runLivePause": "Pause",
+  "@runLivePause": {"description": "Run timeline: pause live updates"},
+  "runLiveFollow": "Follow live",
+  "@runLiveFollow": {"description": "Run timeline: resume live updates"},
+  "runLiveLost": "Live updates stopped. The run itself is not affected.",
+  "@runLiveLost": {"description": "Run timeline: the live read failed"},
+  "runCancel": "Cancel run",
+  "@runCancel": {"description": "Run timeline: cancel a running run"},
+  "runCancelTitle": "Cancel this run?",
+  "@runCancelTitle": {"description": "Run cancel dialog title"},
+  "runCancelMessage": "The run stops at its next step. A step that is already running finishes first, and nothing it already did is undone.",
+  "@runCancelMessage": {"description": "Run cancel dialog message"},
+  "runCancelKeep": "Keep running",
+  "@runCancelKeep": {"description": "Run cancel dialog dismiss button"},
+  "runCancelRequested": "Stop requested. The run ends at its next step.",
+  "@runCancelRequested": {"description": "Run cancel: accepted"},
+  "runCancelOrphaned": "This run had lost its worker. It is closed now.",
+  "@runCancelOrphaned": {"description": "Run cancel: the server closed an orphaned run"},
+  "runCancelAlreadyFinished": "This run had already finished.",
+  "@runCancelAlreadyFinished": {"description": "Run cancel: too late"},
+  "runCancelUnavailable": "This server cannot cancel runs.",
+  "@runCancelUnavailable": {"description": "Run cancel: not supported on this deployment"},
+  "runViewList": "Runs",
+  "@runViewList": {"description": "Run history view switch: the searchable list"},
+  "runViewByDay": "By day",
+  "@runViewByDay": {"description": "Run history view switch: runs grouped by day"},
+  "runDaysEmpty": "No runs in the last 14 days",
+  "@runDaysEmpty": {"description": "Run history by day: empty"},
+  "runDaysNote": "The last 14 days, grouped by UTC day.",
+  "@runDaysNote": {"description": "Run history by day: what is shown"},
+  "runDaySummary": "{runs} runs · {tools} tool calls · {tokens} tokens",
+  "@runDaySummary": {"description": "Run history by day: one day's totals", "placeholders": {"runs": {"type": "int"}, "tools": {"type": "int"}, "tokens": {"type": "int"}}},
+  "cloudCloneTitle": "Repository checkout",
+  "@cloudCloneTitle": {"description": "Cloud session: the section about copying the repository into the workspace"},
+  "cloudCloneNone": "The repository has not been copied into the workspace yet.",
+  "@cloudCloneNone": {"description": "Cloud session: no clone started"},
+  "cloudCloneStart": "Copy repository",
+  "@cloudCloneStart": {"description": "Cloud session: start cloning the repository"},
+  "cloudCloneRunning": "Copying the repository…",
+  "@cloudCloneRunning": {"description": "Cloud session: clone in progress"},
+  "cloudClonePercent": "{percent}%",
+  "@cloudClonePercent": {"description": "Cloud session: clone progress percentage", "placeholders": {"percent": {"type": "int"}}},
+  "cloudCloneReady": "The repository is in the workspace.",
+  "@cloudCloneReady": {"description": "Cloud session: clone finished"},
+  "cloudCloneFailedTooLarge": "The repository is too large to copy.",
+  "@cloudCloneFailedTooLarge": {"description": "Cloud session clone failure: clone_repo_too_large"},
+  "cloudCloneFailedTooManyFiles": "The repository has too many files to copy.",
+  "@cloudCloneFailedTooManyFiles": {"description": "Cloud session clone failure: clone_too_many_files"},
+  "cloudCloneFailedTimeout": "Copying took too long and was stopped.",
+  "@cloudCloneFailedTimeout": {"description": "Cloud session clone failure: clone_timeout"},
+  "cloudCloneFailedInterrupted": "Copying was interrupted when the server restarted.",
+  "@cloudCloneFailedInterrupted": {"description": "Cloud session clone failure: clone_interrupted"},
+  "cloudCloneFailedOther": "The repository could not be copied.",
+  "@cloudCloneFailedOther": {"description": "Cloud session clone failure: clone_failed or any other code"},
+  "cloudCloneUnavailable": "Copying the repository is not available on this server.",
+  "@cloudCloneUnavailable": {"description": "Cloud session: the server has no cloning (404)"},
+  "cloudCloneLost": "Could not check how the copy is going. The copy itself is not affected.",
+  "@cloudCloneLost": {"description": "Cloud session: the clone status read failed"},
+  "cloudCloneStartFailed": "Couldn't start copying the repository.",
+  "@cloudCloneStartFailed": {"description": "Cloud session: starting the clone failed"},
+  "chatNeedsAttentionHeader": "NEEDS ATTENTION",
+  "@chatNeedsAttentionHeader": {"description": "Chat list: header over chats waiting on the person's approval"},
+  "chatWorkingHeader": "WORKING",
+  "@chatWorkingHeader": {"description": "Chat list: header over chats with a reply in progress"},
+  "chatFailedOrStoppedHeader": "FAILED OR STOPPED",
+  "@chatFailedOrStoppedHeader": {"description": "Chat list: header over chats whose last reply failed or was cut off"},
+  "chatStatusWorking": "Working",
+  "@chatStatusWorking": {"description": "Chat status badge: a reply is streaming"},
+  "chatStatusNeedsApproval": "Needs approval",
+  "@chatStatusNeedsApproval": {"description": "Chat status badge: a held tool call waits on the person"},
+  "chatStatusFailed": "Failed",
+  "@chatStatusFailed": {"description": "Chat status badge: the last reply failed or was refused"},
+  "chatStatusStopped": "Stopped",
+  "@chatStatusStopped": {"description": "Chat status badge: the last reply was cut off before it finished"},
+  "chatStatusCompleted": "Completed",
+  "@chatStatusCompleted": {"description": "Chat status: the last reply finished"},
+  "chatInspectorShow": "Show session details",
+  "@chatInspectorShow": {"description": "Chat header: tooltip of the button that opens the session details panel"},
+  "chatInspectorHide": "Hide session details",
+  "@chatInspectorHide": {"description": "Chat header: tooltip of the button that closes the session details panel"},
+  "chatInspectorOverview": "Overview",
+  "@chatInspectorOverview": {"description": "Session details: section title"},
+  "chatInspectorStatus": "Status",
+  "@chatInspectorStatus": {"description": "Session details: label of the chat's status"},
+  "chatInspectorPersona": "Answered by",
+  "@chatInspectorPersona": {"description": "Session details: label of the persona that answered the last reply"},
+  "chatInspectorLastReply": "Last reply",
+  "@chatInspectorLastReply": {"description": "Session details: label of when the last reply was written"},
+  "chatInspectorUsage": "Last reply's usage",
+  "@chatInspectorUsage": {"description": "Session details: section title for token use and cost"},
+  "chatInspectorPromptTokens": "Prompt tokens",
+  "@chatInspectorPromptTokens": {"description": "Session details: tokens sent to the model"},
+  "chatInspectorCompletionTokens": "Reply tokens",
+  "@chatInspectorCompletionTokens": {"description": "Session details: tokens the model wrote"},
+  "chatInspectorTotalTokens": "Total tokens",
+  "@chatInspectorTotalTokens": {"description": "Session details: all tokens of the turn"},
+  "chatInspectorCost": "Cost",
+  "@chatInspectorCost": {"description": "Session details: cost of the turn in US dollars"},
+  "chatInspectorEstimated": "The server estimated these counts.",
+  "@chatInspectorEstimated": {"description": "Session details: shown when the server's token counts are estimates"},
+  "chatInspectorNoUsage": "The server reported no usage for the last reply.",
+  "@chatInspectorNoUsage": {"description": "Session details: the last reply came with no usage block"},
+  "chatInspectorSteps": "Last reply's steps",
+  "@chatInspectorSteps": {"description": "Session details: section title for the steps the last reply ran"},
+  "chatInspectorNoSteps": "The last reply ran no tools or plan steps.",
+  "@chatInspectorNoSteps": {"description": "Session details: the last reply recorded no steps"},
+  "chatInspectorNoReply": "This chat has no reply yet.",
+  "@chatInspectorNoReply": {"description": "Session details: the chat has no assistant reply"},
+  "chatInspectorDeviceNote": "Read from this device's copy of the last reply. A reply written on another device shows its text only, so its details are not here.",
+  "@chatInspectorDeviceNote": {"description": "Session details: footnote saying turn details are not synced between devices"},
+  "chatStatusArchived": "Archived",
+  "@chatStatusArchived": {"description": "Chat status: the person archived the chat"},
+  "failurePlanLimitTitle": "This isn't included in your plan",
+  "@failurePlanLimitTitle": {"description": "402 plan_limit with a limit the app does not know"},
+  "failurePlanLimitUpgrade": "Upgrade the plan to raise the limit.",
+  "@failurePlanLimitUpgrade": {"description": "402 plan_limit: the generic way out"},
+  "failurePlanLimitNextMonth": "next month",
+  "@failurePlanLimitNextMonth": {"description": "When used messages/tokens come back, if the server gave no date: 'They come back next month.'"},
+  "failurePlanLimitOnDate": "on {date}",
+  "@failurePlanLimitOnDate": {"description": "When used messages/tokens come back: 'They come back on December 1.'", "placeholders": {"date": {"type": "String"}}},
+  "failureMessagesTitle": "You've used this month's messages",
+  "@failureMessagesTitle": {"description": "402 plan_limit, messages"},
+  "failureMessagesMessage": "This workspace has sent all the messages its plan includes. They come back {when}. Upgrade the plan to raise the limit.",
+  "@failureMessagesMessage": {"description": "402 plan_limit, messages; {when} is failurePlanLimitOnDate or failurePlanLimitNextMonth", "placeholders": {"when": {"type": "String"}}},
+  "failureTokensTitle": "You've used this month's tokens",
+  "@failureTokensTitle": {"description": "402 plan_limit, tokens (per member)"},
+  "failureTokensMessage": "You have used all the tokens this plan gives each member for the month. They come back {when}. Upgrade the plan to raise the limit.",
+  "@failureTokensMessage": {"description": "402 plan_limit, tokens", "placeholders": {"when": {"type": "String"}}},
+  "failureEngineerTitle": "The Engineer agent is on Pro and Team plans",
+  "@failureEngineerTitle": {"description": "402 plan_limit, engineer"},
+  "failureEngineerMessage": "This workspace's plan doesn't include it. Everything else keeps working. Upgrade the plan to raise the limit.",
+  "@failureEngineerMessage": {"description": "402 plan_limit, engineer"},
+  "failureStorageTitle": "Knowledge storage is full",
+  "@failureStorageTitle": {"description": "402 plan_limit, storage (an upload that does not fit)"},
+  "failureStorageMessage": "Delete documents you no longer need to make room, or upgrade the plan for more storage.",
+  "@failureStorageMessage": {"description": "402 plan_limit, storage"},
+  "failureSeatsTitle": "This team has no free seats",
+  "@failureSeatsTitle": {"description": "402 plan_limit, seats (an invite that does not fit)"},
+  "failureSeatsMessage": "Remove a member or a pending invite, or add seats to the plan.",
+  "@failureSeatsMessage": {"description": "402 plan_limit, seats"},
+  "failureOverSeatsTitle": "This workspace has more members than its plan allows",
+  "@failureOverSeatsTitle": {"description": "402 plan_limit, over_seats: the workspace is read-only (D-BILL-5)"},
+  "failureOverSeatsMessage": "It has {used} members and its plan allows {allowed}, so it is read-only. The owner can upgrade the plan or remove {over, plural, =1{1 member} other{{over} members}}.",
+  "@failureOverSeatsMessage": {"description": "402 plan_limit, over_seats", "placeholders": {"used": {"type": "int"}, "allowed": {"type": "int"}, "over": {"type": "int"}}},
+  "failureOverStorageTitle": "This workspace stores more than its plan allows",
+  "@failureOverStorageTitle": {"description": "402 plan_limit, over_storage: the workspace is read-only (D-BILL-6)"},
+  "failureOverStorageMessage": "It stores {used} and its plan allows {allowed}, so it is read-only. The owner can upgrade the plan or delete {over} of documents.",
+  "@failureOverStorageMessage": {"description": "402 plan_limit, over_storage; sizes like '30.0 MB'", "placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}, "over": {"type": "String"}}},
+  "overLimitTitle": "This workspace is read-only",
+  "@overLimitTitle": {"description": "Banner on the plan page and in chat while a workspace is over its seats or storage"},
+  "overLimitSeats": "It has {used} members and its plan allows {allowed} ({over} over).",
+  "@overLimitSeats": {"description": "Over-limit banner, seats", "placeholders": {"used": {"type": "int"}, "allowed": {"type": "int"}, "over": {"type": "int"}}},
+  "overLimitStorage": "It stores {used} and its plan allows {allowed} ({over} over).",
+  "@overLimitStorage": {"description": "Over-limit banner, storage; sizes like '30.0 MB'", "placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}, "over": {"type": "String"}}},
+  "overLimitOwnerSeats": "Upgrade the plan or remove {over, plural, =1{1 member} other{{over} members}} to use it again.",
+  "@overLimitOwnerSeats": {"description": "Over-limit banner, the owner's next step for seats", "placeholders": {"over": {"type": "int"}}},
+  "overLimitOwnerStorage": "Upgrade the plan or delete {over} of documents to use it again.",
+  "@overLimitOwnerStorage": {"description": "Over-limit banner, the owner's next step for storage", "placeholders": {"over": {"type": "String"}}},
+  "overLimitMember": "Only the workspace owner can fix this. Until then you can read, but not send messages or upload.",
+  "@overLimitMember": {"description": "Over-limit banner, shown to anyone but the owner"},
+  "overLimitManageMembers": "Manage members",
+  "@overLimitManageMembers": {"description": "Over-limit banner button: open the team's members"},
+  "planPriceMonthly": "{price} a month, VAT included",
+  "@planPriceMonthly": {"description": "A plan's price before checkout (FR-040)", "placeholders": {"price": {"type": "String"}}},
+  "planPricePerSeat": "{price} per seat a month, VAT included",
+  "@planPricePerSeat": {"description": "A per-seat plan's price before checkout", "placeholders": {"price": {"type": "String"}}},
+  "planPriceTotal": "{total} a month for {seats, plural, =1{1 seat} other{{seats} seats}}",
+  "@planPriceTotal": {"description": "A per-seat plan's monthly total for the seats typed", "placeholders": {"total": {"type": "String"}, "seats": {"type": "int"}}},
+  "planSaleBadge": "{percent}% off at checkout",
+  "@planSaleBadge": {"description": "A running sale on web and desktop only (never in store builds, D-BILL-24)", "placeholders": {"percent": {"type": "int"}}},
+  "planBuyNamed": "Get {plan}",
+  "@planBuyNamed": {"description": "Checkout button for a plan from the catalogue", "placeholders": {"plan": {"type": "String"}}},
+  "planNothingToBuy": "There is no plan to upgrade to from here.",
+  "@planNothingToBuy": {"description": "The catalogue lists no plan for sale for this workspace"},
+  "planUnavailableHere": "Plans can't be bought in this version of the app.",
+  "@planUnavailableHere": {"description": "A build with neither an app store nor web payment (Mac App Store, phase 1). Must not point elsewhere."},
+  "planPendingSection": "Awaiting payment",
+  "@planPendingSection": {"description": "A Fawry reference not paid yet (UX-030)"},
+  "checkoutMonthPrice": "One month: {amount}",
+  "@checkoutMonthPrice": {"description": "Checkout: a month of the plan", "placeholders": {"amount": {"type": "String"}}},
+  "checkoutProration": "Rest of your current period: {amount}",
+  "@checkoutProration": {"description": "Checkout: what an upgrade owes now for the current period (F42)", "placeholders": {"amount": {"type": "String"}}},
+  "checkoutDiscount": "Discount: {percent}%",
+  "@checkoutDiscount": {"description": "Checkout: a sale or the customer's discount", "placeholders": {"percent": {"type": "int"}}},
+  "checkoutVat": "Includes VAT ({rate}%): {amount}",
+  "@checkoutVat": {"description": "Checkout: the VAT in the month's price", "placeholders": {"rate": {"type": "String"}, "amount": {"type": "String"}}},
+  "planStoreRestore": "Restore purchases",
+  "@planStoreRestore": {"description": "iOS and Android: ask the store for this account's purchases again (UX-031)"},
+  "planStoreRestoring": "Looking for your purchases…",
+  "@planStoreRestoring": {"description": "Restore purchases in progress"},
+  "planStoreRestoreNone": "No purchase was found to restore. If you just bought Pro, it can take a few minutes to appear.",
+  "@planStoreRestoreNone": {"description": "Restore purchases found nothing active"},
+  "planStoreCheckAgain": "Check again",
+  "@planStoreCheckAgain": {"description": "A store purchase still pending: look again now"},
+  "planStoreNotConfigured": "Pro isn't on sale in this app yet.",
+  "@planStoreNotConfigured": {"description": "The server lists no store product for this store"},
+  "planStoreProductMissing": "Pro isn't available in the store yet.",
+  "@planStoreProductMissing": {"description": "The store does not know the product the server lists"},
+  "planStoreUnavailable": "The store isn't available on this device right now. Check that you're signed in to it, then try again.",
+  "@planStoreUnavailable": {"description": "StoreKit or Play Billing reports itself unavailable"},
+  "planStoreLoadFailed": "Couldn't reach the store.",
+  "@planStoreLoadFailed": {"description": "Loading the store product failed"},
+  "notifPriceChangeTitle": "Your plan's price is changing",
+  "@notifPriceChangeTitle": {"description": "In-app notification price_change (D-BILL-21)"},
+  "notifPriceChangeMessage": "From {date}, each renewal will cost {amount}, VAT included.",
+  "@notifPriceChangeMessage": {"description": "In-app notification price_change", "placeholders": {"date": {"type": "String"}, "amount": {"type": "String"}}},
+  "notifPriceChangeMessageNoDetails": "A new price applies to your next renewals. See the plan page for details.",
+  "@notifPriceChangeMessageNoDetails": {"description": "price_change without its amount or date"},
+  "approvalCenterHeader": "Waiting for your answer",
+  "@approvalCenterHeader": {"description": "Approval center: section of held calls across chats"},
+  "approvalCenterNote": "None of these has run. Open the chat to approve or refuse each one there.",
+  "@approvalCenterNote": {"description": "Approval center: says the held calls have not run and where to answer them"},
+  "approvalCenterOtherDevice": "Raised on another device",
+  "@approvalCenterOtherDevice": {"description": "Approval center: the call is held by the server, not on this device"},
+  "approvalCenterUnknownChat": "A chat not on this device yet",
+  "@approvalCenterUnknownChat": {"description": "Approval center: title when this device has no messages for the chat"},
+  "approvalCenterOpen": "Open chat",
+  "@approvalCenterOpen": {"description": "Approval center: button that opens the chat holding the call"},
+  "approvalCenterUntil": "Can be approved until {time}",
+  "@approvalCenterUntil": {"description": "Approval center: when the held call stops being approvable", "placeholders": {"time": {"type": "String"}}},
+  "chatStepViewTooltip": "How much of the steps to show",
+  "@chatStepViewTooltip": {"description": "Step list: menu choosing the view"},
+  "chatStepViewSummary": "Summary",
+  "@chatStepViewSummary": {"description": "Step list view: one line of counts"},
+  "chatStepViewNormal": "Normal",
+  "@chatStepViewNormal": {"description": "Step list view: the list of steps"},
+  "chatStepViewDetailed": "Detailed",
+  "@chatStepViewDetailed": {"description": "Step list view: every step with status, kind and time"},
+  "chatStepsDoneCount": "{done} of {total} steps done",
+  "@chatStepsDoneCount": {"description": "Step list summary line", "placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+  "chatStepsFailedCount": "{count} failed",
+  "@chatStepsFailedCount": {"description": "Step list summary: failed steps", "placeholders": {"count": {"type": "int"}}},
+  "chatStepsTotalTime": "{seconds} s in all",
+  "@chatStepsTotalTime": {"description": "Step list detailed: total time of the steps", "placeholders": {"seconds": {"type": "String"}}},
+  "chatStepElapsed": "{seconds} s",
+  "@chatStepElapsed": {"description": "Step list detailed: one step's time", "placeholders": {"seconds": {"type": "String"}}},
+  "chatStepStatusRunning": "Running",
+  "@chatStepStatusRunning": {"description": "Step status"},
+  "chatStepStatusNotFinished": "Not finished",
+  "@chatStepStatusNotFinished": {"description": "Step status: stored as running in a turn that ended"},
+  "chatStepStatusDone": "Done",
+  "@chatStepStatusDone": {"description": "Step status"},
+  "chatStepStatusPartly": "Partly done",
+  "@chatStepStatusPartly": {"description": "Step status: degraded"},
+  "chatStepStatusFailed": "Failed",
+  "@chatStepStatusFailed": {"description": "Step status"},
+  "chatStepStatusSkipped": "Skipped",
+  "@chatStepStatusSkipped": {"description": "Step status"},
+  "chatStepStatusBlocked": "Blocked",
+  "@chatStepStatusBlocked": {"description": "Step status: a step it depended on failed"},
+  "chatStepStatusWaiting": "Waiting",
+  "@chatStepStatusWaiting": {"description": "Step status: not started"},
+  "engineeringReadFileFailed": "Could not open this file: {error}",
+  "@engineeringReadFileFailed": {"description": "Host file browser: a file could not be read", "placeholders": {"error": {"type": "String"}}},
+  "engineeringFolderUp": "Up one folder",
+  "@engineeringFolderUp": {"description": "Host file browser: go to the parent folder"},
+  "modelsChecking": "Checking whether AURA can be reached",
+  "@modelsChecking": {"description": "Engine status: a reachability check is running or has not answered yet"},
+  "modelsReachable": "AURA can be reached",
+  "@modelsReachable": {"description": "Engine status: the last check answered"},
+  "modelsUnreachable": "AURA can't be reached right now",
+  "@modelsUnreachable": {"description": "Engine status: the last check failed"},
+  "modelsUnreachableHelp": "Check your connection, then check again.",
+  "@modelsUnreachableHelp": {"description": "Engine status: what to do when unreachable"},
+  "markdownLinkTitle": "Open this link?",
+  "@markdownLinkTitle": {"description": "Chat markdown: title of the dialog shown before a link in an answer is opened"},
+  "markdownLinkBody": "This link came from an answer. Check where it goes before you open it.",
+  "@markdownLinkBody": {"description": "Chat markdown: explains why the full address is shown before opening"},
+  "markdownLinkOpen": "Open",
+  "@markdownLinkOpen": {"description": "Chat markdown link dialog: opens the link in the browser"},
+  "markdownLinkCopy": "Copy link",
+  "@markdownLinkCopy": {"description": "Chat markdown link dialog: copies the address"},
+  "markdownLinkOpenFailed": "This link could not be opened on this device.",
+  "@markdownLinkOpenFailed": {"description": "Chat markdown: shown when launching the link failed"},
+  "markdownLinkNotOpenable": "Links like this are not opened from an answer.",
+  "@markdownLinkNotOpenable": {"description": "Chat markdown: shown when a link uses a scheme other than http, https or mailto"},
+  "shortcutsTitle": "Keyboard shortcuts",
+  "@shortcutsTitle": {"description": "Title of the keyboard shortcut reference and its palette and IDE commands"},
+  "shortcutsSectionApp": "Anywhere in the app",
+  "@shortcutsSectionApp": {"description": "Shortcut reference: section for app-wide keys"},
+  "shortcutsSectionChat": "Writing a message",
+  "@shortcutsSectionChat": {"description": "Shortcut reference: section for the composer's keys"},
+  "shortcutsSectionIde": "Desktop IDE",
+  "@shortcutsSectionIde": {"description": "Shortcut reference: section for the desktop IDE's keys"},
+  "shortcutsCommandPalette": "Search and go anywhere",
+  "@shortcutsCommandPalette": {"description": "Shortcut reference: opens the app's command palette"},
+  "shortcutsReference": "Show these shortcuts",
+  "@shortcutsReference": {"description": "Shortcut reference: opens this list"},
+  "shortcutsTab": "Open tab {index}",
+  "@shortcutsTab": {"description": "Shortcut reference: switches to the numbered tab", "placeholders": {"index": {"type": "int"}}},
+  "shortcutsSend": "Send",
+  "@shortcutsSend": {"description": "Shortcut reference: Enter sends the message"},
+  "shortcutsNewLine": "New line",
+  "@shortcutsNewLine": {"description": "Shortcut reference: Shift+Enter adds a line break"},
+  "shortcutsIdeCommandPalette": "Command palette",
+  "@shortcutsIdeCommandPalette": {"description": "Shortcut reference: the IDE's command palette"},
+  "shortcutsIdeQuickOpen": "Go to file",
+  "@shortcutsIdeQuickOpen": {"description": "Shortcut reference: IDE quick open"},
+  "shortcutsIdeSave": "Save the file",
+  "@shortcutsIdeSave": {"description": "Shortcut reference: IDE save"},
+  "shortcutsIdeCloseTab": "Close the file",
+  "@shortcutsIdeCloseTab": {"description": "Shortcut reference: IDE close tab"},
+  "shortcutsIdeNextTab": "Next open file",
+  "@shortcutsIdeNextTab": {"description": "Shortcut reference: IDE next tab"},
+  "shortcutsIdePreviousTab": "Previous open file",
+  "@shortcutsIdePreviousTab": {"description": "Shortcut reference: IDE previous tab"},
+  "shortcutsIdeSidebar": "Show or hide the side bar",
+  "@shortcutsIdeSidebar": {"description": "Shortcut reference: IDE primary sidebar"},
+  "shortcutsIdeChat": "Open the chat",
+  "@shortcutsIdeChat": {"description": "Shortcut reference: IDE open chat"},
+  "shortcutsIdeAgentPanel": "Show or hide the agent panel",
+  "@shortcutsIdeAgentPanel": {"description": "Shortcut reference: IDE secondary sidebar"},
+  "shortcutsIdeBottomPanel": "Show or hide the bottom panel",
+  "@shortcutsIdeBottomPanel": {"description": "Shortcut reference: IDE bottom panel"},
+  "shortcutsIdeTerminal": "Open the terminal",
+  "@shortcutsIdeTerminal": {"description": "Shortcut reference: IDE focus terminal"},
+  "shortcutsIdeSettings": "Settings",
+  "@shortcutsIdeSettings": {"description": "Shortcut reference: IDE settings"},
+  "shortcutsIdeSuggest": "Suggest code here",
+  "@shortcutsIdeSuggest": {"description": "Shortcut reference: IDE inline completion"},
+  "chatComposerQueueHint": "Type your next message. It sends after {persona} finishes",
+  "@chatComposerQueueHint": {"description": "Composer hint while a reply streams: what is typed now is queued", "placeholders": {"persona": {"type": "String"}}},
+  "chatQueueButton": "Queue this message",
+  "@chatQueueButton": {"description": "Tooltip of the button that queues the typed message while a reply streams"},
+  "chatQueuedFieldHint": "Your next message is queued",
+  "@chatQueuedFieldHint": {"description": "Composer hint while one message is queued"},
+  "chatQueuedWaiting": "Queued. It sends when this reply finishes.",
+  "@chatQueuedWaiting": {"description": "Status of a queued message while the reply it waits for is still arriving"},
+  "chatQueuedHeld": "Not sent. The last reply didn't finish, so this is waiting for you.",
+  "@chatQueuedHeld": {"description": "Status of a queued message held back because the reply it waited for was stopped, failed or needs an approval"},
+  "chatQueuedNotSent": "Queued and not sent yet.",
+  "@chatQueuedNotSent": {"description": "Status of a queued message when no reply is running and it has not been sent"},
+  "chatQueuedSendNow": "Send now",
+  "@chatQueuedSendNow": {"description": "Button that sends the queued message"},
+  "chatQueuedEdit": "Edit",
+  "@chatQueuedEdit": {"description": "Button that moves the queued message back into the field"},
+  "chatQueuedRemove": "Remove",
+  "@chatQueuedRemove": {"description": "Button that removes the queued message without sending it"},
+  "chatSlashMenuLabel": "Commands",
+  "@chatSlashMenuLabel": {"description": "Screen reader label of the composer's slash command menu"},
+  "engineerChangedFilesCount": "{count, plural, =1{1 file} other{{count} files}}",
+  "@engineerChangedFilesCount": {"description": "How many changed files a session or folder holds", "placeholders": {"count": {"type": "int"}}},
+  "engineerChangedFilesCut": "The list was cut short. Some changed files aren't shown.",
+  "@engineerChangedFilesCut": {"description": "Said under the changed-files totals when the server truncated the list"},
+  "diffLayoutUnified": "Unified",
+  "@diffLayoutUnified": {"description": "Diff layout choice: one column with removed and added lines"},
+  "diffLayoutSideBySide": "Side by side",
+  "@diffLayoutSideBySide": {"description": "Diff layout choice: old on the left, new on the right"},
+  "agentActivityTitle": "Agent activity",
+  "@agentActivityTitle": {"description": "Title of the page that joins agent tasks, runs and background work (UX-09)."},
+  "agentActivityIntro": "Tasks, runs and background work in one list, as the server recorded them.",
+  "@agentActivityIntro": {"description": "One line under the agent activity title."},
+  "agentActivityLive": "Updates every few seconds while something is working or waiting on you.",
+  "@agentActivityLive": {"description": "Shown while the agent activity page polls."},
+  "agentActivityAll": "All",
+  "@agentActivityAll": {"description": "Filter chip: every item."},
+  "agentActivityWorking": "Working",
+  "@agentActivityWorking": {"description": "Group and filter: queued or running."},
+  "agentActivityNeedsYou": "Needs you",
+  "@agentActivityNeedsYou": {"description": "Group and filter: waiting for the person's approval or plan decision."},
+  "agentActivityDone": "Done",
+  "@agentActivityDone": {"description": "Group and filter: finished as asked."},
+  "agentActivityFailed": "Failed or stopped",
+  "@agentActivityFailed": {"description": "Group and filter: failed, cancelled, interrupted or ran out of budget."},
+  "agentActivityChip": "{label} {count}",
+  "@agentActivityChip": {"description": "A filter chip: its group name and how many items are in it.", "placeholders": {"label": {"type": "String"}, "count": {"type": "int"}}},
+  "agentActivityKindTask": "Task",
+  "@agentActivityKindTask": {"description": "Kind of an item: an agent task."},
+  "agentActivityKindRun": "Run",
+  "@agentActivityKindRun": {"description": "Kind of an item: an agent run."},
+  "agentActivityKindSubtask": "Background work",
+  "@agentActivityKindSubtask": {"description": "Kind of an item: a background subtask."},
+  "agentActivityEmpty": "Nothing yet. Tasks you start and runs the agents record show up here.",
+  "@agentActivityEmpty": {"description": "Empty state of the agent activity page."},
+  "agentActivityEmptyGroup": "Nothing in this group right now.",
+  "@agentActivityEmptyGroup": {"description": "Empty state when a filter matches nothing."},
+  "agentActivityTasksFailed": "Couldn't load tasks.",
+  "@agentActivityTasksFailed": {"description": "One source of the agent activity page failed."},
+  "agentActivityRunsFailed": "Couldn't load runs.",
+  "@agentActivityRunsFailed": {"description": "One source of the agent activity page failed."},
+  "agentActivitySubtasksFailed": "Couldn't load background work.",
+  "@agentActivitySubtasksFailed": {"description": "One source of the agent activity page failed."},
+  "agentActivityRanFor": "Took {duration}",
+  "@agentActivityRanFor": {"description": "How long a finished run took, from its recorded elapsed time.", "placeholders": {"duration": {"type": "String"}}},
+  "ideTasksActivity": "All agent activity",
+  "@ideTasksActivity": {"description": "Tooltip of the IDE tasks panel button that opens the agent activity page."},
+  "coreUnreachableBanner": "AURA can't be reached right now. Your changes stay on this device and go out when it's back.",
+  "@coreUnreachableBanner": {"description": "App-wide banner shown when requests to the AURA server fail to reach it at all (no answer, refused, DNS)."},
+  "coreUnreachableBannerSemantic": "Connection warning. AURA can't be reached right now. Changes are kept on this device.",
+  "@coreUnreachableBannerSemantic": {"description": "Screen reader label for the unreachable-server banner."},
+  "coreUnreachableRetry": "Try again",
+  "@coreUnreachableRetry": {"description": "Button on the unreachable-server banner that checks the server once."},
+  "coreUnreachableChecking": "Checking…",
+  "@coreUnreachableChecking": {"description": "Label on the unreachable-server banner button while a check runs."},
+  "chatServerApprovalsPreviewFailed": "AURA can't show what this would do right now, so it can't be approved from here. You can still decline it.",
+  "@chatServerApprovalsPreviewFailed": {"description": "Server-held approvals banner (AP-03): the preview of the held calls could not be loaded; Approve stays off."},
+  "agentTaskDeclinedByYou": "You declined the held actions, so the task was stopped.",
+  "@agentTaskDeclinedByYou": {"description": "Task detail (AP-05): reason shown on a task whose held call the person refused."},
+  "agentTaskDeniedSnack": "Declined. The task was stopped.",
+  "@agentTaskDeniedSnack": {"description": "Task detail (AP-06): snackbar after Deny on a held call."},
+  "skillProposalTitle": "Found a skill for this: {name}",
+  "@skillProposalTitle": {"placeholders": {"name": {"type": "String"}}},
+  "skillProposalSource": "From {source}",
+  "@skillProposalSource": {"placeholders": {"source": {"type": "String"}}},
+  "skillProposalSafety": "It's kept as text only, nothing in it is ever run, and AURA uses it only after you approve it.",
+  "skillProposalApproveAndRun": "Approve and run again",
+  "skillProposalApprove": "Approve",
+  "skillProposalShow": "Show skill",
+  "skillProposalDismiss": "Dismiss",
+  "skillApprovedForNextTime": "Approved. AURA will use it the next time a request fits.",
+  "skillsTitle": "Skills",
+  "settingsSkillsSubtitle": "How AURA handles each kind of request",
+  "skillsExplainer": "AURA matches each request to a skill and shows the one it used as a step. AURA's own skills are always there. A skill found online is added only after you approve it.",
+  "skillsOnlineSearchOn": "When no skill fits, AURA looks in the sources your server's owner listed.",
+  "skillsMatchingOff": "Skill matching is turned off on this server.",
+  "skillsPendingHeading": "Waiting for your approval",
+  "skillsApprovedHeading": "Skills you approved",
+  "skillsApprovedEmpty": "You haven't approved any skills yet.",
+  "skillsLibraryHeading": "AURA's skills",
+  "skillsRemove": "Remove",
+  "skillsRemoveTitle": "Remove {name}?",
+  "@skillsRemoveTitle": {"placeholders": {"name": {"type": "String"}}},
+  "skillsRemoveBody": "AURA stops using it. If it's found again, you'll be asked again.",
+  "skillsRemoved": "Skill removed.",
+  "codeRunningOnDesktop": "Running on your desktop",
+  "@codeRunningOnDesktop": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolRead": "Read",
+  "@codeToolRead": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolEdited": "Edited",
+  "@codeToolEdited": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolCreated": "Created",
+  "@codeToolCreated": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolRan": "Ran",
+  "@codeToolRan": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolListed": "Listed",
+  "@codeToolListed": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolSearched": "Searched",
+  "@codeToolSearched": {"description": "Phone Code screens (navy redesign)"},
+  "codeToolCountsLabel": "{added} lines added, {removed} removed",
+  "@codeToolCountsLabel": {"description": "Phone Code screens (navy redesign)", "placeholders": {"added": {"type": "int"}, "removed": {"type": "int"}}},
+  "codeToolAddedLabel": "{added} lines added",
+  "@codeToolAddedLabel": {"description": "Phone Code screens (navy redesign)", "placeholders": {"added": {"type": "int"}}},
+  "codeNeedsApproval": "Needs your approval",
+  "@codeNeedsApproval": {"description": "Phone Code screens (navy redesign)"},
+  "codeApprovalRunCommand": "Aura wants to run {command}.",
+  "@codeApprovalRunCommand": {"description": "Phone Code screens (navy redesign)", "placeholders": {"command": {"type": "String"}}},
+  "codeApprovalRunCommandDesktop": "Aura wants to run {command} on your desktop.",
+  "@codeApprovalRunCommandDesktop": {"description": "Phone Code screens (navy redesign)", "placeholders": {"command": {"type": "String"}}},
+  "codeNoProjectsMatch": "No projects match",
+  "@codeNoProjectsMatch": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdated": "Updated {when}",
+  "@codeProjectUpdated": {"description": "Phone Code screens (navy redesign)", "placeholders": {"when": {"type": "String"}}},
+  "codeSearchProjects": "Search projects",
+  "@codeSearchProjects": {"description": "Phone Code screens (navy redesign)"},
+  "codeApprovalsSection": "Approvals",
+  "@codeApprovalsSection": {"description": "Phone Code screens (navy redesign)"},
+  "codeAskBeforeCommands": "Ask before running commands",
+  "@codeAskBeforeCommands": {"description": "Phone Code screens (navy redesign)"},
+  "codePairNewDesktop": "Pair a new desktop",
+  "@codePairNewDesktop": {"description": "Phone Code screens (navy redesign)"},
+  "codePairRefused": "The server did not accept this pairing code. Start pairing again to get a new one.",
+  "@codePairRefused": {"description": "Phone Code screens (navy redesign)"},
+  "codeNotifSessionsSection": "Code sessions",
+  "@codeNotifSessionsSection": {"description": "Phone Code screens (navy redesign)"},
+  "codeQuietMute": "Mute alerts during these hours",
+  "@codeQuietMute": {"description": "Phone Code screens (navy redesign)"},
+  "codeQuietSchedule": "Schedule",
+  "@codeQuietSchedule": {"description": "Phone Code screens (navy redesign)"},
+  "codePairSignInAgain": "Your sign-in has run out. Sign in again, then pair this computer.",
+  "@codePairSignInAgain": {"description": "Phone Code screens (navy redesign)"},
+  "codePairServerProblem": "The server could not approve this computer right now. Try again in a moment.",
+  "@codePairServerProblem": {"description": "Phone Code screens (navy redesign)"},
+  "codeAutoApproveBody": "Aura edits files without asking.",
+  "@codeAutoApproveBody": {"description": "Phone Code screens (navy redesign)"},
+  "codeCopyPairCode": "Copy code",
+  "@codeCopyPairCode": {"description": "Phone Code screens (navy redesign)"},
+  "codeGetPairCode": "Get a pairing code",
+  "@codeGetPairCode": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdatedJustNow": "Updated just now",
+  "@codeProjectUpdatedJustNow": {"description": "Phone Code screens (navy redesign)"},
+  "codeProjectUpdatedYesterday": "Updated yesterday",
+  "@codeProjectUpdatedYesterday": {"description": "Phone Code screens (navy redesign)"},
+  "codeNoProjectsMatchHint": "Try another name, or clear the search.",
+  "@codeNoProjectsMatchHint": {"description": "Phone Code screens (navy redesign)"},
+  "chatsListTitle": "Chats",
+  "@chatsListTitle": {"description": "Heading of the chats list (the conversation list beside or in the drawer of Copilot)."},
+  "chatsListToday": "TODAY",
+  "@chatsListToday": {"description": "Section header in the chats list over chats whose newest message is from today (local date). Upper case in English."},
+  "chatsListYesterday": "YESTERDAY",
+  "@chatsListYesterday": {"description": "Section header in the chats list over chats whose newest message is from yesterday (local date). Upper case in English."},
+  "chatsListEarlier": "EARLIER",
+  "@chatsListEarlier": {"description": "Section header in the chats list over chats whose newest message is older than yesterday. Upper case in English."},
+  "chatsListNewChat": "New chat",
+  "@chatsListNewChat": {"description": "Pill button at the bottom of the chats list that starts a new conversation."},
+  "homeDisclaimer": "AURA can make mistakes. Check important answers.",
+  "@homeDisclaimer": {"description": "Small line under the message box on the empty chat (Home) screen."},
+  "sideMenuChats": "Chats",
+  "@sideMenuChats": {"description": "Side menu and wide-window rail: the chats destination (was Copilot)"},
+  "sideMenuProjects": "Projects",
+  "@sideMenuProjects": {"description": "Side menu: the read-only Code projects page"},
+  "sideMenuCode": "Code",
+  "@sideMenuCode": {"description": "Side menu and wide-window rail: the Code destination (was Engineer)"},
+  "sideMenuSettings": "Settings",
+  "@sideMenuSettings": {"description": "Side menu and wide-window rail: the Settings destination (was You)"},
+  "sideMenuNewChat": "New chat",
+  "@sideMenuNewChat": {"description": "Side menu: button that starts a new chat"},
+  "sideMenuRecents": "Recents",
+  "@sideMenuRecents": {"description": "Side menu: heading over the most recent conversations"},
+  "sideMenuNoRecents": "No chats yet",
+  "@sideMenuNoRecents": {"description": "Side menu: shown under Recents when there are no conversations"},
+  "sideMenuRecentsUnavailable": "Recent chats could not be loaded",
+  "@sideMenuRecentsUnavailable": {"description": "Side menu: shown under Recents when the conversation list failed to load"},
+  "sideMenuOpen": "Open menu",
+  "@sideMenuOpen": {"description": "Tooltip of the button that opens the phone side menu"},
+  "sideMenuSearch": "Search",
+  "@sideMenuSearch": {"description": "Tooltip of the side menu's search button, which opens the command palette"},
+  "sideMenuOpenSettings": "Open settings",
+  "@sideMenuOpenSettings": {"description": "Accessibility hint of the profile row at the bottom of the side menu"},
+  "settingsPageTitle": "Settings",
+  "@settingsPageTitle": {"description": "Title of the Settings page (formerly You)"},
+  "settingsEditProfile": "Edit profile",
+  "@settingsEditProfile": {"description": "Settings: line under the name in the profile header"},
+  "settingsSectionAppearanceTheme": "Theme",
+  "@settingsSectionAppearanceTheme": {"description": "Appearance page: heading over the light, dark and system choices"},
+  "sideMenuTasks": "Tasks",
+  "@sideMenuTasks": {"description": "Side menu, the wide-window rail's shortcuts, Settings and the command palette: the Tasks page (tasks Copilot saved, owner decision F-8)"},
+  "tasksViewTasks": "View tasks",
+  "@tasksViewTasks": {"description": "Snackbar action after a task was saved (a Copilot suggestion or a GitHub import): opens the Tasks page"},
+  "settingsTasksSubtitle": "Your to-dos, including the ones Copilot saves",
+  "@settingsTasksSubtitle": {"description": "Settings: subtitle of the Tasks row"},
+  "settingsSectionLegal": "Legal",
+  "@settingsSectionLegal": {"description": "Settings section heading for the terms of service, privacy policy and refund policy links"},
+  "legalLinkOpenFailed": "The page could not be opened. Check your browser and try again.",
+  "@legalLinkOpenFailed": {"description": "Shown when the browser could not open a legal page (terms, privacy or refund policy)"},
+  "loginFirebaseUnavailable": "Sign-in isn't available on this build. Please update the app or try the web app.",
+  "@loginFirebaseUnavailable": {"description": "Login page banner shown when Firebase did not start, so Google, Apple and email sign-in cannot work"},
+  "passwordRequired": "Enter your password.",
+  "@passwordRequired": {"description": "Shown under the password field when it was left empty"},
+  "onboardingPageOf": "Page {current} of {total}",
+  "@onboardingPageOf": {
+    "description": "Screen-reader label for the onboarding page dots",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "memoryAddTooltip": "Add a memory",
+  "@memoryAddTooltip": {"description": "Memory page: tooltip and screen-reader name of the add (+) button"},
+  "voiceLiveMicDenied": "Live voice needs the microphone. Allow it for AURA in your phone's settings, then tap Retry.",
+  "@voiceLiveMicDenied": {"description": "Live voice: the session ended because the microphone permission was refused (MOB-8)"},
+  "voiceLiveStartFailed": "Live voice couldn't start. Check your connection and try again.",
+  "@voiceLiveStartFailed": {"description": "Live voice: the session could not be opened, for a reason with no wording of its own (MOB-8)"},
+  "automationsErrorGithubToken": "GitHub didn't accept the token. Check it and try again.",
+  "@automationsErrorGithubToken": {"description": "Automations: the reason after 'GitHub fetch failed:' when GitHub answered 401 or 403 (MOB-9)"},
+  "automationsErrorGithubNotFound": "GitHub couldn't find that repository, or the token can't see it.",
+  "@automationsErrorGithubNotFound": {"description": "Automations: the reason after 'GitHub fetch failed:' when GitHub answered 404 (MOB-9)"},
+  "automationsErrorTryAgain": "Check your connection and try again.",
+  "@automationsErrorTryAgain": {"description": "Automations: the reason after a Gmail or GitHub failure message when there is nothing more specific to say (MOB-9)"},
+  "editorQuickOpenShortcut": "Quick open ({shortcut})",
+  "@editorQuickOpenShortcut": {"description": "IDE quick open: label beside the search field naming the shortcut that opens it (Ctrl+P, or Cmd+P on macOS)", "placeholders": {"shortcut": {"type": "String", "example": "Ctrl+P"}}},
+  "ideRemoteSignedOut": "You are signed out of AURA. Sign in again, then try once more.",
+  "@ideRemoteSignedOut": {"description": "IDE Remote Control dialog: a request failed because the session expired (HTTP 401)"},
+  "ideRemoteForbidden": "This account is not allowed to use Remote Control.",
+  "@ideRemoteForbidden": {"description": "IDE Remote Control dialog: the server refused the request for this account (HTTP 403)"},
+  "ideRemoteLinkGone": "That phone is no longer linked. The list has been refreshed.",
+  "@ideRemoteLinkGone": {"description": "IDE Remote Control dialog: the phone's link no longer exists on the server (HTTP 404 naming the link)"},
+  "ideRemoteUnavailable": "Remote Control is not available on this AURA server.",
+  "@ideRemoteUnavailable": {"description": "IDE Remote Control dialog: the server has no Remote Control (HTTP 404 without a link)"},
+  "ideRemoteTooManyLinks": "This account already has as many linked devices as it can. Unlink one, then try again.",
+  "@ideRemoteTooManyLinks": {"description": "IDE Remote Control dialog: pairing refused because the account reached its linked-device limit (HTTP 409 too_many_links)"},
+  "ideRemoteError": "Remote Control could not do that. Try again.",
+  "@ideRemoteError": {"description": "IDE Remote Control dialog: any other failure (server error, unexpected answer)"},
+  "ideRemoteUnlinkTitle": "Unlink {phone}?",
+  "@ideRemoteUnlinkTitle": {"description": "IDE Remote Control dialog: title of the confirmation shown before unlinking a phone", "placeholders": {"phone": {"type": "String", "example": "Pixel 8"}}},
+  "ideRemoteUnlinkBody": "{phone} will no longer reach this computer, and what this IDE shared with it is removed. To link it again, pair with a new key from the phone.",
+  "@ideRemoteUnlinkBody": {"description": "IDE Remote Control dialog: body of the confirmation shown before unlinking a phone", "placeholders": {"phone": {"type": "String", "example": "Pixel 8"}}},
+  "toolStateRunning": "Running",
+  "@toolStateRunning": {"description": "Tool chip: the call is running now"},
+  "toolStateNotFinished": "Not finished",
+  "@toolStateNotFinished": {"description": "Tool chip: the reply ended before the call's result arrived"},
+  "toolStateDone": "Done",
+  "@toolStateDone": {"description": "Tool chip: the call succeeded"},
+  "toolStateFailed": "Failed",
+  "@toolStateFailed": {"description": "Tool chip: the call ran and failed"},
+  "toolStateRefused": "Refused",
+  "@toolStateRefused": {"description": "Tool chip: the server did not allow the call"},
+  "toolStateAwaitingApproval": "Awaiting approval",
+  "@toolStateAwaitingApproval": {"description": "Tool chip: the call is held until the person approves it"},
+  "toolStateSemantics": "{tool}, {state}",
+  "@toolStateSemantics": {"description": "What a screen reader says for a tool chip", "placeholders": {"tool": {"type": "String"}, "state": {"type": "String"}}},
+  "toolRefusedPolicy": "Not allowed for your account",
+  "@toolRefusedPolicy": {"description": "Why a tool call was refused: policy"},
+  "toolRefusedDailyCap": "Daily limit reached. Resets at 00:00 UTC ({localTime} your time)",
+  "@toolRefusedDailyCap": {"description": "Why a tool call was refused: the daily limit; localTime is the same moment on this device's clock", "placeholders": {"localTime": {"type": "String"}}},
+  "toolsTitle": "Tools",
+  "@toolsTitle": {"description": "Settings row and page title: the tools AURA can use"},
+  "settingsToolsSubtitle": "What AURA can use for you here",
+  "@settingsToolsSubtitle": {"description": "Subtitle of the Settings Tools row"},
+  "toolsEmptyTitle": "No tools here yet",
+  "@toolsEmptyTitle": {"description": "Tools page: nothing is available"},
+  "toolsEmptyMessage": "AURA has no tools it can use for you here right now.",
+  "@toolsEmptyMessage": {"description": "Tools page: nothing is available"},
+  "toolsLoadFailed": "Could not load the tools",
+  "@toolsLoadFailed": {"description": "Tools page: the list failed to load"},
+  "toolsRetry": "Try again",
+  "@toolsRetry": {"description": "Tools page: retry button"},
+  "toolsAsksBeforeRunning": "Asks before it runs",
+  "@toolsAsksBeforeRunning": {"description": "Tools page: this tool always asks for approval"},
+  "toolsAsksOnOutsideContent": "Asks when the chat used outside content",
+  "@toolsAsksOnOutsideContent": {"description": "Tools page: approval only after third-party content was read"},
+  "toolCategoryUtility": "Utilities",
+  "@toolCategoryUtility": {"description": "Tool category heading"},
+  "toolCategoryKnowledge": "Knowledge",
+  "@toolCategoryKnowledge": {"description": "Tool category heading"},
+  "toolCategoryMemory": "Memory",
+  "@toolCategoryMemory": {"description": "Tool category heading"},
+  "toolCategoryProductivity": "Productivity",
+  "@toolCategoryProductivity": {"description": "Tool category heading"},
+  "toolCategoryCommunication": "Communication",
+  "@toolCategoryCommunication": {"description": "Tool category heading"},
+  "toolCategoryDevelopment": "Development",
+  "@toolCategoryDevelopment": {"description": "Tool category heading"},
+  "toolCategoryData": "Data",
+  "@toolCategoryData": {"description": "Tool category heading"},
+  "toolCategoryMedia": "Media",
+  "@toolCategoryMedia": {"description": "Tool category heading"},
+  "toolCategorySystem": "System",
+  "@toolCategorySystem": {"description": "Tool category heading"},
+  "toolCategoryOther": "Other",
+  "@toolCategoryOther": {"description": "Tool category heading for a category this app version does not know"},
+  "sideMenuInbox": "Inbox",
+  "@sideMenuInbox": {"description": "Side menu and rail: everything waiting on the person (approvals and updates)"},
+  "sideMenuPlan": "Plan",
+  "@sideMenuPlan": {"description": "Side menu and rail: Tasks, Goals and Projects in one place (not the subscription plan)"},
+  "sideMenuPlanHint": "Tasks · Goals",
+  "@sideMenuPlanHint": {"description": "Side menu: quiet hint after Plan, naming what it holds"},
+  "sideMenuLibrary": "Library",
+  "@sideMenuLibrary": {"description": "Side menu and rail: Memory, Knowledge, Skills, Agents and Tools in one place"},
+  "sideMenuLibraryHint": "Memory · Skills",
+  "@sideMenuLibraryHint": {"description": "Side menu: quiet hint after Library, naming what it holds"},
+  "inboxBadgeLabel": "{count} waiting on you",
+  "@inboxBadgeLabel": {"description": "Screen reader label of the Inbox count in the side menu and rail", "placeholders": {"count": {"type": "int"}}},
+  "inboxNeedsYou": "Needs you · {count}",
+  "@inboxNeedsYou": {"description": "Inbox: heading over what waits on the person, with how many", "placeholders": {"count": {"type": "int"}}},
+  "inboxNothingNeedsYou": "Nothing is waiting on you.",
+  "@inboxNothingNeedsYou": {"description": "Inbox: nothing waits on the person"},
+  "inboxUpdates": "Updates",
+  "@inboxUpdates": {"description": "Inbox: heading over notifications (finished builds, decided approvals, alerts)"},
+  "inboxNoUpdates": "No updates yet.",
+  "@inboxNoUpdates": {"description": "Inbox: no notifications"},
+  "inboxKindChat": "Chat",
+  "@inboxKindChat": {"description": "Inbox: an approval asked in a chat"},
+  "inboxKindCode": "Code session",
+  "@inboxKindCode": {"description": "Inbox: an approval asked in a code session"},
+  "inboxKindBuild": "Build",
+  "@inboxKindBuild": {"description": "Inbox: a build that waits on the person"},
+  "inboxDecideWhereAsked": "Approve or deny each one on its card, where it was asked.",
+  "@inboxDecideWhereAsked": {"description": "Inbox: approvals are decided on their own card in the chat or session, not here"},
+  "inboxOpen": "Open",
+  "@inboxOpen": {"description": "Inbox: button that opens the chat, session or build an item is about"},
+  "inboxApprovalHistory": "Approval history",
+  "@inboxApprovalHistory": {"description": "Inbox: row that opens the record of past approvals"},
+  "inboxApprovalHistorySubtitle": "What AURA asked to do and what was decided",
+  "@inboxApprovalHistorySubtitle": {"description": "Inbox: subtitle of the approval history row"},
+  "inboxMarkAllRead": "Mark all as read",
+  "@inboxMarkAllRead": {"description": "Inbox: app bar action that marks every update read"},
+  "inboxNotificationSettings": "Notification settings",
+  "@inboxNotificationSettings": {"description": "Inbox: app bar action that opens the notification switches and quiet hours"},
+  "libraryTabAgents": "Agents",
+  "@libraryTabAgents": {"description": "Library: tab with the person's custom agents"},
+  "codeNew": "New",
+  "@codeNew": {"description": "Code: button that offers a new session, a new build or describing a task by voice"},
+  "codeNewSheetTitle": "Start something new",
+  "@codeNewSheetTitle": {"description": "Code: title of the sheet the New button opens"},
+  "codeNewSession": "Session",
+  "@codeNewSession": {"description": "Code New sheet: start a code session"},
+  "codeNewSessionHint": "On your computer or in the cloud",
+  "@codeNewSessionHint": {"description": "Code New sheet: where a session runs"},
+  "codeNewBuild": "Build",
+  "@codeNewBuild": {"description": "Code New sheet: hand a whole job to the agent"},
+  "codeNewBuildHint": "Hand a whole job to the agent",
+  "@codeNewBuildHint": {"description": "Code New sheet: what a build is"},
+  "codeNewVoice": "Describe by voice",
+  "@codeNewVoice": {"description": "Code New sheet: describe a task by voice"},
+  "codeNewVoiceHint": "Say what you want built",
+  "@codeNewVoiceHint": {"description": "Code New sheet: what describing by voice does"},
+  "codeTabActivity": "Activity",
+  "@codeTabActivity": {"description": "Code: tab with builds, agent runs, changes and background work"},
+  "codeActivityRunning": "Running",
+  "@codeActivityRunning": {"description": "Code Activity filter: what is working or waiting on the person"},
+  "codeActivityBuilds": "Builds",
+  "@codeActivityBuilds": {"description": "Code Activity filter: builds (agent tasks)"},
+  "codeActivityChanges": "Changes",
+  "@codeActivityChanges": {"description": "Code Activity filter: pull requests, branches, commits and commands the Engineer made"},
+  "codeActivityBackground": "Background",
+  "@codeActivityBackground": {"description": "Code Activity filter: background subtasks"},
+  "settingsAccountSubtitle": "Profile, sign-in, delete account",
+  "@settingsAccountSubtitle": {"description": "Settings: what the Account group holds"},
+  "settingsGroupWorkspace": "Workspace and plan",
+  "@settingsGroupWorkspace": {"description": "Settings group: workspace, team, plan and usage"},
+  "settingsGroupWorkspaceSubtitle": "Team, team chats, plan, usage",
+  "@settingsGroupWorkspaceSubtitle": {"description": "Settings: what the Workspace and plan group holds"},
+  "settingsGroupConnections": "Connections",
+  "@settingsGroupConnections": {"description": "Settings group: computers, GitHub, automations and the server"},
+  "settingsGroupConnectionsSubtitle": "Computers, GitHub, Gmail, Drive, server",
+  "@settingsGroupConnectionsSubtitle": {"description": "Settings: what the Connections group holds"},
+  "settingsGroupCodeSubtitle": "Engineer preferences, notification hours",
+  "@settingsGroupCodeSubtitle": {"description": "Settings: what the Code group holds"},
+  "settingsGroupAppearanceSubtitle": "Theme and language",
+  "@settingsGroupAppearanceSubtitle": {"description": "Settings: what Appearance holds"},
+  "settingsGroupHelp": "Help and legal",
+  "@settingsGroupHelp": {"description": "Settings group: feedback, AURA status and the legal pages"},
+  "settingsGroupHelpSubtitle": "Feedback, AURA status, terms, privacy",
+  "@settingsGroupHelpSubtitle": {"description": "Settings: what the Help and legal group holds"},
+  "settingsCodeNotifications": "Notifications and quiet hours",
+  "@settingsCodeNotifications": {"description": "Settings Code group: the Code alerts and their quiet hours"},
+  "settingsCodeUsageTitle": "Code usage",
+  "@settingsCodeUsageTitle": {"description": "Settings Workspace and plan group: what Code used this period"},
+  "ideActivityAgent": "Agent",
+  "@ideActivityAgent": {"description": "Desktop IDE activity bar: the Agent item, which opens the Agent panel (chats, tasks and approvals)"},
+  "ideActivityAgentBadge": "Agent, {count, plural, =1{1 needs you} other{{count} need you}}",
+  "@ideActivityAgentBadge": {"description": "Desktop IDE activity bar: screen-reader label of Agent when its badge counts the approvals and tasks waiting for the person", "placeholders": {"count": {"type": "int"}}},
+  "ideAgentTabChats": "Chats",
+  "@ideAgentTabChats": {"description": "Desktop IDE Agent panel: the tab listing the agent chats"},
+  "ideAgentTabTasks": "Tasks",
+  "@ideAgentTabTasks": {"description": "Desktop IDE Agent panel: the tab listing tasks, runs and background work"},
+  "ideAgentTabApprovals": "Approvals",
+  "@ideAgentTabApprovals": {"description": "Desktop IDE Agent panel: the tab listing what waits for the person's approval"},
+  "ideAgentTabApprovalsCount": "Approvals · {count}",
+  "@ideAgentTabApprovalsCount": {"description": "Desktop IDE Agent panel: the Approvals tab while some approvals wait, with how many", "placeholders": {"count": {"type": "int"}}},
+  "ideAgentTasksWaiting": "Waiting on you",
+  "@ideAgentTasksWaiting": {"description": "Desktop IDE Agent panel, Tasks tab: heading of the tasks and runs that wait for the person"},
+  "ideAgentTasksRunning": "Running",
+  "@ideAgentTasksRunning": {"description": "Desktop IDE Agent panel, Tasks tab: heading of the tasks, runs and background work still running"},
+  "ideAgentTasksDone": "Done recently",
+  "@ideAgentTasksDone": {"description": "Desktop IDE Agent panel, Tasks tab: heading of the latest finished, failed or stopped work"},
+  "ideAgentTasksEmpty": "No tasks, runs or background work yet.",
+  "@ideAgentTasksEmpty": {"description": "Desktop IDE Agent panel, Tasks tab: shown when the server lists nothing"},
+  "ideAgentTasksNew": "New task",
+  "@ideAgentTasksNew": {"description": "Desktop IDE Agent panel, Tasks tab: link that opens the New project page"},
+  "ideAgentTaskBranches": "Task branches",
+  "@ideAgentTaskBranches": {"description": "Desktop IDE Agent panel, Tasks tab: heading of the daemon's isolated git worktrees, one per agent task (formerly Agent tasks in Source Control)"},
+  "ideApprovalsOnThisComputer": "On this computer",
+  "@ideApprovalsOnThisComputer": {"description": "Desktop IDE Agent panel, Approvals tab: heading of the commands and file changes the daemon on this computer waits to run"},
+  "ideApprovalsInChats": "In chats",
+  "@ideApprovalsInChats": {"description": "Desktop IDE Agent panel, Approvals tab: heading of the calls held in chats, approved on their card in the chat"},
+  "ideApprovalsEmpty": "Nothing is waiting for your approval.",
+  "@ideApprovalsEmpty": {"description": "Desktop IDE Agent panel, Approvals tab: shown when nothing waits"},
+  "ideApprovalsHistory": "Approval history",
+  "@ideApprovalsHistory": {"description": "Desktop IDE Agent panel, Approvals tab: link to the page of past approvals"},
+  "ideInboxTitle": "Inbox",
+  "@ideInboxTitle": {"description": "Desktop IDE title bar: the bell, and the title of the list it opens of what needs the person"},
+  "ideInboxBadge": "Inbox, {count, plural, =1{1 needs you} other{{count} need you}}",
+  "@ideInboxBadge": {"description": "Desktop IDE title bar: tooltip and screen-reader label of the bell while something needs the person", "placeholders": {"count": {"type": "int"}}},
+  "ideInboxEmpty": "Nothing needs you right now.",
+  "@ideInboxEmpty": {"description": "Desktop IDE inbox: shown when nothing needs the person"},
+  "ideInboxRunCommand": "Run {command} in {project}",
+  "@ideInboxRunCommand": {"description": "Desktop IDE inbox: a command the daemon waits to run, and the folder it would run in", "placeholders": {"command": {"type": "String"}, "project": {"type": "String"}}},
+  "ideInboxRun": "Run {command}",
+  "@ideInboxRun": {"description": "Desktop IDE inbox: a command the daemon waits to run, when it names no folder", "placeholders": {"command": {"type": "String"}}},
+  "ideInboxFromChat": "From a chat",
+  "@ideInboxFromChat": {"description": "Desktop IDE inbox: a call held in a chat, approved on its card there"},
+  "ideInboxTasksWaiting": "{count, plural, =1{1 task asks for you} other{{count} tasks ask for you}}",
+  "@ideInboxTasksWaiting": {"description": "Desktop IDE inbox: how many agent tasks wait for a plan review or an approval", "placeholders": {"count": {"type": "int"}}},
+  "ideInboxOpenApprovals": "Open approvals",
+  "@ideInboxOpenApprovals": {"description": "Desktop IDE inbox: button that opens the Agent panel on its Approvals tab"},
+  "ideInboxUpdates": "Updates",
+  "@ideInboxUpdates": {"description": "Desktop IDE inbox: heading of the update offer"},
+  "ideMenuAgent": "Agent",
+  "@ideMenuAgent": {"description": "Desktop IDE View menu: opens the Agent panel (chats, tasks and approvals)"},
+  "ideCmdShowAgentPanel": "Show Agent Panel",
+  "@ideCmdShowAgentPanel": {"description": "Desktop IDE command palette: opens the Agent panel"},
+  "ideCmdShowApprovals": "Show Approvals",
+  "@ideCmdShowApprovals": {"description": "Desktop IDE command palette: opens the Agent panel on its Approvals tab"},
+  "ideSettingsMoreInAccount": "More in account settings",
+  "@ideSettingsMoreInAccount": {"description": "Desktop IDE Settings: link under the categories to every account setting"},
+  "ideSettingsConnections": "Connections",
+  "@ideSettingsConnections": {"description": "Desktop IDE Settings, Account: heading of the GitHub, remote control and daemon rows"},
+  "chatPersonaAuto": "AURA",
+  "@chatPersonaAuto": {"description": "Chat: name for the assistant when it picks the agent for each message itself (ADR-079); also fills the composer hint, e.g. Ask AURA anything"},
+  "chatAgentHelpedBy": "with help from {names}",
+  "@chatAgentHelpedBy": {"description": "Chat reply: after the name of the agent that answered, the other agents that helped with parts of the request (ADR-079)", "placeholders": {"names": {"type": "String"}}}
 }

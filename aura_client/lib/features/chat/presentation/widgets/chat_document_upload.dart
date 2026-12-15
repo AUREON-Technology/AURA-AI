@@ -32,10 +32,11 @@ class AttachDocumentButton extends ConsumerStatefulWidget {
   final Future<DocumentUploadOutcome> Function(String title, List<int> bytes, String filename)? upload;
 
   @override
-  ConsumerState<AttachDocumentButton> createState() => _AttachDocumentButtonState();
+  ConsumerState<AttachDocumentButton> createState() => AttachDocumentButtonState();
 }
 
-class _AttachDocumentButtonState extends ConsumerState<AttachDocumentButton> {
+/// Public so the composer's slash menu can start the same upload ([attach]).
+class AttachDocumentButtonState extends ConsumerState<AttachDocumentButton> {
   bool _uploading = false;
 
   static Future<List<PlatformFile>> _platformPick() async {
@@ -57,7 +58,9 @@ class _AttachDocumentButtonState extends ConsumerState<AttachDocumentButton> {
     return (message: state.ingestMessage ?? '', error: state.ingestError);
   }
 
-  Future<void> _attach() async {
+  /// Picks documents and uploads them. Does nothing while an upload runs or the button is off.
+  Future<void> attach() async {
+    if (_uploading || !widget.enabled) return;
     final files = await (widget.pickFiles ?? _platformPick)();
     if (files.isEmpty || !mounted) return;
     final l10n = context.l10n;
@@ -100,7 +103,7 @@ class _AttachDocumentButtonState extends ConsumerState<AttachDocumentButton> {
     return IconButton(
       tooltip: context.l10n.chatAttachDocument,
       icon: const Icon(Icons.note_add_outlined),
-      onPressed: widget.enabled ? _attach : null,
+      onPressed: widget.enabled ? attach : null,
     );
   }
 }

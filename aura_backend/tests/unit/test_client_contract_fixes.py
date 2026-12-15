@@ -63,6 +63,32 @@ class TestCapabilitiesAdvertiseTheKnowledgeUploadLimit:
         assert "limit_bytes" not in accepted_size.text
 
 
+class TestCapabilitiesAdvertiseTheAttachmentLimit:
+    """INT-001: ``agent_tasks.max_attachment_bytes`` is the limit ``/agents/tasks/attachments``
+    enforces, read from the same setting, so a configured limit is what the client sees."""
+
+    def test_advertised_equals_enforced(self, monkeypatch) -> None:
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        monkeypatch.setenv("AURA_AGENT_TASKS_ATTACHMENT_MAX_BYTES", "2048")
+        container = Container(load_settings(refresh=True, validate=False))
+        with _client(container) as client:
+            advertised = client.get("/api/v3/capabilities").json()["agent_tasks"]["max_attachment_bytes"]
+            refused = client.post(
+                "/api/v3/agents/tasks/attachments",
+                files={"file": ("big.txt", b"x" * (advertised + 1), "text/plain")},
+            )
+        assert advertised == 2048
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["details"]["limit_bytes"] == advertised
+
+    def test_default_is_advertised(self, container) -> None:
+        with _client(container) as client:
+            body = client.get("/api/v3/capabilities").json()["agent_tasks"]
+        assert body["max_attachment_bytes"] == container.settings.agent_tasks.attachment_max_bytes
+
+
 class TestMemoryOffset:
     @pytest.fixture
     def client(self, container):

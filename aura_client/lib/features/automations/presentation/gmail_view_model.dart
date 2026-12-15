@@ -5,9 +5,9 @@ import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sig
 
 import 'package:aura_client/l10n/l10n.dart';
 
-import '../../calendar/data/calendar_repository.dart';
 import '../../tasks/data/task_repository.dart';
 import '../data/automation_repository.dart';
+import 'automation_errors.dart';
 
 @immutable
 class GmailUiState {
@@ -56,7 +56,7 @@ class GmailViewModel extends Notifier<GmailUiState> {
       return null;
     } catch (e) {
       state = state.copyWith(loading: false);
-      return currentL10n.automationsGmailFetchError('$e');
+      return currentL10n.automationsGmailFetchError(automationFailureReason(e));
     }
   }
 
@@ -71,7 +71,7 @@ class GmailViewModel extends Notifier<GmailUiState> {
     } catch (e) {
       final analyzing = Set<String>.from(state.analyzingIds)..remove(email.id);
       state = state.copyWith(analyzingIds: analyzing);
-      return currentL10n.automationsGmailAnalysisFailed('$e');
+      return currentL10n.automationsGmailAnalysisFailed(automationFailureReason(e));
     }
   }
 
@@ -81,14 +81,6 @@ class GmailViewModel extends Notifier<GmailUiState> {
           priority: urgent ? 'high' : 'medium',
           category: category.toLowerCase(),
           dueDate: item.dueDate,
-        );
-  }
-
-  Future<void> importSuggestedEvent(EmailAnalysisResult analysis) {
-    return ref.read(calendarRepositoryProvider).addEvent(
-          title: analysis.eventTitle!,
-          startTime: analysis.eventStart!,
-          endTime: analysis.eventEnd ?? analysis.eventStart!.add(const Duration(hours: 1)),
         );
   }
 }

@@ -8,7 +8,7 @@ function BrandMark({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-[10px] bg-linear-135 from-brand to-brand-2 text-[15px] font-extrabold text-white shadow-glow",
+        "grid size-8 shrink-0 place-items-center rounded-[10px] bg-linear-135 from-brand-strong to-brand-2-strong text-[15px] font-extrabold text-white shadow-glow",
         className,
       )}
     >

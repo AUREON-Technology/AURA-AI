@@ -191,6 +191,9 @@ exec { $shell } $shell or die "exec $shell: $!";
 /// backstop, `Isolate.spawn`'s `onExit` also delivers `null` once the isolate itself has gone.
 const String _readerStoppedMessage = 'reader-stopped';
 
+/// `errno` for "no such file or directory" -- the same number on Linux and macOS.
+const int _enoent = 2;
+
 class PosixPtySession implements PtySessionInterface {
   PosixPtySession({
     required this.sessionId,
@@ -198,6 +201,7 @@ class PosixPtySession implements PtySessionInterface {
     String? shellExecutable,
     this.initialCols = 80,
     this.initialRows = 24,
+    this.perlExecutable = 'perl',
   }) : shellExecutable = shellExecutable ?? _defaultShell();
 
   /// `$SHELL` reflects the user's actual configured shell (zsh on modern macOS, whatever the
@@ -214,6 +218,10 @@ class PosixPtySession implements PtySessionInterface {
   @override
   final String workingDirectory;
   final String shellExecutable;
+
+  /// The helper that becomes the shell (see this file's top comment). A parameter so a test can name
+  /// one that does not exist; production always uses the `perl` on `PATH`.
+  final String perlExecutable;
   final int initialCols;
   final int initialRows;
 
@@ -275,10 +283,18 @@ class PosixPtySession implements PtySessionInterface {
 
     try {
       _process = await Process.start(
-        'perl',
+        perlExecutable,
         ['-e', _perlHelperScript, slavePath, '$_tiocsctty', shellExecutable],
         workingDirectory: workingDirectory,
       );
+    } on ProcessException catch (error) {
+      _closeFds();
+      // ENOENT: there is no such program on PATH, so the fix is to install perl -- say so in a
+      // type the daemon can turn into a translated, actionable message (N-1).
+      if (error.errorCode == _enoent) {
+        throw PtyHelperMissing('$perlExecutable was not found on PATH');
+      }
+      throw PtyException('failed to spawn pty helper process (is perl on PATH?): $error');
     } catch (error) {
       _closeFds();
       throw PtyException('failed to spawn pty helper process (is perl on PATH?): $error');

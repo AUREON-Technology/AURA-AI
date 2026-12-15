@@ -6,6 +6,7 @@ import '../../../core/network/aura_failure.dart';
 import '../../../core/network/aura_failure_view.dart';
 import '../../../l10n/l10n.dart';
 import '../data/approvals_history.dart';
+import 'held_approvals_section.dart';
 
 /// The first page for a filter (`null` is every status). Further pages are fetched by the page.
 final approvalsFirstPageProvider =
@@ -13,7 +14,8 @@ final approvalsFirstPageProvider =
   (ref, filter) => ref.read(approvalsHistoryClientProvider).page(status: filter?.name),
 );
 
-/// What AURA asked to do, and what was decided -- `GET /approvals`, read-only.
+/// What waits on the person across their chats ([HeldApprovalsSection]), then what AURA asked to
+/// do and what was decided -- `GET /approvals`, read-only.
 class ApprovalsPage extends ConsumerStatefulWidget {
   const ApprovalsPage({super.key});
 
@@ -65,6 +67,8 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
       appBar: AppBar(title: Text(l10n.approvalsTitle)),
       body: Column(
         children: [
+          // Held calls across every chat, above the record of past decisions.
+          const HeldApprovalsSection(),
           SizedBox(
             height: 56,
             child: ListView(

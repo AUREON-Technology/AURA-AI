@@ -10,6 +10,7 @@ import json
 import secrets
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 
 from ..domain.billing import Payment, PaymentStatus, StoreBinding, Subscription, SubscriptionStatus
 from ..domain.errors import AuthenticationError, ValidationError
@@ -59,9 +60,16 @@ class InMemoryPaymentStore:
                 and p.workspace_id is not None and (before is None or p.created_at < before)]
         return sorted(rows, key=lambda p: (p.created_at, p.id))
 
-    async def for_workspace(self, workspace_id: str, *, limit: int) -> list[Payment]:
-        rows = [p for p in self._rows.values() if p.workspace_id == workspace_id]
+    async def for_workspace(self, workspace_id: str, *, limit: int, before: Payment | None = None) -> list[Payment]:
+        rows = [p for p in self._rows.values() if p.workspace_id == workspace_id
+                and (before is None or (p.created_at, p.id) < (before.created_at, before.id))]
         return sorted(rows, key=lambda p: (p.created_at, p.id), reverse=True)[:limit]
+
+    async def payable(self, workspace_id: str, *, now: datetime) -> list[Payment]:
+        rows = [p for p in self._rows.values() if p.workspace_id == workspace_id and (
+            p.status is PaymentStatus.RECEIVED
+            or (p.status is PaymentStatus.PENDING and (p.expires_at is None or p.expires_at > now)))]
+        return sorted(rows, key=lambda p: (p.created_at, p.id), reverse=True)
 
     async def mark(self, payment_id, status, *, provider_ref, paid_at, expected=(PaymentStatus.PENDING,)) -> Payment | None:
         async with self._lock:
@@ -134,13 +142,20 @@ class FakePaymentProvider:
 
 
 class InMemoryBillingContactStore:
-    def __init__(self) -> None:
+    """``workspace_exists``: ``async (workspace_id) -> object | None``, the tenancy store's lookup. Set,
+    a row whose workspace is gone is dropped, as Postgres's ``ON DELETE CASCADE`` (0027) drops it."""
+
+    def __init__(self, workspace_exists: Any = None) -> None:
         self._rows: dict[str, tuple[str, str]] = {}
+        self._workspace_exists = workspace_exists
 
     async def put(self, workspace_id: str, email: str, at: datetime, set_by: str = "") -> None:
         self._rows[workspace_id] = (email, set_by)
 
     async def get(self, workspace_id: str) -> tuple[str, str] | None:
+        if (workspace_id in self._rows and self._workspace_exists is not None
+                and await self._workspace_exists(workspace_id) is None):
+            del self._rows[workspace_id]
         return self._rows.get(workspace_id)
 
 

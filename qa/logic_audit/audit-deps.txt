@@ -1,0 +1,6 @@
+# Auditor-only environment (not the backend lock). Versions are the ones the reported runs used.
+inspect-ai==0.3.295
+z3-solver==5.4.2.0
+pytest==9.2.0
+httpx==0.29.0
+pyarrow==26.0.1

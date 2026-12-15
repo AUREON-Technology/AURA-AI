@@ -1,0 +1,19 @@
+import sys
+from fpdf import FPDF
+F="/home/user/AURA-AI/aura_client/assets/fonts/cairo/"
+AR="مرحباً بكم في أورا. هذا تقرير تجريبي يحتوي على نص عربي مشكّل بالكامل، مع أرقام ١٢٣ و 2026."
+MIX="خطة المشروع (Project Plan) للإصدار v3.2 — يجب إرسال التقرير إلى team@example.com قبل 15/12."
+EN="Quarterly summary: revenue grew 12% and the Arabic text below must render shaped and right-to-left."
+pdf=FPDF(); pdf.add_font("Cairo","",F+"Cairo-Regular.ttf"); pdf.add_font("Cairo","B",F+"Cairo-Bold.ttf")
+pdf.set_text_shaping(True)
+pdf.add_page(); pdf.set_font("Cairo","B",18); pdf.cell(0,12,"تقرير AURA — AURA Report",new_x="LMARGIN",new_y="NEXT",align="C")
+pdf.set_font("Cairo","",13)
+pdf.multi_cell(0,9,EN,new_x="LMARGIN",new_y="NEXT")
+pdf.multi_cell(0,9,AR,align="R",new_x="LMARGIN",new_y="NEXT")
+pdf.multi_cell(0,9,MIX,align="R",new_x="LMARGIN",new_y="NEXT")
+pdf.ln(4)
+with pdf.table(text_align="RIGHT") as t:
+    for row in (("القيمة","البند"),("١٢٠٠","الإيرادات"),("350 USD","المصروفات")):
+        r=t.row()
+        for c in row: r.cell(c)
+pdf.output(sys.argv[1])

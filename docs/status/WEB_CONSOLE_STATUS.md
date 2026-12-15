@@ -4,7 +4,7 @@
 (Next 15.5.27). On Railway it moves to its own host, `https://console.aureon-ai.tech/`, served
 from the root; the VPS stacks keep `/console` (see "Domain move" below). The Flutter client's web
 target (`aura_client/web/`) is a different thing: it is built locally but deployed nowhere.
-Evidence scale and refresh steps: [README.md](README.md).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary; then the seven-section console layout, see Changed since 2026-10-01).
 
 ## Domain move to `console.aureon-ai.tech` (2026-11-18)
 
@@ -42,6 +42,7 @@ design: [ADR-037](../architecture/037-console-control-center.md); gap: GAP-067. 
 | Vector DB tab (stage 5): health, collections, snapshots, restore that keeps the replaced state | TESTED locally 2026-11-22, mock gateway only, not CI-run | `settings/vector/page.tsx`; 4 stage-5 tests in `tests/e2e/control-center.spec.ts` |
 | Cloudflare tab, Usage and R2 views (stage 6, C3): today's Workers AI requests and neurons against the 10,000-neuron free-plan allowance (a bar, with "not for billing" and the plan caveat), requests only when Cloudflare names no neuron field; the R2 buckets with lock rules where known; a clear state for no permission, Cloudflare unreachable and "R2 is not enabled on this account" | BUILT, TESTED locally 2026-11-23, mock gateway only, not CI-run, **not proven** | `src/components/cloudflare/{usage,r2}-panel.tsx`; 6 tests at the end of `tests/e2e/control-center.spec.ts` (usage ok, no permission, no neuron figure and outage, R2 not enabled, R2 list, Arabic right to left). Nothing has run against real Cloudflare; the neuron field name is unconfirmed |
 | Live: Super Admin opens Settings, Admin refused; a real step-up; a token saved and verified; one change rolled back automatically after a forced unhealthy deploy | OPEN | GAP-067 exit condition |
+| Route-level error page for every console page, a loading state on `/users`, and a light / dark / device theme switch in the header (UX-17) | BUILT 2026-12-11, not run: no `npm ci` in the environment it was written in, so `tsc`, lint and Playwright were not run locally | `app/(console)/error.tsx` (a route-level `loading.tsx` was tried and removed: it delayed each page's first data fetch, so a sign-out in the live suite raced the page's own redirect to `/login`), `src/components/theme-toggle.tsx`, `src/lib/theme.ts`, the generated theme-choice block in `app/globals.css` (`design/tokens/build.mjs --check` clean); `tests/e2e/theme.spec.ts` |
 
 Local checks: on 2026-11-21 (stage 1), `tsc --noEmit`, `npm run lint` and `npm run build` were clean
 and Playwright gave 72 passed. On 2026-11-22 (stage 2), the same checks were clean and Playwright
@@ -52,7 +53,18 @@ same checks were clean and Playwright gave 95 passed, 32 of them in `control-cen
 
 ## Summary
 
-The console is built: 10 pages (11 with the unmerged Customers page, PR #246), Google sign-in for Developer+ roles, and a same-origin proxy that
+**Update 2026-12-13 (launch-gap fixes for the console and the public site `aura_web`, branch
+`claude/console-site-launch-gaps`; written for the docs PR that merges after it; evidence is in that
+PR, nothing re-run for this note, not seen live).** DS-1 a darker brand gradient so white text
+reaches at least 6.29:1, in the console and the site; ADM-2 sign-in returns to `?next=` with
+open-redirect checks; ADM-1 the approval dialog names the item and takes an optional reason (note);
+ADM-4 local dates with zone names, sale windows labelled with their zone; ADM-14 a console
+not-found page; ADM-22 sign-in pending/error states and step-up callback states. Site: WEB-2 a plan
+CTA button; WEB-3 the header wraps; WEB-6 the download button is honest off Windows and when there is
+no build; WEB-7 a generic 404 and a plain app-missing page. **Still open:** WEB-4 (Arabic public
+pages, out of scope).
+
+The console is built: 10 pages (11 with the Customers page, merged with PR #246 on 2026-11-18; 27 `page.tsx` routes counting each Settings tab, the Customers sub-pages, `/login` and `/step-up/callback`, as of 2026-12-11), Google sign-in for Developer+ roles, and a same-origin proxy that
 turns a cookie into a Bearer token against `/api/v3/admin/*`. It is wired into both compose files
 and both nginx server blocks. None of it is proven:
 - It is **not served anywhere reachable today**: `aureon-ai.tech/console/login` returns 404 on
@@ -76,7 +88,7 @@ and both nginx server blocks. None of it is proven:
 | Providers: ADR-030 ceiling, `third_party`, `may_train_on_prompts` | OPEN | `router.stats()` emits them, but `src/lib/types.ts` `ProviderRow` lacks the fields |
 | Prompts (pin version) | BUILT; e2e spec | `prompts/page.tsx` |
 | Approvals (any kind, including `blueprint_deployment`) | BUILT; e2e spec | `approvals/page.tsx`; `admin.py` |
-| Customers (SaaS P1-F3: subscribed workspaces, plan, status, last payment; SuperAdmin-only "Extend grace" for Fawry subscriptions behind on payment) | BUILT; TESTED locally 2026-11-18 (lint, build, e2e 40 passed incl. 5 in `customers.spec.ts`), not CI-run, branch `claude/saas-production-readiness-f5i61d` (PR #246), unmerged | `customers/page.tsx`; `aura_core/api/billing.py` `/admin/customers`, `/admin/customers/{id}/extend-grace`. Not proven against a real gateway: the mock enforces the same gates and refusals as `BillingService.extend_grace` |
+| Customers (SaaS P1-F3: subscribed workspaces, plan, status, last payment; SuperAdmin-only "Extend grace" for Fawry subscriptions behind on payment) | BUILT; TESTED locally 2026-11-18 (lint, build, e2e 40 passed incl. 5 in `customers.spec.ts`), not CI-run, merged with PR #246 on 2026-11-18. Payment history per workspace and the held-payments queue (WP-11, FR-052) added on branch `Anas/billing-wp11-12-payments` | `customers/page.tsx`, `customers/payments/page.tsx`, `customers/held/page.tsx`; `aura_core/api/billing.py` `/admin/customers`, `/admin/customers/{id}/extend-grace`. Not proven against a real gateway: the mock enforces the same gates and refusals as `BillingService.extend_grace` |
 | Customers: add customer and record an offline payment, Users directory, sign-in invitation (SaaS P1-G) | BUILT; TESTED locally 2026-12-04 (type check, lint, Playwright 140 passed on the mock gateway incl. 6 in `offline-payments.spec.ts`; 2026-12-05 "Void payment" added, suite 139 passed after rebasing on `main`, 7 in that spec), not CI-run, not deployed, not tried against a real gateway or real Google step-up | `record-payment-panel.tsx`, `invite-to-sign-in.tsx`, `customers/page.tsx`, `users/page.tsx` |
 | Access (operators, roles, session revoke, GDPR forget, last-SuperAdmin guard) | BUILT; e2e spec; backend TESTED at `dc87beb` | `access/page.tsx`; `tests/unit/test_admin_platform.py`. #188 (`3e4e0f5`, `0e27c51`): grant/remove roles, shows who granted each, and assignments now take effect in role resolution — needs migration `0015`, which production lacks (CB-43); not CI-run (CB-44) |
 | Knowledge, Models, Learning, Audit | BUILT; no spec | `knowledge/`, `models/`, `learning/`, `audit/` pages |
@@ -128,12 +140,23 @@ and both nginx server blocks. None of it is proven:
    - A postcss advisory whose fix needs Next 16.
    - SEC-14: the secret-scan test does not cover `aura_admin/`.
    - CLAUDE.md still calls the console "lightly used".
+8. **WEB-4 (public site):** Arabic public pages, left out of the 2026-12-13 launch-gap work.
 
 ## Changed since 2026-10-01
 
+- 2026-12-14, `claude/knowledge-force-all` (draft PR, not deployed): Knowledge screen's Sources card gains a Super Admin "Force all" button with a reason and typed confirmation (ADR-078 amendment).
+- 2026-12-13, `claude/knowledge-licence-force-add` (draft PR, not deployed): Knowledge screen gains a force checkbox and reason on Register and Provenance, a "forced" licence badge and a "Forced by" line (ADR-078).
 - `1732618` (2026-10-11): `npm audit fix`, Next 15.5.23 → 15.5.27. Self-approvals are now
   recorded in the audit log.
 - `feb32d6` (2026-10-12): the Dockerfile installs with `npm ci` from the lockfile.
+- 2026-12-13, `claude/console-site-launch-gaps`: DS-1, ADM-1/2/4/14/22, WEB-2/3/6/7 (see the
+  2026-12-13 update in Summary).
+- 2026-12-13, `claude/simpler-admin-web-layout`: the console sidebar is seven sections with tabs
+  (Health, AI stack, Knowledge, People and billing, Approvals, History, Platform; Settings is now
+  Platform, Audit and Settings > Changes are one History list), every old page address redirects
+  (`aura_admin/src/lib/redirects.ts`), and every public site page shares one header. BUILT, not run
+  (no lint, typecheck, build or e2e run on this branch yet). Plan and URL map:
+  [`docs/plans/simpler-admin-web-layout_plan.md`](../plans/simpler-admin-web-layout_plan.md).
 
 ## Next steps
 

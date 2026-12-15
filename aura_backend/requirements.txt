@@ -47,6 +47,11 @@ opentelemetry-exporter-otlp-proto-http>=1.24.0
 # `tesseract-ocr` system binary too -- see the Dockerfile's runner stage.
 pytesseract>=0.3.10
 pillow>=10.0.0
+# ADR-074 `create_pdf` (aura_core/adapters/pdf_renderer.py): PDF layout (fpdf2) with Arabic shaping
+# through HarfBuzz (uharfbuzz). Both ship wheels, so the image needs no system packages; fpdf2 imported
+# lazily inside the renderer. The Cairo font it draws with is bundled in aura_core/adapters/fonts/.
+fpdf2>=2.8.0
+uharfbuzz>=0.40.0
 # Phase F2: self-hosted speech-to-text (aura_core/adapters/whisper_stt.py), CPU-only via
 # CTranslate2. TTS (aura_core/adapters/espeak_tts.py) needs no package here -- it shells out to
 # the `espeak-ng` system binary, also added in the Dockerfile's runner stage.

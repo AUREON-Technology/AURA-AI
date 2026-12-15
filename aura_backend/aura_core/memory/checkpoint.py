@@ -70,6 +70,11 @@ class SessionCheckpoint:
     #: How many messages of the session the checkpoint was written from.
     covers_messages: int = 0
     created_at: float = 0.0
+    #: Whether any of what this was distilled from came from a tainted turn (ADR-006, T-2). A
+    #: checkpoint is a model's rewrite of the transcript, so like a summary (KAN-101) it must carry
+    #: the provenance of its sources: whoever reads it later is reading that content. Sticky; a
+    #: checkpoint saved before this field existed reads as ``False`` (the provenance was not recorded).
+    tainted: bool = False
 
     def is_empty(self) -> bool:
         return not (self.decisions or self.completed or self.blockers or self.next_steps)
@@ -83,6 +88,8 @@ class SessionCheckpoint:
             "source": self.source,
             "covers_messages": self.covers_messages,
             "created_at": self.created_at,
+            # Only written when set, so untainted checkpoints keep their old shape.
+            **({"tainted": True} if self.tainted else {}),
         }
 
     @classmethod
@@ -104,6 +111,7 @@ class SessionCheckpoint:
             source=source if source in ("model", "extractive") else "extractive",
             covers_messages=covers,
             created_at=created,
+            tainted=bool(data.get("tainted", False)),
         )
 
     def to_json(self) -> str:

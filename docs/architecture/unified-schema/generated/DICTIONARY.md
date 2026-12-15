@@ -1,6 +1,6 @@
 # JERA unified schema: data dictionary (generated)
 
-Generated from the migrated PostgreSQL 16.15 catalog at Alembic revision `0054`: **119 tables, 1128 columns, 118 primary keys, 104 foreign keys, 22 unique constraints, 280 check constraints, 296 indexes, 8 triggers.** Do not edit by hand: run `python scripts/schema_docs.py` (see the README beside this file).
+Generated from the migrated PostgreSQL 16.15 catalog at Alembic revision `0063`: **126 tables, 1183 columns, 125 primary keys, 105 foreign keys, 22 unique constraints, 302 check constraints, 311 indexes, 9 triggers.** Do not edit by hand: run `python scripts/schema_docs.py` (see the README beside this file).
 
 ## Identity and tenancy (10 tables)
 
@@ -294,7 +294,7 @@ Triggers:
 
 ### `aura_archive_holds`
 
-PDF definition: none: Holds blocking deletion (0050).
+PDF definition: none: Holds blocking deletion (0058).
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -324,7 +324,7 @@ Indexes:
 
 ### `aura_archive_objects`
 
-PDF definition: none: S3 objects covered by an archive (0050).
+PDF definition: none: S3 objects covered by an archive (0058).
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -356,7 +356,7 @@ Indexes:
 
 ### `aura_archive_requests`
 
-PDF definition: none: Restore requests (0050); permanent erasure is not enabled.
+PDF definition: none: Restore requests (0058); permanent erasure is not enabled.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -394,7 +394,7 @@ Indexes:
 
 ### `aura_archives`
 
-PDF definition: none: Archive manifest (0050); no PDF definition yet: to be added to the PDF.
+PDF definition: none: Archive manifest (0058); no PDF definition yet: to be added to the PDF.
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -432,7 +432,7 @@ Indexes:
 - `ix_aura_archives_attributed`: `CREATE INDEX ix_aura_archives_attributed ON public.aura_archives USING btree (attributed_type, attributed_id, archived_at)`
 - `uq_aura_archives_live_scope`: `CREATE UNIQUE INDEX uq_aura_archives_live_scope ON public.aura_archives USING btree (scope_type, scope_id) WHERE (state = ANY (ARRAY['archiving'::text, 'archived'::text, 'restoring'::text]))`
 
-## Billing (12 tables)
+## Billing (15 tables)
 
 ### `aura_billing_accounts`
 
@@ -611,6 +611,7 @@ PDF definition: T-024 `payment_transactions`
 | `created_at` | `timestamp with time zone` | NOT NULL | `now()` |
 | `expires_at` | `timestamp with time zone` | null |  |
 | `paid_at` | `timestamp with time zone` | null |  |
+| `pricing` | `jsonb` | null |  |
 | `currency` | `text` | null |  |
 | `currency_source` | `text` | NOT NULL | `'unknown'::text` |
 | `kind` | `text` | NOT NULL | `'charge'::text` |
@@ -680,6 +681,60 @@ Indexes:
 Triggers:
 
 - `aura_plans_immutable`
+
+### `aura_price_versions`
+
+PDF definition: none: Editable prices (main revision 0052, WP-17); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `bigint` | NOT NULL | `nextval('aura_price_versions_id_seq'::regclass)` |
+| `kind` | `text` | NOT NULL |  |
+| `plan_id` | `text` | null |  |
+| `value` | `bigint` | NOT NULL |  |
+| `created_at` | `timestamp with time zone` | NOT NULL |  |
+| `created_by` | `text` | NOT NULL |  |
+| `existing_from` | `timestamp with time zone` | NOT NULL |  |
+
+Constraints:
+
+- `aura_price_versions_kind` (CHECK): `CHECK ((kind = ANY (ARRAY['plan'::text, 'vat'::text])))`
+- `aura_price_versions_notice` (CHECK): `CHECK ((existing_from >= created_at))`
+- `aura_price_versions_plan` (CHECK): `CHECK (((kind = 'plan'::text) = (plan_id IS NOT NULL)))`
+- `aura_price_versions_value` (CHECK): `CHECK ((((kind = 'plan'::text) AND (value > 0)) OR ((kind = 'vat'::text) AND ((value >= 0) AND (value <= 10000)))))`
+- `aura_price_versions_pkey` (PRIMARY KEY): `PRIMARY KEY (id)`
+
+Indexes:
+
+- `aura_price_versions_by_time`: `CREATE INDEX aura_price_versions_by_time ON public.aura_price_versions USING btree (created_at, id)`
+- `aura_price_versions_pkey`: `CREATE UNIQUE INDEX aura_price_versions_pkey ON public.aura_price_versions USING btree (id)`
+
+### `aura_sales`
+
+PDF definition: none: Sales and discounts (main revision 0052, WP-17); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | NOT NULL |  |
+| `plan_id` | `text` | null |  |
+| `percent` | `integer` | NOT NULL |  |
+| `starts_at` | `timestamp with time zone` | NOT NULL |  |
+| `ends_at` | `timestamp with time zone` | NOT NULL |  |
+| `created_at` | `timestamp with time zone` | NOT NULL |  |
+| `created_by` | `text` | NOT NULL |  |
+| `canceled_at` | `timestamp with time zone` | null |  |
+| `canceled_by` | `text` | null |  |
+
+Constraints:
+
+- `aura_sales_percent` (CHECK): `CHECK (((percent >= 1) AND (percent <= 90)))`
+- `aura_sales_window` (CHECK): `CHECK ((ends_at > starts_at))`
+- `aura_sales_pkey` (PRIMARY KEY): `PRIMARY KEY (id)`
+
+Indexes:
+
+- `aura_sales_by_end`: `CREATE INDEX aura_sales_by_end ON public.aura_sales USING btree (ends_at)`
+- `aura_sales_pkey`: `CREATE UNIQUE INDEX aura_sales_pkey ON public.aura_sales USING btree (id)`
 
 ### `aura_store_bindings`
 
@@ -777,6 +832,7 @@ PDF definition: T-019 `billing_accounts`, T-021 `subscriptions`
 | `card_token` | `text` | null |  |
 | `customer_profile_id` | `text` | null |  |
 | `updated_at` | `timestamp with time zone` | NOT NULL | `now()` |
+| `store_purchase_ref` | `text` | null |  |
 | `period_id` | `text` | null |  |
 
 Constraints:
@@ -811,6 +867,28 @@ Constraints:
 Indexes:
 
 - `aura_usage_counters_pkey`: `CREATE UNIQUE INDEX aura_usage_counters_pkey ON public.aura_usage_counters USING btree (workspace_id, metric, period)`
+
+### `aura_workspace_discounts`
+
+PDF definition: none: Workspace discounts (main revision 0052, WP-17); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `workspace_id` | `text` | NOT NULL |  |
+| `percent` | `integer` | NOT NULL |  |
+| `set_at` | `timestamp with time zone` | NOT NULL |  |
+| `set_by` | `text` | NOT NULL |  |
+| `note` | `text` | NOT NULL | `''::text` |
+
+Constraints:
+
+- `aura_workspace_discounts_percent` (CHECK): `CHECK (((percent >= 1) AND (percent <= 90)))`
+- `aura_workspace_discounts_workspace_id_fkey` (FOREIGN KEY): `FOREIGN KEY (workspace_id) REFERENCES aura_workspaces(id) ON DELETE RESTRICT` ON DELETE RESTRICT
+- `aura_workspace_discounts_pkey` (PRIMARY KEY): `PRIMARY KEY (workspace_id)`
+
+Indexes:
+
+- `aura_workspace_discounts_pkey`: `CREATE UNIQUE INDEX aura_workspace_discounts_pkey ON public.aura_workspace_discounts USING btree (workspace_id)`
 
 ## Conversations and memory (9 tables)
 
@@ -1116,7 +1194,11 @@ Indexes:
 - `ix_messages_user_updated`: `CREATE INDEX ix_messages_user_updated ON public.messages USING btree (user_id, updated_at)`
 - `messages_pkey`: `CREATE UNIQUE INDEX messages_pkey ON public.messages USING btree (id)`
 
-## Files, projects and sync (18 tables)
+Triggers:
+
+- `aura_messages_ensure_conversation`
+
+## Files, projects and sync (19 tables)
 
 ### `aura_code_projects`
 
@@ -1248,6 +1330,36 @@ Indexes:
 
 - `aura_files_pkey`: `CREATE UNIQUE INDEX aura_files_pkey ON public.aura_files USING btree (id)`
 - `uq_aura_files_active_path`: `CREATE UNIQUE INDEX uq_aura_files_active_path ON public.aura_files USING btree (project_id, path_bidx) WHERE (deleted_at IS NULL)`
+
+### `aura_generated_documents`
+
+PDF definition: none: Library of files the agent wrote (main revision 0051, ADR-074); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `text` | NOT NULL |  |
+| `owner_id` | `text` | NOT NULL |  |
+| `title` | `text` | NOT NULL |  |
+| `media_type` | `text` | NOT NULL |  |
+| `language` | `text` | NOT NULL |  |
+| `page_count` | `integer` | NOT NULL |  |
+| `size_bytes` | `integer` | NOT NULL |  |
+| `source_kind` | `text` | NOT NULL |  |
+| `source_id` | `text` | NOT NULL | `''::text` |
+| `content` | `bytea` | NOT NULL |  |
+| `created_at` | `timestamp with time zone` | NOT NULL | `now()` |
+
+Constraints:
+
+- `aura_generated_documents_pages` (CHECK): `CHECK ((page_count >= 1))`
+- `aura_generated_documents_size` (CHECK): `CHECK ((size_bytes >= 1))`
+- `aura_generated_documents_source` (CHECK): `CHECK ((source_kind = ANY (ARRAY['chat'::text, 'task'::text])))`
+- `aura_generated_documents_pkey` (PRIMARY KEY): `PRIMARY KEY (id)`
+
+Indexes:
+
+- `aura_generated_documents_by_owner`: `CREATE INDEX aura_generated_documents_by_owner ON public.aura_generated_documents USING btree (owner_id, created_at DESC, id DESC)`
+- `aura_generated_documents_pkey`: `CREATE UNIQUE INDEX aura_generated_documents_pkey ON public.aura_generated_documents USING btree (id)`
 
 ### `aura_idempotency_keys`
 
@@ -2594,10 +2706,11 @@ PDF definition: T-029 `sources`
 | `license_spdx` | `text` | null |  |
 | `license_status` | `text` | NOT NULL | `'unknown'::text` |
 | `attribution` | `text` | NOT NULL | `''::text` |
+| `license_override` | `jsonb` | null |  |
 
 Constraints:
 
-- `aura_knowledge_sources_license_status_check` (CHECK): `CHECK ((license_status = ANY (ARRAY['approved'::text, 'restricted'::text, 'unknown'::text])))`
+- `aura_knowledge_sources_license_status_check` (CHECK): `CHECK ((license_status = ANY (ARRAY['approved'::text, 'restricted'::text, 'unknown'::text, 'overridden'::text])))`
 - `aura_knowledge_sources_pkey` (PRIMARY KEY): `PRIMARY KEY (id)`
 
 Indexes:
@@ -2718,7 +2831,7 @@ Indexes:
 - `ix_aura_source_snapshots_hash`: `CREATE INDEX ix_aura_source_snapshots_hash ON public.aura_source_snapshots USING btree (content_hash)`
 - `ix_aura_source_snapshots_source`: `CREATE INDEX ix_aura_source_snapshots_source ON public.aura_source_snapshots USING btree (source_id, fetched_at DESC)`
 
-## Agents, approvals and audit (15 tables)
+## Agents, approvals and audit (18 tables)
 
 ### `aura_agent_runs`
 
@@ -3062,6 +3175,7 @@ Constraints:
 Indexes:
 
 - `aura_engineer_runs_pkey`: `CREATE UNIQUE INDEX aura_engineer_runs_pkey ON public.aura_engineer_runs USING btree (id)`
+- `ix_aura_engineer_runs_created`: `CREATE INDEX ix_aura_engineer_runs_created ON public.aura_engineer_runs USING btree (created_at, id)`
 - `ix_aura_engineer_runs_user_created`: `CREATE INDEX ix_aura_engineer_runs_user_created ON public.aura_engineer_runs USING btree (user_id, created_at DESC)`
 
 ### `aura_prompt_pins`
@@ -3112,6 +3226,38 @@ Indexes:
 - `aura_sandbox_usage_pkey`: `CREATE UNIQUE INDEX aura_sandbox_usage_pkey ON public.aura_sandbox_usage USING btree (key, sandbox_id)`
 - `aura_sandbox_usage_scope`: `CREATE INDEX aura_sandbox_usage_scope ON public.aura_sandbox_usage USING btree (scope_id, started_at)`
 
+### `aura_skill_proposals`
+
+PDF definition: none: Skills found online waiting for approval (main revision 0055, ADR-076); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | NOT NULL |  |
+| `owner_id` | `text` | NOT NULL |  |
+| `name` | `text` | NOT NULL |  |
+| `description` | `text` | NOT NULL | `''::text` |
+| `body` | `text` | NOT NULL |  |
+| `source` | `text` | NOT NULL |  |
+| `status` | `text` | NOT NULL |  |
+| `created_at` | `timestamp with time zone` | NOT NULL |  |
+| `decided_at` | `timestamp with time zone` | null |  |
+
+Constraints:
+
+- `aura_skill_proposals_body_check` (CHECK): `CHECK ((octet_length(body) <= 65536))`
+- `aura_skill_proposals_description_check` (CHECK): `CHECK ((length(description) <= 500))`
+- `aura_skill_proposals_name_check` (CHECK): `CHECK (((length(name) >= 1) AND (length(name) <= 80)))`
+- `aura_skill_proposals_owner_id_check` (CHECK): `CHECK ((length(owner_id) > 0))`
+- `aura_skill_proposals_source_check` (CHECK): `CHECK (((length(source) >= 1) AND (length(source) <= 300)))`
+- `aura_skill_proposals_status_check` (CHECK): `CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'dismissed'::text])))`
+- `aura_skill_proposals_pkey` (PRIMARY KEY): `PRIMARY KEY (id)`
+
+Indexes:
+
+- `aura_skill_proposals_pkey`: `CREATE UNIQUE INDEX aura_skill_proposals_pkey ON public.aura_skill_proposals USING btree (id)`
+- `ix_aura_skill_proposals_owner_status`: `CREATE INDEX ix_aura_skill_proposals_owner_status ON public.aura_skill_proposals USING btree (owner_id, status, created_at)`
+- `uq_aura_skill_proposals_owner_source`: `CREATE UNIQUE INDEX uq_aura_skill_proposals_owner_source ON public.aura_skill_proposals USING btree (owner_id, source)`
+
 ### `aura_tool_approvals`
 
 PDF definition: T-027 `action_approvals`
@@ -3153,6 +3299,27 @@ Indexes:
 - `ix_aura_tool_approvals_owner_created`: `CREATE INDEX ix_aura_tool_approvals_owner_created ON public.aura_tool_approvals USING btree (owner_id, created_at DESC, id DESC)`
 - `ix_aura_tool_approvals_owner_tool`: `CREATE INDEX ix_aura_tool_approvals_owner_tool ON public.aura_tool_approvals USING btree (owner_id, tool)`
 
+### `aura_tool_usage`
+
+PDF definition: none: Per-person daily tool usage counters (main revision 0056, FR-TL-02); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `owner_key` | `text` | NOT NULL |  |
+| `tool` | `text` | NOT NULL |  |
+| `day` | `date` | NOT NULL |  |
+| `calls` | `integer` | NOT NULL | `0` |
+
+Constraints:
+
+- `aura_tool_usage_calls` (CHECK): `CHECK ((calls >= 0))`
+- `aura_tool_usage_pkey` (PRIMARY KEY): `PRIMARY KEY (owner_key, tool, day)`
+
+Indexes:
+
+- `aura_tool_usage_by_day`: `CREATE INDEX aura_tool_usage_by_day ON public.aura_tool_usage USING btree (day)`
+- `aura_tool_usage_pkey`: `CREATE UNIQUE INDEX aura_tool_usage_pkey ON public.aura_tool_usage USING btree (owner_key, tool, day)`
+
 ### `aura_user_model_settings`
 
 PDF definition: T-003 `settings`
@@ -3177,6 +3344,34 @@ Constraints:
 Indexes:
 
 - `aura_user_model_settings_pkey`: `CREATE UNIQUE INDEX aura_user_model_settings_pkey ON public.aura_user_model_settings USING btree (owner_id)`
+
+### `aura_user_skills`
+
+PDF definition: none: Skills a person approved (main revision 0055, ADR-076); not part of this change; to be added to the PDF.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | NOT NULL |  |
+| `owner_id` | `text` | NOT NULL |  |
+| `name` | `text` | NOT NULL |  |
+| `description` | `text` | NOT NULL | `''::text` |
+| `body` | `text` | NOT NULL |  |
+| `source` | `text` | NOT NULL |  |
+| `created_at` | `timestamp with time zone` | NOT NULL |  |
+
+Constraints:
+
+- `aura_user_skills_body_check` (CHECK): `CHECK ((octet_length(body) <= 65536))`
+- `aura_user_skills_description_check` (CHECK): `CHECK ((length(description) <= 500))`
+- `aura_user_skills_name_check` (CHECK): `CHECK (((length(name) >= 1) AND (length(name) <= 80)))`
+- `aura_user_skills_owner_id_check` (CHECK): `CHECK ((length(owner_id) > 0))`
+- `aura_user_skills_source_check` (CHECK): `CHECK (((length(source) >= 1) AND (length(source) <= 300)))`
+- `aura_user_skills_pkey` (PRIMARY KEY): `PRIMARY KEY (id)`
+
+Indexes:
+
+- `aura_user_skills_pkey`: `CREATE UNIQUE INDEX aura_user_skills_pkey ON public.aura_user_skills USING btree (id)`
+- `ix_aura_user_skills_owner_created`: `CREATE INDEX ix_aura_user_skills_owner_created ON public.aura_user_skills USING btree (owner_id, created_at)`
 
 ## Learning and model operations (8 tables)
 

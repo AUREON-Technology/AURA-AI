@@ -152,6 +152,7 @@ class TestKernelHook:
         class _Req:
             user_id = UserId("alice")
             session_id = None
+            task_id = None
 
         class _Turn:
             value = "turn-1"
@@ -168,6 +169,7 @@ class TestKernelHook:
         class _Req:
             user_id = UserId("alice")
             session_id = None
+            task_id = None
 
         class _Turn:
             value = "t"

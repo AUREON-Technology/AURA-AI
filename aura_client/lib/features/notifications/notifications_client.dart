@@ -91,6 +91,11 @@ class NotificationsClient {
     return marked is int ? marked : 0;
   }
 
+  /// `POST /notifications/{id}/read`: marks one notification read, so tapping it clears just that
+  /// one from the server's unread count. Throws [AuraApiError] (404 for one that is gone).
+  Future<void> markRead(String id) =>
+      _api.json(method: 'POST', path: '/api/v3/notifications/${Uri.encodeComponent(id)}/read');
+
   Future<void> delete(String id) =>
       _api.json(method: 'DELETE', path: '/api/v3/notifications/${Uri.encodeComponent(id)}');
 }

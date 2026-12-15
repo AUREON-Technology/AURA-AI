@@ -125,3 +125,20 @@ def test_the_cmd_gives_every_worker_one_metrics_directory(tmp_path, configured) 
     assert out[0] == str(target)
     assert not (target / "counter_123.db").exists(), "stale counters would double-count"
     assert (target / "keep.txt").exists()
+
+
+@pytest.mark.parametrize("configured,expected", [(None, "4"), ("2", "2")])
+def test_the_cmd_exports_the_worker_count_uvicorn_runs_with(tmp_path, configured, expected) -> None:
+    """AG-031: the CMD starts ``--workers ${AURA_WORKERS:-4}``, but the app reads ``AURA_WORKERS``
+    itself (the in-memory-cache guard, LLM admission division) and, with the variable unset, saw
+    one worker while Railway ran four. The CMD must export the count it passes to uvicorn."""
+    import os
+    import subprocess
+
+    script = _cmd_script().replace("exec uvicorn", 'exec printf "%s %s\\n" "$AURA_WORKERS"', 1)
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    if configured is not None:
+        env["AURA_WORKERS"] = configured
+    out = subprocess.run(["sh", "-c", script], cwd=tmp_path, env=env, capture_output=True,
+                         text=True, check=True).stdout.split()
+    assert out[0] == expected

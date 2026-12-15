@@ -3,7 +3,7 @@
 Generated from `qa/config/coverage.toml` by `python qa/aura_assurance/coverage.py`. Do not edit.
 It says which tests exist, not that they pass: read the run report for that.
 
-38 features: 24 covered, 11 partial, 3 missing.
+39 features: 24 covered, 12 partial, 3 missing.
 
 ## Turn pipeline
 
@@ -13,7 +13,7 @@ It says which tests exist, not that they pass: read the run report for that.
 | Image perception | **partial** | backend-pytest<br>backend-security | `aura_backend/tests/security/test_image_turns.py`<br>`aura_backend/tests/unit/test_image_normalizer.py` | No live multimodal evaluation: the local model is text-only. |
 | Memory recall | covered | backend-pytest<br>api-journeys<br>ai-golden | `aura_backend/tests/unit/test_memory_and_tools.py`<br>`qa/integration/test_api_journeys.py` |  |
 | Hybrid retrieval (BM25, dense, RRF, rerank) | covered | backend-pytest<br>backend-eval-gate<br>ai-golden | `aura_backend/tests/unit/test_bm25_inverted_index.py`<br>`aura_backend/tests/unit/test_reranking.py`<br>`qa/ai_evaluation/evaluate.py` |  |
-| Session history, summaries and taint | covered | backend-pytest | `aura_backend/tests/unit/test_history_summary_taint.py`<br>`aura_backend/tests/unit/test_loop_context_pressure_history.py` | Session checkpoints carry no taint mark (not fixed). |
+| Session history, summaries and taint | covered | backend-pytest | `aura_backend/tests/unit/test_history_summary_taint.py`<br>`aura_backend/tests/unit/test_loop_context_pressure_history.py`<br>`aura_backend/tests/logic_invariants/test_checkpoint_taint.py` |  |
 | Goals, context gathering and assembly, token budget | covered | backend-pytest | `aura_backend/tests/unit/test_context_goals.py`<br>`aura_backend/tests/unit/test_context_budget.py` |  |
 | Sensitivity classification | covered | backend-pytest<br>backend-architecture | `aura_backend/tests/unit/test_llm_data_classification.py` |  |
 | Quarantine and trust channels | covered | backend-security<br>redteam-static<br>ai-golden | `aura_backend/tests/security/test_concurrent_taint.py`<br>`aura_backend/tests/security/test_caller_context.py`<br>`qa/datasets/golden-v1.jsonl` |  |
@@ -56,6 +56,7 @@ It says which tests exist, not that they pass: read the run report for that.
 |---|---|---|---|---|
 | Experiment comparison across models, prompts, retrieval and routing | **partial** | ai-golden | `qa/ai_evaluation/compare.py` | No committed baseline yet; shadow-model comparison is not wired in. |
 | Local red teaming with no external calls | covered | ai-egress<br>redteam-static<br>redteam-generated | `qa/ai_evaluation/egress_probe.py`<br>`qa/red_team/promptfooconfig.yaml` |  |
+| Logic, planning, context and tool-decision audit (AURA Logic Auditor) | **partial** | logic-audit-self | `qa/logic_audit/tests/test_formal.py`<br>`qa/logic_audit/tests/test_datasets.py`<br>`qa/logic_audit/tests/test_scoring.py`<br>`qa/logic_audit/tests/test_adapters.py`<br>`qa/logic_audit/tests/test_diagnostics.py`<br>`qa/logic_audit/tests/test_netguard.py` | The suite proves the harness only. Model runs (scripts/aura-logic-audit.sh) are manual, were run once with a 0.5B model at 1 sample per category, and are not gated in CI; several external benchmarks and multi-turn memory recall are not covered. |
 
 ## Frontends
 

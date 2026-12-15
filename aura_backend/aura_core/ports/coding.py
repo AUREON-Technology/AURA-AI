@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Mapping, Protocol, Sequence, runtime_checkable
 
 from ..domain.agent_runs import AgentRun, AgentStep
-from ..domain.engineering import AgentWorkspace, EngineerConsent, EngineerRun
+from ..domain.engineering import AgentWorkspace, EngineerConsent, EngineerRun, EngineerRunMeta
 from ..domain.identifiers import AgentRunId, UserId, WorkspaceId
 
 __all__ = [
@@ -23,6 +23,8 @@ __all__ = [
     "EngineerConsentStore",
     "McpToolDescriptor",
     "McpClient",
+    "RepoSummary",
+    "RepoBranch",
     "RepoFile",
     "RepoTree",
     "CodeHostClient",
@@ -37,6 +39,7 @@ __all__ = [
     "CloudSandbox",
     "CloudSandboxStore",
     "EngineerRunStore",
+    "EngineerRunOperatorReads",
     "AgentRunStore",
     "WorkspaceStore",
 ]
@@ -65,6 +68,33 @@ class McpClient(Protocol):
     async def call_tool(self, server: str, name: str, arguments: Mapping[str, Any]) -> str:
         """Invoke one tool and return its textual result."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class RepoSummary:
+    """Metadata for one repository accessible to the authenticated code-host identity."""
+
+    full_name: str
+    name: str
+    owner: str
+    private: bool = False
+    description: str = ""
+    default_branch: str = "main"
+    language: str = ""
+    html_url: str = ""
+    archived: bool = False
+    fork: bool = False
+    updated_at: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class RepoBranch:
+    """One branch of a repository."""
+
+    name: str
+    commit_sha: str = ""
+    protected: bool = False
+    is_default: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +128,14 @@ class CodeHostClient(Protocol):
     should need to know that.
     """
 
+    async def assert_repo_allowed(self, repo: str) -> None:
+        """Raise unless ``repo`` may be acted on (the deployment's allowlist, AG-008).
+
+        Callers that reach the forge by another route -- host-side ``git clone`` -- must ask this
+        first; the client's own methods already apply it.
+        """
+        ...
+
     async def get_file_contents(self, repo: str, path: str, *, ref: str | None = None) -> str:
         ...
 
@@ -127,6 +165,23 @@ class CodeHostClient(Protocol):
     async def list_repositories(self, *, limit: int = 100) -> list[dict[str, Any]]:
         """Repositories the linked account can push to, newest push first (ADR-064):
         ``{full_name, default_branch, private}``."""
+        ...
+
+    async def list_branches(
+        self, repo: str, *, protected_only: bool | None = None, limit: int = 100,
+    ) -> Sequence[RepoBranch]:
+        """Branches of ``repo``, the default branch first."""
+        ...
+
+    async def list_account_repositories(
+        self,
+        *,
+        visibility: str = "all",
+        affiliation: str = "owner,collaborator,organization_member",
+        sort: str = "updated",
+        limit: int = 100,
+    ) -> Sequence[RepoSummary]:
+        """All repositories accessible to the linked account (read or write), filtered by ``allowed_repos``."""
         ...
 
     async def commit_files(
@@ -595,6 +650,28 @@ class EngineerRunStore(Protocol):
 
     async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
         """One of the caller's own runs; another person's id is simply not found."""
+        ...
+
+    async def delete_for_user(self, user_id: UserId) -> int:
+        """Account erasure: every engineer-run row, agent run and agent step the person owns.
+        Not a client operation (the client never deletes runs). Returns rows removed."""
+        ...
+
+
+@runtime_checkable
+class EngineerRunOperatorReads(Protocol):
+    """The one cross-user read of the run ledger, for the operator console (ENG-A01).
+
+    Kept off :class:`EngineerRunStore` on purpose: every read there is owner-scoped by
+    construction, and a caller holding that port should not find an unscoped method beside the
+    scoped ones. This returns metadata only (:class:`EngineerRunMeta`), never a transcript, diff
+    or path, and only the admin route uses it.
+    """
+
+    async def list_recent_across_users(
+        self, *, since: datetime, limit: int = 200,
+    ) -> Sequence[EngineerRunMeta]:
+        """Runs created at or after ``since``, newest first, at most ``limit``."""
         ...
 
 

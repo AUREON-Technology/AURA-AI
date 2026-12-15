@@ -1,12 +1,16 @@
-// Phone Engineer tab, phase 1, Task 3: the Engineer screens are grey with #3170DC; the shell
-// around them, Copilot and You keep the app's own theme. The palette's values themselves are
-// pinned by test/desktop/engineer_theme_test.dart.
+// The phone and web app's Code screens are built in their own theme: the app's navy palette set
+// in Inter (navy redesign plan). The desktop IDE keeps its grey Engineer palette, pinned by
+// test/desktop/engineer_theme_test.dart.
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
+import 'package:aura_client/core/routing/side_menu.dart';
+import 'package:aura_client/core/database/database.dart' show ChatConversation;
+import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +18,6 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _engineerBlue = Color(0xFF3170DC);
-const _indigo = Color(0xFF6366F1);
 
 final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
 
@@ -34,14 +37,22 @@ Widget _shell(String start) {
         routes: [
           for (final path in ['/engineer-history', '/engineer-activity', '/usage', '/engineer-session/:id'])
             EngineerRoute(path: path, page: (_, _) => const Text('Engineer body')),
-          GoRoute(path: '/you', builder: (_, _) => const Text('You body')),
+          GoRoute(path: '/settings', builder: (_, _) => const Text('You body')),
           GoRoute(path: '/chat', builder: (_, _) => const Text('Chat body')),
         ],
       ),
     ],
   );
   return ProviderScope(
-    overrides: [parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0))],
+    overrides: [
+      parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
+      inboxBadgeCountProvider.overrideWithValue(0),
+      // What the phone side menu reads.
+      conversationsStreamProvider.overrideWith((ref) => Stream.value(const <String>[])),
+      conversationTitlesProvider.overrideWith((ref) => Stream.value(const <String, String?>{})),
+      conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
+      authProvider.overrideWith(_SignedOut.new),
+    ],
     child: MaterialApp.router(
       theme: AuraThemeV2.light,
       darkTheme: AuraThemeV2.dark,
@@ -53,6 +64,11 @@ Widget _shell(String start) {
   );
 }
 
+Future<void> _openSideMenu(WidgetTester tester) async {
+  tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
+  await tester.pumpAndSettle();
+}
+
 void _phone(WidgetTester tester) {
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
@@ -62,8 +78,9 @@ void _phone(WidgetTester tester) {
 
 void main() {
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-    testWidgets('an Engineer screen reads the engineer palette in ${mode.name}', (tester) async {
-      final engineer = mode == ThemeMode.light ? AuraPalette.engineerLight : AuraPalette.engineerDark;
+    testWidgets('a Code screen reads the app palette in Inter in ${mode.name}', (tester) async {
+      final app = mode == ThemeMode.light ? AuraPalette.light : AuraPalette.dark;
+      final code = mode == ThemeMode.light ? AuraThemeV2.codeLight : AuraThemeV2.codeDark;
       await tester.pumpWidget(MaterialApp(
         theme: AuraThemeV2.light,
         darkTheme: AuraThemeV2.dark,
@@ -73,8 +90,10 @@ void main() {
       await tester.pumpAndSettle();
 
       final palette = _paletteAt(tester, find.text('page'));
-      expect(palette.brand, _engineerBlue);
-      expect(palette.background, engineer.background);
+      expect(palette, same(app));
+      expect(palette.brand, isNot(_engineerBlue));
+      expect(Theme.of(tester.element(find.text('page'))).textTheme.bodyMedium?.fontFamily,
+          code.textTheme.bodyMedium?.fontFamily);
     });
   }
 
@@ -119,21 +138,22 @@ void main() {
     );
   });
 
-  testWidgets('the bottom bar keeps the app theme on the Engineer tab', (tester) async {
+  testWidgets('the side menu and the Code tab share the navy palette', (tester) async {
     _phone(tester);
     await tester.pumpWidget(_shell('/engineer-history'));
     await tester.pumpAndSettle();
+    await _openSideMenu(tester);
 
-    expect(_paletteAt(tester, find.text('Engineer body')).brand, _engineerBlue);
-    expect(_paletteAt(tester, find.byType(NavigationBar)).brand, _indigo);
+    expect(_paletteAt(tester, find.text('Engineer body')), same(AuraPalette.light));
+    expect(_paletteAt(tester, find.byKey(const ValueKey('side-menu'))), same(AuraPalette.light));
   });
 
-  testWidgets('Copilot and You keep the indigo palette', (tester) async {
+  testWidgets('Copilot and You use the navy palette', (tester) async {
     _phone(tester);
-    for (final (path, body) in [('/you', 'You body'), ('/chat', 'Chat body')]) {
+    for (final (path, body) in [('/settings', 'You body'), ('/chat', 'Chat body')]) {
       await tester.pumpWidget(_shell(path));
       await tester.pumpAndSettle();
-      expect(_paletteAt(tester, find.text(body)).brand, _indigo, reason: path);
+      expect(_paletteAt(tester, find.text(body)), same(AuraPalette.light), reason: path);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -145,10 +165,12 @@ void main() {
       await tester.pumpWidget(_shell(path));
       await tester.pumpAndSettle();
       expect(find.byTooltip(_en.coreAskCopilotTooltip), findsNothing, reason: path);
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1, reason: path);
+      // The page belongs to Code, which the side menu marks.
+      await _openSideMenu(tester);
+      expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isTrue, reason: path);
       await tester.pumpWidget(const SizedBox());
     }
-    await tester.pumpWidget(_shell('/you'));
+    await tester.pumpWidget(_shell('/settings'));
     await tester.pumpAndSettle();
     expect(find.byTooltip(_en.coreAskCopilotTooltip), findsOneWidget);
   });

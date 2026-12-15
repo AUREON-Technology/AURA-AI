@@ -547,6 +547,37 @@ function isSecret(name, value) {
   return (!name.endsWith("_ENV") && SECRET_NAME.test(name)) || /^[a-z][a-z0-9+.-]*:\/\/[^/@\s]+@/i.test(value || "");
 }
 
+
+// A global source with provenance and an approved licence, as the gateway lists one.
+function sourceWithProvenance(id) {
+  return {
+    id, type: "web", uri: `https://example.com/${id}`, enabled: true, trust_tier: 2, last_success_at: null,
+    owner: null, name: `${id} name`, publisher: "Example Press", domains: ["example.com"], language: "en",
+    license_spdx: "CC-BY-4.0", license_status: "approved", attribution: "Example Press", ingestible: true,
+  };
+}
+
+// A global source with no licence stated: the licence checks keep it out until it is forced
+// (ADR-078). Only tests/e2e/knowledge-ops.spec.ts's Force all test changes it.
+function opsSource(id) {
+  if (id !== "unlicensed-feed") return sourceWithProvenance(id);
+  return { ...sourceWithProvenance(id), license_spdx: null, license_status: "unknown", attribution: "", ingestible: false };
+}
+
+// ADM-1: a long digest, so the decide dialog's shortened form is visible.
+function connectorApproval() {
+  return {
+    id: "appr-conn",
+    kind: "connector_registration",
+    summary: "Register the CRM connector",
+    status: "pending",
+    artefact_digest: "sha256:9f2c4e1ab37d5e60c8f1aa02b4d7e9c3115f6a8d0e2b4c6d8f0a1b3c5d7e9f20",
+    expires_at: null,
+    decided_by: null,
+    note: "",
+  };
+}
+
 const state = {
   control: { platforms: {}, changes: [], nonces: {}, grants: {}, stepUps: 0, receivedTokens: [], vaultReady: true, railway: freshRailway(), space: freshSpace(), cf: freshCloudflare(), grafana: freshGrafana(), qdrant: freshQdrant() },
   operators: [
@@ -584,6 +615,9 @@ const state = {
       expires_at: null,
       decided_by: null,
     },
+    // Decided only by tests/e2e/approvals.spec.ts (ADM-1), as a SuperAdmin, so the Admin-level
+    // "Approve" in admin.spec.ts still matches one button. Reset by /__test/reset-approvals.
+    connectorApproval(),
   ],
   sources: [
     { id: "docs", type: "web", uri: "https://example.com/docs", enabled: true, trust_tier: 2, last_success_at: null },
@@ -592,8 +626,15 @@ const state = {
     // Deleted by the source-delete spec (audit A3); has live documents, so the gateway
     // refuses (409) a delete that does not say what happens to them.
     { id: "old-wiki", type: "web", uri: "https://example.com/old-wiki", enabled: true, trust_tier: 2, last_success_at: null },
+    // The three below carry provenance, as aura_core/api/admin.py _source_payload returns it. They are
+    // only touched by tests/e2e/knowledge-ops.spec.ts (reset by /__test/reset-ops): provenance and
+    // CAG pins on "handbook", takedown on "legacy-feed", a partial takedown on "stubborn-feed",
+    // Force all on "unlicensed-feed".
+    ...["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed"].map((id) => opsSource(id)),
   ],
   sourceDocumentCounts: { "old-wiki": 3 },
+  // What each approval decision sent (ADM-1: the optional note). Read by /__test/approval-decisions.
+  approvalDecisions: [],
   // Raw paths (with query) of every DELETE /admin/sources/..., for the specs to read.
   sourceDeletes: [],
   // access token -> status: GET /admin/me answers that status for that session only (an outage
@@ -642,6 +683,47 @@ const state = {
 };
 
 const CUSTOMERS_AT_START = JSON.stringify(state.customers);
+
+// WP-11: payment history per workspace and the held-payments queue (aura_core/billing/service.py
+// BillingService.payment_history / held_payments). Its own state and its own reset
+// (/__test/reset-payments), so payments.spec.ts never disturbs customers.spec.ts in another worker.
+const PAYMENT_PRICING = {
+  plan: "pro", seats: 1, list_net_piastres: 25000, discount_percent: 20, discount_source: "workspace",
+  net_piastres: 20000, vat_rate_bp: 1400, vat_piastres: 2800, gross_piastres: 22800, proration_piastres: 0,
+};
+function mockPayment(id, workspaceId, fields) {
+  return {
+    id, workspace_id: workspaceId, plan: "pro", seats: 1, amount_piastres: 22800, method: "PAYATFAWRY",
+    purpose: "renewal", status: "paid", held: false, reference: `REF-${id}`, created_at: "2026-11-01T10:00:00+00:00",
+    expires_at: null, paid_at: null, pricing: null, ...fields,
+  };
+}
+const PAYMENTS_AT_START = JSON.stringify({
+  billingOff: false,
+  // Newest first, as the gateway answers.
+  byWorkspace: {
+    "ws-ali": [
+      mockPayment("pay-ali-3", "ws-ali", { status: "mismatch", held: true, amount_piastres: 22800,
+        created_at: "2026-11-10T00:05:00+00:00", expires_at: "2026-11-13T00:05:00+00:00", paid_at: "2026-11-11T08:00:00+00:00",
+        pricing: PAYMENT_PRICING }),
+      mockPayment("pay-ali-2", "ws-ali", { status: "failed", created_at: "2026-10-10T00:05:00+00:00",
+        expires_at: "2026-10-13T00:05:00+00:00" }),
+      mockPayment("pay-ali-1", "ws-ali", { purpose: "initial", method: "OFFLINE:vodafone_cash", reference: "VC-778812",
+        amount_piastres: 25000, created_at: "2026-09-10T00:05:00+00:00", paid_at: "2026-09-10T00:05:00+00:00" }),
+    ],
+  },
+  held: [
+    { kind: "credited", at: "2026-11-12T09:00:00+00:00", workspace_id: "ws-team", workspace_name: "Nile Labs",
+      payment_id: "pay-team-9", detail: { days: 6, amount_piastres: 30000, plan: "team", seats: 5 },
+      payment: mockPayment("pay-team-9", "ws-team", { plan: "team", seats: 5, amount_piastres: 30000 }) },
+    { kind: "mismatch", at: "2026-11-11T08:00:00+00:00", workspace_id: "ws-ali", workspace_name: "Ali",
+      payment_id: "pay-ali-3", detail: { expected: 22800, paid: 20000 },
+      payment: mockPayment("pay-ali-3", "ws-ali", { status: "mismatch", held: true }) },
+    { kind: "needs_review", at: "2026-11-09T07:00:00+00:00", workspace_id: null, workspace_name: null,
+      payment_id: "pay-gone-1", detail: { reason: "workspace erased" }, payment: null },
+  ],
+});
+let payments = JSON.parse(PAYMENTS_AT_START);
 // aura_core/api/billing.py: the plans with a list price (free is not for sale).
 const SELLABLE_PLANS = [
   { id: "pro", workspace_kinds: ["personal"], min_seats: 1, max_seats: 1, price_piastres: 15000, per_seat: false },
@@ -699,7 +781,115 @@ function userPlans(subject) {
   };
 }
 
+// -- Operator operations added with the gateway/console gap fixes: service keys (ADR-029), source
+// provenance, takedown and CAG pins, the scorecard, the model monitor, cloud retention and the
+// billing cycle. Reset by /__test/reset-ops?area=...; each area is read by its own spec.
+const OPS_SOURCES = ["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed"];
+// SERVICE_ROUTES in aura_core/domain/service_keys.py.
+const SERVICE_ROUTES = ["POST /api/v3/chat", "POST /api/v3/knowledge/documents"];
+const ALLOWED_LICENCES = ["cc0-1.0", "cc-by-4.0", "mit", "apache-2.0"];
+
+function freshOps() {
+  return {
+    serviceKeys: [
+      {
+        key_id: "0123456789abcdef", name: "flame-in-freefall", principal: "service:flame-in-freefall",
+        routes: ["POST /api/v3/chat"], rate_per_minute: 10, created_at: "2026-11-30T09:00:00+00:00",
+        created_by: "root@aura.ai", revoked_at: null, revoked_by: null,
+      },
+    ],
+    // Every token ever issued, so a test can prove the list never returns one. Not an API.
+    issuedTokens: [],
+    issueHeaders: [],
+    provenanceWrites: [],
+    forceAlls: [],
+    takedowns: [],
+    pins: {},
+    // Documents a source "has contributed" (GET /admin/sources/{id}/documents lists the first 20).
+    documents: {
+      handbook: [
+        { id: "handbook:intro", title: "Introduction", version: 2 },
+        { id: "handbook:faq", title: "FAQ", version: 1 },
+        { id: "handbook:draft", title: "Draft notes", version: 1 },
+      ],
+    },
+    monitor: {
+      enabled: true,
+      report: {
+        generated_at: "2026-12-06T10:00:00+00:00", window_hours: 24, min_turns: 20,
+        models_observed: ["qwen2.5-7b", "llama-3.1-8b"], observations: 14,
+        drift: [
+          { model: "qwen2.5-7b", metric: "p95_latency_ms", turns: 240, status: "drift", reference: 1800, current: 3100, change: 0.7222, drift: true },
+        ],
+        findings: [],
+        skipped: [{ model: "llama-3.1-8b", metric: "groundedness", reason: "too few turns" }],
+        evaluation_triggered: false, action_required: "evaluate_or_retrain",
+        note: "Drift is measured against each series' pinned baseline; re-baseline deliberately after a model change.",
+      },
+    },
+    rebaselines: [],
+    retention: { enabled: true, dry_run: true, deletes: false, runs: [] },
+    billing: { enabled: true, cycles: [] },
+  };
+}
+state.ops = freshOps();
+
+// Which parts of state.ops each spec owns: specs run in parallel against one gateway, so a spec
+// resets only its own area (POST /__test/reset-ops?area=...).
+const OPS_AREAS = {
+  "service-keys": ["serviceKeys", "issuedTokens", "issueHeaders"],
+  knowledge: ["provenanceWrites", "forceAlls", "takedowns", "pins", "documents"],
+  operations: ["monitor", "rebaselines", "retention"],
+  billing: ["billing"],
+};
+
+function resetOps(area) {
+  const fresh = freshOps();
+  for (const field of OPS_AREAS[area] ?? []) state.ops[field] = fresh[field];
+  if (area === "knowledge") {
+    state.sources = state.sources.filter((row) => !OPS_SOURCES.includes(row.id)).concat(OPS_SOURCES.map(opsSource));
+    for (const id of OPS_SOURCES) delete state.sourceDocumentCounts[id];
+  }
+}
+
 const SUPER_ADMIN_APPROVAL_KINDS = new Set(["connector_registration", "blueprint_deployment"]);
+
+const ENGINEER_ACTIVITY = {
+  generated_at: "2026-12-09T12:00:00+00:00",
+  window_hours: 24,
+  runs: {
+    available: true,
+    reason: null,
+    total: 3,
+    truncated: false,
+    people: 2,
+    by_status: { succeeded: 1, failed: 1, pending: 1 },
+    by_tool: { run_command: 2, edit_file: 1 },
+    recent: [
+      { id: "run-3", user_id: "u-bob", persona: "engineer", tool: "edit_file", status: "pending", created_at: "2026-12-09T11:57:00+00:00" },
+      { id: "run-2", user_id: "u-alice", persona: "engineer", tool: "run_command", status: "failed", created_at: "2026-12-09T11:56:00+00:00" },
+      { id: "run-1", user_id: "u-alice", persona: "engineer", tool: "run_command", status: "succeeded", created_at: "2026-12-09T11:55:00+00:00" },
+    ],
+  },
+  workspaces: {
+    enabled: true,
+    available: true,
+    by_status: { hot: 1, warm: 1 },
+    items: [
+      { id: "ws-1", user_id: "u-alice", repo: "acme/api", status: "hot", provider: "docker", last_active_at: "2026-12-09T11:55:00+00:00" },
+      { id: "ws-2", user_id: "u-bob", repo: "acme/web", status: "warm", provider: "railway", last_active_at: "2026-12-09T10:00:00+00:00" },
+    ],
+  },
+  daemons: { available: true, scope: "this_worker", people: 1, computers: 2 },
+};
+
+const ENGINEER_EMPTY = {
+  ...ENGINEER_ACTIVITY,
+  window_hours: 168,
+  runs: { ...ENGINEER_ACTIVITY.runs, total: 0, people: 0, by_status: {}, by_tool: {}, recent: [] },
+  workspaces: { enabled: false, available: true, by_status: {}, items: [] },
+  daemons: { available: true, scope: "this_worker", people: 0, computers: 0 },
+};
 
 function json(response, status, body) {
   response.writeHead(status, { "content-type": "application/json" });
@@ -981,6 +1171,29 @@ const server = http.createServer(async (request, response) => {
     json(response, 200, { ...views });
     return;
   }
+  // Operator operations (service keys, provenance, takedown, CAG pins, scorecard, model monitor,
+  // cloud retention, billing cycle): what reached the gateway, and switches for the unusual states.
+  if (method === "GET" && path === "/__test/ops") {
+    json(response, 200, {
+      issued_tokens: state.ops.issuedTokens, issue_headers: state.ops.issueHeaders,
+      provenance_writes: state.ops.provenanceWrites, force_alls: state.ops.forceAlls, takedowns: state.ops.takedowns, pins: state.ops.pins,
+      rebaselines: state.ops.rebaselines, retention_runs: state.ops.retention.runs, billing_cycles: state.ops.billing.cycles,
+    });
+    return;
+  }
+  if (method === "POST" && path === "/__test/reset-ops") {
+    resetOps(url.searchParams.get("area"));
+    json(response, 200, { reset: true });
+    return;
+  }
+  // { retention_deletes?: boolean, billing_enabled?: boolean }
+  if (method === "POST" && path === "/__test/ops-config") {
+    const body = await readBody(request);
+    if (typeof body.retention_deletes === "boolean") state.ops.retention.deletes = body.retention_deletes;
+    if (typeof body.billing_enabled === "boolean") state.ops.billing.enabled = body.billing_enabled;
+    json(response, 200, { ok: true });
+    return;
+  }
   if (method === "POST" && path === "/__test/reset-users") {
     state.users = JSON.parse(USERS_AT_START);
     json(response, 200, { reset: true });
@@ -988,6 +1201,35 @@ const server = http.createServer(async (request, response) => {
   }
   if (method === "GET" && path === "/__test/user-writes") {
     json(response, 200, { writes: state.users.writes });
+    return;
+  }
+  // WP-17: pricing.spec.ts resets only its own state, so it never pulls customers out from under
+  // customers.spec.ts or offline-payments.spec.ts running in another worker.
+  if (method === "POST" && path === "/__test/reset-approvals") {
+    const index = state.approvals.findIndex((row) => row.id === "appr-conn");
+    state.approvals[index] = connectorApproval();
+    state.approvalDecisions = [];
+    json(response, 200, { ok: true });
+    return;
+  }
+  if (method === "GET" && path === "/__test/approval-decisions") {
+    json(response, 200, { decisions: state.approvalDecisions });
+    return;
+  }
+  if (method === "POST" && path === "/__test/reset-pricing") {
+    state.pricing = undefined; // rebuilt with the starting prices on the next pricing call
+    json(response, 200, { ok: true });
+    return;
+  }
+  if (method === "POST" && path === "/__test/reset-payments") {
+    payments = JSON.parse(PAYMENTS_AT_START);
+    json(response, 200, { reset: true });
+    return;
+  }
+  // payments.spec.ts: AURA_BILLING_ENABLED off, for the payment routes only.
+  if (method === "POST" && path === "/__test/payments-billing-off") {
+    payments.billingOff = true;
+    json(response, 200, { ok: true });
     return;
   }
   if (method === "POST" && path === "/__test/reset-customers") {
@@ -1894,7 +2136,11 @@ const server = http.createServer(async (request, response) => {
   const sourceDocs = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/documents$/);
   if (method === "GET" && sourceDocs) {
     if (!coreGate(response, who, "Admin")) return;
-    json(response, 200, { count: state.sourceDocumentCounts[decodeURIComponent(sourceDocs[1])] ?? 0 });
+    const sourceId = decodeURIComponent(sourceDocs[1]);
+    const listed = state.ops.documents[sourceId];
+    json(response, 200, {
+      source_id: sourceId, count: listed ? listed.length : (state.sourceDocumentCounts[sourceId] ?? 0), documents: listed ?? [],
+    });
     return;
   }
   const sourceRow = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)$/);
@@ -1956,8 +2202,401 @@ const server = http.createServer(async (request, response) => {
     }
     row.status = body.approved ? "approved" : "rejected";
     row.decided_by = who.email;
+    // admin.py's ApprovalDecideRequest: `note` is optional and defaults to "".
+    row.note = typeof body.note === "string" ? body.note : "";
+    state.approvalDecisions.push({ id: row.id, approved: Boolean(body.approved), note: body.note });
     json(response, 200, { approval: row });
     return;
+  }
+
+  // aura_core/api/admin_service_keys.py (ADR-029): all three Super Admin. The token is in the answer
+  // to POST once and nowhere else; the list carries neither it nor the digest.
+  if (path === "/api/v3/admin/service-keys" && (method === "GET" || method === "POST")) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    if (method === "GET") {
+      json(response, 200, { keys: state.ops.serviceKeys });
+      return;
+    }
+    const body = await readBody(request);
+    state.ops.issueHeaders.push(request.headers["idempotency-key"] ?? null);
+    const allowedFields = new Set(["name", "routes", "rate_per_minute"]);
+    const extra = Object.keys(body).filter((field) => !allowedFields.has(field));
+    if (extra.length) {
+      json(response, 422, { detail: extra.map((field) => ({ type: "extra_forbidden", loc: ["body", field], msg: "Extra inputs are not permitted" })) });
+      return;
+    }
+    const rate = body.rate_per_minute ?? 10;
+    if (typeof body.name !== "string" || body.name.length < 2 || body.name.length > 48) {
+      json(response, 422, { detail: [{ type: "string_too_short", loc: ["body", "name"], msg: "String should have at least 2 characters" }] });
+      return;
+    }
+    if (!Number.isInteger(rate) || rate < 1 || rate > 600) {
+      json(response, 422, { detail: [{ type: "less_than_equal", loc: ["body", "rate_per_minute"], msg: "Input should be less than or equal to 600" }] });
+      return;
+    }
+    const routes = body.routes ?? ["POST /api/v3/chat"];
+    if (!Array.isArray(routes) || routes.length < 1 || routes.length > 8) {
+      json(response, 422, { detail: [{ type: "too_short", loc: ["body", "routes"], msg: "List should have at least 1 item" }] });
+      return;
+    }
+    const unknown = routes.filter((route) => !SERVICE_ROUTES.includes(route));
+    if (unknown.length) {
+      auraError(response, 422, "validation_error", "routes outside the service allowlist", false, { routes: unknown, allowed: SERVICE_ROUTES });
+      return;
+    }
+    if (!/^[a-z][a-z0-9-]{1,47}$/.test(body.name)) {
+      auraError(response, 422, "validation_error", "a service name is a lower-case slug of 2-48 characters, starting with a letter", false, { name: body.name });
+      return;
+    }
+    const keyId = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    const secret = Buffer.from(Array.from({ length: 32 }, () => Math.floor(Math.random() * 256))).toString("base64url");
+    const token = `aurask_${keyId}_${secret}`;
+    const key = {
+      key_id: keyId, name: body.name, principal: `service:${body.name}`, routes: [...new Set(routes)].sort(),
+      rate_per_minute: rate, created_at: new Date().toISOString(), created_by: who.email, revoked_at: null, revoked_by: null,
+    };
+    state.ops.serviceKeys.push(key);
+    state.ops.issuedTokens.push(token);
+    response.writeHead(201, { "content-type": "application/json", "cache-control": "no-store" });
+    response.end(JSON.stringify({ key, token, note: "Store this token now. It is not stored by AURA and cannot be shown again." }));
+    return;
+  }
+  const revokeKey = path.match(/^\/api\/v3\/admin\/service-keys\/([^/]+)\/revoke$/);
+  if (method === "POST" && revokeKey) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const key = state.ops.serviceKeys.find((row) => row.key_id === revokeKey[1]);
+    if (!key) {
+      auraError(response, 404, "not_found", `no service key '${revokeKey[1]}'`);
+      return;
+    }
+    if (!key.revoked_at) Object.assign(key, { revoked_at: new Date().toISOString(), revoked_by: who.email });
+    json(response, 200, { key });
+    return;
+  }
+
+  // aura_core/api/admin.py force_all_sources (ADR-078): Super Admin, a reason of 3 to 500
+  // characters. Forces every global source the licence checks keep out, approves one whose
+  // licence is already allowed, and leaves taken-down, per-user and ingestible ones alone. The
+  // older mock rows with no provenance at all ("docs", "flaky", ...) are left out of it, so the
+  // specs that use them in parallel never see them change.
+  if (method === "POST" && path === "/api/v3/admin/sources/force-all") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const reason = String(body.force_reason || "").trim();
+    if (reason.length < 3 || reason.length > 500) {
+      auraError(response, 422, "validation_error", "force_reason must be 3 to 500 characters");
+      return;
+    }
+    state.ops.forceAlls.push(body);
+    const forced = [];
+    const approved = [];
+    const left = [];
+    for (const source of [...state.sources].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (source.license_status === undefined) continue;
+      if (source.owner) left.push({ id: source.id, why: "per_user_source" });
+      else if (source.license_status === "restricted") left.push({ id: source.id, why: "taken_down" });
+      else if (["approved", "overridden"].includes(source.license_status)) left.push({ id: source.id, why: "already_in" });
+      else if (source.license_spdx && ALLOWED_LICENCES.includes(source.license_spdx.toLowerCase())) {
+        source.license_status = "approved";
+        source.ingestible = source.enabled;
+        approved.push(source.id);
+      } else {
+        source.license_status = "overridden";
+        source.license_override = {
+          by: "root@aura.local", by_user_id: "root", at: new Date().toISOString(), reason,
+          skipped_checks: [source.license_spdx ? "licence_not_on_allow_list" : "licence_not_stated"],
+          license_spdx: source.license_spdx || null,
+        };
+        source.ingestible = source.enabled;
+        forced.push(source.id);
+      }
+    }
+    json(response, 200, { forced, approved, left });
+    return;
+  }
+
+  // aura_core/api/admin.py update_source_provenance: Super Admin. A licence off the allow-list is
+  // refused with the list; a restricted source stays restricted unless `restricted: false` says so.
+  const provenance = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/provenance$/);
+  if (method === "PUT" && provenance) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const source = state.sources.find((row) => row.id === decodeURIComponent(provenance[1]));
+    if (!source) {
+      auraError(response, 404, "not_found", `unknown source '${provenance[1]}'`);
+      return;
+    }
+    const body = await readBody(request);
+    state.ops.provenanceWrites.push(body);
+    const checked = (spdx) => {
+      if (!spdx || !spdx.trim()) return "unknown";
+      if (!ALLOWED_LICENCES.includes(spdx.trim().toLowerCase())) {
+        const error = new Error("this licence is not accepted for the global corpus");
+        error.details = { license_spdx: spdx, allowed: ALLOWED_LICENCES };
+        throw error;
+      }
+      return "approved";
+    };
+    try {
+      let status = null;
+      // ADR-078: a forced update needs a reason and skips the licence checks; a takedown is still
+      // lifted only with restricted: false.
+      if (body.force === true) {
+        const reason = String(body.force_reason || "").trim();
+        if (reason.length < 3) throw new Error("a forced add needs force_reason: say why the licence checks are skipped");
+        if (body.restricted === true) throw new Error("force and restricted=true contradict each other");
+        if (source.license_status === "restricted" && body.restricted !== false) {
+          throw new Error("this source was taken down; send restricted=false with force to bring it back");
+        }
+        const spdx = typeof body.license_spdx === "string" ? body.license_spdx.trim() : source.license_spdx;
+        const skipped = !spdx ? ["licence_not_stated"]
+          : ALLOWED_LICENCES.includes(spdx.toLowerCase()) ? [] : ["licence_not_on_allow_list"];
+        status = skipped.length ? "overridden" : "approved";
+        source.license_override = skipped.length ? {
+          by: "root@aura.local", by_user_id: "root", at: new Date().toISOString(), reason,
+          skipped_checks: skipped, license_spdx: spdx || null,
+        } : source.license_override;
+      } else if (body.restricted === true) status = "restricted";
+      else if (body.license_spdx !== undefined && body.license_spdx !== null) {
+        status = source.license_status === "restricted" && body.restricted !== false ? null : checked(body.license_spdx);
+      } else if (body.restricted === false) status = checked(source.license_spdx);
+      for (const field of ["name", "publisher", "language", "license_spdx", "attribution"]) {
+        if (typeof body[field] === "string") source[field] = body[field].trim();
+      }
+      if (Array.isArray(body.domains)) source.domains = body.domains.map((d) => String(d).trim().toLowerCase()).filter(Boolean);
+      if (status) source.license_status = status;
+      if (source.license_status !== "overridden") source.license_override = null;
+      source.ingestible = ["approved", "overridden"].includes(source.license_status) && source.enabled;
+    } catch (err) {
+      auraError(response, 422, "validation_error", err.message, false, err.details);
+      return;
+    }
+    json(response, 200, { source });
+    return;
+  }
+
+  // aura_core/api/admin.py takedown_source: Super Admin, a reason of 3 to 500 characters, global
+  // sources only. The source stays listed as restricted and disabled; "stubborn-feed" retires only
+  // some of its documents, as a store failure would.
+  const takedown = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/takedown$/);
+  if (method === "POST" && takedown) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const id = decodeURIComponent(takedown[1]);
+    const body = await readBody(request);
+    if (typeof body.reason !== "string" || body.reason.length < 3 || body.reason.length > 500) {
+      json(response, 422, { detail: [{ type: "string_too_short", loc: ["body", "reason"], msg: "String should have at least 3 characters" }] });
+      return;
+    }
+    const source = state.sources.find((row) => row.id === id);
+    if (!source) {
+      auraError(response, 404, "not_found", `unknown source '${id}'`);
+      return;
+    }
+    state.ops.takedowns.push({ id, reason: body.reason, idempotency_key: request.headers["idempotency-key"] ?? null });
+    Object.assign(source, { license_status: "restricted", enabled: false, ingestible: false });
+    const retirement = id === "stubborn-feed"
+      ? { source_id: id, matched: 5, retired: 3, chunks_removed: 9, failed: ["stubborn-feed:d4", "stubborn-feed:d5"], complete: false }
+      : { source_id: id, matched: 4, retired: 4, chunks_removed: 12, failed: [], complete: true };
+    if (retirement.complete) {
+      state.sourceDocumentCounts[id] = 0;
+      if (state.ops.documents[id]) state.ops.documents[id] = [];
+    }
+    json(response, 200, { source, retirement });
+    return;
+  }
+
+  // aura_core/api/admin.py admin_pin_cag / admin_unpin_cag: Admin. A document under VERIFIED trust
+  // may not be pinned globally (CAGEngine.set_pin); an unknown one is a 404.
+  const cagPin = path.match(/^\/api\/v3\/admin\/knowledge\/documents\/([^/]+)\/cag-pin$/);
+  if (cagPin && (method === "POST" || method === "DELETE")) {
+    if (!coreGate(response, who, "Admin")) return;
+    const documentId = decodeURIComponent(cagPin[1]);
+    const known = Object.values(state.ops.documents).flat().find((doc) => doc.id === documentId);
+    if (!known) {
+      auraError(response, 404, "not_found", `document '${documentId}' not found`, false, { document_id: documentId });
+      return;
+    }
+    if (method === "POST" && documentId === "handbook:draft") {
+      auraError(response, 422, "validation_error", "global CAG pins require VERIFIED or INTERNAL trust", false, { document_id: documentId, trust_tier: 1 });
+      return;
+    }
+    state.ops.pins[documentId] = method === "POST";
+    json(response, 200, { document_id: documentId, version: known.version, cag_pinned: method === "POST" });
+    return;
+  }
+
+  // aura_core/api/admin.py scorecard: Admin. A 30-day window has no turns in the mock, which is the
+  // empty state; baselines are the saved suites on disk.
+  if (method === "GET" && path === "/api/v3/admin/scorecard") {
+    if (!coreGate(response, who, "Admin")) return;
+    const hours = Number(url.searchParams.get("hours") || 24);
+    const empty = hours >= 720;
+    json(response, 200, {
+      generated_at: new Date().toISOString(), window_hours: hours,
+      turns: empty
+        ? { turns: 0, since: new Date().toISOString(), error_rate: null, degraded_rate: null, refusal_rate: null, cache_hit_rate: null,
+            p50_latency_ms: null, p95_latency_ms: null, avg_prompt_tokens: null, avg_completion_tokens: null,
+            avg_cost_usd: null, tool_success_rate: null, avg_groundedness: null }
+        : { turns: hours === 168 ? 1480 : 212, since: new Date().toISOString(), error_rate: 0.0425, degraded_rate: 0.012, refusal_rate: 0.003,
+            cache_hit_rate: 0.31, p50_latency_ms: 842.5, p95_latency_ms: 2910.2, avg_prompt_tokens: 1204.3,
+            avg_completion_tokens: 233.1, avg_cost_usd: 0.000412, tool_success_rate: 0.97, avg_groundedness: 0.88 },
+      retrieval: { retrieval_smoke: { recall_at_5: 0.82, mrr: 0.61 } },
+    });
+    return;
+  }
+
+  // aura_core/api/admin.py model_monitor_report / model_monitor_rebaseline: both Admin.
+  if (method === "GET" && path === "/api/v3/admin/model-monitor") {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, state.ops.monitor);
+    return;
+  }
+  if (method === "POST" && path === "/api/v3/admin/model-monitor/rebaseline") {
+    if (!coreGate(response, who, "Admin")) return;
+    const model = url.searchParams.get("model");
+    state.ops.rebaselines.push(model);
+    const report = state.ops.monitor.report;
+    const pinned = report.models_observed.filter((name) => !model || name === model).map((name) => `${name}:p95_latency_ms`);
+    report.drift = report.drift.filter((finding) => model && finding.model !== model);
+    json(response, 200, { rebaselined: pinned });
+    return;
+  }
+
+  // aura_core/api/cloud_sessions.py register_cloud_retention_admin: Super Admin. dry_run true is the
+  // only value honoured as a request; false means "as the settings say" (deletes only when `deletes`).
+  if (method === "GET" && path === "/api/v3/admin/cloud-retention") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const retention = state.ops.retention;
+    const last = retention.runs[retention.runs.length - 1];
+    json(response, 200, {
+      enabled: retention.enabled, dry_run: retention.dry_run && !retention.deletes, deletes: retention.deletes, retention_days: 30,
+      last_started_at: last ? new Date().toISOString() : null, last_finished_at: last ? new Date().toISOString() : null,
+      last_summary: last ?? {},
+    });
+    return;
+  }
+  if (method === "POST" && path === "/api/v3/admin/cloud-retention/run") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const retention = state.ops.retention;
+    const enforce = retention.deletes && body.dry_run === false;
+    const summary = {
+      mode: enforce ? "enforce" : "dry_run", cutoff: "2026-11-07T00:00:00+00:00", candidates: 3, more: false,
+      deleted: enforce ? 3 : 0, failed: 0, skipped_running: 0, workspace_failed: 0,
+    };
+    retention.runs.push(summary);
+    json(response, 200, summary);
+    return;
+  }
+
+  // aura_core/api/billing.py run_billing_cycle: Super Admin; 503 billing_unavailable when billing is off.
+  if (method === "POST" && path === "/api/v3/admin/billing/run-cycle") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    if (!state.ops.billing.enabled) {
+      auraError(response, 503, "billing_unavailable", "billing is not enabled on this deployment");
+      return;
+    }
+    state.ops.billing.cycles.push({ idempotency_key: request.headers["idempotency-key"] ?? null });
+    json(response, 200, { renewals: 2, advanced: 1, expired: 1, reconciled: 0, errors: 0 });
+    return;
+  }
+
+  // aura_core/api/admin_pricing.py (WP-17): SuperAdmin-only, answers the whole Pricing view. The
+  // same bounds as the gateway: 1-90% discounts, VAT 0-10000 bp, a sale ending after it starts.
+  // An increase for existing subscribers waits 30 days; this mock reports one subscriber told.
+  if (path.startsWith("/api/v3/admin/pricing") || /^\/api\/v3\/admin\/workspaces\/[^/]+\/discount$/.test(path)) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    state.pricing ??= {
+      plans: { pro: { net: 15000, existingNet: 15000, existingFrom: null, source: "setting" },
+               team: { net: 12000, existingNet: 12000, existingFrom: null, source: "setting" } },
+      vat: { rate: 1400, existing: 1400, existingFrom: null },
+      sales: [], discounts: {}, history: [], keys: [],
+    };
+    const p = state.pricing;
+    const view = (change = null) => ({
+      plans: Object.entries(p.plans).map(([plan, v]) => ({
+        plan, per_seat: plan === "team", net_piastres: v.net, existing_net_piastres: v.existingNet,
+        existing_from: v.existingFrom, source: v.source,
+      })),
+      vat: { rate_bp: p.vat.rate, existing_rate_bp: p.vat.existing, existing_from: p.vat.existingFrom },
+      sales: p.sales, discounts: Object.values(p.discounts), history: [...p.history].reverse(),
+      store_reminder: "App Store and Google Play prices are set in their own consoles.", change,
+    });
+    const now = new Date();
+    const later = new Date(now.getTime() + 30 * 86400000).toISOString();
+    if (method !== "GET") p.keys.push(request.headers["idempotency-key"] ?? null);
+    if (method === "GET" && path === "/api/v3/admin/pricing") return json(response, 200, view());
+    const planMatch = path.match(/^\/api\/v3\/admin\/pricing\/plans\/([^/]+)$/);
+    if (method === "PUT" && planMatch) {
+      const plan = p.plans[decodeURIComponent(planMatch[1])];
+      const body = await readBody(request);
+      if (!plan) return auraError(response, 422, "validation_error", "that plan is not a paid plan", false);
+      if (!Number.isInteger(body.net_piastres) || body.net_piastres < 1) {
+        return auraError(response, 422, "validation_error", "a price is a whole number of piastres", false);
+      }
+      const increase = body.net_piastres > plan.existingNet;
+      plan.net = body.net_piastres;
+      plan.source = "console";
+      if (increase) plan.existingFrom = later;
+      else { plan.existingNet = body.net_piastres; plan.existingFrom = null; }
+      p.history.push({ kind: "plan", plan: decodeURIComponent(planMatch[1]), value: body.net_piastres,
+                       created_at: now.toISOString(), created_by: who.email, existing_from: increase ? later : now.toISOString() });
+      return json(response, 200, view({ existing_from: increase ? later : now.toISOString(), subscribers_told: increase ? 1 : 0 }));
+    }
+    if (method === "PUT" && path === "/api/v3/admin/pricing/vat") {
+      const body = await readBody(request);
+      if (!Number.isInteger(body.rate_bp) || body.rate_bp < 0 || body.rate_bp > 10000) {
+        return auraError(response, 422, "validation_error", "the VAT rate is in basis points", false);
+      }
+      const increase = body.rate_bp > p.vat.existing;
+      p.vat.rate = body.rate_bp;
+      if (increase) p.vat.existingFrom = later;
+      else { p.vat.existing = body.rate_bp; p.vat.existingFrom = null; }
+      p.history.push({ kind: "vat", plan: null, value: body.rate_bp, created_at: now.toISOString(),
+                       created_by: who.email, existing_from: increase ? later : now.toISOString() });
+      return json(response, 200, view({ existing_from: increase ? later : now.toISOString(), subscribers_told: increase ? 1 : 0 }));
+    }
+    if (method === "POST" && path === "/api/v3/admin/pricing/sales") {
+      const body = await readBody(request);
+      if (!Number.isInteger(body.percent) || body.percent < 1 || body.percent > 90) {
+        return auraError(response, 422, "validation_error", "a discount is 1 to 90 percent", false);
+      }
+      if (!(new Date(body.ends_at) > new Date(body.starts_at))) {
+        return auraError(response, 422, "validation_error", "a sale must end after it starts", false);
+      }
+      const running = new Date(body.starts_at) <= now && now < new Date(body.ends_at);
+      p.sales.unshift({ id: `sale-${p.sales.length + 1}`, plan: body.plan ?? null, percent: body.percent,
+                        starts_at: body.starts_at, ends_at: body.ends_at, state: running ? "running" : "scheduled",
+                        created_by: who.email, canceled_at: null });
+      return json(response, 200, view());
+    }
+    const cancel = path.match(/^\/api\/v3\/admin\/pricing\/sales\/([^/]+)\/cancel$/);
+    if (method === "POST" && cancel) {
+      const sale = p.sales.find((s) => s.id === decodeURIComponent(cancel[1]));
+      if (!sale) return auraError(response, 404, "not_found", "no such sale", false);
+      if (sale.state === "canceled") return auraError(response, 409, "conflict", "this sale is already canceled", false);
+      sale.state = "canceled";
+      sale.canceled_at = now.toISOString();
+      return json(response, 200, view());
+    }
+    const discount = path.match(/^\/api\/v3\/admin\/workspaces\/([^/]+)\/discount$/);
+    if (discount) {
+      const workspaceId = decodeURIComponent(discount[1]);
+      if (method === "PUT") {
+        const body = await readBody(request);
+        if (!Number.isInteger(body.percent) || body.percent < 1 || body.percent > 90) {
+          return auraError(response, 422, "validation_error", "a discount is 1 to 90 percent", false);
+        }
+        p.discounts[workspaceId] = { workspace_id: workspaceId, percent: body.percent, set_at: now.toISOString(),
+                                     set_by: who.email, note: body.note ?? "" };
+        return json(response, 200, view());
+      }
+      if (method === "DELETE") {
+        if (!p.discounts[workspaceId]) return auraError(response, 404, "not_found", "this workspace has no discount", false);
+        delete p.discounts[workspaceId];
+        return json(response, 200, view());
+      }
+    }
+    return auraError(response, 405, "method_not_allowed", "not supported", false);
   }
 
   // aura_core/api/billing.py: both SuperAdmin-only (SaaS P1-F1).
@@ -1976,6 +2615,39 @@ const server = http.createServer(async (request, response) => {
       plans: SELLABLE_PLANS,
     });
     return;
+  }
+
+  // aura_core/api/billing.py (WP-11): SuperAdmin first, then the kill switch (WP-12), as the gateway.
+  // MOCK_PAYMENT_PAGE caps both pages at 2 so "Load more" is exercised.
+  const paymentsMatch = path.match(/^\/api\/v3\/admin\/customers\/([^/]+)\/payments$/);
+  if (method === "GET" && (paymentsMatch || path === "/api/v3/admin/billing/held")) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    if (payments.billingOff) {
+      return auraError(response, 503, "billing_unavailable", "billing is not enabled on this deployment", true);
+    }
+    const cap = Number(process.env.MOCK_PAYMENT_PAGE || 2);
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit") || 50), 200, cap));
+    const before = url.searchParams.get("before");
+    if (paymentsMatch) {
+      const workspaceId = decodeURIComponent(paymentsMatch[1]);
+      const all = payments.byWorkspace[workspaceId] ?? [];
+      let start = 0;
+      if (before) {
+        start = all.findIndex((p) => p.id === before) + 1;
+        if (start === 0) return auraError(response, 422, "validation_error", "before must name a payment of this workspace");
+      }
+      const page = all.slice(start, start + limit);
+      const customer = state.customers.find((row) => row.workspace_id === workspaceId);
+      return json(response, 200, {
+        workspace_id: workspaceId,
+        workspace_name: customer ? customer.workspace_name : null,
+        payments: page,
+        next: page.length === limit ? page[page.length - 1].id : null,
+      });
+    }
+    const page = payments.held.filter((row) => !before || row.at < before).slice(0, limit);
+    const more = payments.held.filter((row) => !before || row.at < before).length > page.length;
+    return json(response, 200, { held: page, next: more ? page[page.length - 1].at : null });
   }
 
   // aura_core/api/billing.py record_offline_payment (SaaS P1-G): SuperAdmin, a step-up grant, and
@@ -2282,6 +2954,20 @@ const server = http.createServer(async (request, response) => {
     const page = matching.slice(start, start + AUDIT_PAGE);
     const more = start + AUDIT_PAGE < matching.length;
     json(response, 200, { events: page, next_before: more ? page[page.length - 1].at : null });
+    return;
+  }
+
+  // -- Engineer activity (api/admin_engineer.py `GET /admin/engineer/activity`, ENG-A01):
+  // metadata only. The 30-day window stands in for a run store that is down, so the page's
+  // error state can be driven; the 7-day window has no runs and workspaces turned off.
+  if (method === "GET" && path === "/api/v3/admin/engineer/activity") {
+    if (!coreGate(response, who, "Admin")) return;
+    const hours = Number(url.searchParams.get("hours") || "24");
+    if (hours === 720) {
+      auraError(response, 503, "dependency_unavailable", "the run store is unavailable", true);
+      return;
+    }
+    json(response, 200, hours === 168 ? ENGINEER_EMPTY : ENGINEER_ACTIVITY);
     return;
   }
 

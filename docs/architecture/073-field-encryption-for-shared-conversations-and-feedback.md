@@ -1,5 +1,9 @@
 # ADR-073 — Field encryption for shared conversations and feedback
 
+> **Numbering:** two ADRs are numbered 073. This one is field encryption for shared conversations and
+> feedback; the other is `073-remote-control-pairing.md`. Say which when you cite "ADR-073".
+> Renumbering is the owner's call, so neither file has been renamed.
+
 **Status:** Proposed (for the owner to accept; nothing in this ADR is built) · **Date:** 2026-12-06 ·
 **Ticket:** KAN-84 · **Related:** ADR-004 (memory taxonomy, "Encryption at rest"), ADR-032 (per-user
 data keys), ADR-034 (workspaces and team scopes), ADR-008 (feedback loop B)

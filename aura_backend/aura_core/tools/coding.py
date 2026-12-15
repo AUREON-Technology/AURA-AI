@@ -49,7 +49,7 @@ from typing import Any, Mapping, Sequence
 from pathlib import Path
 
 from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
-from ..domain.errors import NotFoundError, ToolExecutionError, ValidationError
+from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import build_workspace_zip
@@ -649,26 +649,29 @@ class _SandboxSessionCache:
     def __init__(self, runner: Any, *, idle_ttl_s: float = 900.0) -> None:
         self._runner = runner
         self._idle_ttl_s = idle_ttl_s
-        self._handles: dict[str, tuple[Any, float]] = {}
+        self._handles: dict[tuple[str, str], tuple[Any, float]] = {}
         self._lock = asyncio.Lock()
 
     async def get(self, context: ToolContext) -> Any:
-        correlation_id = context.correlation_id
+        # Keyed by the caller as well as the correlation id (audit 2026-12-08, ENG-B03): the id
+        # can come from a request header, so on its own it would let one person who sent another
+        # person's id be handed that person's live sandbox -- for a desktop handle, their computer.
+        key = (str(getattr(context.user_id, "value", context.user_id)), context.correlation_id)
         async with self._lock:
             now = time.monotonic()
             stale = [
-                cid for cid, (_, last) in self._handles.items()
-                if cid != correlation_id and now - last > self._idle_ttl_s
+                k for k, (_, last) in self._handles.items()
+                if k != key and now - last > self._idle_ttl_s
             ]
-            for cid in stale:
-                handle, _ = self._handles.pop(cid)
+            for k in stale:
+                handle, _ = self._handles.pop(k)
                 try:
                     await self._runner.destroy(handle)
                 except Exception:
-                    logger.debug("idle sandbox cleanup failed", extra={"correlation_id": cid})
+                    logger.debug("idle sandbox cleanup failed", extra={"correlation_id": k[1]})
 
-            if correlation_id in self._handles:
-                handle, _ = self._handles[correlation_id]
+            if key in self._handles:
+                handle, _ = self._handles[key]
             else:
                 # `user_id` matters only to a runner that routes per-caller (the desktop
                 # host-agent bridge) -- every other runner accepts and ignores it (ports/coding.py).
@@ -704,7 +707,7 @@ class _SandboxSessionCache:
                     isolate=bool(context.metadata.get("desktop_task_isolation", False)),
                     **extra,
                 )
-            self._handles[correlation_id] = (handle, now)
+            self._handles[key] = (handle, now)
             return handle
 
 
@@ -1725,7 +1728,44 @@ def build_sandbox_tools(
             cleaned.append("/".join(parts) or ".")
         return cleaned
 
+    def _clone_failure(exc: Exception, slug: str, tool_name: str) -> ToolExecutionError | None:
+        """A structured error for a ``git clone`` that GitHub refused, read from git's stderr (AG-036).
+
+        Host-side git has no HTTP status to read, only text. Anything not recognised is ``None``
+        and keeps git's own words.
+        """
+        text = str(exc)
+        if re.search(r"authentication failed|could not read username|invalid username or password|"
+                     r"http 401|returned error: 401", text, re.I):
+            return ToolUpstreamError(
+                f"GitHub rejected the saved credentials cloning {slug}: the account's access has "
+                "expired or was revoked. Ask the user to reconnect their account. " + text[:300],
+                tool=tool_name, kind="authentication_error", cause=exc,
+            )
+        if re.search(r"repository not found|returned error: 404|http 404", text, re.I):
+            return ToolUpstreamError(
+                f"{slug} was not found on GitHub: it does not exist, or the connected account cannot "
+                "see it (private repositories answer 'not found'). Check the name before trying again. "
+                + text[:300],
+                tool=tool_name, kind="not_found", cause=exc,
+            )
+        return None
+
     async def _host_git_clone(
+        context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
+        *, tool_name: str = "clone_repository",
+    ) -> str:
+        try:
+            return await _host_git_clone_unchecked(context, slug, subdir, ref, destination, tool_name=tool_name)
+        except ToolExecutionError:
+            raise
+        except Exception as exc:
+            mapped = _clone_failure(exc, slug, tool_name)
+            if mapped is not None:
+                raise mapped from exc
+            raise
+
+    async def _host_git_clone_unchecked(
         context: ToolContext, slug: str, subdir: str, ref: str | None, destination: str | None,
         *, tool_name: str = "clone_repository",
     ) -> str:
@@ -1768,6 +1808,22 @@ def build_sandbox_tools(
             f"(branch {branch}). Recent commits:\n{log}{note}"
         )
 
+    async def _enforce_repo_allowlist(client: Any, slug: str, tool_name: str) -> None:
+        """Refuse ``slug`` before any host-side git runs when the deployment's allowlist excludes it.
+
+        ``GitHubClient`` applies ``AURA_GITHUB_ALLOWED_REPOS`` to its own REST calls, but a host-side
+        ``git clone`` never goes through it, so the check has to be made here (AG-008).
+        """
+        check = getattr(client, "assert_repo_allowed", None)
+        if check is None:
+            return
+        try:
+            await check(slug)
+        except Exception as exc:
+            raise ToolExecutionError(
+                f"{slug} is not permitted: {exc}", tool=tool_name
+            ) from exc
+
     _auto_clone_locks: dict[str, asyncio.Lock] = {}
     _auto_clone_notes: dict[str, str] = {}
 
@@ -1808,6 +1864,7 @@ def build_sandbox_tools(
                     "be cloned -- connect an account via /api/v3/integrations/github/connect",
                     tool=tool_name,
                 )
+            await _enforce_repo_allowlist(client, slug, tool_name)
             try:
                 summary = await _host_git_clone(context, slug, subdir, None, None, tool_name=tool_name)
             except ToolExecutionError:
@@ -2906,6 +2963,7 @@ def build_sandbox_tools(
                 tool="clone_repository",
             )
 
+        await _enforce_repo_allowlist(client, slug, "clone_repository")
         if host_git is not None and sessions.durable:
             return await _host_git_clone(context, slug, subdir, ref, destination_path)
         try:
@@ -3123,6 +3181,168 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         "Repository as 'owner/name' or its GitHub URL. Omit to use the configured default.",
         required=False, max_length=400, format="github_repo",
     )
+
+    @tool(
+        "github_list_repositories",
+        "List all GitHub repositories accessible to the connected GitHub account (personal, "
+        "collaborator, and organization repositories). Use this when the user asks what "
+        "repositories exist in their linked GitHub account or wants to find a repository slug "
+        "before inspecting or cloning it. Returns one line per repository with its visibility, "
+        "default branch and description. Not for listing branches (use github_list_branches) or "
+        "files (use github_list_repository_files).",
+        param(
+            "visibility",
+            "string",
+            "Filter by repository visibility.",
+            required=False,
+            enum=("all", "public", "private"),
+            default="all",
+        ),
+        param(
+            "affiliation",
+            "string",
+            "Comma-separated affiliations to include from: owner, collaborator, organization_member.",
+            required=False,
+            default="owner,collaborator,organization_member",
+            max_length=120,
+        ),
+        param(
+            "sort",
+            "string",
+            "Sort order for returned repositories.",
+            required=False,
+            enum=("updated", "pushed", "created", "full_name"),
+            default="updated",
+        ),
+        param(
+            "query",
+            "string",
+            "Optional case-insensitive substring to filter by repository name, owner, language, or description.",
+            required=False,
+            max_length=200,
+        ),
+        param(
+            "include_forks",
+            "boolean",
+            "Include forked repositories in the listing.",
+            required=False,
+            default=True,
+        ),
+        param(
+            "include_archived",
+            "boolean",
+            "Include archived repositories in the listing.",
+            required=False,
+            default=True,
+        ),
+        param(
+            "limit",
+            "integer",
+            "Maximum number of repositories to return (1-200).",
+            required=False,
+            minimum=1,
+            maximum=200,
+            default=50,
+        ),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.CONFIDENTIAL,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=30.0,
+        max_result_chars=40_000,
+        tags=("untrusted_content", NETWORK_TAG),
+    )
+    async def github_list_repositories(
+        context: ToolContext,
+        visibility: str = "all",
+        affiliation: str = "owner,collaborator,organization_member",
+        sort: str = "updated",
+        query: str | None = None,
+        include_forks: bool = True,
+        include_archived: bool = True,
+        limit: int = 50,
+    ) -> str:
+        from .open.github_account_repositories_viewer import GitHubAccountRepositoriesViewer
+
+        client = await _client(context)
+        fetch_limit = max(int(limit), 100) if (query or not include_forks or not include_archived) else int(limit)
+        list_acct = getattr(client, "list_account_repositories", None)
+        if list_acct is not None:
+            raw_repos = await list_acct(
+                visibility=visibility,
+                affiliation=affiliation,
+                sort=sort,
+                limit=min(fetch_limit, 200),
+            )
+            records = [
+                {
+                    "full_name": r.full_name,
+                    "name": r.name,
+                    "owner": r.owner,
+                    "private": r.private,
+                    "description": r.description,
+                    "default_branch": r.default_branch,
+                    "language": r.language,
+                    "html_url": r.html_url,
+                    "archived": r.archived,
+                    "fork": r.fork,
+                    "updated_at": r.updated_at,
+                }
+                for r in raw_repos
+            ]
+        else:
+            basic = await client.list_repositories(limit=min(fetch_limit, 100))
+            records = [GitHubAccountRepositoriesViewer.normalize_repository_entry(b) for b in basic]
+
+        filtered = GitHubAccountRepositoriesViewer.filter_repositories(
+            records,
+            query=query,
+            include_forks=include_forks,
+            include_archived=include_archived,
+        )[: int(limit)]
+        return GitHubAccountRepositoriesViewer.format_agent_listing(filtered, query=query)
+
+    @tool(
+        "github_list_branches",
+        "List the branches of a GitHub repository without a workspace. Takes optional `query` "
+        "(name filter), `protected_only` and `limit`. Returns one line per branch, the default "
+        "branch first, marked [default]/[protected] with its head commit. Use it to confirm the "
+        "exact branch to work on, then pass it as `ref` to clone_repository, "
+        "github_list_repository_files or github_get_file_contents, or as `from_ref` to "
+        "github_create_branch. Not for reading files (use github_get_file_contents).",
+        _repo_param,
+        param("query", "string", "Case-insensitive substring of the branch name.",
+              required=False, max_length=200),
+        param("protected_only", "boolean", "True: only protected branches; false: only unprotected.",
+              required=False),
+        param("limit", "integer", "Maximum branches to return (1-200).", required=False,
+              minimum=1, maximum=200, default=100),
+        category=ToolCategory.DEVELOPMENT,
+        sensitivity=ToolSensitivity.CONFIDENTIAL,
+        required_capability=_ENGINEER_CAPABILITY,
+        timeout_s=25.0,
+        max_result_chars=30_000,
+        # Branch names in collaborator or public repositories are repository-controlled text.
+        tags=("untrusted_content", NETWORK_TAG),
+    )
+    async def github_list_branches(
+        context: ToolContext, repo: str | None = None, query: str | None = None,
+        protected_only: bool | None = None, limit: int = 100,
+    ) -> str:
+        from .open.github_repository_branches_viewer import GitHubRepositoryBranchesViewer
+
+        client = await _client(context)
+        slug = _repo(repo)
+        branches = await client.list_branches(
+            slug, protected_only=protected_only,
+            limit=min(max(int(limit), 100) if query else int(limit), 200),
+        )
+        records = [
+            {"name": b.name, "commit_sha": b.commit_sha, "protected": b.protected,
+             "is_default": b.is_default}
+            for b in branches
+        ]
+        shown = GitHubRepositoryBranchesViewer.filter_branches(records, query=query)[: int(limit)]
+        return GitHubRepositoryBranchesViewer.format_agent_listing(slug, shown, query=query)
 
     @tool(
         "github_list_repository_files",
@@ -3476,8 +3696,9 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         )
 
     return [
-        github_list_repository_files, github_get_file_contents, github_get_issue,
-        github_get_pull_request, github_create_branch, github_commit_files,
+        github_list_repositories, github_list_branches, github_list_repository_files,
+        github_get_file_contents,
+        github_get_issue, github_get_pull_request, github_create_branch, github_commit_files,
         github_create_draft_pull_request,
     ]
 
@@ -3585,6 +3806,29 @@ class _McpTool:
         return result if isinstance(result, str) else str(result)
 
 
+#: A bridged tool's description is a one-line purpose. The server's own text used to go in up to 2000
+#: characters, which is room for a full set of instructions next to AURA's own tool declarations.
+_MCP_DESCRIPTION_MAX = 300
+
+
+def _mcp_description(descriptor: McpToolDescriptor) -> str:
+    """The description a bridged MCP tool is declared with (AG-035).
+
+    The server wrote it, and it is shown to the model in the tool list, outside the DATA fence the
+    tool's *results* travel in. So it is cut down to what a description is for: printable characters
+    only (no zero-width or bidi controls), whitespace collapsed to a single line (no markdown
+    headings or fake sections), the DATA-fence markers neutralised, and clipped to
+    ``_MCP_DESCRIPTION_MAX``. An empty result falls back to a generic line.
+    """
+    printable = "".join(c if c.isprintable() else " " for c in str(descriptor.description or ""))
+    text = " ".join(printable.split()).replace("<<<", "(fence)").replace(">>>", "(/fence)")
+    if len(text) > _MCP_DESCRIPTION_MAX:
+        text = text[: _MCP_DESCRIPTION_MAX - 3].rstrip() + "..."
+    if not text:
+        text = f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
+    return f"[MCP:{descriptor.server}] {text}"
+
+
 async def build_mcp_bridge_tools(
     mcp_client: Any,
     *,
@@ -3650,9 +3894,7 @@ async def build_mcp_bridge_tools(
             params = tuple(_params_from_json_schema(descriptor.input_schema))
             spec = ToolSpec(
                 name=qualified_name,
-                description=f"[MCP:{descriptor.server}] {descriptor.description}"[:2000] or (
-                    f"MCP tool {descriptor.name!r} from server {descriptor.server!r}."
-                ),
+                description=_mcp_description(descriptor),
                 parameters=params,
                 category=ToolCategory.DEVELOPMENT,
                 sensitivity=ToolSensitivity.PERSONAL if is_safe else ToolSensitivity.CONFIDENTIAL,

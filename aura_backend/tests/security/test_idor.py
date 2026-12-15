@@ -80,12 +80,42 @@ def _alice_can_still_find_her_document(client) -> bool:
     return any("PELICAN-7731" in hit["content"] for hit in hits)
 
 
+class TestGitHubBranches:
+    """The repo and branch names are a path parameter, but the object is the caller's own linked
+    GitHub account: the client is resolved from the caller's identity, never from the request."""
+
+    def test_bob_without_a_linked_account_cannot_list_alices_repository_branches(self, client, container):
+        from aura_core.adapters.coding_fakes import InMemoryGitHubClient
+
+        alice_client = InMemoryGitHubClient()
+        alice_client.seed_repository("alice-private/vault", default_branch="main", private=True)
+        alice_client.seed_branch("alice-private/vault", "main")
+        alice_client.seed_branch("alice-private/vault", "secret-release")
+
+        async def resolve(user_id):
+            return alice_client if user_id.value == ALICE else None
+
+        container.github_client_resolver = resolve
+        url = "/api/v3/integrations/github/repos/alice-private/vault/branches"
+
+        own = client.get(url, headers=AUTH_A)
+        assert own.status_code == 200, own.text
+        assert own.json()["default_branch"] == "main"
+
+        refused = client.get(url, headers=AUTH_B)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"] == "github_not_connected"
+        assert "branches" not in refused.json() and "secret-release" not in refused.text
+
+
 # --------------------------------------------------------------------------------------
 # Route enumeration
 # --------------------------------------------------------------------------------------
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    ("GET", "/api/v3/integrations/github/repos/{owner}/{repo}/branches"):
+        "TestGitHubBranches::test_bob_without_a_linked_account_cannot_list_alices_repository_branches",
     ("GET", "/api/v3/chat/runs/{run_id}"):
         "TestServerRunTurns::test_bob_cannot_read_follow_or_stop_alices_run",
     ("GET", "/api/v3/chat/runs/{run_id}/events"):
@@ -161,6 +191,10 @@ COVERED = {
         "TestEngineering::test_bob_cannot_delete_alices_workspace",
     ("GET", "/api/v3/agents/runs/{run_id}"):
         "TestAgentRuns::test_bob_cannot_read_alices_agent_run",
+    ("GET", "/api/v3/agents/subtasks/{task_id}"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
+    ("POST", "/api/v3/agents/subtasks/{task_id}/cancel"):
+        "TestBackgroundSubtasks::test_bob_cannot_read_or_cancel_alices_background_subtask",
     ("GET", "/api/v3/agents/tasks/{task_id}"):
         "TestAgentTasks::test_bob_cannot_read_alices_task",
     ("POST", "/api/v3/agents/tasks/{task_id}/cancel"):
@@ -177,6 +211,10 @@ COVERED = {
         "TestAgentTasks::test_bob_cannot_download_alices_project",
     ("POST", "/api/v3/agents/tasks/{task_id}/retry"):
         "TestAgentTasks::test_bob_cannot_retry_alices_task",
+    ("POST", "/api/v3/agents/tasks/{task_id}/follow-up"):
+        "TestAgentTasks::test_bob_cannot_follow_up_or_read_the_thread_of_alices_build",
+    ("GET", "/api/v3/agents/tasks/{task_id}/thread"):
+        "TestAgentTasks::test_bob_cannot_follow_up_or_read_the_thread_of_alices_build",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/start"):
         "TestEngineeringLifecycle::test_bob_cannot_start_stop_restart_or_stat_alices_workspace",
     ("POST", "/api/v3/engineering/workspaces/{workspace_id}/stop"):
@@ -197,10 +235,14 @@ COVERED = {
         "TestNotifications::test_bob_cannot_read_mark_or_delete_alices_notifications",
     ("GET", "/api/v3/approvals/{approval_id}"):
         "TestApprovals::test_bob_cannot_read_or_list_alices_approval",
+    ("GET", "/api/v3/approvals/{approval_id}/preview"):
+        "TestApprovals::test_bob_cannot_preview_alices_approval",
     ("POST", "/api/v3/approvals/{approval_id}/reject"):
         "TestApprovals::test_bob_cannot_reject_alices_approval",
     ("DELETE", "/api/v3/workspaces/{workspace_id}"):
         "TestWorkspaces::test_bob_cannot_delete_alices_team",
+    ("GET", "/api/v3/workspaces/{workspace_id}/deletion-check"):
+        "TestWorkspaces::test_bob_cannot_read_alices_deletion_check",
     ("GET", "/api/v3/workspaces/{workspace_id}/members"):
         "TestWorkspaces::test_bob_cannot_list_alices_members",
     ("PATCH", "/api/v3/workspaces/{workspace_id}/members/{user_id}"):
@@ -223,6 +265,8 @@ COVERED = {
         "TestWorkspaces::test_bob_cannot_buy_for_alices_team",
     ("POST", "/api/v3/workspaces/{workspace_id}/billing/cancel"):
         "TestWorkspaces::test_bob_cannot_cancel_alices_billing",
+    ("POST", "/api/v3/workspaces/{workspace_id}/billing/resume"):
+        "TestWorkspaces::test_bob_cannot_resume_alices_billing",
     ("POST", "/api/v3/workspaces/{workspace_id}/shared-conversations"):
         "TestWorkspaces::test_bob_cannot_share_into_alices_team",
     ("GET", "/api/v3/workspaces/{workspace_id}/shared-conversations"):
@@ -281,6 +325,12 @@ COVERED = {
         "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
     ("GET", "/api/v3/cloud/sessions/{session_id}/clone"):
         "TestCloudSessions::test_bob_cannot_start_or_read_alices_clone",
+    ("POST", "/api/v3/skills/proposals/{proposal_id}/approve"):
+        "TestSkills::test_bob_cannot_approve_alices_proposal",
+    ("POST", "/api/v3/skills/proposals/{proposal_id}/dismiss"):
+        "TestSkills::test_bob_cannot_dismiss_alices_proposal",
+    ("DELETE", "/api/v3/skills/{skill_id}"):
+        "TestSkills::test_bob_cannot_remove_alices_skill",
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",
@@ -646,6 +696,24 @@ class TestEngineeringLifecycle:
             assert [(w["repo"], w["status"]) for w in rows] == [("acme/private", "hot")]
 
 
+class TestBackgroundSubtasks:
+    """AG-016 / ADR-040: a delegated background sub-task is its owner's. Another person's id reads as absent."""
+
+    def test_bob_cannot_read_or_cancel_alices_background_subtask(self) -> None:
+        from tests.unit.test_background_task_controls import (
+            _auth, _client, _container, _start_slow_child,
+        )
+
+        container = _container()
+        with _client(container) as c:
+            task_id = c.portal.call(lambda: _start_slow_child(container))
+            assert c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("bob")).status_code == 404
+            assert c.post(f"/api/v3/agents/subtasks/{task_id}/cancel", headers=_auth("bob")).status_code == 404
+            assert c.get("/api/v3/agents/subtasks", headers=_auth("bob")).json()["tasks"] == []
+            mine = c.get(f"/api/v3/agents/subtasks/{task_id}", headers=_auth("alice"))
+            assert mine.status_code == 200 and mine.json()["status"] != "cancelled"
+
+
 class TestAgentTasks:
     """ADR-043: a task is its owner's. Another person's id reads as absent on every verb."""
 
@@ -706,6 +774,19 @@ class TestAgentTasks:
         task_id = self._alice_task(client)
         assert client.post(f"/api/v3/agents/tasks/{task_id}/retry", headers=AUTH_B, json={}).status_code == 404
         assert client.get(f"/api/v3/agents/tasks/{task_id}", headers=AUTH_A).json()["task"]["status"] == "queued"
+
+    def test_bob_cannot_follow_up_or_read_the_thread_of_alices_build(self, client) -> None:
+        """Ownership is checked before the task's state, so Bob learns nothing -- not even whether
+        the task could take a follow-up -- and nothing is linked to Alice's task."""
+        task_id = self._alice_task(client)
+        refused = client.post(f"/api/v3/agents/tasks/{task_id}/follow-up", headers=AUTH_B,
+                              json={"message": "bob's next step"})
+        assert refused.status_code == 404, refused.text
+        thread = client.get(f"/api/v3/agents/tasks/{task_id}/thread", headers=AUTH_B)
+        assert thread.status_code == 404 and "PELICAN" not in thread.text
+        mine = client.get(f"/api/v3/agents/tasks/{task_id}", headers=AUTH_A).json()["task"]
+        assert mine["status"] == "queued" and not (mine.get("handoff") or {}).get("to_task_id")
+        assert client.get(f"/api/v3/agents/tasks/{task_id}/thread", headers=AUTH_A).json()["count"] == 1
 
     def test_bob_cannot_replay_alices_idempotency_key_into_her_task(self, client) -> None:
         from datetime import datetime, timedelta, timezone
@@ -807,6 +888,19 @@ class TestApprovals:
         assert theirs.status_code == gone.status_code == 404 and theirs.json()["error"] == gone.json()["error"]
         assert listing.json()["approvals"] == [] and "delete_record" not in listing.text
         assert mine.status_code == 200 and mine.json()["tool"] == "delete_record"
+
+    def test_bob_cannot_preview_alices_approval(self, container) -> None:
+        """The preview describes what Alice's held call would do: Bob must learn nothing, not even that it exists."""
+        from fastapi.testclient import TestClient
+
+        approval_id, _ = self._alice_hold(container)
+        with TestClient(_app(container)) as client:
+            theirs = client.get(f"/api/v3/approvals/{approval_id}/preview", headers=AUTH_B)
+            gone = client.get("/api/v3/approvals/apr.no.such/preview", headers=AUTH_B)
+            mine = client.get(f"/api/v3/approvals/{approval_id}/preview", headers=AUTH_A)
+        assert theirs.status_code == gone.status_code == 404 and theirs.json()["error"] == gone.json()["error"]
+        assert "PELICAN-7731" not in theirs.text and "delete_record" not in theirs.text
+        assert mine.status_code == 200 and mine.json()["calls"][0]["tool"] == "delete_record"
 
     def test_bob_cannot_reject_alices_approval(self, container) -> None:
         """A reject discards the held turn: it must neither do that for Bob nor tell him it exists."""
@@ -1134,6 +1228,58 @@ class TestCustomAgents:
         assert len(echo.calls) == before, "a model was called for a turn that should have been refused"
 
 
+class TestSkills:
+    """ADR-076: a skill found online waits as the owner's proposal, and an approved one becomes the
+    owner's skill. Another person naming either id gets what a missing id gets (404), sees none of
+    its text, and changes nothing."""
+
+    MISSING = "00000000-0000-4000-8000-000000000000"
+    SECRET = "ALICE-PRIVATE-SKILL-TEXT"
+
+    def _proposal(self, container) -> str:
+        from datetime import datetime, timezone
+
+        from aura_core.domain.skills import SkillProposal, new_skill_id
+
+        proposal = SkillProposal(
+            id=new_skill_id(), owner_id=UserId(ALICE), name="Alice's PDF forms", description="Fill PDF forms",
+            body=self.SECRET, source="acme/skills/pdf/SKILL.md", status="pending",
+            created_at=datetime.now(timezone.utc),
+        )
+        return asyncio.run(container.skills_store.add_proposal(proposal)).id
+
+    def _same_as_missing(self, client, method: str, path_for, theirs_id: str) -> None:
+        theirs = client.request(method, path_for(theirs_id), headers=AUTH_B)
+        missing = client.request(method, path_for(self.MISSING), headers=AUTH_B)
+        assert theirs.status_code == missing.status_code == 404, f"Bob reached Alice's skill: {theirs.status_code} {theirs.text}"
+        assert theirs.json()["error"] == missing.json()["error"]
+        assert self.SECRET not in theirs.text
+
+    def _alices_pending(self, client) -> list[str]:
+        return [p["id"] for p in client.get("/api/v3/skills/proposals", headers=AUTH_A).json()["proposals"]]
+
+    def test_bob_cannot_approve_alices_proposal(self, client, container) -> None:
+        proposal_id = self._proposal(container)
+        self._same_as_missing(client, "POST", lambda i: f"/api/v3/skills/proposals/{i}/approve", proposal_id)
+        assert self._alices_pending(client) == [proposal_id], "Bob's approve changed Alice's proposal"
+        bobs = client.get("/api/v3/skills", headers=AUTH_B).json()["approved"]
+        assert bobs == [], "Bob now holds Alice's skill"
+        assert client.get("/api/v3/skills/proposals", headers=AUTH_B).json()["proposals"] == []
+
+    def test_bob_cannot_dismiss_alices_proposal(self, client, container) -> None:
+        proposal_id = self._proposal(container)
+        self._same_as_missing(client, "POST", lambda i: f"/api/v3/skills/proposals/{i}/dismiss", proposal_id)
+        assert self._alices_pending(client) == [proposal_id], "Bob's dismiss removed Alice's proposal"
+
+    def test_bob_cannot_remove_alices_skill(self, client, container) -> None:
+        approved = client.post(f"/api/v3/skills/proposals/{self._proposal(container)}/approve", headers=AUTH_A)
+        assert approved.status_code == 200, approved.text
+        skill_id = approved.json()["skill"]["id"]
+        self._same_as_missing(client, "DELETE", lambda i: f"/api/v3/skills/{i}", skill_id)
+        alices = [s["id"] for s in client.get("/api/v3/skills", headers=AUTH_A).json()["approved"]]
+        assert alices == [skill_id], "Bob's delete removed Alice's skill"
+
+
 class TestWorkspaces:
     """ADR-034: a stranger naming another person's team by id gets the same 403 as for a team that
     does not exist, and nothing about the team changes."""
@@ -1161,6 +1307,11 @@ class TestWorkspaces:
     def test_bob_cannot_delete_alices_team(self, client, team) -> None:
         self._refused(client.delete(f"/api/v3/workspaces/{team[0]}", headers=AUTH_B))
         assert self._unchanged(client, team[0])
+
+    def test_bob_cannot_read_alices_deletion_check(self, client, team) -> None:
+        response = client.get(f"/api/v3/workspaces/{team[0]}/deletion-check", headers=AUTH_B)
+        self._refused(response)
+        assert "store_subscription_live" not in response.text
 
     def test_bob_cannot_list_alices_members(self, client, team) -> None:
         response = client.get(f"/api/v3/workspaces/{team[0]}/members", headers=AUTH_B)
@@ -1208,6 +1359,9 @@ class TestWorkspaces:
 
     def test_bob_cannot_cancel_alices_billing(self, client, team, billing_on) -> None:
         self._refused(client.post(f"/api/v3/workspaces/{team[0]}/billing/cancel", headers=AUTH_B))
+
+    def test_bob_cannot_resume_alices_billing(self, client, team, billing_on) -> None:
+        self._refused(client.post(f"/api/v3/workspaces/{team[0]}/billing/resume", headers=AUTH_B))
 
     def _shared(self, client, team) -> str:
         created = client.post(f"/api/v3/workspaces/{team[0]}/shared-conversations", headers=AUTH_A,

@@ -193,6 +193,12 @@ class FieldCipher:
         if not self.is_encrypted(stored):
             self._legacy_read("text")
             return stored  # legacy plaintext row, written before a key was configured
+        payload, kid = self._open(stored)
+        return self._unbind(payload, context=context, kid=kid)
+
+    def _open(self, stored: str) -> tuple[bytes, str]:
+        """Authenticate and decrypt an envelope: ``(bound payload, key id)``. Raises rather than
+        returning anything that did not authenticate."""
         if not self._fernets:
             raise ConfigurationError(
                 f"an encrypted value was read but {self._setting} is not set -- this database was "
@@ -220,7 +226,47 @@ class FieldCipher:
                 details={"reason": "authentication_failed" if known else "unknown_key",
                          "key_id": kid},
             )
-        return self._unbind(payload, context=context, kid=kid)
+        return payload, kid
+
+    # -- bytes (generated documents, ADR-074) --------------------------------------------
+
+    def encrypt_bytes(self, plaintext: bytes, *, context: str = "") -> bytes:
+        """Seal binary content in the same envelope as :meth:`encrypt`, as ASCII bytes. Passthrough
+        (no key) returns ``plaintext`` unchanged; a real file never starts with the envelope prefix."""
+        if not self._fernets:
+            return plaintext
+        kid, fernet = self._fernets[0]
+        bound = context.encode("utf-8")
+        payload = f"{len(bound)}:".encode("ascii") + bound + plaintext
+        return f"{ENVELOPE_PREFIX}{kid}:".encode("ascii") + fernet.encrypt(payload)
+
+    def decrypt_bytes(self, stored: bytes, *, context: str = "") -> bytes:
+        """The bytes sealed by :meth:`encrypt_bytes`. A value without the envelope is a legacy or
+        passthrough row and is returned as it is."""
+        if not stored.startswith(ENVELOPE_PREFIX.encode("ascii")):
+            self._legacy_read("bytes")
+            return stored
+        try:
+            envelope = stored.decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise DataIntegrityError(
+                "a stored encrypted value is malformed", details={"reason": "malformed_envelope"}
+            ) from exc
+        payload, kid = self._open(envelope)
+        length_text, sep, rest = payload.partition(b":")
+        length = int(length_text) if sep and length_text.isdigit() else -1
+        bound = context.encode("utf-8")
+        if length < 0 or length > len(rest):
+            raise DataIntegrityError(
+                "a stored encrypted value has an unreadable payload",
+                details={"reason": "malformed_payload", "key_id": kid},
+            )
+        if rest[:length] != bound:
+            raise DataIntegrityError(
+                "a stored encrypted value belongs to a different row",
+                details={"reason": "context_mismatch", "key_id": kid},
+            )
+        return rest[length:]
 
     @staticmethod
     def _split(stored: str) -> tuple[str, str]:

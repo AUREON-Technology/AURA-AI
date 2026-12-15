@@ -122,6 +122,13 @@ class InMemoryIdempotencyStore:
             )
             return True
 
+    async def delete_for_owner(self, user_id: UserId) -> int:
+        async with self._lock:
+            scopes = [scope for scope in self._records if scope[0] == user_id.value]
+            for scope in scopes:
+                del self._records[scope]
+        return len(scopes)
+
     async def purge_expired(self, *, now: datetime) -> int:
         async with self._lock:
             expired = [scope for scope, rec in self._records.items() if rec.is_expired(now)]

@@ -85,6 +85,49 @@ groups:
           summary: "Durable events exhausted their delivery attempts"
           description: "SELECT id, event_name, last_error FROM aura_event_outbox WHERE dead_lettered;"
 
+      # ADR-074: the background execution plane. Both rules are conjoined with
+      # aura_background_jobs_expected == 1 (AURA_BACKGROUND_JOBS_EXPECTED), so a deployment that runs
+      # no beat never pages; one that should, pages when it stops. The gateway reads beat's lock and
+      # the workers' success records from the shared cache at scrape time.
+      - alert: AuraBackgroundBeatAbsent
+        expr: |
+          max(aura_background_beat_alive) == 0
+          and on() max(aura_background_jobs_expected) == 1
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "No Celery beat holds the singleton lock"
+          description: >
+            Nothing is scheduling the outbox drain, the retention purges or any other periodic job.
+            Check the beat service (one replica, start command in docs/deployment/railway-retention-and-beat.md)
+            and its log for BeatLockRefused or BeatLockLost.
+
+      - alert: AuraBackgroundJobStale
+        expr: |
+          max by (job) (aura_background_job_stale{job=~"drain-event-outbox|purge-audit-and-telemetry|purge-idempotency-keys"}) == 1
+          and on() max(aura_background_jobs_expected) == 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Background job {{ $labels.job }} has not succeeded for three of its intervals"
+          description: >
+            Beat schedules it but no worker has run it to success (or it reports status error every
+            time). Check worker-realtime's log for the task, and /health/ready's background block.
+
+      # ADR-075: the gateway keeps per-process state that is not shared across replicas, so it must
+      # run as one replica. A rolling deploy overlaps two for a minute or two; this waits far longer.
+      # max_over_time because a scrape lands on either replica, and only the newer one sees the other.
+      - alert: AuraGatewayMultipleReplicas
+        expr: max(max_over_time(aura_gateway_replica_conflict[5m])) == 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than one gateway replica is running"
+          description: >
+            Agent tasks, LLM admission and several caps are per process (ADR-075), so a second
+            replica multiplies limits and loses tasks on restart. Set the AURA-AI service back to
+            one replica, or finish ADR-075's exit criteria before scaling out.
+
   - name: aura-security
     rules:
       # SEC-05 was invisible partly because nothing reported it. This is the one-line rule
@@ -464,3 +507,75 @@ groups:
           description: >
             Invites, receipts, renewal references or past-due notices are not reaching people.
             Check the SMTP settings in docs/deployment/email.md and the audit log's email.failed.
+
+      - alert: AuraTaskQueueBacklog
+        expr: max(aura_agent_task_oldest_queued_age_seconds) > 600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "An agent task has been waiting more than 10 minutes to start"
+          description: >
+            Every worker is at its limit, or none is picking tasks up. Read task_queue on
+            /health/ready (queued, running, stale) and check whether AURA_AGENT_TASKS_MAX_CONCURRENT
+            or the per-user limit is the one holding them. The gauge is read from the shared store
+            at scrape time, so it needs /metrics to be scraped.
+
+      - alert: AuraTaskRunnerSilent
+        expr: max(aura_agent_tasks_stale) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "A running agent task's worker has gone quiet"
+          description: >
+            A task is marked running but its heartbeat stopped, and recovery has not settled it.
+            Its worker probably died or is stuck; recovery reports it failed (interrupted) within a
+            minute or two of that. If this persists, no worker is running recovery.
+
+      - alert: AuraTasksInterrupted
+        expr: sum(increase(aura_agent_tasks_total{error_kind="interrupted"}[1h])) > 3
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "Agent tasks are being interrupted by restarts or crashes"
+          description: >
+            More than three running tasks in an hour lost their worker. Look for a crash loop or a
+            deploy that restarted workers mid-task; each of these may have taken effect (see
+            error.details.outcome_unknown on the task).
+
+      - alert: AuraTasksLost
+        expr: sum(increase(aura_agent_tasks_total{error_kind="lost"}[1h])) > 0
+        for: 0m
+        labels: {severity: critical}
+        annotations:
+          summary: "An accepted agent task disappeared from the store before it ran"
+          description: >
+            A task was accepted (202) and its record was gone when its turn came, so the caller
+            will never see a result. The usual cause is the Redis that holds task records evicting
+            keys under memory pressure (maxmemory-policy allkeys-lru) or restarting without
+            persistence. Check Redis memory and evictions (INFO stats evicted_keys) and the
+            maxmemory-policy before anything else.
+
+      - alert: AuraTasksDeadLettered
+        expr: sum(increase(aura_agent_tasks_dead_lettered_total[1h])) > 0
+        for: 0m
+        labels: {severity: warning}
+        annotations:
+          summary: "An agent task used all its attempts and will not be offered a retry"
+          description: >
+            A task failed on every attempt (AURA_AGENT_TASKS_MAX_ATTEMPTS). Group
+            aura_agent_tasks_total by error_kind to see what keeps failing, then fix that before
+            anyone resubmits it.
+
+      - alert: AuraTasksTimingOut
+        expr: |
+          sum(increase(aura_agent_tasks_total{error_kind="timeout"}[1h]))
+            / clamp_min(sum(increase(aura_agent_tasks_total[1h])), 1) > 0.2
+          and sum(increase(aura_agent_tasks_total[1h])) >= 5
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than a fifth of agent tasks are hitting the task timeout"
+          description: >
+            Usually a slow or overloaded provider, or a task limit set below what the work needs
+            (AURA_AGENT_TASKS_TIMEOUT_S). Compare with aura_agent_task_queue_wait_seconds and the
+            provider health on /health/ready.

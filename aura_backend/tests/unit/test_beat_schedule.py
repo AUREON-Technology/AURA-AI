@@ -158,3 +158,55 @@ class TestOutboxDrainJob:
             result = await run_outbox_drain(outbox, lambda entry: event, always_fails, max_attempts=5)
         assert result["dead_lettered"] == 1
         assert await outbox.claim_batch(limit=10) == []
+
+
+class TestBeatQueueFilter:
+    """ADR-074 decision 3: ``AURA_BEAT_QUEUES`` keeps a beat from scheduling work for queues no
+    worker on that deployment consumes, where the messages would pile up in Redis unread."""
+
+    def _schedule(self) -> dict:
+        return {
+            "outbox": {"task": "tasks.drain_event_outbox_task", "schedule": 60.0, "options": {"queue": "realtime"}},
+            "refresh": {"task": "tasks.knowledge_refresh_task", "schedule": 86400.0, "options": {"queue": "learning"}},
+            "finetune": {"task": "tasks.drain_finetune_queue_task", "schedule": 120.0,
+                         "options": {"queue": "training", "expires": 110}},
+        }
+
+    def test_unset_or_blank_keeps_every_entry(self) -> None:
+        from celery_app import filter_schedule_by_queues
+
+        schedule = self._schedule()
+        assert filter_schedule_by_queues(schedule, None) == schedule
+        assert filter_schedule_by_queues(schedule, "  ") == schedule
+
+    def test_keeps_only_the_named_queues(self) -> None:
+        from celery_app import filter_schedule_by_queues
+
+        kept = filter_schedule_by_queues(self._schedule(), "realtime")
+        assert set(kept) == {"outbox"}
+        both = filter_schedule_by_queues(self._schedule(), " realtime , learning ")
+        assert set(both) == {"outbox", "refresh"}
+
+    def test_does_not_mutate_the_input(self) -> None:
+        from celery_app import filter_schedule_by_queues
+
+        schedule = self._schedule()
+        filter_schedule_by_queues(schedule, "realtime")
+        assert set(schedule) == {"outbox", "refresh", "finetune"}
+
+    def test_an_unknown_queue_name_is_a_configuration_error(self) -> None:
+        # A typo must not silently produce an empty schedule: that is the failure ADR-074 exists to end.
+        import pytest
+
+        from celery_app import filter_schedule_by_queues
+
+        with pytest.raises(ValueError, match="realtme"):
+            filter_schedule_by_queues(self._schedule(), "realtme")
+
+    def test_every_real_entry_names_a_known_queue(self) -> None:
+        # The filter can only drop what it can see: an entry without a queue would survive any filter
+        # and land on Celery's default queue, which no worker consumes.
+        from celery_app import KNOWN_QUEUES, _beat_schedule
+
+        for name, entry in _beat_schedule.items():
+            assert entry.get("options", {}).get("queue") in KNOWN_QUEUES, name

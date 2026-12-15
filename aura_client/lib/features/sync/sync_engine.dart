@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/network/backend_reachability.dart';
 import '../../core/platform/page_lifecycle.dart';
 import '../../core/sync/sync_client.dart';
 import '../../core/sync/sync_result.dart';
@@ -90,6 +91,10 @@ class SyncEngine extends Notifier<SyncState> {
     state = SyncState.syncing;
     try {
       final result = await ref.read(syncClientProvider).synchronize();
+      // The engine may be gone by now (the app closing, a sign-out rebuilding it): its state is
+      // not ours to set any more, and nobody is awaiting this to hear about it.
+      if (!ref.mounted) return;
+      _reportReachability(result);
       if (result.ok) {
         state = SyncState.synced;
         return;
@@ -104,7 +109,20 @@ class SyncEngine extends Notifier<SyncState> {
           state = SyncState.offline;
       }
     } catch (_) {
-      state = SyncState.error;
+      if (ref.mounted) state = SyncState.error;
+    }
+  }
+
+  /// The minute-by-minute sync is the one request that runs while the user is idle, so it is
+  /// what notices the server going away or coming back (UX-16). A finished sync or a 503 is an
+  /// answer from the server. A `network` failure is not proof on its own (the sync client also
+  /// files a local error under it), so it asks the health route once and lets that decide.
+  void _reportReachability(SyncResult result) {
+    final notifier = ref.read(backendReachabilityProvider.notifier);
+    if (result.ok || result.failure == SyncFailureKind.unavailable) {
+      notifier.reportReachable();
+    } else if (result.failure == SyncFailureKind.network) {
+      unawaited(notifier.checkNow());
     }
   }
 }

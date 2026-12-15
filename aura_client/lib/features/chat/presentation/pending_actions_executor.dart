@@ -2,6 +2,10 @@ import 'package:flutter/foundation.dart';
 
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/pending_action_types.dart';
+
+export '../data/pending_action_types.dart';
+
 String pendingActionLabel(dynamic type, dynamic params) {
   final t = type?.toString() ?? '';
   final p = params is Map ? params : const {};
@@ -100,6 +104,11 @@ class PendingActionsExecutor {
   }
 
   Future<void> _executeOne(String type, Map<dynamic, dynamic> params) async {
+    // A server or a saved conversation from before the change can still carry one: refused here,
+    // so nothing is written to a screen the app no longer shows.
+    if (!pendingActionHasScreen(type)) {
+      throw StateError('No screen shows actions of type: $type');
+    }
     switch (type) {
       case 'add_task':
         DateTime? due;

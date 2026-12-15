@@ -42,6 +42,7 @@ BUILDERS = {
     "research.py": AURA_CORE / "tools" / "research.py",
     "release.py": AURA_CORE / "tools" / "release.py",
     "ops.py": AURA_CORE / "tools" / "ops.py",
+    "coding.py": AURA_CORE / "tools" / "coding.py",
 }
 #: Directories that are not project source (a stray interpreter install, caches, virtualenvs).
 _SKIP_PARTS = {"__pycache__", ".venv", "venv", "Python", "node_modules", "site-packages"}

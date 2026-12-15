@@ -1,0 +1,8 @@
+name = "agent-reasoning"
+description = "The full agentic path (planning, tools, knowledge, memory) on logic items, compared with the same items answered directly."
+[[stage]]
+id = "agentic-vs-direct"
+kind = "inspect"
+task = "logic_audit"
+arms = ["aura", "aura:full_agentic"]
+args = { families = "propositional,rules", variants = "0", limit_per_category = 2, max_tokens = 300 }

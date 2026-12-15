@@ -10,6 +10,7 @@ class _Fake implements RemoteControlClient {
   String heartbeatStatus = 'active';
   Object? heartbeatError;
   bool failEvents = false;
+  bool failCommands = false;
   final beats = <String>[];
   final projects = <String>[];
   final sessions = <String>[];
@@ -41,6 +42,7 @@ class _Fake implements RemoteControlClient {
 
   @override
   Future<List<RemoteCommand>> commands(String linkId, String sessionId, {required int after}) async {
+    if (failCommands) throw Exception('down');
     cursorsAsked.add(after);
     return pending.where((c) => c.seq > after).toList();
   }
@@ -161,20 +163,61 @@ void main() {
 
   test('commands: message and stop are emitted, unknown kinds dropped, the cursor advances', () async {
     await pub.refreshLinks();
+    final got = <RemoteCommand>[];
+    final sub = pub.commands.listen(got.add);
+    await pub.pollCommands('s'); // the first poll only seeds the cursor (nothing pending yet)
     fake.pending = const [
       RemoteCommand(seq: 1, kind: 'message', text: 'run the tests'),
       RemoteCommand(seq: 2, kind: 'approve', text: 'x'),
       RemoteCommand(seq: 3, kind: 'stop'),
       RemoteCommand(seq: 4, kind: 'message', text: '  '),
     ];
-    final got = <RemoteCommand>[];
-    final sub = pub.commands.listen(got.add);
+    fake.cursorsAsked.clear();
     await pub.pollCommands('s');
     await pub.pollCommands('s');
     await Future<void>.delayed(Duration.zero);
     await sub.cancel();
     expect(got.map((c) => c.kind), ['message', 'stop']);
+    // Each command says which link it came over, so a relayed message runs as the phone's.
+    expect(got.map((c) => c.linkId), ['l1', 'l1']);
     expect(fake.cursorsAsked, [0, 4]);
+  });
+
+  test('a fresh publisher does not replay the commands the server already holds (audit C2)', () async {
+    fake.pending = const [
+      RemoteCommand(seq: 1, kind: 'message', text: 'old task'),
+      RemoteCommand(seq: 2, kind: 'stop'),
+      RemoteCommand(seq: 3, kind: 'message', text: 'another old task'),
+    ];
+    await pub.refreshLinks();
+    final got = <RemoteCommand>[];
+    final sub = pub.commands.listen(got.add);
+    await pub.pollCommands('s');
+    await pub.pollCommands('s');
+    await Future<void>.delayed(Duration.zero);
+    expect(got, isEmpty);
+
+    fake.pending = [...fake.pending, const RemoteCommand(seq: 4, kind: 'message', text: 'new task')];
+    await pub.pollCommands('s');
+    await pub.pollCommands('s');
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+    expect(got.map((c) => c.seq), [4]);
+    expect(got.single.text, 'new task');
+  });
+
+  test('a failed seeding poll never emits the backlog on the retry', () async {
+    fake.pending = const [RemoteCommand(seq: 1, kind: 'message', text: 'old')];
+    await pub.refreshLinks();
+    final got = <RemoteCommand>[];
+    final sub = pub.commands.listen(got.add);
+    fake.failCommands = true;
+    await pub.pollCommands('s');
+    fake.failCommands = false;
+    await pub.pollCommands('s');
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+    expect(got, isEmpty);
   });
 
   test('output blocks go out as one output event', () async {
@@ -185,6 +228,70 @@ void main() {
     expect(fake.batches.single.single['kind'], 'output');
     await pub.publishOutput('s', const []);
     expect(fake.batches, hasLength(1));
+  });
+
+  test('a turn\'s steps go out live, again only when they change, and before its reply', () async {
+    await pub.refreshLinks();
+    PublishedTurnSteps turn(List<PublishedStep> steps) => PublishedTurnSteps(messageId: 'reply-1', steps: steps);
+    const reading = PublishedStep(stepId: 's1', status: 'running', label: 'Reading server.js');
+    await pub.publishSession(
+      sessionId: 's',
+      projectId: 'p',
+      title: 't',
+      status: 'running',
+      messages: [msg('1', 'Add pagination')],
+      steps: [turn([reading])],
+    );
+    expect(fake.batches.single.map((e) => e['kind']), ['message', 'step']);
+    final first = fake.batches.single.last;
+    expect(first['step_id'], 'reply-1:s1');
+    expect(first['status'], 'running');
+    expect(first['text'], 'Reading server.js');
+
+    // Nothing changed: nothing is sent.
+    await pub.publishSession(sessionId: 's', projectId: 'p', title: 't', status: 'running', messages: [msg('1', 'Add pagination')], steps: [turn([reading])]);
+    expect(fake.batches, hasLength(1));
+
+    // The step finished and the reply is written: the new status goes first, then the reply.
+    await pub.publishSession(
+      sessionId: 's',
+      projectId: 'p',
+      title: 't',
+      status: 'done',
+      messages: [msg('1', 'Add pagination'), msg('reply-1', 'Done: 3 files changed', role: 'assistant')],
+      steps: [turn([const PublishedStep(stepId: 's1', status: 'done', label: 'Reading server.js')])],
+    );
+    expect(fake.batches.last.map((e) => e['kind']), ['step', 'message']);
+    expect(fake.batches.last.first['status'], 'succeeded', reason: 'the chat\'s "done" is the contract\'s "succeeded"');
+  });
+
+  test('a step status the contract does not know is sent as none, and ids stay within the contract', () async {
+    expect(remoteStepStatus('degraded'), isNull);
+    expect(remoteStepStatus('blocked'), 'blocked');
+    final id = remoteStepId('7c9e6679-7425-40de-944b-e07fc1f90ae7', 'tool call #1 / ${'x' * 80}');
+    expect(id, matches(RegExp(r'^[A-Za-z0-9._:-]{1,64}$')));
+    expect(id, startsWith('7c9e6679-7425-40:toolcall1'));
+
+    await pub.refreshLinks();
+    await pub.publishSession(
+      sessionId: 's',
+      projectId: 'p',
+      title: 't',
+      status: 'running',
+      messages: const [],
+      steps: const [PublishedTurnSteps(messageId: 'r', steps: [PublishedStep(stepId: 'a', status: 'degraded', label: 'Checking')])],
+    );
+    expect(fake.batches.single.single.containsKey('status'), isFalse);
+  });
+
+  test('a failed step send is retried on the next round', () async {
+    await pub.refreshLinks();
+    const steps = [PublishedTurnSteps(messageId: 'r', steps: [PublishedStep(stepId: 'a', status: 'running', label: 'Testing')])];
+    fake.failEvents = true;
+    await pub.publishSession(sessionId: 's', projectId: 'p', title: 't', status: 'running', messages: const [], steps: steps);
+    fake.failEvents = false;
+    await pub.publishSession(sessionId: 's', projectId: 'p', title: 't', status: 'running', messages: const [], steps: steps);
+    expect(fake.batches.single.single['step_id'], 'r:a');
   });
 
   test('there is no approval path in the remote code (phase 2 spec P1)', () {

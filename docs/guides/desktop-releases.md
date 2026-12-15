@@ -49,6 +49,12 @@ push to main --> Windows runner builds the installer --> railway up (AURA-Web se
   `main` itself: whoever can merge can publish.
 - **Prerequisite:** if the Microsoft Visual C++ runtime is missing, the setup file installs it
   (one UAC prompt), after checking that the download is signed by Microsoft.
+- **Linux prerequisite: `perl`.** The integrated terminal starts the shell through a small perl
+  helper (`aura_hostd/lib/src/posix_pty_session.dart`). Perl is installed by default on most
+  distributions, but minimal images (for example Alpine) do not have it. The tar.gz does not
+  bundle perl and nothing checks for it at install time: opening the terminal without it shows
+  "The terminal needs perl ... Install the "perl" package, then restart the terminal."
+  (daemon code `terminal_helper_missing`). Install the distribution's `perl` package to fix it.
 - **Windows x64 only.** Linux has the tar.gz from the tagged releases.
 - **Not verified yet:** the workflow has not run, because it needs a push to `main` and the
   `RAILWAY_WEB_TOKEN` secret. The serving path was tested on a throwaway Railway service with a

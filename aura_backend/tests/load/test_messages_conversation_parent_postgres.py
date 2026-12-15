@@ -1,11 +1,11 @@
-"""A message for a chat with no ``conversations`` row is accepted, on real PostgreSQL (revision 0055).
+"""A message for a chat with no ``conversations`` row is accepted, on real PostgreSQL (revision 0063).
 
-Revision 0052 gave ``messages`` a real foreign key to ``conversations``. But a chat is not a row: it is the
+Revision 0060 gave ``messages`` a real foreign key to ``conversations``. But a chat is not a row: it is the
 ``conversation_id`` its messages share, and the ``conversations`` row exists only once someone sets a title,
 pins or archives it (``infrastructure/db/models.py::Conversation``, ``api/chats.py``). Clients also sync
 messages and conversations as separate models, so a message can arrive first. With the key alone, every such
 write was refused, which failed 37 tests in ``test_chats_postgres``, ``test_messages_postgres`` and
-``test_sync_postgres``. Revision 0055 makes the parent appear when a message needs it, in the database, so an
+``test_sync_postgres``. Revision 0063 makes the parent appear when a message needs it, in the database, so an
 older gateway that still inserts messages directly keeps working during a rolling deploy.
 """
 
@@ -138,7 +138,7 @@ async def test_moving_a_message_to_another_chat_creates_that_chat(db) -> None:
 
 
 async def test_the_foreign_key_still_protects_the_parent(db) -> None:
-    """The fix keeps the integrity 0052 wanted: a chat that has messages cannot be hard-deleted."""
+    """The fix keeps the integrity 0060 wanted: a chat that has messages cannot be hard-deleted."""
     import sqlalchemy.exc
 
     run, make_user = db

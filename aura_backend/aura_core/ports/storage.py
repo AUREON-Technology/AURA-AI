@@ -349,7 +349,11 @@ class PersonalOsStore(Protocol):
     ) -> Sequence[PersonalOsRecord]:
         ...
 
-    async def update(self, record: PersonalOsRecord) -> None:
+    async def update(self, record: PersonalOsRecord) -> bool:
+        """Replace a *live* record's fields. ``False`` when there is nothing to update: it was
+        deleted, or is not the owner's. Never recreates a deleted record. A change that would
+        collide with another record (a health day moved onto a day that has one) raises
+        :class:`~aura_core.domain.errors.ValidationError`, as both stores do (audit AG-032)."""
         ...
 
     async def delete(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> bool:
@@ -530,6 +534,12 @@ class EventOutbox(Protocol):
         diagnosis) rather than retried forever."""
         ...
 
+    async def erase_owner(self, names: Sequence[str], *, pseudonym: str) -> int:
+        """Account erasure (ST-003): apply :func:`aura_core.domain.outbox.scrub_for_erasure` to every
+        entry, delivered or not, that names the person. Returns how many entries were deleted or
+        rewritten."""
+        ...
+
 
 @runtime_checkable
 class InsightSink(Protocol):
@@ -571,6 +581,13 @@ class Cache(Protocol):
         ...
 
     async def get_many(self, keys: Sequence[str]) -> Mapping[str, bytes]:
+        ...
+
+    async def compare_and_set(self, key: str, expected: bytes | None, value: bytes, *, ttl_s: int | None = None) -> bool:
+        """Write ``value`` only if the key still holds exactly ``expected`` (``None`` = still absent);
+        whether it was written. The primitive for a record several workers change: a read followed by a
+        plain :meth:`set` lets the later writer erase what the earlier one just wrote. Like :meth:`incr`
+        this **raises** on a backend failure, because "not written" must mean "someone else wrote"."""
         ...
 
     async def append_capped(self, key: str, value: bytes, *, max_len: int, ttl_s: int | None = None) -> int:

@@ -173,10 +173,13 @@ class Container:
         # exist before `self.events` does, since the durable bus wraps the same inner bus the
         # trigger engine subscribes to.
         self.event_outbox = self._build_event_outbox()
+        self.audit = self._build_audit_sink()  # before the trigger context: a drain replays into it
         self.insight_sink = self._build_insight_sink()
         self.triggers = TriggerEngine(DEFAULT_TRIGGER_SPECS)
-        self.trigger_context = TriggerContext(insight_sink=self.insight_sink)
         events_inner = InMemoryEventBus(metrics=self.metrics)
+        self.trigger_context = TriggerContext(
+            insight_sink=self.insight_sink, audit=self.audit, live_events=events_inner,
+        )
         events_inner.subscribe_all(
             lambda event: self.triggers.handle(event, context=self.trigger_context)
         )
@@ -199,6 +202,8 @@ class Container:
         # Module readiness D-03 (WP1): who agreed to the Engineer sending code to Anthropic.
         self.engineer_consent = self._build_engineer_consent_store()
         self.custom_agents = self._build_custom_agent_store()
+        # ADR-076: the skills a person approved and the ones found online waiting for approval.
+        self.skills_store = self._build_skills_store()
         # Durable, content-free record of held tool calls and how each was decided
         # (``domain/approvals.py``); the pending turn itself stays in the cache.
         self.approval_ledger = self._build_approval_ledger()
@@ -231,7 +236,6 @@ class Container:
         self.github_identities = self._build_github_identity_port()
         self.graph = self._build_graph_store()
         self.feedback = self._build_feedback_store()
-        self.audit = self._build_audit_sink()
         self.telemetry_sink = self._build_telemetry_sink()
         # Keyed one-way owner reference for per-turn telemetry (usage reads, erasure). The key
         # derives from the JWT secret read at call time; none means turns stay unowned.
@@ -244,16 +248,23 @@ class Container:
         self.tenancy.seat_limit = self.plans.seat_limit
         self.tenancy.plan_of = self.plans.plan_id
         self.sharing = self._build_sharing()
+        self.generated_documents = self._build_generated_documents()
+        # FR-TL-02: per-person daily tool counts (None when no cap is configured -- nothing to count).
+        self.tool_usage = self._build_tool_usage()
         self.email, self.notifier = self._build_email()
         self.tenancy.notifier = self.notifier
         self.billing = self._build_billing()
         # F41: an owner transfer forgets the old owner's saved card before ownership moves.
         self.tenancy.owner_changing = self.billing.forget_card
+        # D-BILL-3: deleting a team with a live store subscription warns first and emails the contact.
+        self.tenancy.store_subscription = self.billing.live_store_subscription
+        self.tenancy.deleting = self.billing.workspace_deleting
         self.store_billing = self._build_store_billing()
 
         self.providers = build_providers(
             settings.llm, model_allowlist=settings.security.model_allowlist
         )
+        shared_admission = self._build_shared_admission()
         self.router = ProviderRouter(
             self.providers,
             default_policy=settings.llm.default_policy,
@@ -267,8 +278,12 @@ class Container:
             metrics=self.metrics,
             event_bus=self.events,
             # Admission control (P2.4): per-capacity-group caps/queues from provider config.
-            group_limits=admission_limits_from_settings(settings.llm),
+            group_limits=admission_limits_from_settings(settings.llm, shared=shared_admission is not None),
             user_max_concurrent=settings.llm.user_max_concurrent_generations,
+            # R6 / ADR-075: fleet-wide slots when AURA_LLM_ADMISSION_SHARED is on and the cache is
+            # shared; the divided per-process share is then only the fallback during a cache outage.
+            admission_shared=shared_admission,
+            admission_fallback_divisor=settings.llm.admission_processes,
             # Quotas (ADR-030 Phase 2): declared per-provider budgets and 429 cooldowns. Daily
             # counters persist through the shared cache so a restart does not forget them.
             quota=QuotaTracker(
@@ -430,12 +445,19 @@ class Container:
         learning = settings.learning
         from .learning.knowledge_refresh import KnowledgeRefreshPipeline
         from .domain.knowledge import SourceType
-        from .learning.sources import CompositeFetcher, HttpSourceFetcher
+        from .learning.sources import CompositeFetcher
 
         # One fetcher per source type (AP10). The web types go over the HTTPS policy; the default
         # keeps any other type a source was registered with fetched exactly as before. Track AP
         # adds the `connector` type below, once its connector registry exists.
-        http_fetcher = HttpSourceFetcher()
+        # Every web, feed and API source gets a proper reader by default (owner decisions
+        # 2026-12-14): its official API when its host has one (Europe PMC, arXiv, PubMed,
+        # Wikipedia, OpenAlex, GitHub), else the site reader (feed, sitemap or same-site links).
+        from .learning.source_router import DefaultSourceFetcher
+
+        http_fetcher = DefaultSourceFetcher.standard(
+            openalex_api_key=learning.openalex_api_key, contact=learning.source_contact,
+        )
         self.source_fetcher = CompositeFetcher(
             {SourceType.WEB: http_fetcher, SourceType.RSS: http_fetcher, SourceType.API: http_fetcher},
             default=http_fetcher,
@@ -773,6 +795,9 @@ class Container:
             preview_ttl_s=usage.runs_preview_ttl_s, scan=usage.runs_search_scan,
         )
 
+        # ADR-076: which skill fits each turn. Built after the router, which the matcher calls.
+        self.skills = self._build_skill_service()
+
         self.kernel = AIKernel(
             KernelDependencies(
                 router=self.router,
@@ -808,6 +833,7 @@ class Container:
                 # F-04: pending tool confirmations live in the shared cache (Redis in
                 # production), so any replica can resume the exact turn the user approved.
                 tool_confirmations=self.tool_confirmations,
+                custom_agents=self.custom_agents,
                 approval_holds=self.approval_holds,
                 vision=self.vision,
                 lesson_sink=self.lesson_sink,
@@ -815,6 +841,8 @@ class Container:
                 usage_ledger=self.usage_ledger,
                 run_index=self.run_index,
                 audit=self.audit,
+                skills=self.skills,
+                agent_router=self._build_agent_router(),
             )
         )
         # ADR-059: with a cache every worker shares (Redis), stop / pause / redirect reach a turn another
@@ -835,9 +863,14 @@ class Container:
                 self.cache_backend, clock=self.clock.now, cipher=self._field_cipher(),
                 max_frames=srt.max_frames, log_ttl_s=srt.log_ttl_s,
             )
+            session_status = None
+            if self.settings.cloud_sessions.enabled:  # audit S3: a finished turn moves the session off "running"
+                from .tools.cloud_session_turns import CloudSessionTurnStatus
+
+                session_status = CloudSessionTurnStatus(self.cloud_sessions, self.clock.now)
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
-                clock=self.clock.now, telemetry=self.cloud_telemetry,
+                clock=self.clock.now, telemetry=self.cloud_telemetry, session_status=session_status,
             )
         # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
         self.cloud_retention = self._build_cloud_retention()
@@ -847,16 +880,33 @@ class Container:
         self.agent_task_store = AgentTaskStore(
             self.cache_backend, record_ttl_s=settings.agent_tasks.record_ttl_s,
             idempotency_ttl_s=settings.agent_tasks.idempotency_ttl_s,
+            live_window=settings.agent_tasks.recover_window,
         )
         self.task_queue = (
             AgentTaskQueue(
                 store=self.agent_task_store,
-                runner=KernelTaskRunner(self.kernel, custom_agents=self.custom_agents),
-                settings=settings.agent_tasks, clock=self.clock,
+                runner=KernelTaskRunner(
+                    self.kernel, custom_agents=self.custom_agents,
+                    plans=lambda: getattr(self, "plans", None),
+                    # D-4 / AG-102: a queued, scheduled or resumed task never reads a team its
+                    # owner has left.
+                    membership=self.tenancy.is_member),
+                settings=settings.agent_tasks, clock=self.clock, metrics=self.metrics,
                 on_finished=self._notify_task_update,
+                reservations=_TaskReservations(self),
+                revoke_holds=self._revoke_task_holds,
             )
             if settings.agent_tasks.enabled else None
         )
+        if self.task_queue is not None:
+            queue = self.task_queue
+
+            async def _member_removed(workspace_id: str, user_id: str) -> None:
+                # D-4 / AG-123: removal, leaving and team deletion cancel the person's pending
+                # tasks that read the team, so nothing is left waiting to run or be approved.
+                await queue.cancel_team_tasks(user_id, workspace_id)
+
+            self.tenancy.member_removed = _member_removed
 
         # After kernel exists, same reason as live_voice below: `delegate_to_agent`
         # (tools/delegation.py) recurses into `self.kernel.run()`, so it cannot be built inside
@@ -875,8 +925,10 @@ class Container:
                 self.cache_backend,
                 per_user=reasoning.agent_tasks_per_user,
                 global_cap=reasoning.agent_tasks_global,
+                global_shared=reasoning.agent_tasks_global_shared,
                 ttl_s=reasoning.agent_task_ttl_s,
                 deadline_s=reasoning.agent_task_deadline_s,
+                metrics=self.metrics,
             )
             if reasoning.background_delegation_enabled else None
         )
@@ -1637,6 +1689,84 @@ class Container:
 
         return InMemoryCustomAgentStore()
 
+    def _build_skills_store(self) -> Any:
+        """Approved skills and pending proposals (ADR-076), with the other per-user stores."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_skills import PostgresSkillStore
+
+            return PostgresSkillStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.skills import InMemorySkillStore
+
+        return InMemorySkillStore()
+
+    def _build_skill_service(self) -> Any:
+        """The per-turn skill decision (ADR-076). ``AURA_SKILL_MATCH=off`` leaves it unwired, and no
+        turn gains a skill step. The online search exists only when ``AURA_SKILL_SOURCES`` lists
+        sources; each entry is checked here, so a typo fails at start-up, not on a turn."""
+        cfg = self.settings.skills
+        if cfg.match == "off":
+            return None
+        from pathlib import Path as _Path
+
+        from .skills import SkillMatcher, SkillService, load_library
+
+        source = None
+        if cfg.sources:
+            from .adapters.github_skill_source import GitHubSkillSource, parse_skill_sources
+
+            try:
+                parsed = parse_skill_sources(cfg.sources)
+            except ValueError as exc:
+                raise ConfigurationError(f"AURA_SKILL_SOURCES: {exc}") from exc
+            # Public sources, read without a token: the index is cached for an hour.
+            source = GitHubSkillSource(parsed)
+
+        files_root = self.settings.tools.files_root or None
+        project_root_for = None
+        if files_root:
+            root = _Path(files_root)
+            if self.settings.tools.files_per_user:
+                from .tools.per_user_workspace import user_directory_name
+
+                def project_root_for(user_id: str) -> Any:
+                    return root / user_directory_name(user_id)
+            else:
+                def project_root_for(user_id: str) -> Any:
+                    return root
+
+        # The echo provider is a test stand-in that answers from a script or by repeating its input:
+        # asking it which skill fits decides nothing, and in a scripted run (the evaluation gate,
+        # the test suite) the question would take a turn written for the planner. With no other
+        # provider enabled there is no model to ask, so the word match decides.
+        mode = cfg.match
+        if mode == "model" and all(p.kind == "echo" for p in self.settings.llm.enabled_providers):
+            mode = "words"
+        return SkillService(
+            library=load_library(), store=self.skills_store,
+            matcher=SkillMatcher(self.router, mode=mode, timeout_s=cfg.match_timeout_s),
+            source=source, project_root_for=project_root_for, clock=self.clock.now,
+        )
+
+    def _build_agent_router(self) -> Any:
+        """Automatic agent routing (ADR-079). ``AURA_AGENT_ROUTING=off`` leaves it unwired, and an
+        ``"auto"`` turn runs as the orchestrator, alone. As for skills, a deployment whose only
+        provider is the echo stand-in has no model to ask, so the word score decides."""
+        cfg = self.settings.agent_routing
+        if cfg.mode == "off":
+            return None
+        from .agents.routing import AgentRouter
+
+        mode = cfg.mode
+        if mode == "model" and all(p.kind == "echo" for p in self.settings.llm.enabled_providers):
+            mode = "words"
+        return AgentRouter(
+            self.router, mode=mode, timeout_s=cfg.timeout_s, max_agents=cfg.max_agents,
+            helper_deadline_s=cfg.helper_deadline_s,
+        )
+
     def _build_cloud_clone(self) -> Any:
         """The async clone service for cloud sessions (ADR-072 WP-10). ``None`` unless cloud sessions are
         on *and* this deployment has a workspace manager and host-side git (a clone needs both)."""
@@ -2059,12 +2189,16 @@ class Container:
             )
 
             url = self.settings.infrastructure.database_url
-            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool())
+            # The card on file is sealed at rest with the shared field cipher (SEC-002, 0053).
+            subscriptions: Any = PostgresSubscriptionStore(url, pool=self._postgres_pool(), cipher=self._field_cipher())
             payments: Any = PostgresPaymentStore(url, pool=self._postgres_pool())
             # Advisory locks: one settle per workspace and one cycle at a time across every
             # gateway worker and the cron process (review D1#2/#6).
             locks: Any = PostgresBillingLocks(url, pool=self._postgres_pool())
             contacts: Any = PostgresBillingContactStore(url, pool=self._postgres_pool())
+            from .adapters.postgres_pricing import PostgresPricingStore
+
+            pricing_store: Any = PostgresPricingStore(url, pool=self._postgres_pool())
         else:
             from .adapters.billing import (
                 InMemoryBillingContactStore,
@@ -2072,13 +2206,28 @@ class Container:
                 InMemoryPaymentStore,
                 InMemorySubscriptionStore,
             )
+            from .adapters.pricing import InMemoryPricingStore
 
             subscriptions, payments, locks = InMemorySubscriptionStore(), InMemoryPaymentStore(), InMemoryBillingLocks()
-            contacts = InMemoryBillingContactStore()
-        if billing.fawry_configured:
+            # Mirrors 0027's ON DELETE CASCADE: a deleted workspace has no billing contact.
+            contacts = InMemoryBillingContactStore(workspace_exists=self.tenancy.store.get_workspace)
+            pricing_store = InMemoryPricingStore()
+        if billing.payment_provider == "paymob" and billing.paymob_configured:
+            from .adapters.paymob import PaymobPaymentProvider
+
+            provider: Any = PaymobPaymentProvider(
+                secret_key=billing.paymob_secret_key, public_key=billing.paymob_public_key,
+                api_key=billing.paymob_api_key, hmac_secret=billing.paymob_hmac_secret,
+                integration_ids=billing.paymob_integration_ids,
+                moto_integration_id=billing.paymob_moto_integration_id,
+                base_url=billing.paymob_base_url, checkout_url=billing.paymob_checkout_url,
+                notification_url=billing.paymob_notification_url,
+                redirection_url=billing.paymob_redirection_url, clock=self.clock,
+            )
+        elif billing.payment_provider != "paymob" and billing.fawry_configured:
             from .adapters.fawry import FawryPaymentProvider
 
-            provider: Any = FawryPaymentProvider(billing.fawry_base_url, billing.fawry_merchant_code, billing.fawry_secure_key)
+            provider = FawryPaymentProvider(billing.fawry_base_url, billing.fawry_merchant_code, billing.fawry_secure_key)
         else:
             from .adapters.billing import FakePaymentProvider
             from .config.settings import Environment
@@ -2087,13 +2236,18 @@ class Container:
             if billing.enabled and self.settings.environment is not Environment.LOCAL:
                 # The fake settles anything signed with its own key: never a payment path outside a
                 # developer's machine (review D1, minor).
-                raise ConfigurationError("billing is enabled with no Fawry credentials outside a local run")
+                raise ConfigurationError("billing is enabled with no payment provider credentials outside a local run")
             provider = FakePaymentProvider()
+        from .billing.pricing import PricingService
+
+        prices = load_prices(billing.prices_json)
+        # Editable prices, VAT and discounts (WP-17). AURA_PLAN_PRICES is the net fallback.
+        pricing = PricingService(store=pricing_store, clock=self.clock, audit=self.audit, fallback_prices=prices)
         return BillingService(
             subscriptions=subscriptions, payments=payments, provider=provider, plans=self.plans,
             tenancy=self.tenancy, clock=self.clock, audit=self.audit, settings=billing,
-            prices=load_prices(billing.prices_json), locks=locks, contacts=contacts, notifier=self.notifier,
-            heartbeat=self.cache_backend, inbox=self.inbox,
+            prices=prices, locks=locks, contacts=contacts, notifier=self.notifier,
+            heartbeat=self.cache_backend, inbox=self.inbox, pricing=pricing,
         )
 
     def _build_sharing(self) -> Any:
@@ -2118,6 +2272,33 @@ class Container:
 
         self.tenancy.workspace_archived = hide_shares
         return service
+
+    def _build_tool_usage(self) -> Any:
+        """The counter behind ``AURA_TOOLS_DAILY_CAPS`` (FR-TL-02): Postgres where the deployment has
+        one, so the count is shared by every worker and survives a restart (a cache entry could be
+        evicted and hand back a spent allowance), else in memory. ``None`` with no cap configured."""
+        if not self.settings.tools.daily_caps:
+            return None
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_tool_usage import PostgresToolUsageCounter
+
+            return PostgresToolUsageCounter(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.tool_usage import InMemoryToolUsageCounter
+
+        return InMemoryToolUsageCounter()
+
+    def _build_generated_documents(self) -> Any:
+        """The durable library of documents the agent wrote (ADR-074). Sealed at rest with the
+        shared field cipher; nothing connects until a document is first stored or read."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_generated_documents import PostgresGeneratedDocumentStore
+
+            return PostgresGeneratedDocumentStore(
+                self.settings.infrastructure.database_url,
+                pool=self._postgres_pool(), cipher=self._field_cipher())
+        from .adapters.generated_documents import InMemoryGeneratedDocumentStore
+
+        return InMemoryGeneratedDocumentStore()
 
     def _build_email(self) -> tuple[Any, Any]:
         """Customer email (SaaS P1-F1). With email off, a sender that only logs, and no
@@ -2396,8 +2577,12 @@ class Container:
             metrics=self.metrics,
             event_bus=self.events,
             audit=self.audit,
+            record_sink=self.events.publish,
             host_routed=self._host_routed,
             result_guard=self._guard_tool_result,
+            usage=self.tool_usage,
+            daily_caps=dict(self.settings.tools.daily_caps),
+            clock=self.clock.now,
         )
         github_default_repo = ""
         if self.settings.github.default_owner and self.settings.github.default_repo:
@@ -2450,6 +2635,9 @@ class Container:
             engineer_runs=self.engineer_runs,
             agent_runs=self.agent_runs,
             read_ledger=files_ledger,
+            # Calendar, money and health have no screen in the app: Copilot gets no tool that
+            # creates them (it can still list, change or delete what is already saved).
+            hidden_record_kinds=self.settings.tools.personal_os_hidden_kinds,
         )
         files_root = self.settings.tools.files_root or None
         built_tools = default_tools(workspace=files_root, **tool_kwargs)
@@ -2471,6 +2659,24 @@ class Container:
             from .tools.drift import build_drift_tools
 
             registry.register_all(build_drift_tools(self.cache_backend))
+        if self.settings.pdf.enabled:
+            # ADR-074. Built here, not in ``default_tools``: it needs the document store and the
+            # clock, which no other tool builder takes. The renderer imports fpdf2 on first use.
+            from .adapters.pdf_renderer import FpdfDocumentRenderer
+            from .domain.documents import RenderLimits
+            from .tools.documents import build_document_tools
+
+            pdf = self.settings.pdf
+            registry.register_all(
+                build_document_tools(
+                    store=self.generated_documents,
+                    renderer=FpdfDocumentRenderer(),
+                    clock=self.clock,
+                    limits=self.settings.generated_documents.limits(),
+                    max_content_chars=pdf.max_content_chars,
+                    render_limits=RenderLimits(max_pages=pdf.max_pages, timeout_s=pdf.render_timeout_s),
+                )
+            )
         if self.structured_extractor is not None:
             # ADR-038. Built here, not in ``default_tools``: it needs the audit sink and the clock,
             # and like every other opt-in resource it exists only when its adapter does.
@@ -2858,6 +3064,47 @@ class Container:
             token=self.settings.github.token, allowed_repos=self.settings.github.allowed_repos
         )
 
+    async def _revoke_task_holds(self, task: Any) -> None:
+        """Refuse the held confirmation of a task that is being cancelled (SEC-002).
+
+        A held turn is one record: rejecting any one of its calls discards the turn, so none of them can be
+        approved afterwards, through ``/chat`` or ``/approvals``. Same checks as ``POST /approvals/{id}/reject``
+        (owner, conversation); a hold that is already gone is exactly the state wanted.
+        """
+        from .domain.errors import ConfirmationInvalidError
+        from .domain.identifiers import UserId
+
+        confirmations = getattr(self, "tool_confirmations", None)
+        if confirmations is None:
+            return
+        pending = [
+            str(p["approval_id"]) for p in ((task.result or {}).get("pending_tool_calls") or [])
+            if isinstance(p, dict) and p.get("approval_id")
+        ]
+        if not pending:
+            # AP-04: an approved task waiting in the queue has no ``pending_tool_calls`` any more
+            # (approving cleared them) but its stored request still carries the approved ids, which
+            # nothing has claimed yet. Cancelling it must end those holds too.
+            try:
+                spec = await self.agent_task_store.spec(task.owner, task.id)
+            except Exception:
+                spec = None
+            pending = [str(i) for i in ((spec or {}).get("approval_ids") or []) if isinstance(i, str)]
+        if not pending:
+            return
+        ledger = getattr(self, "approval_ledger", None)
+        row = None
+        if ledger is not None:
+            try:
+                row = await ledger.get(UserId(task.owner), pending[0])
+            except Exception:
+                row = None
+        session_id = row.session_id if row is not None else task.session_id
+        try:
+            await confirmations.reject(pending[0], user_id=task.owner, session_id=session_id)
+        except ConfirmationInvalidError:
+            return
+
     async def _notify_task_update(self, task: Any) -> None:
         """ADR-065: tell the person a project's plan waits for them, or its Engineer task ended --
         in the inbox (a kind and ids; the app words it) and as a generic push. Only project tasks
@@ -2865,7 +3112,10 @@ class Container:
         from .domain.notifications import NotificationKind
         from .tasks import TaskStatus
 
-        if task.persona == "analyst" and task.status == TaskStatus.PLAN_READY:
+        # A custom agent's task names `custom:<id>`; the base persona it ran on is what decides
+        # whether it is a plan to review (KAN-196).
+        persona = (task.result or {}).get("resolved_base_agent") or task.persona
+        if persona == "analyst" and task.status == TaskStatus.PLAN_READY:
             kind, params = NotificationKind.PLAN_READY, {"task_id": task.id}
         elif task.persona == "engineer" and task.status in (
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED,
@@ -3149,6 +3399,21 @@ class Container:
         )
         return True
 
+    def start_provider_health_refresh(self) -> bool:
+        """Probe the model providers now and then on an interval, in the background (the gateway's
+        startup). Readiness then reads that report instead of calling every provider itself.
+
+        Gateway only: a Celery worker never answers readiness, so it would only add provider
+        calls. Never blocks startup; the first readiness check joins the first probe if it is
+        still running."""
+        return self.router.start_health_refresh(self.settings.observability.readiness_provider_refresh_s)
+
+    def _provider_health_max_age_s(self) -> float | None:
+        """How old a provider report readiness accepts: three refresh intervals, so a refresher
+        that stalls costs at most a live probe. ``None`` (probe live) when the refresh is off."""
+        interval = self.settings.observability.readiness_provider_refresh_s
+        return interval * 3 if interval > 0 else None
+
     async def _stop_control_reconciler(self) -> None:
         task, self._reconciler_task = self._reconciler_task, None
         if task is not None:
@@ -3187,6 +3452,7 @@ class Container:
             # first, before the cache they report to (and the providers they call) are closed.
             await self._close_quietly("agent tasks", self.agent_tasks.shutdown)
         await self._stop_control_reconciler()
+        await self._close_quietly("provider health refresh", self.router.stop_health_refresh)
         if getattr(self, "cloud_sandbox_runner", None) is not None:
             # Before the closers: a boot or save still in progress records its result in
             # Postgres, so the pool must still be open while it finishes.
@@ -3195,12 +3461,38 @@ class Container:
             await self.kernel.wait_for_post_turn(timeout_s=POST_TURN_DRAIN_S)
         except Exception:  # pragma: no cover - defensive; shutdown never raises
             logger.warning("post-turn drain failed", exc_info=True)
+        # R6: give shared admission slots back while the cache is still open, so other processes
+        # need not wait out the lease TTL. A no-op for the per-process controller.
+        await self._close_quietly("llm admission", self.router.admission.close)
         closers = self._shutdown_closers()
         await asyncio.gather(*(self._close_quietly(name, close) for name, close in closers))
         mark_dead = getattr(self.metrics, "mark_process_dead", None)
         if mark_dead is not None:
             mark_dead()
         logger.info("container shutdown complete", extra={"closed": [name for name, _ in closers]})
+
+    def _build_shared_admission(self) -> Any:
+        """Fleet-wide LLM admission slots (evaluation R6, ADR-075 exit criterion 1), or ``None``.
+
+        Only with ``AURA_LLM_ADMISSION_SHARED`` and a cache every process shares: over an in-memory
+        cache the "shared" slots would be this process's alone, so the per-process split stays."""
+        if not self.settings.llm.admission_shared:
+            return None
+        if not getattr(self.cache_backend, "shared_across_processes", False):
+            logger.warning(
+                "AURA_LLM_ADMISSION_SHARED is on but the cache is not shared across processes; "
+                "LLM admission stays per process"
+            )
+            return None
+        import os
+
+        from .llm.admission import SharedSlots
+
+        return SharedSlots(
+            self.cache_backend,
+            owner=f"{self.settings.release.replica_id}:{os.getpid()}",
+            wall=lambda: self.clock.now().timestamp(),
+        )
 
     def _shutdown_closers(self) -> list[tuple[str, Any]]:
         """``(name, zero-argument coroutine function)`` for each resource to release."""
@@ -3312,9 +3604,70 @@ class Container:
             status["skipped"] = [dict(c) for c in self.mcp_tool_collisions]
         return status
 
+    def tool_group_status(self) -> list[dict[str, Any]]:
+        """Which opt-in tool groups this deployment registered, and why the others are not (NFR-TL-03,
+        finding TL-006). One entry per condition in ``CONDITIONAL_TOOLS`` (a flag off or a dependency
+        missing), with the tool names on each side. Names and the *setting names* the condition cites,
+        never a setting's value, so it holds nothing secret; it is still only served to staff
+        (``/admin/status``). Without it, which tools a live target really has can only be learnt by
+        calling ``GET /tools`` with a token."""
+        from .agents.registry import CONDITIONAL_TOOLS
+
+        registered = set(self.tools.names())
+        groups: dict[str, dict[str, list[str]]] = {}
+        for name, condition in CONDITIONAL_TOOLS.items():
+            bucket = groups.setdefault(condition, {"registered": [], "unregistered": []})
+            bucket["registered" if name in registered else "unregistered"].append(name)
+        return [
+            {"condition": condition, "registered": sorted(parts["registered"]),
+             "unregistered": sorted(parts["unregistered"]),
+             "enabled": not parts["unregistered"]}
+            for condition, parts in sorted(groups.items())
+        ]
+
+    def persona_grant_status(self, *, detail: bool) -> dict[str, Any]:
+        """Which persona grants name a tool this deployment did not register.
+
+        A tool whose dependency is not configured is dropped without an error, while the persona
+        grants (``agents/registry.py``) still name it, so the persona's prompt may promise a tool
+        the model is never offered (TB-02). Informational: a missing optional tool is a missing
+        capability, not a reason to evict the gateway. ``detail`` adds each persona's missing
+        names; the unauthenticated readiness route gets counts only, as for ``mcp_status``.
+        ``allowed_tools=None`` (the orchestrator) names nothing, so it cannot have a gap.
+        """
+        registered = set(self.tools.names())
+        missing: dict[str, list[str]] = {}
+        for spec in self.agents:
+            if spec.allowed_tools is None:
+                continue
+            gone = sorted(name for name in spec.allowed_tools if name not in registered)
+            if gone:
+                missing[spec.id] = gone
+        status: dict[str, Any] = {
+            "personas_affected": len(missing),
+            "unregistered_grants": sum(len(v) for v in missing.values()),
+        }
+        if detail:
+            status["missing"] = missing
+        return status
+
+    def task_store_status(self) -> dict[str, Any]:
+        """Where agent task records live and whether they survive a restart.
+
+        Tasks are stored in the cache (``AgentTaskStore``): with the in-memory cache a deploy
+        erases every record and stored request, so an interrupted task cannot be retried.
+        Informational, never gates readiness; no secret is reported, only the backend's name.
+        """
+        backend = self.settings.infrastructure.cache_backend
+        return {
+            "enabled": self.task_queue is not None,
+            "backend": backend,
+            "durable": backend == "redis",
+        }
+
     async def health(self) -> dict[str, Any]:
         """Dependency health, for the readiness probe."""
-        providers = await self.router.health()
+        providers = await self.router.health(max_age_s=self._provider_health_max_age_s())
         knowledge_index = await self.index_manager.status()
         # Informational, never gates readiness: chat works without knowledge, and only an admin
         # rebuild repairs this, so evicting the gateway from the load balancer would not help.
@@ -3389,6 +3742,10 @@ class Container:
             # capability, not a reason to evict the gateway. Counts only -- this route is
             # unauthenticated; which tools collided is on /admin/status.
             "mcp": self.mcp_status(detail=False),
+            # TB-02. Informational, never gates readiness; counts only (names are on /admin/status).
+            "persona_grants": self.persona_grant_status(detail=False),
+            # Informational, never gates readiness: does an interrupted task survive a deploy?
+            "task_store": self.task_store_status(),
             "healthy": healthy,
             # Informational, never gates readiness: `healthy` needs any provider, but a turn sent
             # with `require_local` (service callers such as Flame default to it) can only use a
@@ -3397,6 +3754,15 @@ class Container:
         }
         if checks:
             payload["checks"] = checks
+        # KAN-198. Informational, never gates readiness: a backlog is something to alert on, not a
+        # reason to evict a healthy gateway. Fleet-wide, from the shared store; absent while the
+        # queue is off, and "unknown" (not an error) when the store cannot be read.
+        queue = getattr(self, "task_queue", None)
+        if queue is not None:
+            try:
+                payload["task_queue"] = {**queue.stats(), **await queue.fleet_health()}
+            except Exception:
+                payload["task_queue"] = {**queue.stats(), "fleet": "unknown"}
         # ADR-072 WP-11. Informational, never gates readiness (a sandbox leak costs money, it
         # does not make the gateway unable to serve), and absent entirely while the cloud
         # sandbox is off, so the payload is unchanged for every deployment that has not opted in.
@@ -3406,6 +3772,38 @@ class Container:
             scan = orphans.snapshot()
             payload["cloud_sandbox"] = {"orphans": None if scan is None else scan.as_dict()}
         return payload
+
+
+class _TaskReservations:
+    """How a task's reserved plan message outlives its process (KAN-191).
+
+    The queue writes ``dump(reservation)`` beside the task's record and, when a process that did
+    not take the reservation has to give it back (a crash, a restart), reads it with ``load`` and
+    returns it through ``release``. Resolved at call time: ``plans`` is built before the queue.
+    """
+
+    def __init__(self, container: Any) -> None:
+        self._container = container
+
+    @staticmethod
+    def dump(reservation: Any) -> dict[str, Any] | None:
+        try:
+            return {"workspace_id": reservation.workspace_id, "metric": reservation.metric,
+                    "period": reservation.period, "amount": int(reservation.amount)}
+        except AttributeError:
+            return None
+
+    @staticmethod
+    def load(record: Any) -> Any:
+        from .plans.service import Reservation
+
+        return Reservation(str(record["workspace_id"]), str(record["metric"]),
+                           str(record["period"]), int(record["amount"]))
+
+    async def release(self, reservation: Any) -> None:
+        plans = getattr(self._container, "plans", None)
+        if plans is not None and reservation is not None:
+            await plans.release(reservation)
 
 
 def build_field_cipher(settings: AuraSettings, *, metrics: Any = None) -> Any:

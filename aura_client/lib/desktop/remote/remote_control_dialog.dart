@@ -22,6 +22,30 @@ const List<int?> _idleChoices = [null, 15, 30, 60, 120];
 String _platformName() =>
     Platform.isWindows ? 'windows' : (Platform.isMacOS ? 'macos' : 'linux');
 
+/// IDE-15: what to tell the person when a Remote Control request fails. Every failure used to read
+/// "Could not reach AURA", which sent people to check a network that was fine. The server's answers
+/// (`aura_core/api/remote_control.py`) are told apart here: no answer at all, signed out (401), not
+/// allowed (403), a link that is gone or a deployment without the feature (404), the computer's
+/// remote-control switch or the device limit (409), too many tries (429), and anything else.
+/// [pairing] is true for the key's own request, the only one where 400 and 429 are about the key.
+String remoteControlFailureText(Object error, AppLocalizations l10n, {bool pairing = false}) {
+  if (error is! AuraApiError) return l10n.ideRemoteError;
+  final status = error.statusCode;
+  if (status == null) return error.error == 'unreachable' ? l10n.ideRemoteFailed : l10n.ideRemoteError;
+  return switch (status) {
+    400 when pairing => l10n.ideRemoteKeyInvalid,
+    401 => l10n.ideRemoteSignedOut,
+    403 => l10n.ideRemoteForbidden,
+    // A route's own 404 names the link it looked for; one without it means the deployment has no
+    // Remote Control at all.
+    404 => error.details.containsKey('link_id') ? l10n.ideRemoteLinkGone : l10n.ideRemoteUnavailable,
+    409 when error.error == 'remote_control_disabled' => l10n.hostdCodeRemoteControlDisabled,
+    409 when error.details['reason'] == 'too_many_links' => l10n.ideRemoteTooManyLinks,
+    429 => pairing ? l10n.ideRemoteTooMany : l10n.coreApiErrorRateLimited,
+    _ => l10n.ideRemoteError,
+  };
+}
+
 class RemoteControlDialog extends ConsumerStatefulWidget {
   const RemoteControlDialog({super.key});
 
@@ -61,17 +85,8 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
       if (!mounted) return;
       _controller.clear();
       setState(() => _justPaired = true);
-    } on AuraApiError catch (e) {
-      if (!mounted) return;
-      setState(
-        () => _error = switch (e.statusCode) {
-          400 => l10n.ideRemoteKeyInvalid,
-          429 => l10n.ideRemoteTooMany,
-          _ => l10n.ideRemoteFailed,
-        },
-      );
-    } catch (_) {
-      if (mounted) setState(() => _error = l10n.ideRemoteFailed);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = remoteControlFailureText(e, l10n, pairing: true));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -82,17 +97,31 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
       await ref
           .read(remoteControlClientProvider)
           .setIdleTimeout(phone.linkId, minutes);
-    } on Object {
-      if (mounted) setState(() => _error = context.l10n.ideRemoteFailed);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = remoteControlFailureText(e, context.l10n));
     }
     ref.invalidate(linkedPhonesProvider);
   }
 
+  /// Unlinking cannot be undone from here (the phone needs a new key), so it asks first (IDE-15).
   Future<void> _unlink(LinkedPhone phone) async {
+    final l10n = context.l10n;
+    final name = phone.phoneName ?? l10n.ideRemoteUnnamedPhone;
+    final confirmed = await AuraDialog.show<bool>(
+      context: context,
+      title: l10n.ideRemoteUnlinkTitle(name),
+      child: Text(l10n.ideRemoteUnlinkBody(name)),
+      confirmLabel: l10n.ideRemoteUnlink,
+      cancelLabel: l10n.cancel,
+      confirmDestructive: true,
+      onConfirm: () => Navigator.of(context).pop(true),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _error = null);
     try {
       await ref.read(remoteControlClientProvider).unlink(phone.linkId);
-    } on Object {
-      if (mounted) setState(() => _error = context.l10n.ideRemoteFailed);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = remoteControlFailureText(e, context.l10n));
     }
     ref.invalidate(linkedPhonesProvider);
   }
@@ -128,7 +157,8 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
                 style: const TextStyle(
                   fontSize: 20,
                   letterSpacing: 3,
-                  fontFamily: 'monospace',
+                  fontFamily: AuraTypography.monoFamily,
+                  fontFamilyFallback: AuraTypography.monoFallback,
                 ),
                 decoration: InputDecoration(
                   labelText: l10n.ideRemoteKeyLabel,
@@ -174,8 +204,9 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
                   padding: EdgeInsets.all(AuraSpacing.sm),
                   child: LinearProgressIndicator(),
                 ),
-                error: (_, _) => Text(
-                  l10n.ideRemoteFailed,
+                error: (e, _) => Text(
+                  remoteControlFailureText(e, l10n),
+                  key: const Key('remote-phones-error'),
                   style: TextStyle(color: palette.danger, fontSize: 12),
                 ),
                 data: (list) => list.isEmpty
@@ -206,6 +237,7 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
                                       ? Text(l10n.ideRemoteIdle, style: TextStyle(color: palette.warning))
                                       : null,
                                   trailing: TextButton(
+                                    key: Key('unlink-${phone.linkId}'),
                                     onPressed: () => _unlink(phone),
                                     child: Text(l10n.ideRemoteUnlink),
                                   ),

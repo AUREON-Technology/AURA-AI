@@ -27,6 +27,30 @@ import 'error_codes.dart';
 /// listed here: there is no finite list of them, so [isFilesystemRoot] refuses them by shape.
 final List<String> _rootDenylist = _buildRootDenylist();
 
+/// Folders whose *whole tree* is off limits (audit 2026-12-08, ENG-D07): the user's credential
+/// folders and every place this daemon keeps its own config, which holds the device token and the
+/// control-server token. Unlike [_rootDenylist] (exact paths), a root is refused if it equals,
+/// lies inside, or *contains* one of these -- granting `~/.config` would otherwise hand the agent
+/// `~/.config/aura_hostd/config.json` -- and [WorkspaceRoots.requireContained] refuses any path
+/// that resolves into one, which also covers a broad root granted before this rule existed.
+List<String> defaultProtectedTrees({Map<String, String>? environment}) {
+  final env = environment ?? Platform.environment;
+  final home = Platform.isWindows ? env['USERPROFILE'] : env['HOME'];
+  final trees = <String>{};
+  if (home != null && home.isNotEmpty) {
+    for (final name in const [
+      '.ssh', '.aws', '.gnupg', '.kube', '.docker', '.azure', '.config/gcloud', '.config/gh',
+      '.aura_hostd', '.config/aura_hostd', 'Library/Application Support/aura_hostd',
+    ]) {
+      trees.add(p.join(home, name));
+    }
+  }
+  for (final base in [env['APPDATA'], env['XDG_CONFIG_HOME']]) {
+    if (base != null && base.isNotEmpty) trees.add(p.join(base, 'aura_hostd'));
+  }
+  return trees.toList(growable: false);
+}
+
 List<String> _buildRootDenylist() {
   final home = _homeDirectory();
   final entries = <String>{
@@ -61,7 +85,7 @@ List<String> _buildRootDenylist() {
     // folder *inside* home is fine and is exactly the common case.
     entries.add(home);
   }
-  return entries.map(_normalizeForCompare).toList(growable: false);
+  return entries.map(_foldForRefusal).toList(growable: false);
 }
 
 /// Whether [path] is a filesystem root itself rather than something inside one: `/` on POSIX; on
@@ -99,6 +123,18 @@ String _normalizeForCompare(String path) {
   final normalized = p.normalize(path);
   return Platform.isWindows ? normalized.toLowerCase() : normalized;
 }
+
+/// The form a path is compared in when the question is "must this be refused?" -- the denylist
+/// and the protected credential trees -- as opposed to "is this inside the root?".
+///
+/// Audit D-P3 (2026-12-10): on macOS the default volume is case-insensitive, and resolving
+/// symlinks does not restore a path's on-disk case, so `~/.SSH` or `/USR` named the same folder as
+/// `~/.ssh` and `/usr` but passed a case-sensitive refusal check. Folding case here on every
+/// platform can only refuse more: on a case-sensitive volume it refuses a folder that differs from
+/// a protected one by case alone, which no real project is. Containment itself is not folded,
+/// because there folding would *allow* more (`/proj/X` inside a root `/proj/x` that is a different
+/// folder on a case-sensitive volume).
+String _foldForRefusal(String path) => p.normalize(path).toLowerCase();
 
 class ContainmentViolation implements Exception {
   ContainmentViolation(this.message);
@@ -202,9 +238,37 @@ String _resolveAsFarAsPossible(String rawPath, {int linkHops = 0}) {
 /// Holds the set of roots the user has granted and answers the one question that matters:
 /// "is this path inside one of them, after resolving symlinks?"
 class WorkspaceRoots {
-  WorkspaceRoots(Iterable<WorkspaceRoot> initial) : _roots = List.of(initial);
+  WorkspaceRoots(Iterable<WorkspaceRoot> initial, {Iterable<String>? protectedTrees})
+      : _roots = List.of(initial),
+        _protected = [
+          for (final tree in protectedTrees ?? defaultProtectedTrees())
+            _foldForRefusal(_canonicalIfExists(tree)),
+        ];
 
   final List<WorkspaceRoot> _roots;
+
+  /// [defaultProtectedTrees], canonical and normalized for comparison.
+  final List<String> _protected;
+
+  static String _canonicalIfExists(String path) {
+    try {
+      return Directory(path).existsSync() ? Directory(path).resolveSymbolicLinksSync() : p.normalize(path);
+    } on FileSystemException {
+      return p.normalize(path);
+    }
+  }
+
+  static bool _within(String normalizedChild, String normalizedParent) =>
+      normalizedChild == normalizedParent ||
+      normalizedChild.startsWith('$normalizedParent${p.separator}');
+
+  /// The protected tree [normalized] lies in, or `null`.
+  String? _protectedTreeHolding(String normalized) {
+    for (final tree in _protected) {
+      if (_within(normalized, tree)) return tree;
+    }
+    return null;
+  }
 
   List<WorkspaceRoot> get all => List.unmodifiable(_roots);
 
@@ -249,7 +313,17 @@ class WorkspaceRoots {
         code: HostdErrorCode.rootIsFilesystemRoot,
       );
     }
-    final normalized = _normalizeForCompare(canonical);
+    final normalized = _foldForRefusal(canonical);
+    for (final tree in _protected) {
+      if (_within(normalized, tree) || _within(tree, normalized)) {
+        throw InvalidRootError(
+          '$rawPath resolves to $canonical, which is or holds a credential folder or this '
+          "daemon's own config ($tree) and can never be a workspace root -- grant a project "
+          'folder instead',
+          code: HostdErrorCode.rootDenylisted,
+        );
+      }
+    }
     for (final denied in _rootDenylist) {
       if (normalized == denied) {
         throw InvalidRootError(
@@ -307,6 +381,13 @@ class WorkspaceRoots {
       throw ContainmentViolation(
         '$rawPath resolves to $resolved, which is outside the granted workspace root '
         '${root.canonicalPath} -- grant that path as its own root to use it',
+      );
+    }
+    final protectedTree = _protectedTreeHolding(_foldForRefusal(resolved));
+    if (protectedTree != null) {
+      throw ContainmentViolation(
+        "$rawPath resolves into $protectedTree, a credential folder or this daemon's own config, "
+        'which no workspace may reach',
       );
     }
     return resolved;

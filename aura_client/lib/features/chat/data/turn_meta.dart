@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
+
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
 class TurnMeta {
   final String? turnId;
@@ -46,6 +48,26 @@ class TurnMeta {
   // own worktree -- so approving its held calls after a restart resumes it in the same place.
   final String? workspaceRoot;
   final bool desktopTaskIsolation;
+  // What the server decided about planning this turn (`done.plan_mode`, ADR-040). Null from a
+  // backend that does not send it.
+  final PlanModeDecision? planMode;
+  // How the run fared against the definition of done the person set (`done.agent_loop.acceptance`,
+  // ADR-047). Null when none was sent.
+  final AcceptanceResult? acceptance;
+  // The skill this turn used (`done.skill`, ADR-076): its name, and where it came from (`library`,
+  // `project` or `approved`). Null when none matched, or from an older backend.
+  final String? skillName;
+  final String? skillOrigin;
+  // A skill found online for this request that waits for the person's approval
+  // (`done.skill_proposal`). The reply shows a card for it until they answer.
+  final SkillProposal? skillProposal;
+  // Client-side only: the person approved or dismissed [skillProposal], so its card is not
+  // offered again.
+  final bool skillProposalResolved;
+  // Who the server picked for an automatic turn (`done.route`, ADR-079): the lead agent that
+  // answered and any helpers it asked. Null for a turn that named its persona, or from an older
+  // backend.
+  final TurnRoute? route;
 
   const TurnMeta({
     this.turnId,
@@ -71,7 +93,17 @@ class TurnMeta {
     this.confirmationResolved = false,
     this.workspaceRoot,
     this.desktopTaskIsolation = false,
+    this.planMode,
+    this.acceptance,
+    this.skillName,
+    this.skillOrigin,
+    this.skillProposal,
+    this.skillProposalResolved = false,
+    this.route,
   });
+
+  /// Whether the reply should still offer the found skill for approval.
+  bool get offersSkillProposal => skillProposal != null && !skillProposalResolved;
 
   bool get showLowConfidence => confidence != null && confidence! < 0.45;
 
@@ -99,6 +131,13 @@ class TurnMeta {
     bool? confirmationResolved,
     String? workspaceRoot,
     bool? desktopTaskIsolation,
+    PlanModeDecision? planMode,
+    AcceptanceResult? acceptance,
+    String? skillName,
+    String? skillOrigin,
+    SkillProposal? skillProposal,
+    bool? skillProposalResolved,
+    TurnRoute? route,
   }) {
     return TurnMeta(
       turnId: turnId ?? this.turnId,
@@ -124,6 +163,13 @@ class TurnMeta {
       confirmationResolved: confirmationResolved ?? this.confirmationResolved,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
       desktopTaskIsolation: desktopTaskIsolation ?? this.desktopTaskIsolation,
+      planMode: planMode ?? this.planMode,
+      acceptance: acceptance ?? this.acceptance,
+      skillName: skillName ?? this.skillName,
+      skillOrigin: skillOrigin ?? this.skillOrigin,
+      skillProposal: skillProposal ?? this.skillProposal,
+      skillProposalResolved: skillProposalResolved ?? this.skillProposalResolved,
+      route: route ?? this.route,
     );
   }
 
@@ -151,6 +197,12 @@ class TurnMeta {
         if (confirmationResolved) 'confirmation_resolved': true,
         'workspace_root': ?workspaceRoot,
         if (desktopTaskIsolation) 'desktop_task_isolation': true,
+        if (planMode != null) 'plan_mode': planMode!.toJson(),
+        if (acceptance != null) 'acceptance': acceptance!.toJson(),
+        if (skillName != null) 'skill': {'name': skillName, 'origin': ?skillOrigin},
+        if (skillProposal != null) 'skill_proposal': skillProposal!.toJson(),
+        if (skillProposalResolved) 'skill_proposal_resolved': true,
+        if (route != null) 'route': route!.toJson(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -210,7 +262,27 @@ class TurnMeta {
       confirmationResolved: json['confirmation_resolved'] == true,
       workspaceRoot: json['workspace_root']?.toString(),
       desktopTaskIsolation: json['desktop_task_isolation'] == true,
+      planMode: json['plan_mode'] is Map
+          ? PlanModeDecision.fromJson(Map<String, dynamic>.from(json['plan_mode'] as Map))
+          : null,
+      // The done frame nests it under `agent_loop`; what this app stores is the result alone.
+      acceptance: _readAcceptance(json),
+      skillName: json['skill'] is Map ? (json['skill'] as Map)['name']?.toString() : null,
+      skillOrigin: json['skill'] is Map ? (json['skill'] as Map)['origin']?.toString() : null,
+      skillProposal: json['skill_proposal'] is Map
+          ? SkillProposal.fromJson(Map<String, dynamic>.from(json['skill_proposal'] as Map))
+          : null,
+      skillProposalResolved: json['skill_proposal_resolved'] == true,
+      route: TurnRoute.tryParse(json['route']),
     );
+  }
+
+  static AcceptanceResult? _readAcceptance(Map<String, dynamic> json) {
+    final stored = json['acceptance'];
+    if (stored is Map) return AcceptanceResult.fromJson(Map<String, dynamic>.from(stored));
+    final loop = json['agent_loop'];
+    final nested = loop is Map ? loop['acceptance'] : null;
+    return nested is Map ? AcceptanceResult.fromJson(Map<String, dynamic>.from(nested)) : null;
   }
 
   factory TurnMeta.decode(String? raw) {
@@ -237,6 +309,162 @@ class TurnMeta {
   }
 }
 
+/// Who the server picked for an automatic turn (`route`, `RouteDecision.as_dict`, ADR-079).
+class TurnRoute {
+  const TurnRoute({required this.lead, this.method, this.agents = const []});
+
+  /// The id of the agent that answered: a built-in persona, or `custom:<id>` for the person's own.
+  final String lead;
+
+  /// How the lead was picked: `model`, `words`, `sticky`, `words_fallback`, `fallback` or `off`.
+  final String? method;
+
+  /// The lead first, then each helper in the order it was asked.
+  final List<TurnRouteAgent> agents;
+
+  TurnRouteAgent? get leadAgent => agents.where((a) => a.role == 'lead').firstOrNull;
+  List<TurnRouteAgent> get helpers => agents.where((a) => a.role == 'helper').toList();
+
+  Map<String, dynamic> toJson() => {
+        'lead': lead,
+        'method': ?method,
+        'agents': [for (final agent in agents) agent.toJson()],
+      };
+
+  static TurnRoute? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final lead = raw['lead']?.toString();
+    if (lead == null || lead.isEmpty) return null;
+    final agents = raw['agents'];
+    return TurnRoute(
+      lead: lead,
+      method: raw['method']?.toString(),
+      agents: agents is List
+          ? [
+              for (final agent in agents.whereType<Map>())
+                if (agent['id'] != null) TurnRouteAgent.fromJson(Map<String, dynamic>.from(agent)),
+            ]
+          : const [],
+    );
+  }
+}
+
+/// One agent of an automatic turn: the lead, or a helper with the part it was asked to do.
+class TurnRouteAgent {
+  const TurnRouteAgent({required this.id, this.name, this.role = 'lead', this.status, this.task});
+
+  final String id;
+  final String? name;
+
+  /// `lead` or `helper`.
+  final String role;
+
+  /// For a helper: `done`, `failed`, `timeout` or `pending`.
+  final String? status;
+
+  /// For a helper: the part of the request it was asked to answer.
+  final String? task;
+
+  bool get helped => role == 'helper' && status == 'done';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': ?name,
+        'role': role,
+        'status': ?status,
+        'task': ?task,
+      };
+
+  factory TurnRouteAgent.fromJson(Map<String, dynamic> json) => TurnRouteAgent(
+        id: json['id'].toString(),
+        name: json['name']?.toString(),
+        role: json['role']?.toString() ?? 'lead',
+        status: json['status']?.toString(),
+        task: json['task']?.toString(),
+      );
+}
+
+/// What the server decided about planning one turn (`done.plan_mode`, `PlanDecision.as_dict`):
+/// the mode asked for, the one in force, a bounded reason slug, and whether it planned at all.
+class PlanModeDecision {
+  const PlanModeDecision({
+    this.requested,
+    this.effective,
+    this.reason,
+    this.planned = false,
+    this.escalatedFrom,
+    this.awaitingApproval = false,
+    this.planningFailed = false,
+  });
+
+  /// A mode name, `plan: true` / `plan: false` for the legacy flag, or null when none was asked for.
+  final String? requested;
+
+  /// `default`, `plan`, `fast`, `review`, `auto` or `resumed`.
+  final String? effective;
+  final String? reason;
+  final bool planned;
+
+  /// Set when the decision moved off the requested mode (`fast` -> `plan`, because the request
+  /// asked for an action that a tool could perform).
+  final String? escalatedFrom;
+  final bool awaitingApproval;
+  final bool planningFailed;
+
+  /// A mode this app offers was asked for and the server could not or did not honour it as chosen
+  /// -- the only two outcomes worth a line under the answer.
+  bool get escalated => escalatedFrom != null && effective != null && effective != escalatedFrom;
+  bool get askedForPlanButNone =>
+      !planned && (requested == 'plan' || requested == 'review') && (effective == 'plan' || effective == 'review');
+
+  Map<String, dynamic> toJson() => {
+        'requested': requested,
+        'effective': effective,
+        'reason': reason,
+        'planned': planned,
+        'escalated_from': ?escalatedFrom,
+        if (awaitingApproval) 'awaiting_approval': true,
+        if (planningFailed) 'planning_failed': true,
+      };
+
+  factory PlanModeDecision.fromJson(Map<String, dynamic> json) => PlanModeDecision(
+        requested: json['requested']?.toString(),
+        effective: json['effective']?.toString(),
+        reason: json['reason']?.toString(),
+        planned: json['planned'] == true,
+        escalatedFrom: json['escalated_from']?.toString(),
+        awaitingApproval: json['awaiting_approval'] == true,
+        planningFailed: json['planning_failed'] == true,
+      );
+}
+
+/// The verdict of the acceptance check on a finished run (`agent_loop.acceptance`, ADR-047):
+/// counts only, never the criteria's text. The check reads what the run's tools reported, not the
+/// answer, so `unverified` means nothing the run produced speaks to it.
+class AcceptanceResult {
+  const AcceptanceResult({this.status = 'none', this.met = 0, this.unmet = 0, this.unverified = 0});
+
+  /// `met` | `unmet` | `unverified` (| `none`).
+  final String status;
+  final int met;
+  final int unmet;
+  final int unverified;
+
+  int get total => met + unmet + unverified;
+
+  Map<String, dynamic> toJson() => {'status': status, 'met': met, 'unmet': unmet, 'unverified': unverified};
+
+  factory AcceptanceResult.fromJson(Map<String, dynamic> json) {
+    int count(Object? v) => v is List ? v.length : (v is num ? v.toInt() : 0);
+    return AcceptanceResult(
+      status: json['status']?.toString() ?? 'none',
+      met: count(json['met']),
+      unmet: count(json['unmet']),
+      unverified: count(json['unverified']),
+    );
+  }
+}
+
 /// A step the turn ended without reporting a final status for (G-14d): shown without a spinner.
 const kStepUnfinished = 'unfinished';
 
@@ -248,6 +476,19 @@ class TurnStep {
   final String? detail;
   final double? elapsedMs;
 
+  /// For a tool step only (UX-TL-01): the tool, what became of the call (`running`, `done`,
+  /// `failed`, `refused`, `awaiting_approval`) and, for a failure or refusal, why.
+  final String? tool;
+  final String? outcome;
+  final String? errorKind;
+
+  /// What a successful Engineer tool step says about its work: the file, the command (never its
+  /// output) and the line counts.
+  final String? path;
+  final String? command;
+  final int? added;
+  final int? removed;
+
   const TurnStep({
     this.stepId,
     this.kind,
@@ -255,6 +496,13 @@ class TurnStep {
     this.label,
     this.detail,
     this.elapsedMs,
+    this.tool,
+    this.outcome,
+    this.errorKind,
+    this.path,
+    this.command,
+    this.added,
+    this.removed,
   });
 
   /// The same step with another status.
@@ -265,6 +513,13 @@ class TurnStep {
         label: label,
         detail: detail,
         elapsedMs: elapsedMs,
+        tool: tool,
+        outcome: outcome,
+        errorKind: errorKind,
+        path: path,
+        command: command,
+        added: added,
+        removed: removed,
       );
 
   Map<String, dynamic> toJson() => {
@@ -274,7 +529,36 @@ class TurnStep {
         'label': label,
         'detail': detail,
         'elapsed_ms': elapsedMs,
+        'tool': ?tool,
+        'outcome': ?outcome,
+        'error_kind': ?errorKind,
+        'path': ?path,
+        'command': ?command,
+        'added': ?added,
+        'removed': ?removed,
       };
+
+  /// The command of a live frame's `command` block; a stored step keeps it under `command`.
+  static String? _commandOf(Map<String, dynamic> json) {
+    final blocks = json['blocks'];
+    if (blocks is List) {
+      for (final block in blocks) {
+        if (block is Map && block['type'] == 'command') return block['command']?.toString();
+      }
+    }
+    return json['command']?.toString();
+  }
+
+  /// The step's detail as text. A routing step (ADR-079) sends structured detail: a helper's
+  /// is its task, which is what a person reads; the route's is already in its description.
+  static String? _detailOf(Map<String, dynamic> json) {
+    final detail = json['detail'];
+    if (detail is Map) {
+      if (json['kind'] == 'route') return null;
+      if (json['kind'] == 'agent') return detail['task']?.toString();
+    }
+    return detail?.toString();
+  }
 
   factory TurnStep.fromJson(Map<String, dynamic> json) {
     return TurnStep(
@@ -286,8 +570,15 @@ class TurnStep {
       // were never worth rendering. `label` here is kept for backward compatibility with any
       // already-persisted `TurnStep` JSON that only ever had that key.
       label: (json['description'] ?? json['label'] ?? json['name'] ?? json['kind'])?.toString(),
-      detail: json['detail']?.toString(),
+      detail: _detailOf(json),
       elapsedMs: (json['elapsed_ms'] as num?)?.toDouble(),
+      tool: json['tool']?.toString(),
+      outcome: json['outcome']?.toString(),
+      errorKind: json['error_kind']?.toString(),
+      path: json['path']?.toString(),
+      command: _commandOf(json),
+      added: (json['added'] as num?)?.toInt(),
+      removed: (json['removed'] as num?)?.toInt(),
     );
   }
 }

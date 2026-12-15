@@ -8,6 +8,7 @@ library;
 
 import 'package:aura_client/features/engineering/presentation/hostd_pairing_flow.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
+import 'package:aura_client/desktop/agent/agent_draft.dart';
 import 'package:aura_client/desktop/agent/chat_history.dart';
 import 'package:aura_client/desktop/agent/composer_suggestions.dart';
 import 'package:aura_client/desktop/diagnostics/diagnostics_notifier.dart';
@@ -59,10 +60,19 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
   String? _previousAgentId;
   late final ActiveAgent _activeAgent;
 
+  /// The conversation whose draft [_controller] currently shows and writes to (IDE-7).
+  late String _draftConversationId;
+
   @override
   void initState() {
     super.initState();
     _activeAgent = ref.read(activeAgentIdProvider.notifier);
+    // IDE-7: the composer's text lives in agentDraftProvider, so closing, toggling or resizing
+    // the panel (which disposes this state) no longer throws away a prompt that was not sent.
+    _draftConversationId = ref.read(activeConversationIdProvider);
+    _controller.text = ref.read(agentDraftProvider(_draftConversationId));
+    _controller.addListener(_saveDraft);
+    ref.listenManual<String>(activeConversationIdProvider, (_, next) => _showDraftOf(next));
     // This panel only ever talks to Engineer, so it borrows the (app-global) active persona --
     // the same thing picking "Engineer" in Copilot's picker does -- but only once the backend
     // says this account may use it. Selecting a locked persona does not fail: the backend
@@ -83,6 +93,19 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
     );
   }
 
+  void _saveDraft() {
+    ref.read(agentDraftProvider(_draftConversationId).notifier).setText(_controller.text);
+  }
+
+  /// Another conversation was opened (new chat, history): keep what was typed with the one being
+  /// left, and show the draft of the one being opened.
+  void _showDraftOf(String conversationId) {
+    if (conversationId == _draftConversationId) return;
+    _draftConversationId = conversationId;
+    final draft = ref.read(agentDraftProvider(conversationId));
+    _controller.value = TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
+  }
+
   void _claimEngineer() {
     if (_previousAgentId != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -101,6 +124,8 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
       final activeAgent = _activeAgent;
       Future.microtask(() => activeAgent.restoreIfStill(_engineerAgentId, previous));
     }
+    // The draft is already in agentDraftProvider; stop mirroring before the controller goes.
+    _controller.removeListener(_saveDraft);
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -217,7 +242,7 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
                 color: palette.surfaceVariant,
                 child: Text(
                   context.l10n.agentWorkspaceLabel(workspaceRoot),
-                  style: TextStyle(fontSize: 10.5, color: palette.textSecondary, fontFamily: 'Courier'),
+                  style: TextStyle(fontSize: 10.5, color: palette.textSecondary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -263,7 +288,19 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
                           }
                         }
                       }
-                      return MessageBubble(message: msg, isUser: msg.role == 'user', userPrompt: userPrompt);
+                      return MessageBubble(
+                        message: msg,
+                        isUser: msg.role == 'user',
+                        userPrompt: userPrompt,
+                        // IDE-3: the Engineer approval card the phone's Engineer session shows --
+                        // Approve/Deny, when the held call expires, where it runs, and no Approve
+                        // while the computer cannot take it -- not the plain Confirm/Cancel one.
+                        // Its inputs reach the IDE too: the turn's folder is in its TurnMeta (the
+                        // panel always sends workspaceRoot), the expiry comes from the server's
+                        // pending approvals or the turn's own time, and the computer's state from
+                        // /host/folders, which counts the desktop's own turns as local.
+                        engineerApproval: true,
+                      );
                     },
                   );
                 },

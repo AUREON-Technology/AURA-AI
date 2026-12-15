@@ -164,6 +164,9 @@ erDiagram
   aura_finetune_jobs {
     text id PK
   }
+  aura_generated_documents {
+    text id PK
+  }
   aura_graph_entities {
     text owner_id PK
     text key PK
@@ -281,6 +284,9 @@ erDiagram
   aura_plans {
     text id PK
   }
+  aura_price_versions {
+    bigint id PK
+  }
   aura_prompt_pins {
     text template_id PK
   }
@@ -339,6 +345,9 @@ erDiagram
     text version_id FK
     text analysis_id FK
   }
+  aura_sales {
+    text id PK
+  }
   aura_sandbox_usage {
     text key PK
     text sandbox_id PK
@@ -349,6 +358,9 @@ erDiagram
   aura_shared_conversations {
     text id PK
     text workspace_id FK
+  }
+  aura_skill_proposals {
+    uuid id PK
   }
   aura_source_snapshots {
     text id PK
@@ -387,6 +399,11 @@ erDiagram
     text request_event_id FK
     text decision_event_id FK
   }
+  aura_tool_usage {
+    text owner_key PK
+    text tool PK
+    date day PK
+  }
   aura_training_datasets {
     text id PK
     text workspace_id FK
@@ -410,8 +427,14 @@ erDiagram
   aura_user_model_settings {
     text owner_id PK
   }
+  aura_user_skills {
+    uuid id PK
+  }
   aura_user_token_limits {
     text user_id PK
+  }
+  aura_workspace_discounts {
+    text workspace_id PK
   }
   aura_workspace_entitlements {
     text workspace_id PK
@@ -563,6 +586,7 @@ erDiagram
   aura_workspaces ||--o{ aura_upload_sessions : "aura_upload_sessions_workspace_id_fkey"
   aura_workspaces ||--o{ aura_usage_counters : "aura_usage_counters_workspace_id_fkey"
   users ||--o{ aura_user_data_keys : "aura_user_data_keys_owner_id_fkey"
+  aura_workspaces ||--o{ aura_workspace_discounts : "aura_workspace_discounts_workspace_id_fkey"
   aura_workspaces ||--o{ aura_workspace_entitlements : "aura_workspace_entitlements_workspace_id_fkey"
   aura_workspaces ||--o{ aura_workspace_invites : "aura_workspace_invites_workspace_id_fkey"
   users ||--o{ aura_workspace_members : "aura_workspace_members_user_id_fkey"

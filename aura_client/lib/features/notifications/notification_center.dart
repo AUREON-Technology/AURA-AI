@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +13,7 @@ import '../../core/network/aura_failure_view.dart';
 import '../../core/platform/aura_platform.dart';
 import '../../l10n/l10n.dart';
 import '../chat/data/chat_repository.dart';
+import '../workspaces/data/workspace_models.dart' show formatEgp;
 import 'notifications_client.dart';
 
 /// Notification Center (Doc/V2_BLUEPRINT.md §3/§13 Phase 2) — surfaces
@@ -50,6 +53,9 @@ class AppNotification {
     this.conversationId,
   });
 
+  /// The server's own id for a [fromServer] row (the `server:` prefix is this list's namespace).
+  String? get serverId => fromServer && id.startsWith('server:') ? id.substring('server:'.length) : null;
+
   /// Where tapping it goes, when it is about one thing the app can open (a project task, ADR-065).
   final String? route;
 
@@ -66,6 +72,7 @@ class AppNotification {
       'payment_past_due' => (l10n.notifPaymentPastDueTitle, l10n.notifPaymentPastDueMessage, true),
       'usage_limit_reached' => (l10n.notifUsageLimitReachedTitle, l10n.notifUsageLimitReachedMessage, true),
       'plan_ready' => (l10n.notifPlanReadyTitle, l10n.notifPlanReadyMessage, false),
+      'price_change' => (l10n.notifPriceChangeTitle, _priceChangeMessage(n.params), false),
       'task_finished' when n.params['status'] == 'succeeded' =>
         (l10n.notifTaskFinishedTitle, l10n.notifTaskFinishedMessage, false),
       'task_finished' => (l10n.notifTaskStoppedTitle, l10n.notifTaskStoppedMessage, true),
@@ -81,10 +88,25 @@ class AppNotification {
       serverRead: n.read,
       route: const {'plan_ready', 'task_finished'}.contains(n.kind) && n.params['task_id'] != null
           ? '/engineer-tasks/${Uri.encodeComponent(n.params['task_id'].toString())}'
-          : null,
+          : n.kind == 'price_change'
+              ? '/plan'
+              : null,
       conversationId: n.kind == 'approval_pending' && n.params['session_id'] is String
           ? n.params['session_id'] as String
           : null,
+    );
+  }
+
+  /// `price_change` (D-BILL-21/22): the Owner's next renewal price, VAT included, and from when.
+  /// Without either, a line that still says what happened.
+  static String _priceChangeMessage(Map<String, dynamic> params) {
+    final l10n = currentL10n;
+    final amount = params['amount_piastres'];
+    final from = DateTime.tryParse('${params['effective_from']}');
+    if (amount is! num || from == null) return l10n.notifPriceChangeMessageNoDetails;
+    return l10n.notifPriceChangeMessage(
+      localizedDate(DateFormat.yMMMd, l10n.localeName, from.toLocal()),
+      formatEgp(amount.toInt()),
     );
   }
 
@@ -155,7 +177,7 @@ class NotificationBellIcon extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final unread = ref.watch(unreadNotificationCountProvider);
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = context.l10n;
 
     return Semantics(
       label: unread > 0
@@ -211,10 +233,16 @@ void showNotificationCenter(BuildContext context, WidgetRef ref) {
   ).whenComplete(() {
     // Mark read on close, not on open, so the badge stays visible while
     // the user is actually looking at the list they just triggered it from.
-    ref.read(databaseProvider).setNotificationsLastRead(DateTime.now());
-    ref.invalidate(notificationsLastReadProvider);
-    _markServerInboxRead(ref);
+    markAllNotificationsRead(ref);
   });
+}
+
+/// Marks every notification read: the device's own by its last-read time, the server inbox's by
+/// asking the server. Used when the sheet closes and by the Inbox's "Mark all as read".
+void markAllNotificationsRead(WidgetRef ref) {
+  ref.read(databaseProvider).setNotificationsLastRead(DateTime.now());
+  ref.invalidate(notificationsLastReadProvider);
+  _markServerInboxRead(ref);
 }
 
 /// Clears the server's unread count when the sheet closes. A failure is not shown: the badge simply
@@ -299,7 +327,7 @@ class _NotificationSheet extends ConsumerWidget {
                               separatorBuilder: (_, _) =>
                                   const Divider(height: 1),
                               itemBuilder: (context, i) =>
-                                  _NotificationTile(item: items[i]),
+                                  NotificationTile(item: items[i]),
                             ),
                       loading: () => const Padding(
                         padding: EdgeInsets.all(AuraSpacing.xl),
@@ -328,17 +356,34 @@ class _NotificationSheet extends ConsumerWidget {
   }
 }
 
-class _NotificationTile extends ConsumerWidget {
+/// One notification. In the notification sheet ([inSheet]) a tap closes the sheet first; on the
+/// Inbox page it opens what the notification is about straight away.
+class NotificationTile extends ConsumerWidget {
   final AppNotification item;
-  const _NotificationTile({required this.item});
+  final bool inSheet;
+  const NotificationTile({super.key, required this.item, this.inSheet = true});
 
   /// Audit C5: an approval notification opens the chat it is about, where the waiting approval is
   /// shown (on this device or, raised elsewhere, as the server's banner).
   void _open(BuildContext context, WidgetRef ref, String conversationId) {
     ref.read(activeConversationIdProvider.notifier).setSession(conversationId);
     final router = GoRouter.maybeOf(context);
-    Navigator.of(context).maybePop();
+    if (inSheet) Navigator.of(context).maybePop();
     if (!isDesktopIde) router?.go('/chat');
+  }
+
+  /// Tapping a server notification marks that one read on the server. Best effort: offline, the
+  /// close-sheet `read-all` still clears it later, and the badge never turns into an error.
+  Future<void> _markRead(WidgetRef ref) async {
+    final id = item.serverId;
+    if (id == null || item.serverRead) return;
+    final client = ref.read(notificationsClientProvider);
+    try {
+      await client.markRead(id);
+      ref.invalidate(serverInboxProvider);
+    } on AuraApiError {
+      // Left for read-all on close.
+    }
   }
 
   @override
@@ -350,9 +395,10 @@ class _NotificationTile extends ConsumerWidget {
       return InkWell(
         key: ValueKey('notification-open-${item.id}'),
         onTap: () {
+          unawaited(_markRead(ref));
           // Close the notification sheet, then open what it is about.
           final router = GoRouter.of(context);
-          Navigator.of(context).pop();
+          if (inSheet) Navigator.of(context).pop();
           router.push(route);
         },
         child: tile,
@@ -362,7 +408,10 @@ class _NotificationTile extends ConsumerWidget {
     if (conversationId == null) return tile;
     return InkWell(
       key: ValueKey('notification-open-${item.id}'),
-      onTap: () => _open(context, ref, conversationId),
+      onTap: () {
+        unawaited(_markRead(ref));
+        _open(context, ref, conversationId);
+      },
       child: tile,
     );
   }

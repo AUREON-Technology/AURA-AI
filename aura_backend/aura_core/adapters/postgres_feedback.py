@@ -93,6 +93,31 @@ class PostgresFeedbackStore:
             raise _unavailable(f"could not list feedback: {exc}") from exc
         return [self._record(row) for row in rows]
 
+    async def deidentify_owner(self, owner_id: UserId) -> int:
+        """Erasure (D-3, ST-003): keep rating and created_at; blank the text, the turn link and the
+        owner (``ERASED_OWNER`` for everyone). One statement, so a row is never half-cleared."""
+        from ..learning.feedback import ERASED_OWNER
+
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                status = await conn.execute(
+                    """
+                    UPDATE aura_feedback
+                    SET owner_id = $2, turn_id = '', prompt = '', response = '',
+                        correction = NULL, comment = NULL
+                    WHERE owner_id = $1
+                    """,
+                    owner_id.value,
+                    ERASED_OWNER,
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not de-identify feedback: {exc}") from exc
+        try:
+            return int(str(status).rsplit(" ", 1)[-1])
+        except ValueError:
+            return 0
+
     async def list_for_curation(
         self, *, since: datetime | None = None, limit: int = 10_000
     ) -> Sequence[FeedbackRecord]:

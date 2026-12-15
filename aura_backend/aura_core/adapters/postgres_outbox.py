@@ -28,6 +28,7 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from typing import Sequence
 
 from ..domain.errors import DependencyUnavailableError
 from ..domain.events import DomainEvent
@@ -75,6 +76,47 @@ class PostgresEventOutbox:
         except Exception as exc:
             raise _unavailable(f"could not enqueue event {event.name}: {exc}") from exc
         return entry_id
+
+    async def erase_owner(self, names: Sequence[str], *, pseudonym: str) -> int:
+        """ST-003: find entries whose JSON mentions one of ``names`` (a coarse text match, then
+        the exact rule of :func:`scrub_for_erasure` per row), and delete or rewrite them in one
+        transaction."""
+        from ..domain.outbox import scrub_for_erasure
+
+        named = [str(n) for n in names if n]
+        if not named:
+            return 0
+
+        def like(value: str) -> str:
+            escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            return f"%{escaped}%"
+
+        pool = await self._pool._get_pool()
+        touched = 0
+        try:
+            async with pool.acquire() as conn:
+                async with conn.transaction():
+                    rows = await conn.fetch(
+                        "SELECT id, payload FROM aura_event_outbox WHERE payload::text LIKE ANY($1::text[]) "
+                        "FOR UPDATE",
+                        [like(n) for n in named],
+                    )
+                    for row in rows:
+                        raw = row["payload"]
+                        payload = json.loads(raw) if isinstance(raw, str) else raw
+                        action, scrubbed = scrub_for_erasure(payload, names=named, pseudonym=pseudonym)
+                        if action == "delete":
+                            await conn.execute("DELETE FROM aura_event_outbox WHERE id = $1", row["id"])
+                            touched += 1
+                        elif action == "rewrite":
+                            await conn.execute(
+                                "UPDATE aura_event_outbox SET payload = $2::jsonb WHERE id = $1",
+                                row["id"], json.dumps(scrubbed),
+                            )
+                            touched += 1
+        except Exception as exc:
+            raise _unavailable(f"could not erase outbox entries: {exc}") from exc
+        return touched
 
     async def claim_batch(self, *, limit: int = 50) -> list[OutboxEntry]:
         pool = await self._pool._get_pool()

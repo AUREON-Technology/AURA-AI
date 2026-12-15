@@ -125,17 +125,110 @@ void main() {
 
   testWidgets('an owner on the web checks out and sees the Fawry reference', (tester) async {
     await pumpPlan(tester);
-    await tester.tap(find.byKey(const Key('plan-buy')));
+    await tester.tap(find.byKey(const Key('plan-buy-pro')));
     await tester.pumpAndSettle();
     expect(fake.calls, contains('checkout:pro:1'));
     expect(find.text('Reference number: 912345678'), findsOneWidget);
     expect(find.text('Amount: EGP 150.00'), findsOneWidget);
   });
 
+  const paymobLink = 'https://accept.paymob.com/unifiedcheckout/?publicKey=egy_pk_test_x&clientSecret=egy_csk_test_1';
+
+  testWidgets('with Paymob, checkout opens the hosted payment page', (tester) async {
+    final opened = <Uri>[];
+    await pumpScreen(
+      tester,
+      const PlanPage(),
+      overrides: [
+        canCheckoutHereProvider.overrideWithValue(true),
+        paymentPageLauncherProvider.overrideWithValue((uri) async {
+          opened.add(uri);
+          return true;
+        }),
+      ],
+      setup: (f) {
+        f.workspaces = [WorkspaceSummaryCopy.personalAs('owner'), team()];
+        f.checkoutAnswer = Checkout(paymentId: 'p1', amountPiastres: 15000, checkoutUrl: paymobLink,
+            provider: 'paymob', expiresAt: DateTime.utc(2026, 12, 14),
+            pricing: const PriceBreakdown(listNetPiastres: 13158, discountPercent: 0, netPiastres: 13158,
+                vatRateBp: 1400, vatPiastres: 1842, grossPiastres: 15000));
+      },
+    );
+    await tester.tap(find.byKey(const Key('plan-buy-pro')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pay by card or wallet'), findsOneWidget);
+    expect(find.text('Amount: EGP 150.00'), findsOneWidget);
+    expect(find.byKey(const Key('checkout-reference')), findsNothing, reason: 'no Fawry reference to show');
+    expect(find.text('One month: EGP 150.00'), findsOneWidget, reason: 'the price breakdown shows here too');
+    expect(find.text('Includes VAT (14%): EGP 18.42'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('checkout-open-page')));
+    await tester.pumpAndSettle();
+    expect(opened, [Uri.parse(paymobLink)]);
+  });
+
+  testWidgets('a payment page that will not open says so', (tester) async {
+    await pumpScreen(
+      tester,
+      const PlanPage(),
+      overrides: [
+        canCheckoutHereProvider.overrideWithValue(true),
+        paymentPageLauncherProvider.overrideWithValue((uri) async => false),
+      ],
+      setup: (f) {
+        f.workspaces = [WorkspaceSummaryCopy.personalAs('owner'), team()];
+        f.checkoutAnswer = const Checkout(paymentId: 'p1', amountPiastres: 15000, checkoutUrl: paymobLink, provider: 'paymob');
+      },
+    );
+    await tester.tap(find.byKey(const Key('plan-buy-pro')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('checkout-open-page')));
+    await tester.pumpAndSettle();
+    expect(find.text('The payment page could not be opened. Check your browser and try again.'), findsOneWidget);
+  });
+
+  testWidgets('an unfinished Paymob payment can be continued from the plan page', (tester) async {
+    final opened = <Uri>[];
+    await pumpScreen(
+      tester,
+      const PlanPage(),
+      overrides: [
+        canCheckoutHereProvider.overrideWithValue(true),
+        paymentPageLauncherProvider.overrideWithValue((uri) async {
+          opened.add(uri);
+          return true;
+        }),
+      ],
+      setup: (f) {
+        f.workspaces = [WorkspaceSummaryCopy.personalAs('owner'), team()];
+        f.billingStatus = BillingStatus(payments: [
+          PaymentView(id: 'p1', plan: 'pro', amountPiastres: 15000, status: 'pending', checkoutUrl: paymobLink,
+              expiresAt: DateTime.now().toUtc().add(const Duration(days: 2))),
+        ]);
+      },
+    );
+    expect(find.text('A payment of EGP 150.00 is waiting to be completed.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('plan-continue-payment')));
+    await tester.pumpAndSettle();
+    expect(opened, [Uri.parse(paymobLink)]);
+  });
+
+  test('Checkout reads a Paymob link and refuses anything but https', () {
+    final paymob = Checkout.fromJson({'payment_id': 'p1', 'amount_piastres': 15000, 'provider': 'paymob',
+        'reference_number': null, 'checkout_url': paymobLink});
+    expect((paymob.provider, paymob.checkoutUrl, paymob.referenceNumber), ('paymob', paymobLink, null));
+    final fawry = Checkout.fromJson({'payment_id': 'p1', 'amount_piastres': 15000, 'reference_number': '9123'});
+    expect((fawry.provider, fawry.checkoutUrl), ('fawry', null), reason: 'an older server sends no provider');
+    for (final bad in ['javascript:alert(1)', 'http://accept.paymob.com/x', 'not a url', '']) {
+      expect(Checkout.fromJson({'payment_id': 'p', 'amount_piastres': 1, 'checkout_url': bad}).checkoutUrl, isNull);
+    }
+    expect(PaymentView.fromJson({'id': 'p', 'plan': 'pro', 'amount_piastres': 1, 'status': 'pending',
+        'checkout_url': paymobLink}).checkoutUrl, paymobLink);
+  });
+
   testWidgets('a team owner buys seats', (tester) async {
     await pumpPlan(tester, teamActive: true);
     await tester.enterText(find.byKey(const Key('plan-seats')), '4');
-    await tester.tap(find.byKey(const Key('plan-buy')));
+    await tester.tap(find.byKey(const Key('plan-buy-team')));
     await tester.pumpAndSettle();
     expect(fake.calls, contains('checkout:team:4'));
   });
@@ -143,20 +236,20 @@ void main() {
   testWidgets('the store builds show no purchase and no link out', (tester) async {
     await pumpPlan(tester, web: false);
     expect(find.byKey(const Key('plan-mobile')), findsOneWidget);
-    expect(find.byKey(const Key('plan-buy')), findsNothing);
+    expect(anyBuyButton, findsNothing);
   });
 
   testWidgets('a member cannot upgrade', (tester) async {
     await pumpPlan(tester, teamActive: true, role: 'member');
     expect(find.byKey(const Key('plan-owner-only')), findsOneWidget);
-    expect(find.byKey(const Key('plan-buy')), findsNothing);
+    expect(anyBuyButton, findsNothing);
   });
 
   testWidgets('billing off keeps the usage and hides the upgrade', (tester) async {
     await pumpPlan(tester, setup: (f) => f.billingFailure = apiError(503, 'billing_unavailable', 'billing is not enabled'));
     expect(find.byKey(const Key('plan-usage')), findsOneWidget);
     expect(find.byKey(const Key('plan-billing-off')), findsOneWidget);
-    expect(find.byKey(const Key('plan-buy')), findsNothing);
+    expect(anyBuyButton, findsNothing);
   });
 
   testWidgets('receipts list paid payments', (tester) async {
@@ -200,14 +293,14 @@ void main() {
     await pumpPlan(tester, teamActive: true);
     for (final typed in ['abc', '0', '2.5']) {
       await tester.enterText(find.byKey(const Key('plan-seats')), typed);
-      await tester.tap(find.byKey(const Key('plan-buy')));
+      await tester.tap(find.byKey(const Key('plan-buy-team')));
       await tester.pumpAndSettle();
       expect(find.text('Enter a whole number of seats, 1 or more.'), findsOneWidget, reason: typed);
     }
     expect(fake.calls.where((c) => c.startsWith('checkout')), isEmpty);
 
     await tester.enterText(find.byKey(const Key('plan-seats')), '3');
-    await tester.tap(find.byKey(const Key('plan-buy')));
+    await tester.tap(find.byKey(const Key('plan-buy-team')));
     await tester.pumpAndSettle();
     expect(fake.calls, contains('checkout:team:3'));
     expect(find.text('Enter a whole number of seats, 1 or more.'), findsNothing);

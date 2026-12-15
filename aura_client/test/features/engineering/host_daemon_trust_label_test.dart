@@ -42,7 +42,7 @@ void main() {
           theme: AuraThemeV2.dark,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const HostDaemonPage(),
+          home: const HostDaemonPage(platform: TargetPlatform.windows),
         ),
       ),
     );

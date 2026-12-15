@@ -59,6 +59,15 @@ class PostgresPushDeviceStore:
         except ValueError:
             return 0
 
+    async def delete_for_user(self, user_id: str) -> int:
+        pool = await self._conn()
+        async with pool.acquire() as conn:
+            tag = str(await conn.execute("DELETE FROM aura_push_devices WHERE user_id = $1", user_id))
+        try:
+            return int(tag.rsplit(" ", 1)[-1])
+        except ValueError:
+            return 0
+
     async def for_user(self, user_id: str) -> Sequence[PushDevice]:
         pool = await self._conn()
         async with pool.acquire() as conn:

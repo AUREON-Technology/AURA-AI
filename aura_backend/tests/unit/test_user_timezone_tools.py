@@ -320,3 +320,84 @@ class TestBackgroundWorkKeepsTheZone:
             correlation_id = None
 
         assert spec_to_turn(spec, task=_Task()).timezone is None
+
+
+class TestHealthDayDefaultsToTheUsersToday:
+    """AG-018: a health record with no ``record_date`` is keyed to the day the *app* calls today.
+
+    The stores defaulted it to the UTC date, so at 01:00 in Riyadh (22:00 UTC the day before) the
+    agent's "log 500 ml" landed on yesterday's row while the app's own logging used today's.
+    """
+
+    @staticmethod
+    def _at(monkeypatch, instant) -> None:
+        import aura_core.tools.records as records
+
+        class _Clock(records.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+        monkeypatch.setattr(records, "datetime", _Clock)
+
+    async def test_no_date_is_the_users_local_day_not_the_utc_one(
+        self, tools, store, monkeypatch
+    ) -> None:
+        from datetime import datetime, timezone
+
+        self._at(monkeypatch, datetime(2026, 9, 1, 22, 0, tzinfo=timezone.utc))  # 01:00 Sep 2, Riyadh
+        await tools["create_health_record"].execute({"water_ml": 500}, _context(RIYADH))
+        record = await _only_record(store, RecordKind.HEALTH_RECORD)
+        assert str(record.fields["record_date"])[:10] == "2026-09-02"
+
+    async def test_west_of_utc_the_day_is_still_yesterday(self, tools, store, monkeypatch) -> None:
+        from datetime import datetime, timezone
+
+        self._at(monkeypatch, datetime(2026, 9, 2, 2, 0, tzinfo=timezone.utc))  # 22:00 Sep 1, NY
+        await tools["create_health_record"].execute({"water_ml": 500}, _context(NEW_YORK))
+        record = await _only_record(store, RecordKind.HEALTH_RECORD)
+        assert str(record.fields["record_date"])[:10] == "2026-09-01"
+
+    async def test_two_logs_in_one_local_day_merge_into_one_row(
+        self, tools, store, monkeypatch
+    ) -> None:
+        from datetime import datetime, timezone
+
+        self._at(monkeypatch, datetime(2026, 9, 1, 22, 0, tzinfo=timezone.utc))
+        await tools["create_health_record"].execute({"water_ml": 500}, _context(RIYADH))
+        self._at(monkeypatch, datetime(2026, 9, 2, 8, 0, tzinfo=timezone.utc))  # same Riyadh day
+        await tools["create_health_record"].execute({"water_ml": 250}, _context(RIYADH))
+        record = await _only_record(store, RecordKind.HEALTH_RECORD)
+        assert record.fields["water_ml"] == 750
+
+    async def test_no_zone_keeps_the_utc_day_as_before(self, tools, store, monkeypatch) -> None:
+        from datetime import datetime, timezone
+
+        self._at(monkeypatch, datetime(2026, 9, 1, 22, 0, tzinfo=timezone.utc))
+        await tools["create_health_record"].execute({"water_ml": 500}, _context(None))
+        record = await _only_record(store, RecordKind.HEALTH_RECORD)
+        assert "record_date" not in record.fields  # the store defaults it, in UTC
+
+    async def test_an_explicit_date_is_never_replaced(self, tools, store, monkeypatch) -> None:
+        from datetime import datetime, timezone
+
+        self._at(monkeypatch, datetime(2026, 9, 1, 22, 0, tzinfo=timezone.utc))
+        await tools["create_health_record"].execute(
+            {"water_ml": 500, "record_date": "2026-08-30"}, _context(RIYADH)
+        )
+        record = await _only_record(store, RecordKind.HEALTH_RECORD)
+        assert str(record.fields["record_date"])[:10] == "2026-08-30"
+
+    async def test_a_date_with_a_time_and_offset_is_filed_under_its_written_calendar_day(
+        self, tools, store
+    ) -> None:
+        """``record_date`` is a timestamptz natural key in Postgres: an instant at 23:00-05:00
+        would be a different key from that day's UTC midnight and never merge, while the in-memory
+        store sliced the text. The tool stores the calendar day so both stores see the same key."""
+        await tools["create_health_record"].execute(
+            {"record_date": "2026-09-01T23:00:00-05:00", "water_ml": 100}, _context(NEW_YORK))
+        await tools["create_health_record"].execute(
+            {"record_date": "2026-09-01", "water_ml": 50}, _context(NEW_YORK))
+        record = await _only_record(store, RecordKind.HEALTH_RECORD)
+        assert record.fields["record_date"] == "2026-09-01"
+        assert record.fields["water_ml"] == 150

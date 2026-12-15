@@ -29,6 +29,12 @@ erDiagram
   aura_plans {
     text id PK
   }
+  aura_price_versions {
+    bigint id PK
+  }
+  aura_sales {
+    text id PK
+  }
   aura_store_bindings {
     text token PK
     text workspace_id FK
@@ -51,6 +57,9 @@ erDiagram
     text workspace_id PK
     text metric PK
     text period PK
+  }
+  aura_workspace_discounts {
+    text workspace_id PK
   }
   aura_subscription_periods ||--o{ aura_invoices : "aura_invoices_period_id_fkey"
   aura_payments ||--o{ aura_payment_currency_attestations : "aura_payment_currency_attestations_payment_id_fkey"

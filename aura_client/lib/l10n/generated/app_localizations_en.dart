@@ -182,14 +182,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'Nothing is processed on this phone. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.';
+      'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.';
 
   @override
-  String get onboardingTourTitle => 'Today, Copilot, Life Hub, You';
+  String get onboardingTourTitle => 'Chats, Code, Tasks and Settings';
 
   @override
   String get onboardingTourBody =>
-      'Capture from anywhere. Browse tasks, calendar, finance, and health in Life Hub. Account tools live under You.';
+      'Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.';
 
   @override
   String get onboardingSkip => 'Skip';
@@ -648,25 +648,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Explain how dependency injection works';
 
   @override
-  String get chatSuggestHealthTitle => 'Log Health';
+  String get chatSuggestTaskTitle => 'Add a Task';
 
   @override
-  String get chatSuggestHealthSubtitle =>
-      'Log water intake and exercise duration for today';
+  String get chatSuggestTaskSubtitle =>
+      'Note something to do and when it is due';
 
   @override
-  String get chatSuggestHealthPrompt =>
-      'Log 500ml of water and 30 minutes of exercise';
+  String get chatSuggestTaskPrompt => 'Remind me to call the bank on Thursday';
 
   @override
-  String get chatSuggestFinanceTitle => 'Financial Health';
+  String get chatSuggestWriteTitle => 'Draft a Message';
 
   @override
-  String get chatSuggestFinanceSubtitle =>
-      'Show my current balance and expense distribution';
+  String get chatSuggestWriteSubtitle =>
+      'Get a short, polite email or reply written for you';
 
   @override
-  String get chatSuggestFinancePrompt => 'How are my expenses this month?';
+  String get chatSuggestWritePrompt =>
+      'Help me write a short email asking to move tomorrow\'s meeting';
 
   @override
   String get chatSuggestMemoryTitle => 'Agent Memory';
@@ -1510,6 +1510,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get hostStopOrphanedCommands => 'Stop them';
+
+  @override
+  String hostOrphanedCommandsStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Stopped $count commands.',
+      one: 'Stopped 1 command.',
+      zero: 'No commands were still running.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'This app is signed in to $url. Pair again to move the daemon there.';
   }
@@ -1729,7 +1744,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get terminalUntrusted =>
-      'Workspace is not trusted. Trust it from the Host panel to use the terminal.';
+      'Workspace is not trusted. Trust it in the daemon settings to use the terminal.';
 
   @override
   String get terminalStarting => 'Starting terminal...';
@@ -1743,7 +1758,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalSessionEnded => 'Session ended.';
 
   @override
+  String get terminalCouldNotStart => 'Couldn\'t start the terminal.';
+
+  @override
   String get terminalRestart => 'Restart';
+
+  @override
+  String get terminalNew => 'New terminal';
+
+  @override
+  String get terminalClose => 'Close terminal';
+
+  @override
+  String terminalTabLabel(int number) {
+    return 'Terminal $number';
+  }
+
+  @override
+  String get terminalNoneOpen => 'No terminal is open in this workspace.';
 
   @override
   String get outputFilterAll => 'All';
@@ -1932,11 +1964,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in to AURA first -- pairing needs a valid session to approve with.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'Approval rejected: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'Paired.';
 
   @override
@@ -2036,7 +2063,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringRootTrusted =>
-      'Trusted -- the agent\'s commands run without asking, as you, and can reach anything your account can. Paths outside this folder and any git push ask first.';
+      'Trusted -- the agent\'s commands run without asking, as you, and can reach anything your account can. Paths outside this folder, any git push, and code run from a string (sh -c, eval, python -c, piping into a shell) ask first.';
 
   @override
   String get engineeringRootUntrusted =>
@@ -2247,17 +2274,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String automationsGmailImportedTask(String title) {
     return 'Imported task: $title';
-  }
-
-  @override
-  String get automationsGmailSuggestedEvent => 'Suggested Calendar Event';
-
-  @override
-  String get automationsGmailScheduleEvent => 'Schedule Event';
-
-  @override
-  String automationsGmailScheduledEvent(String title) {
-    return 'Scheduled event: $title';
   }
 
   @override
@@ -2524,6 +2540,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideActivityExtensions => 'Extensions';
+
+  @override
+  String get ideActivityTasks => 'Tasks';
+
+  @override
+  String get ideCmdShowTasks => 'Show Tasks';
+
+  @override
+  String get ideMenuTasks => 'Tasks';
+
+  @override
+  String get ideTasksTitle => 'Tasks';
+
+  @override
+  String get ideTasksNew => 'New project';
+
+  @override
+  String get ideTasksOpenAll => 'Open all tasks';
+
+  @override
+  String get ideTasksRefresh => 'Refresh tasks';
+
+  @override
+  String get ideTasksEmpty => 'No tasks yet. Start one with New project.';
+
+  @override
+  String ideActivityTasksBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count waiting for you',
+      one: '1 waiting for you',
+    );
+    return 'Tasks, $_temp0';
+  }
+
+  @override
+  String ideTasksUnsent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks are waiting to send.',
+      one: '1 task is waiting to send.',
+    );
+    return '$_temp0 Open all tasks to see them.';
+  }
 
   @override
   String ideActivitySourceControlBadge(int count) {
@@ -3668,6 +3730,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get coreHostdNotRunning => 'aura_hostd is not running.';
 
   @override
+  String get coreHostdNotRunningTerminal =>
+      'aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.';
+
+  @override
   String coreHostdUnreachable(String error) {
     return 'Could not reach aura_hostd: $error';
   }
@@ -3888,6 +3954,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatServerApprovalsReject => 'Reject';
+
+  @override
+  String get chatServerApprovalsNotSent =>
+      'Couldn\'t send your approval. Wait for the current reply to finish or check your connection, then try again.';
 
   @override
   String get chatTurnPrivateContextSkipped =>
@@ -4373,6 +4443,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pull to refresh when you are back online.';
 
   @override
+  String get homeRefreshInsights => 'Refresh insights';
+
+  @override
   String get homeDismissInsight => 'Dismiss insight';
 
   @override
@@ -4560,6 +4633,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'This file isn\'t text, so it can\'t be shown here.';
 
   @override
+  String get hostdCodeOperatorSecretRequired =>
+      'Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.';
+
+  @override
+  String get hostdCodeNotARegularFile =>
+      'This isn\'t a regular file (it\'s a folder, pipe or device), so it can\'t be read or written here.';
+
+  @override
   String get hostdCodeApprovalNotFound =>
       'This request was already answered or has expired.';
 
@@ -4604,6 +4685,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String hostdCodeTerminalStartFailed(String detail) {
     return 'Couldn\'t start the terminal: $detail';
   }
+
+  @override
+  String get hostdCodeTerminalHelperMissing =>
+      'The terminal needs perl, which isn\'t installed or isn\'t on your PATH. Install the \"perl\" package, then restart the terminal.';
+
+  @override
+  String get hostdCodeTerminalLimitReached =>
+      'This workspace already has as many terminals open as it can hold. Close one, then try again.';
 
   @override
   String hostdCodeDebugStartFailed(String detail) {
@@ -4853,7 +4942,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdRemoteControlExplanation =>
-      'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command is approved on that device first. Turn it off here any time.';
+      'When on, the Engineer can work on this computer\'s granted folders from your phone or the web. Every change and command waits for your approval first, on that device or here. Turn it off here any time.';
 
   @override
   String get hostdRemoteControlConfirmTitle =>
@@ -4861,7 +4950,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdRemoteControlConfirmBody =>
-      'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for approval on that device. You can turn this off here at any time.';
+      'Anyone signed in to your AURA account on a phone or in a browser will be able to ask the Engineer to read, change and run commands in this computer\'s granted folders. Each change and command still waits for your approval, on that device or here. You can turn this off here at any time.';
 
   @override
   String get hostdRemoteControlConfirmAllow => 'Allow';
@@ -4894,6 +4983,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostdCodeGitPushNeedsApproval =>
       'Any git push by the agent waits for your approval.';
+
+  @override
+  String get hostdCodeShellEscapeNeedsApproval =>
+      'This command runs code from a string (like sh -c, eval or python -c), so even in a trusted folder it waits for your approval.';
 
   @override
   String get hostdCodePathOutsideTrustedFolder =>
@@ -5197,6 +5290,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get teamDeleteStoreWarningApple =>
+      'This team\'s subscription was bought in the App Store. Deleting the team does not cancel it: Apple keeps charging you until you cancel it there. On your iPhone or iPad, open Settings, tap your name, then Subscriptions, and cancel AURA. We\'ll also email this to the team\'s billing address.';
+
+  @override
+  String get teamDeleteStoreWarningGoogle =>
+      'This team\'s subscription was bought on Google Play. Deleting the team does not cancel it: Google keeps charging you until you cancel it there. In the Google Play app, tap your profile picture, then Payments & subscriptions, then Subscriptions, and cancel AURA. We\'ll also email this to the team\'s billing address.';
+
+  @override
   String get teamReadOnlyNote =>
       'Only the owner and admins can invite or change members.';
 
@@ -5360,6 +5461,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get checkoutHowTo =>
       'Pay at any Fawry outlet, from your mobile wallet, or in the myFawry app using this reference number. Your plan starts as soon as the payment arrives.';
+
+  @override
+  String get checkoutCardTitle => 'Pay by card or wallet';
+
+  @override
+  String get checkoutCardHowTo =>
+      'Open the secure payment page from Paymob to pay by bank card or mobile wallet. Your plan starts as soon as the payment arrives.';
+
+  @override
+  String get checkoutOpenPage => 'Open payment page';
+
+  @override
+  String get checkoutOpenFailed =>
+      'The payment page could not be opened. Check your browser and try again.';
+
+  @override
+  String planPaymentWaiting(String amount) {
+    return 'A payment of $amount is waiting to be completed.';
+  }
 
   @override
   String get seePlans => 'See plans';
@@ -5779,6 +5899,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get runMetricIterations => 'Passes';
 
   @override
+  String runStopReason(String reason) {
+    return 'Stopped: $reason';
+  }
+
+  @override
+  String runBudgetExhausted(String budget) {
+    return 'Budget used up: $budget';
+  }
+
+  @override
+  String runRetryOf(String run) {
+    return 'Retry of run $run';
+  }
+
+  @override
   String runSeconds(String seconds) {
     return '$seconds s';
   }
@@ -5868,6 +6003,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'A browser can\'t run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it\'s paired, turn on remote control and the Engineer can use it from here.';
 
   @override
+  String get phoneDaemonUnavailableMessage =>
+      'A phone can\'t run the AURA desktop daemon. Install the desktop app on your computer and pair it there. Once it\'s paired, turn on remote control and the Engineer can use it from here.';
+
+  @override
   String get webGetDesktopApp => 'Get the desktop app';
 
   @override
@@ -5895,6 +6034,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatic check: a missing warning does not mean it is safe.';
 
   @override
+  String get chatRiskLevelHigh => 'High risk';
+
+  @override
+  String get chatRiskLevelMedium => 'Medium risk';
+
+  @override
+  String get chatRiskLevelLow => 'Low risk';
+
+  @override
   String get chatRiskCommand => 'Risky command';
 
   @override
@@ -5920,7 +6068,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentStopAllMessage =>
-      'This stops everything your agent is doing right now, on this server and on your paired computer. An action waiting for your approval stays waiting. Nothing already finished is undone.';
+      'This stops everything your agent is doing right now, on this server and on your paired computer. Queued, scheduled and waiting tasks are cancelled too, including ones waiting for your approval. Nothing already finished is undone.';
 
   @override
   String get agentStopAllConfirm => 'Stop now';
@@ -5928,6 +6076,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String agentStopAllDone(int turns, int sessions) {
     return 'Stopped $turns running turn(s) and closed $sessions computer session(s).';
+  }
+
+  @override
+  String agentStopAllDoneTasks(int turns, int sessions, int tasks) {
+    return 'Stopped $turns running turn(s), closed $sessions computer session(s) and cancelled $tasks task(s).';
+  }
+
+  @override
+  String agentStopAllTasksFailed(int failed) {
+    return '$failed task(s) could not be cancelled. Open the task list and cancel them one by one.';
   }
 
   @override
@@ -6506,6 +6664,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String customAgentToolsTitle(int on, int total) {
+    return 'Tools ($on of $total on)';
+  }
+
+  @override
+  String get customAgentToolsHint =>
+      'Switch off tools this agent should not use. It can only use tools its base agent has.';
+
+  @override
+  String get customAgentToolsAllOn => 'Turn all on';
+
+  @override
+  String get customAgentToolNotSetUp => 'Not set up on this server';
+
+  @override
+  String get customAgentToolNotPermitted => 'Not included in your plan or role';
+
+  @override
+  String customAgentToolsTooMany(int max) {
+    return 'An agent can keep at most $max tools. Switch more off.';
+  }
+
+  @override
   String get riskCeilingPublic => 'Public information only';
 
   @override
@@ -6669,6 +6850,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskStoppedSnack => 'Task stopped.';
 
   @override
+  String get agentTaskErrPlanActionTaken =>
+      'This plan was already approved, revised or rejected. Refresh to see where it went.';
+
+  @override
+  String get agentTaskErrNotRetryable =>
+      'This task can\'t be retried. Send it again as a new task.';
+
+  @override
+  String get agentTaskErrApprovalExpired =>
+      'This approval expired. Open the task to see what it needs now.';
+
+  @override
+  String get agentTaskErrInProgress =>
+      'This is still being sent. Try again in a moment.';
+
+  @override
+  String get agentTaskErrFollowUpTaken =>
+      'This build already has a newer message. Open it to carry on from there.';
+
+  @override
+  String get agentTaskErrNotFollowable =>
+      'You can message the Engineer again once this turn has ended.';
+
+  @override
+  String get agentTaskChatHeading => 'Message the Engineer';
+
+  @override
+  String get agentTaskChatNote =>
+      'The Engineer carries on in this build with what was said so far. Each push, commit and pull request still asks you first.';
+
+  @override
+  String get agentTaskChatHint => 'Ask for a change, a fix or the next step';
+
+  @override
+  String get agentTaskChatSend => 'Send';
+
+  @override
+  String get agentTaskChatSentSnack => 'Sent. The Engineer is on it.';
+
+  @override
+  String get agentTaskChatWaitNote =>
+      'You can message the Engineer once this turn ends.';
+
+  @override
+  String get agentTaskConversationHeading => 'Earlier in this build';
+
+  @override
+  String get agentTaskEngineerSaid => 'Engineer';
+
+  @override
+  String get agentTaskOpenNextMessage => 'Open the next message in this build';
+
+  @override
+  String get agentTaskOpenEarlierTurn => 'Open the turn this answers';
+
+  @override
+  String get agentTaskStoppingSnack =>
+      'Stopping the task. It will stop in a few seconds.';
+
+  @override
+  String get agentTaskAlreadyFinishedSnack =>
+      'That task had already finished, so nothing changed.';
+
+  @override
+  String agentTasksCutoffNote(int count) {
+    return 'Showing your $count most recent tasks. Older ones are not listed here.';
+  }
+
+  @override
   String get agentTaskDeliveryHeading => 'Delivery';
 
   @override
@@ -6805,6 +7055,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attachStatusFailed => 'Upload failed';
+
+  @override
+  String attachTooLarge(String limit) {
+    return 'This file is over the $limit limit for a project attachment. Attach a smaller one, or split it.';
+  }
 
   @override
   String get attachRemove => 'Remove';
@@ -7619,7 +7874,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalExplanation =>
-      'Off by default. When on, a command you approve on a paired phone can run in this computer\'s terminal. File edits are separate, and every command is still approved on the phone first.';
+      'Off by default. When on, a command a paired phone asks for can run in this computer\'s terminal once you approve it. File edits are separate, and every command is still approved first, on the phone or here.';
 
   @override
   String get ideRemoteTerminalConfirmTitle =>
@@ -7627,7 +7882,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalConfirmBody =>
-      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command is still approved on the phone first. You can turn this off here at any time.';
+      'A paired phone will be able to ask the Engineer to run commands in this computer\'s granted folders. Each command still waits for your approval, on the phone or here. You can turn this off here at any time.';
 
   @override
   String ideRemoteTerminalFailed(String error) {
@@ -7639,7 +7894,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'Off by default. When on, every command or file change from a paired phone also waits for your approval here, on top of the approval on the phone. Denying it sends the phone a refusal.';
+      'Off by default. In a folder you have not trusted, every command or file change from a paired phone always waits for your approval here too. When this is on, the same applies in trusted folders, on top of the first approval on the phone or here. Denying it sends the phone a refusal.';
 
   @override
   String get ideRemoteKeyLabel => 'Pairing key';
@@ -7679,7 +7934,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalNote =>
-      'Every command or file change started from the phone is approved on the phone first. This computer\'s own \"allow control from other devices\" switch still applies.';
+      'Every command or file change started from the phone waits for your approval first, on the phone or here at the computer. This computer\'s own \"allow control from other devices\" switch still applies.';
 
   @override
   String get engineerNotifTitle => 'Notifications';
@@ -7770,6 +8025,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerRcRemoteOff => 'Remote Control is off at the computer';
+
+  @override
+  String get engineerRcSilent =>
+      'A computer is connected but is not answering right now.';
 
   @override
   String get engineerRcDisconnect => 'Disconnect';
@@ -7949,6 +8208,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerRemoteOffline =>
       'That computer is offline. Nothing was sent.';
+
+  @override
+  String get engineerRemoteControlOff =>
+      'Remote control is off on that computer. Nothing was sent. Turn on \"Allow control from my phone and the web\" on the computer.';
 
   @override
   String get engineerRemoteGone => 'This session is no longer available.';
@@ -8186,10 +8449,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.';
 
   @override
-  String get engineerCloudFilesNotYet =>
-      'Changed files and undo aren\'t available for cloud sessions yet.';
-
-  @override
   String get engineerCloudMessageHint => 'Message this session…';
 
   @override
@@ -8197,6 +8456,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerCloudStop => 'Stop';
+
+  @override
+  String get engineerCloudStopFailed =>
+      'Couldn\'t stop the turn. It may still be running — check again.';
 
   @override
   String get engineerCloudBusy =>
@@ -8232,6 +8495,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerApprovalExpired =>
       'This approval has expired. Nothing was run.';
+
+  @override
+  String get engineerRejectNotDelivered =>
+      'Couldn\'t tell the server you said no. Until it expires, this action can still be approved from your other devices.';
+
+  @override
+  String engineerApprovalRunsOnComputer(String folder) {
+    return 'Runs on your computer, in $folder';
+  }
+
+  @override
+  String get engineerApprovalRunsOnServer =>
+      'Runs on AURA\'s server, not on your computer';
 
   @override
   String get engineerApproveBlockedOffline =>
@@ -8547,5 +8823,1763 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String gitGraphLaneMerge(int lane, int lanes) {
     return 'Branch line $lane of $lanes, merge commit';
+  }
+
+  @override
+  String get chatPlanMenuItem => 'Plan and definition of done';
+
+  @override
+  String get chatPlanSheetTitle => 'How this chat plans';
+
+  @override
+  String get chatPlanSheetIntro =>
+      'Applies to this chat only, on this device. It only matters when the assistant has tools to use.';
+
+  @override
+  String get chatPlanToolsOff =>
+      'Tools are off for this chat, so nothing will be planned.';
+
+  @override
+  String get chatPlanModeAutomatic => 'Automatic';
+
+  @override
+  String get chatPlanModeAutomaticDesc =>
+      'AURA decides for each message (the default).';
+
+  @override
+  String get chatPlanModeFast => 'Fast';
+
+  @override
+  String get chatPlanModeFastDesc =>
+      'Answers directly without planning. A request that asks for an action is still planned.';
+
+  @override
+  String get chatPlanModePlan => 'Plan first';
+
+  @override
+  String get chatPlanModePlanDesc => 'Plans the steps, then runs them.';
+
+  @override
+  String get chatPlanModeReview => 'Review the plan';
+
+  @override
+  String get chatPlanModeReviewDesc =>
+      'Plans, then stops and shows you the steps. Nothing runs until you approve.';
+
+  @override
+  String get chatPlanCriteriaTitle => 'Definition of done';
+
+  @override
+  String get chatPlanCriteriaIntro =>
+      'Optional. Say what must be true when this task is finished. It is sent with your next message, then cleared. Afterwards each item is checked against what the tools reported, not against the answer; if no tool runs, items stay unverified.';
+
+  @override
+  String get chatPlanCriterionHint => 'For example: all tests pass';
+
+  @override
+  String get chatPlanCriterionAdd => 'Add';
+
+  @override
+  String chatPlanCriterionRemove(String text) {
+    return 'Remove \"$text\"';
+  }
+
+  @override
+  String chatPlanCriteriaFull(int max) {
+    return 'You can add up to $max items.';
+  }
+
+  @override
+  String get chatTurnPlanEscalated =>
+      'You chose Fast, but this request asks for an action, so it was planned.';
+
+  @override
+  String get chatTurnPlanUnavailable =>
+      'A plan was requested, but planning was not available, so this was answered directly.';
+
+  @override
+  String chatTurnAcceptance(int met, int total, int unmet, int unverified) {
+    return 'Definition of done: $met of $total shown met by the tool results ($unmet not met, $unverified unverified).';
+  }
+
+  @override
+  String get chatCheckpointMenuItem => 'Checkpoint';
+
+  @override
+  String get chatCheckpointTitle => 'Conversation checkpoint';
+
+  @override
+  String get chatCheckpointIntro =>
+      'A short note of where this conversation stands, kept on the server so you can pick it up later.';
+
+  @override
+  String get chatCheckpointNone =>
+      'No checkpoint has been saved for this conversation yet.';
+
+  @override
+  String get chatCheckpointSave => 'Save checkpoint now';
+
+  @override
+  String get chatCheckpointUpdate => 'Update checkpoint';
+
+  @override
+  String get chatCheckpointSaved => 'Checkpoint saved.';
+
+  @override
+  String get chatCheckpointEmptySession =>
+      'The server holds nothing for this conversation yet, so there is nothing to write down. Send a message first.';
+
+  @override
+  String get chatCheckpointDecisions => 'Decisions';
+
+  @override
+  String get chatCheckpointCompleted => 'Completed';
+
+  @override
+  String get chatCheckpointBlockers => 'Blockers';
+
+  @override
+  String get chatCheckpointNextSteps => 'Next steps';
+
+  @override
+  String get chatCheckpointNothingListed => 'Nothing listed.';
+
+  @override
+  String get chatCheckpointSourceModel => 'Written by the model';
+
+  @override
+  String get chatCheckpointSourceExtractive =>
+      'Extracted from the conversation';
+
+  @override
+  String chatCheckpointMeta(int count, String when) {
+    return 'Covers $count messages. Saved $when.';
+  }
+
+  @override
+  String get chatExportMenuItem => 'Export conversation';
+
+  @override
+  String get chatExportTitle => 'Export conversation';
+
+  @override
+  String get chatExportPartialNote =>
+      'This is the server\'s working transcript: a summary of older turns plus the recent ones, kept for 30 days. The full chat lives, encrypted, on your devices.';
+
+  @override
+  String get chatExportMarkdown => 'Save as Markdown (.md)';
+
+  @override
+  String get chatExportJson => 'Save as JSON (.json)';
+
+  @override
+  String chatExportSaved(String fileName) {
+    return 'Saved $fileName.';
+  }
+
+  @override
+  String get chatExportNothing =>
+      'The server holds no transcript of this conversation yet. Send a message first.';
+
+  @override
+  String get chatExportTooSoon => 'Too many exports. Try again in a minute.';
+
+  @override
+  String get chatFeedbackComment => 'Optional comment';
+
+  @override
+  String get engineerMenuBackgroundTasks => 'Background tasks';
+
+  @override
+  String get bgTasksIntro =>
+      'Work the assistant handed to another agent to finish in the background. Finished tasks stay here for about an hour.';
+
+  @override
+  String get bgTasksEmptyTitle => 'No background tasks';
+
+  @override
+  String get bgTasksEmptyMessage =>
+      'When the assistant hands work to another agent to do in the background, it shows up here.';
+
+  @override
+  String get bgTasksUnavailableTitle => 'Background tasks are not turned on';
+
+  @override
+  String get bgTasksUnavailableMessage =>
+      'This server does not run background tasks, so there is nothing to show here.';
+
+  @override
+  String get bgTaskStatusQueued => 'Waiting';
+
+  @override
+  String get bgTaskStatusRunning => 'Running';
+
+  @override
+  String get bgTaskStatusStopping => 'Stopping';
+
+  @override
+  String get bgTaskStatusSucceeded => 'Finished';
+
+  @override
+  String get bgTaskStatusFailed => 'Failed';
+
+  @override
+  String get bgTaskStatusCancelled => 'Cancelled';
+
+  @override
+  String get bgTaskStatusInterrupted => 'Interrupted';
+
+  @override
+  String bgTaskAgent(String agent) {
+    return 'Agent: $agent';
+  }
+
+  @override
+  String bgTaskStarted(String when) {
+    return 'Started $when';
+  }
+
+  @override
+  String bgTaskEnded(String when) {
+    return 'ended $when';
+  }
+
+  @override
+  String get bgTaskRequest => 'What it was asked to do';
+
+  @override
+  String get bgTaskResult => 'Result';
+
+  @override
+  String get bgTaskError => 'What went wrong';
+
+  @override
+  String get bgTaskNoResult => 'It finished without any text to show.';
+
+  @override
+  String get bgTaskGone =>
+      'This task is no longer available. Finished tasks are kept for about an hour.';
+
+  @override
+  String get bgTaskCancel => 'Cancel task';
+
+  @override
+  String get bgTaskCancelTitle => 'Cancel this task?';
+
+  @override
+  String get bgTaskCancelMessage =>
+      'The agent stops as soon as it can. Anything it already did is not undone.';
+
+  @override
+  String get bgTaskCancelConfirm => 'Cancel task';
+
+  @override
+  String get bgTaskKeepRunning => 'Keep running';
+
+  @override
+  String get bgTaskCancelRequested =>
+      'Stop requested. It ends within a few seconds.';
+
+  @override
+  String get bgTaskCancelled => 'Task cancelled.';
+
+  @override
+  String get voiceTaskTitle => 'Describe a task';
+
+  @override
+  String get voiceTaskIntro =>
+      'Say or type what you want done. AURA reads it, asks about anything that is missing, and sends nothing until you confirm.';
+
+  @override
+  String get voiceTaskHint => 'What should the agent do?';
+
+  @override
+  String get voiceTaskCheck => 'Check my request';
+
+  @override
+  String get voiceTaskQuestionsTitle => 'A few things to settle first';
+
+  @override
+  String get voiceTaskAnswerHint => 'Your answer';
+
+  @override
+  String get voiceTaskCheckAgain => 'Check again';
+
+  @override
+  String get voiceTaskUseAsWritten => 'Use it as written';
+
+  @override
+  String get voiceTaskUseAsWrittenNote =>
+      'Your words and answers go out as they are. The agent may still ask you about what is unclear.';
+
+  @override
+  String get voiceTaskAnswerNeeded =>
+      'Answer at least one question, or use it as written.';
+
+  @override
+  String get voiceTaskConfirmTitle => 'Ready to send';
+
+  @override
+  String get voiceTaskTaskLabel => 'The task';
+
+  @override
+  String get voiceTaskPriorityLabel => 'Priority';
+
+  @override
+  String get voiceTaskPriorityHigh => 'High';
+
+  @override
+  String get voiceTaskPriorityNormal => 'Normal';
+
+  @override
+  String get voiceTaskPriorityLow => 'Low';
+
+  @override
+  String get voiceTaskSend => 'Send task';
+
+  @override
+  String get voiceTaskEdit => 'Edit';
+
+  @override
+  String get voiceTaskPlanNote =>
+      'It goes to the analyst, who writes a plan for you to approve before anything is built.';
+
+  @override
+  String get voiceTaskOptionPullRequest => 'A pull request';
+
+  @override
+  String get voiceTaskOptionSummary => 'A summary';
+
+  @override
+  String get voiceTaskOptionReport => 'A report';
+
+  @override
+  String get voiceTaskOptionDocument => 'A document';
+
+  @override
+  String get voiceTaskOptionAnswer => 'An answer';
+
+  @override
+  String get runStatusCancelled => 'Cancelled';
+
+  @override
+  String get runStatusStuck => 'Stopped, going in circles';
+
+  @override
+  String get runLiveFollowing => 'Following live';
+
+  @override
+  String get runLivePaused => 'Live updates paused';
+
+  @override
+  String get runLivePause => 'Pause';
+
+  @override
+  String get runLiveFollow => 'Follow live';
+
+  @override
+  String get runLiveLost =>
+      'Live updates stopped. The run itself is not affected.';
+
+  @override
+  String get runCancel => 'Cancel run';
+
+  @override
+  String get runCancelTitle => 'Cancel this run?';
+
+  @override
+  String get runCancelMessage =>
+      'The run stops at its next step. A step that is already running finishes first, and nothing it already did is undone.';
+
+  @override
+  String get runCancelKeep => 'Keep running';
+
+  @override
+  String get runCancelRequested =>
+      'Stop requested. The run ends at its next step.';
+
+  @override
+  String get runCancelOrphaned =>
+      'This run had lost its worker. It is closed now.';
+
+  @override
+  String get runCancelAlreadyFinished => 'This run had already finished.';
+
+  @override
+  String get runCancelUnavailable => 'This server cannot cancel runs.';
+
+  @override
+  String get runViewList => 'Runs';
+
+  @override
+  String get runViewByDay => 'By day';
+
+  @override
+  String get runDaysEmpty => 'No runs in the last 14 days';
+
+  @override
+  String get runDaysNote => 'The last 14 days, grouped by UTC day.';
+
+  @override
+  String runDaySummary(int runs, int tools, int tokens) {
+    return '$runs runs · $tools tool calls · $tokens tokens';
+  }
+
+  @override
+  String get cloudCloneTitle => 'Repository checkout';
+
+  @override
+  String get cloudCloneNone =>
+      'The repository has not been copied into the workspace yet.';
+
+  @override
+  String get cloudCloneStart => 'Copy repository';
+
+  @override
+  String get cloudCloneRunning => 'Copying the repository…';
+
+  @override
+  String cloudClonePercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get cloudCloneReady => 'The repository is in the workspace.';
+
+  @override
+  String get cloudCloneFailedTooLarge => 'The repository is too large to copy.';
+
+  @override
+  String get cloudCloneFailedTooManyFiles =>
+      'The repository has too many files to copy.';
+
+  @override
+  String get cloudCloneFailedTimeout =>
+      'Copying took too long and was stopped.';
+
+  @override
+  String get cloudCloneFailedInterrupted =>
+      'Copying was interrupted when the server restarted.';
+
+  @override
+  String get cloudCloneFailedOther => 'The repository could not be copied.';
+
+  @override
+  String get cloudCloneUnavailable =>
+      'Copying the repository is not available on this server.';
+
+  @override
+  String get cloudCloneLost =>
+      'Could not check how the copy is going. The copy itself is not affected.';
+
+  @override
+  String get cloudCloneStartFailed => 'Couldn\'t start copying the repository.';
+
+  @override
+  String get chatNeedsAttentionHeader => 'NEEDS ATTENTION';
+
+  @override
+  String get chatWorkingHeader => 'WORKING';
+
+  @override
+  String get chatFailedOrStoppedHeader => 'FAILED OR STOPPED';
+
+  @override
+  String get chatStatusWorking => 'Working';
+
+  @override
+  String get chatStatusNeedsApproval => 'Needs approval';
+
+  @override
+  String get chatStatusFailed => 'Failed';
+
+  @override
+  String get chatStatusStopped => 'Stopped';
+
+  @override
+  String get chatStatusCompleted => 'Completed';
+
+  @override
+  String get chatInspectorShow => 'Show session details';
+
+  @override
+  String get chatInspectorHide => 'Hide session details';
+
+  @override
+  String get chatInspectorOverview => 'Overview';
+
+  @override
+  String get chatInspectorStatus => 'Status';
+
+  @override
+  String get chatInspectorPersona => 'Answered by';
+
+  @override
+  String get chatInspectorLastReply => 'Last reply';
+
+  @override
+  String get chatInspectorUsage => 'Last reply\'s usage';
+
+  @override
+  String get chatInspectorPromptTokens => 'Prompt tokens';
+
+  @override
+  String get chatInspectorCompletionTokens => 'Reply tokens';
+
+  @override
+  String get chatInspectorTotalTokens => 'Total tokens';
+
+  @override
+  String get chatInspectorCost => 'Cost';
+
+  @override
+  String get chatInspectorEstimated => 'The server estimated these counts.';
+
+  @override
+  String get chatInspectorNoUsage =>
+      'The server reported no usage for the last reply.';
+
+  @override
+  String get chatInspectorSteps => 'Last reply\'s steps';
+
+  @override
+  String get chatInspectorNoSteps =>
+      'The last reply ran no tools or plan steps.';
+
+  @override
+  String get chatInspectorNoReply => 'This chat has no reply yet.';
+
+  @override
+  String get chatInspectorDeviceNote =>
+      'Read from this device\'s copy of the last reply. A reply written on another device shows its text only, so its details are not here.';
+
+  @override
+  String get chatStatusArchived => 'Archived';
+
+  @override
+  String get failurePlanLimitTitle => 'This isn\'t included in your plan';
+
+  @override
+  String get failurePlanLimitUpgrade => 'Upgrade the plan to raise the limit.';
+
+  @override
+  String get failurePlanLimitNextMonth => 'next month';
+
+  @override
+  String failurePlanLimitOnDate(String date) {
+    return 'on $date';
+  }
+
+  @override
+  String get failureMessagesTitle => 'You\'ve used this month\'s messages';
+
+  @override
+  String failureMessagesMessage(String when) {
+    return 'This workspace has sent all the messages its plan includes. They come back $when. Upgrade the plan to raise the limit.';
+  }
+
+  @override
+  String get failureTokensTitle => 'You\'ve used this month\'s tokens';
+
+  @override
+  String failureTokensMessage(String when) {
+    return 'You have used all the tokens this plan gives each member for the month. They come back $when. Upgrade the plan to raise the limit.';
+  }
+
+  @override
+  String get failureEngineerTitle =>
+      'The Engineer agent is on Pro and Team plans';
+
+  @override
+  String get failureEngineerMessage =>
+      'This workspace\'s plan doesn\'t include it. Everything else keeps working. Upgrade the plan to raise the limit.';
+
+  @override
+  String get failureStorageTitle => 'Knowledge storage is full';
+
+  @override
+  String get failureStorageMessage =>
+      'Delete documents you no longer need to make room, or upgrade the plan for more storage.';
+
+  @override
+  String get failureSeatsTitle => 'This team has no free seats';
+
+  @override
+  String get failureSeatsMessage =>
+      'Remove a member or a pending invite, or add seats to the plan.';
+
+  @override
+  String get failureOverSeatsTitle =>
+      'This workspace has more members than its plan allows';
+
+  @override
+  String failureOverSeatsMessage(int used, int allowed, int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over members',
+      one: '1 member',
+    );
+    return 'It has $used members and its plan allows $allowed, so it is read-only. The owner can upgrade the plan or remove $_temp0.';
+  }
+
+  @override
+  String get failureOverStorageTitle =>
+      'This workspace stores more than its plan allows';
+
+  @override
+  String failureOverStorageMessage(String used, String allowed, String over) {
+    return 'It stores $used and its plan allows $allowed, so it is read-only. The owner can upgrade the plan or delete $over of documents.';
+  }
+
+  @override
+  String get overLimitTitle => 'This workspace is read-only';
+
+  @override
+  String overLimitSeats(int used, int allowed, int over) {
+    return 'It has $used members and its plan allows $allowed ($over over).';
+  }
+
+  @override
+  String overLimitStorage(String used, String allowed, String over) {
+    return 'It stores $used and its plan allows $allowed ($over over).';
+  }
+
+  @override
+  String overLimitOwnerSeats(int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over members',
+      one: '1 member',
+    );
+    return 'Upgrade the plan or remove $_temp0 to use it again.';
+  }
+
+  @override
+  String overLimitOwnerStorage(String over) {
+    return 'Upgrade the plan or delete $over of documents to use it again.';
+  }
+
+  @override
+  String get overLimitMember =>
+      'Only the workspace owner can fix this. Until then you can read, but not send messages or upload.';
+
+  @override
+  String get overLimitManageMembers => 'Manage members';
+
+  @override
+  String planPriceMonthly(String price) {
+    return '$price a month, VAT included';
+  }
+
+  @override
+  String planPricePerSeat(String price) {
+    return '$price per seat a month, VAT included';
+  }
+
+  @override
+  String planPriceTotal(String total, int seats) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seats,
+      locale: localeName,
+      other: '$seats seats',
+      one: '1 seat',
+    );
+    return '$total a month for $_temp0';
+  }
+
+  @override
+  String planSaleBadge(int percent) {
+    return '$percent% off at checkout';
+  }
+
+  @override
+  String planBuyNamed(String plan) {
+    return 'Get $plan';
+  }
+
+  @override
+  String get planNothingToBuy => 'There is no plan to upgrade to from here.';
+
+  @override
+  String get planUnavailableHere =>
+      'Plans can\'t be bought in this version of the app.';
+
+  @override
+  String get planPendingSection => 'Awaiting payment';
+
+  @override
+  String checkoutMonthPrice(String amount) {
+    return 'One month: $amount';
+  }
+
+  @override
+  String checkoutProration(String amount) {
+    return 'Rest of your current period: $amount';
+  }
+
+  @override
+  String checkoutDiscount(int percent) {
+    return 'Discount: $percent%';
+  }
+
+  @override
+  String checkoutVat(String rate, String amount) {
+    return 'Includes VAT ($rate%): $amount';
+  }
+
+  @override
+  String get planStoreRestore => 'Restore purchases';
+
+  @override
+  String get planStoreRestoring => 'Looking for your purchases…';
+
+  @override
+  String get planStoreRestoreNone =>
+      'No purchase was found to restore. If you just bought Pro, it can take a few minutes to appear.';
+
+  @override
+  String get planStoreCheckAgain => 'Check again';
+
+  @override
+  String get planStoreNotConfigured => 'Pro isn\'t on sale in this app yet.';
+
+  @override
+  String get planStoreProductMissing =>
+      'Pro isn\'t available in the store yet.';
+
+  @override
+  String get planStoreUnavailable =>
+      'The store isn\'t available on this device right now. Check that you\'re signed in to it, then try again.';
+
+  @override
+  String get planStoreLoadFailed => 'Couldn\'t reach the store.';
+
+  @override
+  String get notifPriceChangeTitle => 'Your plan\'s price is changing';
+
+  @override
+  String notifPriceChangeMessage(String date, String amount) {
+    return 'From $date, each renewal will cost $amount, VAT included.';
+  }
+
+  @override
+  String get notifPriceChangeMessageNoDetails =>
+      'A new price applies to your next renewals. See the plan page for details.';
+
+  @override
+  String get approvalCenterHeader => 'Waiting for your answer';
+
+  @override
+  String get approvalCenterNote =>
+      'None of these has run. Open the chat to approve or refuse each one there.';
+
+  @override
+  String get approvalCenterOtherDevice => 'Raised on another device';
+
+  @override
+  String get approvalCenterUnknownChat => 'A chat not on this device yet';
+
+  @override
+  String get approvalCenterOpen => 'Open chat';
+
+  @override
+  String approvalCenterUntil(String time) {
+    return 'Can be approved until $time';
+  }
+
+  @override
+  String get chatStepViewTooltip => 'How much of the steps to show';
+
+  @override
+  String get chatStepViewSummary => 'Summary';
+
+  @override
+  String get chatStepViewNormal => 'Normal';
+
+  @override
+  String get chatStepViewDetailed => 'Detailed';
+
+  @override
+  String chatStepsDoneCount(int done, int total) {
+    return '$done of $total steps done';
+  }
+
+  @override
+  String chatStepsFailedCount(int count) {
+    return '$count failed';
+  }
+
+  @override
+  String chatStepsTotalTime(String seconds) {
+    return '$seconds s in all';
+  }
+
+  @override
+  String chatStepElapsed(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get chatStepStatusRunning => 'Running';
+
+  @override
+  String get chatStepStatusNotFinished => 'Not finished';
+
+  @override
+  String get chatStepStatusDone => 'Done';
+
+  @override
+  String get chatStepStatusPartly => 'Partly done';
+
+  @override
+  String get chatStepStatusFailed => 'Failed';
+
+  @override
+  String get chatStepStatusSkipped => 'Skipped';
+
+  @override
+  String get chatStepStatusBlocked => 'Blocked';
+
+  @override
+  String get chatStepStatusWaiting => 'Waiting';
+
+  @override
+  String engineeringReadFileFailed(String error) {
+    return 'Could not open this file: $error';
+  }
+
+  @override
+  String get engineeringFolderUp => 'Up one folder';
+
+  @override
+  String get modelsChecking => 'Checking whether AURA can be reached';
+
+  @override
+  String get modelsReachable => 'AURA can be reached';
+
+  @override
+  String get modelsUnreachable => 'AURA can\'t be reached right now';
+
+  @override
+  String get modelsUnreachableHelp =>
+      'Check your connection, then check again.';
+
+  @override
+  String get markdownLinkTitle => 'Open this link?';
+
+  @override
+  String get markdownLinkBody =>
+      'This link came from an answer. Check where it goes before you open it.';
+
+  @override
+  String get markdownLinkOpen => 'Open';
+
+  @override
+  String get markdownLinkCopy => 'Copy link';
+
+  @override
+  String get markdownLinkOpenFailed =>
+      'This link could not be opened on this device.';
+
+  @override
+  String get markdownLinkNotOpenable =>
+      'Links like this are not opened from an answer.';
+
+  @override
+  String get shortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get shortcutsSectionApp => 'Anywhere in the app';
+
+  @override
+  String get shortcutsSectionChat => 'Writing a message';
+
+  @override
+  String get shortcutsSectionIde => 'Desktop IDE';
+
+  @override
+  String get shortcutsCommandPalette => 'Search and go anywhere';
+
+  @override
+  String get shortcutsReference => 'Show these shortcuts';
+
+  @override
+  String shortcutsTab(int index) {
+    return 'Open tab $index';
+  }
+
+  @override
+  String get shortcutsSend => 'Send';
+
+  @override
+  String get shortcutsNewLine => 'New line';
+
+  @override
+  String get shortcutsIdeCommandPalette => 'Command palette';
+
+  @override
+  String get shortcutsIdeQuickOpen => 'Go to file';
+
+  @override
+  String get shortcutsIdeSave => 'Save the file';
+
+  @override
+  String get shortcutsIdeCloseTab => 'Close the file';
+
+  @override
+  String get shortcutsIdeNextTab => 'Next open file';
+
+  @override
+  String get shortcutsIdePreviousTab => 'Previous open file';
+
+  @override
+  String get shortcutsIdeSidebar => 'Show or hide the side bar';
+
+  @override
+  String get shortcutsIdeChat => 'Open the chat';
+
+  @override
+  String get shortcutsIdeAgentPanel => 'Show or hide the agent panel';
+
+  @override
+  String get shortcutsIdeBottomPanel => 'Show or hide the bottom panel';
+
+  @override
+  String get shortcutsIdeTerminal => 'Open the terminal';
+
+  @override
+  String get shortcutsIdeSettings => 'Settings';
+
+  @override
+  String get shortcutsIdeSuggest => 'Suggest code here';
+
+  @override
+  String chatComposerQueueHint(String persona) {
+    return 'Type your next message. It sends after $persona finishes';
+  }
+
+  @override
+  String get chatQueueButton => 'Queue this message';
+
+  @override
+  String get chatQueuedFieldHint => 'Your next message is queued';
+
+  @override
+  String get chatQueuedWaiting => 'Queued. It sends when this reply finishes.';
+
+  @override
+  String get chatQueuedHeld =>
+      'Not sent. The last reply didn\'t finish, so this is waiting for you.';
+
+  @override
+  String get chatQueuedNotSent => 'Queued and not sent yet.';
+
+  @override
+  String get chatQueuedSendNow => 'Send now';
+
+  @override
+  String get chatQueuedEdit => 'Edit';
+
+  @override
+  String get chatQueuedRemove => 'Remove';
+
+  @override
+  String get chatSlashMenuLabel => 'Commands';
+
+  @override
+  String engineerChangedFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesCut =>
+      'The list was cut short. Some changed files aren\'t shown.';
+
+  @override
+  String get diffLayoutUnified => 'Unified';
+
+  @override
+  String get diffLayoutSideBySide => 'Side by side';
+
+  @override
+  String get agentActivityTitle => 'Agent activity';
+
+  @override
+  String get agentActivityIntro =>
+      'Tasks, runs and background work in one list, as the server recorded them.';
+
+  @override
+  String get agentActivityLive =>
+      'Updates every few seconds while something is working or waiting on you.';
+
+  @override
+  String get agentActivityAll => 'All';
+
+  @override
+  String get agentActivityWorking => 'Working';
+
+  @override
+  String get agentActivityNeedsYou => 'Needs you';
+
+  @override
+  String get agentActivityDone => 'Done';
+
+  @override
+  String get agentActivityFailed => 'Failed or stopped';
+
+  @override
+  String agentActivityChip(String label, int count) {
+    return '$label $count';
+  }
+
+  @override
+  String get agentActivityKindTask => 'Task';
+
+  @override
+  String get agentActivityKindRun => 'Run';
+
+  @override
+  String get agentActivityKindSubtask => 'Background work';
+
+  @override
+  String get agentActivityEmpty =>
+      'Nothing yet. Tasks you start and runs the agents record show up here.';
+
+  @override
+  String get agentActivityEmptyGroup => 'Nothing in this group right now.';
+
+  @override
+  String get agentActivityTasksFailed => 'Couldn\'t load tasks.';
+
+  @override
+  String get agentActivityRunsFailed => 'Couldn\'t load runs.';
+
+  @override
+  String get agentActivitySubtasksFailed => 'Couldn\'t load background work.';
+
+  @override
+  String agentActivityRanFor(String duration) {
+    return 'Took $duration';
+  }
+
+  @override
+  String get ideTasksActivity => 'All agent activity';
+
+  @override
+  String get coreUnreachableBanner =>
+      'AURA can\'t be reached right now. Your changes stay on this device and go out when it\'s back.';
+
+  @override
+  String get coreUnreachableBannerSemantic =>
+      'Connection warning. AURA can\'t be reached right now. Changes are kept on this device.';
+
+  @override
+  String get coreUnreachableRetry => 'Try again';
+
+  @override
+  String get coreUnreachableChecking => 'Checking…';
+
+  @override
+  String get chatServerApprovalsPreviewFailed =>
+      'AURA can\'t show what this would do right now, so it can\'t be approved from here. You can still decline it.';
+
+  @override
+  String get agentTaskDeclinedByYou =>
+      'You declined the held actions, so the task was stopped.';
+
+  @override
+  String get agentTaskDeniedSnack => 'Declined. The task was stopped.';
+
+  @override
+  String skillProposalTitle(String name) {
+    return 'Found a skill for this: $name';
+  }
+
+  @override
+  String skillProposalSource(String source) {
+    return 'From $source';
+  }
+
+  @override
+  String get skillProposalSafety =>
+      'It\'s kept as text only, nothing in it is ever run, and AURA uses it only after you approve it.';
+
+  @override
+  String get skillProposalApproveAndRun => 'Approve and run again';
+
+  @override
+  String get skillProposalApprove => 'Approve';
+
+  @override
+  String get skillProposalShow => 'Show skill';
+
+  @override
+  String get skillProposalDismiss => 'Dismiss';
+
+  @override
+  String get skillApprovedForNextTime =>
+      'Approved. AURA will use it the next time a request fits.';
+
+  @override
+  String get skillsTitle => 'Skills';
+
+  @override
+  String get settingsSkillsSubtitle => 'How AURA handles each kind of request';
+
+  @override
+  String get skillsExplainer =>
+      'AURA matches each request to a skill and shows the one it used as a step. AURA\'s own skills are always there. A skill found online is added only after you approve it.';
+
+  @override
+  String get skillsOnlineSearchOn =>
+      'When no skill fits, AURA looks in the sources your server\'s owner listed.';
+
+  @override
+  String get skillsMatchingOff =>
+      'Skill matching is turned off on this server.';
+
+  @override
+  String get skillsPendingHeading => 'Waiting for your approval';
+
+  @override
+  String get skillsApprovedHeading => 'Skills you approved';
+
+  @override
+  String get skillsApprovedEmpty => 'You haven\'t approved any skills yet.';
+
+  @override
+  String get skillsLibraryHeading => 'AURA\'s skills';
+
+  @override
+  String get skillsRemove => 'Remove';
+
+  @override
+  String skillsRemoveTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get skillsRemoveBody =>
+      'AURA stops using it. If it\'s found again, you\'ll be asked again.';
+
+  @override
+  String get skillsRemoved => 'Skill removed.';
+
+  @override
+  String get codeRunningOnDesktop => 'Running on your desktop';
+
+  @override
+  String get codeToolRead => 'Read';
+
+  @override
+  String get codeToolEdited => 'Edited';
+
+  @override
+  String get codeToolCreated => 'Created';
+
+  @override
+  String get codeToolRan => 'Ran';
+
+  @override
+  String get codeToolListed => 'Listed';
+
+  @override
+  String get codeToolSearched => 'Searched';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added lines added, $removed removed';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added lines added';
+  }
+
+  @override
+  String get codeNeedsApproval => 'Needs your approval';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura wants to run $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura wants to run $command on your desktop.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'No projects match';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'Updated $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'Search projects';
+
+  @override
+  String get codeApprovalsSection => 'Approvals';
+
+  @override
+  String get codeAskBeforeCommands => 'Ask before running commands';
+
+  @override
+  String get codePairNewDesktop => 'Pair a new desktop';
+
+  @override
+  String get codePairRefused =>
+      'The server did not accept this pairing code. Start pairing again to get a new one.';
+
+  @override
+  String get codeNotifSessionsSection => 'Code sessions';
+
+  @override
+  String get codeQuietMute => 'Mute alerts during these hours';
+
+  @override
+  String get codeQuietSchedule => 'Schedule';
+
+  @override
+  String get codePairSignInAgain =>
+      'Your sign-in has run out. Sign in again, then pair this computer.';
+
+  @override
+  String get codePairServerProblem =>
+      'The server could not approve this computer right now. Try again in a moment.';
+
+  @override
+  String get codeAutoApproveBody => 'Aura edits files without asking.';
+
+  @override
+  String get codeCopyPairCode => 'Copy code';
+
+  @override
+  String get codeGetPairCode => 'Get a pairing code';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'Updated just now';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'Updated yesterday';
+
+  @override
+  String get codeNoProjectsMatchHint =>
+      'Try another name, or clear the search.';
+
+  @override
+  String get chatsListTitle => 'Chats';
+
+  @override
+  String get chatsListToday => 'TODAY';
+
+  @override
+  String get chatsListYesterday => 'YESTERDAY';
+
+  @override
+  String get chatsListEarlier => 'EARLIER';
+
+  @override
+  String get chatsListNewChat => 'New chat';
+
+  @override
+  String get homeDisclaimer =>
+      'AURA can make mistakes. Check important answers.';
+
+  @override
+  String get sideMenuChats => 'Chats';
+
+  @override
+  String get sideMenuProjects => 'Projects';
+
+  @override
+  String get sideMenuCode => 'Code';
+
+  @override
+  String get sideMenuSettings => 'Settings';
+
+  @override
+  String get sideMenuNewChat => 'New chat';
+
+  @override
+  String get sideMenuRecents => 'Recents';
+
+  @override
+  String get sideMenuNoRecents => 'No chats yet';
+
+  @override
+  String get sideMenuRecentsUnavailable => 'Recent chats could not be loaded';
+
+  @override
+  String get sideMenuOpen => 'Open menu';
+
+  @override
+  String get sideMenuSearch => 'Search';
+
+  @override
+  String get sideMenuOpenSettings => 'Open settings';
+
+  @override
+  String get settingsPageTitle => 'Settings';
+
+  @override
+  String get settingsEditProfile => 'Edit profile';
+
+  @override
+  String get settingsSectionAppearanceTheme => 'Theme';
+
+  @override
+  String get sideMenuTasks => 'Tasks';
+
+  @override
+  String get tasksViewTasks => 'View tasks';
+
+  @override
+  String get settingsTasksSubtitle =>
+      'Your to-dos, including the ones Copilot saves';
+
+  @override
+  String get settingsSectionLegal => 'Legal';
+
+  @override
+  String get legalLinkOpenFailed =>
+      'The page could not be opened. Check your browser and try again.';
+
+  @override
+  String get loginFirebaseUnavailable =>
+      'Sign-in isn\'t available on this build. Please update the app or try the web app.';
+
+  @override
+  String get passwordRequired => 'Enter your password.';
+
+  @override
+  String onboardingPageOf(int current, int total) {
+    return 'Page $current of $total';
+  }
+
+  @override
+  String get memoryAddTooltip => 'Add a memory';
+
+  @override
+  String get voiceLiveMicDenied =>
+      'Live voice needs the microphone. Allow it for AURA in your phone\'s settings, then tap Retry.';
+
+  @override
+  String get voiceLiveStartFailed =>
+      'Live voice couldn\'t start. Check your connection and try again.';
+
+  @override
+  String get automationsErrorGithubToken =>
+      'GitHub didn\'t accept the token. Check it and try again.';
+
+  @override
+  String get automationsErrorGithubNotFound =>
+      'GitHub couldn\'t find that repository, or the token can\'t see it.';
+
+  @override
+  String get automationsErrorTryAgain => 'Check your connection and try again.';
+
+  @override
+  String editorQuickOpenShortcut(String shortcut) {
+    return 'Quick open ($shortcut)';
+  }
+
+  @override
+  String get ideRemoteSignedOut =>
+      'You are signed out of AURA. Sign in again, then try once more.';
+
+  @override
+  String get ideRemoteForbidden =>
+      'This account is not allowed to use Remote Control.';
+
+  @override
+  String get ideRemoteLinkGone =>
+      'That phone is no longer linked. The list has been refreshed.';
+
+  @override
+  String get ideRemoteUnavailable =>
+      'Remote Control is not available on this AURA server.';
+
+  @override
+  String get ideRemoteTooManyLinks =>
+      'This account already has as many linked devices as it can. Unlink one, then try again.';
+
+  @override
+  String get ideRemoteError => 'Remote Control could not do that. Try again.';
+
+  @override
+  String ideRemoteUnlinkTitle(String phone) {
+    return 'Unlink $phone?';
+  }
+
+  @override
+  String ideRemoteUnlinkBody(String phone) {
+    return '$phone will no longer reach this computer, and what this IDE shared with it is removed. To link it again, pair with a new key from the phone.';
+  }
+
+  @override
+  String get toolStateRunning => 'Running';
+
+  @override
+  String get toolStateNotFinished => 'Not finished';
+
+  @override
+  String get toolStateDone => 'Done';
+
+  @override
+  String get toolStateFailed => 'Failed';
+
+  @override
+  String get toolStateRefused => 'Refused';
+
+  @override
+  String get toolStateAwaitingApproval => 'Awaiting approval';
+
+  @override
+  String toolStateSemantics(String tool, String state) {
+    return '$tool, $state';
+  }
+
+  @override
+  String get toolRefusedPolicy => 'Not allowed for your account';
+
+  @override
+  String toolRefusedDailyCap(String localTime) {
+    return 'Daily limit reached. Resets at 00:00 UTC ($localTime your time)';
+  }
+
+  @override
+  String get toolsTitle => 'Tools';
+
+  @override
+  String get settingsToolsSubtitle => 'What AURA can use for you here';
+
+  @override
+  String get toolsEmptyTitle => 'No tools here yet';
+
+  @override
+  String get toolsEmptyMessage =>
+      'AURA has no tools it can use for you here right now.';
+
+  @override
+  String get toolsLoadFailed => 'Could not load the tools';
+
+  @override
+  String get toolsRetry => 'Try again';
+
+  @override
+  String get toolsAsksBeforeRunning => 'Asks before it runs';
+
+  @override
+  String get toolsAsksOnOutsideContent =>
+      'Asks when the chat used outside content';
+
+  @override
+  String get toolCategoryUtility => 'Utilities';
+
+  @override
+  String get toolCategoryKnowledge => 'Knowledge';
+
+  @override
+  String get toolCategoryMemory => 'Memory';
+
+  @override
+  String get toolCategoryProductivity => 'Productivity';
+
+  @override
+  String get toolCategoryCommunication => 'Communication';
+
+  @override
+  String get toolCategoryDevelopment => 'Development';
+
+  @override
+  String get toolCategoryData => 'Data';
+
+  @override
+  String get toolCategoryMedia => 'Media';
+
+  @override
+  String get toolCategorySystem => 'System';
+
+  @override
+  String get toolCategoryOther => 'Other';
+
+  @override
+  String get sideMenuInbox => 'Inbox';
+
+  @override
+  String get sideMenuPlan => 'Plan';
+
+  @override
+  String get sideMenuPlanHint => 'Tasks · Goals';
+
+  @override
+  String get sideMenuLibrary => 'Library';
+
+  @override
+  String get sideMenuLibraryHint => 'Memory · Skills';
+
+  @override
+  String inboxBadgeLabel(int count) {
+    return '$count waiting on you';
+  }
+
+  @override
+  String inboxNeedsYou(int count) {
+    return 'Needs you · $count';
+  }
+
+  @override
+  String get inboxNothingNeedsYou => 'Nothing is waiting on you.';
+
+  @override
+  String get inboxUpdates => 'Updates';
+
+  @override
+  String get inboxNoUpdates => 'No updates yet.';
+
+  @override
+  String get inboxKindChat => 'Chat';
+
+  @override
+  String get inboxKindCode => 'Code session';
+
+  @override
+  String get inboxKindBuild => 'Build';
+
+  @override
+  String get inboxDecideWhereAsked =>
+      'Approve or deny each one on its card, where it was asked.';
+
+  @override
+  String get inboxOpen => 'Open';
+
+  @override
+  String get inboxApprovalHistory => 'Approval history';
+
+  @override
+  String get inboxApprovalHistorySubtitle =>
+      'What AURA asked to do and what was decided';
+
+  @override
+  String get inboxMarkAllRead => 'Mark all as read';
+
+  @override
+  String get inboxNotificationSettings => 'Notification settings';
+
+  @override
+  String get libraryTabAgents => 'Agents';
+
+  @override
+  String get codeNew => 'New';
+
+  @override
+  String get codeNewSheetTitle => 'Start something new';
+
+  @override
+  String get codeNewSession => 'Session';
+
+  @override
+  String get codeNewSessionHint => 'On your computer or in the cloud';
+
+  @override
+  String get codeNewBuild => 'Build';
+
+  @override
+  String get codeNewBuildHint => 'Hand a whole job to the agent';
+
+  @override
+  String get codeNewVoice => 'Describe by voice';
+
+  @override
+  String get codeNewVoiceHint => 'Say what you want built';
+
+  @override
+  String get codeTabActivity => 'Activity';
+
+  @override
+  String get codeActivityRunning => 'Running';
+
+  @override
+  String get codeActivityBuilds => 'Builds';
+
+  @override
+  String get codeActivityChanges => 'Changes';
+
+  @override
+  String get codeActivityBackground => 'Background';
+
+  @override
+  String get settingsAccountSubtitle => 'Profile, sign-in, delete account';
+
+  @override
+  String get settingsGroupWorkspace => 'Workspace and plan';
+
+  @override
+  String get settingsGroupWorkspaceSubtitle => 'Team, team chats, plan, usage';
+
+  @override
+  String get settingsGroupConnections => 'Connections';
+
+  @override
+  String get settingsGroupConnectionsSubtitle =>
+      'Computers, GitHub, Gmail, Drive, server';
+
+  @override
+  String get settingsGroupCodeSubtitle =>
+      'Engineer preferences, notification hours';
+
+  @override
+  String get settingsGroupAppearanceSubtitle => 'Theme and language';
+
+  @override
+  String get settingsGroupHelp => 'Help and legal';
+
+  @override
+  String get settingsGroupHelpSubtitle =>
+      'Feedback, AURA status, terms, privacy';
+
+  @override
+  String get settingsCodeNotifications => 'Notifications and quiet hours';
+
+  @override
+  String get settingsCodeUsageTitle => 'Code usage';
+
+  @override
+  String get ideActivityAgent => 'Agent';
+
+  @override
+  String ideActivityAgentBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count need you',
+      one: '1 needs you',
+    );
+    return 'Agent, $_temp0';
+  }
+
+  @override
+  String get ideAgentTabChats => 'Chats';
+
+  @override
+  String get ideAgentTabTasks => 'Tasks';
+
+  @override
+  String get ideAgentTabApprovals => 'Approvals';
+
+  @override
+  String ideAgentTabApprovalsCount(int count) {
+    return 'Approvals · $count';
+  }
+
+  @override
+  String get ideAgentTasksWaiting => 'Waiting on you';
+
+  @override
+  String get ideAgentTasksRunning => 'Running';
+
+  @override
+  String get ideAgentTasksDone => 'Done recently';
+
+  @override
+  String get ideAgentTasksEmpty => 'No tasks, runs or background work yet.';
+
+  @override
+  String get ideAgentTasksNew => 'New task';
+
+  @override
+  String get ideAgentTaskBranches => 'Task branches';
+
+  @override
+  String get ideApprovalsOnThisComputer => 'On this computer';
+
+  @override
+  String get ideApprovalsInChats => 'In chats';
+
+  @override
+  String get ideApprovalsEmpty => 'Nothing is waiting for your approval.';
+
+  @override
+  String get ideApprovalsHistory => 'Approval history';
+
+  @override
+  String get ideInboxTitle => 'Inbox';
+
+  @override
+  String ideInboxBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count need you',
+      one: '1 needs you',
+    );
+    return 'Inbox, $_temp0';
+  }
+
+  @override
+  String get ideInboxEmpty => 'Nothing needs you right now.';
+
+  @override
+  String ideInboxRunCommand(String command, String project) {
+    return 'Run $command in $project';
+  }
+
+  @override
+  String ideInboxRun(String command) {
+    return 'Run $command';
+  }
+
+  @override
+  String get ideInboxFromChat => 'From a chat';
+
+  @override
+  String ideInboxTasksWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks ask for you',
+      one: '1 task asks for you',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ideInboxOpenApprovals => 'Open approvals';
+
+  @override
+  String get ideInboxUpdates => 'Updates';
+
+  @override
+  String get ideMenuAgent => 'Agent';
+
+  @override
+  String get ideCmdShowAgentPanel => 'Show Agent Panel';
+
+  @override
+  String get ideCmdShowApprovals => 'Show Approvals';
+
+  @override
+  String get ideSettingsMoreInAccount => 'More in account settings';
+
+  @override
+  String get ideSettingsConnections => 'Connections';
+
+  @override
+  String get chatPersonaAuto => 'AURA';
+
+  @override
+  String chatAgentHelpedBy(String names) {
+    return 'with help from $names';
   }
 }

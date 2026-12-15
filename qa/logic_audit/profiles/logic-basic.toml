@@ -1,0 +1,8 @@
+name = "logic-basic"
+description = "Propositional and rule-based deduction: modus ponens/tollens, double negation, contradiction, equivalence, multi-hop."
+[[stage]]
+id = "propositional-and-rules"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { families = "propositional,rules", variants = "0", limit_per_category = 3, max_tokens = 300 }

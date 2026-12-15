@@ -15,7 +15,7 @@ test("light theme at 390 px: pills use the AA text tokens and nothing scrolls si
 
   // Sign-in lands on Overview by a client-side redirect; navigating before it finishes aborts it.
   await expect(page).not.toHaveURL(/\/login/);
-  for (const path of ["/", "/audit", "/learning"]) {
+  for (const path of ["/", "/history", "/ai/learning", "/people"]) {
     if (new URL(page.url()).pathname !== path) await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     const overflow = await page.evaluate(() => ({
@@ -26,7 +26,7 @@ test("light theme at 390 px: pills use the AA text tokens and nothing scrolls si
   }
 
   // Learning's "recommended" badge is the ok tone: emerald-800 in light, not #047857.
-  await page.goto("/learning");
+  await page.goto("/ai/learning");
   const badge = page.getByText("recommended", { exact: true });
   await expect(badge).toBeVisible();
   expect(await badge.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(6, 95, 70)");

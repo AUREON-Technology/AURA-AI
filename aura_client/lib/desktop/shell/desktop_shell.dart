@@ -19,10 +19,10 @@ import 'package:aura_client/desktop/shell/desktop_shortcuts.dart';
 import 'package:aura_client/desktop/shell/resize_handle.dart';
 import 'package:aura_client/desktop/shell/title_bar.dart';
 import 'package:aura_client/desktop/agent/agent_panel.dart';
-import 'package:aura_client/desktop/control_center/control_center_notifier.dart';
 import 'package:aura_client/desktop/editor/editor_empty_state.dart';
 import 'package:aura_client/desktop/explorer/explorer_panel.dart';
 import 'package:aura_client/desktop/git/git_panel.dart';
+import 'package:aura_client/desktop/agent/agent_hub_panel.dart';
 import 'package:aura_client/desktop/editor/editor_tab_bar.dart';
 import 'package:aura_client/desktop/editor/code_editor_view.dart';
 import 'package:aura_client/desktop/editor/quick_open_dialog.dart';
@@ -32,6 +32,7 @@ import 'package:aura_client/desktop/settings/ide_settings_view.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import '../../core/network/backend_reachability_banner.dart';
 
 /// [child] is the currently routed `/ide/*` page (welcome or workspace
 /// manager) — shown in the main content area only while no folder and no file
@@ -88,8 +89,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   }
 
   /// What Source Control's badge counts, asked for when a folder opens, so it is right before the
-  /// panel is first shown: the agent tasks once, and the git status once the folder is shared with
-  /// the daemon (which refuses any other).
+  /// panel is first shown: the git status, once the folder is shared with the daemon (which refuses
+  /// any other). The agent's task branches are no longer counted there (2026-12-13): the Agent
+  /// panel's Tasks tab asks for them when it is shown.
   void _refreshForFolder(({String id, String root, bool shared})? folder) {
     if (folder == null) {
       _openedFolderId = null;
@@ -98,7 +100,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     if (folder.id != _openedFolderId) {
       _openedFolderId = folder.id;
       _askedGitStatus = false;
-      _afterBuild(() => ref.read(controlCenterNotifierProvider.notifier).refresh());
     }
     if (folder.shared && !_askedGitStatus) {
       _askedGitStatus = true;
@@ -223,6 +224,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                     agentPanelFloating: regions.secondaryFloating,
                     sidebarFloating: regions.primaryFloating,
                   ),
+                  // The status bar already shows the server state in a word; this is the
+                  // sentence that says what it means for the user's work (UX-16).
+                  const BackendReachabilityBanner(),
                   Expanded(child: _ShellBody(regions: regions, child: widget.child)),
                 ],
               ),
@@ -265,6 +269,7 @@ class _ShellBody extends ConsumerWidget {
         child: switch (panel) {
           PrimarySidebarPanel.explorer => const ExplorerPanel(),
           PrimarySidebarPanel.sourceControl => const GitPanel(),
+          PrimarySidebarPanel.agent => const AgentHubPanel(),
         },
       );
 
@@ -304,40 +309,59 @@ class _ShellBody extends ConsumerWidget {
               ],
               // Main workspace area
               Expanded(
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: _EditorArea(
-                        showSettings: layoutState.showSettings,
-                        shows: (file: hasActiveTab, folder: hasFolder),
-                        child: hasActiveTab
-                            ? Column(
-                                children: [
-                                  const EditorTabBar(),
-                                  const Expanded(child: CodeEditorView()),
-                                ],
-                              )
-                            : hasFolder
-                                ? const EditorEmptyState()
-                                // The routed page's barrier blocks the semantics painted before
-                                // it (title bar, rail, panels) up to the nearest container.
-                                : Semantics(container: true, child: child),
-                      ),
-                    ),
-                    if (layoutState.showBottomPanel)
-                      ResizeHandle(
-                        axis: ResizeHandleAxis.vertical,
-                        // The handle sits above the bottom panel, so dragging it up
-                        // (negative dy) should grow the panel -- hence the negation.
-                        onDelta: (dy) =>
-                            ref.read(layoutNotifierProvider.notifier).adjustBottomPanelHeight(-dy),
-                      ),
-                    if (layoutState.showBottomPanel)
-                      SizedBox(
-                        height: layoutState.bottomPanelHeight,
-                        child: const BottomPanel(),
-                      ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // IDE-8: the bottom panel may not take the editor's last [kMinEditorHeight]
+                    // pixels. The height shown is clamped to the room this window has now, and the
+                    // notifier is told that room so drags stop there and a shorter window shrinks it.
+                    final room = constraints.maxHeight - (layoutState.showBottomPanel ? kResizeHandleExtent : 0);
+                    final bottomPanelHeight = clampBottomPanelHeight(
+                      layoutState.bottomPanelHeight,
+                      availableHeight: room,
+                    );
+                    final layoutNotifier = ref.read(layoutNotifierProvider.notifier);
+                    if (room.isFinite && layoutNotifier.bottomPanelAvailableHeight != room) {
+                      // Not during build: a provider may not change while the tree is being built.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (context.mounted) layoutNotifier.setBottomPanelAvailableHeight(room);
+                      });
+                    }
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: _EditorArea(
+                            showSettings: layoutState.showSettings,
+                            shows: (file: hasActiveTab, folder: hasFolder),
+                            child: hasActiveTab
+                                ? Column(
+                                    children: [
+                                      const EditorTabBar(),
+                                      const Expanded(child: CodeEditorView()),
+                                    ],
+                                  )
+                                : hasFolder
+                                    ? const EditorEmptyState()
+                                    // The routed page's barrier blocks the semantics painted before
+                                    // it (title bar, rail, panels) up to the nearest container.
+                                    : Semantics(container: true, child: child),
+                          ),
+                        ),
+                        if (layoutState.showBottomPanel)
+                          ResizeHandle(
+                            axis: ResizeHandleAxis.vertical,
+                            // The handle sits above the bottom panel, so dragging it up
+                            // (negative dy) should grow the panel -- hence the negation.
+                            onDelta: (dy) =>
+                                ref.read(layoutNotifierProvider.notifier).adjustBottomPanelHeight(-dy),
+                          ),
+                        if (layoutState.showBottomPanel)
+                          SizedBox(
+                            height: bottomPanelHeight,
+                            child: const BottomPanel(),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
               if (regions.secondaryDocked) ...[
@@ -440,6 +464,32 @@ class _EditorAreaState extends State<_EditorArea> {
   /// What had focus when Settings opened.
   FocusNode? _before;
 
+  /// The page the shell is on, to tell whether a dialog or another screen is over it.
+  ModalRoute<Object?>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_reclaimFocus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Depending on the route also runs this when a dialog over the IDE closes.
+    _route = ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reclaimFocus());
+  }
+
+  /// Focus left on the page around the shell is focus no shortcut hears. It gets there when
+  /// what had it goes while a dialog is up -- Open Folder replaces the welcome page behind its
+  /// grant offer, after [_keepFocusInTheShell] has stood aside for the dialog. Closing the
+  /// dialog may or may not move focus, so this runs both on a focus change and on that close.
+  void _reclaimFocus() {
+    if (!mounted || !(_route?.isCurrent ?? false)) return;
+    if (FocusManager.instance.primaryFocus == _focus.enclosingScope) _focus.requestFocus();
+  }
+
   @override
   void didUpdateWidget(_EditorArea oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -486,6 +536,7 @@ class _EditorAreaState extends State<_EditorArea> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_reclaimFocus);
     _focus.dispose();
     super.dispose();
   }

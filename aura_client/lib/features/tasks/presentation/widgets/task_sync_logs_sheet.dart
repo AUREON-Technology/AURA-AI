@@ -84,7 +84,8 @@ void showTaskSyncLogsSheet(BuildContext context, List<String> logs) {
                                     style: TextStyle(
                                       color: logColor,
                                       fontSize: 13,
-                                      fontFamily: 'Courier',
+                                      fontFamily: AuraTypography.monoFamily,
+                                      fontFamilyFallback: AuraTypography.monoFallback,
                                     ),
                                   ),
                                 ),

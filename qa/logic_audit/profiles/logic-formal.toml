@@ -1,0 +1,17 @@
+name = "logic-formal"
+description = "The formal engines themselves (truth tables vs Z3, FOL, rule closure, planning, constraints) plus public logic benchmarks (FOLIO, LogicBench)."
+[[stage]]
+id = "formal-selftest"
+kind = "formal_selftest"
+[[stage]]
+id = "folio"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { dataset = "ext:folio", limit_per_category = 40, max_tokens = 300 }
+[[stage]]
+id = "logicbench"
+kind = "inspect"
+task = "logic_audit"
+arms = ["raw", "aura"]
+args = { dataset = "ext:logicbench", limit_per_category = 2, max_tokens = 300 }

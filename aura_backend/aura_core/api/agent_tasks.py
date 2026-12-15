@@ -39,9 +39,10 @@ import re
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
+    AuthorizationError,
     ConfirmationInvalidError,
     ConflictError,
     DependencyUnavailableError,
@@ -55,6 +56,8 @@ from ..domain.identifiers import CorrelationId
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
+from ..ports.runtime import AuditEvent
+from ..security.rate_limit import extract_client_ip
 from ..tasks import (
     AgentTask,
     CustomAgentGone,
@@ -65,6 +68,7 @@ from ..tasks import (
     custom_agent_id_of,
     is_stale,
     spec_to_turn,
+    team_workspaces_of,
     turn_to_spec,
     with_custom_agent,
 )
@@ -109,6 +113,19 @@ class TaskNotRetryableError(ConflictError):
     kind = "task_not_retryable"
 
 
+class TaskNotFollowableError(ConflictError):
+    """409: a build continues from its latest reply only. The task is still going, is an
+    analyst's plan (which has its own review), or ended without a reply to answer."""
+
+    kind = "task_not_followable"
+
+
+class FollowUpTakenError(ConflictError):
+    """409: this task was already continued; the conversation goes on from the newer task."""
+
+    kind = "follow_up_taken"
+
+
 class TaskNotAwaitingApprovalError(ConflictError):
     """409: the task is not stopped on a confirmation (it is queued, running, or finished)."""
 
@@ -129,6 +146,7 @@ def register_agent_task_ops(
     build_turn: Callable[..., Awaitable[Any]],
     admit_turn: Callable[..., Awaitable[Any]],
     release_turn: Callable[..., Awaitable[None]],
+    current_capabilities: Callable[[Any], Sequence[str]] | None = None,
     Depends: Any,
     JSONResponse: Any,
     Query: Any,
@@ -210,6 +228,23 @@ def register_agent_task_ops(
     class PlanFeedbackRequest(PlanActionRequest):
         feedback: str = Field(min_length=1, max_length=4000)
 
+    class FollowUpRequest(PlanActionRequest):
+        #: The person's next message to the Engineer in this build.
+        message: str = Field(min_length=1, max_length=8000)
+
+    class TaskThreadResponse(BaseModel):
+        #: Every turn of the build, oldest first, each as ``AgentTask.public()``.
+        tasks: list[dict[str, Any]]
+        count: int
+
+    class FollowUpResponse(BaseModel):
+        #: The new turn (``task``, its ``queue`` place, ``idempotent_replay``) and the turn it
+        #: continues as ``plan_task``, as ``_plan_response`` writes them.
+        task: dict[str, Any]
+        queue: dict[str, Any] | None = None
+        idempotent_replay: bool | None = None
+        plan_task: dict[str, Any] | None = None
+
     store = container.agent_task_store
     settings = container.settings.agent_tasks
 
@@ -241,12 +276,85 @@ def register_agent_task_ops(
             )
         return next(iter(keys), None)
 
+    async def _refused_by_person(task: AgentTask, ids: list[str]) -> bool:
+        """Whether the ledger records the hold behind ``ids`` as refused. Anything unknown is ``False``."""
+        ledger = getattr(container, "approval_ledger", None)
+        if ledger is None:
+            return False
+        try:
+            from ..domain.approvals import ApprovalStatus
+            from ..domain.identifiers import UserId
+
+            row = await ledger.get(UserId(task.owner), ids[0])
+            return row is not None and row.status is ApprovalStatus.REJECTED
+        except Exception:
+            logger.debug("could not read a task's approval record", exc_info=True)
+            return False
+
+    async def _hold_expired(task: AgentTask) -> AgentTask:
+        """AG-015: a task is ``awaiting_approval`` only while the hold behind it exists. The task
+        record outlives the hold (7 days against ``AGENT_TASKS_APPROVAL_TTL_S``), so once the
+        confirmations store no longer knows the held calls, the task is settled as ``failed`` with a
+        retryable ``approval_expired`` instead of claiming to wait for six more days. Fails open on
+        anything but the store saying the hold is gone: an unreadable spec or a store error leaves
+        the task as it was."""
+        confirmations = getattr(container, "tool_confirmations", None)
+        ids = [
+            str(p.get("approval_id")) for p in (task.result or {}).get("pending_tool_calls", [])
+            if isinstance(p, dict) and p.get("approval_id")
+        ]
+        if confirmations is None or not ids:
+            return task
+        try:
+            spec = await store.spec(task.owner, task.id)
+            await confirmations.peek(
+                ids, user_id=task.owner, session_id=(spec or {}).get("session_id") or None,
+            )
+            return task
+        except ConfirmationInvalidError as exc:
+            if (exc.details or {}).get("reason") == "session_mismatch":
+                return task
+        except Exception:
+            logger.debug("could not check a task's hold", exc_info=True)
+            return task
+        now = _now()
+        if await _refused_by_person(task, ids):
+            # AP-05: the person said no (``POST /approvals/{id}/reject``); that is not a closed
+            # window, and nothing is worth retrying.
+            refused = task.with_(
+                status=TaskStatus.CANCELLED, finished_at=now, updated_at=now,
+                error={"kind": "approval_rejected", "retryable": False, "details": {},
+                       "message": "you declined the held actions, so the task was stopped"},
+            )
+            try:
+                await store.save(refused)
+            except Exception:
+                logger.debug("could not persist a refused approval", exc_info=True)
+            return refused
+        expired = task.with_(
+            status=TaskStatus.FAILED, finished_at=now, updated_at=now,
+            error={"kind": "approval_expired", "retryable": True, "details": {},
+                   "message": "the approval window closed before the held actions were approved; "
+                              "run the task again"},
+        )
+        try:
+            await store.save(expired)
+        except Exception:
+            logger.debug("could not persist an expired approval", exc_info=True)
+        return expired
+
     async def _fresh(task: AgentTask) -> AgentTask:
         """Report a queued or running task whose process went silent as ``failed``, and keep it
         that way: its owner (this worker's queue, or another's) stopped vouching for it."""
+        if task.status == TaskStatus.AWAITING_APPROVAL:
+            return await _hold_expired(task)
         queue = getattr(container, "task_queue", None)
         if queue is not None and queue.owns(task.id):
             return task
+        if queue is not None and hasattr(queue, "settle_stale"):
+            # Dealt with, not only reported (KAN-191): a waiting task is put back, an interrupted
+            # one gets its reservation returned and its notification, once.
+            return await queue.settle_stale(task)
         if not is_stale(task, now=_now(), stale_after_s=settings.stale_after_s):
             return task
         now = _now()
@@ -259,6 +367,16 @@ def register_agent_task_ops(
             await store.save(stale)
         except Exception:
             logger.debug("could not persist a stale task's state", exc_info=True)
+            return stale
+        # A process that died (a deploy, a crash) never reached the queue's own "finished" hook, so
+        # the person would learn of the loss only by opening the task. Tell them here, once: the
+        # inbox dedupes on task, status and attempt, so every later read is a no-op.
+        notify = getattr(container, "_notify_task_update", None)
+        if notify is not None:
+            try:
+                await notify(stale)
+            except Exception:
+                logger.debug("could not notify an interrupted task", exc_info=True)
         return stale
 
     async def _owned(caller: Any, task_id: str) -> AgentTask:
@@ -282,6 +400,48 @@ def register_agent_task_ops(
                 "the custom agent this task was submitted with no longer exists",
                 details={"agent_id": custom_agent_id_of(spec, task)},
             ) from None
+
+    async def _still_member(task: AgentTask, spec: Any) -> None:
+        """D-4 / AG-102: a task carries the team it was submitted in; approving, retrying or
+        acting on its plan after the owner left that team is refused (403), before anything is
+        rebuilt or queued. ``_regranted`` covers capabilities only; this covers the workspace."""
+        tenancy = getattr(container, "tenancy", None)
+        if tenancy is None or not spec:
+            return
+        for workspace_id in sorted(team_workspaces_of(spec)):
+            if not await tenancy.is_member(task.owner, workspace_id):
+                raise AuthorizationError(
+                    "you are no longer a member of the workspace this task was submitted in",
+                    details={"reason": "membership_ended", "workspace_id": workspace_id},
+                )
+
+    def _regranted(turn: Any, caller: Any) -> Any:
+        """AG-027: ``turn`` (rebuilt from a stored spec) with only the capabilities its owner holds
+        *now*. The spec keeps what the submitter held, possibly days ago; running under that copy
+        would use a grant since revoked. The intersection never adds one the task was not submitted
+        with. Anything the plan entitlement adds (the Engineer marker) is re-derived by ``admit_turn``
+        from the current plan, after this."""
+        if current_capabilities is None:
+            return turn
+        now = set(current_capabilities(caller))
+        return replace(turn, capabilities=tuple(c for c in turn.capabilities if c in now))
+
+    async def _audit(request: Any, caller: Any, action: str, task: AgentTask, **detail: Any) -> None:
+        """Write the audit record of a task action that happened (SEC-003): who, which task, what. The
+        goal text and the result are never in it; the task id is how to find them. A failure to write
+        is logged and never undoes or blocks the action, as for every other audited route."""
+        try:
+            await container.audit.record(AuditEvent(
+                action=f"agent_task.{action}", actor=caller.email or caller.user_id.value,
+                actor_role=getattr(caller, "role", ""), resource=f"agent_task:{task.id}", outcome="ok",
+                correlation_id=request.headers.get("x-correlation-id") or "",
+                source_ip=extract_client_ip(
+                    request.headers, peer=request.client.host if request.client else None,
+                    trusted_proxies=container.settings.security.trusted_proxy_count),
+                detail={"task_id": task.id, "persona": task.persona, "status": task.status, **detail},
+            ))
+        except Exception:
+            logger.warning("task audit write failed", exc_info=False)
 
     def _view(task: AgentTask, *, with_queue: bool = False, replay: bool | None = None) -> dict[str, Any]:
         body: dict[str, Any] = {"task": task.public()}
@@ -338,6 +498,7 @@ def register_agent_task_ops(
         request: Any, caller: Any, *, goal: str, persona: str, priority: str,
         session_id: str | None, run_at: datetime | None, fields: dict[str, Any],
         delivery: Delivery | None = None, handoff: dict[str, Any] | None = None,
+        carried_delivery: dict[str, Any] | None = None,
         complexity: str | None = None,
         extra_context: list[dict[str, Any]] | None = None,
         attachments: tuple[dict[str, Any], ...] = (),
@@ -368,7 +529,12 @@ def register_agent_task_ops(
                 for f in workspace_files
             ))
         task_id = str(uuid.uuid4())
-        delivery_view = delivery.to_dict(task_id, goal) if delivery is not None else None
+        # A follow-up keeps the build's delivery as it was (its branch above all), so the
+        # conversation keeps working on one branch and one pull request.
+        delivery_view = (
+            dict(carried_delivery) if carried_delivery is not None
+            else delivery.to_dict(task_id, goal) if delivery is not None else None
+        )
         if delivery_view is not None:
             turn = replace(turn, delivery=delivery_view)
         # `turn.agent`, as /chat does: the persona the turn runs on (a custom agent's base).
@@ -508,6 +674,37 @@ def register_agent_task_ops(
         repos = await client.list_repositories(limit=100)
         return JSONResponse(content={"repositories": list(repos)})
 
+    @router.get("/integrations/github/repos/{owner}/{repo}/branches")
+    async def list_github_repository_branches(
+        owner: str, repo: str, request: Request, caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """The branches of one repository of the person's linked GitHub account, default first --
+        what the app offers so the person picks the branch the Engineer works on. ``409
+        github_not_connected`` when no account is linked."""
+        await enforce_rate_limit(request, caller, "read")
+        resolver = getattr(container, "github_client_resolver", None)
+        client = await resolver(caller.user_id) if resolver is not None else None
+        if client is None or not hasattr(client, "list_branches"):
+            raise GitHubNotConnectedError("connect a GitHub account to choose a branch")
+        slug = f"{owner}/{repo}"
+        if not re.fullmatch(REPO_PATTERN, slug):
+            raise ValidationError("repository must be an owner/name slug")
+        try:
+            branches = await client.list_branches(slug, limit=200)
+        except DependencyUnavailableError:
+            raise
+        except Exception as exc:  # an allowlist refusal or an API error: the person's request is what failed
+            raise ValidationError(f"could not list branches of {slug}: {str(exc)[:200]}") from exc
+        return JSONResponse(content={
+            "repository": slug,
+            "default_branch": next((b.name for b in branches if b.is_default), None),
+            "branches": [
+                {"name": b.name, "commit_sha": b.commit_sha, "protected": b.protected,
+                 "is_default": b.is_default}
+                for b in branches
+            ],
+        })
+
     # -- submit --------------------------------------------------------------------------
 
     @router.post("/agents/tasks")
@@ -584,6 +781,7 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, "create", key, {"fp": fingerprint, "task_id": task.id})
+        await _audit(request, caller, "submit", task, scheduled=task.run_at is not None)
         return JSONResponse(status_code=202, content=_view(task, with_queue=True, replay=False))
 
     # -- read ----------------------------------------------------------------------------
@@ -650,6 +848,26 @@ def register_agent_task_ops(
             for run in runs:
                 if run.correlation_id == task.correlation_id and run.pr_url:
                     pr_url = run.pr_url
+            # A follow-up works on the same branch as the turns before it: the draft pull
+            # request one of them opened is this build's, even when this turn only pushed to it.
+            earlier, seen = task, {task.id}
+            while pr_url is None and (task.delivery or {}).get("continues") and len(seen) <= max_thread_tasks:
+                prev_id = str((earlier.handoff or {}).get("from_task_id") or "")
+                if not prev_id or prev_id in seen:
+                    break
+                seen.add(prev_id)
+                prev = await store.get(owner, prev_id)
+                if prev is None or not prev.correlation_id:
+                    break
+                try:
+                    runs = await runs_store.list_for_user(caller.user_id, since=prev.created_at)
+                except Exception:
+                    logger.debug("could not read engineer runs for a task", exc_info=True)
+                    break
+                for run in runs:
+                    if run.correlation_id == prev.correlation_id and run.pr_url:
+                        pr_url = run.pr_url
+                earlier = prev
         artifacts = getattr(container, "task_artifacts", None)
         artifact = await artifacts.meta(owner, task.id) if artifacts is not None else None
         return {"pr_url": pr_url, "artifact": artifact}
@@ -694,6 +912,7 @@ def register_agent_task_ops(
             return JSONResponse(content={**_view(task), "cancel": {
                 "accepted": False, "note": f"the task already {task.status}"}})
         updated = await queue.cancel(task)
+        await _audit(request, caller, "cancel", updated, prior_status=task.status)
         return JSONResponse(content={**_view(updated), "cancel": {
             "accepted": True,
             "note": ("cancelled" if updated.status == TaskStatus.CANCELLED
@@ -749,8 +968,10 @@ def register_agent_task_ops(
             spec = await store.spec(owner, task.id)
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
+            await _still_member(task, spec)
             turn = spec_to_turn({**spec, "approval_ids": list(payload.approval_ids)}, task=task)
             turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
             reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 now = _now()
@@ -772,6 +993,7 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
+        await _audit(request, caller, "approve", queued, approvals=len(payload.approval_ids))
         return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
 
     @router.post("/agents/tasks/{task_id}/retry")
@@ -802,15 +1024,39 @@ def register_agent_task_ops(
         try:
             task = await _owned(caller, task_id)
             if task.status != TaskStatus.FAILED or not (task.error or {}).get("retryable"):
+                error_details = (task.error or {}).get("details") or {}
                 raise TaskNotRetryableError(
                     f"the task is {task.status}; only a failure worth retrying can be retried",
-                    details={"status": task.status, "error": (task.error or {}).get("kind")},
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             **{k: error_details[k] for k in ("dead_letter", "max_attempts",
+                                                              "side_effects_ran", "side_effect_tools",
+                                                              "outcome_unknown", "in_flight_tools")
+                                if k in error_details},
+                             **({"outcome_unknown": (task.result or {})["outcome_unknown"]}
+                                if (task.result or {}).get("outcome_unknown") else {})},
+                )
+            cap = settings.max_attempts
+            if cap and task.attempts >= cap:
+                raise TaskNotRetryableError(
+                    f"the task has been run {task.attempts} times (the limit is {cap}); "
+                    "submit it again as a new task",
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             "reason": "max_attempts", "max_attempts": cap, "attempts": task.attempts},
+                )
+            if task.side_effects:
+                raise TaskNotRetryableError(
+                    "the last attempt already changed something outside AURA, and running it again "
+                    "from the start would repeat that; submit it again as a new task",
+                    details={"status": task.status, "error": (task.error or {}).get("kind"),
+                             "reason": "side_effects_ran"},
                 )
             spec = await store.spec(owner, task.id)
             if spec is None:
                 raise NotFoundError("the task's request is no longer stored; submit it again")
+            await _still_member(task, spec)
             turn = spec_to_turn(spec, task=task)
             turn = await _with_agent(turn, spec, task)
+            turn = _regranted(turn, caller)
             reservation, turn = await admit_turn(caller, turn.agent, turn)
             try:
                 await container.kernel.preflight(turn)
@@ -833,6 +1079,7 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": task.id})
+        await _audit(request, caller, "retry", queued, attempt=queued.attempts)
         return JSONResponse(status_code=202, content=_view(queued, with_queue=True, replay=False))
 
     # -- plan review (owner decision D-6) --------------------------------------------------
@@ -920,6 +1167,7 @@ def register_agent_task_ops(
             await _lock_plan(owner, task_id)
             locked = True
             spec = await store.spec(owner, task.id) or {}
+            await _still_member(task, spec)
             if kind == "approved":
                 persona = "engineer"
                 fields: dict[str, Any] = {"use_tools": True}
@@ -970,6 +1218,8 @@ def register_agent_task_ops(
             raise
         if key:
             await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": new.id})
+        await _audit(request, caller, "plan_approve" if kind == "approved" else "plan_feedback",
+                     done, new_task_id=new.id)
         return _plan_response(new, done, replay=False)
 
     @router.post("/agents/tasks/{task_id}/plan/approve")
@@ -1012,4 +1262,204 @@ def register_agent_task_ops(
         except BaseException:
             await _unlock_plan(owner, task_id)
             raise
+        await _audit(request, caller, "plan_reject", rejected)
         return JSONResponse(content=_view(rejected))
+
+    # -- a build as a conversation: follow-up messages to the same Engineer ------------------
+
+    #: How many tasks one build's conversation reaches, either way (a bound, not a quota).
+    max_thread_tasks = 50
+    #: Statuses a build can be continued from: the turn is over and has said what it did.
+    followable = frozenset({TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED})
+    #: Caller-context entries the conversation so far may fill in a follow-up turn (about 24,000
+    #: characters), after the plan and attachments the build carries; the oldest exchanges give
+    #: way first. The context engine still packs all of it to the model's prompt budget.
+    max_conversation_entries = 12
+    #: One reply's share of what is carried, so a single long answer cannot crowd out the rest.
+    max_reply_chars = 8000
+
+    async def _thread(caller: Any, task: AgentTask) -> list[AgentTask]:
+        """The build ``task`` belongs to, oldest first: every task joined to it by ``handoff``
+        links (the plan, its revisions, the Engineer task and each follow-up). Only the caller's
+        own tasks are followed; a link to one that expired or is not theirs ends the walk."""
+        owner = caller.user_id.value
+        seen = {task.id}
+        back: list[AgentTask] = []
+        cur = task
+        while len(seen) < max_thread_tasks:
+            prev_id = str((cur.handoff or {}).get("from_task_id") or "")
+            if not prev_id or prev_id in seen:
+                break
+            prev = await store.get(owner, prev_id)
+            if prev is None:
+                break
+            seen.add(prev.id)
+            back.append(await _fresh(prev))
+            cur = prev
+        forward: list[AgentTask] = []
+        cur = task
+        while len(seen) < max_thread_tasks:
+            next_id = str((cur.handoff or {}).get("to_task_id") or "")
+            if not next_id or next_id in seen:
+                break
+            nxt = await store.get(owner, next_id)
+            if nxt is None:
+                break
+            seen.add(nxt.id)
+            forward.append(await _fresh(nxt))
+            cur = nxt
+        return [*reversed(back), task, *forward]
+
+    def _said_by_person(task: AgentTask, first: bool) -> bool:
+        """Whether ``task.goal`` is a message the person wrote in the conversation: the build's
+        first request, or a follow-up. An approved plan's Engineer task and a revised plan repeat
+        the first request's goal, so they add no message of their own."""
+        return first or (task.handoff or {}).get("kind") == "follow_up"
+
+    def _conversation_text(history: Sequence[AgentTask]) -> str:
+        """The build so far as plain text: what the person asked and what came back, in order.
+        It travels as DATA (fenced caller context), never as an instruction (ADR-006)."""
+        parts: list[str] = []
+        for n, t in enumerate(history):
+            if _said_by_person(t, n == 0):
+                parts.append(f"The person wrote:\n{t.goal.strip()}")
+            reply = str((t.result or {}).get("message") or "").strip()
+            who = "The analyst's plan" if t.persona == "analyst" else "The Engineer replied"
+            if reply:
+                if len(reply) > max_reply_chars:
+                    reply = reply[:max_reply_chars] + "\n[the rest of this reply is not carried]"
+                parts.append(f"{who} ({t.status}):\n{reply}")
+            else:
+                why = str((t.error or {}).get("message") or "").strip()
+                parts.append(f"The turn ended {t.status} with no reply" + (f": {why[:500]}" if why else "."))
+        return "\n\n".join(parts)
+
+    def _conversation_context(history: Sequence[AgentTask], room: int) -> list[dict[str, Any]]:
+        """``history`` as caller-context entries (each at most ``MAX_UNTRUSTED_CHARS``), keeping
+        the newest ``room`` of them: the latest exchanges matter most to the next message."""
+        chunks = split_context_text(_conversation_text(history))
+        dropped = max(0, len(chunks) - room)
+        kept = chunks[dropped:]
+        entries = [{"id": f"conversation-{n}", "text": chunk, "source": "build_conversation"}
+                   for n, chunk in enumerate(kept, start=1)]
+        if dropped:
+            entries.insert(0, {"id": "conversation-0", "source": "build_conversation",
+                               "text": "Earlier parts of this build's conversation are not carried."})
+        return entries
+
+    @router.get("/agents/tasks/{task_id}/thread", response_model=TaskThreadResponse)
+    async def task_thread(
+        request: Request, task_id: str, caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """The build ``task_id`` belongs to as one conversation, oldest first: ``{"tasks": [...]}``,
+        each with its full ``result``. A task with no links is a build of one. ``404`` for another
+        person's task."""
+        await enforce_rate_limit(request, caller, "read")
+        task = await _owned(caller, task_id)
+        tasks = await _thread(caller, task)
+        return JSONResponse(content={"tasks": [t.public() for t in tasks], "count": len(tasks)})
+
+    @router.post(
+        "/agents/tasks/{task_id}/follow-up", status_code=202, response_model=FollowUpResponse,
+    )
+    async def follow_up(
+        request: Request, task_id: str, payload: FollowUpRequest,
+        caller: Any = Depends(principal),
+    ) -> JSONResponse:
+        """Continue a build in conversation: ``202`` with a new task for the same agent, whose
+        request is ``message`` and whose context is the build so far -- the person's messages and
+        the replies, the approved plan, the attachments -- as DATA. It keeps the build's delivery
+        (the same branch, so the same pull request), session and model tier, and is linked to the
+        task it continues (``handoff.kind: follow_up``). Each task is continued once: the next
+        message goes to the newest task. Every push, commit and pull request is still confirmed on
+        its own. Refusals: ``409`` ``task_not_followable`` (still running, waiting on an approval,
+        or an analyst's plan) / ``follow_up_taken``, ``403`` (consent, plan entitlement), ``429``."""
+        owner = caller.user_id.value
+        key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
+        scope = f"follow-up:{task_id}"
+        fingerprint = _fingerprint({"message": payload.message})
+        await _owned(caller, task_id)  # 404 for another person's task, before anything else
+
+        if key:
+            known = await store.idempotency_value(owner, scope, key)
+            if known is not None:
+                new = await _replay(owner, known, fingerprint)
+                return _plan_response(new, await store.get(owner, task_id), replay=True)
+
+        await enforce_rate_limit(request, caller, "chat")
+        if key:
+            existing = await _claim(owner, scope, key, fingerprint)
+            if existing is not None:
+                return _plan_response(existing, await store.get(owner, task_id), replay=True)
+        locked = False
+        try:
+            task = await _owned(caller, task_id)
+            if (task.handoff or {}).get("to_task_id"):
+                raise FollowUpTakenError(
+                    "this build already continues in a newer task; reply there",
+                    details={"task_id": task.id, "to_task_id": (task.handoff or {}).get("to_task_id")},
+                )
+            if task.status not in followable or task.persona == "analyst":
+                raise TaskNotFollowableError(
+                    f"the task is {task.status}; a build can be continued once its latest turn has "
+                    "finished, and a plan is answered with its own review",
+                    details={"status": task.status, "persona": task.persona},
+                )
+            if not await store.claim_idempotency(owner, "follow-up-decision", task.id):
+                raise FollowUpTakenError("this build is already being continued",
+                                         details={"task_id": task.id})
+            locked = True
+            spec = await store.spec(owner, task.id) or {}
+            await _still_member(task, spec)
+            # What the build already carries: the approved plan and the attachments, as they
+            # reached the turn being continued, ahead of the conversation itself.
+            carried = [
+                dict(c) for c in spec.get("caller_context") or ()
+                if str(c.get("source", "")) == "approved_plan"
+                or str(c.get("source", "")).startswith("attachment:")
+            ]
+            history = await _thread(caller, task)
+            history = history[:history.index(task) + 1]
+            context = [*carried, *_conversation_context(history, max_conversation_entries)]
+            fields: dict[str, Any] = {
+                "use_tools": bool(spec.get("use_tools", True)),
+                "use_knowledge": bool(spec.get("use_knowledge", True)),
+                "use_memory": bool(spec.get("use_memory", True)),
+                "plan": spec.get("plan"), "plan_mode": spec.get("plan_mode"),
+                "max_output_tokens": spec.get("max_output_tokens") or 1024,
+                "desktop_task_isolation": bool(spec.get("desktop_task_isolation", False)),
+                "workspace_root": spec.get("workspace_root"),
+            }
+            carried_delivery = (
+                {**dict(task.delivery), "continues": True} if task.delivery is not None else None
+            )
+            new = await _submit_task(
+                request, caller, goal=payload.message, persona=task.persona, priority=task.priority,
+                session_id=task.session_id, run_at=None, fields=fields,
+                extra_context=context, attachments=tuple(dict(a) for a in task.attachments),
+                workspace_files=tuple(dict(f) for f in spec.get("workspace_files") or ()),
+                carried_delivery=carried_delivery,
+                handoff={"from_task_id": task.id, "kind": "follow_up"},
+                complexity=task.complexity,
+            )
+            now = _now()
+            # Beside any link it already has (an approved plan's Engineer task keeps its plan).
+            link = {**dict(task.handoff or {}), "to_task_id": new.id, "to_kind": "follow_up"}
+            done = task.with_(updated_at=now, handoff=link)
+            await store.save(done)
+        except BaseException:
+            if locked:
+                try:
+                    await store.release_idempotency(owner, "follow-up-decision", task_id)
+                except Exception:
+                    logger.debug("could not release a follow-up lock", exc_info=True)
+            if key:
+                try:
+                    await store.release_idempotency(owner, scope, key)
+                except Exception:
+                    logger.debug("could not release an idempotency claim", exc_info=True)
+            raise
+        if key:
+            await store.store_idempotency(owner, scope, key, {"fp": fingerprint, "task_id": new.id})
+        await _audit(request, caller, "follow_up", done, new_task_id=new.id)
+        return _plan_response(new, done, replay=False)

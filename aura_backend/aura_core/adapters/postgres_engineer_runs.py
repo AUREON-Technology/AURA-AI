@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from ..domain.agent_runs import AgentBudget, AgentRun, AgentStep
-from ..domain.engineering import EngineerRun
+from ..domain.engineering import EngineerRun, EngineerRunMeta
 from ..domain.errors import DependencyUnavailableError
 from ..domain.identifiers import AgentRunId, AgentStepId, EngineerRunId, UserId
 from .postgres_store import PostgresPool
@@ -98,6 +98,19 @@ class PostgresEngineerRunStore:
         except Exception as exc:
             raise _unavailable(f"could not read engineer run: {exc}") from exc
         return self._run(row) if row is not None else None
+
+    async def delete_for_user(self, user_id: UserId) -> int:
+        pool = await self._pool._get_pool()
+        removed = 0
+        try:
+            async with pool.acquire() as conn, conn.transaction():
+                # Steps cascade from their run; they are counted by the run delete.
+                for table in ("aura_agent_runs", "aura_engineer_runs"):
+                    tag = str(await conn.execute(f"DELETE FROM {table} WHERE user_id = $1", user_id.value))  # noqa: S608 - fixed names
+                    removed += int(tag.rsplit(" ", 1)[-1])
+        except Exception as exc:
+            raise _unavailable(f"could not erase agent runs: {exc}") from exc
+        return removed
 
     async def record(self, run: EngineerRun) -> None:
         pool = await self._pool._get_pool()
@@ -192,6 +205,34 @@ class PostgresEngineerRunStore:
         except Exception as exc:
             raise _unavailable(f"could not list engineer runs: {exc}") from exc
         return [self._run(row) for row in rows]
+
+    async def list_recent_across_users(
+        self, *, since: datetime, limit: int = 200,
+    ) -> Sequence[EngineerRunMeta]:
+        """The operator view's read (ENG-A01). Selects the metadata columns only: the transcript,
+        diff, path and output blocks never leave the database on this path."""
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, user_id, persona, tool, status, created_at
+                    FROM aura_engineer_runs
+                    WHERE created_at >= $1
+                    ORDER BY created_at DESC, id DESC LIMIT $2
+                    """,
+                    since, max(0, int(limit)),
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not list engineer runs: {exc}") from exc
+        return [
+            EngineerRunMeta(
+                id=EngineerRunId(str(row["id"])), user_id=UserId(str(row["user_id"])),
+                persona=row["persona"], tool=row["tool"], status=row["status"],
+                created_at=_utc(row["created_at"]),
+            )
+            for row in rows
+        ]
 
     # -- agent runs (any persona, GAP-024) -------------------------------------------------
 

@@ -156,6 +156,10 @@ void main() {
         if (stubSessions) engineerSessionsProvider.overrideWithValue(const AsyncData(<EngineerSession>[])),
         hostDevicesRepositoryProvider.overrideWithValue(hosts),
         serverApprovalsClientProvider.overrideWithValue(_NoServerHeld(serverHeld)),
+        for (final held in serverHeld)
+          serverApprovalPreviewProvider(held.approvalId).overrideWith(
+            (ref) async => [HeldCallPreview(approvalId: held.approvalId, tool: held.tool, headline: 'Run: npm test')],
+          ),
         toolCatalogProvider.overrideWith((ref) async => ToolCatalog.empty),
         visionCapabilitiesProvider.overrideWith((ref) async => VisionCapabilities.unavailable),
         parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
@@ -233,7 +237,7 @@ void main() {
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField).last, text);
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.arrow_upward));
     await settle(tester);
   }
 
@@ -263,7 +267,7 @@ void main() {
     expect(sse.requests, isEmpty);
     expect(find.widgetWithText(TextField, 'Run the tests'), findsOneWidget, reason: 'kept for later');
 
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.arrow_upward));
     await settle(tester);
     await tester.tap(find.text(_en.engineerConsentAgree));
     await settle(tester);
@@ -338,14 +342,15 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a call held elsewhere says its details are not on this phone', (tester) async {
+  testWidgets('a call held elsewhere says what it would do before it can be approved (AP-03)', (tester) async {
     build(serverHeld: const [
       ServerApproval(approvalId: 'apr.9', tool: 'run_command', sessionId: 'eng', turnId: 't9', expiresAt: null),
     ]);
     await seed(tester, meta: inFolder);
     await open(tester);
 
-    expect(find.text(_en.engineerDetailsNotOnPhone), findsOneWidget);
+    expect(find.text('Run: npm test'), findsOneWidget);
+    expect(find.text(_en.engineerDetailsNotOnPhone), findsNothing);
     await close(tester);
   });
 
@@ -364,7 +369,7 @@ void main() {
     await tester.tap(find.text(_en.engineerSessionContinueWithout));
     await settle(tester);
     expect(find.text(_en.engineerSessionChooseFolder), findsNothing);
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(Icons.arrow_upward));
     await settle(tester);
     expect(sse.requests.single.workspaceRoot, isNull);
     expect(sse.requests.single.isolation, isFalse);

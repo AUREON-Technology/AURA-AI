@@ -193,7 +193,16 @@ class _BrokenIncr(InMemoryCache):
         raise ConnectionError("cache down")
 
 
-async def _issue(store: PendingConfirmationStore, *, session: str | None = "s-1") -> dict:
+class _StuckDelete(InMemoryCache):
+    """A cache whose delete fails: the consumed record stays until its own TTL ends."""
+
+    async def delete(self, key: str) -> None:
+        raise ConnectionError("cache down")
+
+
+async def _issue(
+    store: PendingConfirmationStore, *, session: str | None = "s-1", ttl_s: int | None = None,
+) -> dict:
     succeeded = PlanStep(
         id=StepId("s1"), kind=StepKind.TOOL, tool="create_note", description="note",
         arguments={"text": "x"}, status=StepStatus.SUCCEEDED, result="noted",
@@ -208,7 +217,7 @@ async def _issue(store: PendingConfirmationStore, *, session: str | None = "s-1"
     ).blocked("needs_confirmation")
     return await store.issue(
         user_id=USER.value, session_id=session, agent="orchestrator", message="do it",
-        plan=_plan(succeeded, held, other), tainted=True, turn_id="t-1",
+        plan=_plan(succeeded, held, other), tainted=True, turn_id="t-1", ttl_s=ttl_s,
         calls=[
             PendingCall("s2", "step_s2", "delete_record", {"target": "noted"}),
             PendingCall("s3", "step_s3", "send_message", {"target": "bob"}),
@@ -266,6 +275,26 @@ class TestStore:
         await _issue(store)
         with pytest.raises(ConfirmationInvalidError):
             await store.claim([forged], user_id=USER.value, session_id="s-1")
+
+    @pytest.mark.parametrize("hold_ttl_s", [None, 86_400, 7 * 86_400])
+    async def test_a_spent_claim_outlives_a_record_that_could_not_be_deleted(
+        self, hold_ttl_s: int | None, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """ENG-B09: the claim key is what makes an approval one-shot once the record's delete
+        fails. A background task's hold waits a day or more (ADR-065), so a claim key that only
+        lasted the store's default hour let the same approval be claimed again after it."""
+        import aura_core.llm.cache as cache_module
+
+        now = [1_000_000.0]
+        monkeypatch.setattr(cache_module.time, "time", lambda: now[0])
+        store = PendingConfirmationStore(_StuckDelete())  # default hold: one hour
+        ids = await _issue(store, ttl_s=hold_ttl_s)
+        await store.claim([ids["step_s2"]], user_id=USER.value, session_id="s-1")
+        lifetime = hold_ttl_s or 3600
+        for elapsed in (3601, lifetime - 1):
+            now[0] = 1_000_000.0 + elapsed
+            with pytest.raises(ConfirmationInvalidError):
+                await store.claim([ids["step_s2"]], user_id=USER.value, session_id="s-1")
 
     async def test_a_cache_failure_fails_closed(self) -> None:
         store = PendingConfirmationStore(_BrokenIncr())

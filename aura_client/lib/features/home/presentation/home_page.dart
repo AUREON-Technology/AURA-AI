@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/insights/insights_client.dart';
+import 'insights_refresh_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import '../../notifications/notification_center.dart';
 import 'package:aura_client/core/ai/ai_router/aura_ai_router.dart';
@@ -61,19 +62,24 @@ class _TodayScaffold extends ConsumerWidget {
           IconButton(
             tooltip: AppLocalizations.of(context)!.settingsTooltip,
             icon: Icon(Icons.settings_outlined, color: palette.textSecondary),
-            onPressed: () => context.go('/you'),
+            onPressed: () => context.go('/settings'),
           ),
           const SizedBox(width: AuraSpacing.sm),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
+          // A pull asks for today's insights, not the last scheduled run's: regenerate (the server
+          // replaces only the ones not yet dismissed, so a dismissed insight stays gone), then
+          // re-read. A failed generation returns nothing and the re-read keeps the current list.
+          final regenerated = ref.read(insightsClientProvider).generate();
           ref.invalidate(tasksStreamProvider);
           ref.invalidate(calendarEventsStreamProvider);
           ref.invalidate(financeTransactionsStreamProvider);
           ref.invalidate(dailyHealthStreamProvider(DateTime.now()));
-          ref.invalidate(insightsProvider);
           await ref.read(aiRouter).probeGateway();
+          await regenerated;
+          ref.invalidate(insightsProvider);
         },
         child: ListView(
           padding: const EdgeInsets.all(AuraSpacing.lg),
@@ -224,12 +230,14 @@ class _InsightsSection extends ConsumerWidget {
 
     return insightsAsync.when(
       data: (insights) {
-        if (insights.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(bottom: AuraSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Always present, even with nothing to show: it is how a person asks the server to
+              // analyse today's data again (`POST /insights/generate`).
+              const InsightsRefreshButton(),
               for (final insight in insights) ...[
                 _InsightCard(insight: insight),
                 const SizedBox(height: AuraSpacing.sm),

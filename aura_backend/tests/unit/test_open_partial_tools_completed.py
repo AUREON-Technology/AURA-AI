@@ -1114,3 +1114,39 @@ class TestWiringAndInvariants:
         assert len(ANALYSIS_TOOL_NAMES) == 18 and "validate_structured_text" in ANALYSIS_TOOL_NAMES
         assert module_name_from_path("a/b.py") == "a.b"
         assert sys.version_info >= (3, 11)
+
+
+class TestResearchTopicReadsPastUnreadablePages:
+    """A top result ``fetch_url`` cannot read gives its slot to the next one (one extra round)."""
+
+    async def test_an_unreadable_page_hands_its_slot_on(self, knowledge, user) -> None:
+        from aura_core.domain.errors import ToolExecutionError as _Refused
+        from aura_core.tools.base import param as _param, tool as _tool
+
+        search = {"results": [
+            {"url": f"https://site{i}.example.org/p", "title": f"S{i}", "content": f"Snippet {i}."} for i in range(4)
+        ]}
+        fetched: list[str] = []
+
+        @_tool("fetch_url", "test double", _param("url", "string", "u"))
+        async def fetch_url(url: str) -> str:
+            fetched.append(url)
+            if "site0" in url or "site1" in url:
+                raise _Refused("host is not in the configured allowlist", tool="fetch_url")
+            return "The gateway timeout is 45 seconds for chat requests."
+
+        reg = ToolRegistry()
+        reg.register_all(build_web_search_tool(
+            base_url="http://search.internal:8080",
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, json=search))))
+        reg.register(fetch_url)
+        reg.register_all(build_research_tools(lambda: reg))
+        ctx = ToolContext(user_id=user, correlation_id="c", deadline_s=120.0)
+        result, _ = await reg.execute(ToolCall(id=ToolCallId("r1"), name="research_topic", arguments={
+            "topic": "gateway timeout", "use_local": False, "max_sources": 2}), ctx)
+        assert result.ok, result.content
+        out = json.loads(result.content)
+        full = [s for s in out["sources"] if s.get("read_as") == "full page"]
+        assert len(full) == 2, out["sources"]
+        assert len(fetched) == 4
+        assert sum("could not read" in g for g in out["coverage"]["gaps"]) == 2

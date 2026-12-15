@@ -29,15 +29,37 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
   Future<void> _decide(List<ServerApproval> approvals, {required bool approve}) async {
     setState(() => _busy = true);
     final repo = ref.read(chatRepositoryProvider);
+    // Read before the first await: the banner may be gone by the time the request settles.
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
     try {
       if (approve) {
-        await repo.approveServerHeld(
+        final sent = await repo.approveServerHeld(
           conversationId: widget.conversationId,
           approvals: approvals,
           agentId: widget.agentId,
         );
+        // C12: false means nothing was sent (a reply is streaming, or the request failed); a
+        // tap that does nothing and says nothing looks like a dead button.
+        if (!sent && messenger != null) {
+          AuraSnackbar.showOn(
+            messenger,
+            palette: palette,
+            message: l10n.chatServerApprovalsNotSent,
+            kind: AuraSnackbarKind.error,
+          );
+        }
       } else {
-        await repo.rejectServerHeld(approvals);
+        if (!await repo.rejectServerHeld(approvals) && messenger != null) {
+          // ENG-C05: the "no" did not reach the server; say so rather than look settled.
+          AuraSnackbar.showOn(
+            messenger,
+            palette: palette,
+            message: l10n.engineerRejectNotDelivered,
+            kind: AuraSnackbarKind.error,
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -55,6 +77,11 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
     final turn = approvals.first.turnId;
     final group = approvals.where((a) => a.turnId == turn).toList();
     final tools = {for (final a in group) a.tool}.join(', ');
+    // AP-03: the ledger carries no arguments, so ask the server what the turn would do and show it
+    // before Approve exists. Rejecting never needs it.
+    final preview = ref.watch(serverApprovalPreviewProvider(group.first.approvalId));
+    final previewed = preview.value ?? const <HeldCallPreview>[];
+    final canApprove = previewed.isNotEmpty;
     return Semantics(
       container: true,
       label: l10n.chatServerApprovalsTitle,
@@ -73,8 +100,23 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
             Text(l10n.chatServerApprovalsTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: AuraSpacing.xs),
             Text(l10n.chatServerApprovalsBody(tools), style: TextStyle(fontSize: 13, color: palette.textSecondary)),
-            // The server's list names the tool only: there is nothing to preview here.
-            Text(l10n.engineerDetailsNotOnPhone, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+            if (canApprove)
+              for (final call in previewed)
+                Padding(
+                  padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                  child: Text(call.headline, key: ValueKey('server-approvals-call-${call.approvalId}')),
+                )
+            else if (preview.hasError)
+              Text(
+                l10n.chatServerApprovalsPreviewFailed,
+                key: const ValueKey('server-approvals-preview-failed'),
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.only(top: AuraSpacing.xs),
+                child: LinearProgressIndicator(key: ValueKey('server-approvals-preview-loading')),
+              ),
             const SizedBox(height: AuraSpacing.sm),
             Wrap(
               spacing: AuraSpacing.sm,
@@ -82,7 +124,7 @@ class _ServerApprovalsBannerState extends ConsumerState<ServerApprovalsBanner> {
                 AuraButton(
                   key: const ValueKey('server-approvals-approve'),
                   label: l10n.chatServerApprovalsApprove,
-                  onPressed: _busy ? null : () => _decide(group, approve: true),
+                  onPressed: _busy || !canApprove ? null : () => _decide(group, approve: true),
                 ),
                 AuraButton(
                   key: const ValueKey('server-approvals-reject'),

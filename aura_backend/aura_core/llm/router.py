@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import logging
 import time
 from contextvars import ContextVar
@@ -380,6 +381,10 @@ class TurnBudget:
     cost_used_usd: float = 0.0
     max_engine_generations: int = 0
     engine_generations_used: int = 0
+    #: Ceiling on the tokens (prompt plus completion) of every generation in the turn; 0 disables.
+    #: The cost ceiling cannot stand in for it: a provider that reports no price charges nothing
+    #: to it however much it generates (KAN-194).
+    max_tokens: int = 0
     #: Every generation charged to this turn (and to the turns it was started from), summed.
     usage: TurnUsage = field(default_factory=TurnUsage)
     #: Generations of this turn that a fallback provider served, because the one the router
@@ -438,9 +443,15 @@ class TurnBudget:
             budget.engine_generations_used += 1
 
     def check_cost(self) -> None:
-        """The cost ceiling alone, of this turn and of every turn it was started from (F30)."""
+        """The spend ceilings alone -- dollars, and tokens -- of this turn and of every turn it
+        was started from (F30, KAN-194)."""
         budget: TurnBudget | None = self
         while budget is not None:
+            if budget.max_tokens and budget.usage.total_tokens >= budget.max_tokens:
+                raise BudgetExceededError(
+                    "turn exceeded its token budget",
+                    details={"limit_tokens": budget.max_tokens, "used_tokens": budget.usage.total_tokens},
+                )
             if budget.max_cost_usd and budget.cost_used_usd >= budget.max_cost_usd:
                 raise BudgetExceededError(
                     "turn exceeded its cost budget",
@@ -558,6 +569,8 @@ class ProviderRouter:
         default_queue_timeout_s: float = 0.0,
         group_limits: Mapping[str, PoolLimits] | None = None,
         user_max_concurrent: int = 0,
+        admission_shared: Any = None,
+        admission_fallback_divisor: int = 1,
         quota: QuotaTracker | None = None,
         audit: Any = None,
         default_timeout_s: float = 60.0,
@@ -624,6 +637,9 @@ class ProviderRouter:
                 user_max_concurrent=user_max_concurrent,
                 clock=self._clock,
                 metrics=metrics,
+                # R6: fleet-wide slots in the shared cache; None keeps the per-process controller.
+                shared=admission_shared,
+                fallback_divisor=admission_fallback_divisor,
             )
         self._admission = admission
         self._quota = quota or QuotaTracker(metrics=metrics)
@@ -636,6 +652,12 @@ class ProviderRouter:
         }
         self._prompt_memo: dict[tuple[int, int], tuple[Any, int]] = {}
         self._quota.track(self._providers)
+        #: The last full provider probe, as ``(monotonic time it started, report)``, and the probe
+        #: running now. Readiness reads the report instead of calling every provider itself
+        #: (``health(max_age_s=...)``); the background refresher keeps it current.
+        self._health_report: tuple[float, dict[str, Any]] | None = None
+        self._health_probe: asyncio.Task[dict[str, Any]] | None = None
+        self._health_refresher: asyncio.Task[None] | None = None
         self._publish_health()
 
     # -- observation -------------------------------------------------------------------
@@ -1708,8 +1730,77 @@ class ProviderRouter:
     def quota(self) -> QuotaTracker:
         return self._quota
 
-    async def health(self) -> dict[str, Any]:
+    async def health(self, *, max_age_s: float | None = None) -> dict[str, Any]:
+        """Every provider's health, updating the health gauge.
+
+        With no ``max_age_s`` this probes every provider now. With one, it returns the last full
+        probe if that started no more than ``max_age_s`` ago, and otherwise waits for a fresh
+        one -- joining a probe already running rather than starting a second.
+
+        Readiness passes ``max_age_s``. Probing live on every ``/health/ready`` made the check as
+        slow as the slowest provider, and right after a deploy each worker's first probe also
+        opened every provider's connection: measured on Railway, that pushed readiness to
+        2.5-3.0 s and the 3 s synthetic check timed out (Dec 2026). The refresher
+        (``start_health_refresh``) keeps the report fresh in the background.
+        """
+        if max_age_s is None:
+            return await self._probe_all()
+        last = self._health_report
+        if last is not None and self._clock() - last[0] <= max_age_s:
+            return copy.deepcopy(last[1])
+        return copy.deepcopy(await self._shared_probe())
+
+    async def _shared_probe(self) -> dict[str, Any]:
+        """One full probe at a time: callers that arrive while one runs wait for that one."""
+        task = self._health_probe
+        if task is None or task.done():
+            task = self._health_probe = asyncio.get_running_loop().create_task(self._probe_all())
+        # Shielded: a caller that gives up (a readiness request cancelled by its client) must not
+        # cancel the probe the refresher and other callers are waiting on.
+        return await asyncio.shield(task)
+
+    def start_health_refresh(self, interval_s: float) -> bool:
+        """Probe every provider now and then every ``interval_s``, in the background.
+
+        The first probe runs at once, so a new worker opens its provider connections while it
+        starts rather than inside the first readiness check after a deploy. Idempotent; returns
+        whether it started a refresher. Needs a running event loop.
+        """
+        if interval_s <= 0:
+            return False
+        if self._health_refresher is not None and not self._health_refresher.done():
+            return False
+        self._health_refresher = asyncio.get_running_loop().create_task(
+            self._refresh_health(interval_s), name="provider-health-refresh"
+        )
+        return True
+
+    async def _refresh_health(self, interval_s: float) -> None:
+        while True:
+            try:
+                await self._shared_probe()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # pragma: no cover - defensive; each probe catches its own errors
+                logger.exception("provider health refresh failed; readiness will probe on its own")
+            await asyncio.sleep(interval_s)
+
+    async def stop_health_refresh(self) -> None:
+        """Stop the refresher and any probe it started. Idempotent; never raises."""
+        tasks = [t for t in (self._health_refresher, self._health_probe) if t is not None]
+        self._health_refresher = self._health_probe = None
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+
+    async def _probe_all(self) -> dict[str, Any]:
         """Probe every provider concurrently, updating the health gauge."""
+        started = self._clock()
+
         async def probe(name: str, provider: LLMProvider) -> tuple[str, dict[str, Any]]:
             # `is_local` is what `require_local` filters on, so a caller that needs a local
             # provider can tell from readiness whether one is up.
@@ -1735,6 +1826,8 @@ class ProviderRouter:
                 self._metrics.dependency_up.labels(dependency=f"provider:{name}").set(
                     1 if status["healthy"] else 0
                 )
+        # Stamped with when it started, so a report is never younger than what it saw.
+        self._health_report = (started, report)
         return report
 
     def _passive_health(self, name: str, *, is_local: bool) -> dict[str, Any]:
@@ -1773,6 +1866,7 @@ class ProviderRouter:
         stats.breaker.reset()
 
     async def close(self) -> None:
+        await self.stop_health_refresh()
         await asyncio.gather(
             *(p.close() for p in self._providers.values()), return_exceptions=True
         )

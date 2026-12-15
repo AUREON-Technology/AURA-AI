@@ -256,6 +256,28 @@ class TestProductionGate:
             env, AURA_CACHE_BACKEND="redis", AURA_REDIS_URL="redis://redis:6379/0"))
         assert not any("cache_backend" in p for p in problems)
 
+    @pytest.mark.parametrize("environment", ["development", "staging", "production"])
+    def test_in_memory_cache_with_several_workers_is_refused_in_every_environment(
+        self, env, environment: str
+    ) -> None:
+        """AG-031: with N uvicorn workers each process has its own cache, so cancellation,
+        idempotency keys, approvals and rate-limit counters silently diverge. That is wrong in any
+        environment that runs more than one worker, not only the production-like ones."""
+        env.setenv("AURA_ENVIRONMENT", environment)
+        env.setenv("AURA_WORKERS", "4")
+        problems = _problems(AuraSettings.from_env())
+        assert any("cache_backend" in p and "AURA_WORKERS=4" in p for p in problems), problems
+
+    def test_in_memory_cache_with_one_worker_is_fine_for_local_development(self, env) -> None:
+        env.setenv("AURA_WORKERS", "1")
+        AuraSettings.from_env().validate()
+
+    def test_redis_cache_with_several_workers_is_accepted(self, env) -> None:
+        env.setenv("AURA_WORKERS", "4")
+        env.setenv("AURA_CACHE_BACKEND", "redis")
+        env.setenv("AURA_REDIS_URL", "redis://redis:6379/0")
+        AuraSettings.from_env().validate()
+
     def test_in_memory_cache_is_still_fine_for_local_development(self, env) -> None:
         settings = AuraSettings.from_env()
         assert settings.infrastructure.cache_backend == "memory"
@@ -506,3 +528,73 @@ class TestEmbedderIsRefusedInProduction:
     def test_development_keeps_the_no_model_default(self, env) -> None:
         env.setenv("AURA_ENVIRONMENT", "development")
         AuraSettings.from_env().validate()
+
+
+class TestSharedFilesRootInProduction:
+    """R14 / TL-005 (owner decision 2026-12-10): a shared files root lets every user's turn read every
+    other user's files, so staging and production refuse it unless the operator says it is intended."""
+
+    def _settings(self, env, environment: str, **overrides) -> AuraSettings:
+        env.setenv("AURA_ENVIRONMENT", environment)
+        env.setenv("AURA_TOOLS_FILES_ROOT", "/srv/aura/files")
+        for key, value in overrides.items():
+            env.setenv(key, value)
+        return AuraSettings.from_env()
+
+    @staticmethod
+    def _refused(settings: AuraSettings) -> bool:
+        """Whether validation names the shared root; a configuration it accepts outright counts as not."""
+        try:
+            settings.validate()
+        except ConfigurationError as exc:
+            return any("AURA_TOOLS_FILES_ROOT is one directory shared" in p for p in exc.details["problems"])
+        return False
+
+    @pytest.mark.parametrize("environment", ["production", "staging"])
+    def test_a_shared_root_is_refused(self, env, environment: str) -> None:
+        assert self._refused(self._settings(env, environment))
+
+    def test_per_user_is_accepted(self, env) -> None:
+        assert not self._refused(self._settings(env, "production", AURA_TOOLS_FILES_PER_USER="true"))
+
+    def test_an_explicit_acknowledgement_is_accepted(self, env) -> None:
+        assert not self._refused(
+            self._settings(env, "production", AURA_TOOLS_FILES_SHARED_ACKNOWLEDGED="true"))
+
+    def test_local_development_is_not_refused(self, env) -> None:
+        assert not self._refused(self._settings(env, "local"))
+
+    def test_no_root_means_nothing_to_refuse(self, env) -> None:
+        env.setenv("AURA_ENVIRONMENT", "production")
+        env.delenv("AURA_TOOLS_FILES_ROOT", raising=False)
+        assert not self._refused(AuraSettings.from_env())
+
+
+class TestPerUserToolSlotsDefault:
+    """R15 / TL-009 (owner decision 2026-12-10): in staging and production one user holds at most 2 of
+    the 4 tool slots unless the operator says otherwise; elsewhere the single shared pool stays."""
+
+    @pytest.mark.parametrize("environment,expected", [
+        ("production", 2), ("staging", 2), ("local", 0), ("development", 0),
+    ])
+    def test_the_default_depends_on_the_environment(self, env, environment: str, expected: int) -> None:
+        env.setenv("AURA_ENVIRONMENT", environment)
+        env.delenv("AURA_TOOLS_USER_MAX_PARALLEL", raising=False)
+        assert AuraSettings.from_env().tools.user_max_parallel == expected
+
+    def test_an_explicit_value_always_wins(self, env) -> None:
+        env.setenv("AURA_ENVIRONMENT", "production")
+        env.setenv("AURA_TOOLS_USER_MAX_PARALLEL", "0")
+        assert AuraSettings.from_env().tools.user_max_parallel == 0
+        env.setenv("AURA_TOOLS_USER_MAX_PARALLEL", "3")
+        assert AuraSettings.from_env().tools.user_max_parallel == 3
+
+    def test_the_production_default_fits_inside_the_pool(self, env) -> None:
+        from aura_core.config.settings import PRODUCTION_USER_MAX_PARALLEL
+
+        env.setenv("AURA_ENVIRONMENT", "production")
+        env.delenv("AURA_TOOLS_USER_MAX_PARALLEL", raising=False)
+        env.delenv("AURA_TOOLS_MAX_PARALLEL", raising=False)
+        tools = AuraSettings.from_env().tools
+        assert PRODUCTION_USER_MAX_PARALLEL == 2 and tools.max_parallel == 4
+        assert tools.user_max_parallel <= tools.max_parallel

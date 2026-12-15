@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/features/chat/data/approval_gate.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
@@ -29,6 +33,26 @@ import 'sandbox_terminal_view.dart';
 /// Confirming sends the selected calls' server-issued approval ids, bound to this card's turn
 /// (F-04). A call without an approval id cannot be confirmed, and Confirm is disabled while
 /// that conversation has a reply streaming -- a send then would be dropped, losing the approval.
+/// Where an approved call will run, shown so a person approving a command knows whose machine it
+/// touches. Pass it only when it is certain: a turn that carries a folder on the person's computer
+/// runs there or is refused when that computer is not connected -- never moved to the server
+/// (audit 2026-12-08, ENG-B05). A turn without a folder can still reach a connected computer, so
+/// [RunsOnServer] is for a caller that knows, such as a server-run cloud session.
+sealed class ApprovalRunsOn {
+  const ApprovalRunsOn();
+}
+
+/// On the person's own computer, in [folder] (its path as the desktop app sent it).
+final class RunsOnComputer extends ApprovalRunsOn {
+  const RunsOnComputer(this.folder);
+  final String folder;
+}
+
+/// On AURA's server (a server workspace, or GitHub through the server), not the person's computer.
+final class RunsOnServer extends ApprovalRunsOn {
+  const RunsOnServer();
+}
+
 class EngineerConfirmationCard extends ConsumerStatefulWidget {
   const EngineerConfirmationCard({
     super.key,
@@ -40,7 +64,11 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
     this.approveDeny = false,
     this.expiresAt,
     this.approveBlock,
+    this.runsOn,
   });
+
+  /// Where the approved calls run; null shows nothing (Copilot's card, live voice).
+  final ApprovalRunsOn? runsOn;
 
   /// When the held call stops being approvable (the Engineer tab shows it; Copilot's card passes
   /// none and looks as before). At or past it the card says so and offers no Approve.
@@ -74,13 +102,58 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
 }
 
 class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationCard> {
+  /// The longest command that still reads as part of the approval sentence.
+  static const _headlineCommandMax = 60;
+
   final Set<String> _deselected = {};
   final _feedback = TextEditingController();
   bool _giving = false;
   bool _sending = false;
 
+  /// Rebuilds the card the moment its approval expires (audit 2026-12-08, ENG-C04). "Expired" is
+  /// computed in [build], so without this a card left open past its deadline kept an enabled
+  /// Approve, and tapping it only spent a request on an approval the server already refuses.
+  Timer? _expiryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleExpiry();
+  }
+
+  @override
+  void didUpdateWidget(covariant EngineerConfirmationCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.expiresAt != widget.expiresAt) _scheduleExpiry();
+  }
+
+  void _scheduleExpiry() {
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
+    final at = widget.expiresAt;
+    if (at == null) return;
+    final wait = at.difference(DateTime.now());
+    if (wait.isNegative) return; // already expired: the next build says so
+    _expiryTimer = Timer(wait + const Duration(milliseconds: 50), () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// Refuses [calls] and, when the refusal did not reach the server, says so (ENG-C05). The card
+  /// is gone by then (resolved locally first), so the messenger and palette are read up front.
+  Future<void> _reject(List<PendingToolCall> calls) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final palette = AuraPalette.of(context);
+    final message = context.l10n.engineerRejectNotDelivered;
+    final delivered = await ref.read(chatViewModelProvider.notifier).rejectTools(calls);
+    if (!delivered && messenger != null) {
+      AuraSnackbar.showOn(messenger, palette: palette, message: message, kind: AuraSnackbarKind.error);
+    }
+  }
+
   @override
   void dispose() {
+    _expiryTimer?.cancel();
     _feedback.dispose();
     super.dispose();
   }
@@ -158,7 +231,8 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     final expiresAt = widget.expiresAt;
     final expired = expiresAt != null && !expiresAt.isAfter(DateTime.now());
     final block = widget.approveBlock;
-    final canPress = toConfirm.isNotEmpty && !streaming && !expired && block == null;
+    // `_sending`: a plan revision is in flight, and an approve now would race it (audit C4).
+    final canPress = toConfirm.isNotEmpty && !streaming && !expired && block == null && !_sending;
     final hideApprove = block == ApproveBlock.terminalNotAllowed;
     final reason = expired
         ? context.l10n.engineerApprovalExpired
@@ -169,17 +243,48 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
             null => null,
           };
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
-      child: AuraCard(
-        child: Column(
+    final palette = AuraPalette.of(context);
+    final codeLook = widget.approveDeny;
+    // Only a short one-line command goes in the sentence; a long or multi-line one keeps its own
+    // wrapping block below, so it is always shown whole.
+    final rawCommand = pending.length == 1 && pending.single.tool == 'run_command'
+        ? (pending.single.arguments['command'] as Object?)?.toString().trim()
+        : null;
+    final command = codeLook &&
+            rawCommand != null &&
+            rawCommand.isNotEmpty &&
+            rawCommand.length <= _headlineCommandMax &&
+            !rawCommand.contains('\n')
+        ? rawCommand
+        : null;
+    // The sentence says all the plain run-command row would, so that row is left out; a call the
+    // server described (headline and risk chips) keeps its row.
+    final rowInHeadline = command != null && (pending.single.headline ?? '').isEmpty;
+    final body = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              pending.length > 1 ? context.l10n.chatConfirmActions : context.l10n.chatConfirmAction,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            if (codeLook) ...[
+              // The Code screens' look: a warning-coloured overline, then the request in one
+              // sentence with the command in an inline code chip.
+              Text(
+                context.l10n.codeNeedsApproval.toUpperCase(),
+                key: const Key('approval-overline'),
+                style: AuraSectionHeader.overlineStyle(context)?.copyWith(color: palette.warning),
+              ),
+              if (command != null) ...[
+                const SizedBox(height: AuraSpacing.sm),
+                _CommandHeadline(
+                  command: command,
+                  onComputer: widget.runsOn is RunsOnComputer,
+                ),
+              ],
+            ] else
+              Text(
+                pending.length > 1 ? context.l10n.chatConfirmActions : context.l10n.chatConfirmAction,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
             const SizedBox(height: AuraSpacing.sm),
+            if (!rowInHeadline)
             for (var i = 0; i < pending.length; i++) ...[
               if (i > 0) const SizedBox(height: AuraSpacing.md),
               _PendingCallRow(
@@ -196,6 +301,30 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                     _deselected.add(id);
                   }
                 }),
+              ),
+            ],
+            if (widget.runsOn case final runsOn?) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              Row(
+                key: const Key('approval-runs-on'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    runsOn is RunsOnComputer ? Icons.computer_outlined : Icons.cloud_outlined,
+                    size: 18,
+                    color: AuraPalette.of(context).textSecondary,
+                  ),
+                  const SizedBox(width: AuraSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      switch (runsOn) {
+                        RunsOnComputer(:final folder) => context.l10n.engineerApprovalRunsOnComputer(folder),
+                        RunsOnServer() => context.l10n.engineerApprovalRunsOnServer,
+                      },
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
               ),
             ],
             if (expiresAt != null && !expired) ...[
@@ -229,8 +358,7 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                     // Each takes half the card: a long label ends in an ellipsis, not an overflow.
                     expand: true,
                     variant: AuraButtonVariant.secondary,
-                    onPressed: widget.onCancel ??
-                        () => ref.read(chatViewModelProvider.notifier).rejectTools(pending),
+                    onPressed: _sending ? null : (widget.onCancel ?? () => _reject(pending)),
                   ),
                 ),
                 if (!hideApprove) const SizedBox(width: AuraSpacing.md),
@@ -301,7 +429,66 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
               ],
             ],
           ],
+        );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+      child: codeLook
+          ? Container(
+              key: const Key('approval-card'),
+              padding: const EdgeInsets.all(AuraSpacing.lg),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(AuraRadius.lg),
+                border: Border.all(color: palette.warning.withValues(alpha: 0.55)),
+              ),
+              child: body,
+            )
+          : AuraCard(child: body),
+    );
+  }
+}
+
+/// "Aura wants to run `npm install zod` on your desktop.", with the command in an inline code chip
+/// that reads left to right whatever the app language.
+class _CommandHeadline extends StatelessWidget {
+  const _CommandHeadline({required this.command, required this.onComputer});
+
+  final String command;
+  final bool onComputer;
+
+  /// Stands in for the command while the sentence is split around it; never shown.
+  static const _slot = '\u0000';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final sentence = onComputer ? l10n.codeApprovalRunCommandDesktop(_slot) : l10n.codeApprovalRunCommand(_slot);
+    final parts = sentence.split(_slot);
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(AuraRadius.sm),
+      ),
+      child: LtrContent(
+        child: Text(
+          command,
+          key: const Key('approval-command'),
+          style: AuraTypography.code(palette, fontSize: 14),
         ),
+      ),
+    );
+    return Text.rich(
+      key: const Key('approval-headline'),
+      TextSpan(
+        style: Theme.of(context).textTheme.bodyLarge,
+        children: [
+          TextSpan(text: parts.first),
+          WidgetSpan(alignment: PlaceholderAlignment.middle, child: chip),
+          if (parts.length > 1) TextSpan(text: parts.sublist(1).join()),
+        ],
       ),
     );
   }
@@ -324,7 +511,7 @@ class _PendingCallRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget summary = call.headline == null || call.headline!.isEmpty
         ? _PendingCallSummary(call: call)
-        : _HeadlinedCall(call: call);
+        : HeadlinedCall(call: call);
     if (!selectable) return summary;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -339,8 +526,11 @@ class _PendingCallRow extends StatelessWidget {
 /// What the person decides on, phone-sized: the backend's one-line description and its advisory risk
 /// chips lead, and the raw command / arguments / diff sit one tap away under "Details" (open at once
 /// when something is flagged high, so a risky call is never approved without its detail in view).
-class _HeadlinedCall extends StatelessWidget {
-  const _HeadlinedCall({required this.call});
+///
+/// Shared with the held-call card on a task's page (WP-06, G-14), so a call is described the same way
+/// wherever the person is asked to approve it. Needs `call.headline`; callers without one show the raw call.
+class HeadlinedCall extends StatelessWidget {
+  const HeadlinedCall({super.key, required this.call});
 
   final PendingToolCall call;
 
@@ -433,20 +623,44 @@ class _RiskChip extends StatelessWidget {
       'medium' => scheme.tertiary,
       _ => scheme.outline,
     };
-    return Tooltip(
-      message: flag.text,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          border: Border.all(color: color),
-          borderRadius: BorderRadius.circular(AuraRadius.sm),
-        ),
-        child: Semantics(
-          label: flag.text,
-          child: Text(
-            _label(context),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+    // ENG-C06 (audit 2026-12-08): the level is not carried by colour alone -- high and medium
+    // carry an icon, and a screen reader hears the level in words, once (the tooltip is excluded).
+    final l10n = context.l10n;
+    final level = switch (flag.level) {
+      'high' => l10n.chatRiskLevelHigh,
+      'medium' => l10n.chatRiskLevelMedium,
+      _ => l10n.chatRiskLevelLow,
+    };
+    final icon = switch (flag.level) {
+      'high' => Icons.warning_amber_rounded,
+      'medium' => Icons.info_outline,
+      _ => null,
+    };
+    return Semantics(
+      label: '$level: ${flag.text}',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: flag.text,
+        excludeFromSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            border: Border.all(color: color),
+            borderRadius: BorderRadius.circular(AuraRadius.sm),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12, color: color),
+                const SizedBox(width: AuraSpacing.xs),
+              ],
+              Text(
+                _label(context),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+              ),
+            ],
           ),
         ),
       ),
@@ -490,9 +704,11 @@ class _PendingCallSummary extends ConsumerWidget {
           icon: Icons.call_split,
           title: context.l10n.chatConfirmSwitchBranch,
           children: [
-            Text(
-              '${call.arguments['branch'] ?? '?'}',
-              style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+            LtrContent(
+              child: Text(
+                '${call.arguments['branch'] ?? '?'}',
+                style: AuraTypography.code(AuraPalette.of(context), fontSize: 13),
+              ),
             ),
           ],
         );
@@ -570,9 +786,11 @@ class _DraftPrSummary extends StatelessWidget {
         if (a['branch'] != null && a['base'] != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              '${a['branch']} → ${a['base']}',
-              style: TextStyle(fontFamily: 'Courier', fontSize: 12, color: palette.textSecondary),
+            child: LtrContent(
+              child: Text(
+                '${a['branch']} → ${a['base']}',
+                style: AuraTypography.code(palette, fontSize: 12, color: palette.textSecondary),
+              ),
             ),
           ),
         if (a['body'] != null && '${a['body']}'.isNotEmpty)
@@ -666,9 +884,11 @@ class _WriteFilesSummary extends StatelessWidget {
           else ...[
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                op['path']?.toString() ?? '?',
-                style: const TextStyle(fontFamily: 'Courier', fontSize: 13),
+              child: LtrContent(
+                child: Text(
+                  op['path']?.toString() ?? '?',
+                  style: AuraTypography.code(AuraPalette.of(context), fontSize: 13),
+                ),
               ),
             ),
             SandboxDiffView.fromBeforeAfter(
@@ -716,7 +936,7 @@ class _RunCommandSummary extends StatelessWidget {
       icon: Icons.terminal,
       // Not "in sandbox": a host-routed command runs on the user's own computer (WP8).
       title: context.l10n.chatConfirmRunCommand,
-      children: [SandboxTerminalView(body: command)],
+      children: [SandboxTerminalView(body: command, wrap: true)],
     );
   }
 }
@@ -744,7 +964,7 @@ class _GitCommitSummary extends StatelessWidget {
         for (final path in paths.take(20))
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(path, style: const TextStyle(fontFamily: 'Courier', fontSize: 12)),
+            child: LtrContent(child: Text(path, style: AuraTypography.code(AuraPalette.of(context), fontSize: 12))),
           ),
         if (paths.length > 20)
           Padding(
@@ -787,12 +1007,7 @@ class _GenericToolSummary extends StatelessWidget {
             child: Tooltip(
               // The schema's own description of this argument, when the tool declares one.
               message: info?.parameterDescriptions[entry.key] ?? '',
-              child: Text(
-                '${entry.key}: ${entry.value}',
-                style: textTheme.bodySmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: _ArgumentText(text: '${entry.key}: ${_argumentText(entry.value)}', style: textTheme.bodySmall),
             ),
           ),
         if (info != null && info.sideEffecting)
@@ -804,6 +1019,63 @@ class _GenericToolSummary extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// An argument's value as the person should read it: strings as they are, structures as indented
+/// JSON, so a nested object or list is not one line of `{a: b, ...}` noise.
+String _argumentText(Object? value) {
+  if (value is Map || value is List) {
+    try {
+      return const JsonEncoder.withIndent('  ').convert(value);
+    } catch (_) {
+      // Not JSON-encodable: fall through to Dart's own text rather than hide it.
+    }
+  }
+  return '$value';
+}
+
+/// One argument of a call the person is asked to approve (audit C6). The whole value is always in
+/// the tree and selectable -- a `git_push` target or an MCP tool's payload must not end in an
+/// ellipsis -- and a long one gets a bounded, scrollable box instead of taking over the card.
+class _ArgumentText extends StatefulWidget {
+  const _ArgumentText({required this.text, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  /// Past this many characters or lines the value scrolls inside a [_maxHeight] box.
+  static const _longChars = 240;
+  static const _longLines = 6;
+  static const _maxHeight = 140.0;
+
+  @override
+  State<_ArgumentText> createState() => _ArgumentTextState();
+}
+
+class _ArgumentTextState extends State<_ArgumentText> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = SelectableText(widget.text, style: widget.style);
+    final long = widget.text.length > _ArgumentText._longChars ||
+        '\n'.allMatches(widget.text).length >= _ArgumentText._longLines;
+    if (!long) return text;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: _ArgumentText._maxHeight),
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(controller: _scroll, child: text),
+      ),
     );
   }
 }

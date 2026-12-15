@@ -16,6 +16,7 @@ import 'package:xterm/xterm.dart' as xterm;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart';
+import 'package:aura_client/core/hostd/hostd_error_messages.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/core/hostd/hostd_terminal_client.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
@@ -79,6 +80,8 @@ class WorkspaceNotifier extends StateNotifier<WorkspaceState> {
     if (state.activeWorkspaceId == workspaceId) {
       state = state.copyWith(activeWorkspaceId: null);
     }
+    // Tells the terminal (and anything else that cares) to let go of this workspace (Q-2).
+    _eventBus.publish(WorkspaceRemoved(workspaceId));
   }
 
   Future<void> updateHostdRoots(List<HostdRoot> roots) async {
@@ -725,8 +728,16 @@ class EditorNotifier extends StateNotifier<EditorState> {
 class TerminalNotifier extends StateNotifier<TerminalState> {
   /// [clientFactory] builds the daemon connection for a session; a test passes a fake so the
   /// notifier can be exercised without a daemon.
-  TerminalNotifier(this._db, this._eventBus, {HostdTerminalClient Function()? clientFactory})
-      : _clientFactory = clientFactory ?? HostdTerminalClient.new,
+  ///
+  /// [persistDelay] is how long after the last output a workspace's scrollback is saved.
+  TerminalNotifier(
+    this._db,
+    this._eventBus, {
+    HostdTerminalClient Function()? clientFactory,
+    this.persistDelay = const Duration(seconds: 2),
+    DateTime Function()? now,
+  })  : _now = now ?? DateTime.now,
+        _clientFactory = clientFactory ?? HostdTerminalClient.new,
         super(const TerminalState()) {
     _subscribeToEvents();
   }
@@ -734,9 +745,15 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   final AppDatabase _db;
   final IdeEventBus _eventBus;
   final HostdTerminalClient Function() _clientFactory;
+  final Duration persistDelay;
+  final DateTime Function() _now;
+  int _sessionSeq = 0;
   final Map<String, HostdTerminalClient> _clients = {};
   StreamSubscription? _eventSub;
-  Timer? _saveDebounce;
+
+  /// One pending save per workspace: a single shared timer let output in workspace B cancel
+  /// workspace A's save (N-2).
+  final Map<String, Timer> _saveDebounces = {};
 
   /// One real VT100 emulator per live/restored session, keyed by session id --
   /// not part of [TerminalState] since it's a mutable, listenable buffer object
@@ -800,8 +817,28 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   void _subscribeToEvents() {
     _eventSub = _eventBus.stream.listen((event) {
       if (event is WorkspaceOpened) _loadSession(event.workspaceId);
+      // Q-2: a workspace's shells end when the workspace is removed, not when the user merely
+      // switches to another one.
+      if (event is WorkspaceRemoved) unawaited(_endWorkspaceSessions(event.workspaceId));
     });
     _eventSub?.onDone(() => _eventSub = null);
+  }
+
+  /// Ends every terminal of [workspaceId] and forgets its saved scrollback.
+  Future<void> _endWorkspaceSessions(String workspaceId) async {
+    _autoStartClaimed.remove(workspaceId);
+    final ending = state.sessions.where((s) => s.workspaceId == workspaceId).toList();
+    for (final session in ending) {
+      final client = _clients.remove(session.id);
+      _terminals.remove(session.id);
+      await client?.dispose();
+    }
+    final endingIds = ending.map((s) => s.id).toSet();
+    state = state.copyWith(
+      sessions: state.sessions.where((s) => s.workspaceId != workspaceId).toList(),
+      clearActiveSessionId: endingIds.contains(state.activeSessionId),
+    );
+    await _persist(workspaceId);
   }
 
   /// Restores persisted scrollback/metadata for [workspaceId]. The live OS
@@ -888,7 +925,9 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     int cols = 80,
     int rows = 24,
   }) async {
-    final sessionId = 'term_${DateTime.now().microsecondsSinceEpoch}';
+    // The clock alone is not unique: Windows' is coarse enough that two terminals started in one
+    // tick (a double-click on "+") shared an id and so a connection and a saved row.
+    final sessionId = 'term_${_now().microsecondsSinceEpoch}_${_sessionSeq++}';
     final session = TerminalSessionState(
       id: sessionId,
       workspaceId: workspaceId,
@@ -904,18 +943,44 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
     _terminalFor(sessionId, cols: cols, rows: rows);
 
     final client = _clientFactory();
-    _clients[sessionId] = client;
-    client.output.listen((bytes) => _appendOutput(sessionId, utf8.decode(bytes, allowMalformed: true)));
-    client.exitCode.listen((code) => _handleExit(sessionId, code));
-    client.errors.listen((message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true));
+    _attachClient(sessionId, client);
 
     try {
       await client.connect(rootPath: rootPath, cols: cols, rows: rows);
       _eventBus.publish(TerminalStarted(sessionId, workspaceId, command: command));
     } catch (error) {
-      _appendOutput(sessionId, '[error] $error\n', exited: true);
+      _appendOutput(sessionId, '[error] $error\n', exited: true, startFailed: true);
     }
     return sessionId;
+  }
+
+  /// Wires one daemon connection to a session: output, exit and error frames.
+  ///
+  /// Output is decoded with **one streaming decoder per connection**. The daemon reads the PTY in
+  /// fixed-size buffers, so a multi-byte character (every Arabic letter is two bytes) can straddle two
+  /// `output` frames; decoding each frame on its own turned both halves into U+FFFD (G-01). The
+  /// stream decoder holds the incomplete tail until the rest arrives.
+  void _attachClient(String sessionId, HostdTerminalClient client) {
+    _clients[sessionId] = client;
+    const Utf8Decoder(allowMalformed: true).bind(client.output).listen((text) => _appendOutput(sessionId, text));
+    client.exitCode.listen((code) => _handleExit(sessionId, code));
+    client.errors.listen(
+      (message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true, startFailed: true),
+    );
+  }
+
+  /// Workspaces whose first shell was already offered this run (see [claimAutoStart]).
+  final Set<String> _autoStartClaimed = {};
+
+  /// Whether the terminal view may start a shell for [workspaceId] on its own: only the **first**
+  /// one per workspace per app run, and only when it has none (FR-003). A workspace that already
+  /// has a terminal, live or restored, is marked as handled. After that the user decides: closing
+  /// the last tab leaves an empty state with a "New terminal" button instead of the view quietly
+  /// spawning a shell again on its next rebuild. Forgotten when the workspace is removed.
+  bool claimAutoStart(String workspaceId) {
+    final alreadyClaimed = !_autoStartClaimed.add(workspaceId);
+    if (alreadyClaimed) return false;
+    return !state.sessions.any((s) => s.workspaceId == workspaceId);
   }
 
   void setActive(String sessionId) {
@@ -939,42 +1004,54 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   Future<void> restart(String sessionId, {required String rootPath}) async {
     final existing = state.sessions.where((s) => s.id == sessionId).firstOrNull;
     if (existing == null || existing.isRunning) return;
-    _updateSession(sessionId, (s) => s.copyWith(isRunning: true, clearExitCode: true));
+    _updateSession(sessionId, (s) => s.copyWith(isRunning: true, clearExitCode: true, startFailed: false));
     // Reuses the existing emulator (created by _loadSession/start) so its scrollback survives
     // the restart rather than starting from a blank screen.
     _terminalFor(sessionId, cols: existing.cols, rows: existing.rows);
 
+    // The ended session's old connection is dead but still holds its streams: release it rather
+    // than leaving it behind the new one (G-09).
+    await _clients[sessionId]?.dispose();
     final client = _clientFactory();
-    _clients[sessionId] = client;
-    client.output.listen((bytes) => _appendOutput(sessionId, utf8.decode(bytes, allowMalformed: true)));
-    client.exitCode.listen((code) => _handleExit(sessionId, code));
-    client.errors.listen((message) => _appendOutput(sessionId, '\n[error] $message\n', exited: true));
+    _attachClient(sessionId, client);
 
     try {
       await client.connect(rootPath: rootPath, cols: existing.cols, rows: existing.rows);
     } catch (error) {
-      _appendOutput(sessionId, '[error] $error\n', exited: true);
+      _appendOutput(sessionId, '[error] $error\n', exited: true, startFailed: true);
     }
   }
 
   Future<void> closeSession(String sessionId) async {
-    final workspaceId = state.sessions.where((s) => s.id == sessionId).firstOrNull?.workspaceId;
+    final closing = state.sessions.where((s) => s.id == sessionId).firstOrNull;
+    final workspaceId = closing?.workspaceId;
     final client = _clients.remove(sessionId);
     await client?.dispose();
     _terminals.remove(sessionId);
     final wasActive = state.activeSessionId == sessionId;
-    state = state.copyWith(
-      sessions: state.sessions.where((s) => s.id != sessionId).toList(),
-      clearActiveSessionId: wasActive,
-    );
+    final remaining = state.sessions.where((s) => s.id != sessionId).toList();
+    // The tab to land on is a neighbour in the same workspace: the one before it, else the one
+    // after. `activeSessionId` spans every open workspace, so never fall through to another one's.
+    final siblings = state.sessions.where((s) => s.workspaceId == workspaceId).toList();
+    final at = siblings.indexWhere((s) => s.id == sessionId);
+    final neighbour = at < 0
+        ? null
+        : (at > 0 ? siblings[at - 1] : (siblings.length > 1 ? siblings[1] : null));
+    state = wasActive && neighbour != null
+        ? state.copyWith(sessions: remaining, activeSessionId: neighbour.id)
+        : state.copyWith(sessions: remaining, clearActiveSessionId: wasActive);
     if (workspaceId != null) await _persist(workspaceId);
   }
 
-  void _appendOutput(String sessionId, String text, {bool exited = false}) {
+  void _appendOutput(String sessionId, String text, {bool exited = false, bool startFailed = false}) {
     final session = state.sessions.where((s) => s.id == sessionId).firstOrNull;
     if (session == null) return;
     final combined = capScrollback(session.output + text);
-    _updateSession(sessionId, (s) => s.copyWith(output: combined, isRunning: exited ? false : s.isRunning));
+    _updateSession(
+      sessionId,
+      (s) =>
+          s.copyWith(output: combined, isRunning: exited ? false : s.isRunning, startFailed: startFailed ? true : null),
+    );
     // Feeds the real VT100 emulator so escape sequences (clear, cursor move, color) actually
     // take effect instead of the terminal panel showing them as literal text.
     _terminals[sessionId]?.write(text);
@@ -996,8 +1073,11 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   }
 
   void _debouncedPersist(String workspaceId) {
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(seconds: 2), () => unawaited(_persist(workspaceId)));
+    _saveDebounces[workspaceId]?.cancel();
+    _saveDebounces[workspaceId] = Timer(persistDelay, () {
+      _saveDebounces.remove(workspaceId);
+      unawaited(_persist(workspaceId));
+    });
   }
 
   /// Persists every session for [workspaceId], always as `isRunning: false`
@@ -1036,12 +1116,36 @@ class TerminalNotifier extends StateNotifier<TerminalState> {
   @override
   void dispose() {
     _eventSub?.cancel();
-    _saveDebounce?.cancel();
+    for (final timer in _saveDebounces.values) {
+      timer.cancel();
+    }
+    _saveDebounces.clear();
     for (final client in _clients.values) {
       unawaited(client.dispose());
     }
     super.dispose();
   }
+}
+
+/// IDE-8: the least height the editor keeps above the bottom panel. The panel's own bounds were
+/// fixed (120 to 640 px) and knew nothing of the window, so on a short window, or after one was
+/// made shorter, the panel could take the whole column and leave the editor nothing.
+const double kMinEditorHeight = 120.0;
+
+/// [height] clamped to the bottom panel's bounds, and, when the shell has reported the room it has
+/// ([availableHeight]: the column the editor and the panel share, without the resize handle), to
+/// whatever leaves the editor [kMinEditorHeight]. On a window too short for both minimums the
+/// editor keeps its share and the panel gets the rest, down to nothing.
+double clampBottomPanelHeight(double height, {double? availableHeight}) {
+  var max = LayoutNotifier.maxBottomPanelHeight;
+  var min = LayoutNotifier.minBottomPanelHeight;
+  if (availableHeight != null && availableHeight.isFinite) {
+    final room = availableHeight - kMinEditorHeight;
+    final fit = room < 0 ? 0.0 : room;
+    if (fit < max) max = fit;
+    if (min > max) min = max;
+  }
+  return height.clamp(min, max).toDouble();
 }
 
 /// Layout state notifier. Persists per-workspace panel widths/heights,
@@ -1062,12 +1166,28 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
 
   static const _minSidebarWidth = 180.0;
   static const _maxSidebarWidth = 640.0;
-  static const _minBottomPanelHeight = 120.0;
-  static const _maxBottomPanelHeight = 640.0;
+  static const minBottomPanelHeight = 120.0;
+  static const maxBottomPanelHeight = 640.0;
+
+  /// The height the editor and the bottom panel share, as the shell last laid it out; null until
+  /// it has (and in tests that never build one), when only the fixed bounds apply.
+  double? _bottomPanelAvailableHeight;
+  double? get bottomPanelAvailableHeight => _bottomPanelAvailableHeight;
 
   static double _clampWidth(double value) => value.clamp(_minSidebarWidth, _maxSidebarWidth).toDouble();
-  static double _clampHeight(double value) =>
-      value.clamp(_minBottomPanelHeight, _maxBottomPanelHeight).toDouble();
+  double _clampHeight(double value) =>
+      clampBottomPanelHeight(value, availableHeight: _bottomPanelAvailableHeight);
+
+  /// IDE-8: the shell reports the room the editor and the bottom panel share whenever it is laid
+  /// out, so a window made shorter shrinks a panel that no longer fits (in memory only: the saved
+  /// height changes with the next drag, not with every resize) and drags stop where the editor
+  /// would drop below [kMinEditorHeight].
+  void setBottomPanelAvailableHeight(double availableHeight) {
+    if (!availableHeight.isFinite || availableHeight == _bottomPanelAvailableHeight) return;
+    _bottomPanelAvailableHeight = availableHeight;
+    final clamped = _clampHeight(state.bottomPanelHeight);
+    if (clamped != state.bottomPanelHeight) state = state.copyWith(bottomPanelHeight: clamped);
+  }
 
   void _subscribeToEvents() {
     _eventSub = _eventBus.stream.listen((event) {
@@ -1103,7 +1223,8 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
             (geometry['primarySidebarWidth'] as num?)?.toDouble() ?? defaults.primarySidebarWidth,
         secondarySidebarWidth:
             (geometry['secondarySidebarWidth'] as num?)?.toDouble() ?? defaults.secondarySidebarWidth,
-        bottomPanelHeight: (geometry['bottomPanelHeight'] as num?)?.toDouble() ?? defaults.bottomPanelHeight,
+        bottomPanelHeight:
+            _clampHeight((geometry['bottomPanelHeight'] as num?)?.toDouble() ?? defaults.bottomPanelHeight),
         showPrimarySidebar: visibility['showPrimarySidebar'] as bool? ?? defaults.showPrimarySidebar,
         showSecondarySidebar: visibility['showSecondarySidebar'] as bool? ?? defaults.showSecondarySidebar,
         showBottomPanel: visibility['showBottomPanel'] as bool? ?? defaults.showBottomPanel,
@@ -1115,10 +1236,13 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
   }
 
   /// The panel stored as [name]. Layouts saved before the Control Center moved into Source Control
-  /// as "Agent tasks" name it `controlCenter`.
-  static PrimarySidebarPanel? _panelNamed(Object? name) => name == 'controlCenter'
-      ? PrimarySidebarPanel.sourceControl
-      : PrimarySidebarPanel.values.firstWhereOrNull((p) => p.name == name);
+  /// as "Agent tasks" name it `controlCenter`; those saved before the Agent panel took over the
+  /// Tasks panel name it `tasks`.
+  static PrimarySidebarPanel? _panelNamed(Object? name) => switch (name) {
+        'controlCenter' => PrimarySidebarPanel.sourceControl,
+        'tasks' => PrimarySidebarPanel.agent,
+        _ => PrimarySidebarPanel.values.firstWhereOrNull((p) => p.name == name),
+      };
 
   /// Persists the full current layout immediately -- used for toggles/panel
   /// switches, which are infrequent enough not to need debouncing.
@@ -1205,10 +1329,36 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     unawaited(_persist());
   }
 
+  /// Shows the Agent panel in the primary sidebar, on [tab] -- or on the tab it last showed when
+  /// [tab] is null.
+  void showAgentPanel([IdeAgentTab? tab]) {
+    state = state.copyWith(
+      showPrimarySidebar: true,
+      primarySidebarPanel: PrimarySidebarPanel.agent,
+      agentTab: tab,
+    );
+    _publishVisibility('primary', true);
+    unawaited(_persist());
+  }
+
+  /// Switches the Agent panel's tab without opening or closing anything.
+  void selectAgentTab(IdeAgentTab tab) {
+    if (state.agentTab != tab) state = state.copyWith(agentTab: tab);
+  }
+
+  /// Shows the server's agent tasks (WP-04), now the Agent panel's Tasks tab. Kept for the
+  /// `view.tasks` and `view.controlCenter` commands and anything else that still calls it.
+  void showTasksPanel() => showAgentPanel(IdeAgentTab.tasks);
+
   void toggleSecondarySidebar() {
     state = state.copyWith(showSecondarySidebar: !state.showSecondarySidebar);
     _publishVisibility('secondary', state.showSecondarySidebar);
     unawaited(_persist());
+  }
+
+  /// Opens the chat (the secondary sidebar) if it is closed; leaves it open if it is not.
+  void showChatPanel() {
+    if (!state.showSecondarySidebar) toggleSecondarySidebar();
   }
 
   void toggleBottomPanel() {
@@ -1343,7 +1493,7 @@ class ApprovalNotifier extends StateNotifier<ApprovalState> {
     List<PendingApprovalSnapshot> snapshots, {
     required String Function(String root) workspaceIdForRoot,
   }) {
-    final knownIds = state.pendingApprovals.map((a) => a.id).toSet();
+    final knownIds = {...state.pendingApprovals.map((a) => a.id), ..._responding};
     for (final snapshot in snapshots) {
       if (knownIds.contains(snapshot.id)) continue;
       // D6: a write-kind snapshot carries a diff instead of a command string -- `tool` and
@@ -1368,24 +1518,50 @@ class ApprovalNotifier extends StateNotifier<ApprovalState> {
     final snapshotIds = snapshots.map((s) => s.id).toSet();
     final stillPending = state.pendingApprovals.where((a) => snapshotIds.contains(a.id)).toList();
     if (stillPending.length != state.pendingApprovals.length) {
-      state = state.copyWith(pendingApprovals: stillPending);
+      state = state.copyWith(
+        pendingApprovals: stillPending,
+        errors: {...state.errors}..removeWhere((id, _) => !snapshotIds.contains(id)),
+      );
     }
   }
 
-  /// Removes [approvalId] from local state immediately (optimistic -- the UI shouldn't wait on
-  /// the round-trip) and tells the daemon. A failed daemon call is tolerated silently: the next
-  /// poll re-adds the approval if the daemon never actually saw this response, giving the human
-  /// another chance to answer it rather than losing the request.
-  Future<void> respond(String approvalId, bool approved) async {
+  /// Approvals whose answer is on its way to the daemon. The poll must not re-add them while the
+  /// request is in flight, and a failure must be able to put them back.
+  final Set<String> _responding = {};
+
+  /// Answers [approvalId] and says whether the daemon accepted it. The row leaves the list at
+  /// once (the UI shouldn't wait on the round-trip) but comes back, with the daemon's reason in
+  /// [ApprovalState.errors], when the daemon refuses or cannot be reached: swallowing that left
+  /// the agent blocked while the approval flickered back with no explanation (audit C3, e.g. a
+  /// 403 `operator_secret_required`). [ApprovalResponded] is published only for an answer the
+  /// daemon accepted.
+  Future<bool> respond(String approvalId, bool approved) async {
+    final before = state.pendingApprovals;
+    final index = before.indexWhere((a) => a.id == approvalId);
+    final removed = index < 0 ? null : before[index];
+    _responding.add(approvalId);
     state = state.copyWith(
-      pendingApprovals: state.pendingApprovals.where((a) => a.id != approvalId).toList(),
+      pendingApprovals: before.where((a) => a.id != approvalId).toList(),
+      errors: {...state.errors}..remove(approvalId),
     );
     try {
       await _hostdClient.respondToApproval(approvalId, approved);
-    } catch (_) {
-      // Best-effort; see doc comment above.
+    } catch (error) {
+      _responding.remove(approvalId);
+      if (!mounted) return false;
+      final restored = [...state.pendingApprovals];
+      if (removed != null && !restored.any((a) => a.id == approvalId)) {
+        restored.insert(index.clamp(0, restored.length), removed);
+      }
+      state = state.copyWith(
+        pendingApprovals: restored,
+        errors: {...state.errors, approvalId: describeHostdError(error)},
+      );
+      return false;
     }
+    _responding.remove(approvalId);
     _eventBus.publish(ApprovalResponded(approvalId, approved));
+    return true;
   }
 
   @override

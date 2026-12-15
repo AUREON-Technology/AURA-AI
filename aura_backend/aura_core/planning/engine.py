@@ -35,6 +35,7 @@ from ..observability.logging import get_logger
 from ..tools.coding import matching_repository_tool
 from ..domain.text import fold_arabic
 from ..tools.personal_os import matching_personal_os_tool, matching_record_tool
+from ..tools.web_intent import WEB_TOOLS_BY_PREFERENCE, has_web_intent, matching_web_tool
 
 __all__ = ["PlanningEngine", "is_follow_up", "follow_up_goal"]
 
@@ -99,7 +100,13 @@ _MULTI_STEP_MARKERS = (
                r"\b(?:then|and|before|after)\b", re.I),
     re.compile(r"\bfor each\b|\bevery one of\b", re.I),
 )
-_STEP_KINDS = {k.value for k in StepKind}
+#: What a planner may emit. Only these have a real executor: ``tool`` dispatches through the
+#: registry and ``respond`` is the turn's own answer. ``retrieve``/``recall``/``verify``/``reflect``
+#: have no handler anywhere, so a step of that kind is SKIPPED and everything depending on it is
+#: BLOCKED (KAN-138). ``generate`` is executable only on an authoring turn (ADR-062), where the
+#: kernel passes a file-author handler.
+_PLANNABLE_KINDS = frozenset({StepKind.TOOL.value, StepKind.RESPOND.value})
+_AUTHORING_KINDS = _PLANNABLE_KINDS | {StepKind.GENERATE.value}
 
 #: ``${step_id.output}`` -- the data-flow token a plan step's argument uses to say "the actual
 #: value here is whatever an earlier step produced", instead of the model authoring free-text
@@ -230,6 +237,10 @@ def select_tool_lines(
     """
     goal_words = _words(goal_text)
     goal_lower = goal_text.lower()
+    # A goal in another language than the tool descriptions (Arabic, mostly) overlaps with none
+    # of them, so the web tools could be cut from a full tool block on exactly the turn that
+    # was planned to reach them (``matching_web_tool``). Such a goal ranks them first.
+    web_goal = has_web_intent(goal_text)
     scored: list[tuple[int, int, Mapping[str, Any]]] = []
     for index, tool in enumerate(tools):
         name = str(tool.get("name", ""))
@@ -238,6 +249,8 @@ def select_tool_lines(
         )
         if name and name.lower() in goal_lower:
             score += 100
+        if web_goal and name in WEB_TOOLS_BY_PREFERENCE:
+            score += 50 - WEB_TOOLS_BY_PREFERENCE.index(name)
         scored.append((-score, index, tool))
     scored.sort(key=lambda item: (item[0], item[1]))
     lines: list[str] = []
@@ -326,6 +339,12 @@ class PlanningEngine:
         # produces the model explaining it cannot reach a repository -- with the tools that
         # could have sitting unused. Only fires when such a tool is actually offered.
         if matching_repository_tool(text, available_tools):
+            return True
+        # And for the web tools: "what is the dollar rate today?", "search the central bank's
+        # site", or a pasted link is short and names no second step, yet only web_search or
+        # fetch_url can answer it. Skipping planning there produced "I have no current data"
+        # and "I cannot access the internet" with both tools offered (2026-12-14).
+        if matching_web_tool(text, available_tools):
             return True
         if len(text) < 40:
             return False
@@ -420,7 +439,10 @@ class PlanningEngine:
             )
             usage = getattr(response, "usage", None)
             generation_tokens = int(getattr(usage, "total_tokens", 0) or 0)
-            steps = self._parse_steps(response.text, available_tools={t.get("name") for t in available_tools})
+            steps = self._parse_steps(
+                response.text, available_tools={t.get("name") for t in available_tools},
+                authoring=authoring,
+            )
             if not steps:
                 # The router call succeeded -- this is not the except-block's "provider is
                 # down" case -- but the response still produced nothing usable. Without this,
@@ -463,7 +485,9 @@ class PlanningEngine:
         )
         return plan
 
-    def _parse_steps(self, text: str, *, available_tools: set[str | None]) -> list[PlanStep]:
+    def _parse_steps(
+        self, text: str, *, available_tools: set[str | None], authoring: bool = False,
+    ) -> list[PlanStep]:
         """Parse and *validate* the model's plan.
 
         Three things are enforced here, each of which the model gets wrong regularly:
@@ -485,9 +509,14 @@ class PlanningEngine:
         for index, raw in enumerate(raw_steps):
             if not isinstance(raw, Mapping):
                 continue
-            kind_value = str(raw.get("kind", "generate")).lower()
-            if kind_value not in _STEP_KINDS:
-                kind_value = "generate"
+            allowed = _AUTHORING_KINDS if authoring else _PLANNABLE_KINDS
+            kind_value = str(raw.get("kind", "respond")).strip().lower()
+            if kind_value not in allowed:
+                # Normalise to RESPOND rather than drop: dropping would orphan `depends_on`
+                # references, and a respond step is the one non-tool step that is executed.
+                logger.debug("plan step kind not executable; normalised to respond",
+                             extra={"kind": kind_value})
+                kind_value = "respond"
             kind = StepKind(kind_value)
 
             tool = raw.get("tool") or None

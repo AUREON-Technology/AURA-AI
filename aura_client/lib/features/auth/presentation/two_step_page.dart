@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/auth/identity_service.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/network/aura_failure.dart';
 import '../../../l10n/l10n.dart';
 import '../../workspaces/presentation/workspace_providers.dart' show confirm;
 import 'login_page.dart' show identityErrorText;
@@ -33,6 +34,10 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
   bool _busy = false;
   String? _error;
 
+  /// Set when the list of second factors could not be read: the page then says so with Retry,
+  /// instead of spinning forever above the error (audit UX-08).
+  bool _loadFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -50,11 +55,29 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
   IdentityService get _identity => ref.read(identityServiceProvider);
 
   Future<void> _load() async {
+    if (_loadFailed) {
+      setState(() {
+        _loadFailed = false;
+        _error = null;
+      });
+    }
     try {
       final factors = await _identity.secondFactors();
       if (mounted) setState(() => _factors = factors);
     } on IdentityError catch (e) {
-      if (mounted) setState(() => _error = identityErrorText(e.kind, context.l10n));
+      if (mounted) {
+        setState(() {
+          _loadFailed = _factors == null;
+          _error = identityErrorText(e.kind, context.l10n);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadFailed = _factors == null;
+          _error = AuraFailure.from(e).message;
+        });
+      }
     }
   }
 
@@ -70,6 +93,8 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
       setState(() => _error = e.kind == IdentityErrorKind.wrongCode
           ? context.l10n.twoStepWrongCode
           : identityErrorText(e.kind, context.l10n));
+    } catch (e) {
+      if (mounted) setState(() => _error = AuraFailure.from(e).message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -124,8 +149,18 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
     final children = <Widget>[Text(l10n.twoStepIntro), const SizedBox(height: AuraSpacing.lg)];
     if (!verified) {
       children.add(Text(l10n.twoStepVerifyEmailFirst, key: const Key('two-step-verify-email')));
+    } else if (factors == null && _loadFailed) {
+      children.add(Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: AuraButton(
+          key: const Key('two-step-retry'),
+          label: l10n.retry,
+          variant: AuraButtonVariant.secondary,
+          onPressed: _load,
+        ),
+      ));
     } else if (factors == null) {
-      children.add(const Center(child: CircularProgressIndicator()));
+      children.add(const AuraSkeletonCard(key: Key('two-step-loading'), height: 72));
     } else if (factors.isNotEmpty) {
       children.add(Text(l10n.twoStepOn, key: const Key('two-step-on')));
       for (final factor in factors) {

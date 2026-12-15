@@ -32,6 +32,7 @@ import '../data/engineer_sessions.dart';
 import '../data/host_devices_repository.dart';
 import 'engineer_consent_sheet.dart';
 import 'engineer_drafts.dart';
+import 'engineer_session_header.dart';
 import 'engineer_session_notice_bar.dart';
 import 'engineer_session_status.dart';
 import 'git_init_prompt.dart';
@@ -294,12 +295,8 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     final setting = ref.watch(conversationSettingsProvider).value?[_id];
     final automatic = ref.watch(conversationTitleProvider(_id)).value;
     final title = setting?.title ?? automatic ?? l10n.engineerNewSession;
-    final status = ref
-        .watch(engineerSessionsProvider)
-        .value
-        ?.where((s) => s.id == _id)
-        .firstOrNull
-        ?.status;
+    final listed = ref.watch(engineerSessionsProvider).value?.where((s) => s.id == _id).firstOrNull;
+    final status = listed?.status;
 
     final folder = messages == null ? null : _folderFor(messages);
     final path = folder?.path;
@@ -325,13 +322,13 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                   icon: const Icon(Icons.close),
                   onPressed: widget.onClosed,
                 ),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
-              if (status != null) EngineerStatusLabel(status),
-            ],
+          // Centred, with "● status · project" under the name (the navy design's session header).
+          centerTitle: true,
+          title: EngineerSessionTitle(
+            title: title,
+            status: status == null ? null : EngineerStatusLabel.wordFor(l10n, status),
+            statusColor: status == null ? null : EngineerStatusLabel.colorFor(palette, status),
+            project: listed?.project,
           ),
           actions: [
             PopupMenuButton<String>(
@@ -380,6 +377,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
               child: ChatComposer(
                 controller: _controller,
                 isMobile: true,
+                engineerStyle: true,
                 onSend: () => unawaited(_send()),
                 conversationId: _id,
                 agentId: kEngineerAgentId,
@@ -425,6 +423,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             isUser: message.role == 'user',
             userPrompt: promptFor[message.id],
             engineerApproval: true,
+            engineerLayout: true,
           );
         },
       ),
@@ -497,9 +496,9 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 Icon(Icons.cloud_off_outlined, size: 16, color: palette.danger),
                 const SizedBox(width: AuraSpacing.sm),
                 Expanded(child: Text(problem, style: TextStyle(fontSize: 12, color: palette.danger))),
+                // Standard density: a 48 dp target (audit 2026-12-08, ENG-C06).
                 IconButton(
                   tooltip: l10n.engineerDesktopRefresh,
-                  visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
                   onPressed: () => ref.invalidate(hostFoldersProvider),
                 ),

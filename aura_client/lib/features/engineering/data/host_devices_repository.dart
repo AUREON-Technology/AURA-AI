@@ -139,4 +139,5 @@ final hostDevicesRepositoryProvider = Provider<HostDevicesRepository>(
 
 final pairedComputersProvider = FutureProvider.autoDispose<PairedComputers>(
   (ref) => ref.read(hostDevicesRepositoryProvider).list(),
+  retry: (_, _) => null,
 );

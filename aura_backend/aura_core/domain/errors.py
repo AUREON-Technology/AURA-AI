@@ -56,7 +56,7 @@ __all__ = [
     "IndexNotReadyError",
     "ToolError",
     "ToolNotFoundError",
-    "ToolExecutionError",
+    "ToolExecutionError", "ToolUpstreamError",
     "ToolTimeoutError",
     "SafetyViolationError",
     "PlanningError",
@@ -562,6 +562,20 @@ class ToolExecutionError(ToolError):
     kind = "tool_execution_error"
     http_status = 502
     retryable = True
+
+
+class ToolUpstreamError(ToolExecutionError):
+    """A tool failed because a service it called refused or failed, with that failure's own kind.
+
+    ``kind`` is chosen per instance (``authentication_error``, ``authorization_error``,
+    ``not_found``, ``rate_limited``, ...) so recovery and the replanner can tell "reconnect the
+    account" from "try again later" from "that does not exist" -- all of which used to collapse
+    into ``tool_execution_error`` (AG-036).
+    """
+
+    def __init__(self, message: str, *, tool: str, kind: str, retryable: bool = False, **kwargs: Any) -> None:
+        super().__init__(message, tool=tool, retryable=retryable, **kwargs)
+        self.kind = kind
 
 
 class ToolTimeoutError(ToolError):

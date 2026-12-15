@@ -662,6 +662,11 @@ class GitService {
     String? baseBranch,
   }) async {
     final branch = branchName ?? 'aura/task-$taskId';
+    // `base_branch` arrives from the backend and is passed to git positionally: a value starting
+    // with `-` would be read as an option of `git worktree add` (audit 2026-12-08, ENG-D03).
+    if (baseBranch != null && (baseBranch.isEmpty || baseBranch.startsWith('-'))) {
+      throw GitCommandError('base branch "$baseBranch" is not a branch name');
+    }
     final worktreePath = p.join(cwd, '.aura-workspaces', taskId);
 
     await _excludeFromGitStatus(cwd, '.aura-workspaces/');

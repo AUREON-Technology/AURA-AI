@@ -82,6 +82,12 @@ def register_workspace_ops(
         model_config = ConfigDict(extra="forbid")
         user_id: str = Field(min_length=1, max_length=256)
 
+    class DeletionCheck(BaseModel):
+        #: An App Store / Google Play subscription that keeps charging after the team is deleted.
+        store_subscription_live: bool
+        #: ``apple`` or ``google``: where it is cancelled. None when nothing is live.
+        store: str | None = None
+
     class AcceptRequest(BaseModel):
         model_config = ConfigDict(extra="forbid")
         token: str = Field(max_length=200)
@@ -117,6 +123,13 @@ def register_workspace_ops(
     async def delete_workspace(workspace_id: str, caller=Depends(principal)) -> Response:
         await tenancy.delete_team(person(caller), workspace_id)
         return Response(status_code=204)
+
+    @router.get("/workspaces/{workspace_id}/deletion-check", response_model=DeletionCheck)
+    async def deletion_check(workspace_id: str, caller=Depends(principal)) -> DeletionCheck:
+        """Read before the delete confirmation (FR-030, D-BILL-3): ``store_subscription_live`` is
+        true while an App Store / Google Play subscription keeps charging after the team is gone;
+        ``store`` (``apple``/``google``) says where it is cancelled. Owner only, like the delete."""
+        return DeletionCheck(**await tenancy.deletion_check(person(caller), workspace_id))
 
     @router.get("/workspaces/{workspace_id}/members")
     async def list_members(workspace_id: str, caller=Depends(principal)) -> JSONResponse:

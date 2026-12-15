@@ -207,6 +207,41 @@ class TestPlanParsing:
         assert plan.steps[0].arguments == {"query": "expense cap"}
         assert plan.steps[2].kind is StepKind.RESPOND
 
+    async def test_kinds_nothing_executes_are_normalised_to_respond(self) -> None:
+        """KAN-138: retrieve/recall/verify/reflect/generate (and a missing or unknown kind) have
+        no handler, so the planner may not emit them; they become RESPOND steps, tool cleared,
+        dependencies kept."""
+        body = json.dumps({"steps": [
+            {"id": "a", "kind": "tool", "tool": "search_knowledge", "description": "Find it"},
+            *[{"id": k, "kind": k, "tool": "search_knowledge", "depends_on": ["a"],
+               "description": f"{k} step"} for k in ("retrieve", "recall", "verify", "reflect", "generate")],
+            {"id": "nokind", "description": "no kind given"},
+            {"id": "junk", "kind": "tool|retrieve|respond", "description": "copied the enum"},
+        ]})
+        plan = await _engine(body).plan(
+            Goal(description="g"), available_tools=TOOLS, max_steps=10)
+
+        assert plan.steps[0].kind is StepKind.TOOL
+        for step in plan.steps[1:]:
+            assert step.kind is StepKind.RESPOND
+            assert step.tool is None
+        assert plan.steps[1].depends_on == (StepId("s1"),)
+
+    async def test_generate_is_still_allowed_on_an_authoring_plan(self) -> None:
+        body = json.dumps({"steps": [
+            {"id": "a", "kind": "generate", "description": "write app.py",
+             "arguments": {"path": "app.py", "instructions": "hello"}},
+        ]})
+        plan = await _engine(body).plan(
+            Goal(description="g"), available_tools=TOOLS, authoring=True)
+
+        assert plan.steps[0].kind is StepKind.GENERATE
+
+    def test_the_planner_prompt_offers_only_tool_and_respond(self) -> None:
+        text = build_default_registry().get("task.plan_decomposition").body
+        assert "exactly one of these two words: tool, respond" in text
+        assert "retrieve, recall" not in text
+
     async def test_a_step_naming_an_unknown_tool_keeps_its_kind_and_name(self) -> None:
         """This used to demote the step to GENERATE, on the reasoning that a step which "can
         never succeed" should still "let the plan make progress". It did the opposite, and the
@@ -240,10 +275,10 @@ class TestPlanParsing:
 
         assert [s.description for s in plan.steps] == ["Say something"]
 
-    async def test_an_unknown_step_kind_falls_back_to_generate(self) -> None:
+    async def test_an_unknown_step_kind_falls_back_to_respond(self) -> None:
         body = json.dumps({"steps": [{"kind": "teleport", "description": "Do the thing"}]})
         plan = await _engine(body).plan(Goal(description="g"), available_tools=TOOLS)
-        assert plan.steps[0].kind is StepKind.GENERATE
+        assert plan.steps[0].kind is StepKind.RESPOND
 
     async def test_a_dependency_on_a_nonexistent_step_is_dropped(self) -> None:
         """Keeping it would produce a plan whose steps are never ready -- a silent hang."""

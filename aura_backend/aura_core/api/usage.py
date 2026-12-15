@@ -3,6 +3,12 @@
     GET /me/usage            this month at a glance: messages, storage, tokens, limits, subscription
     GET /me/usage/history    messages per month, and tokens and cost per day
     GET /plans               every plan and what it allows
+    GET /public/plans        the same list without a session, for the public plans page
+
+``/public/plans`` is the website's plans and prices page (web.aureon-ai.tech/plans): the same body
+as ``/plans``, which holds no one's data -- only the catalogue, what a new checkout pays and any
+running sale -- so it answers without a session, limited per address. It reads the same pricing
+service a checkout does, so the page can never show a price billing would not charge.
 
 ``/me`` is the caller's **personal** workspace. A team's plan, usage and billing are still
 ``/workspaces/{id}/plan`` and ``/workspaces/{id}/billing`` (any member, and owner or admin): the
@@ -64,6 +70,7 @@ def register_usage_ops(
     JSONResponse: Any,
     enforce_rate_limit: Callable,
     Request: Any,
+    enforce_anonymous_rate_limit: Callable | None = None,
 ) -> None:
     from fastapi import Query
 
@@ -164,14 +171,31 @@ def register_usage_ops(
             },
         })
 
-    @router.get("/plans")
-    async def list_plans(request: Request, caller: Any = Depends(principal)) -> Any:
-        await enforce_rate_limit(request, caller, "read")
+    async def plan_catalogue() -> list[dict[str, Any]]:
         plans = getattr(container, "plans", None)
         catalogue = plans.catalogue if plans is not None else {}
-        return JSONResponse(content={"plans": [
+        # WP-17 (FR-040): the price before checkout, VAT included, per seat for per-seat plans --
+        # only while billing is on. ``sale_percent`` is a running sale; it reduces web and desktop
+        # (Fawry) payments only, so store builds must not show it (D-BILL-24, E-6).
+        from ..domain.pricing import PER_SEAT_PLANS
+
+        prices: dict = {}
+        sales: dict = {}
+        billing = getattr(container, "billing", None)
+        pricing = getattr(billing, "pricing", None) if billing is not None and billing.settings.enabled else None
+        if pricing is not None:
+            prices = await pricing.gross_table(existing=False)
+            now = pricing.clock.now()
+            for sale in await pricing.store.sales(since=now):
+                if sale.runs_at(now):
+                    for plan_id in ([sale.plan_id] if sale.plan_id else list(prices)):
+                        sales[plan_id] = max(sales.get(plan_id, 0), sale.percent)
+        return [
             {
                 "id": p.id,
+                "price_piastres": prices.get(p.id),
+                "price_per_seat": p.id in PER_SEAT_PLANS,
+                "sale_percent": sales.get(p.id),
                 "messages_per_month": p.messages_per_month,
                 "messages_pooled_per_seat": p.messages_pooled_per_seat,
                 "engineer": p.engineer,
@@ -182,4 +206,20 @@ def register_usage_ops(
                 "workspace_kinds": sorted(k.value for k in p.workspace_kinds),
             }
             for p in catalogue.values()
-        ]})
+        ]
+
+    @router.get("/plans")
+    async def list_plans(request: Request, caller: Any = Depends(principal)) -> Any:
+        await enforce_rate_limit(request, caller, "read")
+        return JSONResponse(content={"plans": await plan_catalogue()})
+
+    @router.get("/public/plans")
+    async def list_public_plans(request: Request) -> Any:
+        """No session: the public plans page reads it from another origin (CORS allows the web
+        origin). Cached briefly, so a price change shows on the page within a minute."""
+        if enforce_anonymous_rate_limit is not None:
+            await enforce_anonymous_rate_limit(request, "read")
+        return JSONResponse(
+            content={"plans": await plan_catalogue()},
+            headers={"Cache-Control": "public, max-age=60"},
+        )

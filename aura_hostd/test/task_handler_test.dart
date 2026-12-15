@@ -49,6 +49,65 @@ void main() {
     });
   });
 
+  // Audit D-P3 (2026-12-10): `File.existsSync` is true for a FIFO, and a synchronous read of one
+  // with no writer never returns -- the whole daemon stalled. POSIX only (mkfifo). Without the fix
+  // these hang rather than fail, which is why each read also carries a timeout.
+  group('only regular files are read or written', () {
+    late String pipe;
+    setUp(() {
+      pipe = p.join(workspaceDir.path, 'pipe');
+      if (!Platform.isWindows) Process.runSync('mkfifo', [pipe]);
+    });
+
+    test('read_file refuses a named pipe instead of blocking on it', () async {
+      if (Platform.isWindows) return;
+      expect(FileSystemEntity.typeSync(pipe), FileSystemEntityType.pipe);
+      await expectLater(
+        handler.readFile({'path': 'pipe'}).timeout(const Duration(seconds: 5)),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+    });
+
+    test('a write over a named pipe is refused before it reads the pipe for its diff', () async {
+      if (Platform.isWindows) return;
+      roots.setTrusted(workspaceDir.path, true);
+      await expectLater(
+        handler.writeFile({'path': 'pipe', 'content': 'x'}).timeout(const Duration(seconds: 5)),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+    });
+
+    test('a write or multi-file write over a directory is refused the same way, on every platform',
+        () async {
+      // The same check that refuses a pipe; a directory is the non-regular file Windows can make.
+      roots.setTrusted(workspaceDir.path, true);
+      Directory(p.join(workspaceDir.path, 'out')).createSync();
+      await expectLater(
+        handler.writeFile({'path': 'out', 'content': 'x'}),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+      await expectLater(
+        handler.writeFiles({
+          'operations': [
+            {'path': 'fine.txt', 'content': 'a'},
+            {'path': 'out', 'content': 'b'},
+          ],
+        }),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+      expect(File(p.join(workspaceDir.path, 'fine.txt')).existsSync(), isFalse,
+          reason: 'one bad operation writes nothing');
+    });
+
+    test('a directory is refused by read_file as not a regular file', () async {
+      Directory(p.join(workspaceDir.path, 'src')).createSync();
+      await expectLater(
+        handler.readFile({'path': 'src'}),
+        throwsA(isA<RpcError>().having((e) => e.code, 'code', HostdErrorCode.notARegularFile)),
+      );
+    });
+  });
+
   test('createTask returns a fresh, non-empty task_id each time', () async {
     final a = await handler.createTask(const {});
     final b = await handler.createTask(const {});
@@ -367,6 +426,24 @@ void main() {
       gate.writeAsStringSync('');
       final result = await running.timeout(const Duration(seconds: 10));
       expect(result['exit_code'], 0, reason: 'the command was left running, not killed');
+      expect(handler.orphanedCommands(), isEmpty);
+    });
+
+    test('the Host panel can stop commands from a dropped connection, and only those (audit D-P3)',
+        () async {
+      if (Platform.isWindows) return; // sh.
+      roots.setTrusted(workspaceDir.path, true);
+      final running = handler.run({
+        'command': ['sh', '-c', 'sleep 30'],
+        'timeout_s': 60,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(await handler.stopOrphanedCommands(), 0, reason: 'a command on the live connection was stopped');
+
+      handler.markRunningOrphaned();
+      expect(await handler.stopOrphanedCommands(), 1);
+      final result = await running.timeout(const Duration(seconds: 10));
+      expect(result['exit_code'], isNot(0), reason: 'the command ran to its end instead of being stopped');
       expect(handler.orphanedCommands(), isEmpty);
     });
 
@@ -1607,6 +1684,7 @@ void main() {
       test('is off by default: an approved remote command runs with nothing on the desktop queue', () async {
         setRemoteControl(true);
         setRemoteTerminal(true);
+        setTrusted(true); // OD-4: an untrusted folder is always asked; the switch is about the rest
         expect(config.remoteLocalApprovalRequired(), isFalse);
         final taskId = await remoteTask();
         expect((await handler.run(runParams(taskId, 'mkdir ok')))['exit_code'], 0);
@@ -1718,6 +1796,7 @@ void main() {
       });
 
       test('it does not stop the phone editing files, which keep their own confirmation', () async {
+        setTrusted(true); // the computer's own approval (OD-4) is not what this is about
         setRemoteControl(true);
         setRemoteTerminal(false);
         final taskId = await remoteTask();
@@ -1731,6 +1810,7 @@ void main() {
       });
 
       test('switched on, a command still needs the phone\'s confirmation (no auto-approve)', () async {
+        setTrusted(true);
         setRemoteControl(true);
         setRemoteTerminal(true);
         final taskId = await remoteTask();
@@ -1746,6 +1826,7 @@ void main() {
       });
 
       test('switching it off refuses the very next command of a task already under way', () async {
+        setTrusted(true);
         setRemoteControl(true);
         setRemoteTerminal(true);
         final taskId = await remoteTask();
@@ -1773,6 +1854,7 @@ void main() {
     });
 
     test('turning remote control off refuses the very next call of a remote task', () async {
+      setTrusted(true);
       setRemoteControl(true);
       final taskId = await remoteTask();
       final ran = await handler.run({
@@ -1879,7 +1961,9 @@ void main() {
       expect(approvals.list(), isEmpty);
     });
 
-    for (final trusted in [false, true]) {
+    // OD-4 (owner decision 2026-12-10, audit ENG-D05): only a *trusted* folder takes the phone's
+    // confirmation alone. In an untrusted one the computer is asked too (the next test).
+    for (final trusted in [true]) {
       final folder = trusted ? 'trusted' : 'untrusted';
       test('a confirmed remote command and writes run in an $folder folder without asking the '
           'desktop', () async {
@@ -1915,7 +1999,41 @@ void main() {
       });
     }
 
+    test('in an untrusted folder a confirmed remote command and write are also held on the '
+        'computer, whatever the backend asserts (OD-4)', () async {
+      setTrusted(false);
+      setRemoteControl(true);
+      expect(config.remoteLocalApprovalRequired(), isFalse, reason: 'the switch stays off');
+      final taskId = await remoteTask();
+      Future<void> approveNext() async {
+        for (var i = 0; i < 200 && approvals.list().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(approvals.list(), hasLength(1));
+        approvals.respond(approvals.list().single.id, true);
+      }
+
+      final running = handler.run({
+        'task_id': taskId,
+        'command': ['sh', '-c', 'mkdir held_dir'],
+        'timeout_s': 5.0,
+        'confirmed': true,
+      });
+      await approveNext();
+      expect((await running)['exit_code'], 0);
+
+      final writing = handler.writeFile(
+          {'task_id': taskId, 'path': 'held.txt', 'content': 'hi', 'confirmed': true});
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(File(p.join(root, 'held.txt')).existsSync(), isFalse, reason: 'written before approval');
+      await approveNext();
+      expect((await writing)['bytes_written'], 2);
+    });
+
     test('a confirmed remote command still gets the minimal environment (G-06)', () async {
+      // Trusted, so the phone's confirmation alone runs it: in an untrusted folder OD-4 would
+      // hold it for the computer too, and this test is about the environment, not approval.
+      setTrusted(true);
       setRemoteControl(true);
       handler.parentEnvironment = {...Platform.environment, 'AURA_TEST_PLANTED_SECRET': 'hunter2'};
       final taskId = await remoteTask();

@@ -41,6 +41,7 @@ from ..agents.registry import AgentRegistry
 from ..agents.tasks import AgentTaskLimitError, AgentTaskManager, TaskResult
 from ..domain.caller_context import CallerContext
 from ..domain.connectors import CONNECTOR_TOKEN_PREFIX
+from ..llm.sensitivity import current_data_scope
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import CorrelationId
 from ..domain.tools import (
@@ -163,7 +164,9 @@ def build_delegation_tools(
         description += (
             " With background=true it returns immediately with an agent_task_id; use "
             "get_agent_task to read the result, list_agent_tasks to see running ones and "
-            "cancel_agent_task to stop one."
+            "cancel_agent_task to stop one. A background sub-task is strictly read-only: it can "
+            "search and read but cannot create, change or delete anything, so never background "
+            "work that has to write."
         )
 
     @tool(
@@ -257,6 +260,9 @@ def build_delegation_tools(
             # WP8: a delegated sub-turn acts for the same device as its parent, so a phone cannot
             # reach the desktop unheld by going through the orchestrator.
             origin=(context.metadata or {}).get("origin"),
+            # The same open desktop workspace (AG-028): without it an Engineer child works in the
+            # daemon's "first granted root", not the folder the person has open.
+            workspace_root=(context.metadata or {}).get("workspace_root"),
             # The same person's clock: a delegated sub-turn writing a calendar event reads "14:30"
             # in the user's zone, not the server's.
             timezone=context.timezone,
@@ -264,9 +270,36 @@ def build_delegation_tools(
             connector_tokens={key.removeprefix(CONNECTOR_TOKEN_PREFIX): token
                               for key, token in context.credentials.items()
                               if key.startswith(CONNECTOR_TOKEN_PREFIX)},
+            # A child is never less strict than its parent (AG-012): the same local-only demand, the
+            # same routing policy, and a data classification no lower than the parent's by now --
+            # the last also on the background path, which outlives the parent's own scope.
+            require_local=bool((context.metadata or {}).get("require_local")),
+            routing_policy=(context.metadata or {}).get("routing_policy"),
+            inherited_classification=(
+                scope.level if (scope := current_data_scope()) is not None else None),
             # The sub-turn's tokens are the same person's: they count against their plan too.
             on_tokens=(context.metadata or {}).get("on_tokens"),
+            admit_child=(context.metadata or {}).get("admit_child"),
         )
+
+        if background:
+            # AG-029: a background child can run for up to the task deadline (1080 s by default), long after the request that carried
+            # the person's delegated-connector sign-ins has ended. A queued task never stores them
+            # (tasks/runner.py NOT_CARRIED_FIELDS); a background child gets the same: it acts
+            # without those connectors rather than keeping a live sign-in past its request.
+            child_request = dataclasses.replace(child_request, connector_tokens={})
+            # WP-03 (G-02, BR-001): nobody is watching a background child, and the record tools
+            # (create_* / update_* / delete_*) are side-effecting yet never ask for confirmation at
+            # PERSONAL sensitivity -- so it is handed only tools that change nothing. A write is not
+            # refused halfway; it is not on offer. Prefix grants (MCP) are dropped: a tool the server
+            # cannot classify is not provably read-only. A kernel that cannot say what is read-only
+            # gets an empty grant: fail closed.
+            lister = getattr(kernel(), "read_only_tool_names", None)
+            readable = lister() if callable(lister) else frozenset()
+            granted = readable if child_request.delegated_tool_grant is None else (
+                readable & child_request.delegated_tool_grant)
+            child_request = dataclasses.replace(
+                child_request, delegated_tool_grant=frozenset(granted), delegated_tool_prefixes=frozenset())
 
         def with_handoff(request: Any, record: Any) -> Any:
             # DATA channel, as context: fenced with the child turn's nonce and put through the
@@ -327,6 +360,12 @@ def build_delegation_tools(
                 except Exception as exc:
                     await finish(None, error=str(getattr(exc, "message", None) or type(exc).__name__))
                     raise
+                if getattr(getattr(result, "telemetry", None), "error_kind", None) == "turn_stopped":
+                    # The kill switch ended this child (the kernel answers a stop as a result, not a raise):
+                    # it is a cancel, not a failure (AG-016).
+                    if handoff_ref[0] is not None:
+                        await _record_cancelled(handoffs, owner, handoff_ref[0].id)
+                    raise asyncio.CancelledError()
                 if result.needs_confirmation or result.pending_tool_calls:
                     refusal = nested_refusal(result)
                     await finish(result, error=refusal)
@@ -338,13 +377,44 @@ def build_delegation_tools(
                 await finish(result)
                 return TaskResult(ok=True, text=result.text)
 
+            # KAN-193: a child that outlives this turn is one more message of the caller's plan,
+            # reserved now and given back if it does not produce an answer -- the rule the turn
+            # itself follows. The plan's refusal reaches the model as the tool's error.
+            admit_child = (context.metadata or {}).get("admit_child")
+            give_back: Any = None
+            if admit_child is not None:
+                try:
+                    give_back = await admit_child()
+                except Exception as exc:
+                    raise ToolExecutionError(
+                        str(getattr(exc, "message", None) or exc), tool="delegate_to_agent") from exc
+            charged = runner
+            if give_back is not None:
+                async def charged() -> TaskResult:  # noqa: F811 -- the same runner, with the refund
+                    try:
+                        result = await runner()
+                    except BaseException:
+                        await _give_back(give_back)
+                        raise
+                    if not result.ok:
+                        await _give_back(give_back)
+                    return result
+
             try:
                 task = await tasks.submit(
-                    owner_id=owner, agent_id=target_spec.id, subtask=subtask, runner=runner,
+                    owner_id=owner, agent_id=target_spec.id, subtask=subtask, runner=charged,
                     handoff_id=preassigned,
+                    parent_run_id=str(context.correlation_id),
+                    run_id=str(child_request.correlation_id),
                 )
             except AgentTaskLimitError as exc:
+                if give_back is not None:
+                    await _give_back(give_back)
                 raise ToolExecutionError(str(exc), tool="delegate_to_agent") from exc
+            except BaseException:
+                if give_back is not None:
+                    await _give_back(give_back)
+                raise
             return json.dumps({
                 "agent_task_id": task.id, "status": task.status, "agent": task.agent_id,
                 **({"handoff_id": preassigned} if preassigned is not None else {}),
@@ -370,6 +440,13 @@ def build_delegation_tools(
     if use_handoff:
         out += _build_handoff_tools(handoffs)
     return out
+
+
+async def _give_back(give_back: Any) -> None:
+    try:
+        await give_back()
+    except Exception:
+        logger.warning("could not give back a background child's reserved message", exc_info=True)
 
 
 def _turn_failure(result: Any) -> str | None:
@@ -516,6 +593,10 @@ def _build_handoff_tools(handoffs: HandoffStore) -> list[Tool]:
         category=ToolCategory.SYSTEM,
         sensitivity=ToolSensitivity.PERSONAL,
         timeout_s=10.0,
+        # It lists every handoff the person made with each one's goal, which can carry what they said
+        # in a personal conversation: never read in a team turn (ADR-034 §5), as `list_agent_tasks`.
+        # Reading one by the id this turn was given (`get_handoff`) is not tagged.
+        tags=(PERSONAL_DATA_TAG,),
     )
     async def list_handoffs(context: ToolContext, limit: int = 10) -> str:
         found = await handoffs.recent(context.user_id.value, limit=limit)

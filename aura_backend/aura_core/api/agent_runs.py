@@ -40,10 +40,12 @@ from typing import Any, Callable
 from ..domain.agent_runs import AgentRunStatus
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..domain.identifiers import AgentRunId
+from ..kernel.active_turns import MAX_PAUSE_S
 
 #: A ``running`` run untouched for this long has lost its worker. The loop saves on every step and
 #: its own deadline defaults to 600 s, so a live run is rewritten far more often than this.
-STALE_RUN_S = 900
+#: A run held by a pause is not saved either, for up to ``MAX_PAUSE_S``, so that is added (AG-025).
+STALE_RUN_S = 900 + int(MAX_PAUSE_S)
 DEFAULT_LOGS_LIMIT = 200
 MAX_LOGS_LIMIT = 500
 

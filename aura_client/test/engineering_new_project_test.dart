@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
 import 'package:aura_client/features/engineering/data/github_integration_repository.dart';
@@ -60,6 +61,12 @@ class _Rig {
   List<(String, Uint8List)> picks = [];
   bool failUploads = false;
 
+  /// What an upload throws instead of the generic failure, when set.
+  Object? uploadError;
+
+  /// `GET /capabilities`' `agent_tasks.max_attachment_bytes`; null answers without it (older server).
+  int? attachmentLimit;
+
   /// `GET /runtime/status`'s `connected`; null answers 403 (no Engineer grant).
   bool? connected;
 
@@ -81,6 +88,12 @@ class _Rig {
               ? http.Response('{"error":"forbidden","message":"no"}', 403)
               : http.Response(jsonEncode({'connected': connected, 'device_id': null, 'connected_since': null}), 200);
         }
+        if (request.method == 'GET' && request.url.path == '/api/v3/capabilities') {
+          return http.Response(
+            jsonEncode({if (attachmentLimit != null) 'agent_tasks': {'max_attachment_bytes': attachmentLimit}}),
+            200,
+          );
+        }
         if (request.method == 'POST' && request.url.path == '/api/v3/agents/tasks') {
           submitted.add(jsonDecode(request.body) as Map<String, dynamic>);
           return http.Response(
@@ -97,6 +110,7 @@ class _Rig {
   Future<TaskAttachment> upload(String name, Uint8List bytes) async {
     uploaded.add(name);
     if (failUploads) throw Exception('offline');
+    if (uploadError != null) throw uploadError!;
     final unreadable = name.endsWith('.png');
     return TaskAttachment(
       id: 'att-$name', name: name, bytes: bytes.length, kind: unreadable ? 'binary' : 'text',
@@ -327,6 +341,62 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-notes.txt-status'))).data, 'Read');
     await _tapKey(tester, 'new-project-submit');
     expect(rig.submitted.single['attachments'], ['att-notes.txt']);
+  });
+
+  testWidgets('INT-001: a file over the advertised limit is not sent, and says why', (tester) async {
+    final rig = _Rig()
+      ..attachmentLimit = 2500000
+      ..picks = [('big.zip', Uint8List(2500001))];
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-attach');
+    expect(rig.uploaded, isEmpty);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-big.zip-status'))).data, 'Upload failed');
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('new-project-file-big.zip-error'))).data,
+      contains('2.5 MB'),
+    );
+  });
+
+  testWidgets('INT-001: a 413 from the edge names the limit the server advertised', (tester) async {
+    final rig = _Rig()
+      ..attachmentLimit = 25000000
+      ..uploadError = const AuraApiError(error: 'unknown', message: 'Request Entity Too Large', retryable: false, statusCode: 413)
+      ..picks = [('a.pdf', Uint8List.fromList([1]))];
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-attach');
+    expect(rig.uploaded, ['a.pdf']);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-a.pdf-error'))).data, contains('25 MB'));
+  });
+
+  testWidgets('INT-001: a 422 with limit_bytes reports that limit even when /capabilities did not', (tester) async {
+    final rig = _Rig()
+      ..uploadError = const AuraApiError(
+        error: 'validation_error',
+        message: 'the file is larger than the upload limit',
+        retryable: false,
+        statusCode: 422,
+        details: {'limit_bytes': 1500000},
+      )
+      ..picks = [('a.pdf', Uint8List.fromList([1]))];
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-attach');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('new-project-file-a.pdf-error'))).data, contains('1.5 MB'));
+  });
+
+  testWidgets('INT-001: any other failure shows its own reason, not a size message', (tester) async {
+    final rig = _Rig()
+      ..attachmentLimit = 25000000
+      ..uploadError = const AuraApiError(error: 'unknown', message: 'boom', retryable: true, statusCode: 500)
+      ..picks = [('a.pdf', Uint8List.fromList([1]))];
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-attach');
+    final error = tester.widget<Text>(find.byKey(const ValueKey('new-project-file-a.pdf-error'))).data!;
+    expect(error, isNot(contains('MB')));
+    expect(error, isNotEmpty);
   });
 
   testWidgets('UX-10: the composer fits an Arabic phone, with files and a repository', (tester) async {

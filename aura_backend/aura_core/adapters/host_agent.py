@@ -384,6 +384,14 @@ class HostAgentRegistry:
         async with self._lock:
             return [s.device_id for s in (self._sessions.get(user_id.value) or {}).values()]
 
+    async def local_counts(self) -> tuple[int, int]:
+        """``(people, computers)`` with a daemon connected to *this* worker, for the operator view
+        (ENG-A01). Counts only: which person and which folders stay out of it, and other workers'
+        sessions are not included (the relay names devices per user, not a fleet total)."""
+        async with self._lock:
+            live = {uid: devices for uid, devices in self._sessions.items() if devices}
+            return len(live), sum(len(devices) for devices in live.values())
+
     async def resolve(self, user_id: UserId, device_id: str | None = None) -> Any:
         """The session for ``user_id`` on ``device_id`` -- this worker's, a relay proxy to
         another worker's, or ``None``. Without ``device_id``, the most recently connected
@@ -718,6 +726,15 @@ class CompositeSandboxRunner:
             )
             self._handle_runner[handle.task_id] = self._host
             return handle
+        if workspace_root or host_device_id:
+            # The turn names a folder on (or the id of) the person's computer, and no daemon of
+            # theirs is connected. A server sandbox is not a stand-in for it (audit 2026-12-08,
+            # ENG-B05), any more than another of their computers is (audit D1): it never sees that
+            # folder, so its writes would "succeed" while the person's files stay untouched.
+            raise SandboxError(
+                "this turn works on a folder on your computer, but AURA Desktop is not connected "
+                "-- open or reconnect the desktop app and try again; nothing was run"
+            )
         if self._fallback is None:
             raise SandboxError(
                 "no desktop app is connected and no server-side sandbox is configured -- "

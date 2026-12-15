@@ -11,8 +11,10 @@ with no email signed in on the web, and "Set to Developer" answered "no user wit
 from __future__ import annotations
 
 import uuid
+from typing import Self
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from infrastructure.db.models import User
 from infrastructure.db.user_repo import get_or_create_user
@@ -52,7 +54,32 @@ class _Db:
         self.users.append(user)
 
     async def flush(self) -> None:
-        pass
+        # ``users.email`` and ``users.auth_subject`` are UNIQUE; enforce them as Postgres does,
+        # so a test cannot pass on an insert production would refuse (F-01: the fake used to
+        # accept a duplicate email, and the 500 it causes in production went unseen).
+        for column in ("email", "auth_subject"):
+            values = [str(getattr(u, column)) for u in self.users]
+            if len(values) != len(set(values)):
+                raise IntegrityError("INSERT INTO users", {}, Exception(f"duplicate {column}"))
+
+    def begin_nested(self) -> _Savepoint:
+        return _Savepoint(self)
+
+
+class _Savepoint:
+    """``AsyncSession.begin_nested()``: on an error, what was added inside it is undone."""
+
+    def __init__(self, db: _Db) -> None:
+        self._db = db
+
+    async def __aenter__(self) -> Self:
+        self._before = list(self._db.users)
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb) -> bool:
+        if exc_type is not None:
+            self._db.users = self._before
+        return False
 
 
 def _row(subject: str, email: str, role: str = "User") -> User:
@@ -139,9 +166,6 @@ async def test_a_new_subject_without_an_email_gets_the_placeholder() -> None:
 async def test_new_subject_with_held_email_is_warned_not_linked(caplog) -> None:
     holder = User(id=uuid.uuid4(), auth_subject=SUBJECT, email=REAL, display_name="")
     db = _Db(holder)
-    db.add = lambda obj: db.users.append(obj)  # type: ignore[attr-defined]
-    async def _flush() -> None: return None
-    db.flush = _flush  # type: ignore[attr-defined]
 
     with caplog.at_level("WARNING", logger="aura_backend.user_repo"):
         user = await get_or_create_user(db, {"uid": "FirebaseUid0000000000000000028", "email": REAL.upper(),
@@ -151,3 +175,48 @@ async def test_new_subject_with_held_email_is_warned_not_linked(caplog) -> None:
     text = caplog.text
     assert SUBJECT in text and "NOT linked" in text
     assert REAL not in text and REAL.upper() not in text  # subjects only, never the address
+
+
+# --- F-01: that sign-in used to end in a 500 (users_email_key), on every legacy route ---
+
+@pytest.mark.asyncio
+async def test_new_subject_with_held_email_gets_its_own_row_under_a_placeholder() -> None:
+    holder = _row(SUBJECT, REAL)
+    db = _Db(holder)
+    user = await get_or_create_user(db, _token(email=REAL.upper(), uid="fresh-uid"))
+    assert user is not holder and user.auth_subject == "fresh-uid"
+    assert user.email == "fresh-uid@unknown.local"
+    assert holder.email == REAL and holder.auth_subject == SUBJECT  # nothing moved or linked
+    # Signing in again finds the same row, and its placeholder is kept, never the held address.
+    again = await get_or_create_user(db, _token(email=REAL, uid="fresh-uid"))
+    assert again is user and again.email == "fresh-uid@unknown.local"
+
+
+class _RacingDb(_Db):
+    """The email is free when looked up, and taken by a concurrent sign-in before the insert."""
+
+    def __init__(self, racer: User) -> None:
+        super().__init__()
+        self._racer = racer
+        self._raced = False
+
+    def begin_nested(self) -> _Savepoint:
+        if not self._raced:  # another transaction commits just before our insert
+            self._raced = True
+            self.users.insert(0, self._racer)
+        return super().begin_nested()
+
+
+@pytest.mark.asyncio
+async def test_email_taken_between_lookup_and_insert_falls_back_to_the_placeholder() -> None:
+    db = _RacingDb(_row("other-subject", REAL))
+    user = await get_or_create_user(db, _token(uid="fresh-uid"))
+    assert user.auth_subject == "fresh-uid" and user.email == "fresh-uid@unknown.local"
+
+
+@pytest.mark.asyncio
+async def test_same_subject_created_concurrently_returns_that_row() -> None:
+    racer = _row("fresh-uid", REAL)
+    db = _RacingDb(racer)
+    user = await get_or_create_user(db, _token(uid="fresh-uid"))
+    assert user is racer and [u.auth_subject for u in db.users] == ["fresh-uid"]

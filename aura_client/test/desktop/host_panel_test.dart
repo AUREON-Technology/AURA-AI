@@ -4,6 +4,7 @@
 // reconnecting..." forever with the Pair button hidden, because `authenticated` (a token is
 // stored) stayed true.
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/hostd/hostd_control_client.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/hostd/hostd_supervisor_state.dart';
 import 'package:aura_client/desktop/host/host_panel.dart';
@@ -11,11 +12,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> _pump(WidgetTester tester, HostdStatusSnapshot status) async {
+class _StopCounting extends HostdControlClient {
+  int stops = 0;
+
+  @override
+  Future<int> stopOrphanedCommands() async {
+    stops++;
+    return 1;
+  }
+}
+
+Future<void> _pump(WidgetTester tester, HostdStatusSnapshot status, {HostdControlClient? hostd}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         hostdStatusProvider.overrideWith((ref) => Stream.value(status)),
+        if (hostd != null) hostdControlClientProvider.overrideWithValue(hostd),
         hostdSupervisorStateProvider.overrideWith((ref) => Stream.value(HostdSupervisorState.idle)),
       ],
       child: MaterialApp(
@@ -81,8 +93,29 @@ void main() {
     expect(find.text('npm install'), findsOneWidget);
   });
 
+  testWidgets('the Stop button ends the orphaned commands and says how many (audit D-P3)', (tester) async {
+    final hostd = _StopCounting();
+    await _pump(
+      tester,
+      HostdStatusSnapshot(
+        reachable: true,
+        authenticated: true,
+        backendConnected: true,
+        orphanedCommands: const [HostdOrphanedCommand(command: 'npm run dev')],
+      ),
+      hostd: hostd,
+    );
+
+    await tester.tap(find.byKey(const Key('host-stop-orphaned-commands')));
+    await tester.pump();
+    await tester.pump();
+    expect(hostd.stops, 1);
+    expect(find.text('Stopped 1 command.'), findsOneWidget);
+  });
+
   testWidgets('no note when nothing was left running', (tester) async {
     await _pump(tester, HostdStatusSnapshot(reachable: true, authenticated: true, backendConnected: true));
     expect(find.byKey(const Key('host-orphaned-commands')), findsNothing);
+    expect(find.byKey(const Key('host-stop-orphaned-commands')), findsNothing);
   });
 }

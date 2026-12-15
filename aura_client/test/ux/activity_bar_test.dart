@@ -1,9 +1,10 @@
 /// The IDE's rail (redesign phase 1, design: docs/design/aura-ide/main-window.jpg).
 ///
-/// Explorer and Source Control are live; Connectors, Test & Debug, Search, Remote Explorer and
-/// Extensions are drawn but unavailable; Settings is at the foot. Source Control carries the count
-/// of changed files plus agent tasks. Go to File and the bottom panel left the rail, so their
-/// commands are checked here: removing the item must not remove the way there.
+/// Explorer, Source Control and Agent, with Settings at the foot (2026-12-13: the greyed
+/// Connectors, Test & Debug, Search, Remote Explorer and Extensions are gone). Source Control
+/// carries the count of changed files; Agent the approvals and tasks that wait for the person. Go
+/// to File and the bottom panel left the rail, so their commands are checked here: removing the
+/// item must not remove the way there.
 ///
 /// UX_BASELINE_AUDIT.md F-02 is why each rule is pinned: the bar once carried a control wired to
 /// an empty callback. An icon-only bar also needs a tooltip per item and selection exposed to
@@ -16,15 +17,15 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart' show hostdControlClientProvider;
 import 'package:aura_client/core/security/encryption_service.dart';
-import 'package:aura_client/desktop/control_center/control_center_notifier.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/inbox/ide_inbox.dart';
 import 'package:aura_client/desktop/shell/activity_bar.dart';
 import 'package:aura_client/desktop/shell/desktop_commands.dart';
-import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/git_notifier.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/tasks/tasks_panel.dart' show waitingTaskCountProvider;
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -33,8 +34,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _explorer = 'Explorer (Ctrl+B)';
 const _sourceControl = 'Source Control';
+const _agent = 'Agent';
 const _settings = 'Settings and sign out';
-const _unavailable = ['Connectors', 'Test & Debug', 'Search', 'Remote Explorer', 'Extensions'];
+const _removed = ['Connectors', 'Test & Debug', 'Search', 'Remote Explorer', 'Extensions', 'Tasks'];
 
 /// A GitNotifier whose state is set directly: [changed] files in the folder [workspaceId].
 class _Git extends GitNotifier {
@@ -45,17 +47,6 @@ class _Git extends GitNotifier {
       files: List.generate(
         changed,
         (i) => GitFileChange(path: 'lib/f$i.dart', indexStatus: ' ', worktreeStatus: 'M', staged: false),
-      ),
-    );
-  }
-}
-
-class _Tasks extends ControlCenterNotifier {
-  _Tasks(int count) : super(HostdControlClient()) {
-    state = ControlCenterState(
-      tasks: List.generate(
-        count,
-        (i) => ControlCenterTask(taskKey: 't$i', branch: 'aura/t$i', worktreePath: '/tmp/t$i', parentRoot: '/tmp/p'),
       ),
     );
   }
@@ -88,7 +79,8 @@ void main() {
     WidgetTester tester, {
     double height = 720,
     int changed = 0,
-    int tasks = 0,
+    int approvals = 0,
+    int waiting = 0,
     String gitWorkspace = 'ws-1',
     bool openFolder = true,
   }) async {
@@ -101,7 +93,10 @@ void main() {
           workspaceNotifierProvider.overrideWith((ref) => WorkspaceNotifier(db, bus)),
           layoutNotifierProvider.overrideWith((ref) => LayoutNotifier(db, bus)),
           gitNotifierProvider.overrideWith((ref) => _Git(bus, workspaceId: gitWorkspace, changed: changed)),
-          controlCenterNotifierProvider.overrideWith((ref) => _Tasks(tasks)),
+          // The server's tasks that wait for the person; the real provider reads the network.
+          waitingTaskCountProvider.overrideWith((ref) => waiting),
+          // The daemon's approvals and the calls held in chats.
+          ideApprovalCountProvider.overrideWith((ref) => approvals),
         ],
         child: MaterialApp(
           theme: AuraThemeV2.engineerDark,
@@ -136,9 +131,6 @@ void main() {
     return container;
   }
 
-  Finder unavailable(String label) =>
-      find.byWidgetPredicate((w) => w is AuraUnavailable && w.label == label, description: 'unavailable "$label"');
-
   Semantics semanticsOf(WidgetTester tester, String tooltip) => tester.widget<Semantics>(
         find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(Semantics)).first,
       );
@@ -149,50 +141,25 @@ void main() {
     final tops = [
       tester.getTopLeft(find.byTooltip(_explorer)).dy,
       tester.getTopLeft(find.byTooltip(_sourceControl)).dy,
-      for (final label in _unavailable) tester.getTopLeft(unavailable(label)).dy,
+      tester.getTopLeft(find.byTooltip(_agent)).dy,
       tester.getTopLeft(find.byTooltip(_settings)).dy,
     ];
     expect(tops, [...tops]..sort(), reason: 'rail items out of order');
-    expect(tops.toSet(), hasLength(8));
+    expect(tops.toSet(), hasLength(4));
     // At the foot, not under the last item.
     final foot = tester.getBottomLeft(find.byType(ActivityBar)).dy;
     expect(tester.getBottomLeft(find.byTooltip(_settings)).dy, greaterThan(foot - 24));
-    expect(find.byType(AuraUnavailable), findsNWidgets(_unavailable.length));
 
     for (final gone in const [
+      ..._removed,
       'Go to File (Ctrl+P)',
       'AURA Agents (Ctrl+J)',
       'Terminal, Output & Problems (Ctrl+Shift+J)',
       'AURA Control Center',
     ]) {
       expect(find.byTooltip(gone), findsNothing, reason: gone);
+      expect(find.bySemanticsLabel(gone), findsNothing, reason: gone);
     }
-  });
-
-  testWidgets('an unavailable item says so, announces as disabled and does nothing', (tester) async {
-    final handle = tester.ensureSemantics();
-    final container = await pumpBar(tester);
-    final before = container.read(layoutNotifierProvider);
-    published.clear();
-
-    for (final label in _unavailable) {
-      expect(
-        find.descendant(of: unavailable(label), matching: find.byTooltip('Not available yet')),
-        findsOneWidget,
-        reason: label,
-      );
-      expect(
-        tester.getSemantics(unavailable(label)),
-        matchesSemantics(label: label, isButton: true, hasEnabledState: true, tooltip: 'Not available yet'),
-        reason: label,
-      );
-      await tester.tap(unavailable(label), warnIfMissed: false);
-      await tester.pumpAndSettle();
-    }
-
-    expect(container.read(layoutNotifierProvider), same(before));
-    expect(published, isEmpty);
-    handle.dispose();
   });
 
   testWidgets('Explorer and Source Control drive the sidebar', (tester) async {
@@ -211,6 +178,38 @@ void main() {
     await tester.tap(find.byTooltip(_settings));
     await tester.pumpAndSettle();
     expect(published.whereType<ShowSettingsRequested>(), hasLength(1));
+  });
+
+  testWidgets('Agent opens its panel, and a second click closes it', (tester) async {
+    final container = await pumpBar(tester);
+    LayoutState layout() => container.read(layoutNotifierProvider);
+
+    await tester.tap(find.byTooltip(_agent));
+    await tester.pumpAndSettle();
+    expect(layout().primarySidebarPanel, PrimarySidebarPanel.agent);
+    expect(layout().showPrimarySidebar, isTrue);
+    expect(semanticsOf(tester, _agent).properties.selected, isTrue);
+
+    await tester.tap(find.byTooltip(_agent));
+    await tester.pumpAndSettle();
+    expect(layout().showPrimarySidebar, isFalse);
+  });
+
+  testWidgets('Agent badges approvals and waiting tasks, and says so aloud', (tester) async {
+    await pumpBar(tester, waiting: 2, approvals: 1);
+    expect(find.descendant(of: find.byTooltip(_agent), matching: find.text('3')), findsOneWidget);
+    expect(semanticsOf(tester, _agent).properties.label, 'Agent, 3 need you');
+  });
+
+  testWidgets('one thing waiting reads singular', (tester) async {
+    await pumpBar(tester, approvals: 1);
+    expect(semanticsOf(tester, _agent).properties.label, 'Agent, 1 needs you');
+  });
+
+  testWidgets('with nothing waiting the Agent item has no badge', (tester) async {
+    await pumpBar(tester);
+    expect(find.descendant(of: find.byTooltip(_agent), matching: find.byType(Text)), findsNothing);
+    expect(semanticsOf(tester, _agent).properties.label, 'Agent');
   });
 
   testWidgets('the gear shows selected while Settings is open, and keeps its category', (tester) async {
@@ -244,8 +243,8 @@ void main() {
     expect(semanticsOf(tester, _sourceControl).properties.selected, isFalse);
   });
 
-  testWidgets('Source Control counts changed files plus agent tasks', (tester) async {
-    await pumpBar(tester, changed: 2, tasks: 1);
+  testWidgets('Source Control counts changed files only', (tester) async {
+    await pumpBar(tester, changed: 3, waiting: 2);
 
     expect(find.descendant(of: find.byTooltip(_sourceControl), matching: find.text('3')), findsOneWidget);
     // Not a bare number read aloud.
@@ -253,13 +252,13 @@ void main() {
   });
 
   testWidgets('one pending item reads singular', (tester) async {
-    await pumpBar(tester, tasks: 1);
+    await pumpBar(tester, changed: 1);
     expect(semanticsOf(tester, _sourceControl).properties.label, 'Source Control, 1 pending item');
   });
 
-  testWidgets('agent tasks count with no folder open', (tester) async {
-    await pumpBar(tester, tasks: 2, changed: 5, openFolder: false);
-    expect(find.descendant(of: find.byTooltip(_sourceControl), matching: find.text('2')), findsOneWidget);
+  testWidgets('with no folder open Source Control has no badge', (tester) async {
+    await pumpBar(tester, changed: 5, openFolder: false);
+    expect(find.descendant(of: find.byTooltip(_sourceControl), matching: find.byType(Text)), findsNothing);
   });
 
   testWidgets("another folder's changes are not counted", (tester) async {
@@ -288,9 +287,9 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byTooltip(_settings).hitTestable(), findsOneWidget);
-    await tester.ensureVisible(unavailable('Extensions'));
+    await tester.ensureVisible(find.byTooltip(_agent));
     await tester.pumpAndSettle();
-    expect(tester.getBottomLeft(unavailable('Extensions')).dy, lessThanOrEqualTo(260));
+    expect(tester.getBottomLeft(find.byTooltip(_agent)).dy, lessThanOrEqualTo(260));
   });
 
   AuraCommandItem command(String id) => buildDesktopCommands(ref, platform: TargetPlatform.windows)
@@ -308,6 +307,28 @@ void main() {
     command('file.goToFile').onInvoke!();
     await tester.pump();
     expect(published.whereType<ShowQuickOpenRequested>(), hasLength(1));
+  });
+
+  testWidgets('View > Agent, and the old Tasks and Agent Tasks commands, open the Agent panel', (tester) async {
+    final container = await pumpBar(tester);
+    LayoutState layout() => container.read(layoutNotifierProvider);
+
+    command('view.agent').onInvoke!();
+    await tester.pumpAndSettle();
+    expect(layout().primarySidebarPanel, PrimarySidebarPanel.agent);
+    expect(layout().showPrimarySidebar, isTrue);
+
+    for (final id in ['view.tasks', 'view.controlCenter']) {
+      container.read(layoutNotifierProvider.notifier).showExplorerPanel();
+      command(id).onInvoke!();
+      await tester.pumpAndSettle();
+      expect(layout().primarySidebarPanel, PrimarySidebarPanel.agent, reason: id);
+      expect(layout().agentTab, IdeAgentTab.tasks, reason: id);
+    }
+
+    command('view.approvals').onInvoke!();
+    await tester.pumpAndSettle();
+    expect(layout().agentTab, IdeAgentTab.approvals);
   });
 
   testWidgets('the bottom panel is still toggled by its command', (tester) async {

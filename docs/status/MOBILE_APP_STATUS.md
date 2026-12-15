@@ -8,7 +8,38 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-14** (automatic agent routing; see the 2026-12-14 entry below).
+
+## Update 2026-12-13 (launch-gap fixes, branch `claude/app-launch-gaps`)
+
+Written for the docs PR that merges after the code PR; evidence is in that PR, nothing was re-run
+for this note, nothing seen on a device or live. Plan:
+[`production-gaps-2026-12-13_plan.md`](../plans/production-gaps-2026-12-13_plan.md).
+
+- **Tasks** has a route again (owner decision F-8), with side-menu, rail, Settings row and command
+  palette entries; the palette's calendar results are removed.
+- **Legal links** default to `https://web.aureon-ai.tech/us` (`#terms`, `#privacy`, `#refund`), and
+  Settings has a Legal section.
+- A **Firebase start-up failure** is shown on the login screen instead of a silent app.
+- **Android store release** fails without the signing secrets (`AURA_REQUIRE_RELEASE_SIGNING`, AAB
+  step only) instead of falling back to the debug key.
+- After **account deletion**, the Firebase user is deleted, and Apple tokens are revoked on iOS/macOS.
+- MOB-4 the sign-in form keeps typed text; MOB-6 onboarding copy; MOB-3 Add-memory tooltip; MOB-7
+  Usage page restyled with Retry; MOB-8/9 plain localized errors and a live-voice Retry; MOB-11
+  input hint/border contrast (dark 4.60:1, light 4.95:1); MOB-12 Goals/Projects app bars.
+- An **Ask Aura** pill on the Engineer file view; the Remote Control page is titled **Connected
+  desktops**.
+
+**Still open:** the required Assurance suite `mobile-journeys` has never run (owner devices/infra).
+
+## Update 2026-12-13 (tool chips with outcomes, Settings Tools page; branch `Anas/tool-chips-ui-changes-b78491`)
+
+- A chat chip or Code row now appears only for a call the server dispatched or held, and says Running,
+  Done, Failed, Refused, Awaiting approval or Not finished. `tool_calls` frames no longer make chips.
+- Settings (phone, web and desktop) has a Tools page: what AURA can use here, and where it asks first.
+- TESTED locally on Windows: `flutter analyze` clean; `flutter test` 3,349 passed, 9 skipped, 1 failed,
+  and that one (a desktop settings assertion that predated the Tools row) passes after the fix.
+- Not done: no device run, no screen-reader check, not deployed, no CI run yet.
 
 ## Update 2026-12-05 (phone Engineer tab, later phases: blocks, reconnect, joined IDE sessions, projects; branch `anas/aura-ide-phone`)
 
@@ -164,6 +195,8 @@ the session); the Railway deploy and the two-workflow handover with the desktop 
 checkout; Safari and Firefox; Arabic rendering per OS; screen readers; real-network performance
 (6 MB `main.dart.js` plus CanvasKit). The manual test checklist has not been run.
 
+**Update 2026-12-14, automatic agent routing (branch `claude/auto-agent-routing`; plan [`auto-agent-routing_plan.md`](../plans/auto-agent-routing_plan.md), [ADR-079](../architecture/079-automatic-agent-routing.md); needs the server change deployed first).** The chat no longer has a persona picker (header, wide header, drawer): every chat message goes as `agent: "auto"` with the agent that answered last (`previous_agent`), and the composer reads "Ask AURA anything". Each reply's badge names the agent the server picked and the helpers that answered parts ("Finance Advisor, with help from Research Agent"); the step list shows the routing step and each helper live. The fallback banner shows only for a turn that named its persona. Strings in English and Arabic. New tests: `test/auto_agent_routing_test.dart`; the picker's own tests were removed with it.
+
 **Update 2026-11-22 (evening, UTC): the web app is live, published by hand, and observed working for
 one Google sign-in; not PROVEN.** Done by the owner's session that day (backlog CB-50; detail and
 commands in `docs/deployment/web-app.md`): `https://web.aureon-ai.tech` is in the gateway's
@@ -286,8 +319,10 @@ Still open, needs the owner (cannot be done from the repo):
 - **Sign in with Apple** (Apple 4.8: Google is the only sign-in). Needs an Apple Services ID and a
   backend token-exchange route; not started.
 - **A privacy policy URL** (both stores; none exists in the repo), the Play Data Safety form, a
-  web account-deletion URL for Play, App Privacy answers.
-- **Android signing:** the `AURA_RELEASE_*` secrets (without them the AAB job skips) and the Play
+  web account-deletion URL for Play, App Privacy answers. *2026-12-13:* the app's legal links now
+  default to `https://web.aureon-ai.tech/us`; the store forms and a lawyer's review stay the owner's.
+- **Android signing:** the `AURA_RELEASE_*` secrets (without them the AAB job skips; *2026-12-13:*
+  with `AURA_REQUIRE_RELEASE_SIGNING` the AAB step fails instead) and the Play
   app-signing SHA-1 registered for Google sign-in.
 - **Crash reporting:** none is wired; choosing a service is a privacy decision.
 
@@ -331,7 +366,7 @@ capability rows below that cite those findings as open describe `dc87beb`; treat
 | --- | --- | --- |
 | Sign-in: Google, Apple, email/password (SaaS P1-B) | BUILT and TESTED (`flutter test` 732 passed, `flutter analyze` clean, locally); **not on a device; needs the owner's Firebase/Apple setup** (`docs/deployment/customer-sign-in.md`; iOS/macOS have no `GoogleService-Info.plist`, web has no Firebase options) | `IdentityService` / `FirebaseIdentityService` (`lib/core/auth/identity_service.dart`); login page Apple + email forms; profile verify-email banner. `test/auth/identity_flow_test.dart`, `login_page_test.dart`, `verify_email_banner_test.dart`. Ship only after the subject-preserving import (step 5) |
 | Customer screens (SaaS P1-F2) | BUILT and TESTED locally (`flutter test` 802 passed, `flutter analyze` clean, after the F2 review fixes); **not on a device, not deployed** | You → Workspace (switcher, create a team), team settings (members by email, invites with a one-time link, roles, transfer, leave, delete), Plan and usage (receipts; Fawry checkout on web, Windows and Linux, and on macOS only with `--dart-define=DIRECT_DISTRIBUTION=true`; the store builds sell through their store, see the next row), Team chats and Share with team, `/invite?token=` (signed out: token held in memory only), Sign-in methods (link Google/Apple/email), legal links at sign-up (`--dart-define=TERMS_URL/PRIVACY_URL/REFUND_URL`), and a team-owner account-deletion notice. A 402 `plan_limit` in chat is now a See plans row instead of a Connection Error. `test/workspaces/`, `test/auth/linked_accounts_and_legal_test.dart` |
-| In-app purchase (SaaS P1-F2b) | BUILT and TESTED locally with a fake store (`flutter test` incl. 11 in `test/workspaces/store_purchase_test.dart`, `flutter analyze` clean), branch `claude/saas-production-readiness-f5i61d` (PR #246), unmerged; **no sandbox purchase on either store, not on a device** | Personal workspace Owner on iOS/Android: Upgrade to Pro at the store's price, binding token from `billing/store-token` passed as `appAccountToken` / `obfuscatedAccountId` (`in_app_purchase` 3.3.1), transactions finished from app start, activation awaited from `GET …/billing`; Manage subscription opens the store's page; no store purchase over a live Fawry subscription and no Fawry buy/cancel for a store one. `lib/features/workspaces/{data/store_gateway.dart,presentation/store_purchase.dart}`; checklist in `docs/deployment/billing-stores.md` |
+| In-app purchase (SaaS P1-F2b) | BUILT and TESTED locally with a fake store (`flutter test` incl. 11 in `test/workspaces/store_purchase_test.dart`, `flutter analyze` clean), merged with PR #246 on 2026-11-18; **no sandbox purchase on either store, not on a device** | Personal workspace Owner on iOS/Android: Upgrade to Pro at the store's price, binding token from `billing/store-token` passed as `appAccountToken` / `obfuscatedAccountId` (`in_app_purchase` 3.3.1), transactions finished from app start, activation awaited from `GET …/billing`; Manage subscription opens the store's page; no store purchase over a live Fawry subscription and no Fawry buy/cancel for a store one. `lib/features/workspaces/{data/store_gateway.dart,presentation/store_purchase.dart}`; checklist in `docs/deployment/billing-stores.md` |
 | Two-step verification (SaaS P1-I) | BUILT and TESTED locally with a fake identity provider (13 new tests in `test/auth/{second_factor,two_step_page,identity_flow,login_page}_test.dart`; the server refuses a raw Google token for an enrolled account, `tests/security/test_google_token_respects_second_factor.py`; `flutter analyze` clean); **not on a device, and TOTP not yet enabled on the Firebase project (owner step)** | Optional authenticator-app code (Firebase TOTP multi-factor, `firebase_auth` 6.7.1) under You → Sign-in methods → Two-step verification; every sign-in method then asks for the code in a dialog (wrong code retried, cancel = signed out, no backend session before the code). No backup codes: recovery is an operator removing the factor in the Firebase console. On Linux/Windows desktop an enrolled account signs in through "Continue in your browser" (the code is asked on the web page); the older Google button is refused for it. Owner steps in `docs/deployment/customer-sign-in.md` |
 | Chat | TESTED; defects open | `chat_cutover_test.dart`, `sse_frame_parser_test.dart` are green. F-31 fixed on 2026-10-30 (Stop button, 45s idle timeout, partial answer kept and marked interrupted; `chat_stream_stop_test.dart`, run locally — CI has no runners, CB-44). F-04: an approval replays `userMessages.last`. |
 | Voice | TESTED (protocol); BUILT (live, on device) | `live_voice_protocol_test.dart`, `voice_client_test.dart`. GAP-020: speech-to-text is English-only. Live voice on a real device is roadmap M12. |
@@ -396,6 +431,8 @@ capability rows below that cite those findings as open describe `dc87beb`; treat
      (2026-11-16), but the values are empty until the owner creates the iOS OAuth client. Until
      then Google sign-in on iOS fails.
    - ~~`NSFaceIDUsageDescription` is missing~~: added on 2026-11-14.
+10. **`mobile-journeys` Assurance suite never run** (2026-12-13): it is a required suite and needs
+    owner devices or infrastructure.
 
 **Fixed on PR #185 (TESTED locally: analyze clean, 430 passed / 3 skipped; not merged):**
 F-11 (pull runs even when push fails; outbox records attempts and last error, Drift schema 13),
@@ -416,6 +453,12 @@ cleanly, but its CI runs died during the old runner outage, and it has not been 
   the cursor. It is the only `aura_client` commit in that window.
 - Backend changes that matter to mobile: `2d42388` (role re-resolved on refresh) and `19244e6`
   (memory decay).
+- 2026-12-13, `claude/app-launch-gaps`: Tasks route, legal links, Firebase start-up error, release
+  signing gate, Firebase/Apple clean-up after deletion, MOB-3/4/6/7/8/9/11/12 (see the 2026-12-13
+  update at the top).
+- 2026-12-13, `claude/simpler-app-layout`: menu cut to Inbox, Chats, Code, Plan, Library; Inbox page and
+  badge for approvals; Plan and Library tab hubs; Code tabs and New sheet; Settings in six groups; old
+  addresses redirect (see `docs/plans/simpler-app-layout_plan.md`). Not yet analyzed or tested.
 
 ## Next steps
 

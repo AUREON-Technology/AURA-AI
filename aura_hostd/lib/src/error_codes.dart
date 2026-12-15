@@ -68,6 +68,10 @@ abstract final class HostdErrorCode {
   /// A refusal with the same code when there is no approval queue.
   static const pathOutsideTrustedFolder = 'path_outside_trusted_folder';
 
+  /// OD-3: a trusted-folder command that runs code from a string (`sh -c`, `eval`, `python -c`,
+  /// a pipe into a shell) waits for approval, since the outside-path check cannot see inside it.
+  static const shellEscapeNeedsApproval = 'shell_escape_needs_approval';
+
   /// Needs confirmation (WP8, D-10c): a command from a remote task (phone or web) runs only once
   /// the person approved this exact call there.
   static const remoteCommandNeedsConfirmation = 'remote_command_needs_confirmation';
@@ -87,6 +91,10 @@ abstract final class HostdErrorCode {
 
   // --- control_server.dart and the session managers behind it -------------------------------
   static const unauthorized = 'unauthorized';
+
+  /// 403 (OD-5): an approval, grant/trust, remote-control switch, pairing or push needs the
+  /// per-launch secret only the app that started the daemon holds; the control token is not enough.
+  static const operatorSecretRequired = 'operator_secret_required';
   /// DNS rebinding (INT-037): the request's Host is not the loopback interface.
   static const hostNotLoopback = 'host_not_loopback';
   static const noSuchEndpoint = 'no_such_endpoint';
@@ -96,6 +104,10 @@ abstract final class HostdErrorCode {
   static const rootNotGranted = 'root_not_granted';
   static const pathNotFound = 'path_not_found';
   static const fileNotUtf8 = 'file_not_utf8';
+
+  /// A read or write named a pipe, socket, device or directory, not a regular file. Reading a
+  /// FIFO with no writer never returns, so it is refused before any read (audit D-P3).
+  static const notARegularFile = 'not_a_regular_file';
   static const approvalNotFound = 'approval_not_found';
   static const notAGitRepository = 'not_a_git_repository';
   static const gitOutputNotUtf8 = 'git_output_not_utf8';
@@ -107,6 +119,12 @@ abstract final class HostdErrorCode {
   static const pairingEnded = 'pairing_ended';
   static const workspaceNotTrusted = 'workspace_not_trusted';
   static const terminalStartFailed = 'terminal_start_failed';
+
+  /// The Linux/macOS terminal needs `perl` to start the shell and could not run it (N-1).
+  static const terminalHelperMissing = 'terminal_helper_missing';
+
+  /// A root already has its maximum number of live terminals (FR-005); close one and try again.
+  static const terminalLimitReached = 'terminal_limit_reached';
   static const debugStartFailed = 'debug_start_failed';
   static const debugUnreachable = 'debug_unreachable';
 
@@ -182,6 +200,7 @@ abstract final class HostdErrorCode {
     rootDenylisted,
     outsideWorkspace,
     unauthorized,
+    operatorSecretRequired,
     noSuchEndpoint,
     internalError,
     missingParameter,
@@ -189,6 +208,7 @@ abstract final class HostdErrorCode {
     rootNotGranted,
     pathNotFound,
     fileNotUtf8,
+    notARegularFile,
     approvalNotFound,
     notAGitRepository,
     gitOutputNotUtf8,
@@ -200,12 +220,15 @@ abstract final class HostdErrorCode {
     pairingEnded,
     workspaceNotTrusted,
     terminalStartFailed,
+    terminalHelperMissing,
+    terminalLimitReached,
     debugStartFailed,
     debugUnreachable,
     protectedGitDirFile,
     protectedGitInternals,
     gitPushNeedsApproval,
     pathOutsideTrustedFolder,
+    shellEscapeNeedsApproval,
     remoteCommandNeedsConfirmation,
     diagnosticsUntrusted,
     invalidRequestBody,

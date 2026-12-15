@@ -14,9 +14,10 @@ see `docs/deployment/architecture.md` for the ownership boundary this rests on.
   environment-variable secrets work with this module completely unmodified. The Docker Compose
   `*_FILE` pattern (Swarm secrets mounted at `/run/secrets/...`) is a VPS-specific detail, not a
   requirement `AuraSettings` imposes.
-- The readiness endpoint the VPS healthcheck already polls, `/health/ready`, is what Railway's
-  healthcheck should poll too — it reflects Postgres/Redis/Qdrant/inference dependency health,
-  not just process liveness (see `docs/deployment/operations.md` §2 for what it reports).
+- `/health/ready` reflects Postgres/Redis/Qdrant/inference dependency health (see
+  `docs/deployment/operations.md` §2), so load balancers and monitors should read it. Railway's
+  *deploy* healthcheck deliberately uses `/health/live` instead (`railway.json`; the reason is under
+  `AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S` below), and the dashboard setting wins over the file.
 
 ## 2. Railway services to create
 
@@ -51,7 +52,7 @@ create **four services from the same repo**, each with `aura_backend/` as its Ro
 
 | Service | Start Command | Healthcheck |
 | --- | --- | --- |
-| `gateway` (web) | *(default image CMD — no override)* | `/health/ready`, see `railway.json` |
+| `gateway` (web) | *(default image CMD — no override)* | `/health/live` (`railway.json`; see below) |
 | `worker-realtime` | `celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200` | none (not a web service) |
 | `worker-ingestion` | `celery -A tasks worker -Q ingestion,learning -c 2 --loglevel=info --max-tasks-per-child=50` | none |
 | `beat` | `celery -A celery_app beat --loglevel=info` | none |
@@ -178,9 +179,8 @@ A plain `User` is deliberately not in it: the persona can run commands and open 
 
 This is a **service variable on Railway**, so changing the repository does not change it. After
 setting it, ask a Developer account and an Admin account for `GET /api/v3/agents` and confirm the
-`engineer` entry says `"usable": true` for both. The VPS stack gets the same default from
-`deploy/scripts/vps-update.sh`, which now writes all three roles on a fresh host and, on a host
-that already has a value, names any of the three that value leaves out.
+`engineer` entry says `"usable": true` for both. (The VPS stack's `vps-update.sh`, which wrote the same
+default, was removed with the VPS deploy path on 2026-12-05.)
 
 ### Why `AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S` is not left at its default
 

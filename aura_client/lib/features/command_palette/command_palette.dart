@@ -5,14 +5,16 @@ import '../../core/database/database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/platform/aura_platform.dart';
+import '../../core/shortcuts/shortcut_reference.dart';
 import '../../l10n/l10n.dart';
 
 /// Global command palette (Doc/V2_BLUEPRINT.md §3) — reachable from any
 /// screen via Ctrl/Cmd+K or the floating trigger in [ShellLayout], instead
 /// of requiring the user to know which of 6+ tabs a feature lives in (UX
 /// finding #3 in the blueprint's audit). Combines static navigation
-/// destinations with a live search over local tasks/events so "find and
-/// go to X" is one interaction instead of tab-hop-then-scroll.
+/// destinations with a live search over local tasks so "find and go to X"
+/// is one interaction instead of tab-hop-then-scroll. Calendar events are not
+/// searched: no screen shows them any more, so a result would lead nowhere.
 class _Destination {
   final String label;
   final IconData icon;
@@ -21,10 +23,15 @@ class _Destination {
 }
 
 List<_Destination> _destinations(AppLocalizations l10n) => [
-  _Destination(l10n.navCopilot, Icons.auto_awesome_outlined, '/chat'),
-  _Destination(l10n.settingsEngineerTitle, Icons.code_outlined, '/engineer-history'),
+  _Destination(l10n.sideMenuInbox, Icons.inbox_outlined, '/inbox'),
+  _Destination(l10n.sideMenuChats, Icons.chat_bubble_outline, '/chat'),
+  _Destination(l10n.sideMenuCode, Icons.code_outlined, '/engineer-history'),
   _Destination(l10n.newProjectTitle, Icons.add_box_outlined, '/engineer-tasks/new'),
-  _Destination(l10n.navYou, Icons.person_outline, '/you'),
+  _Destination(l10n.sideMenuPlan, Icons.event_note_outlined, '/planner'),
+  _Destination(l10n.sideMenuTasks, Icons.task_alt, '/tasks'),
+  _Destination(l10n.sideMenuLibrary, Icons.local_library_outlined, '/library'),
+  // The desktop app keeps the name You for it, as on its own tab.
+  _Destination(canRunDesktopIde ? l10n.navYou : l10n.sideMenuSettings, Icons.settings_outlined, '/settings'),
   _Destination(l10n.knowledgeTitle, Icons.folder_shared_outlined, '/knowledge'),
   _Destination(l10n.memoryTitle, Icons.psychology_outlined, '/memory'),
   _Destination(l10n.feedbackTitle, Icons.rate_review_outlined, '/feedback'),
@@ -57,7 +64,6 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   final _controller = TextEditingController();
   String _query = '';
   List<Task> _matchingTasks = const [];
-  List<CalendarEvent> _matchingEvents = const [];
 
   @override
   void dispose() {
@@ -67,11 +73,9 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
 
   Future<void> _search(String query) async {
     setState(() => _query = query);
-    if (query.trim().length < 2) {
-      setState(() {
-        _matchingTasks = const [];
-        _matchingEvents = const [];
-      });
+    // The desktop app does not route the Tasks page, so its palette offers no task to open.
+    if (query.trim().length < 2 || canRunDesktopIde) {
+      setState(() => _matchingTasks = const []);
       return;
     }
     final db = ref.read(databaseProvider);
@@ -80,15 +84,10 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     // (Drift's LIKE can't match against AES-GCM ciphertext at the SQL
     // layer, so filtering happens client-side after decryption).
     final tasks = await db.select(db.tasks).get();
-    final events = await db.select(db.calendarEvents).get();
     if (!mounted) return;
     setState(() {
       _matchingTasks = tasks
           .where((t) => t.title.toLowerCase().contains(lower))
-          .take(5)
-          .toList();
-      _matchingEvents = events
-          .where((e) => e.title.toLowerCase().contains(lower))
           .take(5)
           .toList();
     });
@@ -97,10 +96,14 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   /// On the desktop app (Windows, Linux) it is the IDE and You, so Copilot and Engineer are not
   /// offered there. "Open Desktop IDE" is the way back to the IDE from You.
   List<_Destination> get _allDestinations => [
-        ..._destinations(context.l10n).where((d) => !canRunDesktopIde || d.route == '/you'),
+        ..._destinations(context.l10n).where((d) => !canRunDesktopIde || d.route == '/settings'),
         if (canRunDesktopIde)
           _Destination(context.l10n.paletteOpenDesktopIde, Icons.dashboard_customize_outlined, '/ide'),
+        _Destination(context.l10n.shortcutsTitle, Icons.keyboard_outlined, _shortcutReference),
       ];
+
+  /// Not a route: the entry that opens the keyboard shortcut reference.
+  static const _shortcutReference = '#shortcuts';
 
   List<_Destination> get _matchingDestinations {
     if (_query.trim().isEmpty) return _allDestinations;
@@ -111,7 +114,12 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   }
 
   void _go(String route) {
-    Navigator.of(context).pop();
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    if (route == _shortcutReference) {
+      showShortcutReference(navigator.context);
+      return;
+    }
     context.go(route);
   }
 
@@ -183,21 +191,12 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                   padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
                   children: [
                     if (_matchingTasks.isNotEmpty) ...[
-                      _GroupLabel(context.l10n.lifeHubFilterTasks),
+                      _GroupLabel(context.l10n.sideMenuTasks),
                       for (final t in _matchingTasks)
                         _ResultTile(
                           icon: Icons.circle_outlined,
                           label: t.title,
-                          onTap: () => _go('/life?type=tasks'),
-                        ),
-                    ],
-                    if (_matchingEvents.isNotEmpty) ...[
-                      _GroupLabel(context.l10n.lifeHubFilterCalendar),
-                      for (final e in _matchingEvents)
-                        _ResultTile(
-                          icon: Icons.event_outlined,
-                          label: e.title,
-                          onTap: () => _go('/life?type=calendar'),
+                          onTap: () => _go('/tasks'),
                         ),
                     ],
                     if (destinations.isNotEmpty) ...[
@@ -209,9 +208,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                           onTap: () => _go(d.route),
                         ),
                     ],
-                    if (destinations.isEmpty &&
-                        _matchingTasks.isEmpty &&
-                        _matchingEvents.isEmpty)
+                    if (destinations.isEmpty && _matchingTasks.isEmpty)
                       AuraEmptyState(
                         icon: Icons.search_off,
                         title: context.l10n.paletteNoMatches,

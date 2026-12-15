@@ -575,7 +575,7 @@ class TestLifecycleAndRecovery:
             listed = client.get(f"{TASKS}?status=failed", headers=AUTH_A).json()["tasks"]
             assert [t["id"] for t in listed] == ["orphan-1"]
 
-    def test_shutdown_marks_running_and_queued_tasks_so_none_is_left_running(self, container) -> None:
+    def test_shutdown_fails_a_running_task_and_keeps_a_waiting_one_for_the_next_start(self, container) -> None:
         container.router.get("echo").queue(ScriptedTurn(text="slow", delay_ms=20_000))
         later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         with TestClient(_app(container)) as client:
@@ -583,9 +583,11 @@ class TestLifecycleAndRecovery:
             _wait(client, running, AUTH_A, {"running"})
             waiting = _submit(client, "scheduled", run_at=later).json()["task"]["id"]
         # The with-block ran the app's shutdown, which stops the queue.
-        for tid in (running, waiting):
-            final = asyncio.run(container.agent_task_store.get(ALICE, tid))
-            assert final.status == "failed" and final.error["kind"] == "server_shutdown", final
+        final = asyncio.run(container.agent_task_store.get(ALICE, running))
+        assert final.status == "failed" and final.error["kind"] == "server_shutdown", final
+        # A scheduled task that had not started is kept for the next start (KAN-191), not failed.
+        kept = asyncio.run(container.agent_task_store.get(ALICE, waiting))
+        assert kept.status == "queued" and kept.orphaned, kept
 
     def test_the_queue_starts_with_the_app_and_is_idle_until_a_task_is_posted(self, container) -> None:
         with TestClient(_app(container)) as client:

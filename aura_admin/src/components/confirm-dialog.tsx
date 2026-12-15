@@ -29,6 +29,7 @@ export function ConfirmDialog({
   danger = false,
   disabled = false,
   size = "sm",
+  contentClassName,
 }: {
   title: string;
   confirmText: string;
@@ -41,6 +42,8 @@ export function ConfirmDialog({
   danger?: boolean;
   disabled?: boolean;
   size?: "sm" | "md";
+  /** For a tall `body`: e.g. `max-h-[78vh] overflow-y-auto` keeps the dialog inside the viewport. */
+  contentClassName?: string;
 }) {
   const { t, errorText } = useI18n();
   const [open, setOpen] = useState(false);
@@ -99,7 +102,7 @@ export function ConfirmDialog({
         {children}
       </Button>
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-        <DialogContent>
+        <DialogContent className={contentClassName}>
           <form
             onSubmit={(event) => {
               event.preventDefault();

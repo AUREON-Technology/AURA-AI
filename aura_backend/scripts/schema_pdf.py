@@ -221,7 +221,7 @@ def build(a) -> None:
                 "Generated from the migrated database catalog; every count, name, key and relationship below is computed from it.", BODY),
               Spacer(1, 10),
               table([["Recorded baseline", f"origin/fares at {a.baseline_sha[:12]}, Alembic revision {nr['alembic_revision']}: {nr['tables']} tables, {nr['columns']} columns"],
-                     ["Integrated base", f"origin/fares at {a.base_sha[:12]} (merged into this branch), Alembic revision {nb['alembic_revision']}: {nb['tables']} tables, {nb['columns']} columns. fares added {nb['tables'] - nr['tables']} cloud-session tables since the recorded baseline."],
+                     ["Base", f"main at {a.base_sha[:12]}, Alembic revision {nb['alembic_revision']}: {nb['tables']} tables, {nb['columns']} columns. It holds {nb['tables'] - nr['tables']} more tables than the recorded baseline."],
                      ["This change", f"head {a.head_sha[:12]}, Alembic revision {n['alembic_revision']} (single head): {n['tables']} tables, {n['columns']} columns"],
                      ["PostgreSQL", f"{n['postgres_version']}, clean build and upgrade from the baseline both verified"],
                      ["Not in this document", "The device-local Drift (SQLite) schema; it is a separate store and is never added to the PostgreSQL totals."]],
@@ -230,7 +230,7 @@ def build(a) -> None:
               P("One population, counted once: application tables in schema <b>public</b> of the migrated database, excluding "
                 "<font face='Courier'>alembic_version</font>. The earlier planning figures (82, 110, 113, 115) were intermediate "
                 "design counts that included proposed tables; the migrated database is the authority.", BODY)]
-    rows = [["Measure", "Recorded baseline 0045", "Integrated base 0049", "This change 0054", "Change vs base"]]
+    rows = [["Measure", "Recorded baseline 0045", "Base 0057", "This change 0063", "Change vs base"]]
     for label, key in [("Tables", "tables"), ("Columns", "columns"), ("Primary keys", "primary_keys"), ("Foreign keys", "foreign_keys"),
                        ("Unique constraints", "unique_constraints"), ("Check constraints", "check_constraints"), ("Indexes", "indexes"), ("Triggers", "triggers")]:
         rows.append([label, nr[key], nb[key], n[key], f"{n[key] - nb[key]:+d}"])

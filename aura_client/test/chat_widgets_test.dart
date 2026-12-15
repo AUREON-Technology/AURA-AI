@@ -39,9 +39,13 @@ void main() {
 
     testWidgets('renders one chip per citation label', (tester) async {
       await tester.pumpWidget(_wrap(const CitationChips(citations: ['doc-a (page 1)', 'doc-b (page 4 > Heading)'])));
-      expect(find.text('doc-a (page 1)'), findsOneWidget);
-      expect(find.text('doc-b (page 4 > Heading)'), findsOneWidget);
+      expect(find.text('doc-a'), findsOneWidget);
+      expect(find.text('page 1'), findsOneWidget);
+      expect(find.text('doc-b'), findsOneWidget);
+      expect(find.text('page 4 > Heading'), findsOneWidget);
       expect(find.byIcon(Icons.description_outlined), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('citation-card-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('citation-card-2')), findsOneWidget);
     });
 
     testWidgets('hides internal provenances and keeps document citations', (tester) async {
@@ -54,7 +58,8 @@ void main() {
         'tool:search_knowledge',
         'handbook@v1',
       ])));
-      expect(find.text('handbook@v1'), findsOneWidget);
+      expect(find.text('handbook'), findsOneWidget);
+      expect(find.text('v1'), findsOneWidget);
       expect(find.text('episodic_summary'), findsNothing);
       expect(find.text('working_memory'), findsNothing);
       expect(find.text('cag'), findsNothing);
@@ -62,6 +67,29 @@ void main() {
       expect(find.text('goal:hydrate'), findsNothing);
       expect(find.text('tool:search_knowledge'), findsNothing);
       expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+    });
+  });
+
+  group('CitationParts', () {
+    test('splits the kernel label into document, version and place', () {
+      final parts = CitationParts.parse('handbook.pdf@v3 (page 4 > Leave > Sick days)');
+      expect(parts.document, 'handbook.pdf');
+      expect(parts.version, '3');
+      expect(parts.location, 'page 4 > Leave > Sick days');
+    });
+
+    test('keeps a label in another shape whole', () {
+      final parts = CitationParts.parse('notes from Tuesday');
+      expect(parts.document, 'notes from Tuesday');
+      expect(parts.version, isNull);
+      expect(parts.location, isNull);
+    });
+
+    test('a chunk fallback is still a place', () {
+      final parts = CitationParts.parse('doc-7@v12 (chunk 3)');
+      expect(parts.document, 'doc-7');
+      expect(parts.version, '12');
+      expect(parts.location, 'chunk 3');
     });
   });
 

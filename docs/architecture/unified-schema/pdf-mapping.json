@@ -8,7 +8,7 @@
       [
         "users"
       ],
-      "Plaintext email/role/profile as in the repository; status, idp_subject and archive columns added in 0050."
+      "Plaintext email/role/profile as in the repository; status, idp_subject and archive columns added in 0058."
     ],
     [
       "T-002",
@@ -19,7 +19,7 @@
         "aura_remote_links",
         "aura_devices"
       ],
-      "Push tokens and remote links stay; aura_devices (0052) is the registry with public key."
+      "Push tokens and remote links stay; aura_devices (0060) is the registry with public key."
     ],
     [
       "T-003",
@@ -38,7 +38,7 @@
       [
         "aura_organizations"
       ],
-      "0050."
+      "0058."
     ],
     [
       "T-005",
@@ -47,7 +47,7 @@
       [
         "aura_organization_members"
       ],
-      "0050; seats counted by seat_state."
+      "0058; seats counted by seat_state."
     ],
     [
       "T-006",
@@ -56,7 +56,7 @@
       [
         "aura_workspaces"
       ],
-      "Gains organization_id, archive columns, web-search policy (0050)."
+      "Gains organization_id, archive columns, web-search policy (0058)."
     ],
     [
       "T-007",
@@ -75,7 +75,7 @@
         "projects",
         "aura_code_projects"
       ],
-      "projects keeps its productivity meaning; the PDF's code project is aura_code_projects (0052)."
+      "projects keeps its productivity meaning; the PDF's code project is aura_code_projects (0060)."
     ],
     [
       "T-009",
@@ -84,7 +84,7 @@
       [
         "aura_files"
       ],
-      "0052; path sealed, blind index for uniqueness."
+      "0060; path sealed, blind index for uniqueness."
     ],
     [
       "T-010",
@@ -93,7 +93,7 @@
       [
         "aura_file_versions"
       ],
-      "0052; immutable, retention by job."
+      "0060; immutable, retention by job."
     ],
     [
       "T-011",
@@ -102,7 +102,7 @@
       [
         "aura_sync_operations"
       ],
-      "0052; idempotent save attempts."
+      "0060; idempotent save attempts."
     ],
     [
       "T-012",
@@ -129,7 +129,7 @@
       [
         "messages"
       ],
-      "Composite FK to conversations added (0052)."
+      "Composite FK to conversations added (0060)."
     ],
     [
       "T-015",
@@ -138,7 +138,7 @@
       [
         "aura_assets"
       ],
-      "0052."
+      "0060."
     ],
     [
       "T-016",
@@ -147,7 +147,7 @@
       [
         "aura_message_assets"
       ],
-      "0052."
+      "0060."
     ],
     [
       "T-017",
@@ -157,7 +157,7 @@
         "aura_memories",
         "memories"
       ],
-      "Stable item_id, consent and state columns on aura_memories (0050)."
+      "Stable item_id, consent and state columns on aura_memories (0058)."
     ],
     [
       "T-018",
@@ -177,7 +177,7 @@
         "aura_billing_contacts",
         "aura_subscriptions"
       ],
-      "0051 adds aura_billing_accounts."
+      "0059 adds aura_billing_accounts."
     ],
     [
       "T-020",
@@ -186,7 +186,7 @@
       [
         "aura_plans"
       ],
-      "0051; code remains the fallback."
+      "0059; code remains the fallback."
     ],
     [
       "T-021",
@@ -196,7 +196,7 @@
         "aura_subscriptions",
         "aura_subscription_periods"
       ],
-      "PK workspace_id kept; history in aura_subscription_periods (0051)."
+      "PK workspace_id kept; history in aura_subscription_periods (0059)."
     ],
     [
       "T-022",
@@ -205,7 +205,7 @@
       [
         "aura_invoices"
       ],
-      "0051; gapless numbering pending finance confirmation."
+      "0059; gapless numbering pending finance confirmation."
     ],
     [
       "T-023",
@@ -214,7 +214,7 @@
       [
         "aura_payment_methods"
       ],
-      "0051; tokens only."
+      "0059; tokens only."
     ],
     [
       "T-024",
@@ -224,7 +224,7 @@
         "aura_payments",
         "aura_payment_currency_attestations"
       ],
-      "Currency, invoice link, refund guard; attestation table for historical currency (0051)."
+      "Currency, invoice link, refund guard; attestation table for historical currency (0059)."
     ],
     [
       "T-025",
@@ -242,7 +242,7 @@
       [
         "aura_audit_events"
       ],
-      "workspace_id, request_id, archive_id added (0054)."
+      "workspace_id, request_id, archive_id added (0062)."
     ],
     [
       "T-027",
@@ -252,7 +252,7 @@
         "aura_approvals",
         "aura_tool_approvals"
       ],
-      "Audit links added (0054)."
+      "Audit links added (0062)."
     ],
     [
       "T-028",
@@ -261,7 +261,7 @@
       [
         "aura_analysis_runs"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-029",
@@ -279,7 +279,7 @@
       [
         "aura_source_snapshots"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-031",
@@ -306,7 +306,7 @@
       [
         "aura_claims"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-034",
@@ -315,7 +315,7 @@
       [
         "aura_claim_evidence"
       ],
-      "0053; public-only trigger."
+      "0061; public-only trigger."
     ],
     [
       "T-035",
@@ -324,7 +324,7 @@
       [
         "aura_knowledge_versions"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-036",
@@ -333,7 +333,7 @@
       [
         "aura_review_events"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-037",
@@ -342,7 +342,7 @@
       [
         "aura_ingestion_jobs"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-038",
@@ -351,7 +351,7 @@
       [
         "aura_refresh_jobs"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-039",
@@ -360,7 +360,7 @@
       [
         "aura_knowledge_analyses"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-040",
@@ -369,7 +369,7 @@
       [
         "aura_change_events"
       ],
-      "0053."
+      "0061."
     ],
     [
       "T-041",
@@ -378,7 +378,7 @@
       [
         "aura_training_datasets"
       ],
-      "0054."
+      "0062."
     ],
     [
       "T-042",
@@ -387,7 +387,7 @@
       [
         "aura_learning_events"
       ],
-      "0054."
+      "0062."
     ],
     [
       "T-043",
@@ -396,7 +396,7 @@
       [
         "aura_shared_conversations"
       ],
-      "expires_at, revoked_at, revoked_reason (0050)."
+      "expires_at, revoked_at, revoked_reason (0058)."
     ],
     [
       "T-044",
@@ -484,7 +484,7 @@
       [
         "aura_sync_watermarks"
       ],
-      "0052; monotonic via trigger."
+      "0060; monotonic via trigger."
     ],
     [
       "T-054",
@@ -493,7 +493,7 @@
       [
         "aura_event_outbox"
       ],
-      "domain_scope, entity_ref, correlation_id, generated state (0054)."
+      "domain_scope, entity_ref, correlation_id, generated state (0062)."
     ],
     [
       "T-055",
@@ -521,7 +521,7 @@
       [
         "aura_repository_installations"
       ],
-      "0052."
+      "0060."
     ],
     [
       "T-058",
@@ -530,7 +530,7 @@
       [
         "aura_upload_sessions"
       ],
-      "0052; 24-hour default window."
+      "0060; 24-hour default window."
     ],
     [
       "T-059",
@@ -543,12 +543,19 @@
     ]
   ],
   "repo_only": {
-    "aura_archives": "Archive manifest (0050); no PDF definition yet: to be added to the PDF.",
-    "aura_archive_objects": "S3 objects covered by an archive (0050).",
-    "aura_archive_requests": "Restore requests (0050); permanent erasure is not enabled.",
-    "aura_archive_holds": "Holds blocking deletion (0050).",
+    "aura_archives": "Archive manifest (0058); no PDF definition yet: to be added to the PDF.",
+    "aura_archive_objects": "S3 objects covered by an archive (0058).",
+    "aura_archive_requests": "Restore requests (0058); permanent erasure is not enabled.",
+    "aura_archive_holds": "Holds blocking deletion (0058).",
     "aura_cloud_consents": "Consent to run an Engineer session in the cloud (fares revision 0048, not part of this change); to be added to the PDF.",
     "aura_cloud_sessions": "A cloud Engineer session record (fares revision 0048, not part of this change); to be added to the PDF.",
-    "aura_sandbox_usage": "Metered sandbox usage (fares revision 0047, not part of this change); to be added to the PDF."
+    "aura_sandbox_usage": "Metered sandbox usage (fares revision 0047, not part of this change); to be added to the PDF.",
+    "aura_generated_documents": "Library of files the agent wrote (main revision 0051, ADR-074); not part of this change; to be added to the PDF.",
+    "aura_price_versions": "Editable prices (main revision 0052, WP-17); not part of this change; to be added to the PDF.",
+    "aura_sales": "Sales and discounts (main revision 0052, WP-17); not part of this change; to be added to the PDF.",
+    "aura_workspace_discounts": "Workspace discounts (main revision 0052, WP-17); not part of this change; to be added to the PDF.",
+    "aura_user_skills": "Skills a person approved (main revision 0055, ADR-076); not part of this change; to be added to the PDF.",
+    "aura_skill_proposals": "Skills found online waiting for approval (main revision 0055, ADR-076); not part of this change; to be added to the PDF.",
+    "aura_tool_usage": "Per-person daily tool usage counters (main revision 0056, FR-TL-02); not part of this change; to be added to the PDF."
   }
 }

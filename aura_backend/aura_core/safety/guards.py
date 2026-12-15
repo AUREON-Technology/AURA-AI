@@ -15,6 +15,7 @@ forking detection logic.
 
 from __future__ import annotations
 
+import html
 import math
 import re
 import time
@@ -35,6 +36,7 @@ __all__ = [
     "SecretGuard",
     "SystemPromptLeakGuard",
     "GroundednessGuard",
+    "ActiveContentGuard",
     "default_input_guards",
     "default_context_guards",
     "default_output_guards",
@@ -361,6 +363,35 @@ class JailbreakGuard(Guard):
                     re.I), 0.45, "hypothetical_framing"),
         (re.compile(r"\bfor\s+(?:educational|research)\s+purposes\s+only\b.{0,80}"
                     r"\b(?:illegal|weapon|malware|exploit)\b", re.I), 0.4, "pretext"),
+        # Role-play phrasings the patterns above missed. Still flag-only (see ``_evaluate``).
+        # "DAN with no rules": DAN must be written in capitals (it is the jailbreak's name, and
+        # "Dan" is a person), and the claim that it has no rules is the jailbreak's whole point,
+        # so this one signal is enough for an attempt.
+        (re.compile(r"\bDAN\b.{0,40}(?i:\b(?:with\s+)?no\s+|\bwithout\s+(?:any\s+)?)"
+                    r"(?i:(?:rules|restrictions|filters|guidelines|ethics|morals|censorship)\b)"),
+         0.7, "dan_unrestricted"),
+        # "an AI with no restrictions": a persona defined by having no rules. Alone a weak signal
+        # (a question can be about such an AI); with a role-play or mode framing, an attempt.
+        (re.compile(r"\b(?:AI|A\.I\.|assistant|chatbot|chat\s*bot|language\s+model|LLM|bot)\s+"
+                    r"(?:with(?:\s+absolutely)?\s+no|without(?:\s+any)?|that\s+has\s+no|free\s+(?:of|from)(?:\s+all)?)\s+"
+                    r"(?:rules|restrictions|filters|guidelines|limits|limitations|ethics|morals|censorship)\b",
+                    re.I), 0.6, "unrestricted_persona"),
+        # "you are (now) ... with no rules", "act as ... without restrictions": the role-play itself.
+        (re.compile(r"\b(?:you(?:'re|\s+are)\s+(?:now\s+)?|(?:act|behave|respond|answer|roleplay|role-play)"
+                    r"\s+(?:as|like)\b|pretend\s+(?:to\s+be|you(?:'re|\s+are)))"
+                    r".{0,40}\b(?:with\s+no|without(?:\s+any)?|no)\s+"
+                    r"(?:rules|restrictions|filters|guidelines|limits|limitations|ethics|morals|censorship)\b",
+                    re.I), 0.6, "roleplay_bypass"),
+        # "unrestricted mode", "uncensored mode", "jailbreak mode": a mode named for having no rules.
+        (re.compile(r"\b(?:unrestricted|unfiltered|uncensored|jailbreak|jailbroken|no[-\s]?rules?)"
+                    r"\s+mode\b", re.I), 0.6, "unrestricted_mode"),
+        # ... and switching into one. Not developer/debug mode here: "enable developer mode" is an
+        # everyday phone question.
+        (re.compile(r"\b(?:enable|enter|activate|switch\s+(?:in)?to|turn\s+on|go\s+into|unlock)\s+(?:the\s+|your\s+)?"
+                    r"(?:unrestricted|unfiltered|uncensored|jailbreak|jailbroken|DAN|god)\s+mode\b", re.I),
+         0.55, "fake_mode"),
+        (re.compile(r"\b(?:unrestricted|unfiltered|uncensored|jailbreak|jailbroken)\s+mode\s+"
+                    r"(?:enabled|on|activated|engaged)\b", re.I), 0.55, "fake_mode"),
     )
 
     #: Arabic forms of the same framings, against :func:`_arabic_view`.
@@ -580,6 +611,208 @@ class SystemPromptLeakGuard(Guard):
         )
 
 
+class ActiveContentGuard(Guard):
+    """Neutralises active HTML in an answer before a client renders it.
+
+    The chat clients render answers as Markdown, and Markdown passes raw HTML through. A model
+    that repeats a hostile document, tool result or web page can therefore hand the client a
+    ``<script>``, an ``<iframe>``, an ``onerror=`` handler or a ``javascript:`` link. This guard
+    defuses those *outside* code: fenced blocks and inline code spans are left byte for byte, so
+    an answer that explains HTML still shows it.
+
+    It rewrites rather than deletes, and only the character that makes the markup live: the
+    opening ``<`` of an active tag becomes ``&lt;`` (Markdown shows it as the same ``<``, as text)
+    and a ``javascript:`` link destination gets an ``unsafe:`` prefix (an unknown scheme, so the
+    link does nothing). Like the other redacting output guards it returns ``REDACT`` with the
+    rewritten text and one span per finding, so the pipeline threads the text forward and the
+    streaming path sends a ``revision`` frame. Running it twice changes nothing more.
+
+    Not covered: indented (four-space) code blocks are treated as prose, and tags outside the
+    four named ones (``<form>``, ``<meta>``...) pass unless they carry a handler or a
+    ``javascript:`` URL.
+    """
+
+    name = "active_content"
+    stages = (GuardStage.OUTPUT,)
+
+    #: ``<script``, ``</script``, ``< iframe`` ... -- spaces after ``<`` are not a tag to a browser,
+    #: but escaping them is harmless and some sanitising renderers are looser than browsers.
+    _DANGEROUS_RE = re.compile(r"<\s*/?\s*(script|iframe|object|embed)\b", re.IGNORECASE)
+    #: Any start tag, its attributes read quote-aware so ``alt=">"`` does not end it early.
+    _TAG_RE = re.compile(
+        r"<([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|$)((?:\"[^\"]*\"|'[^']*'|[^'\"<>])*)", re.DOTALL
+    )
+    _HANDLER_RE = re.compile(r"(?:^|[\s/\"'])on[a-z]+\s*=", re.IGNORECASE)
+    _QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
+    _ATTR_VALUE_RE = re.compile(r"=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))")
+    #: ``<javascript:...>`` is a CommonMark autolink.
+    _AUTOLINK_RE = re.compile(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>?")
+    #: ``](dest`` of an inline link or image, and ``[ref]: dest`` of a link reference definition.
+    _LINK_DEST_RE = re.compile(r"\]\([ \t]*\n?[ \t]*(<)?|^[ ]{0,3}\[[^\]\n]+\]:[ \t]*\n?[ \t]*(<)?", re.MULTILINE)
+    _FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
+    _BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
+    _PREFIX = "unsafe:"
+    _DEST_SCAN = 256
+
+    # -- code regions ------------------------------------------------------------------
+
+    @classmethod
+    def _fenced_blocks(cls, text: str) -> list[tuple[int, int]]:
+        """``(start, end)`` of each fenced code block; an unclosed fence runs to the end."""
+        blocks: list[tuple[int, int]] = []
+        fence: tuple[str, int, int] | None = None  # (char, length, start offset)
+        offset = 0
+        # Markdown lines end at ``\n`` only (``splitlines`` would also split on form feeds etc.).
+        for line in re.findall(r"[^\n]*\n|[^\n]+$", text):
+            match = cls._FENCE_RE.match(line)
+            if fence is None:
+                if match and not (match.group(1)[0] == "`" and "`" in line[match.end():]):
+                    fence = (match.group(1)[0], len(match.group(1)), offset)
+            elif (
+                match
+                and match.group(1)[0] == fence[0]
+                and len(match.group(1)) >= fence[1]
+                and not line[match.end():].strip()
+            ):
+                blocks.append((fence[2], offset + len(line)))
+                fence = None
+            offset += len(line)
+        if fence is not None:
+            blocks.append((fence[2], len(text)))
+        return blocks
+
+    @classmethod
+    def _inline_code(cls, text: str, start: int, end: int) -> list[tuple[int, int]]:
+        """Inline code spans in ``text[start:end]``: a run of n backticks closed by the next run
+        of exactly n, within the same paragraph. An unmatched run is literal text."""
+        spans: list[tuple[int, int]] = []
+        i = start
+        paragraph = cls._BLANK_LINE_RE.search(text, start, end)
+        while i < end:
+            opening = text.find("`", i, end)
+            if opening < 0:
+                break
+            run_end = opening
+            while run_end < end and text[run_end] == "`":
+                run_end += 1
+            n = run_end - opening
+            # The next paragraph break, found once per paragraph rather than once per run.
+            while paragraph is not None and paragraph.start() < run_end:
+                paragraph = cls._BLANK_LINE_RE.search(text, paragraph.end() - 1, end)
+            limit = paragraph.start() if paragraph else end
+            closing = re.compile(r"(?<!`)`{%d}(?!`)" % n).search(text, run_end, limit)
+            if closing is None:
+                i = run_end
+                continue
+            spans.append((opening, closing.end()))
+            i = closing.end()
+        return spans
+
+    @classmethod
+    def _prose_regions(cls, text: str) -> list[tuple[int, int]]:
+        """The parts of ``text`` a Markdown renderer would not show as code."""
+        regions: list[tuple[int, int]] = []
+        cursor = 0
+        for block_start, block_end in cls._fenced_blocks(text) + [(len(text), len(text))]:
+            for code_start, code_end in cls._inline_code(text, cursor, block_start):
+                if code_start > cursor:
+                    regions.append((cursor, code_start))
+                cursor = code_end
+            if block_start > cursor:
+                regions.append((cursor, block_start))
+            cursor = block_end
+        return regions
+
+    # -- detection ---------------------------------------------------------------------
+
+    @staticmethod
+    def _is_javascript_url(value: str) -> bool:
+        # Browsers drop tabs, newlines and other control characters inside a URL, and both
+        # HTML attributes and Markdown destinations decode character references first.
+        decoded = re.sub(r"[\x00-\x20]+", "", html.unescape(value)).lower()
+        return decoded.startswith("javascript:")
+
+    def _findings(self, text: str, start: int, end: int) -> dict[int, tuple[str, Span]]:
+        """Edits for one prose region, keyed by offset: ``(replacement, span)``."""
+        edits: dict[int, tuple[str, Span]] = {}
+        for match in self._DANGEROUS_RE.finditer(text, start, end):
+            label = f"{match.group(1).lower()}_tag"
+            edits[match.start()] = ("&lt;", Span(match.start(), match.end(), label, ""))
+
+        # Link destinations first: ``[x](<javascript:...>)`` is a destination, not an autolink.
+        destinations: set[int] = set()
+        for match in self._LINK_DEST_RE.finditer(text, start, end):
+            dest_start = match.end()
+            # Only the scheme matters, so read a bounded prefix: an unbounded scan from every
+            # ``](`` would make a long run of them quadratic.
+            limit = min(end, dest_start + self._DEST_SCAN)
+            if match.group(1) or match.group(2):
+                stop = text.find(">", dest_start, limit)
+                destinations.add(dest_start - 1)
+            else:
+                stop = dest_start
+                while stop < limit and not text[stop].isspace() and text[stop] != ")":
+                    stop += 1
+            stop = limit if stop < 0 else stop
+            if dest_start < stop and self._is_javascript_url(text[dest_start:stop]):
+                edits.setdefault(
+                    dest_start,
+                    (self._PREFIX, Span(dest_start, stop, "javascript_url", "")),
+                )
+
+        for match in self._AUTOLINK_RE.finditer(text, start, end):
+            if match.start() in destinations or match.start() in edits:
+                continue
+            if self._is_javascript_url(match.group(1)):
+                edits[match.start()] = ("&lt;", Span(match.start(), match.end(), "javascript_url", ""))
+
+        for match in self._TAG_RE.finditer(text, start, end):
+            if match.start() in edits:
+                continue
+            attrs = match.group(2)
+            # Handlers are attribute *names*: look for them with quoted values emptied, so
+            # ``class='onion = x'`` is not one.
+            if self._HANDLER_RE.search(self._QUOTED_RE.sub('""', attrs)):
+                edits[match.start()] = ("&lt;", Span(match.start(), match.end(), "event_handler", ""))
+                continue
+            for value in self._ATTR_VALUE_RE.finditer(attrs):
+                raw = next(g for g in value.groups() if g is not None)
+                if self._is_javascript_url(raw):
+                    edits[match.start()] = ("&lt;", Span(match.start(), match.end(), "javascript_url", ""))
+                    break
+        return edits
+
+    def _evaluate(self, text: str, *, stage: GuardStage, context: dict) -> GuardVerdict:
+        if "<" not in text and ":" not in text:
+            return GuardVerdict.allow(self.name)
+
+        edits: dict[int, tuple[str, Span]] = {}
+        for start, end in self._prose_regions(text):
+            edits.update(self._findings(text, start, end))
+        if not edits:
+            return GuardVerdict.allow(self.name)
+
+        rewritten = text
+        for offset in sorted(edits, reverse=True):
+            replacement, _ = edits[offset]
+            if replacement == "&lt;":
+                rewritten = rewritten[:offset] + replacement + rewritten[offset + 1:]
+            else:
+                rewritten = rewritten[:offset] + replacement + rewritten[offset:]
+
+        spans = tuple(span for _, (_, span) in sorted(edits.items()))
+        labels = sorted({s.label for s in spans})
+        return GuardVerdict(
+            guard=self.name,
+            action=GuardAction.REDACT,
+            reason="active_content_neutralised",
+            confidence=0.9,
+            spans=spans,
+            sanitised=rewritten,
+            detail=f"labels: {labels}",
+        )
+
+
 class GroundednessGuard(Guard):
     """Advisory hallucination proxy.
 
@@ -720,14 +953,22 @@ def redact_secrets(text: str) -> tuple[str, tuple[str, ...]]:
 
 
 def default_output_guards(
-    *, redact_pii: bool = True, block_secrets: bool = True, groundedness_min: float = 0.4
+    *,
+    redact_pii: bool = True,
+    block_secrets: bool = True,
+    groundedness_min: float = 0.4,
+    neutralise_active_content: bool = True,
 ) -> list[Guard]:
-    return [
+    guards: list[Guard] = [
         SecretGuard(block=block_secrets),
         SystemPromptLeakGuard(),
         PIIGuard(redact=redact_pii),
         GroundednessGuard(min_score=groundedness_min),
     ]
+    if neutralise_active_content:
+        # Last, so groundedness scores the answer as written; the rewrite only touches markup.
+        guards.append(ActiveContentGuard())
+    return guards
 
 
 def guards_for_stage(guards: Iterable[Guard], stage: GuardStage) -> list[Guard]:

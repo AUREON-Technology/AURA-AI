@@ -66,6 +66,144 @@ export type KnowledgeSource = {
   enabled: boolean;
   trust_tier: number;
   last_success_at: string | null;
+  // Provenance (aura_core/api/admin.py _source_payload). Optional: older gateways omit it.
+  /** The owning user of a per-user source; null/absent for a global one. */
+  owner?: string | null;
+  name?: string;
+  publisher?: string;
+  domains?: string[];
+  language?: string | null;
+  license_spdx?: string | null;
+  license_status?: "approved" | "restricted" | "unknown" | "overridden";
+  attribution?: string;
+  /** False: the nightly refresh skips it (a global source needs an approved licence). */
+  ingestible?: boolean;
+  /** Which reader the refresh uses: "api:arxiv", "site" (feed, sitemap or links), "page"... */
+  fetcher?: string;
+  /** Set while a Super Admin's forced add is what lets the source in (ADR-078). */
+  license_override?: {
+    by: string;
+    by_user_id: string;
+    at: string;
+    reason: string;
+    skipped_checks: string[];
+    license_spdx: string | null;
+  } | null;
+};
+
+/** What a takedown or a source delete retired (aura_core/knowledge/source_retirement.py). */
+export type Retirement = {
+  source_id: string;
+  matched: number;
+  retired: number;
+  chunks_removed: number;
+  failed: string[];
+  complete: boolean;
+};
+
+/** One document GET /admin/sources/{id}/documents lists (the first 20 of `count`). */
+export type SourceDocument = { id: string; title: string; version: number | string };
+
+/** One key of GET /admin/service-keys (aura_core/api/admin_service_keys.py). No token, no digest. */
+export type ServiceKey = {
+  key_id: string;
+  name: string;
+  /** `service:<name>`: the identity the key acts as. */
+  principal: string;
+  routes: string[];
+  rate_per_minute: number;
+  created_at: string;
+  created_by: string;
+  revoked_at: string | null;
+  revoked_by: string | null;
+};
+
+/** The answer to POST /admin/service-keys: the only time the token is ever returned. */
+export type IssuedServiceKey = { key: ServiceKey; token: string; note: string };
+
+/** GET /admin/scorecard: real turn telemetry over a trailing window plus saved eval baselines. */
+export type Scorecard = {
+  generated_at: string;
+  window_hours: number;
+  turns: {
+    turns: number;
+    error_rate: number | null;
+    degraded_rate: number | null;
+    refusal_rate?: number | null;
+    cache_hit_rate: number | null;
+    p50_latency_ms: number | null;
+    p95_latency_ms: number | null;
+    avg_prompt_tokens: number | null;
+    avg_completion_tokens: number | null;
+    avg_cost_usd: number | null;
+    tool_success_rate?: number | null;
+    avg_groundedness: number | null;
+  };
+  retrieval: Record<string, Record<string, unknown>>;
+};
+
+/** One drift finding of the model monitor (aura_core/learning/model_monitor.py). */
+export type ModelMonitorFinding = {
+  model: string;
+  metric: string;
+  turns: number;
+  status: "baseline" | "stable" | "drift";
+  reference: number;
+  current: number;
+  change: number | "inf";
+  drift: boolean;
+};
+
+/** GET /admin/model-monitor. `report` is null until the monitor job has run once. */
+export type ModelMonitor = {
+  enabled: boolean;
+  report: {
+    generated_at: string;
+    window_hours: number;
+    min_turns: number;
+    models_observed: string[];
+    observations: number;
+    drift: ModelMonitorFinding[];
+    findings: ModelMonitorFinding[];
+    skipped: { model: string; metric: string; reason: string }[];
+    action_required: string | null;
+    note: string;
+  } | null;
+};
+
+/** GET /admin/cloud-retention (aura_core/tools/cloud_retention.py status()). */
+export type CloudRetentionStatus = {
+  enabled: boolean;
+  dry_run: boolean;
+  /** `enabled` and not `dry_run`: only then can a pass delete anything. */
+  deletes: boolean;
+  retention_days: number;
+  last_started_at: string | null;
+  last_finished_at: string | null;
+  last_summary: Partial<CloudRetentionSummary>;
+};
+
+/** One retention pass, as POST /admin/cloud-retention/run and `last_summary` give it. */
+export type CloudRetentionSummary = {
+  mode: "enforce" | "dry_run";
+  cutoff: string;
+  candidates: number;
+  more: boolean;
+  deleted: number;
+  failed: number;
+  skipped_running: number;
+  workspace_failed: number;
+};
+
+/** POST /admin/billing/run-cycle (aura_core/billing/service.py run_cycle). */
+export type BillingCycleResult = {
+  renewals: number;
+  advanced: number;
+  expired: number;
+  reconciled: number;
+  errors: number;
+  /** True: another worker holds the cycle lock, so nothing ran. */
+  skipped?: boolean;
 };
 
 export type Approval = {
@@ -76,6 +214,8 @@ export type Approval = {
   artefact_digest: string;
   expires_at: string | null;
   decided_by: string | null;
+  /** The decider's reason (admin.py ApprovalDecideRequest.note); "" when none was given. */
+  note?: string;
   payload?: Record<string, unknown>;
 };
 
@@ -97,6 +237,47 @@ export type AuditEvent = {
   outcome: string;
   correlation_id: string;
   at: string | null;
+};
+
+/** `GET /admin/engineer/activity` (ENG-A01): metadata only, never the user's work. */
+export type EngineerRunRow = {
+  id: string;
+  user_id: string;
+  persona: string;
+  tool: string;
+  status: string;
+  created_at: string;
+};
+
+export type EngineerWorkspaceRow = {
+  id: string;
+  user_id: string;
+  repo: string;
+  status: string;
+  provider: string;
+  last_active_at: string;
+};
+
+export type EngineerActivity = {
+  generated_at: string;
+  window_hours: number;
+  runs: {
+    available: boolean;
+    reason: string | null;
+    total: number;
+    truncated: boolean;
+    people: number;
+    by_status: Record<string, number>;
+    by_tool: Record<string, number>;
+    recent: EngineerRunRow[];
+  };
+  workspaces: {
+    enabled: boolean;
+    available: boolean;
+    by_status: Record<string, number>;
+    items: EngineerWorkspaceRow[];
+  };
+  daemons: { available: boolean; scope: "this_worker"; people: number; computers: number };
 };
 
 export type Operator = {
@@ -155,7 +336,116 @@ export type SellablePlan = {
 
 export type CustomersPage = { customers: Customer[]; next: string | null; plans: SellablePlan[] };
 
-export const OFFLINE_METHODS = ["cash", "bank_transfer", "instapay", "vodafone_cash", "other"] as const;
+/** How a payment's amount was made (WP-17 PriceQuote.as_dict, plus the proration of a mid-period change). */
+export type PaymentPricing = {
+  plan: string;
+  seats: number;
+  list_net_piastres: number;
+  discount_percent: number;
+  /** `sale:<id>`, `workspace` or empty. */
+  discount_source: string;
+  net_piastres: number;
+  vat_rate_bp: number;
+  vat_piastres: number;
+  gross_piastres: number;
+  proration_piastres?: number | null;
+};
+
+/** One payment (aura_core/billing/service.py BillingService._payment_view). */
+export type PaymentRow = {
+  id: string;
+  workspace_id: string | null;
+  plan: string;
+  seats: number;
+  amount_piastres: number;
+  /** `PAYATFAWRY`, `CARD`, a store, or `OFFLINE:<kind>` for a payment recorded by hand. */
+  method: string;
+  /** `initial` or `renewal`. */
+  purpose: string;
+  status: string;
+  /** Status `mismatch`: the money is held, activating nothing, until a person acts. */
+  held: boolean;
+  /** Fawry's reference code, or the receipt / transfer number of an offline payment. */
+  reference: string | null;
+  created_at: string;
+  expires_at: string | null;
+  paid_at: string | null;
+  pricing: PaymentPricing | null;
+};
+
+/** GET /admin/customers/{workspace_id}/payments (WP-11): newest first; `next` is the `before` cursor. */
+export type PaymentHistory = {
+  workspace_id: string;
+  workspace_name: string | null;
+  payments: PaymentRow[];
+  next: string | null;
+};
+
+/** One entry of GET /admin/billing/held (WP-11), from the audit event that held or credited it. */
+export type HeldPayment = {
+  kind: "mismatch" | "needs_review" | "credited";
+  at: string;
+  workspace_id: string | null;
+  workspace_name: string | null;
+  payment_id: string | null;
+  detail: {
+    reason?: string;
+    expected?: number;
+    paid?: number;
+    amount_piastres?: number;
+    days?: number;
+    bought_plan?: string;
+    bought_seats?: number;
+    plan?: string;
+    seats?: number;
+    period_end?: string;
+  };
+  payment: PaymentRow | null;
+};
+
+export type HeldPayments = { held: HeldPayment[]; next: string | null };
+
+// WP-17 (owner decisions D-BILL-18..25): GET /admin/pricing and every pricing write answer this.
+export type PricingPlan = {
+  plan: string;
+  per_seat: boolean;
+  /** Net (before VAT) per month that new checkouts pay, per seat for per-seat plans. */
+  net_piastres: number | null;
+  /** What existing subscribers pay now: an increase reaches them only after 30 days. */
+  existing_net_piastres: number | null;
+  existing_from: string | null;
+  source: "console" | "setting";
+};
+export type PricingSale = {
+  id: string;
+  plan: string | null;
+  percent: number;
+  starts_at: string;
+  ends_at: string;
+  state: "scheduled" | "running" | "ended" | "canceled";
+  created_by: string;
+  canceled_at: string | null;
+};
+export type PricingDiscount = { workspace_id: string; percent: number; set_at: string; set_by: string; note: string };
+export type PricingVersion = {
+  kind: "plan" | "vat";
+  plan: string | null;
+  value: number;
+  created_at: string;
+  created_by: string;
+  existing_from: string;
+};
+export type PricingView = {
+  plans: PricingPlan[];
+  vat: { rate_bp: number; existing_rate_bp: number; existing_from: string | null };
+  sales: PricingSale[];
+  discounts: PricingDiscount[];
+  history: PricingVersion[];
+  store_reminder: string;
+  change?: { existing_from: string; subscribers_told: number } | null;
+};
+
+export const OFFLINE_METHODS =["cash", "bank_transfer", "instapay", "vodafone_cash", "other"] as const;
 export type OfflineMethod = (typeof OFFLINE_METHODS)[number];
 
 /** POST /admin/customers/{workspace_id}/record-payment */

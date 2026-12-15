@@ -7,6 +7,32 @@ import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/engineering/data/cloud_execution.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+/// A tool a persona's grant names that this caller cannot use here (`unavailable_tools` of
+/// `GET /api/v3/agents`, ADR-058). [reason] is `not_registered` (this server does not offer it) or
+/// `not_permitted` (the caller's role or plan does not include it); anything else a newer server
+/// sends is kept as it came. [condition] is the operator's setting that would turn the tool on: it
+/// is for an operator, so no screen shows it to a person.
+class UnavailableTool {
+  const UnavailableTool({required this.name, required this.reason, this.condition});
+
+  final String name;
+  final String reason;
+  final String? condition;
+
+  static const notRegistered = 'not_registered';
+  static const notPermitted = 'not_permitted';
+
+  static List<UnavailableTool> listFrom(Object? raw) => [
+        for (final t in raw is List ? raw : const [])
+          if (t is Map && t['name'] is String)
+            UnavailableTool(
+              name: t['name'] as String,
+              reason: t['reason']?.toString() ?? notRegistered,
+              condition: t['condition'] as String?,
+            ),
+      ];
+}
+
 /// One persona from `GET /api/v3/agents` (`aura_core/agents/registry.py`'s
 /// `AgentRegistry`, plus any `bp_*` agents a deployed blueprint adds).
 class AgentInfo {
@@ -33,6 +59,15 @@ class AgentInfo {
   // Null means "no restriction beyond the caller's own capabilities" (the orchestrator); a list
   // is this persona's actual tool grant.
   final List<String>? allowedTools;
+
+  /// What this caller can use as this persona (`available_tools`): for the orchestrator that is every
+  /// tool it may call, for any other persona the usable part of its grant. Empty from a server that
+  /// does not say.
+  final List<String> availableTools;
+
+  /// Tools the grant names but this caller cannot use here, with why (INT-002). Empty from a server
+  /// that does not say.
+  final List<UnavailableTool> unavailableTools;
   final String riskCeiling;
   // True on the `engineer` row while this caller has no current Anthropic consent (D-03). The
   // send gate asks `/api/v3/engineering/consent` itself, which also says which notice version
@@ -48,6 +83,8 @@ class AgentInfo {
     this.servable = true,
     this.requiredCapabilities = const {},
     this.allowedTools,
+    this.availableTools = const [],
+    this.unavailableTools = const [],
     this.riskCeiling = '',
     this.consentRequired = false,
   });
@@ -55,6 +92,7 @@ class AgentInfo {
   factory AgentInfo.fromJson(Map<String, dynamic> json) {
     final rawRequired = json['required_capabilities'];
     final rawAllowed = json['allowed_tools'];
+    final rawAvailable = json['available_tools'];
     return AgentInfo(
       id: json['id'] as String? ?? '',
       description: json['description'] as String? ?? '',
@@ -67,6 +105,8 @@ class AgentInfo {
           ? rawRequired.map((c) => c.toString()).toSet()
           : const {},
       allowedTools: rawAllowed is List ? rawAllowed.map((t) => t.toString()).toList() : null,
+      availableTools: rawAvailable is List ? rawAvailable.map((t) => t.toString()).toList() : const [],
+      unavailableTools: UnavailableTool.listFrom(json['unavailable_tools']),
       riskCeiling: json['risk_ceiling'] as String? ?? '',
       // Absent on a backend without consent (and on every persona but Engineer).
       consentRequired: json['consent_required'] as bool? ?? false,
@@ -78,6 +118,9 @@ class AgentInfo {
 /// title-cased id + generic icon for anything the backend adds later that
 /// this map doesn't know about yet, so a new persona never breaks the UI.
 Map<String, (String, IconData)> _knownPersonas(AppLocalizations l10n) => {
+      // ADR-079: the server picks the agent for each message. Before a reply says who answered,
+      // the chat is simply talking to AURA.
+      'auto': (l10n.chatPersonaAuto, Icons.auto_awesome_outlined),
       'orchestrator': (l10n.chatPersonaOrchestrator, Icons.hub_outlined),
       'task_planner': (l10n.chatPersonaTaskPlanner, Icons.checklist_outlined),
       'finance_advisor': (l10n.chatPersonaFinanceAdvisor, Icons.account_balance_outlined),
@@ -126,6 +169,20 @@ void rememberCustomAgentNames(Map<String, String> names) {
       .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
       .join(' ');
   return (label.isEmpty ? agentId : label, Icons.smart_toy_outlined);
+}
+
+/// Label + icon for an agent that answered or helped with a turn: a built-in persona id, a custom
+/// agent's id, or `custom:<id>` as an automatic turn's route names it (ADR-079). [name] is the
+/// name the server sent, used when this device has not listed that custom agent yet.
+(String label, IconData icon) answeringAgentDisplay(String agentId, {String? name}) {
+  const customPrefix = 'custom:';
+  final id = agentId.startsWith(customPrefix) ? agentId.substring(customPrefix.length) : agentId;
+  final (label, icon) = personaDisplay(id);
+  final fromServer = name?.trim() ?? '';
+  if (_customAgentNames[id] == null && _uuidShape.hasMatch(id) && fromServer.isNotEmpty) {
+    return (fromServer, icon);
+  }
+  return (label, icon);
 }
 
 final _uuidShape = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');

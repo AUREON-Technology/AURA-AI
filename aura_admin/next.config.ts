@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 
+import { MOVED_PAGES } from "./src/lib/redirects";
 import { API_CONTENT_SECURITY_POLICY, staticSecurityHeaders } from "./src/lib/security-headers";
 
 // Empty on Railway, where the console has its own host (console.aureon-ai.tech) and serves from
@@ -34,15 +35,21 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // The console used to live under /console on every host. Served from the root, old bookmarks
-  // and links (/console/login, /console/providers) land on the same page without the prefix.
-  // Redirects run before middleware.ts, so the session gate never sees a /console path. With a
-  // base path set, /console *is* the console, so there is nothing to redirect.
+  // Old page addresses still open (bookmarks, links in mail and docs), with or without a base
+  // path: Next puts basePath in front of every source and destination here. See
+  // src/lib/redirects.ts for the map and which moves are permanent.
+  // The console also used to live under /console on every host. Served from the root, old
+  // bookmarks and links (/console/login, /console/providers) land on the same page without the
+  // prefix, then on the page's new home. Redirects run before middleware.ts, so the session gate
+  // never sees a /console path. With a base path set, /console *is* the console, so there is
+  // nothing to strip.
   async redirects() {
+    const moved = MOVED_PAGES.map(({ from, to, permanent }) => ({ source: from, destination: to, permanent }));
     if (basePath) {
-      return [];
+      return moved;
     }
     return [
+      ...moved,
       { source: "/console", destination: "/", permanent: true },
       { source: "/console/:path*", destination: "/:path*", permanent: true },
     ];

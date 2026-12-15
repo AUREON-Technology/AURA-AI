@@ -11,9 +11,13 @@ import 'package:intl/intl.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/markdown/code_highlight.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
+import 'package:aura_client/core/markdown/gated_markdown_link.dart';
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
+import '../../data/step_view_mode.dart';
+import '../../data/active_agent.dart';
 import '../../data/agents_repository.dart';
 import '../../data/approval_gate.dart';
 import '../../data/server_approvals.dart';
@@ -26,6 +30,7 @@ import 'empty_answer_retry_card.dart';
 import 'engineer_confirmation_card.dart';
 import 'feedback_sheet.dart';
 import 'persona_badge.dart';
+import 'skill_proposal_card.dart';
 import 'incomplete_plan_notice.dart';
 import 'loop_notes_row.dart';
 import 'step_log_panel.dart';
@@ -48,10 +53,16 @@ class MessageBubble extends ConsumerWidget {
     required this.isUser,
     this.userPrompt,
     this.engineerApproval = false,
+    this.engineerLayout = false,
   });
 
   /// Whether this bubble's approval card uses the Engineer tab's wording.
   final bool engineerApproval;
+
+  /// The Code screens' look (navy design): the reply as plain text on the page rather than in a
+  /// card, its tool calls as rows, and the person's message as a flat rounded bubble. Copilot keeps
+  /// the chat look.
+  final bool engineerLayout;
 
   List<String> _decodeCitations() {
     final raw = message.citationsJson;
@@ -130,6 +141,10 @@ class MessageBubble extends ConsumerWidget {
       turnId: turnId,
       conversationId: message.conversationId,
       approveDeny: true,
+      // Said only when certain: a turn carrying a folder on the computer runs there or is refused
+      // (ENG-B05). One without a folder may still reach a connected computer, so the card does
+      // not guess; it would need the server to say where each held call runs.
+      runsOn: turnMeta.workspaceRoot != null ? RunsOnComputer(turnMeta.workspaceRoot!) : null,
       expiresAt: approvalExpiry(
         serverExpiresAt: id == null ? null : serverExpiry?[id],
         raisedAt: message.createdAt,
@@ -142,6 +157,15 @@ class MessageBubble extends ConsumerWidget {
       ),
     );
   }
+
+  /// A reply sits in a card in the chat look, and straight on the page in the Code look.
+  Widget _replyFrame({required Widget child}) => engineerLayout
+      ? Padding(
+          key: const ValueKey('engineer-reply'),
+          padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+          child: child,
+        )
+      : AuraCard(child: child);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -253,8 +277,19 @@ class MessageBubble extends ConsumerWidget {
         ? const <Map<String, dynamic>>[]
         : _decodeToolCalls();
     final agentId = message.agentId;
-    final personaInfo = agentId != null ? personaDisplay(agentId) : null;
     final turnMeta = TurnMeta.decode(message.turnMetaJson);
+    // ADR-079: an automatic turn is labelled with the agent the server picked to answer, once the
+    // reply says so; until then (and for a turn that named its persona) with the one asked.
+    final route = turnMeta.route;
+    final answeringId = route?.lead ??
+        (agentId == kAutoAgentId ? (turnMeta.resolvedAgent ?? agentId) : agentId);
+    final personaInfo = answeringId != null
+        ? answeringAgentDisplay(answeringId, name: route?.leadAgent?.name)
+        : null;
+    final helperLabels = [
+      for (final helper in route?.helpers ?? const <TurnRouteAgent>[])
+        if (helper.helped) answeringAgentDisplay(helper.id, name: helper.name).$1,
+    ];
     // G-14a: whether this turn's held calls are on offer right now (live, or brought back after a
     // restart). A held turn with none left was answered, or outlived the server's TTL.
     final turnKey = turnMeta.turnId ?? message.id;
@@ -269,12 +304,13 @@ class MessageBubble extends ConsumerWidget {
 
     return Align(
       alignment: isUser ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: AuraSpacing.lg),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AuraSpacing.lg),
+        child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth:
               MediaQuery.of(context).size.width *
-              (isUser ? 0.75 : maxWidthFraction),
+              (isUser ? 0.75 : (engineerLayout ? 1.0 : maxWidthFraction)),
         ),
         child: isUser
             ? Container(
@@ -282,13 +318,16 @@ class MessageBubble extends ConsumerWidget {
                 decoration: BoxDecoration(
                   // Not brandGradient: that one is decorative and too light for body text (AA).
                   gradient: palette.userBubbleGradient,
-                  // The square "tail" corner sits on the side the bubble is aligned to (end).
-                  borderRadius: const BorderRadiusDirectional.only(
-                    topStart: Radius.circular(AuraRadius.lg),
-                    topEnd: Radius.circular(AuraRadius.lg),
-                    bottomStart: Radius.circular(AuraRadius.lg),
-                    bottomEnd: Radius.circular(0),
-                  ),
+                  // The square "tail" corner sits on the side the bubble is aligned to (end). The
+                  // Code look is a flat bubble, rounded all round.
+                  borderRadius: engineerLayout
+                      ? BorderRadius.circular(AuraRadius.xl)
+                      : const BorderRadiusDirectional.only(
+                          topStart: Radius.circular(AuraRadius.lg),
+                          topEnd: Radius.circular(AuraRadius.lg),
+                          bottomStart: Radius.circular(AuraRadius.lg),
+                          bottomEnd: Radius.circular(0),
+                        ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,43 +336,52 @@ class MessageBubble extends ConsumerWidget {
                       SentImagesView(
                         messageId: message.id,
                         imageCount: userImages.imageCount,
-                        foreground: palette.onBrand,
+                        foreground: palette.onUserBubble,
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
                     Text(
                       userImages.text,
                       style: TextStyle(
-                        color: palette.onBrand,
+                        color: palette.onUserBubble,
                         fontSize: 15,
                         height: 1.4,
                       ),
                     ),
-                    const SizedBox(height: AuraSpacing.sm),
-                    Align(
-                      alignment: AlignmentDirectional.bottomEnd,
-                      child: Text(
-                        formattedTime,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: palette.onBrand.withValues(alpha: 0.85),
+                    if (!engineerLayout) ...[
+                      const SizedBox(height: AuraSpacing.sm),
+                      Align(
+                        alignment: AlignmentDirectional.bottomEnd,
+                        child: Text(
+                          formattedTime,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: palette.onUserBubble.withValues(alpha: 0.85),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               )
-            : AuraCard(
+            : _replyFrame(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (personaInfo != null) ...[
-                      PersonaBadge(label: personaInfo.$1, icon: personaInfo.$2),
+                    if (personaInfo != null && !engineerLayout) ...[
+                      PersonaBadge(
+                        label: personaInfo.$1,
+                        icon: personaInfo.$2,
+                        helpers: helperLabels,
+                      ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
+                    // Only for a persona the turn named: an automatic turn answers with whichever
+                    // agent the server picked, which is not a fallback.
                     if (!isStreaming &&
                         turnMeta.resolvedAgent != null &&
                         agentId != null &&
+                        agentId != kAutoAgentId &&
                         turnMeta.resolvedAgent != agentId) ...[
                       _ResolvedAgentMismatchBanner(
                         requested: agentId,
@@ -389,11 +437,18 @@ class MessageBubble extends ConsumerWidget {
                       ToolCallChips(
                         toolCalls: toolCalls,
                         catalog: ref.watch(toolCatalogProvider).value ?? ToolCatalog.empty,
+                        engineerRows: engineerLayout,
+                        live: isStreaming,
                       ),
                     ],
                     if (turnMeta.steps.isNotEmpty) ...[
                       const SizedBox(height: AuraSpacing.sm),
-                      StepLogPanel(steps: turnMeta.steps, live: isStreaming),
+                      StepLogPanel(
+                        steps: turnMeta.steps,
+                        live: isStreaming,
+                        mode: ref.watch(stepViewModeProvider),
+                        onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
+                      ),
                     ],
                     // Only once the turn has finished: mid-stream, a step that
                     // has not completed yet is simply a step in progress.
@@ -402,6 +457,20 @@ class MessageBubble extends ConsumerWidget {
                     if (!isStreaming) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       _engineerApprovalCard(context, ref, turnMeta),
+                    ],
+                    // A skill found online for this request, waiting for the person's approval
+                    // (ADR-076). Approve on the newest reply runs the request again with it.
+                    if (!isStreaming && turnMeta.offersSkillProposal) ...[
+                      const SizedBox(height: AuraSpacing.sm),
+                      SkillProposalCard(
+                        proposal: turnMeta.skillProposal!,
+                        onResolved: () =>
+                            ref.read(chatRepositoryProvider).markSkillProposalResolved(message.id),
+                        onRunAgain: _isLatestTurn(ref) &&
+                                ref.watch(streamingMessageIdProvider(message.conversationId)) == null
+                            ? () => _retry(ref)
+                            : null,
+                      ),
                     ],
                     if (citations.isNotEmpty) ...[
                       const SizedBox(height: AuraSpacing.sm),
@@ -475,6 +544,7 @@ class MessageBubble extends ConsumerWidget {
                   ],
                 ),
               ),
+        ),
       ),
     );
   }
@@ -482,10 +552,8 @@ class MessageBubble extends ConsumerWidget {
 
 /// Shown when the backend answered with a different persona than the one requested --
 /// `AgentRegistry.resolve()` silently falls back to the orchestrator when the caller lacks a
-/// persona's required capability, with no error anywhere else in the response. The picker
-/// (`persona_picker.dart`) already tries to prevent selecting an unusable persona in the first
-/// place; this is the belt-and-suspenders signal for when that guard is somehow bypassed (a
-/// stale cached agent list, for instance).
+/// persona's required capability, with no error anywhere else in the response. Only a surface
+/// that names its persona can meet this: chat lets the server pick (ADR-079).
 class _ResolvedAgentMismatchBanner extends StatelessWidget {
   const _ResolvedAgentMismatchBanner({required this.requested, required this.resolved});
 
@@ -564,13 +632,13 @@ class _MarkdownWithLtrCode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final matches = _fence.allMatches(data).toList();
-    if (matches.isEmpty) return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage);
+    if (matches.isEmpty) return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: (text, href, _) => openGatedMarkdownLink(context, text, href));
 
     final children = <Widget>[];
     var cursor = 0;
     void prose(String text) {
       if (text.trim().isEmpty) return;
-      children.add(MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage));
+      children.add(MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: (text, href, _) => openGatedMarkdownLink(context, text, href)));
     }
 
     for (final match in matches) {
@@ -658,7 +726,18 @@ class ChatCodeBlock extends StatelessWidget {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(AuraSpacing.sm),
-            child: Text(code, style: style),
+            child: Builder(builder: (context) {
+              final spans = highlightCode(
+                code,
+                language,
+                chatSyntaxColors(palette, Theme.of(context).brightness),
+              );
+              if (spans == null) return Text(code, style: style);
+              return Text.rich(
+                key: const ValueKey('chat-code-highlighted'),
+                TextSpan(style: style, children: spans),
+              );
+            }),
           ),
         ],
       ),

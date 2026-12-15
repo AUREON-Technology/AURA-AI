@@ -36,6 +36,7 @@ import 'git_init.dart';
 import 'git_service.dart';
 import 'isolated_task_registry.dart';
 import 'pairing_client.dart';
+import 'regular_file.dart';
 import 'terminal_session_manager.dart';
 import 'workspace_store.dart';
 
@@ -58,15 +59,19 @@ class ControlServer {
     bool Function()? isCredentialsRejected,
     int? Function()? lastCloseCode,
     List<Map<String, Object?>> Function()? orphanedCommands,
+    Future<int> Function()? stopOrphanedCommands,
     Duration minPairingPollInterval = const Duration(seconds: 1),
     GitService? gitService,
     DiagnosticsService? diagnosticsService,
     ControlServerLogger? logger,
     this.onShutdown,
+    String? operatorSecret,
   })  : isBackendConnected = isBackendConnected ?? (() => false),
         isCredentialsRejected = isCredentialsRejected ?? (() => false),
         lastCloseCode = lastCloseCode ?? (() => null),
         orphanedCommands = orphanedCommands ?? (() => const []),
+        _operatorSecret = operatorSecret ?? _randomToken(),
+        stopOrphanedCommands = stopOrphanedCommands ?? (() async => 0),
         _minPairingPollInterval = minPairingPollInterval,
         // F45: the repository's own hooks and fsmonitor run only in a folder the person trusts.
         gitService = gitService ??
@@ -134,6 +139,9 @@ class ControlServer {
   /// Commands still running from a connection that dropped (audit D7), reported with the token.
   final List<Map<String, Object?>> Function() orphanedCommands;
 
+  /// Ends every command in [orphanedCommands] and says how many (audit D-P3, 2026-12-10).
+  final Future<int> Function() stopOrphanedCommands;
+
   /// The floor under the backend's advised poll interval for the daemon's own background
   /// pairing poll (INT-038). Injected so a test need not wait a second per poll.
   final Duration _minPairingPollInterval;
@@ -143,6 +151,39 @@ class ControlServer {
   HttpServer? _server;
   String? _token;
   File? _controlFile;
+
+  /// OD-5 (owner decision 2026-12-10, audit ENG-D06): a second, per-launch secret that is never
+  /// written to disk. `control.json`'s token is readable by anything running as this user --
+  /// including the agent's own commands -- so with it alone a command could approve its own held
+  /// actions, grant or trust folders, or switch on remote control. The secret goes out once, on
+  /// the daemon's stdout ([operatorSecretLinePrefix]), which only the process that started the
+  /// daemon reads: the desktop app's supervisor. Agent commands run on pipes of their own and
+  /// never see it. Required, together with the token, by [_needsOperator] routes.
+  final String _operatorSecret;
+
+  /// The secret [bin/aura_hostd.dart] prints for the app that started it.
+  String get operatorSecret => _operatorSecret;
+
+  /// Routes that change what the agent may do or answer for a person (OD-5).
+  static bool _needsOperator(HttpRequest request) {
+    if (request.method != 'POST') return false;
+    final segments = request.uri.pathSegments;
+    if (segments.length == 3 && segments[0] == 'approvals' && segments[2] == 'respond') return true;
+    return const {
+      '/roots',
+      '/remote_control',
+      '/remote_terminal',
+      '/remote_local_approval',
+      '/pair/start',
+      '/git/push',
+      '/git/publish',
+    }.contains(request.uri.path);
+  }
+
+  bool _operatorAuthorized(HttpRequest request) {
+    final header = request.headers.value(operatorSecretHeader);
+    return header != null && constantTimeEquals(header, _operatorSecret);
+  }
 
   /// The one in-flight pairing session, if any -- only one pairing attempt makes sense at a time
   /// for a single local daemon with a single local UI driving it, so there is no session id to
@@ -197,6 +238,12 @@ class ControlServer {
         await _fail(request, 401, HostdErrorCode.unauthorized, 'missing or invalid control token');
         return;
       }
+      if (_needsOperator(request) && !_operatorAuthorized(request)) {
+        await _fail(request, 403, HostdErrorCode.operatorSecretRequired,
+            'this action needs the desktop app that started this daemon -- the control token '
+            'alone is not enough (OD-5)');
+        return;
+      }
       final segments = request.uri.pathSegments;
       if (request.method == 'POST' &&
           segments.length == 3 &&
@@ -210,6 +257,9 @@ class ControlServer {
           await _handleStatus(request);
         case 'GET /roots':
           await _handleListRoots(request);
+        case 'POST /commands/orphaned/stop':
+          // Token-guarded like every route but /status: only the desktop UI may end them.
+          await _respond(request, 200, {'stopped': await stopOrphanedCommands()});
         case 'POST /roots':
           await _handleRootAction(request);
         case 'POST /remote_control':
@@ -509,9 +559,15 @@ class ControlServer {
       );
       final resolved = roots.requireContained(root, relative);
       final file = File(resolved);
-      if (!file.existsSync()) {
-        await _fail(request, 404, HostdErrorCode.pathNotFound, '$relative does not exist');
-        return;
+      switch (fileKind(resolved)) {
+        case FileKind.absent:
+          await _fail(request, 404, HostdErrorCode.pathNotFound, '$relative does not exist');
+          return;
+        case FileKind.other:
+          // A FIFO with no writer would block this read forever (audit D-P3).
+          await _fail(request, 415, HostdErrorCode.notARegularFile, notARegularFileMessage(relative));
+          return;
+        case FileKind.regular:
       }
       final size = file.lengthSync();
       final bytes = size > _maxReadBytes
@@ -1241,6 +1297,13 @@ bool constantTimeEquals(String a, String b) {
   }
   return diff == 0;
 }
+
+/// The header carrying [ControlServer.operatorSecret].
+const operatorSecretHeader = 'x-aura-operator';
+
+/// The stdout line that hands the secret to the app that started the daemon. The app's
+/// supervisor reads it and keeps it out of the log it shows.
+const operatorSecretLinePrefix = 'AURA_HOSTD_OPERATOR_SECRET=';
 
 String _randomToken() {
   final random = Random.secure();

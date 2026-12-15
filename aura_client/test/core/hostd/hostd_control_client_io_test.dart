@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aura_client/core/hostd/hostd_control_client_io.dart';
+import 'package:aura_client/core/hostd/hostd_operator_secret.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeControlServer {
@@ -15,6 +16,7 @@ class _FakeControlServer {
 
   final HttpServer _httpServer;
   final List<String> receivedAuthHeaders = [];
+  final List<String?> receivedOperatorHeaders = [];
 
   static Future<_FakeControlServer> start({
     required Map<String, Object?> Function(HttpRequest request, Map<String, dynamic> body) respond,
@@ -24,6 +26,7 @@ class _FakeControlServer {
     unawaited(() async {
       await for (final request in httpServer) {
         server.receivedAuthHeaders.add(request.headers.value(HttpHeaders.authorizationHeader) ?? '');
+        server.receivedOperatorHeaders.add(request.headers.value(hostdOperatorSecretHeader));
         final raw = await utf8.decoder.bind(request).join();
         final body = raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw) as Map<String, dynamic>;
         final result = respond(request, body);
@@ -91,6 +94,31 @@ void main() {
     await client.roots();
 
     expect(server.receivedAuthHeaders.single, 'Bearer secret-tok');
+  });
+
+  test('sends the operator secret only once this app has one from the daemon it started (OD-5)',
+      () async {
+    addTearDown(() => HostdOperatorSecret.set(null));
+    final server = await _FakeControlServer.start(respond: (request, body) => {'roots': []});
+    addTearDown(server.close);
+    final client = HostdControlClient(
+      discoverEndpoint: () async => HostdControlEndpoint(port: server._httpServer.port, token: 'tok'),
+    );
+
+    HostdOperatorSecret.set(null);
+    await client.roots();
+    HostdOperatorSecret.set('from-the-pipe');
+    await client.roots();
+
+    expect(server.receivedOperatorHeaders, [null, 'from-the-pipe']);
+  });
+
+  test('the line prefix and header match the daemon (OD-5)', () {
+    final daemon = File('../aura_hostd/lib/src/control_server.dart');
+    if (!daemon.existsSync()) return; // a client-only checkout
+    final source = daemon.readAsStringSync();
+    expect(source, contains("const operatorSecretLinePrefix = '$hostdOperatorSecretLinePrefix';"));
+    expect(source, contains("const operatorSecretHeader = '$hostdOperatorSecretHeader';"));
   });
 
   test('grantRoot posts the expected action/path/trusted body', () async {

@@ -1,7 +1,7 @@
-/// "Agent tasks" (once the Control Center) is a section at the foot of Source Control. It lists
-/// the daemon's tasks, which are not tied to the open workspace, so it has to stay visible and
-/// usable in each of the three states that replace the git view: no folder open, a folder not
-/// shared with the computer daemon, and a git error.
+/// "Agent tasks" (once the Control Center) lists the daemon's task branches. It sat at the foot of
+/// Source Control until 2026-12-13; it is now "Task branches" in the Agent panel's Tasks tab, so
+/// Source Control is the git view alone. The section is checked on its own here, and the git view
+/// for no longer carrying it.
 library;
 
 import 'package:aura_client/core/database/database.dart';
@@ -196,31 +196,34 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  testWidgets('agent tasks show with no workspace open', (tester) async {
-    await pumpPanel(tester, openWorkspace: false);
-
-    expect(find.text(l10n.gitNoWorkspace), findsOneWidget);
+  testWidgets('a task is listed, and its Merge button works', (tester) async {
+    await pumpSection(tester, width: 560);
     await expectUsableTask(tester);
   });
 
-  testWidgets('agent tasks show when the folder is not shared', (tester) async {
-    await pumpPanel(tester, shared: false);
+  // The daemon's tasks are not tied to the open folder, which is why they left Source Control: its
+  // no-folder, not-shared and git-error states no longer have to keep a section usable.
+  for (final state in ['no folder', 'not shared', 'git error']) {
+    testWidgets('Source Control no longer lists agent tasks: $state', (tester) async {
+      if (state == 'git error') hostd.gitError = 'not a git repository';
+      await pumpPanel(tester, openWorkspace: state != 'no folder', shared: state != 'not shared');
 
-    expect(find.text(l10n.hostRequiredNotRunning), findsOneWidget);
-    await expectUsableTask(tester);
-  });
-
-  testWidgets('agent tasks show when git reports an error', (tester) async {
-    hostd.gitError = 'not a git repository';
-    await pumpPanel(tester);
-
-    expect(find.text('not a git repository'), findsOneWidget);
-    await expectUsableTask(tester);
-  });
+      expect(find.byType(AgentTasksSection), findsNothing);
+      expect(find.text('aura/task-1'), findsNothing);
+      expect(
+        find.text(switch (state) {
+          'no folder' => l10n.gitNoWorkspace,
+          'not shared' => l10n.hostRequiredNotRunning,
+          _ => 'not a git repository',
+        }),
+        findsOneWidget,
+      );
+    });
+  }
 
   testWidgets('the header counts the tasks, and collapsing hides them', (tester) async {
     hostd.branches = ['aura/task-1', 'aura/task-2'];
-    await pumpPanel(tester);
+    await pumpSection(tester, width: 560);
 
     expect(find.text(l10n.controlCenterTitle), findsOneWidget);
     expect(find.descendant(of: find.byType(AgentTasksSection), matching: find.text('2')), findsOneWidget);
@@ -237,7 +240,7 @@ void main() {
   });
 
   testWidgets('the refresh button asks the daemon again', (tester) async {
-    await pumpPanel(tester);
+    await pumpSection(tester, width: 560);
     hostd.branches = ['aura/task-1', 'aura/task-2'];
     expect(find.text('aura/task-2'), findsNothing);
 
@@ -251,7 +254,7 @@ void main() {
 
   testWidgets('with no tasks the section says so', (tester) async {
     hostd.branches = [];
-    await pumpPanel(tester);
+    await pumpSection(tester, width: 560);
 
     expect(find.text(l10n.controlCenterEmpty), findsOneWidget);
   });
@@ -278,8 +281,7 @@ void main() {
     });
   }
 
-  testWidgets('a long history scrolls with the file list, above the tasks', (tester) async {
-    hostd.branches = ['aura/task-1', 'aura/task-2', 'aura/task-3'];
+  testWidgets('a long history scrolls with the file list', (tester) async {
     hostd.commitCount = 30;
     await pumpPanel(tester, height: 700);
 
@@ -299,7 +301,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(last.hitTestable(), findsOneWidget);
-    expect(find.text('aura/task-1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -329,15 +330,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // The section takes part of the panel's height. Neither half may overflow when the window is
-  // short: the section scrolls its tasks, and the git view scrolls as a whole.
-  testWidgets('a short panel with several tasks and a conflict does not overflow', (tester) async {
-    hostd.branches = [for (var i = 1; i <= 5; i++) 'aura/task-$i'];
+  // The git view scrolls as a whole when the window is short.
+  testWidgets('a short panel with a conflict does not overflow', (tester) async {
     hostd.conflicted = ['a.dart', 'b.dart', 'c.dart'];
     await pumpPanel(tester, height: 480);
 
     expect(tester.takeException(), isNull);
-    expect(find.text('aura/task-1'), findsOneWidget);
     expect(find.text(l10n.gitAbortMerge), findsOneWidget);
   });
 }

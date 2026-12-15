@@ -20,6 +20,8 @@ const KIND_KEYS: Record<string, MessageKey> = {
   overloaded: "errors.overloaded",
   internal_error: "errors.internal",
   configuration_error: "errors.configuration",
+  billing_unavailable: "errors.billingUnavailable",
+  feature_disabled: "errors.featureDisabled",
   // Console-side refusals (app/api/auth/login/route.ts, src/lib/same-origin.ts).
   console_role_required: "login.roleRequired",
   cross_origin_refused: "errors.crossOrigin",

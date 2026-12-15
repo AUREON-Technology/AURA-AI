@@ -37,6 +37,26 @@ class InMemoryRemoteControlStore:
                     self._keys[pid] = replace(old, status="cancelled")
             self._keys[key.pairing_id] = key
 
+    async def delete_for_owner(self, owner_id: str) -> int:
+        async with self._lock:
+            removed = 0
+            for link_id in [l.link_id for l in self._links.values() if l.owner_id == owner_id]:
+                del self._links[link_id]
+                removed += 1
+            self._projects = {k: v for k, v in self._projects.items() if k[0] != owner_id}
+            for k in [k for k in self._sessions if k[0] == owner_id]:
+                del self._sessions[k]
+            for table in (self._events, self._seq, self._files, self._commands, self._cmd_seq):
+                for k in [k for k in table if k[0] == owner_id]:
+                    del table[k]
+            keys = [pid for pid, key in self._keys.items() if key.owner_id == owner_id]
+            for pid in keys:
+                del self._keys[pid]
+            removed += len(keys)
+            fails = [f for f in self._failures if f[0] == owner_id]
+            self._failures = [f for f in self._failures if f[0] != owner_id]
+            return removed + len(fails)
+
     async def get_key(self, owner_id: str, pairing_id: str) -> PairingKey | None:
         found = self._keys.get(pairing_id)
         return found if found is not None and found.owner_id == owner_id else None

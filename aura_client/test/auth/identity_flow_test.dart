@@ -8,6 +8,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:aura_client/core/auth/account_client.dart';
 import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/core/auth/refresh_token_store.dart';
 import 'package:aura_client/core/auth/sign_in_refused.dart';
@@ -136,6 +137,33 @@ class FakeIdentityService implements IdentityService {
     calls.add('signOut');
     current = null;
   }
+
+  /// What deleting the identity account answers (account deletion).
+  IdentityDeletion deletion = IdentityDeletion.deleted;
+
+  @override
+  Future<IdentityDeletion> deleteCurrentUser() async {
+    calls.add('deleteUser');
+    return deletion;
+  }
+}
+
+/// The server's side of account deletion: answers [result], or refuses with [error].
+class _Account implements AccountClient {
+  _Account({this.error});
+
+  final Object? error;
+  int calls = 0;
+
+  @override
+  Future<AccountDeletionResult> deleteAccount() async {
+    calls++;
+    if (error != null) throw error!;
+    return const AccountDeletionResult(forgotten: true);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 const _ann = IdentityUser(
@@ -150,7 +178,7 @@ void main() {
   late List<http.Request> exchanges;
   late _CountingDb db;
 
-  ProviderContainer container(FakeIdentityService identity, {int status = 200}) {
+  ProviderContainer container(FakeIdentityService identity, {int status = 200, AccountClient? account}) {
     exchanges = [];
     db = _CountingDb();
     final client = MockClient((request) async {
@@ -165,6 +193,7 @@ void main() {
     final c = ProviderContainer(overrides: [
       backendUrlProvider.overrideWith(_LocalBackend.new),
       identityServiceProvider.overrideWithValue(identity),
+      if (account != null) accountClientProvider.overrideWithValue(account),
       databaseProvider.overrideWith((ref) {
         ref.onDispose(db.close);
         return db;
@@ -424,6 +453,53 @@ void main() {
     test('Firebase error codes for the second step', () {
       expect(identityErrorKindFor('invalid-verification-code'), IdentityErrorKind.wrongCode);
       expect(identityErrorKindFor('requires-recent-login'), IdentityErrorKind.reauthRequired);
+    });
+  });
+
+  group('account deletion removes the sign-in account too', () {
+    Future<ProviderContainer> signedIn(FakeIdentityService identity, _Account account) async {
+      final c = container(identity, account: account);
+      await c.read(authProvider.future);
+      await c.read(authProvider.notifier).signInWithEmail('ann@example.com', 'correct horse');
+      expect(c.read(authProvider).value?.id, _ann.uid);
+      return c;
+    }
+
+    test('after the server confirms, the Firebase user is deleted, then this device signs out', () async {
+      final identity = FakeIdentityService(user: _ann);
+      final account = _Account();
+      final c = await signedIn(identity, account);
+
+      final result = await c.read(authProvider.notifier).deleteAccount();
+
+      expect(result.forgotten, isTrue);
+      expect(account.calls, 1);
+      expect(identity.calls, ['email:ann@example.com', 'deleteUser', 'signOut']);
+      expect(c.read(authProvider).value, isNull);
+      expect(c.read(authProvider).hasError, isFalse);
+    });
+
+    test('Firebase wanting a recent sign-in does not fail the deletion: the device signs out', () async {
+      final identity = FakeIdentityService(user: _ann)..deletion = IdentityDeletion.needsRecentLogin;
+      final c = await signedIn(identity, _Account());
+
+      final result = await c.read(authProvider.notifier).deleteAccount();
+
+      expect(result.forgotten, isTrue);
+      expect(identity.calls, ['email:ann@example.com', 'deleteUser', 'signOut']);
+      expect(c.read(authProvider).value, isNull);
+      expect(c.read(authProvider).hasError, isFalse);
+    });
+
+    test('when the server refuses, the sign-in account is left alone and the person stays signed in',
+        () async {
+      final identity = FakeIdentityService(user: _ann);
+      final c = await signedIn(identity, _Account(error: http.ClientException('offline')));
+
+      await expectLater(c.read(authProvider.notifier).deleteAccount(), throwsA(isA<http.ClientException>()));
+
+      expect(identity.calls, ['email:ann@example.com']);
+      expect(c.read(authProvider).value?.id, _ann.uid);
     });
   });
 }

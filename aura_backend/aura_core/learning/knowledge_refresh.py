@@ -39,7 +39,13 @@ from typing import Any, Mapping, Sequence
 from ..domain.events import KnowledgeRefreshCompleted
 from .refresh_state import record_attempt, record_result
 from ..domain.identifiers import GenerationId
-from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES, KnowledgeSource, SourceType, TrustTier
+from ..domain.knowledge import (
+    DEFAULT_ALLOWED_LICENSES,
+    KnowledgeSource,
+    LicenseStatus,
+    SourceType,
+    TrustTier,
+)
 from ..knowledge.index_manager import GateResult
 from ..knowledge.refresh_gate import RefreshContentGate
 from ..observability.logging import LogContext, get_logger
@@ -70,6 +76,9 @@ class SourceOutcome:
     #: Documents that passed the gate and would have been written. Only a dry run sets it: it
     #: writes nothing, so ``ingested`` stays zero and this is the answer to "what would change".
     would_apply: int = 0
+    #: Which reader fetched it (``api:arxiv``, ``site:sitemap``, ``page``...), so the report
+    #: shows how each source was read (learning/source_router.py, 2026-12-14).
+    fetcher: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -173,7 +182,7 @@ class RefreshReport:
                     "skipped_unchanged": s.skipped_unchanged,
                     "skipped_duplicate": s.skipped_duplicate,
                     "quarantined": s.quarantined, "failed": s.failed, "error": s.error,
-                    "held": list(s.held), "would_apply": s.would_apply,
+                    "held": list(s.held), "would_apply": s.would_apply, "fetcher": s.fetcher,
                 }
                 for s in self.sources
             ],
@@ -188,6 +197,7 @@ class _Staged:
     failed: int = 0
     duplicate: int = 0
     error: str | None = None
+    fetcher: str | None = None
     items: list[tuple[FetchedDocument, Any]] = field(default_factory=list)
 
     @property
@@ -340,7 +350,7 @@ class KnowledgeRefreshPipeline:
     ) -> SourceOutcome:
         staged = await self._stage_source(source, budget)
         if staged.error is not None:
-            return SourceOutcome(source_id=source.id, error=staged.error)
+            return SourceOutcome(source_id=source.id, error=staged.error, fetcher=staged.fetcher)
 
         verdict = self._gate_source(staged)
         if not verdict.passed:
@@ -352,6 +362,7 @@ class KnowledgeRefreshPipeline:
                 source_id=source.id, fetched=staged.fetched,
                 skipped_unchanged=staged.unchanged, skipped_duplicate=staged.duplicate,
                 quarantined=staged.quarantined, failed=staged.failed, held=verdict.failures,
+                fetcher=staged.fetcher,
             )
 
         if dry_run:
@@ -359,7 +370,7 @@ class KnowledgeRefreshPipeline:
                 source_id=source.id, fetched=staged.fetched,
                 skipped_unchanged=staged.unchanged, skipped_duplicate=staged.duplicate,
                 quarantined=staged.quarantined, failed=staged.failed,
-                would_apply=len(staged.items) - staged.unchanged,
+                would_apply=len(staged.items) - staged.unchanged, fetcher=staged.fetcher,
             )
         return await self._apply_source(source, staged)
 
@@ -396,15 +407,19 @@ class KnowledgeRefreshPipeline:
             staged.error = LICENSE_NOT_APPROVED
             return staged
 
+        describe = getattr(self._fetcher, "describe", None)
+        staged.fetcher = describe(source) if callable(describe) else None
         try:
             documents = await self._fetcher.fetch(source)
         except Exception as exc:
-            logger.warning(
-                "source fetch failed",
-                extra={"source": source.id, "error": type(exc).__name__},
-            )
-            staged.error = type(exc).__name__
+            error = _fetch_error(exc)
+            logger.warning("source fetch failed",
+                           extra={"source": source.id, "error": error, "fetcher": staged.fetcher})
+            staged.error = error
             return staged
+        if documents and documents[0].metadata.get("fetcher"):
+            # The reader's own, more exact name: "site" becomes "site:sitemap" once it has run.
+            staged.fetcher = str(documents[0].metadata["fetcher"])
 
         for document in documents:
             if not budget.take():
@@ -487,6 +502,7 @@ class KnowledgeRefreshPipeline:
             skipped_duplicate=staged.duplicate,
             quarantined=quarantined,
             failed=staged.failed + failed,
+            fetcher=staged.fetcher,
         )
 
     # -- index phase -------------------------------------------------------------------
@@ -616,6 +632,10 @@ def _provenance(source: KnowledgeSource) -> dict[str, Any]:
             provenance[key] = value
     if source.domains:
         provenance["domains"] = list(source.domains)
+    if source.license_status is LicenseStatus.OVERRIDDEN:
+        # Ingested because a Super Admin skipped the licence checks (ADR-078), not because the
+        # licence passed them: said on the document so a later review can find it.
+        provenance["license_overridden"] = True
     return provenance
 
 
@@ -718,3 +738,20 @@ def default_source(uri: str, *, source_id: str, type: SourceType = SourceType.WE
     return KnowledgeSource(
         id=source_id, type=type, uri=uri, trust_tier=TrustTier.VERIFIED
     )
+
+
+def _fetch_error(exc: BaseException) -> str:
+    """What the refresh report says about a failed fetch. An HTTP error keeps its status code
+    ("HTTPStatusError 403"), so an operator can tell a site refusing the fetcher from a page that
+    is gone or a server that is down without reading the gateway's logs. Nothing else of the
+    exception (its message can carry the URL) goes into the report."""
+    name = type(exc).__name__
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    label = f"{name} {status}" if isinstance(status, int) else name
+    # A reader may name what an operator has to do (``SourceSetupError.report_reason``): text the
+    # reader wrote itself, never a URL or anything the remote site answered.
+    reason = getattr(exc, "report_reason", None)
+    if isinstance(reason, str) and reason:
+        return f"{label}: {reason[:200]}"
+    return label

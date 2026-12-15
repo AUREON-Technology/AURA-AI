@@ -897,6 +897,10 @@ class TestWorkspaceRootBindsTheDaemonTask:
 
     @pytest.mark.anyio
     async def test_the_composite_never_hands_a_host_path_to_the_server_side_fallback(self) -> None:
+        """A turn about a folder on the person's computer, with no daemon of theirs connected,
+        is refused -- not run in a server scratch sandbox that never sees that folder, where a
+        write would "succeed" and the person's file stay untouched (audit 2026-12-08, ENG-B05).
+        The host path therefore never reaches the fallback either (FSA-006)."""
         from aura_core.adapters.coding_fakes import InMemorySandboxRunner
 
         fallback = InMemorySandboxRunner()
@@ -904,10 +908,23 @@ class TestWorkspaceRootBindsTheDaemonTask:
             host_runner=HostAgentSandboxRunner(HostAgentRegistry()), fallback=fallback
         )
 
-        handle = await composite.create_task(user_id=UserId("u1"), workspace_root=self._ROOT)
+        with pytest.raises(SandboxError, match="AURA Desktop is not connected"):
+            await composite.create_task(user_id=UserId("u1"), workspace_root=self._ROOT)
+        with pytest.raises(SandboxError, match="AURA Desktop is not connected"):
+            await composite.create_task(user_id=UserId("u1"), host_device_id="laptop-1")
 
-        await composite.write_file(handle, "a.txt", "hi")
-        assert await composite.read_file(handle, "a.txt") == "hi"
+    @pytest.mark.anyio
+    async def test_a_turn_with_no_desktop_folder_still_uses_the_server_fallback(self) -> None:
+        from aura_core.adapters.coding_fakes import InMemorySandboxRunner
+
+        fallback = InMemorySandboxRunner()
+        composite = CompositeSandboxRunner(
+            host_runner=HostAgentSandboxRunner(HostAgentRegistry()), fallback=fallback
+        )
+
+        handle = await composite.create_task(user_id=UserId("u1"))
+
+        assert composite._runner_for(handle) is fallback
 
 
 class TestIsolatedTaskKey:

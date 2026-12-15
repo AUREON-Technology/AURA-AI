@@ -37,6 +37,7 @@ logger = get_logger("security.rate_limit")
 ROUTE_COSTS: Mapping[str, int] = {
     "health": 0,
     "read": 1,
+    "write": 2,      # a small state change (e.g. refusing a held call): dearer than a read, far under ingest
     "search": 3,
     "ingest": 5,
     "voice": 5,      # a Whisper forward pass or a synthesis subprocess, real CPU either way

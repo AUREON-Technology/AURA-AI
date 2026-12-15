@@ -45,13 +45,24 @@ erDiagram
     text key PK
     text sandbox_id PK
   }
+  aura_skill_proposals {
+    uuid id PK
+  }
   aura_tool_approvals {
     text id PK
     text request_event_id FK
     text decision_event_id FK
   }
+  aura_tool_usage {
+    text owner_key PK
+    text tool PK
+    date day PK
+  }
   aura_user_model_settings {
     text owner_id PK
+  }
+  aura_user_skills {
+    uuid id PK
   }
   aura_agent_runs ||--o{ aura_agent_steps : "aura_agent_steps_run_id_fkey"
   aura_audit_events ||--o{ aura_approvals : "aura_approvals_decision_event_fkey"

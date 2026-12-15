@@ -23,19 +23,22 @@
   <meta name="twitter:image" content="https://web.aureon-ai.tech/desktop-ide/assets/og.png">
   <link rel="icon" href="/desktop-ide/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/desktop-ide/assets/install.css">
+  <link rel="stylesheet" href="/desktop-ide/assets/site-header.css">
   <script src="/desktop-ide/assets/install.js" defer></script>
 </head>
 <body>
   <header class="top">
     <div class="wrap top-row">
-      <a class="brand" href="/desktop-ide/install" aria-label="AURA Desktop IDE">
+      <a class="brand" href="/" aria-label="AURA AI home">
         <img src="/desktop-ide/assets/favicon.svg" width="28" height="28" alt="">
         <span>AURA</span>
       </a>
-      <span class="top-links">
-        <a class="tag" href="/app/">Open the web app</a>
-        <span class="tag">Desktop IDE</span>
-      </span>
+      <nav class="top-links" aria-label="AURA AI">
+        <a class="tag" href="/app/">Web app</a>
+        <a class="tag" href="/plans">Plans and prices</a>
+        <a class="tag" href="/desktop-ide/install" aria-current="page">Desktop IDE</a>
+        <a class="tag" href="/us">Policies and contact</a>
+      </nav>
     </div>
   </header>
 
@@ -44,16 +47,16 @@
       <p class="eyebrow">Windows 10 / 11 &middot; 64-bit</p>
       <h1>Install AURA Desktop IDE</h1>
       <p class="lede">One small setup file. Every time you run it, it installs the newest build &mdash; so the copy you download today still installs tomorrow&rsquo;s version.</p>
+      <p class="platform-note" id="platform-note" hidden>This device does not look like Windows. AURA Desktop IDE is Windows-only for now &mdash; open this page on your Windows PC, or download the setup file here to copy it there.</p>
       <div class="cta">
         <a class="btn" id="download" href="/desktop-ide/download/AURA-Desktop-Setup.cmd" download>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Download setup file
+          <span id="download-label">Download setup file</span>
         </a>
         <span class="file">AURA-Desktop-Setup.cmd</span>
       </div>
       <p class="build" id="build-info" aria-live="polite">Checking the latest build&hellip;</p>
       <p class="direct" id="direct" hidden>Prefer a normal installer? <a id="installer-link" href="/desktop-ide/download/aura-desktop-windows-x64-setup.exe" download>Download the installer (.exe)</a> directly.</p>
-      <p class="platform-note" id="platform-note" hidden>This device does not look like Windows. AURA Desktop IDE is Windows-only for now &mdash; open this page on your Windows PC.</p>
     </section>
 
     <section aria-labelledby="steps">
@@ -125,7 +128,7 @@
   </main>
 
   <footer class="wrap foot">
-    <span>AURA AI</span>
+    <span>AURA AI &middot; <a href="/us">Policies and contact</a></span>
   </footer>
 </body>
 </html>

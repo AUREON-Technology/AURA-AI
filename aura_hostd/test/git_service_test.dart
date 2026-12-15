@@ -273,6 +273,19 @@ void main() {
       expect(File(p.join(worktreePath, 'b.txt')).existsSync(), isTrue);
     });
 
+    test('createWorktree refuses a base branch that git would read as an option (ENG-D03)', () async {
+      await commitFile('a.txt', 'on main');
+
+      for (final bad in ['--orphan', '-f', '']) {
+        await expectLater(
+          git.createWorktree(repoDir.path, taskId: 'task-bad', baseBranch: bad),
+          throwsA(isA<GitCommandError>()),
+          reason: 'base branch "$bad"',
+        );
+      }
+      expect(Directory(p.join(repoDir.path, '.aura-workspaces', 'task-bad')).existsSync(), isFalse);
+    });
+
     test('createWorktree excludes .aura-workspaces from the parent repo\'s own git status', () async {
       await commitFile('a.txt', 'hello');
       await git.createWorktree(repoDir.path, taskId: 'task3');

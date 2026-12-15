@@ -1,6 +1,8 @@
 // SaaS P1-F2 Task 2: the workspace switcher and team settings.
 
+import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:aura_client/features/workspaces/data/workspace_models.dart';
 import 'package:aura_client/features/workspaces/presentation/team_settings_page.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_switcher.dart';
 import 'package:flutter/material.dart';
@@ -119,6 +121,59 @@ void main() {
     expect(fake.calls.where((c) => c.startsWith('remove')), isEmpty);
   });
 
+  // WP-7 (FR-030, D-BILL-3): a store subscription outlives the team, so the confirmation says so
+  // and where to cancel it, in the person's language.
+  group('deleting a team with a live store subscription', () {
+    for (final (store, phrase, locale, arPhrase) in [
+      ('apple', 'App Store', const Locale('en'), null),
+      ('google', 'Google Play', const Locale('en'), null),
+      ('apple', 'App Store', const Locale('ar'), 'مسح الفريق مش هيلغي الاشتراك'),
+      ('google', 'Google Play', const Locale('ar'), 'مسح الفريق مش هيلغي الاشتراك'),
+    ]) {
+      testWidgets('warns that $store keeps charging (${locale.languageCode})', (tester) async {
+        await pumpScreen(tester, const TeamSettingsPage(workspaceId: 'ws-team'), locale: locale,
+            setup: (f) => f.deletion = DeletionCheck(storeSubscriptionLive: true, store: store));
+        await tester.tap(find.byKey(const Key('team-delete')));
+        await tester.pumpAndSettle();
+
+        expect(fake.calls, contains('deletion-check:ws-team'));
+        final warning = find.byKey(const Key('confirm-warning'));
+        expect(warning, findsOneWidget);
+        final text = tester.widget<Text>(warning).data!;
+        expect(text, contains(phrase));
+        if (arPhrase != null) {
+          expect(text, contains(arPhrase));
+        } else {
+          expect(text, contains('keeps charging'));
+          expect(text, contains(store == 'apple' ? 'Settings' : 'Payments & subscriptions'));
+        }
+        // Deleting stays allowed (D-BILL-3): confirming deletes.
+        await tester.tap(find.descendant(of: find.byType(AuraDialog), matching: find.byType(AuraButton)).last);
+        await tester.pumpAndSettle();
+        expect(fake.calls, contains('delete:ws-team'));
+      });
+    }
+
+    testWidgets('no warning without a live store subscription', (tester) async {
+      await pumpScreen(tester, const TeamSettingsPage(workspaceId: 'ws-team'));
+      await tester.tap(find.byKey(const Key('team-delete')));
+      await tester.pumpAndSettle();
+      expect(fake.calls, contains('deletion-check:ws-team'));
+      expect(find.textContaining('Delete Acme for everyone?'), findsOneWidget);
+      expect(find.byKey(const Key('confirm-warning')), findsNothing);
+    });
+
+    testWidgets('when the check fails nothing is deleted and the error shows', (tester) async {
+      await pumpScreen(tester, const TeamSettingsPage(workspaceId: 'ws-team'),
+          setup: (f) => f.deletionFailure = apiError(503, 'unavailable', 'try again'));
+      await tester.tap(find.byKey(const Key('team-delete')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.textContaining('Delete Acme for everyone?'), findsNothing);
+      expect(fake.calls.where((c) => c.startsWith('delete:')), isEmpty);
+    });
+  });
+
   // F23: leaving or deleting refreshed the workspace list first; the page rebuilt without the team
   // (an error view), its button's context was gone, and the navigation away never happened.
   for (final (role, button, call) in [('member', 'team-leave', 'remove:amy'), ('owner', 'team-delete', 'delete:ws-team')]) {
@@ -129,7 +184,7 @@ void main() {
         uid: role == 'owner' ? 'own' : 'amy',
         active: team(role: role),
         setup: (f) => _as(f, role),
-        routes: [GoRoute(path: '/you', builder: (_, _) => const Scaffold(body: Text('YOU PAGE')))],
+        routes: [GoRoute(path: '/settings', builder: (_, _) => const Scaffold(body: Text('YOU PAGE')))],
       );
       await tester.tap(find.byKey(Key(button)));
       await tester.pumpAndSettle();

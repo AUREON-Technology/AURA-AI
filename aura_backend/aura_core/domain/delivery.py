@@ -122,6 +122,18 @@ def delivery_note(delivery: Mapping[str, Any] | None) -> str:
         base = delivery.get("base")
         into = base or "the repository's default branch"
         start = base or "the default branch"
+        if delivery.get("continues"):
+            # A follow-up in an ongoing build: the branch, and usually its draft pull request,
+            # already exist from the earlier turns. Pushing updates that pull request.
+            return (
+                f"Delivery: this continues an earlier build on the branch {branch} in "
+                f"{delivery.get('repo')}. When the work is done and its tests pass, put it on "
+                f"{branch} with github_commit_files or git_push (create it from {start} only if it "
+                "no longer exists). A draft pull request from that branch may already be open, and "
+                "pushing updates it; open one with github_create_draft_pull_request from "
+                f"{branch} into {into} only if none is open. The person confirms each push, commit "
+                "and pull request."
+            )
         return (
             f"Delivery: when the work is done and its tests pass, put it on the branch {branch} "
             f"in {delivery.get('repo')} (create it from {start} if it does not exist), with "

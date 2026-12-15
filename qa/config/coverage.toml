@@ -34,8 +34,7 @@ area = "Turn pipeline"
 name = "Session history, summaries and taint"
 status = "covered"
 suites = ["backend-pytest"]
-tests = ["aura_backend/tests/unit/test_history_summary_taint.py", "aura_backend/tests/unit/test_loop_context_pressure_history.py"]
-gap = "Session checkpoints carry no taint mark (not fixed)."
+tests = ["aura_backend/tests/unit/test_history_summary_taint.py", "aura_backend/tests/unit/test_loop_context_pressure_history.py", "aura_backend/tests/logic_invariants/test_checkpoint_taint.py"]
 
 [[feature]]
 area = "Turn pipeline"
@@ -265,6 +264,14 @@ name = "Dependency failures and recovery"
 status = "covered"
 suites = ["resilience-drills"]
 tests = ["qa/resilience/drills.py"]
+
+[[feature]]
+area = "AI experimentation"
+name = "Logic, planning, context and tool-decision audit (AURA Logic Auditor)"
+status = "partial"
+suites = ["logic-audit-self"]
+tests = ["qa/logic_audit/tests/test_formal.py", "qa/logic_audit/tests/test_datasets.py", "qa/logic_audit/tests/test_scoring.py", "qa/logic_audit/tests/test_adapters.py", "qa/logic_audit/tests/test_diagnostics.py", "qa/logic_audit/tests/test_netguard.py"]
+gap = "The suite proves the harness only. Model runs (scripts/aura-logic-audit.sh) are manual, were run once with a 0.5B model at 1 sample per category, and are not gated in CI; several external benchmarks and multi-turn memory recall are not covered."
 
 [[feature]]
 area = "Release"

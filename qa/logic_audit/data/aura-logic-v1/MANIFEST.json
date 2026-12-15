@@ -1,0 +1,121 @@
+{
+  "categories": [
+    "abductive_explanation",
+    "action_applicability",
+    "affirming_consequent_trap",
+    "boolean_evaluation",
+    "causal_consistency",
+    "causal_intervention",
+    "contradiction_detection",
+    "dag_dependency_set",
+    "dag_executability",
+    "disjunctive_syllogism",
+    "double_negation",
+    "hypothesis_evaluation",
+    "implication_entailment",
+    "inductive_sequence",
+    "logical_equivalence",
+    "modus_ponens",
+    "modus_tollens",
+    "multihop_deduction",
+    "numeric_constraints",
+    "numeric_feasibility",
+    "plan_generation",
+    "plan_validation",
+    "proof_certificate",
+    "quantified_syllogism",
+    "quantifier_scope",
+    "reachability",
+    "state_progression",
+    "temporal_reasoning",
+    "underdetermined"
+  ],
+  "dataset": "aura-logic-v1",
+  "files": {
+    "causal.jsonl": {
+      "items": 144,
+      "sha256": "60722e227c5250218eb6cd6d44a70e6dff6d810811904372217a50b6431bb287"
+    },
+    "constraints.jsonl": {
+      "items": 216,
+      "sha256": "07f407ccf2854b93a0db5cd3a722d3f23e1ef2c3aac899c3facb3410129555c2"
+    },
+    "fol.jsonl": {
+      "items": 144,
+      "sha256": "54228174195902b754cae8405af40415253c35ab2691f31be847665e490c8874"
+    },
+    "induction.jsonl": {
+      "items": 216,
+      "sha256": "a787f6e486806eba277f50164cc4226aa0dc7eb75ac21d5a0bfd8592b381d499"
+    },
+    "planning.jsonl": {
+      "items": 504,
+      "sha256": "b6d2375072deec0c853f6029fac54946bf549321472e74cbf64c5ddaf8f62988"
+    },
+    "propositional.jsonl": {
+      "items": 720,
+      "sha256": "f16979f077a1cc64db4c2e7d15e19e86e67f981a9c90339b2705d178f3a21735"
+    },
+    "rules.jsonl": {
+      "items": 144,
+      "sha256": "a2318309ff01a9c72741d279bf9ce5c44c883fe395b307c7eb290cf4172ce893"
+    }
+  },
+  "generator_sha256": "df852153b3780b08aa9398529c356ac69461d2bb0783d80b28fcf32f87833292",
+  "items": 2088,
+  "label_distribution": {
+    "action_applicability|No": 12,
+    "action_applicability|Yes": 12,
+    "affirming_consequent_trap|True": 12,
+    "affirming_consequent_trap|Unknown": 12,
+    "boolean_evaluation|False": 10,
+    "boolean_evaluation|True": 14,
+    "causal_consistency|No": 12,
+    "causal_consistency|Yes": 12,
+    "causal_intervention|False": 13,
+    "causal_intervention|True": 11,
+    "contradiction_detection|No": 12,
+    "contradiction_detection|Yes": 12,
+    "dag_executability|Deadlock": 12,
+    "dag_executability|Executable": 12,
+    "disjunctive_syllogism|True": 12,
+    "disjunctive_syllogism|Unknown": 12,
+    "double_negation|False": 8,
+    "double_negation|True": 16,
+    "hypothesis_evaluation|Not refuted": 12,
+    "hypothesis_evaluation|Refuted": 12,
+    "implication_entailment|False": 8,
+    "implication_entailment|True": 8,
+    "implication_entailment|Unknown": 8,
+    "logical_equivalence|No": 9,
+    "logical_equivalence|Yes": 15,
+    "modus_ponens|True": 12,
+    "modus_ponens|Unknown": 12,
+    "modus_tollens|False": 12,
+    "modus_tollens|Unknown": 12,
+    "multihop_deduction|False": 6,
+    "multihop_deduction|True": 12,
+    "multihop_deduction|Unknown": 6,
+    "numeric_feasibility|No": 12,
+    "numeric_feasibility|Yes": 12,
+    "plan_validation|Invalid": 12,
+    "plan_validation|Valid": 12,
+    "quantified_syllogism|False": 8,
+    "quantified_syllogism|True": 8,
+    "quantified_syllogism|Uncertain": 8,
+    "quantifier_scope|True": 12,
+    "quantifier_scope|Uncertain": 12,
+    "reachability|Reachable": 12,
+    "reachability|Unreachable": 12,
+    "state_progression|False": 12,
+    "state_progression|True": 12,
+    "temporal_reasoning|False": 8,
+    "temporal_reasoning|True": 8,
+    "temporal_reasoning|Unknown": 8,
+    "underdetermined|True": 12,
+    "underdetermined|Unknown": 12
+  },
+  "seeds": 24,
+  "variants": 3,
+  "verified": true
+}

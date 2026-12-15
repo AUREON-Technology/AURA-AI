@@ -40,13 +40,49 @@ class DestructiveDowngradeRefused(RuntimeError):
     """Raised before any step runs, so nothing has been changed."""
 
 
+def _names_used(node: ast.AST) -> set[str]:
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
 def downgrade_source(path: Path) -> str:
-    """The source of the module-level ``downgrade()`` in a revision file ('' when it has none)."""
+    """Everything ``downgrade()`` runs, as source text ('' when the revision has none).
+
+    That is the function's own body *plus* the module-level constants and helper functions it
+    refers to, transitively. Several revisions keep their undo SQL in a tuple
+    (``DOWNGRADE_STATEMENTS``) that ``downgrade()`` merely loops over; scanning only the function
+    body saw a loop and no ``DROP TABLE``, so a downgrade that deletes a feature's tables looked
+    harmless. Names that ``downgrade()`` does not reach (the upgrade's own SQL) are not scanned.
+    """
     source = path.read_text(encoding="utf-8")
-    for node in ast.parse(source).body:
-        if isinstance(node, ast.FunctionDef) and node.name == "downgrade":
-            return ast.get_source_segment(source, node) or ""
-    return ""
+    tree = ast.parse(source)
+    module_level: dict[str, ast.AST] = {}
+    downgrade_node: ast.AST | None = None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            if node.name == "downgrade":
+                downgrade_node = node
+            else:
+                module_level[node.name] = node
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    module_level[target.id] = node
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            module_level[node.target.id] = node
+    if downgrade_node is None:
+        return ""
+    segments = [ast.get_source_segment(source, downgrade_node) or ""]
+    seen: set[str] = set()
+    pending = _names_used(downgrade_node)
+    while pending:
+        name = pending.pop()
+        if name in seen or name not in module_level:
+            continue
+        seen.add(name)
+        node = module_level[name]
+        segments.append(ast.get_source_segment(source, node) or "")
+        pending |= _names_used(node) - seen
+    return "\n".join(segments)
 
 
 def is_destructive(path: Path) -> bool:

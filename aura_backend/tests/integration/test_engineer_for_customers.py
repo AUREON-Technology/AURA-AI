@@ -195,6 +195,38 @@ async def test_agents_lists_the_engineer_usable_for_a_pro_customer_only(containe
     assert _engineer_usable(_get(container, "hal", "/api/v3/agents")) is False
 
 
+def _tool_names(response) -> set[str]:
+    assert response.status_code == 200, response.text
+    return {t["name"] for t in response.json()["tools"]}
+
+
+async def test_tools_lists_the_engineer_tools_for_a_pro_customer_only(container, switch) -> None:
+    """INT-002: /tools must agree with /agents. A plan-entitled customer sees the Engineer as usable,
+    so the catalog that decorates its tool chips and confirmation cards must carry the Engineer's tools."""
+    await _pro(container, "oli")
+    engineer_tools = {s.name for s in container.tools.available(capabilities=("engineer_agent",))} - {
+        s.name for s in container.tools.available(capabilities=())
+    }
+    assert engineer_tools, "the registry should have tools that need engineer_agent"
+    assert engineer_tools <= _tool_names(_get(container, "oli", "/api/v3/tools"))
+    assert not engineer_tools & _tool_names(_get(container, "pam", "/api/v3/tools"))  # Free
+    switch(False)
+    assert not engineer_tools & _tool_names(_get(container, "oli", "/api/v3/tools"))
+
+
+async def test_a_plan_lookup_failure_leaves_tools_listed_without_the_engineer(container, switch, monkeypatch) -> None:
+    """The catalog only decorates the app; a database blip must not take the whole list down."""
+    await _pro(container, "quin")
+
+    async def broken(_workspace_id):
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(container.plans, "entitlement", broken)
+    response = _get(container, "quin", "/api/v3/tools")
+    assert response.status_code == 200, response.text
+    assert _tool_names(response)
+
+
 async def test_host_folders_serves_a_pro_customer_and_refuses_free(container, switch) -> None:
     await _pro(container, "jo")
     served = _get(container, "jo", "/api/v3/host/folders")

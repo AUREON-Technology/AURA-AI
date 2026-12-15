@@ -186,6 +186,40 @@ void main() {
       expect(() => feedAll(['event: token\ndata: not json\n\n']), returnsNormally);
     });
 
+    test('joins several data lines of one frame with a newline', () {
+      final events = feedAll(['event: token\ndata: {"text":\ndata: "two lines"}\n\n']);
+      expect(events.single.kind, SseEventKind.token);
+      expect(events.single.text, 'two lines');
+    });
+
+    test('ends frames on CRLF line endings, even when a CRLF is split across chunks', () {
+      final events = feedAll([
+        'event: token\r\ndata: {"text": "Hi"}\r\n\r',
+        '\nevent: done\r\ndata: {}\r\n\r\n',
+      ]);
+      expect(events.map((e) => e.kind).toList(), [SseEventKind.token, SseEventKind.done]);
+      expect(events.first.text, 'Hi');
+    });
+
+    test('ends frames on bare CR line endings', () {
+      // A trailing CR could still become CRLF, so a frame is only known to end once the next
+      // byte arrives.
+      final events = feedAll(['event: token\rdata: {"text": "Hi"}\r\r', 'event: done\rdata: {}\r\r', ': keepalive\r\r']);
+      expect(events.map((e) => e.kind).toList(), [SseEventKind.token, SseEventKind.done]);
+      expect(events.first.text, 'Hi');
+    });
+
+    test('accepts fields with no space after the colon', () {
+      final events = feedAll(['event:token\ndata:{"text": "Hi"}\n\n']);
+      expect(events.single.kind, SseEventKind.token);
+      expect(events.single.text, 'Hi');
+    });
+
+    test('keeps a leading space in the value when the colon had two', () {
+      final events = feedAll(['event: token\ndata:  {"text": "Hi"}\n\n']);
+      expect(events.single.text, 'Hi');
+    });
+
     test('empty input yields no events', () {
       expect(feedAll(['']), isEmpty);
     });

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -9,6 +10,8 @@ import 'package:aura_client/features/auth/presentation/login_page.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
 import 'package:aura_client/features/chat/presentation/widgets/empty_state_chat.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
+import 'package:aura_client/features/settings/presentation/settings_group_page.dart';
+import 'package:aura_client/features/settings/presentation/settings_groups.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -167,12 +170,27 @@ void main() {
 
     testWidgets('the You screen renders without overflow', (tester) async {
       await _setPhoneSize(tester);
-      await tester.pumpWidget(ProviderScope(child: _rtlApp(const SettingsPage())));
+      await tester.pumpWidget(ProviderScope(overrides: [unreadNotificationCountProvider.overrideWithValue(0)], child: _rtlApp(const SettingsPage())));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text(_ar.settingsGroupWorkspace), findsOneWidget);
+      // List tiles mirror: the leading icon is now on the right of its title.
+      final iconX = tester.getCenter(find.byIcon(Icons.workspace_premium_outlined)).dx;
+      final titleX = tester.getCenter(find.text(_ar.settingsGroupWorkspace)).dx;
+      expect(iconX, greaterThan(titleX));
+    });
+
+    testWidgets('a Settings group page renders without overflow, mirrored', (tester) async {
+      await _setPhoneSize(tester);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [unreadNotificationCountProvider.overrideWithValue(0)],
+        child: _rtlApp(const SettingsGroupPage(group: SettingsGroup.account)),
+      ));
       await tester.pump();
 
       expect(tester.takeException(), isNull);
       expect(find.text(_ar.settingsProfileTitle), findsOneWidget);
-      // List tiles mirror: the leading icon is now on the right of its title.
       final iconX = tester.getCenter(find.byIcon(Icons.person_outline)).dx;
       final titleX = tester.getCenter(find.text(_ar.settingsProfileTitle)).dx;
       expect(iconX, greaterThan(titleX));

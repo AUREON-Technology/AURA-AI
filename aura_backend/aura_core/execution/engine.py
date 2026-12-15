@@ -32,6 +32,8 @@ from ..domain.failure_kinds import FailureKind
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
+from ..domain.telemetry import tool_outcome
+from ..domain.tools import may_taint
 from ..llm.deadline import paused_generation_budget
 from ..observability.logging import get_logger
 from ..ports.runtime import ToolContext
@@ -127,14 +129,34 @@ def _step_output(step: Any, report: Any, text: str) -> dict[str, Any] | None:
     return out or None
 
 
+def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict[str, Any]:
+    """The ``tool``/``outcome``/``error_kind`` keys of a tool step's frame, or ``{}`` for any other step
+    (UX-TL-01). The outcome is read from the registry's own report of the call, never guessed."""
+    tool = getattr(step, "tool", None)
+    if not tool:
+        return {}
+    if running or report is None:
+        return {"tool": tool, "outcome": "running"}
+    ok = bool(getattr(report, "ok", False))
+    kind = getattr(report, "error_kind", None)
+    outcome = tool_outcome(
+        ok=ok, allowed=bool(getattr(report, "allowed", True)),
+        needs_confirmation=bool(getattr(report, "needs_confirmation", False)), error_kind=kind)
+    # A held call is waiting for the person, not broken: it carries no error kind.
+    return {"tool": tool, "outcome": outcome,
+            "error_kind": kind if outcome in ("failed", "refused") else None}
+
+
 class StepEvent:
     """A plan-progress notification, streamed to the caller."""
 
-    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms", "output")
+    __slots__ = ("step_id", "kind", "status", "description", "detail", "elapsed_ms", "output",
+                 "tool", "outcome", "error_kind")
 
     def __init__(
         self, *, step_id: str, kind: str, status: str, description: str,
         detail: str = "", elapsed_ms: float = 0.0, output: Mapping[str, Any] | None = None,
+        tool: str | None = None, outcome: str | None = None, error_kind: str | None = None,
     ) -> None:
         self.step_id = step_id
         self.kind = kind
@@ -146,6 +168,12 @@ class StepEvent:
         #: (command / test / diff output) and, for edit tools, ``path``, ``added`` and ``removed``.
         #: ``None`` for every other step, so their frames are unchanged.
         self.output = output
+        #: For a tool step only (UX-TL-01): which tool, and what became of the call as one of
+        #: ``domain.telemetry.TOOL_OUTCOMES`` (``running`` while in flight). Additive: a frame
+        #: for any other step is unchanged, and a client that does not know the keys ignores them.
+        self.tool = tool
+        self.outcome = outcome
+        self.error_kind = error_kind
 
     def as_dict(self) -> dict[str, Any]:
         frame = {
@@ -158,6 +186,11 @@ class StepEvent:
         }
         if self.output:
             frame.update(self.output)
+        if self.tool:
+            frame["tool"] = self.tool
+            frame["outcome"] = self.outcome or "running"
+            if self.error_kind:
+                frame["error_kind"] = self.error_kind
         return frame
 
 
@@ -228,6 +261,11 @@ class ExecutionOutcome:
 
 
 class ExecutionEngine:
+    @property
+    def tools(self) -> Any:
+        """The registry this engine dispatches to (read by the agent loop to open its journal)."""
+        return self._tools
+
     def __init__(
         self,
         *,
@@ -255,7 +293,16 @@ class ExecutionEngine:
         self._recovery = recovery
         self._sleep = sleeper or asyncio.sleep
 
-    async def execute(
+    async def execute(self, plan: Plan, **kwargs: Any) -> ExecutionOutcome:
+        """Run one pass (see ``_execute_pass``); its tool-completion audit rows are written
+        together when it ends (KAN-51) instead of one awaited write per tool call."""
+        batch = getattr(self._tools, "audit_batch", None)
+        if batch is None:
+            return await self._execute_pass(plan, **kwargs)
+        async with batch():
+            return await self._execute_pass(plan, **kwargs)
+
+    async def _execute_pass(
         self,
         plan: Plan,
         *,
@@ -381,6 +428,7 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="blocked",
                         description=step.description, detail=text[:200], elapsed_ms=elapsed,
+                        **_tool_frame(step, report),
                     ),
                 )
                 return updated
@@ -393,6 +441,7 @@ class ExecutionEngine:
                         step_id=step.id.value, kind=str(step.kind), status="succeeded",
                         description=step.description, elapsed_ms=elapsed,
                         output=_step_output(step, report, text),
+                        **_tool_frame(step, report),
                     ),
                 )
             else:
@@ -435,6 +484,7 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="failed",
                         description=step.description, detail=text[:200], elapsed_ms=elapsed,
+                        **_tool_frame(step, report),
                     ),
                 )
 
@@ -473,7 +523,7 @@ class ExecutionEngine:
                     ] if slots > 0 else []
                     # A step held for its backoff may be a tainting step that has not run yet:
                     # it counts as in flight for ordering, or a gated step could start before it.
-                    candidates = self._taint_ordered(
+                    candidates = await self._taint_ordered(
                         ready[:slots], context,
                         inflight=[
                             *(s for _, s in in_flight.values()),
@@ -483,11 +533,12 @@ class ExecutionEngine:
                     if candidates:
                         admitted: list[PlanStep] = []
                         for step in candidates:
-                            reason = (
-                                gate.admit(step, self._tool_spec(step))
-                                if gate is not None and step.kind is StepKind.TOOL and step.tool
-                                else None
-                            )
+                            reason = None
+                            if gate is not None and step.kind is StepKind.TOOL and step.tool:
+                                reason = gate.admit(step, self._tool_spec(step))
+                            elif gate is not None and step.kind is StepKind.GENERATE:
+                                # Only the token budget applies to a generate step (KAN-194).
+                                reason = getattr(gate, "admit_generation", lambda _s: None)(step)
                             if reason is None:
                                 admitted.append(step)
                                 continue
@@ -516,6 +567,7 @@ class ExecutionEngine:
                                 StepEvent(
                                     step_id=step.id.value, kind=str(step.kind),
                                     status="running", description=step.description,
+                                    **_tool_frame(step, running=True),
                                 ),
                             )
                             task = asyncio.ensure_future(
@@ -609,7 +661,7 @@ class ExecutionEngine:
             # Unknown tool: the registry refuses it at dispatch; it neither taints nor is gated.
             return None
 
-    def _taint_ordered(
+    async def _taint_ordered(
         self, batch: Sequence[PlanStep], context: ToolContext,
         inflight: Sequence[PlanStep] = (),
     ) -> Sequence[PlanStep]:
@@ -630,32 +682,37 @@ class ExecutionEngine:
         """
         if context.tainted:
             return batch
+        # A `workspace_local` side effect is gated too when it would run on the person's own
+        # computer, as policy rules (`tools/policy.py`, host-routed in a tainted context). Without
+        # this, such a write could start beside a tainting step and pass against a still-clean
+        # context (audit 2026-12-08, ENG-B07). Asked of the registry once per batch.
+        ask = getattr(self._tools, "runs_on_user_machine", None)
+        on_machine = bool(await ask(context)) if ask is not None else False
+
+        def taint_gated(spec: Any) -> bool:
+            return spec is not None and spec.side_effecting and (
+                not spec.workspace_local or on_machine
+            )
+
         if inflight:
             # Rolling scheduler: a tainting step already running will taint the context when it
             # returns, so a taint-gated step must not start until it has (same rule as a batch).
             running_tainting = any(
-                (spec := self._tool_spec(s)) is not None and "untrusted_content" in spec.tags
+                (spec := self._tool_spec(s)) is not None and may_taint(spec)
                 for s in inflight
             )
             if running_tainting:
-                return [
-                    step for step in batch
-                    if not ((spec := self._tool_spec(step)) is not None
-                            and spec.side_effecting and not spec.workspace_local)
-                ]
+                return [step for step in batch if not taint_gated(self._tool_spec(step))]
         if len(batch) < 2:
             return batch
         specs = [self._tool_spec(step) for step in batch]
         tainting = [
             i for i, spec in enumerate(specs)
-            if spec is not None and "untrusted_content" in spec.tags
+            if spec is not None and may_taint(spec)
         ]
         if not tainting:
             return batch
-        gated = {
-            i for i, spec in enumerate(specs)
-            if spec is not None and spec.side_effecting and not spec.workspace_local
-        }
+        gated = {i for i, spec in enumerate(specs) if taint_gated(spec)}
         if not gated:
             return batch
         ungated = [step for i, step in enumerate(batch) if i not in gated]

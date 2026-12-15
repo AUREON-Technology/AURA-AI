@@ -90,5 +90,6 @@ class HostdControlClient {
   Future<Map<String, dynamic>> startPairing({String? backendUrl}) async => _unavailable();
   Future<Map<String, dynamic>> pairingStatus() async => _unavailable();
   Future<void> shutdown() async => _unavailable();
+  Future<int> stopOrphanedCommands() async => _unavailable();
   void close() {}
 }

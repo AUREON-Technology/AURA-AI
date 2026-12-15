@@ -105,6 +105,22 @@ void main() {
     expect(marked, 3);
   });
 
+  test('markRead POSTs /{id}/read with an idempotency key and the id encoded', () async {
+    respond = (_) => http.Response(jsonEncode(_row('a/b', 'run_failed', read: true)), 200);
+    await scope().read(notificationsClientProvider).markRead('a/b');
+    expect(requests.single.method, 'POST');
+    expect(requests.single.url.toString(), endsWith('/api/v3/notifications/a%2Fb/read'));
+    expect(requests.single.headers.keys.map((k) => k.toLowerCase()), contains('idempotency-key'));
+  });
+
+  test('serverId strips the list namespace; a device row has none', () {
+    final server = AppNotification.fromServerNotification(ServerNotification.tryParse(_row('n9', 'run_failed'))!);
+    expect(server.serverId, 'n9');
+    final device = AppNotification(
+        id: 'n9', title: 't', message: 'm', createdAt: DateTime(2026), isError: false);
+    expect(device.serverId, isNull);
+  });
+
   test('delete DELETEs one notification by its encoded id', () async {
     respond = (_) => http.Response(jsonEncode({'deleted': true}), 200);
     await scope().read(notificationsClientProvider).delete('a/b');

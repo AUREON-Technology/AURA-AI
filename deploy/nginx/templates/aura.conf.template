@@ -129,12 +129,16 @@ server {
     proxy_hide_header Referrer-Policy;
     proxy_hide_header Permissions-Policy;
     proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header Cross-Origin-Resource-Policy;
 
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+    # Other sites may not embed API responses (<img>, <script>, no-cors fetch); every AURA
+    # front end (web app, console) is a subdomain of the same site, so they still can.
+    add_header Cross-Origin-Resource-Policy "same-site" always;
     # The API serves JSON and SSE only; a default-deny CSP costs nothing and blocks a whole
     # class of mistakes if an HTML error page is ever introduced.
     add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
@@ -236,6 +240,23 @@ server {
 
     # /voice/task takes the same audio (it transcribes, then extracts a task): same cap, same proxy.
     location = /api/v3/voice/task {
+        client_max_body_size 27m;
+        limit_req zone=aura_general burst=20 nodelay;
+
+        proxy_pass http://aura_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+
+        include /etc/nginx/conf.d/proxy_headers.inc;
+    }
+
+    # Project attachments: the gateway takes a file up to AGENT_TASKS_ATTACHMENT_MAX_BYTES (25 MB by
+    # default) plus the multipart envelope, above the 20m server cap, so nginx answered 413 to a
+    # 20-25 MB file the gateway would have taken. Only this route is widened; if that setting is
+    # raised past ~26 MB, raise this cap with it. Pinned by tests/unit/test_nginx_attachment_upload_size.py.
+    location = /api/v3/agents/tasks/attachments {
         client_max_body_size 27m;
         limit_req zone=aura_general burst=20 nodelay;
 
@@ -410,12 +431,16 @@ server {
     proxy_hide_header Referrer-Policy;
     proxy_hide_header Permissions-Policy;
     proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header Cross-Origin-Resource-Policy;
 
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+    # Other sites may not embed API responses (<img>, <script>, no-cors fetch); every AURA
+    # front end (web app, console) is a subdomain of the same site, so they still can.
+    add_header Cross-Origin-Resource-Policy "same-site" always;
     add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
 
     server_tokens off;
@@ -505,6 +530,20 @@ server {
 
     # /voice/task takes the same audio (it transcribes, then extracts a task): same cap, same proxy.
     location = /api/v3/voice/task {
+        client_max_body_size 27m;
+        limit_req zone=aura_general burst=20 nodelay;
+
+        proxy_pass http://$aura_dev_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+
+        include /etc/nginx/conf.d/proxy_headers.inc;
+    }
+
+    # Project attachments: same widening as the production block above.
+    location = /api/v3/agents/tasks/attachments {
         client_max_body_size 27m;
         limit_req zone=aura_general burst=20 nodelay;
 

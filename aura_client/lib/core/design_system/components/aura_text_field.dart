@@ -90,9 +90,12 @@ class AuraTextField extends StatelessWidget {
           borderRadius: BorderRadius.circular(AuraRadius.md),
           borderSide: BorderSide(color: palette.border),
         ),
+        // The theme's field edge (MOB-11: at least 3:1 on the fill on phone and web).
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AuraRadius.md),
-          borderSide: BorderSide(color: palette.border),
+          borderSide: BorderSide(
+            color: Theme.of(context).inputDecorationTheme.enabledBorder?.borderSide.color ?? palette.border,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AuraRadius.md),

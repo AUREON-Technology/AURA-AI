@@ -22,6 +22,10 @@ class AuraThemeV2 {
   static final ThemeData light = _build(AuraPalette.light, Brightness.light);
   static final ThemeData dark = _build(AuraPalette.dark, Brightness.dark);
 
+  /// The phone and web app's Code screens: the navy palettes, set in Inter like the IDE.
+  static final ThemeData codeLight = _build(AuraPalette.light, Brightness.light, inter: true);
+  static final ThemeData codeDark = _build(AuraPalette.dark, Brightness.dark, inter: true);
+
   /// The desktop IDE's themes: the Engineer palettes, set in Inter.
   static final ThemeData engineerLight =
       _build(AuraPalette.engineerLight, Brightness.light, inter: true);
@@ -31,7 +35,7 @@ class AuraThemeV2 {
   /// The surface containers in Material's order, lowest to highest: away from the page in dark
   /// (darker to lighter), towards it in light (white, then greyer). Menus sit on
   /// `surfaceContainer`, so in dark they are the editor grey over the darker title bar.
-  static ColorScheme _engineerGreys(ColorScheme scheme, AuraPalette palette, Brightness brightness) {
+  static ColorScheme _paletteGreys(ColorScheme scheme, AuraPalette palette, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return scheme.copyWith(
       surfaceContainerLowest: dark ? palette.background : palette.surface,
@@ -57,9 +61,10 @@ class AuraThemeV2 {
       onSurface: palette.textPrimary,
       error: palette.danger,
     );
-    // The Engineer themes take every grey Material draws on its own (menus, menu bars, outlined
-    // fields) from the palette, not from the blue seed (spec 4.1). Phone and web keep the seed's.
-    final colorScheme = inter ? _engineerGreys(seeded, palette, brightness) : seeded;
+    // Every theme takes the greys Material draws on its own (menus, menu bars, outlined fields)
+    // from the palette, not from the blue seed: the IDE's greys (spec 4.1) and the phone and web
+    // app's navy steps (docs/plans/client-navy-redesign_plan.md) are exact design values.
+    final colorScheme = _paletteGreys(seeded, palette, brightness);
 
     // Component label styles below derive from this so they carry the brand
     // font: a bare `TextStyle` in a component theme replaces, rather than
@@ -101,7 +106,13 @@ class AuraThemeV2 {
           // The Engineer themes name their font here; phone and web keep the bare style.
           textStyle: inter
               ? textTheme.labelLarge?.copyWith(fontSize: 16)
-              : const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              // A bare style names no family, so a browser asks fonts.gstatic.com for Roboto; with
+              // that host blocked the label is blank (RT-01). Cairo is bundled and has Latin.
+              : const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  fontFamilyFallback: AuraTypography.arabicFallback,
+                ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -128,10 +139,10 @@ class AuraThemeV2 {
         filled: true,
         fillColor: palette.surfaceVariant,
         labelStyle: TextStyle(color: palette.textSecondary),
-        // Engineer hints take textDisabled (spec 4.1): a faded textSecondary is below AA there.
-        hintStyle: TextStyle(
-          color: inter ? palette.textDisabled : palette.textSecondary.withValues(alpha: 0.6),
-        ),
+        // Hints take textDisabled everywhere: Engineer's by its spec (4.1), phone and web's since
+        // MOB-11, where the faded textSecondary they had was about 3.2:1 on the field fill. On the
+        // navy fill textDisabled is 4.60:1 (dark) and 4.95:1 (light).
+        hintStyle: TextStyle(color: palette.textDisabled),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AuraSpacing.lg,
           vertical: AuraSpacing.lg,
@@ -140,9 +151,12 @@ class AuraThemeV2 {
           borderRadius: BorderRadius.circular(AuraRadius.md),
           borderSide: BorderSide.none,
         ),
+        // A field's edge has to be seen to be found (WCAG 1.4.11, 3:1). The navy border token is
+        // about 1.2:1 on the field fill; phone and web outline it in textDisabled instead, which
+        // is also the colour scheme's `outline` (MOB-11). The IDE keeps its own spec's border.
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AuraRadius.md),
-          borderSide: BorderSide(color: palette.border, width: 1),
+          borderSide: BorderSide(color: inter ? palette.border : palette.textDisabled, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AuraRadius.md),

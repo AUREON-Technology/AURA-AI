@@ -35,6 +35,10 @@ class WorkspacesClient {
 
   Future<void> deleteTeam(String id) => _call('DELETE', _ws(id));
 
+  /// Read before the delete confirmation: whether a store subscription keeps charging (FR-030).
+  Future<DeletionCheck> deletionCheck(String id) async =>
+      DeletionCheck.fromJson(await _call('GET', '${_ws(id)}/deletion-check'));
+
   // -- members ------------------------------------------------------------------------------
 
   Future<List<Member>> members(String id) async =>
@@ -75,6 +79,10 @@ class WorkspacesClient {
   // -- plan and billing ---------------------------------------------------------------------
 
   Future<PlanUsage> plan(String id) async => PlanUsage.fromJson(await _call('GET', '${_ws(id)}/plan'));
+
+  /// The plan catalogue with prices (FR-040): VAT-inclusive, per seat for per-seat plans.
+  Future<List<PlanOffer>> plans() async =>
+      _items(await _call('GET', '/api/v3/plans'), 'plans').map(PlanOffer.fromJson).toList();
 
   Future<BillingStatus> billing(String id) async => BillingStatus.fromJson(await _call('GET', '${_ws(id)}/billing'));
 

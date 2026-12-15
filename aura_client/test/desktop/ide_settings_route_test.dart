@@ -54,7 +54,6 @@ void main() {
         l10n.settingsAutomationsTitle,
         l10n.customAgentsTitle,
         l10n.feedbackTitle,
-        l10n.settingsGithubTitle,
         l10n.engineStatusTitle,
         l10n.settingsUsageTitle,
       ];
@@ -85,7 +84,7 @@ void main() {
         await openAccount(tester);
         await tester.tap(settingsRow(l10n.ideSettingsAllAccount));
         await settle(tester);
-        expect(location(router), '/you');
+        expect(location(router), '/settings');
         expect(find.byType(SettingsPage), findsOneWidget);
 
         await tester.tap(find.text(l10n.settingsDesktopIdeTitle));
@@ -173,15 +172,20 @@ void main() {
       for (final title in mobileOnlyRows()) {
         expect(find.text(title), findsNothing, reason: title);
       }
-      // The two sections that would now be empty are gone with their headings.
-      expect(find.text(l10n.settingsSectionYourAura.toUpperCase()), findsNothing);
+      // A section that would now be empty is gone with its heading.
       expect(find.text(l10n.settingsSectionSystem.toUpperCase()), findsNothing);
+      // "Your AURA" keeps the one page the desktop build routes there: the Tools list (UX-TL-03).
+      expect(find.text(l10n.settingsSectionYourAura.toUpperCase()), findsOneWidget);
+      expect(find.text(l10n.toolsTitle), findsOneWidget);
       // "Ask Copilot" goes to /chat, which the desktop build does not show.
       expect(find.byType(FloatingActionButton), findsNothing);
       // What stays.
       expect(find.text(l10n.settingsProfileTitle), findsOneWidget);
       expect(find.text(l10n.appearanceTitle), findsOneWidget);
       expect(find.text(l10n.engineerPrefsTitle), findsOneWidget);
+      // GitHub is routed on desktop since the IDE's Settings lists it under Connections
+      // (simpler IDE layout, 2026-12-13), so You offers it too.
+      expect(find.text(l10n.settingsGithubTitle), findsOneWidget);
     });
   });
 
@@ -215,15 +219,29 @@ void main() {
     });
   });
 
-  testWidgets('mobile keeps every You row and the Ask Copilot button', (tester) async {
+  testWidgets('mobile keeps every one of those pages: in a Settings group or a Library tab', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: const Size(700, 3000), (router, container) async {
       router.go('/you');
       await settle(tester);
-
-      for (final title in mobileOnlyRows()) {
-        expect(find.text(title), findsOneWidget, reason: title);
-      }
       expect(find.byType(FloatingActionButton), findsOneWidget);
+
+      // Since the simpler app layout (2026-12-13) Settings is six rows, each group a page.
+      final where = <String, String>{
+        l10n.devicesTitle: '/settings/connections',
+        l10n.settingsAutomationsTitle: '/settings/connections',
+        l10n.settingsGithubTitle: '/settings/connections',
+        l10n.feedbackTitle: '/settings/help',
+        l10n.engineStatusTitle: '/settings/help',
+        l10n.settingsUsageTitle: '/settings/workspace',
+        l10n.memoryTitle: '/library',
+        l10n.knowledgeTitle: '/library',
+        l10n.libraryTabAgents: '/library',
+      };
+      for (final MapEntry(key: title, value: path) in where.entries) {
+        router.go(path);
+        await settle(tester);
+        expect(find.text(title), findsWidgets, reason: '$title on $path');
+      }
       tester.takeException();
     });
   });

@@ -458,11 +458,11 @@ async def revoke_sessions(
 
 #: What erasure does not reach yet, reported with every result rather than claimed as done.
 NOT_ERASED = (
-    "feedback records",
+    # D-3 (owner decision 2026-12-10): the bare rating and its date stay, under an owner shared by
+    # every erased person; the prompt, response, correction, comment and turn link are removed.
+    "feedback ratings (the rating and its date only; the text and every link to you are removed)",
     "audit log events (kept; the actor is pseudonymised and the source IP dropped)",
     "LLM response cache (expires within an hour)",
-    "agent run history",
-    "idempotency keys (expire within a day)",
     "conversation transcripts never synced to this server (expire after 30 days)",
 )
 
@@ -526,11 +526,32 @@ async def _erase_core(
             await container.episodic.clear(SessionId(session_id), owner_id)
         return len(sessions)
 
+    # One stable pseudonym per subject (audit FSA-016), shared by the audit log and the outbox entries
+    # still waiting to write audit rows, so both name the erased person the same way.
+    pseudonym = "erased:" + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:12]
+    names = list(dict.fromkeys([owner, *sorted(a for a in aliases if a)]))
+
+    def files_directory():
+        # R14 / ST-022: the person's own directory under the per-user files root, with everything in it.
+        import shutil
+        from pathlib import Path
+
+        from aura_core.tools.per_user_workspace import user_directory_name
+
+        tools_settings = container.settings.tools
+        if not (tools_settings.files_root and tools_settings.files_per_user):
+            return 0
+        root = Path(tools_settings.files_root).resolve()
+        directory = (root / user_directory_name(owner)).resolve()
+        if directory.parent != root or not directory.is_dir():
+            return 0
+        shutil.rmtree(directory)
+        return 1
+
     async def audit_actor():
         # The events stay (who did what to the system is a security record); the identity in
         # them goes (audit FSA-016). One stable pseudonym per subject keeps an actor's events
         # correlatable without naming them.
-        pseudonym = "erased:" + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:12]
         return sum([
             await container.audit.pseudonymise_actor(name, pseudonym)
             for name in dict.fromkeys([owner, *sorted(a for a in aliases if a)])
@@ -557,8 +578,10 @@ async def _erase_core(
         # D-03: the record of agreeing to send code to Anthropic is personal data too.
         await step("engineer_consent", lambda: consent_store.delete_for_owner(owner_id))
     cloud_manager = getattr(container, "workspace_manager", None)
-    if cloud_manager is not None and getattr(container, "cloud_sandbox_runner", None) is not None:
-        # ADR-072 WP-05: the person's cloud sandboxes and saved checkpoints, at the vendor. First,
+    if cloud_manager is not None:
+        # ADR-072 WP-05: the person's workspaces (Docker checkouts included, not only cloud ones, so
+        # no aura_agent_workspaces row or on-host checkout outlives the account), their cloud
+        # sandboxes and saved checkpoints at the vendor. First,
         # and a vendor refusal fails the step (so the account row stays and the call can be retried)
         # rather than leaving a person's code at a vendor with nothing that names it.
         await step("cloud_sandboxes", lambda: cloud_manager.erase_owner(owner_id))
@@ -590,6 +613,57 @@ async def _erase_core(
     approval_ledger = getattr(container, "approval_ledger", None)
     if approval_ledger is not None:
         await step("tool_approvals", lambda: approval_ledger.delete_for_owner(owner_id))
+    push = getattr(container, "push_notifier", None)
+    if push is not None:
+        # The device token is a stable identifier of the person's phone (migration 0042).
+        await step("push_devices", lambda: push.erase_user(owner))
+    remote = getattr(container, "remote_control", None)
+    if remote is not None:
+        # Pairing keys, links, and the sessions, events, file diffs and commands under them. These
+        # tables key on a plain text owner with no FK to users, so the account-row cascade never
+        # reaches them.
+        await step("remote_control", lambda: remote.delete_for_owner(owner))
+    runs = getattr(container, "agent_runs", None)
+    if runs is not None:
+        await step("agent_runs", lambda: runs.delete_for_user(owner_id))
+    token_limits = getattr(getattr(container, "plans", None), "token_limits", None)
+    if token_limits is not None:
+        await step("token_limits", lambda: token_limits.delete(owner))
+    documents = getattr(container, "generated_documents", None)
+    if documents is not None:
+        # The PDFs an agent wrote for the person (ADR-074, migration 0051). The owner decided
+        # they go with the account; the table keys on a plain text owner with no FK to users, so
+        # the account-row cascade never reaches it.
+        await step("generated_documents", lambda: documents.delete_all_for_owner(owner))
+    skills_store = getattr(container, "skills_store", None)
+    if skills_store is not None:
+        # ADR-076 (migration 0055): the skills a person approved and the proposals waiting for them.
+        # Both tables key on a plain text owner with no FK to users, so the account-row cascade
+        # never reaches them.
+        await step("skills", lambda: skills_store.delete_for_owner(owner_id))
+    tool_usage = getattr(container, "tool_usage", None)
+    if tool_usage is not None:
+        # FR-TL-02 (migration 0056): the person's per-tool daily call counts, keyed on the plain user
+        # id. ``None`` when no daily cap is configured, since no counter is built then.
+        await step("tool_usage", lambda: tool_usage.delete_all_for_owner(owner))
+    feedback =getattr(container, "feedback", None)
+    if feedback is not None and hasattr(feedback, "deidentify_owner"):
+        # D-3 / ST-003: keep the rating and its date, drop the person's words and every link to them.
+        await step("feedback_deidentified", lambda: feedback.deidentify_owner(owner_id))
+    idempotency = getattr(container, "idempotency", None)
+    if idempotency is not None and hasattr(idempotency, "delete_for_owner"):
+        # ST-003: a key keeps the response body it replays, which can hold the person's data.
+        await step("idempotency_keys", lambda: idempotency.delete_for_owner(owner_id))
+    outbox = getattr(container, "event_outbox", None)
+    if outbox is not None and hasattr(outbox, "erase_owner"):
+        # ST-003: undelivered events. Theirs go; a tool-call journal that would otherwise write
+        # un-pseudonymised audit rows after this erasure is rewritten with the same pseudonym.
+        await step("event_outbox", lambda: outbox.erase_owner(names, pseudonym=pseudonym))
+    settings = getattr(container, "settings", None)
+    if settings is not None and getattr(settings.tools, "files_per_user", False):
+        import asyncio
+
+        await step("files_directory", lambda: asyncio.to_thread(files_directory))
     await step("audit_events_pseudonymised", audit_actor)
     return counts, failed
 

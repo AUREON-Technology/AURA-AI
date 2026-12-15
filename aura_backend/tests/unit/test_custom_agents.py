@@ -100,6 +100,14 @@ class TestFields:
 
 
 class TestApplyCustomAgent:
+    def test_the_resolved_spec_remembers_the_persona_it_was_built_on(self) -> None:
+        # KAN-196: its id is `custom:<id>`, so behaviour that belongs to a persona (the analyst's
+        # plan approval) has to key on this, or a custom agent on that persona skips it.
+        base = REGISTRY.get("analyst")
+        assert base.base_id is None  # a built-in persona is its own base
+        spec = apply_custom_agent(base, _agent(base_agent_id="analyst"))
+        assert spec.id.startswith("custom:") and spec.base_id == "analyst"
+
     def test_the_tool_list_is_the_intersection_with_what_the_base_permits(self) -> None:
         base = REGISTRY.get("task_planner")
         assert base.allowed_tools, "task_planner is expected to have an explicit tool set"

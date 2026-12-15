@@ -386,3 +386,32 @@ async def test_the_kernel_reports_a_turns_tokens_and_passes_the_counter_to_tools
     # ...and the tool context carries it, which delegate_to_agent hands to the child turn
     # (tests/unit/test_delegation.py checks that half).
     assert container.kernel._tool_context(request, False).metadata["on_tokens"] is on_tokens
+
+
+async def test_a_background_child_is_a_message_of_the_callers_plan(client, container, monkeypatch) -> None:
+    """KAN-193: the turn carries a hook that reserves one more message for a background child (the
+    free plan here has 2: the turn used one), refuses when none is left, and gives one back."""
+    seen: list = []
+    real_run = container.kernel.run
+
+    async def spy(turn):
+        seen.append(turn)
+        return await real_run(turn)
+
+    monkeypatch.setattr(container.kernel, "run", spy)
+    assert _chat(client, _as("cy")).status_code == 200
+    assert await _used(container, "cy") == 1
+    admit_child = seen[0].admit_child
+    assert admit_child is not None
+
+    give_back = await admit_child()  # the child's message: 2 of 2
+    assert await _used(container, "cy") == 2
+    await give_back()
+    assert await _used(container, "cy") == 1, "a child that produced nothing costs nothing"
+
+    await admit_child()
+    assert await _used(container, "cy") == 2
+    from aura_core.domain.plans import PlanLimitError
+
+    with pytest.raises(PlanLimitError):
+        await admit_child()  # none left for another

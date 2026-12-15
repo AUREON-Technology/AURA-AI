@@ -126,11 +126,12 @@ account, can.
   the rescue never applies again and that person is split for good.
 - **By email: never.** Nothing links accounts on an email match, and that is deliberate: an email is
   only as good as `email_verified` (Apple, email/password), so linking would let whoever registers an
-  address take over its owner's data. `users.email` is unique, so when a new uid arrives with an
-  address another row holds, the row insert fails on the exact match, `_persist_user` logs
-  "failed to persist authenticated user", and **the token is still issued**. A later path
-  (`ensure_user_id`) then creates the row under an `@unknown.local` placeholder. Result: signed in,
-  empty account, no warning to the person. A case-different address is not even blocked.
+  address take over its owner's data. When a new uid arrives with an address another row holds
+  (compared case-insensitively), `get_or_create_user` creates the new uid's row under an
+  `@unknown.local` placeholder straight away, and keeps that placeholder on later sign-ins. Result:
+  signed in, empty account, no warning to the person. Until F-01 (2026-12-08) the insert used the
+  held address, hit `users_email_key`, and every legacy route (`/me`, `/sync`, `/chats`, `/insights`)
+  answered **500** for that person; a case-different address was not blocked at all.
 - **Firebase side:** "Link accounts that use the same email" keeps one *Firebase* account per
   address; it does not make that uid equal the old subject. Only the import (step 5) does.
 - **Not detected by the backend, by design:** it will not guess a link. It now logs one warning when a
@@ -191,7 +192,7 @@ Build flags for the customer builds:
 | `--dart-define` | Value |
 |---|---|
 | `APP_BASE_URL` | where the web app is served: `https://web.aureon-ai.tech/app` (path included; the web build derives it from its `<base href>` when unset). Invite links point at `{APP_BASE_URL}/invite?token=…`, and the backend's `AURA_APP_BASE_URL` must be the same. |
-| `TERMS_URL`, `PRIVACY_URL`, `REFUND_URL` | the owner's legal pages, `https://` only. A page that is not set is not linked. |
+| `TERMS_URL`, `PRIVACY_URL`, `REFUND_URL` | the owner's legal pages, `https://` only. Unset, they default to the live policy page: `https://web.aureon-ai.tech/us#terms`, `#privacy` and `#refund`. Set one to an empty string to leave that link out. |
 | `DIRECT_DISTRIBUTION` | `true` only for a macOS build distributed outside the Mac App Store. It allows Fawry checkout there. Never set it for a Mac App Store build: Apple rejects outside payment. |
 
 The web build must serve `index.html` for `/invite` (and `/desktop-sign-in`), so a link opened in a

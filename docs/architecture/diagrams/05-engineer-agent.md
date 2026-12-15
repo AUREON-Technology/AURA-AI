@@ -64,6 +64,7 @@ flowchart TB
 | A workspace cannot reach the data tier or the gateway | its network is `internal: true`; only an allowlisting proxy reaches the internet |
 | The gateway cannot create a privileged container | it never touches the Docker socket; a broker checks the request body before the socket proxy sees it |
 | Memory does not leak between personas | memory is isolated per (user, agent scope) |
+| A turn about the user's own folder never runs somewhere else | a turn carrying `workspace_root` or `host_device_id` with no daemon of that user connected is refused, not moved to the server sandbox (`CompositeSandboxRunner.create_task`, audit 2026-12-08 ENG-B05) |
 
 **Status.** The desktop path is built; Phase J (server workspaces) is **built, not proven**.
 `deploy/scripts/verify-engineer-workspaces.sh`, run on the VPS, is what produces the evidence, and

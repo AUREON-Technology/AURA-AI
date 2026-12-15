@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import os
-from celery.signals import worker_process_shutdown, worker_shutdown
+from celery.signals import task_success, worker_process_shutdown, worker_shutdown
 from datetime import datetime, timezone
 from celery_app import celery_app
 from config import settings
@@ -304,6 +304,34 @@ async def _ensure_worker_container():
         await _worker_container.startup()
         _worker_started = True
     return _worker_container
+
+
+async def _record_background_success(task_name: str, result: object) -> None:
+    """Leave ``task_name``'s last success in the shared cache for /health/ready (ADR-074 decision 6).
+
+    Judged by the task's own result, not Celery's: every task here catches its exception and returns
+    ``{"status": "error"}``, which Celery reports as a success.
+    """
+    from aura_core.observability.background_jobs import outcome_succeeded, record_job_success
+
+    if not outcome_succeeded(result):
+        return
+    container = await _ensure_worker_container()
+    await record_job_success(container.cache_backend, task_name, at=container.clock.now().timestamp())
+
+
+@task_success.connect
+def _on_task_success(sender=None, result=None, **_: object) -> None:
+    """Runs in the pool child right after a task returns. Never raises: a lost record only makes a
+    job look older than it is (an alert errs towards firing), while a raise here would be logged as
+    the task's own failure."""
+    name = getattr(sender, "name", None)
+    if not name:
+        return
+    try:
+        _run_async(_record_background_success(name, result))
+    except Exception:  # noqa: BLE001 -- see the docstring
+        logger.warning("could not record the success of %s", name, exc_info=True)
 
 
 @worker_process_shutdown.connect

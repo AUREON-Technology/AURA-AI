@@ -11,6 +11,9 @@ import '../../platform/aura_platform.dart';
 import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
 import '../chat_model_choice.dart';
+import '../chat_plan_choice.dart';
+import '../chat_previous_agent.dart';
+import '../chat_remote_relay.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
@@ -130,18 +133,29 @@ class SseChatEvent {
 
 /// Parses a `text/event-stream` body delivered as arbitrary chunks into
 /// complete [SseChatEvent]s.
+///
+/// Follows the event-stream rules a proxy or another server may rely on, not only the shape this
+/// backend writes today: lines may end in `\r\n`, `\r` or `\n`; a field's colon may or may not
+/// be followed by one space; and a frame may carry several `data:` lines, which are joined with
+/// `\n` (audit UX-05: only the last one used to be kept, and `\r\n` frames never ended).
 class SseFrameParser {
   final StringBuffer _buffer = StringBuffer();
 
   List<SseChatEvent> feed(String chunk) {
     _buffer.write(chunk);
-    final text = _buffer.toString();
+    var text = _buffer.toString();
+    // A `\r` at the very end may be the first half of a `\r\n` split across chunks: keep it
+    // back until the next chunk says which it was.
+    final heldCr = text.endsWith('\r');
+    if (heldCr) text = text.substring(0, text.length - 1);
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final frames = text.split('\n\n');
 
     final complete = frames.sublist(0, frames.length - 1);
     _buffer
       ..clear()
       ..write(frames.last);
+    if (heldCr) _buffer.write('\r');
 
     final events = <SseChatEvent>[];
     for (final frame in complete) {
@@ -153,22 +167,26 @@ class SseFrameParser {
 
   SseChatEvent? _parseFrame(String frame) {
     String? eventType;
-    String? dataLine;
+    final data = <String>[];
     for (final line in frame.split('\n')) {
       // An SSE comment, e.g. the server's `: keepalive` heartbeat. It exists only to keep bytes
       // flowing (and so the client's idle timeout from firing); it carries no event.
-      if (line.startsWith(':')) continue;
-      if (line.startsWith('event: ')) eventType = line.substring(7).trim();
-      if (line.startsWith('data: ')) dataLine = line.substring(6);
+      if (line.isEmpty || line.startsWith(':')) continue;
+      final colon = line.indexOf(':');
+      final field = colon < 0 ? line : line.substring(0, colon);
+      var value = colon < 0 ? '' : line.substring(colon + 1);
+      if (value.startsWith(' ')) value = value.substring(1);
+      if (field == 'event') eventType = value.trim();
+      if (field == 'data') data.add(value);
     }
-    if (eventType == null || dataLine == null) return null;
+    if (eventType == null || data.isEmpty) return null;
 
-    Map<String, dynamic> data = const {};
+    Map<String, dynamic> decoded = const {};
     try {
-      final decoded = jsonDecode(dataLine);
-      if (decoded is Map<String, dynamic>) data = decoded;
+      final value = jsonDecode(data.join('\n'));
+      if (value is Map<String, dynamic>) decoded = value;
     } catch (_) {}
-    return SseChatEvent.fromWire(eventType, data);
+    return SseChatEvent.fromWire(eventType, decoded);
   }
 }
 
@@ -191,10 +209,16 @@ Map<String, dynamic> chatStreamBody({
   String? workspaceRoot,
   bool desktopTaskIsolation = false,
   String? hostDeviceId,
+  String? remoteLinkId,
+  String? previousAgent,
   Map<String, dynamic> modelFields = const {},
   bool confirmModelOverride = false,
+  Map<String, dynamic> planFields = const {},
 }) {
   return {
+    // The chat's own plan choice (`plan_mode`, `success_criteria`); empty for Automatic, so such a
+    // turn is exactly the body it was before the plan sheet existed.
+    ...planFields,
     // The chat's own model choice (`model`, or `routing_policy` / `require_local`); empty for
     // Automatic, so such a turn is exactly the body it was before the picker existed.
     ...modelFields,
@@ -218,6 +242,12 @@ Map<String, dynamic> chatStreamBody({
     // Audit D1: the paired computer this desktop app runs on, so the Engineer acts here and on
     // no other computer the person paired. Omitted when unknown (phone, web, older daemons).
     "host_device_id": ?hostDeviceId,
+    // Remote Control: this turn relays a message the phone sent over that link, so the server runs
+    // it under the phone's rules (held side effects, the daemon's switches). Omitted otherwise.
+    "remote_link_id": ?remoteLinkId,
+    // ADR-079: the agent that answered this chat's last turn, so a short follow-up stays with it.
+    // Only an automatic turn sends it; the server reads it only then. Omitted otherwise.
+    if (agentId == 'auto') "previous_agent": ?previousAgent,
   };
 }
 
@@ -330,6 +360,11 @@ class SseAgentClient {
       // is consumed by exactly this send.
       final choice = await _ref.read(chatModelChoiceStoreProvider).load(sessionId);
       final confirmModelOverride = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
+      final planChoice = await _ref.read(chatPlanChoiceStoreProvider).load(sessionId);
+      // A phone message the IDE relays (Remote Control): consumed by exactly this send.
+      final remoteLinkId = _ref.read(chatRemoteRelaysProvider.notifier).consume(sessionId);
+      // The agent that answered this chat's last turn (ADR-079): consumed by exactly this send.
+      final previousAgent = _ref.read(chatPreviousAgentsProvider.notifier).consume(sessionId);
       final request = http.Request('POST', Uri.parse(_url));
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
@@ -358,8 +393,11 @@ class SseAgentClient {
         workspaceRoot: workspaceRoot,
         desktopTaskIsolation: desktopTaskIsolation,
         hostDeviceId: isDesktopApp ? localHostDeviceId(_ref, appBackendUrl: _backendUrl) : null,
+        remoteLinkId: remoteLinkId,
+        previousAgent: previousAgent,
         modelFields: choice.toRequestFields(),
         confirmModelOverride: confirmModelOverride,
+        planFields: planChoice.toRequestFields(),
       ));
 
       var response = await client.send(request).timeout(kLlmConnectTimeout);

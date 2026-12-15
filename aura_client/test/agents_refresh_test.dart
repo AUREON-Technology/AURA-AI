@@ -1,27 +1,20 @@
 // WP9 (G-15): the persona list used to be fetched once per app run, so a capability granted
 // while AURA was open (Engineer for a new Developer, say) stayed locked until a restart. It is
-// refetched when the app comes back to the foreground, and the picker's error view has Retry.
+// refetched when the app comes back to the foreground.
 import 'dart:convert';
 
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
-import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
-import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
-import 'package:aura_client/features/chat/presentation/widgets/persona_picker.dart';
-import 'package:aura_client/l10n/generated/app_localizations.dart';
-import 'package:aura_client/l10n/generated/app_localizations_en.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-final _l10n = AppLocalizationsEn();
 
 class _StubTokenManager extends TokenManager {
   _StubTokenManager(super.ref);
@@ -135,39 +128,5 @@ void main() {
     final second = await container.read(agentsProvider.future);
     expect(agents.calls, 2);
     expect(second.singleWhere((a) => a.id == 'engineer').usable, isTrue);
-  });
-
-  testWidgets("the picker's error view offers Retry, and Retry loads the list", (tester) async {
-    var calls = 0;
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        agentsProvider.overrideWith((ref) async {
-          calls++;
-          if (calls == 1) {
-            throw const AuraApiError(error: 'unavailable', message: 'down', retryable: true, statusCode: 503);
-          }
-          return const [
-            AgentInfo(id: 'orchestrator', description: '', version: '1'),
-            AgentInfo(id: 'engineer', description: '', version: '1'),
-          ];
-        }),
-      ],
-      child: MaterialApp(
-        theme: AuraThemeV2.dark,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const Scaffold(body: PersonaPickerSheet()),
-      ),
-    ));
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.text(_l10n.retry), findsOneWidget);
-    await tester.tap(find.text(_l10n.retry));
-    await tester.pump();
-    await tester.pump();
-
-    expect(calls, 2);
-    expect(find.text(_l10n.chatPersonaEngineer), findsOneWidget);
   });
 }

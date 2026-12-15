@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'core/auth/token_manager.dart';
 import 'core/config/backend_url_policy.dart';
 import 'core/config/config.dart';
+import 'core/config/firebase_startup.dart';
 import 'core/config/firebase_web_options.dart';
 import 'core/design_system/design_system.dart';
 import 'core/locale/app_language.dart';
@@ -32,19 +33,26 @@ void main() async {
   _warnIfAndroidDebugUsesLoopback();
   await EncryptionService.init();
   
-  // Gracefully initialize Firebase for mobile/web,
-  // falling back if not configured/supported on current platform
+  // Gracefully initialize Firebase for mobile/web, falling back if not configured/supported on
+  // the current platform. How it went is kept for the login page, which says up front that
+  // sign-in is unavailable rather than letting each button fail (firebase_startup.dart).
+  var firebaseStartup = FirebaseStartup.ready;
   try {
     if (kIsWeb) {
       // The web has no google-services.json: its Firebase app is named by --dart-define values
       // (core/config/firebase_web_options.dart). A build given none starts without Firebase, and
       // sign-in then says it is unavailable instead of failing at boot.
       final options = firebaseWebOptions();
-      if (options != null) await Firebase.initializeApp(options: options);
+      if (options != null) {
+        await Firebase.initializeApp(options: options);
+      } else {
+        firebaseStartup = FirebaseStartup.notConfigured;
+      }
     } else {
       await Firebase.initializeApp();
     }
   } catch (e) {
+    firebaseStartup = FirebaseStartup.failed;
     debugPrint("Firebase initialization skipped/failed: $e. Running in local/developer mode.");
   }
 
@@ -55,7 +63,10 @@ void main() async {
     beforeClose: () => flushUnsavedBuffers(container),
     hideSystemTitleBar: hidesSystemTitleBar(defaultTargetPlatform),
   );
-  container = ProviderContainer(overrides: [windowChromeProvider.overrideWithValue(windowChrome)]);
+  container = ProviderContainer(overrides: [
+    windowChromeProvider.overrideWithValue(windowChrome),
+    firebaseStartupProvider.overrideWithValue(firebaseStartup),
+  ]);
   // From app start, so a store transaction left unfinished (the app was killed mid-purchase) is
   // finished on the next launch (SaaS P1-F2b). A no-op where there is no store.
   container.read(storePurchaseListenerProvider);
@@ -104,7 +115,7 @@ void _warnIfAndroidDebugUsesLoopback() {
 }
 
 /// The light and dark themes and the product name of this build: the desktop IDE is
-/// "AURA AI IDE" in the grey-and-blue Engineer themes; phone and web are "AURA AI" in indigo.
+/// "AURA AI IDE" in the grey-and-blue Engineer themes; phone and web are "AURA AI" in navy.
 ({ThemeData light, ThemeData dark, String title}) appThemes({required bool desktopIde}) => desktopIde
     ? (light: AuraThemeV2.engineerLight, dark: AuraThemeV2.engineerDark, title: 'AURA AI IDE')
     : (light: AuraThemeV2.light, dark: AuraThemeV2.dark, title: 'AURA AI');

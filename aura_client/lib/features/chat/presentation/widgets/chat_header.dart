@@ -5,21 +5,30 @@ import 'package:go_router/go_router.dart';
 import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 import 'package:aura_client/core/ai/ai_router/aura_ai_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 
 import 'chat_header_action_button.dart';
 import 'chat_header_overflow_menu.dart';
 import 'chat_sync_indicator.dart';
-import 'persona_picker.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class ChatHeader extends ConsumerWidget {
   final bool isMobile;
   final VoidCallback onOpenDrawer;
 
+  /// Whether the session details panel is open; only read when [onToggleInspector] is set.
+  final bool inspectorOpen;
+
+  /// Opens or closes the session details panel. Null where the window has no room for it, and
+  /// then no button is shown.
+  final VoidCallback? onToggleInspector;
+
   const ChatHeader({
     super.key,
     required this.isMobile,
     required this.onOpenDrawer,
+    this.inspectorOpen = false,
+    this.onToggleInspector,
   });
 
   @override
@@ -35,8 +44,11 @@ class ChatHeader extends ConsumerWidget {
       child: Row(
         children: [
           if (isMobile) ...[
+            // The app's side menu, on a phone (it renders nothing elsewhere); the conversation
+            // list, with search, pins and the archive, keeps its own button beside it.
+            const SideMenuButton(),
             ChatHeaderActionButton(
-              icon: Icons.menu,
+              icon: SideMenuScope.maybeOf(context) == null ? Icons.menu : Icons.forum_outlined,
               color: palette.textPrimary,
               tooltip: context.l10n.chatOpenSessions,
               onPressed: onOpenDrawer,
@@ -45,13 +57,10 @@ class ChatHeader extends ConsumerWidget {
           ],
           _HeaderAvatar(palette: palette),
           const SizedBox(width: AuraSpacing.sm),
+          // No persona picker (ADR-079): the server picks the agent for each message, and the
+          // reply says who answered.
           if (isMobile)
-            const Flexible(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: PersonaChip(shrink: true),
-              ),
-            )
+            const Spacer()
           else
             Expanded(
               child: _DesktopTitle(
@@ -80,8 +89,16 @@ class ChatHeader extends ConsumerWidget {
                 onPressed: () => context.push('/voice'),
               ),
             ],
-            const SizedBox(width: AuraSpacing.xs),
-            const PersonaChip(),
+            if (onToggleInspector case final toggle?) ...[
+              const SizedBox(width: AuraSpacing.xs),
+              ChatHeaderActionButton(
+                key: const ValueKey('chat-inspector-toggle'),
+                icon: inspectorOpen ? Icons.view_sidebar : Icons.view_sidebar_outlined,
+                color: inspectorOpen ? palette.brand : palette.textSecondary,
+                tooltip: inspectorOpen ? context.l10n.chatInspectorHide : context.l10n.chatInspectorShow,
+                onPressed: toggle,
+              ),
+            ],
           ],
           const SizedBox(width: AuraSpacing.xs),
           ChatSyncIndicator(isMobile: isMobile),

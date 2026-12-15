@@ -90,7 +90,7 @@ class _DebugConsoleViewState extends ConsumerState<DebugConsoleView> {
                     padding: const EdgeInsets.all(AuraSpacing.sm),
                     child: SelectableText(
                       debug.consoleOutput.isEmpty ? ' ' : debug.consoleOutput,
-                      style: TextStyle(fontFamily: 'Courier', fontSize: 12, color: palette.textPrimary, height: 1.4),
+                      style: TextStyle(fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 12, color: palette.textPrimary, height: 1.4),
                     ),
                   ),
                 ),
@@ -122,7 +122,7 @@ class _DebugConsoleViewState extends ConsumerState<DebugConsoleView> {
                 border: InputBorder.none,
                 hintText: context.l10n.debugScriptHint,
               ),
-              style: TextStyle(fontFamily: 'Courier', fontSize: 12, color: palette.textPrimary),
+              style: TextStyle(fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 12, color: palette.textPrimary),
             ),
           ),
           if (isIdleOrStopped)
@@ -195,7 +195,7 @@ class _DebugConsoleViewState extends ConsumerState<DebugConsoleView> {
               controller: _breakpointLineController,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(isDense: true, hintText: context.l10n.debugLineHint, border: InputBorder.none),
-              style: const TextStyle(fontSize: 12, fontFamily: 'Courier'),
+              style: const TextStyle(fontSize: 12, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
               onSubmitted: (value) {
                 final line = int.tryParse(value.trim());
                 if (line != null && path.isNotEmpty) notifier.toggleBreakpoint(path, line);
@@ -241,7 +241,7 @@ class _DebugConsoleViewState extends ConsumerState<DebugConsoleView> {
               padding: const EdgeInsets.only(bottom: 2),
               child: Text(
                 '${frame['name'] ?? '?'}  ${((frame['source'] as Map?)?['name']) ?? ''}:${frame['line']}',
-                style: TextStyle(fontSize: 11, color: palette.textPrimary, fontFamily: 'Courier'),
+                style: TextStyle(fontSize: 11, color: palette.textPrimary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
               ),
             ),
         const SizedBox(height: AuraSpacing.md),
@@ -257,7 +257,7 @@ class _DebugConsoleViewState extends ConsumerState<DebugConsoleView> {
                 padding: const EdgeInsetsDirectional.only(start: AuraSpacing.sm, bottom: 1),
                 child: Text(
                   '${variable['name']} = ${variable['value']}',
-                  style: TextStyle(fontSize: 11, color: palette.textPrimary, fontFamily: 'Courier'),
+                  style: TextStyle(fontSize: 11, color: palette.textPrimary, fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

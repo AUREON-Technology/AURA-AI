@@ -318,7 +318,7 @@ data: {"type":"done","tainted":false,"guards_complete":true,"citations":[…],"t
 | `step` | `step_id`, `status`, `description` | Plan progress on an agentic turn |
 | `actions` | `actions` | Personal-OS proposals (`add_task`, `add_event`, …) for client confirmation |
 | `revision` | `reason`, `text` | The answer was redacted *after* streaming — replace what you displayed |
-| `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`. Use `turn_id` for `POST /feedback`. |
+| `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`, `private_context_skipped` (no provider could take the person's documents or memories at their sensitivity, so the turn answered without them; `aura_core/kernel/kernel.py`). Use `turn_id` for `POST /feedback`. |
 | `error` | `error`, `message`, `retryable`, `post_hoc` | Terminal, failure |
 
 **Agent-loop frames** (ADR-039). An agentic turn also sends these between `step` frames and `done`; a
@@ -338,6 +338,14 @@ from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
 (`stop_reason`, `trace`, `stuck`, `escalation`, `findings`, `budget`, `critic_active`, `pressure`,
 `history_compacted`; `null` with no loop), `plan_summary`, `plan_mode`, `pending_tool_calls` and
 `resolved_agent`.
+
+**Skill step** (ADR-076). With `AURA_SKILL_MATCH` on, a turn sends a `step` frame with `step_id: "skill"`,
+`kind: "skill"` before the context is gathered: `running`, then `succeeded` (a skill is used, or one was
+found online) or `skipped` (none). `detail` holds `method` (`model`, `words`, `words_fallback`), `searched`,
+and the skill's `id`, `name`, `origin` (`library`, `approved`, `project`) or a found skill's `proposal_id`
+and `name`. `done` (and `POST /chat`, when set) carries `skill` (`{id, name, origin, method}` or `null`)
+and `skill_proposal` (a skill found online, waiting for the person's approval, with its full `body`, or
+`null`). A found skill is not used in the turn that found it.
 
 > **A limitation stated in the contract, not hidden.** Guards that need the complete answer —
 > system-prompt leakage, groundedness — cannot run before the first token is emitted. They run at
@@ -374,6 +382,20 @@ instead of hanging. Another person's run id answers `404 run_not_found`, exactly
 can contain code and command output) are encrypted in the cache when `AURA_DATA_ENCRYPTION_KEYS` is set and
 expire `AURA_SERVER_RUN_TURNS_LOG_TTL_S` (48 h) after the last activity. A shared cache (Redis) is needed for a
 run to be followed from another worker; with the in-memory cache one process serves it.
+
+## Skills (ADR-076)
+
+All owner-scoped (another person's id answers 404); a service key gets 403.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/v3/skills` | `library` (AURA's skills), `approved` (the person's), `settings` (`match`, `online_search`) |
+| `GET /api/v3/skills/proposals` | Skills found online, waiting: `id`, `name`, `description`, `source`, `preview`, full `body` |
+| `POST /api/v3/skills/proposals/{id}/approve` | Store that text as an approved skill, used from the next turn. 404 if not pending |
+| `POST /api/v3/skills/proposals/{id}/dismiss` | Drop it; the same source is not proposed again. 404 if not pending |
+| `DELETE /api/v3/skills/{id}` | Remove an approved skill |
+
+Writes are limited to 30 a minute per person and accept `Idempotency-Key`.
 
 ## Knowledge
 
@@ -501,8 +523,9 @@ attestation). That path is fail-closed: only Developer+ receive a session. Mobil
 | `POST /admin/providers/{name}/reset-circuit` | Admin+ | Close a circuit breaker |
 | `GET /admin/sources` | Admin+ | Approved knowledge sources |
 | `PATCH /admin/sources/{id}` | Admin+ | Enable or disable a source |
-| `POST /admin/sources` | SuperAdmin | Register a source (id: letters, digits, `.`, `_`, `:`, `-`; starts with a letter or digit). Optional provenance: `name`, `publisher`, `domains`, `language`, `license_spdx`, `attribution`. A `license_spdx` outside `AURA_KNOWLEDGE_ALLOWED_LICENSES` is a 422; none leaves the source registered but not `ingestible` |
-| `PUT /admin/sources/{id}/provenance` | SuperAdmin | Add or correct a source's provenance and licence. Naming an allowed licence approves it; another is a 422 and nothing changes |
+| `POST /admin/sources` | SuperAdmin | Register a source (id: letters, digits, `.`, `_`, `:`, `-`; starts with a letter or digit). Optional provenance: `name`, `publisher`, `domains`, `language`, `license_spdx`, `attribution`. A `license_spdx` outside `AURA_KNOWLEDGE_ALLOWED_LICENSES` is a 422; none leaves the source registered but not `ingestible`. With `force: true` and a `force_reason`, a missing or unlisted licence is accepted as `overridden` and recorded in `license_override` and the audit log (ADR-078) |
+| `POST /admin/sources/force-all` | SuperAdmin | Force every global source the licence checks keep out, with one `force_reason` (3 to 500 characters). Each is forced as a single forced provenance edit would be; an allowed but unapproved licence is approved; taken-down, per-user and already-ingestible sources are left, listed with why. Returns `{forced, approved, left}`; enabled is unchanged (ADR-078 amendment) |
+| `PUT /admin/sources/{id}/provenance` | SuperAdmin | Add or correct a source's provenance and licence. Naming an allowed licence approves it; another is a 422 and nothing changes. `force: true` with a `force_reason` skips the licence checks as on create; a restricted source also needs `restricted=false` (ADR-078) |
 | `DELETE /admin/sources/{id}` | SuperAdmin | Remove a source |
 | `GET /admin/approvals` | Admin+ | Pending and historical approvals |
 | `POST /admin/approvals/{id}/decide` | Admin+; SuperAdmin for `connector_registration` and `blueprint_deployment` | Approve or reject |

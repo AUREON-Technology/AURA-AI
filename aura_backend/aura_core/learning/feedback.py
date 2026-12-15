@@ -16,7 +16,7 @@ from typing import Protocol, Sequence, runtime_checkable
 from ..domain.identifiers import UserId
 from .curation import FeedbackRecord
 
-__all__ = ["FeedbackStore", "InMemoryFeedbackStore"]
+__all__ = ["ERASED_OWNER", "FeedbackStore", "InMemoryFeedbackStore"]
 
 
 @runtime_checkable
@@ -41,6 +41,18 @@ class FeedbackStore(Protocol):
         """
         ...
 
+    async def deidentify_owner(self, owner_id: UserId) -> int:
+        """Account erasure (owner decision D-3, finding ST-003): keep each of the owner's rows'
+        rating and timestamp, and remove everything that is their text or links back to them --
+        prompt, response, correction, comment, turn id and the owner itself (replaced by
+        :data:`ERASED_OWNER`, the same for everyone, so erased ratings cannot be grouped by person).
+        Returns how many rows were de-identified."""
+        ...
+
+
+#: The owner an erased person's feedback rows carry afterwards: one value for everyone (D-3).
+ERASED_OWNER = "erased"
+
 
 class InMemoryFeedbackStore:
     def __init__(self) -> None:
@@ -60,6 +72,18 @@ class InMemoryFeedbackStore:
         matches = [r for (o, _), r in self._records.items() if o == owner]
         matches.sort(key=lambda r: r.created_at, reverse=True)
         return matches[:limit]
+
+    async def deidentify_owner(self, owner_id: UserId) -> int:
+        owner = owner_id.value
+        async with self._lock:
+            keys = [key for key in self._records if key[0] == owner]
+            for key in keys:
+                record = self._records.pop(key)
+                self._records[(ERASED_OWNER, record.id)] = replace(
+                    record, prompt="", response="", correction=None, user_ref=ERASED_OWNER,
+                    model="", agent="", metadata={},
+                )
+        return len(keys)
 
     async def list_for_curation(
         self, *, since: datetime | None = None, limit: int = 10_000

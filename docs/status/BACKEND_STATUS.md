@@ -1,11 +1,15 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-14** (automatic agent routing, ADR-079; see the 2026-12-14 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-14, automatic agent routing (branch `claude/auto-agent-routing`; plan [`auto-agent-routing_plan.md`](../plans/auto-agent-routing_plan.md), [ADR-079](../architecture/079-automatic-agent-routing.md); not deployed).** `agent: "auto"` on `/api/v3/chat` and `/chat/stream` lets the kernel pick the lead agent (a built-in persona with a routing hint, or the caller's own custom agent) with one small model call (`generation_purpose` `agent_route`, temperature 0, 6 s budget), falling back to English/Arabic keywords; a short follow-up stays with `previous_agent`. The lead may bring in up to two helpers (`AURA_AGENT_ROUTING_MAX_AGENTS`, default 3 agents in all) that run one after another as read-only, stateless child turns; their answers reach the lead as fenced data, so the lead's turn is tainted and its writes need confirmation. Live `route` and `agent.N` step frames; `done.route` and `/chat` `route`; metric `agent_routes_total`. Settings `AURA_AGENT_ROUTING` (`model`/`words`/`off`), `_TIMEOUT_S`, `_MAX_AGENTS`, `_HELPER_DEADLINE_S`. An explicit persona id behaves as before; engineer and analyst are never picked automatically. New tests: `tests/unit/test_agent_routing.py` (32).
+
+**Update 2026-12-13, launch-gap fixes (branches `claude/server-launch-gaps` and `claude/assurance-harness-fixes`; plan [`production-gaps-2026-12-13_plan.md`](../plans/production-gaps-2026-12-13_plan.md); written for the docs PR that merges after them; evidence is in each PR, nothing was re-run for this note, nothing deployed or seen live).** Server: account erasure also deletes the person's skills, skill proposals and tool-usage counts; the GitHub callback pages send a strict CSP; `Cross-Origin-Resource-Policy: same-site` is on the header floor and the nginx templates; `/health/ready` runs the background and replica reads concurrently; `HeuristicReranker` gains English light stemming and question-word stopwords (ai-golden `rag-meals` now clears the 0.35 gate; docs corpus MRR 0.50 → 0.59); `JailbreakGuard` flags more role-play phrasings (still flag only; recall 0.60 → 0.73, precision 1.0); a new `ActiveContentGuard` output guard makes `<script>`/`<iframe>`/`<object>`/`<embed>` tags, `on*` handlers and `javascript:` links inert outside Markdown code (streamed replies are cleaned through the existing `output_guard_redaction` revision frame). Assurance harness: k6 runs as the invoking user, so its result file can be rewritten and the k6 suites no longer end `exit 1`; `setup-uv` for `logic-audit-self` in nightly and release; dummy GitHub OAuth settings on the QA gateway-open stack so ZAP reaches the real 400 paths; an optional per-suite container memory cap, `api-conformance` capped at 6g (stops host starvation; the suite may still error if Schemathesis needs more). **Still open:** the required suites `deployment-staging` and `engineer-workspaces-vps` have never run (owner infrastructure); ai-golden recall@5 and `rag-leave` are not addressed beyond the reranker change.
 
 **Update 2026-12-06, cloud-session observability (ADR-072 WP-11, NFR-004; branch `claude/cloud-wp11-observability-*`, draft PR; BUILT, TESTED locally against the stand-in broker, not CI-run, not deployed, nothing observed live; no migration; ships neutral).** Stable structured log events (`cloud.session.*`, `cloud.turn.*`, `cloud.eligibility.refused`, `cloud.sandbox.operation`; owner only as a salted hash, no repo names, tokens or text), bounded-label metrics in the existing registry (`aura_cloud_refusals_total{code,source}`, `aura_turn_runs_total{outcome}`, `aura_turn_run_duration_seconds`, `aura_cloud_sandbox_operations_total{op,outcome}`, `aura_cloud_sandbox_operation_seconds`, scrape-time gauges for running/saved sandboxes vs cap and hours vs cap), and a read-only orphan count (`tools/cloud_orphans.py`, the janitor's own predicate; `aura_cloud_orphans`, `aura_cloud_orphan_scan_ok`, and `cloud_sandbox.orphans` in `/health/ready`, informational, never gating, absent while the cloud sandbox is off). Every metric is labelled, so no new series exists with the flags off. **Not built:** dashboards, alert rules (thresholds in the runbook are untested proposals), a console page, clone/push and cloud-session-stop events (no such code on `main`). Runbook: [cloud-sessions-observability.md](../deployment/cloud-sessions-observability.md).
 
@@ -210,6 +214,9 @@ findings, 18 High; 13 now have fixes on `main` (listed below). Only the four fro
    is still a target now that the domain is on Railway.
 4. **`main` is unprotected** (GAP-005 / CB-02).
 5. **`hfspace` is down (503).** Model capacity is whatever `hosted1` provides.
+6. **Two required Assurance suites have never run** (2026-12-13): `deployment-staging` and
+   `engineer-workspaces-vps` need a staging target and a VPS the owner provides. ai-golden
+   recall@5 and `rag-leave` stay open beyond the 2026-12-13 reranker change.
 
 **Fixed in code on `main` since the 2026-10-26 audit** (TESTED only where noted; everything from
 #187 onward has had no CI run)
@@ -289,6 +296,12 @@ That needs a check in the Firebase console.
 
 ## Changed since 2026-10-20
 
+- 2026-12-14, `claude/knowledge-force-all` (draft PR, not deployed): `POST /admin/sources/force-all` forces every global source the licence checks keep out in one Super Admin action, with one reason and the `admin.source.force_all` audit entry (ADR-078 amendment).
+- 2026-12-14, `claude/europepmc-fetcher` (draft PR, not deployed): sources on europepmc.org are read through the Europe PMC REST API, one document per open-access article, up to 500 per run (`aura_core/learning/europepmc.py`, plan `docs/plans/europepmc-fetcher_plan.md`).
+- 2026-12-14, `claude/source-fetchers` (draft PR on top of #565, not deployed): every web/rss/api source gets a reader by default: official APIs for Europe PMC and PMC, arXiv, PubMed, Wikipedia and Wikibooks, OpenAlex, GitHub repos, Stack Exchange, Hugging Face datasets and the World Bank; otherwise the site's feed, sitemap or same-site links instead of one page. The console and refresh report show which reader each source uses (`aura_core/learning/source_router.py`, plan `docs/plans/source-fetchers_plan.md`).
+- 2026-12-14, `claude/page-reader-linear` (PR #567, merged 2026-12-14 22:00 UTC): the site reader parses each HTML page in one pass with `html.parser` instead of regular expressions that were quadratic on pages with many open `<nav`/`<article`-style tags, and parses pages in worker threads. The 20:30 UTC refresh lost its uvicorn worker that way: one page held the interpreter past the 5-second worker health check (`aura_core/learning/site_fetcher.py`).
+- 2026-12-15, `claude/source-reader-fixes` (draft PR, not deployed): three sources that failed in the 2026-12-14 refresh. PubMed: `safe_xml` refused the outside-DTD `<!DOCTYPE>` at the top of every efetch answer; a DOCTYPE with no internal subset is now removed and the XML read (entity declarations and internal subsets stay refused). OpenAlex: it has required an API key since February 2026; the key is read from `AURA_LEARNING_OPENALEX_API_KEY` (only the variable's name is on `LearningSettings`), and a 401/403/409/429 fails with a note in the refresh report saying what to set. Wikipedia: Arabic Wikipedia answered 429; the reader now names a contact in its User-Agent (`AURA_LEARNING_SOURCE_CONTACT`, default AURA's website), reads one page at a time, sends `maxlag=5`, and waits on 429 as `Retry-After` says (3 tries, 30 s cap). Refresh report lines can now carry a reader-written reason (`SourceSetupError`).
+- 2026-12-13, `claude/knowledge-licence-force-add` (draft PR, not deployed): Super Admin force-add for knowledge sources past the licence checks, with a required reason, an `overridden` status, a `license_override` record and the `admin.source.force` audit entry (ADR-078, migration 0057).
 - `e7e0db1`: full-system audit at `699f27b`, with a remediation roadmap.
 - `3090b8f`: OpenRouter free models behind the per-slot `ALLOW_PROMPT_TRAINING` consent.
 - `a70579a`: seven dependency bumps for new advisories.
@@ -397,6 +410,10 @@ That needs a check in the Firebase console.
   out under load and passed 2 of 2 on its own re-run). **Not proven:** nothing
   has run against real Cloudflare. The neuron field name is unconfirmed (without one the view shows
   requests only), and the bucket lock endpoint and the bucket cursor are unverified.
+- 2026-12-13, `claude/server-launch-gaps` and `claude/assurance-harness-fixes`: launch-gap fixes
+  (erasure, CSP, CORP, concurrent readiness reads, reranker, jailbreak patterns,
+  `ActiveContentGuard`; k6, `setup-uv`, QA OAuth settings, suite memory cap). Detail in the
+  2026-12-13 update in Summary.
 
 ## Next steps
 

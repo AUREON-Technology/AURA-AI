@@ -134,6 +134,7 @@ class TerminalSessionState {
     this.exitCode,
     this.cols = 80,
     this.rows = 24,
+    this.startFailed = false,
   });
 
   final String id;
@@ -149,6 +150,11 @@ class TerminalSessionState {
   final int cols;
   final int rows;
 
+  /// The shell never started: the daemon could not be reached, or it refused (not trusted, no perl,
+  /// over the cap). Told apart from a shell that ran and exited, so the banner does not say "Session
+  /// ended" about something that never began. Not persisted: a restored tab is simply an ended one.
+  final bool startFailed;
+
   TerminalSessionState copyWith({
     String? command,
     String? output,
@@ -157,6 +163,7 @@ class TerminalSessionState {
     bool clearExitCode = false,
     int? cols,
     int? rows,
+    bool? startFailed,
   }) {
     return TerminalSessionState(
       id: id,
@@ -167,6 +174,7 @@ class TerminalSessionState {
       exitCode: clearExitCode ? null : (exitCode ?? this.exitCode),
       cols: cols ?? this.cols,
       rows: rows ?? this.rows,
+      startFailed: startFailed ?? this.startFailed,
     );
   }
 }
@@ -432,8 +440,12 @@ class HostState {
 
 /// Which panel occupies the primary sidebar (D5) -- previously `DesktopShell` hardcoded
 /// `ExplorerPanel` there unconditionally, since Explorer was the only panel that had ever
-/// existed.
-enum PrimarySidebarPanel { explorer, sourceControl }
+/// existed. [agent] is the one Agent panel (chats, tasks and approvals, 2026-12-13); layouts saved
+/// before it was named so call it `tasks`.
+enum PrimarySidebarPanel { explorer, sourceControl, agent }
+
+/// The tabs of the Agent panel ([PrimarySidebarPanel.agent]).
+enum IdeAgentTab { chats, tasks, approvals }
 
 /// The categories of the IDE's Settings view, in the order they are listed. Those with nothing
 /// real behind them yet are drawn greyed.
@@ -462,6 +474,7 @@ class LayoutState {
     this.primarySidebarPanel = PrimarySidebarPanel.explorer,
     this.showSettings = false,
     this.settingsCategory = IdeSettingsCategory.commonlyUsed,
+    this.agentTab = IdeAgentTab.chats,
     this.workspaceId,
   });
 
@@ -479,6 +492,9 @@ class LayoutState {
 
   /// The category [showSettings] shows.
   final IdeSettingsCategory settingsCategory;
+
+  /// The tab the Agent panel shows. Not part of the saved layout.
+  final IdeAgentTab agentTab;
   final String? workspaceId;
 
   LayoutState copyWith({
@@ -491,6 +507,7 @@ class LayoutState {
     PrimarySidebarPanel? primarySidebarPanel,
     bool? showSettings,
     IdeSettingsCategory? settingsCategory,
+    IdeAgentTab? agentTab,
     String? workspaceId,
   }) {
     return LayoutState(
@@ -503,6 +520,7 @@ class LayoutState {
       primarySidebarPanel: primarySidebarPanel ?? this.primarySidebarPanel,
       showSettings: showSettings ?? this.showSettings,
       settingsCategory: settingsCategory ?? this.settingsCategory,
+      agentTab: agentTab ?? this.agentTab,
       workspaceId: workspaceId ?? this.workspaceId,
     );
   }
@@ -513,12 +531,21 @@ class LayoutState {
 class ApprovalState {
   const ApprovalState({
     this.pendingApprovals = const [],
+    this.errors = const {},
   });
 
   final List<PendingApproval> pendingApprovals;
 
-  ApprovalState copyWith({List<PendingApproval>? pendingApprovals}) {
-    return ApprovalState(pendingApprovals: pendingApprovals ?? this.pendingApprovals);
+  /// Why the daemon refused the last answer to an approval, by approval id, in the language on
+  /// screen (audit C3). An entry means the approval is still pending and still needs an answer;
+  /// it goes when the approval does or the next answer is sent.
+  final Map<String, String> errors;
+
+  ApprovalState copyWith({List<PendingApproval>? pendingApprovals, Map<String, String>? errors}) {
+    return ApprovalState(
+      pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+      errors: errors ?? this.errors,
+    );
   }
 }
 

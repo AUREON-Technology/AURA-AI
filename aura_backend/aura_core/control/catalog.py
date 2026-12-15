@@ -32,7 +32,7 @@ from ..domain.control import PROTECTED_VARIABLES, is_secret_variable
 __all__ = ["CatalogEntry", "build_catalog", "variable_map"]
 
 #: The readers ``settings.py`` uses; their first argument is the variable name without ``AURA_``.
-_READERS = frozenset({"_env", "_bool", "_int", "_float", "_list", "_bool_aliased", "_choice"})
+_READERS = frozenset({"_env", "_bool", "_int", "_float", "_list", "_int_list", "_bool_aliased", "_choice"})
 
 #: Settings read in ways the walk does not follow (a helper that builds the name). Keyed by
 #: ``section.field``; the test that requires every setting to be mapped keeps this honest.
@@ -41,6 +41,8 @@ _EXPLICIT: Mapping[str, str] = {
     "llm.embedding_document_prefix": "AURA_EMBEDDING_DOCUMENT_PREFIX",
     # Read through ``_host_list``, which the AST walk above does not recognise as a reader.
     "sandbox.allowed_egress_hosts": "AURA_SANDBOX_ALLOWED_EGRESS_HOSTS",
+    # Read through ``_hidden_record_kinds``, which validates the kinds and maps "none" to empty.
+    "tools.personal_os_hidden_kinds": "AURA_PERSONAL_OS_HIDDEN_KINDS",
 }
 
 #: Sections that are not settings an operator sets (computed at build time, or per provider).

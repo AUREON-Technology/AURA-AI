@@ -38,6 +38,9 @@ __all__ = [
     "NESTED_DISPATCH_TAG",
     "NETWORK_TAG",
     "PERSONAL_DATA_TAG",
+    "MAY_TAINT_TAG",
+    "PUBLIC_WEB_OUTPUT_TAG",
+    "may_taint",
 ]
 
 #: A tool tagged with this runs further tool calls through the same ``ToolRegistry`` while it
@@ -56,6 +59,30 @@ NETWORK_TAG = "network"
 #: refuses it, whoever asked: a teammate reads the answer (ADR-034 §5). Writes are not tagged;
 #: they land on the person and answer with an id.
 PERSONAL_DATA_TAG = "personal_data"
+
+#: Marks a tool whose output is untrusted only *sometimes* -- a ``list_*`` over records the app
+#: synced from a third party (AG-033). The tool taints the turn itself when what it returns has
+#: that provenance. The tag exists so the two batch schedulers still order a taint-gated call
+#: after it, exactly as they do for ``untrusted_content``: a taint decided at run time is still
+#: a taint a concurrent write must not race.
+MAY_TAINT_TAG = "may_taint"
+
+#: Marks a tool whose output is only what the public web returned for an address or a query --
+#: ``web_search``, ``fetch_url``, ``get_weather``: nothing of the person's own, nothing from a
+#: connected account. Its output raises the turn to INTERNAL, the level of the person's own
+#: message, instead of SENSITIVE (ADR-030, amendment 2): a public page is not more private than
+#: the question that asked for it, and a deployment whose only general-purpose provider takes
+#: INTERNAL content could otherwise never answer from a search it ran. The tag changes nothing
+#: else -- such a tool still carries ``untrusted_content`` and taints the turn. Pinned to an exact
+#: set by ``tests/security/test_public_web_output_tag.py``: a tool that can reach the person's
+#: own data (``research_topic`` reads their documents too) must never carry it.
+PUBLIC_WEB_OUTPUT_TAG = "public_web_output"
+
+
+def may_taint(spec: object) -> bool:
+    """Whether running this tool can taint the turn (always, or depending on what it returns)."""
+    tags = getattr(spec, "tags", ())
+    return "untrusted_content" in tags or MAY_TAINT_TAG in tags
 
 
 class ToolSensitivity(int, enum.Enum):

@@ -1,54 +1,54 @@
 # PDF <-> repository mapping (generated)
 
-59 PDF table definitions; 119 repository tables at `0054` (baseline 85 at `0049`).
+59 PDF table definitions; 126 repository tables at `0063` (baseline 92 at `0057`).
 
 ## PDF definition -> repository
 
 | Ref | PDF table | Disposition | Repository table(s) | New in this change | Note |
 |---|---|---|---|---|---|
-| T-001 | `users` | retain | `users` | - | Plaintext email/role/profile as in the repository; status, idp_subject and archive columns added in 0050. |
-| T-002 | `devices` | split | `aura_push_devices`, `aura_remote_links`, `aura_devices` | `aura_devices` | Push tokens and remote links stay; aura_devices (0052) is the registry with public key. |
+| T-001 | `users` | retain | `users` | - | Plaintext email/role/profile as in the repository; status, idp_subject and archive columns added in 0058. |
+| T-002 | `devices` | split | `aura_push_devices`, `aura_remote_links`, `aura_devices` | `aura_devices` | Push tokens and remote links stay; aura_devices (0060) is the registry with public key. |
 | T-003 | `settings` | split | `aura_user_model_settings`, `aura_notification_settings` | - | Two typed plaintext tables instead of one encrypted blob. |
-| T-004 | `organizations` | create | `aura_organizations` | `aura_organizations` | 0050. |
-| T-005 | `organization_members` | create | `aura_organization_members` | `aura_organization_members` | 0050; seats counted by seat_state. |
-| T-006 | `workspaces` | rename | `aura_workspaces` | - | Gains organization_id, archive columns, web-search policy (0050). |
+| T-004 | `organizations` | create | `aura_organizations` | `aura_organizations` | 0058. |
+| T-005 | `organization_members` | create | `aura_organization_members` | `aura_organization_members` | 0058; seats counted by seat_state. |
+| T-006 | `workspaces` | rename | `aura_workspaces` | - | Gains organization_id, archive columns, web-search policy (0058). |
 | T-007 | `workspace_members` | rename | `aura_workspace_members` | - |  |
-| T-008 | `projects` | retain | `projects`, `aura_code_projects` | `aura_code_projects` | projects keeps its productivity meaning; the PDF's code project is aura_code_projects (0052). |
-| T-009 | `files` | create | `aura_files` | `aura_files` | 0052; path sealed, blind index for uniqueness. |
-| T-010 | `file_versions` | create | `aura_file_versions` | `aura_file_versions` | 0052; immutable, retention by job. |
-| T-011 | `sync_operations` | create | `aura_sync_operations` | `aura_sync_operations` | 0052; idempotent save attempts. |
+| T-008 | `projects` | retain | `projects`, `aura_code_projects` | `aura_code_projects` | projects keeps its productivity meaning; the PDF's code project is aura_code_projects (0060). |
+| T-009 | `files` | create | `aura_files` | `aura_files` | 0060; path sealed, blind index for uniqueness. |
+| T-010 | `file_versions` | create | `aura_file_versions` | `aura_file_versions` | 0060; immutable, retention by job. |
+| T-011 | `sync_operations` | create | `aura_sync_operations` | `aura_sync_operations` | 0060; idempotent save attempts. |
 | T-012 | `ai_actions` | merge | `aura_agent_runs` | - | The run is the durable unit. |
 | T-013 | `conversations` | retain | `conversations` | - |  |
-| T-014 | `messages` | extend | `messages` | - | Composite FK to conversations added (0052). |
-| T-015 | `assets` | create | `aura_assets` | `aura_assets` | 0052. |
-| T-016 | `message_assets` | create | `aura_message_assets` | `aura_message_assets` | 0052. |
-| T-017 | `memory_items` | merge | `aura_memories`, `memories` | - | Stable item_id, consent and state columns on aura_memories (0050). |
+| T-014 | `messages` | extend | `messages` | - | Composite FK to conversations added (0060). |
+| T-015 | `assets` | create | `aura_assets` | `aura_assets` | 0060. |
+| T-016 | `message_assets` | create | `aura_message_assets` | `aura_message_assets` | 0060. |
+| T-017 | `memory_items` | merge | `aura_memories`, `memories` | - | Stable item_id, consent and state columns on aura_memories (0058). |
 | T-018 | `memory_revisions` | merge | `aura_memories` | - | Revision chain kept in aura_memories (item_id + revision). |
-| T-019 | `billing_accounts` | split | `aura_billing_accounts`, `aura_billing_contacts`, `aura_subscriptions` | `aura_billing_accounts` | 0051 adds aura_billing_accounts. |
-| T-020 | `plans` | create | `aura_plans` | `aura_plans` | 0051; code remains the fallback. |
-| T-021 | `subscriptions` | rename | `aura_subscriptions`, `aura_subscription_periods` | `aura_subscription_periods` | PK workspace_id kept; history in aura_subscription_periods (0051). |
-| T-022 | `invoices` | create | `aura_invoices` | `aura_invoices` | 0051; gapless numbering pending finance confirmation. |
-| T-023 | `payment_methods` | create | `aura_payment_methods` | `aura_payment_methods` | 0051; tokens only. |
-| T-024 | `payment_transactions` | rename | `aura_payments`, `aura_payment_currency_attestations` | `aura_payment_currency_attestations` | Currency, invoice link, refund guard; attestation table for historical currency (0051). |
+| T-019 | `billing_accounts` | split | `aura_billing_accounts`, `aura_billing_contacts`, `aura_subscriptions` | `aura_billing_accounts` | 0059 adds aura_billing_accounts. |
+| T-020 | `plans` | create | `aura_plans` | `aura_plans` | 0059; code remains the fallback. |
+| T-021 | `subscriptions` | rename | `aura_subscriptions`, `aura_subscription_periods` | `aura_subscription_periods` | PK workspace_id kept; history in aura_subscription_periods (0059). |
+| T-022 | `invoices` | create | `aura_invoices` | `aura_invoices` | 0059; gapless numbering pending finance confirmation. |
+| T-023 | `payment_methods` | create | `aura_payment_methods` | `aura_payment_methods` | 0059; tokens only. |
+| T-024 | `payment_transactions` | rename | `aura_payments`, `aura_payment_currency_attestations` | `aura_payment_currency_attestations` | Currency, invoice link, refund guard; attestation table for historical currency (0059). |
 | T-025 | `billing_webhook_events` | rename | `aura_store_events` | - |  |
-| T-026 | `action_events` | rename | `aura_audit_events` | - | workspace_id, request_id, archive_id added (0054). |
-| T-027 | `action_approvals` | split | `aura_approvals`, `aura_tool_approvals` | - | Audit links added (0054). |
-| T-028 | `analysis_runs` | create | `aura_analysis_runs` | `aura_analysis_runs` | 0053. |
+| T-026 | `action_events` | rename | `aura_audit_events` | - | workspace_id, request_id, archive_id added (0062). |
+| T-027 | `action_approvals` | split | `aura_approvals`, `aura_tool_approvals` | - | Audit links added (0062). |
+| T-028 | `analysis_runs` | create | `aura_analysis_runs` | `aura_analysis_runs` | 0061. |
 | T-029 | `sources` | rename | `aura_knowledge_sources` | - |  |
-| T-030 | `source_snapshots` | create | `aura_source_snapshots` | `aura_source_snapshots` | 0053. |
+| T-030 | `source_snapshots` | create | `aura_source_snapshots` | `aura_source_snapshots` | 0061. |
 | T-031 | `documents` | rename | `aura_documents` | - |  |
 | T-032 | `knowledge_chunks` | rename | `aura_chunks` | - |  |
-| T-033 | `claims` | create | `aura_claims` | `aura_claims` | 0053. |
-| T-034 | `claim_evidence` | create | `aura_claim_evidence` | `aura_claim_evidence` | 0053; public-only trigger. |
-| T-035 | `knowledge_versions` | create | `aura_knowledge_versions` | `aura_knowledge_versions` | 0053. |
-| T-036 | `review_events` | create | `aura_review_events` | `aura_review_events` | 0053. |
-| T-037 | `ingestion_jobs` | create | `aura_ingestion_jobs` | `aura_ingestion_jobs` | 0053. |
-| T-038 | `refresh_jobs` | create | `aura_refresh_jobs` | `aura_refresh_jobs` | 0053. |
-| T-039 | `knowledge_analyses` | create | `aura_knowledge_analyses` | `aura_knowledge_analyses` | 0053. |
-| T-040 | `change_events` | create | `aura_change_events` | `aura_change_events` | 0053. |
-| T-041 | `training_datasets` | create | `aura_training_datasets` | `aura_training_datasets` | 0054. |
-| T-042 | `learning_events` | create | `aura_learning_events` | `aura_learning_events` | 0054. |
-| T-043 | `aura_shared_conversations` | extend | `aura_shared_conversations` | - | expires_at, revoked_at, revoked_reason (0050). |
+| T-033 | `claims` | create | `aura_claims` | `aura_claims` | 0061. |
+| T-034 | `claim_evidence` | create | `aura_claim_evidence` | `aura_claim_evidence` | 0061; public-only trigger. |
+| T-035 | `knowledge_versions` | create | `aura_knowledge_versions` | `aura_knowledge_versions` | 0061. |
+| T-036 | `review_events` | create | `aura_review_events` | `aura_review_events` | 0061. |
+| T-037 | `ingestion_jobs` | create | `aura_ingestion_jobs` | `aura_ingestion_jobs` | 0061. |
+| T-038 | `refresh_jobs` | create | `aura_refresh_jobs` | `aura_refresh_jobs` | 0061. |
+| T-039 | `knowledge_analyses` | create | `aura_knowledge_analyses` | `aura_knowledge_analyses` | 0061. |
+| T-040 | `change_events` | create | `aura_change_events` | `aura_change_events` | 0061. |
+| T-041 | `training_datasets` | create | `aura_training_datasets` | `aura_training_datasets` | 0062. |
+| T-042 | `learning_events` | create | `aura_learning_events` | `aura_learning_events` | 0062. |
+| T-043 | `aura_shared_conversations` | extend | `aura_shared_conversations` | - | expires_at, revoked_at, revoked_reason (0058). |
 | T-044 | `aura_feedback` | retain | `aura_feedback` | - |  |
 | T-045 | `aura_engineer_runs` | retain | `aura_engineer_runs` | - |  |
 | T-046 | `aura_agent_steps` | retain | `aura_agent_steps` | - |  |
@@ -58,12 +58,12 @@
 | T-050 | `tasks` | retain | `tasks` | - |  |
 | T-051 | `github_identities` | retain | `github_identities` | - |  |
 | T-052 | `sync_tombstones` | merge | (no table) | - | No table: deleted_at rows are tombstones; the floor is aura_sync_watermarks. |
-| T-053 | `sync_watermarks` | create | `aura_sync_watermarks` | `aura_sync_watermarks` | 0052; monotonic via trigger. |
-| T-054 | `outbox_events` | rename | `aura_event_outbox` | - | domain_scope, entity_ref, correlation_id, generated state (0054). |
+| T-053 | `sync_watermarks` | create | `aura_sync_watermarks` | `aura_sync_watermarks` | 0060; monotonic via trigger. |
+| T-054 | `outbox_events` | rename | `aura_event_outbox` | - | domain_scope, entity_ref, correlation_id, generated state (0062). |
 | T-055 | `device_pairings` | split | `aura_remote_links`, `aura_remote_keys` | - |  |
 | T-056 | `device_commands` | merge | `aura_remote_commands` | - |  |
-| T-057 | `repository_installations` | create | `aura_repository_installations` | `aura_repository_installations` | 0052. |
-| T-058 | `upload_sessions` | create | `aura_upload_sessions` | `aura_upload_sessions` | 0052; 24-hour default window. |
+| T-057 | `repository_installations` | create | `aura_repository_installations` | `aura_repository_installations` | 0060. |
+| T-058 | `upload_sessions` | create | `aura_upload_sessions` | `aura_upload_sessions` | 0060; 24-hour default window. |
 | T-059 | `idempotency_keys` | rename | `aura_idempotency_keys` | - | No DDL. Service callers are stored under service:<key name>; proved on a persisted row (tests/load/test_idempotency_service_principal_postgres.py). |
 
 ## Repository table -> PDF definition
@@ -114,6 +114,7 @@
 | `aura_file_versions` | Files, projects and sync | T-010 `file_versions` | yes |
 | `aura_files` | Files, projects and sync | T-009 `files` | yes |
 | `aura_finetune_jobs` | Learning and model operations | none (to be added to the PDF) |  |
+| `aura_generated_documents` | Files, projects and sync | none (to be added to the PDF) |  |
 | `aura_graph_entities` | Shared knowledge | none (to be added to the PDF) |  |
 | `aura_graph_entity_aliases` | Shared knowledge | none (to be added to the PDF) |  |
 | `aura_graph_entity_provenance` | Shared knowledge | none (to be added to the PDF) |  |
@@ -142,6 +143,7 @@
 | `aura_payments` | Billing | T-024 `payment_transactions` |  |
 | `aura_personal_os_records` | Files, projects and sync | none (to be added to the PDF) |  |
 | `aura_plans` | Billing | T-020 `plans` | yes |
+| `aura_price_versions` | Billing | none (to be added to the PDF) |  |
 | `aura_prompt_pins` | Agents, approvals and audit | none (to be added to the PDF) |  |
 | `aura_push_devices` | Devices and remote control | T-002 `devices` |  |
 | `aura_refresh_jobs` | Shared knowledge | T-038 `refresh_jobs` | yes |
@@ -155,9 +157,11 @@
 | `aura_remote_sessions` | Devices and remote control | none (to be added to the PDF) |  |
 | `aura_repository_installations` | Files, projects and sync | T-057 `repository_installations` | yes |
 | `aura_review_events` | Shared knowledge | T-036 `review_events` | yes |
+| `aura_sales` | Billing | none (to be added to the PDF) |  |
 | `aura_sandbox_usage` | Agents, approvals and audit | none (to be added to the PDF) |  |
 | `aura_service_keys` | Identity and tenancy | none (to be added to the PDF) |  |
 | `aura_shared_conversations` | Conversations and memory | T-043 `aura_shared_conversations` |  |
+| `aura_skill_proposals` | Agents, approvals and audit | none (to be added to the PDF) |  |
 | `aura_source_snapshots` | Shared knowledge | T-030 `source_snapshots` | yes |
 | `aura_store_bindings` | Billing | none (to be added to the PDF) |  |
 | `aura_store_events` | Billing | T-025 `billing_webhook_events` |  |
@@ -166,13 +170,16 @@
 | `aura_sync_operations` | Files, projects and sync | T-011 `sync_operations` | yes |
 | `aura_sync_watermarks` | Files, projects and sync | T-053 `sync_watermarks` | yes |
 | `aura_tool_approvals` | Agents, approvals and audit | T-027 `action_approvals` |  |
+| `aura_tool_usage` | Agents, approvals and audit | none (to be added to the PDF) |  |
 | `aura_training_datasets` | Learning and model operations | T-041 `training_datasets` | yes |
 | `aura_turn_telemetry` | Conversations and memory | none (to be added to the PDF) |  |
 | `aura_upload_sessions` | Files, projects and sync | T-058 `upload_sessions` | yes |
 | `aura_usage_counters` | Billing | T-048 `aura_usage_counters` |  |
 | `aura_user_data_keys` | Identity and tenancy | none (to be added to the PDF) |  |
 | `aura_user_model_settings` | Agents, approvals and audit | T-003 `settings` |  |
+| `aura_user_skills` | Agents, approvals and audit | none (to be added to the PDF) |  |
 | `aura_user_token_limits` | Identity and tenancy | none (to be added to the PDF) |  |
+| `aura_workspace_discounts` | Billing | none (to be added to the PDF) |  |
 | `aura_workspace_entitlements` | Identity and tenancy | none (to be added to the PDF) |  |
 | `aura_workspace_invites` | Identity and tenancy | none (to be added to the PDF) |  |
 | `aura_workspace_members` | Identity and tenancy | T-007 `workspace_members` |  |

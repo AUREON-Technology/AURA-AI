@@ -211,6 +211,13 @@ class Metrics:
             ("reason",),
         )
         self.turns_in_flight = self._gauge("turns_in_flight", "Turns currently executing.")
+        # ADR-079: which persona led an ``"auto"`` turn, how that was decided, and whether others
+        # helped. ``agent`` is the built-in persona (a custom agent counts as the one it is built
+        # on), so the label set stays bounded.
+        self.agent_routes = self._counter(
+            "agent_routes_total", "Automatically routed turns by lead persona, method and team.",
+            ("agent", "method", "team"),
+        )
 
         # -- http (F-24) ---------------------------------------------------------------
         # ``route`` is the matched route *template* (``/api/v3/sessions/{session_id}``), never
@@ -231,13 +238,13 @@ class Metrics:
         # No label carries a workspace, person, amount or reference.
         self.billing_notifications_total = self._counter(
             "billing_notifications_total",
-            "Payment notifications by source (fawry/apple/google) and outcome.",
+            "Payment notifications by source (fawry/paymob/apple/google) and outcome.",
             ("source", "result"),
         )
         # increase() cannot see a series' first sample, so every series an alert watches exists
         # at 0 from the start; otherwise the first crash on a customer's payment would not page.
         if self.enabled:
-            for source in ("fawry", "apple", "google"):
+            for source in ("fawry", "paymob", "apple", "google"):
                 for result in ("error", "invalid_signature", "malformed", "too_large", "store_unavailable"):
                     self.billing_notifications_total.labels(source=source, result=result)
         self.email_sends_total = self._counter(
@@ -279,6 +286,38 @@ class Metrics:
             "outbox_oldest_pending_age_seconds",
             "Age of the oldest event waiting for delivery (0 when none is).",
             multiprocess_mode="livemax",
+        )
+
+        # -- background execution plane (ADR-074) -------------------------------------------
+        # Read from the shared cache at scrape time: beat and the workers are other processes.
+        # ``job`` is a beat entry name, bounded by the schedule celery_app.py defines.
+        self.background_jobs_expected = self._gauge(
+            "background_jobs_expected",
+            "1 when AURA_BACKGROUND_JOBS_EXPECTED says this deployment runs beat and workers; gates the "
+            "background alerts.",
+            multiprocess_mode="livemostrecent",
+        )
+        self.background_beat_alive = self._gauge(
+            "background_beat_alive", "1 while a beat holds the singleton lock, else 0.",
+            multiprocess_mode="livemostrecent",
+        )
+        self.background_job_last_success = self._gauge(
+            "background_job_last_success_timestamp_seconds",
+            "Unix time a scheduled job last ran without reporting a failure; 0 when it never has.",
+            ("job",), multiprocess_mode="livemostrecent",
+        )
+        # ADR-075: 1 when this gateway found another replica's live lease. livemax: any worker
+        # that saw it says so.
+        self.gateway_replica_conflict = self._gauge(
+            "gateway_replica_conflict",
+            "1 when another gateway replica holds the single-replica lease (ADR-075), else 0.",
+            multiprocess_mode="livemax",
+        )
+        self.background_job_stale = self._gauge(
+            "background_job_stale",
+            "1 when a scheduled job has not succeeded for three of its intervals (or, never having run, "
+            "for three intervals since beat started).",
+            ("job",), multiprocess_mode="livemostrecent",
         )
 
         # -- cloud sessions (ADR-072, WP-11, NFR-004) ---------------------------------------
@@ -725,6 +764,53 @@ class Metrics:
             "agent_run_iterations", "Execution passes per agent run.", ("agent",),
             (1, 2, 3, 4, 5, 6, 7, 8, 9, 12),
         )
+        # -- agent task queue (KAN-198) ------------------------------------------------
+        # ``status`` is a TaskStatus and ``error_kind`` the recorded ``error.kind`` ("" when there
+        # is none); the queue maps anything outside its known set to "other", so both are bounded.
+        self.agent_tasks_total = self._counter(
+            "agent_tasks_total", "Agent tasks by terminal status and error kind.",
+            ("status", "error_kind"),
+        )
+        # -- background delegation (ADR-040, NFR-002) ----------------------------------
+        # ``event`` is one of submitted, succeeded, failed, cancelled, interrupted, refused_user,
+        # refused_global (agents/tasks.py): a fixed set, so the label stays bounded.
+        self.agent_background_tasks_total = self._counter(
+            "agent_background_tasks_total",
+            "Background delegation tasks by lifecycle event (submitted, terminal status, or cap refusal).",
+            ("event",),
+        )
+        self.agent_task_queue_wait_seconds = self._histogram(
+            "agent_task_queue_wait_seconds", "Seconds a task waited in the queue before it started.",
+            (), _TURN_BUCKETS,
+        )
+        self.agent_task_retries_total = self._counter(
+            "agent_task_retries_total", "Automatic re-runs of a task that failed for a transient reason.",
+            ("error_kind",),
+        )
+        self.agent_tasks_dead_lettered_total = self._counter(
+            "agent_tasks_dead_lettered_total", "Tasks that used their attempts and are no longer offered a retry.",
+        )
+        # Read from the shared store at scrape time (api/v3.py refresh_scrape_gauges), so they describe
+        # the whole fleet, not the process that answered: livemax, never summed across workers.
+        self.agent_tasks_queued = self._gauge(
+            "agent_tasks_queued", "Agent tasks waiting, fleet-wide.", multiprocess_mode="livemax")
+        self.agent_tasks_running = self._gauge(
+            "agent_tasks_running", "Agent tasks running, fleet-wide.", multiprocess_mode="livemax")
+        # What this worker process itself holds (summed over the live processes of one instance, so
+        # compare per ``instance``). The fleet gauges above cannot say *which* worker is stuck.
+        self.agent_tasks_running_here = self._gauge(
+            "agent_tasks_running_here", "Agent tasks running in this worker process.")
+        self.agent_tasks_queued_here = self._gauge(
+            "agent_tasks_queued_here", "Agent tasks waiting in this worker process.")
+        self.agent_tasks_stale = self._gauge(
+            "agent_tasks_stale",
+            "Running agent tasks whose worker has gone quiet and that recovery has not yet settled.",
+            multiprocess_mode="livemax",
+        )
+        self.agent_task_oldest_queued_age_seconds = self._gauge(
+            "agent_task_oldest_queued_age_seconds", "Age of the longest-waiting queued task.",
+            multiprocess_mode="livemax",
+        )
         self.agent_budget_exhausted_total = self._counter(
             "agent_budget_exhausted_total",
             "Agent runs stopped by a budget (iterations, tokens, time, tools, risk).",
@@ -871,12 +957,11 @@ class Metrics:
         if telemetry.tainted:
             self.turns_tainted_total.inc()
 
-        for tool in telemetry.tools:
-            outcome = "ok" if tool.ok else "error"
-            if not tool.allowed:
-                outcome = "denied"
-            self.tool_calls_total.labels(tool=tool.name, outcome=outcome).inc()
-            self.tool_duration.labels(tool=tool.name).observe(tool.duration_ms / 1000.0)
+        # Tool calls are NOT counted here (TL-002 / NFR-TL-01). ``ToolRegistry._observe`` is the one
+        # place a call is counted, once, with its real outcome (ok, denied, needs_confirmation,
+        # timeout, ...). This used to count them again from the turn's telemetry, which doubled every
+        # series and filed a call held for confirmation under "error", inflating the error ratio on
+        # every approval prompt. ``telemetry.tools`` still feeds the turn record and the run summary.
 
         if telemetry.plan_steps:
             self.plan_steps.observe(telemetry.plan_steps)
@@ -936,6 +1021,18 @@ class Metrics:
         self.billing_cycle_last_run.set(last_run)
         self.billing_cycle_last_errors.set(errors)
         self.billing_cycle_last_email_failures.set(email_failures)
+
+    def set_background(self, status: Mapping[str, Any]) -> None:
+        """Mirror ``background_status`` (ADR-074) into gauges, one series per scheduled job."""
+        self.background_jobs_expected.set(1 if status.get("expected") else 0)
+        beat = status.get("beat") or {}
+        self.background_beat_alive.set(1 if beat.get("alive") else 0)
+        for job in status.get("jobs") or ():
+            at = job.get("last_success_ts")
+            self.background_job_last_success.labels(job=job["job"]).set(
+                float(at) if isinstance(at, (int, float)) else 0
+            )
+            self.background_job_stale.labels(job=job["job"]).set(1 if job.get("stale") else 0)
 
     def set_outbox(self, *, pending: int, dead_lettered: int, oldest_age_s: float) -> None:
         self.outbox_pending.set(pending)

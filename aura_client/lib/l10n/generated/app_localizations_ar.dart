@@ -182,14 +182,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'مفيش حاجة بتتعالج على الموبايل ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد، لو مشغّل السيرفر سامح بكده.';
+      'مفيش حاجة بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد، لو مشغّل السيرفر سامح بكده.';
 
   @override
-  String get onboardingTourTitle => 'النهارده، Copilot، حياتي، أنا';
+  String get onboardingTourTitle => 'المحادثات والكود والمهام والإعدادات';
 
   @override
   String get onboardingTourBody =>
-      'سجّل من أي مكان. تصفّح المهام والتقويم والماليات والصحة في «حياتي». أدوات الحساب موجودة تحت «أنا».';
+      'محادثاتك ومشاريع الكود ومهامك في القايمة الجانبية. «اسأل Copilot» على بُعد لمسة في أغلب الشاشات، وحسابك وذاكرتك ومستنداتك تحت «الإعدادات».';
 
   @override
   String get onboardingSkip => 'تخطّي';
@@ -646,23 +646,23 @@ class AppLocalizationsAr extends AppLocalizations {
       'اشرحلي الـ dependency injection بيشتغل إزاي';
 
   @override
-  String get chatSuggestHealthTitle => 'سجّل صحتك';
+  String get chatSuggestTaskTitle => 'ضيف مهمة';
 
   @override
-  String get chatSuggestHealthSubtitle =>
-      'سجّل المية اللي شربتها ومدة التمرين النهارده';
+  String get chatSuggestTaskSubtitle => 'دوّن حاجة محتاج تعملها وميعادها';
 
   @override
-  String get chatSuggestHealthPrompt => 'سجّل 500ml مية و30 دقيقة تمرين';
+  String get chatSuggestTaskPrompt => 'ذكّرني أكلم البنك يوم الخميس';
 
   @override
-  String get chatSuggestFinanceTitle => 'وضعك المالي';
+  String get chatSuggestWriteTitle => 'اكتب رسالة';
 
   @override
-  String get chatSuggestFinanceSubtitle => 'اعرض رصيدي الحالي وتوزيع مصاريفي';
+  String get chatSuggestWriteSubtitle => 'خلّيني أكتبلك إيميل أو رد قصير ومؤدب';
 
   @override
-  String get chatSuggestFinancePrompt => 'مصاريفي عاملة إيه الشهر ده؟';
+  String get chatSuggestWritePrompt =>
+      'ساعدني أكتب إيميل قصير أطلب فيه تأجيل اجتماع بكرة';
 
   @override
   String get chatSuggestMemoryTitle => 'ذاكرة الـ Agent';
@@ -1506,6 +1506,21 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get hostStopOrphanedCommands => 'وقّفها';
+
+  @override
+  String hostOrphanedCommandsStopped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اتوقفت $count أوامر.',
+      one: 'اتوقف أمر واحد.',
+      zero: 'مفيش أوامر كانت لسه شغالة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String hostOtherServerNotice(String url) {
     return 'التطبيق ده مسجّل دخول على $url. اربطه تاني عشان تنقل الـ daemon هناك.';
   }
@@ -1726,7 +1741,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get terminalUntrusted =>
-      'مساحة الشغل دي مش موثوقة. خليها موثوقة من لوحة الـ Host عشان تستخدم التيرمينال.';
+      'مساحة الشغل دي مش موثوقة. خليها موثوقة من إعدادات الـ Daemon عشان تستخدم التيرمينال.';
 
   @override
   String get terminalStarting => 'التيرمينال بيشتغل...';
@@ -1740,7 +1755,24 @@ class AppLocalizationsAr extends AppLocalizations {
   String get terminalSessionEnded => 'الجلسة خلصت.';
 
   @override
+  String get terminalCouldNotStart => 'مقدرناش نشغّل التيرمينال.';
+
+  @override
   String get terminalRestart => 'إعادة تشغيل';
+
+  @override
+  String get terminalNew => 'تيرمينال جديد';
+
+  @override
+  String get terminalClose => 'اقفل التيرمينال';
+
+  @override
+  String terminalTabLabel(int number) {
+    return 'تيرمينال $number';
+  }
+
+  @override
+  String get terminalNoneOpen => 'مفيش تيرمينال مفتوح في مساحة الشغل دي.';
 
   @override
   String get outputFilterAll => 'الكل';
@@ -1926,11 +1958,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'سجّل دخولك في AURA الأول -- الربط محتاج جلسة شغّالة عشان يوافق بيها.';
 
   @override
-  String engineeringPairApprovalRejected(int status, String body) {
-    return 'الموافقة اترفضت: HTTP $status $body';
-  }
-
-  @override
   String get engineeringPaired => 'اتربط.';
 
   @override
@@ -2030,7 +2057,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringRootTrusted =>
-      'موثوق -- أوامر الـ agent بتشتغل من غير ما تسألك، باسمك، وتقدر توصل لأي حاجة حسابك يقدر يوصلها. المسارات اللي برّه الفولدر ده وأي git push بيسألوك الأول.';
+      'موثوق -- أوامر الـ agent بتشتغل من غير ما تسألك، باسمك، وتقدر توصل لأي حاجة حسابك يقدر يوصلها. المسارات اللي برّه الفولدر ده، وأي git push، وأي كود بيشتغل من نص (sh -c أو eval أو python -c أو تمرير لـ shell) بيسألوك الأول.';
 
   @override
   String get engineeringRootUntrusted =>
@@ -2240,17 +2267,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String automationsGmailImportedTask(String title) {
     return 'اتضافت المهمة: $title';
-  }
-
-  @override
-  String get automationsGmailSuggestedEvent => 'ميعاد مقترح للتقويم';
-
-  @override
-  String get automationsGmailScheduleEvent => 'ضيف الميعاد';
-
-  @override
-  String automationsGmailScheduledEvent(String title) {
-    return 'اتضاف الميعاد: $title';
   }
 
   @override
@@ -2515,6 +2531,58 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideActivityExtensions => 'الإضافات';
+
+  @override
+  String get ideActivityTasks => 'المهام';
+
+  @override
+  String get ideCmdShowTasks => 'إظهار المهام';
+
+  @override
+  String get ideMenuTasks => 'المهام';
+
+  @override
+  String get ideTasksTitle => 'المهام';
+
+  @override
+  String get ideTasksNew => 'مشروع جديد';
+
+  @override
+  String get ideTasksOpenAll => 'افتح كل المهام';
+
+  @override
+  String get ideTasksRefresh => 'حدّث المهام';
+
+  @override
+  String get ideTasksEmpty => 'مفيش مهام لسه. ابدأ واحدة من «مشروع جديد».';
+
+  @override
+  String ideActivityTasksBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مهمة مستنياك',
+      many: '$count مهمة مستنياك',
+      few: '$count مهام مستنياك',
+      two: 'مهمتين مستنيينك',
+      one: 'مهمة واحدة مستنياك',
+    );
+    return 'المهام، $_temp0';
+  }
+
+  @override
+  String ideTasksUnsent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مهمة مستنية تتبعت.',
+      many: '$count مهمة مستنية تتبعت.',
+      few: '$count مهام مستنية تتبعت.',
+      two: 'مهمتين مستنيين يتبعتوا.',
+      one: 'مهمة واحدة مستنية تتبعت.',
+    );
+    return '$_temp0 افتح كل المهام عشان تشوفها.';
+  }
 
   @override
   String ideActivitySourceControlBadge(int count) {
@@ -3699,6 +3767,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get coreHostdNotRunning => 'aura_hostd مش شغّال.';
 
   @override
+  String get coreHostdNotRunningTerminal =>
+      'aura_hostd مش شغّال. شغّله من لوحة الـ Host Daemon وبعدين دوس إعادة تشغيل.';
+
+  @override
   String coreHostdUnreachable(String error) {
     return 'مقدرناش نوصل لـ aura_hostd: $error';
   }
@@ -3935,6 +4007,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatServerApprovalsReject => 'ارفض';
+
+  @override
+  String get chatServerApprovalsNotSent =>
+      'الموافقة ما اتبعتتش. استنى لحد ما الرد الحالي يخلص أو اتأكد إنك متصل، وبعدين جرب تاني.';
 
   @override
   String get chatTurnPrivateContextSkipped =>
@@ -4417,6 +4493,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'اسحب لتحت علشان تحدّث لما النت يرجع.';
 
   @override
+  String get homeRefreshInsights => 'حدّث الملاحظات';
+
+  @override
   String get homeDismissInsight => 'تجاهل الملاحظة';
 
   @override
@@ -4604,6 +4683,14 @@ class AppLocalizationsAr extends AppLocalizations {
       'الملف ده مش نص، علشان كده مينفعش يتعرض هنا.';
 
   @override
+  String get hostdCodeOperatorSecretRequired =>
+      'تطبيق AURA اللي شغّل الـ Host Daemon هو بس اللي يقدر يعمل ده. وقّف الـ daemon وشغّله من التطبيق ده (لوحة Host > تشغيل)، وبعدين جرّب تاني.';
+
+  @override
+  String get hostdCodeNotARegularFile =>
+      'ده مش ملف عادي (فولدر أو pipe أو جهاز)، علشان كده مينفعش يتقري أو يتكتب هنا.';
+
+  @override
   String get hostdCodeApprovalNotFound =>
       'الطلب ده اترد عليه قبل كده أو انتهت مدته.';
 
@@ -4647,6 +4734,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String hostdCodeTerminalStartFailed(String detail) {
     return 'مقدرناش نشغّل التيرمينال: $detail';
   }
+
+  @override
+  String get hostdCodeTerminalHelperMissing =>
+      'التيرمينال محتاج perl وهو مش متسطّب أو مش موجود في الـ PATH. سطّب باكدج \"perl\" وبعدين شغّل التيرمينال من جديد.';
+
+  @override
+  String get hostdCodeTerminalLimitReached =>
+      'مساحة الشغل دي فاتحة أقصى عدد تيرمينالات ممكن. اقفل واحد وجرّب تاني.';
 
   @override
   String hostdCodeDebugStartFailed(String detail) {
@@ -4893,7 +4988,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdRemoteControlExplanation =>
-      'لما تكون شغّالة، المهندس يقدر يشتغل على الفولدرات المسموح بيها على الكمبيوتر ده من موبايلك أو من الويب. كل تغيير وكل أمر لازم توافق عليه من الموبايل أو الويب الأول. تقدر تقفلها من هنا في أي وقت.';
+      'لما تكون شغّالة، المهندس يقدر يشتغل على الفولدرات المسموح بيها على الكمبيوتر ده من موبايلك أو من الويب. كل تغيير وكل أمر لازم توافق عليه الأول، من الموبايل أو الويب أو من هنا. تقدر تقفلها من هنا في أي وقت.';
 
   @override
   String get hostdRemoteControlConfirmTitle =>
@@ -4901,7 +4996,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdRemoteControlConfirmBody =>
-      'أي حد مسجّل دخول على حساب AURA بتاعك من موبايل أو من متصفح هيقدر يطلب من المهندس يقرا ويغيّر ويشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل تغيير وكل أمر برضه هيستنى الموافقة على الجهاز اللي الطلب جاي منه. تقدر تقفل الخاصية دي من هنا في أي وقت.';
+      'أي حد مسجّل دخول على حساب AURA بتاعك من موبايل أو من متصفح هيقدر يطلب من المهندس يقرا ويغيّر ويشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل تغيير وكل أمر برضه هيستنى موافقتك، على الجهاز اللي الطلب جاي منه أو من هنا. تقدر تقفل الخاصية دي من هنا في أي وقت.';
 
   @override
   String get hostdRemoteControlConfirmAllow => 'اسمح';
@@ -4934,6 +5029,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get hostdCodeGitPushNeedsApproval =>
       'الـ agent لما يعمل أي git push بيستنى موافقتك الأول.';
+
+  @override
+  String get hostdCodeShellEscapeNeedsApproval =>
+      'الأمر ده بيشغّل كود من نص (زي sh -c أو eval أو python -c)، علشان كده حتى في الفولدر الموثوق مستني موافقتك.';
 
   @override
   String get hostdCodePathOutsideTrustedFolder =>
@@ -5235,6 +5334,14 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get teamDeleteStoreWarningApple =>
+      'اشتراك الفريق ده اتعمل من App Store. مسح الفريق مش هيلغي الاشتراك: Apple هتفضل تخصم منك لحد ما تلغيه من هناك. على الآيفون أو الآيباد افتح الإعدادات، دوس على اسمك، وبعدين الاشتراكات، والغي AURA. هنبعت الكلام ده كمان على إيميل الفواتير بتاع الفريق.';
+
+  @override
+  String get teamDeleteStoreWarningGoogle =>
+      'اشتراك الفريق ده اتعمل من Google Play. مسح الفريق مش هيلغي الاشتراك: Google هتفضل تخصم منك لحد ما تلغيه من هناك. في تطبيق Google Play دوس على صورة حسابك، وبعدين المدفوعات والاشتراكات، وبعدين الاشتراكات، والغي AURA. هنبعت الكلام ده كمان على إيميل الفواتير بتاع الفريق.';
+
+  @override
   String get teamReadOnlyNote =>
       'المالك والأدمن بس يقدروا يدعوا أو يغيّروا الأعضاء.';
 
@@ -5397,6 +5504,25 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get checkoutHowTo =>
       'ادفع من أي منفذ فوري، أو من محفظة الموبايل، أو من تطبيق myFawry بالرقم المرجعي ده. باقتك هتبدأ أول ما الفلوس توصل.';
+
+  @override
+  String get checkoutCardTitle => 'ادفع بالكارت أو المحفظة';
+
+  @override
+  String get checkoutCardHowTo =>
+      'افتح صفحة الدفع الآمنة من Paymob وادفع بكارت البنك أو محفظة الموبايل. باقتك هتبدأ أول ما الفلوس توصل.';
+
+  @override
+  String get checkoutOpenPage => 'افتح صفحة الدفع';
+
+  @override
+  String get checkoutOpenFailed =>
+      'مقدرناش نفتح صفحة الدفع. راجع المتصفح وجرب تاني.';
+
+  @override
+  String planPaymentWaiting(String amount) {
+    return 'فيه دفعة بقيمة $amount مستنية تكملها.';
+  }
 
   @override
   String get seePlans => 'شوف الباقات';
@@ -5809,6 +5935,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get runMetricIterations => 'الدورات';
 
   @override
+  String runStopReason(String reason) {
+    return 'توقف: $reason';
+  }
+
+  @override
+  String runBudgetExhausted(String budget) {
+    return 'استُنفدت الميزانية: $budget';
+  }
+
+  @override
+  String runRetryOf(String run) {
+    return 'إعادة محاولة للتشغيل $run';
+  }
+
+  @override
   String runSeconds(String seconds) {
     return '$seconds ث';
   }
@@ -5898,6 +6039,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'المتصفح مش بيقدر يشغّل خدمة AURA بتاعة الكمبيوتر. نزّل تطبيق سطح المكتب على جهازك واربطه من هناك. وبعد ما يتربط، فعّل التحكم عن بُعد وAURA Engineer يقدر يستخدمه من هنا.';
 
   @override
+  String get phoneDaemonUnavailableMessage =>
+      'الموبايل مش بيقدر يشغّل خدمة AURA بتاعة الكمبيوتر. نزّل تطبيق سطح المكتب على جهازك واربطه من هناك. وبعد ما يتربط، فعّل التحكم عن بُعد وAURA Engineer يقدر يستخدمه من هنا.';
+
+  @override
   String get webGetDesktopApp => 'نزّل تطبيق سطح المكتب';
 
   @override
@@ -5922,6 +6067,15 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatRiskAdvisory =>
       'فحص تلقائي: غياب التحذير لا يعني إن الإجراء آمن.';
+
+  @override
+  String get chatRiskLevelHigh => 'خطورة عالية';
+
+  @override
+  String get chatRiskLevelMedium => 'خطورة متوسطة';
+
+  @override
+  String get chatRiskLevelLow => 'خطورة قليلة';
 
   @override
   String get chatRiskCommand => 'أمر خطر';
@@ -5949,7 +6103,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentStopAllMessage =>
-      'ده بيوقّف كل اللي الوكيل بتاعك بيعمله دلوقتي، على السيرفر وعلى جهازك المربوط. أي إجراء مستني موافقتك هيفضل مستني. وأي حاجة خلصت قبل كده مش هتتلغي.';
+      'ده بيوقّف كل اللي الوكيل بتاعك بيعمله دلوقتي، على السيرفر وعلى جهازك المربوط. والمهام اللي في الطابور أو المجدولة أو المستنية موافقتك بتتلغي كمان. وأي حاجة خلصت قبل كده مش هتتلغي.';
 
   @override
   String get agentStopAllConfirm => 'أوقّف دلوقتي';
@@ -5957,6 +6111,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String agentStopAllDone(int turns, int sessions) {
     return 'اتوقّف $turns تشغيل شغّال واتقفلت $sessions جلسة على الكمبيوتر.';
+  }
+
+  @override
+  String agentStopAllDoneTasks(int turns, int sessions, int tasks) {
+    return 'اتوقّف $turns تشغيل شغّال واتقفلت $sessions جلسة على الكمبيوتر واتلغت $tasks مهمة.';
+  }
+
+  @override
+  String agentStopAllTasksFailed(int failed) {
+    return '$failed مهمة معرفناش نلغيها. افتح قايمة المهام والغيها واحدة واحدة.';
   }
 
   @override
@@ -6530,6 +6694,29 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String customAgentToolsTitle(int on, int total) {
+    return 'الأدوات ($on من $total شغّالة)';
+  }
+
+  @override
+  String get customAgentToolsHint =>
+      'اقفل الأدوات اللي مش عايز الوكيل يستخدمها. ومينفعش يستخدم غير أدوات الوكيل اللي مبني عليه.';
+
+  @override
+  String get customAgentToolsAllOn => 'شغّل الكل';
+
+  @override
+  String get customAgentToolNotSetUp => 'مش متفعّلة على السيرفر ده';
+
+  @override
+  String get customAgentToolNotPermitted => 'مش متاحة في باقتك أو دورك';
+
+  @override
+  String customAgentToolsTooMany(int max) {
+    return 'الوكيل يقدر يحتفظ بـ $max أداة كحد أقصى. اقفل أدوات تانية.';
+  }
+
+  @override
   String get riskCeilingPublic => 'المعلومات العامة فقط';
 
   @override
@@ -6692,6 +6879,73 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskStoppedSnack => 'المهمة وقفت.';
 
   @override
+  String get agentTaskErrPlanActionTaken =>
+      'الخطة دي اتوافق عليها أو اتعدلت أو اترفضت قبل كده. حدّث الصفحة وشوف حصل فيها إيه.';
+
+  @override
+  String get agentTaskErrNotRetryable =>
+      'المهمة دي مينفعش تتعاد. ابعتها تاني كمهمة جديدة.';
+
+  @override
+  String get agentTaskErrApprovalExpired =>
+      'الموافقة دي انتهت. افتح المهمة وشوف محتاجة إيه دلوقتي.';
+
+  @override
+  String get agentTaskErrInProgress => 'لسه بتتبعت. جرّب تاني بعد لحظة.';
+
+  @override
+  String get agentTaskErrFollowUpTaken =>
+      'البناء ده فيه رسالة أحدث. افتحها وكمّل من هناك.';
+
+  @override
+  String get agentTaskErrNotFollowable =>
+      'تقدر تكلم المهندس تاني لما الدور ده يخلص.';
+
+  @override
+  String get agentTaskChatHeading => 'ابعت رسالة للمهندس';
+
+  @override
+  String get agentTaskChatNote =>
+      'المهندس بيكمّل في البناء ده باللي اتقال لحد دلوقتي. كل push وcommit وpull request هيستأذنك الأول برضه.';
+
+  @override
+  String get agentTaskChatHint => 'اطلب تعديل أو إصلاح أو الخطوة الجاية';
+
+  @override
+  String get agentTaskChatSend => 'ابعت';
+
+  @override
+  String get agentTaskChatSentSnack => 'اتبعتت. المهندس شغال عليها.';
+
+  @override
+  String get agentTaskChatWaitNote =>
+      'تقدر تبعت رسالة للمهندس لما الدور ده يخلص.';
+
+  @override
+  String get agentTaskConversationHeading => 'قبل كده في البناء ده';
+
+  @override
+  String get agentTaskEngineerSaid => 'المهندس';
+
+  @override
+  String get agentTaskOpenNextMessage => 'افتح الرسالة اللي بعدها في البناء ده';
+
+  @override
+  String get agentTaskOpenEarlierTurn => 'افتح الدور اللي دي ردّ عليه';
+
+  @override
+  String get agentTaskStoppingSnack => 'بنوقف المهمة. هتقف في ثواني.';
+
+  @override
+  String get agentTaskAlreadyFinishedSnack =>
+      'المهمة دي كانت خلصت أصلاً، فمفيش حاجة اتغيرت.';
+
+  @override
+  String agentTasksCutoffNote(int count) {
+    return 'بنعرض آخر $count مهمة. المهام الأقدم مش ظاهرة هنا.';
+  }
+
+  @override
   String get agentTaskDeliveryHeading => 'التسليم';
 
   @override
@@ -6828,6 +7082,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get attachStatusFailed => 'الرفع فشل';
+
+  @override
+  String attachTooLarge(String limit) {
+    return 'الملف ده أكبر من حد $limit لمرفقات المشروع. ارفع ملف أصغر أو قسّمه.';
+  }
 
   @override
   String get attachRemove => 'شيل';
@@ -7632,7 +7891,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalExplanation =>
-      'مقفولة تلقائيًا. لما تفتحها، أمر وافقت عليه من موبايل مربوط ممكن يشتغل في الترمنال على الكمبيوتر ده. تعديل الملفات حاجة منفصلة، وكل أمر لسه لازم توافق عليه من الموبايل الأول.';
+      'مقفولة تلقائيًا. لما تفتحها، أمر طلبه موبايل مربوط ممكن يشتغل في الترمنال على الكمبيوتر ده بعد ما توافق عليه. تعديل الملفات حاجة منفصلة، وكل أمر لسه لازم توافق عليه الأول، من الموبايل أو من هنا.';
 
   @override
   String get ideRemoteTerminalConfirmTitle =>
@@ -7640,7 +7899,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteTerminalConfirmBody =>
-      'الموبايل المربوط هيقدر يطلب من المهندس يشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل أمر لسه هيستنى موافقتك على الموبايل. تقدر تقفلها من هنا في أي وقت.';
+      'الموبايل المربوط هيقدر يطلب من المهندس يشغّل أوامر في الفولدرات المسموح بيها على الكمبيوتر ده. كل أمر لسه هيستنى موافقتك، من الموبايل أو من هنا. تقدر تقفلها من هنا في أي وقت.';
 
   @override
   String ideRemoteTerminalFailed(String error) {
@@ -7652,7 +7911,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalEachExplanation =>
-      'مقفولة تلقائيًا. لما تفتحها، كل أمر أو تغيير ملف جاي من موبايل مربوط هيستنى موافقتك هنا كمان، فوق الموافقة على الموبايل. لو رفضت، الموبايل بيستلم رفض.';
+      'مقفولة تلقائيًا. في أي فولدر مش موثوق، كل أمر أو تغيير ملف جاي من موبايل مربوط بيستنى موافقتك هنا كمان على طول. لما تفتحها، نفس الكلام بيحصل في الفولدرات الموثوقة كمان، فوق الموافقة الأولى من الموبايل أو من هنا. لو رفضت، الموبايل بيستلم رفض.';
 
   @override
   String get ideRemoteKeyLabel => 'مفتاح الإقران';
@@ -7691,7 +7950,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteApprovalNote =>
-      'كل أمر أو تعديل ملف يبدأ من الهاتف تتم الموافقة عليه على الهاتف أولًا. ويظل مفتاح \"السماح بالتحكم من أجهزة أخرى\" في هذا الكمبيوتر ساريًا.';
+      'كل أمر أو تعديل ملف يبدأ من الهاتف ينتظر موافقتك أولًا، على الهاتف أو هنا على الكمبيوتر. ويظل مفتاح \"السماح بالتحكم من أجهزة أخرى\" في هذا الكمبيوتر ساريًا.';
 
   @override
   String get engineerNotifTitle => 'الإشعارات';
@@ -7781,6 +8040,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRcRemoteOff => 'التحكم عن بُعد مقفول على الكمبيوتر';
+
+  @override
+  String get engineerRcSilent => 'هناك حاسوب متصل لكنه لا يستجيب الآن.';
 
   @override
   String get engineerRcDisconnect => 'افصل';
@@ -7957,6 +8219,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRemoteOffline => 'الكمبيوتر ده مش متصل. مفيش حاجة اتبعتت.';
+
+  @override
+  String get engineerRemoteControlOff =>
+      'التحكم عن بُعد مقفول على الكمبيوتر ده. مفيش حاجة اتبعتت. شغّل «اسمح بالتحكم من موبايلي ومن الويب» على الكمبيوتر.';
 
   @override
   String get engineerRemoteGone => 'الجلسة دي مبقتش متاحة.';
@@ -8189,10 +8455,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'الجلسة دي مستنية موافقة. الموافقة من السحابة لسه مش متاحة، فمش هتكمل.';
 
   @override
-  String get engineerCloudFilesNotYet =>
-      'الملفات المتغيرة والتراجع لسه مش متاحين لجلسات السحابة.';
-
-  @override
   String get engineerCloudMessageHint => 'ابعت رسالة للجلسة دي…';
 
   @override
@@ -8200,6 +8462,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudStop => 'وقّف';
+
+  @override
+  String get engineerCloudStopFailed =>
+      'معرفناش نوقّف الدور. ممكن يكون لسه شغّال — راجع تاني.';
 
   @override
   String get engineerCloudBusy =>
@@ -8232,6 +8498,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerApprovalExpired => 'الموافقة دي انتهت. مفيش حاجة اتنفّذت.';
+
+  @override
+  String get engineerRejectNotDelivered =>
+      'مقدرناش نبلّغ السيرفر إنك رفضت. لحد ما تنتهي صلاحيته، الإجراء ده لسه ممكن يتوافق عليه من أجهزتك التانية.';
+
+  @override
+  String engineerApprovalRunsOnComputer(String folder) {
+    return 'هيتنفّذ على الكمبيوتر بتاعك، في $folder';
+  }
+
+  @override
+  String get engineerApprovalRunsOnServer =>
+      'هيتنفّذ على سيرفر AURA، مش على الكمبيوتر بتاعك';
 
   @override
   String get engineerApproveBlockedOffline =>
@@ -8544,5 +8823,1768 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String gitGraphLaneMerge(int lane, int lanes) {
     return 'خط الفرع $lane من $lanes، كوميت دمج';
+  }
+
+  @override
+  String get chatPlanMenuItem => 'الخطة وتعريف الإنجاز';
+
+  @override
+  String get chatPlanSheetTitle => 'كيف تخطط هذه المحادثة';
+
+  @override
+  String get chatPlanSheetIntro =>
+      'ينطبق على هذه المحادثة فقط وعلى هذا الجهاز. ولا يؤثر إلا عندما تتوفر للمساعد أدوات يستخدمها.';
+
+  @override
+  String get chatPlanToolsOff =>
+      'الأدوات متوقفة في هذه المحادثة، فلن يُخطَّط لأي شيء.';
+
+  @override
+  String get chatPlanModeAutomatic => 'تلقائي';
+
+  @override
+  String get chatPlanModeAutomaticDesc =>
+      'يقرر AURA لكل رسالة (الوضع الافتراضي).';
+
+  @override
+  String get chatPlanModeFast => 'سريع';
+
+  @override
+  String get chatPlanModeFastDesc =>
+      'يجيب مباشرة دون تخطيط. أما الطلب الذي يتضمن تنفيذ إجراء فيُخطَّط له رغم ذلك.';
+
+  @override
+  String get chatPlanModePlan => 'خطط أولاً';
+
+  @override
+  String get chatPlanModePlanDesc => 'يخطط الخطوات ثم ينفذها.';
+
+  @override
+  String get chatPlanModeReview => 'راجع الخطة';
+
+  @override
+  String get chatPlanModeReviewDesc =>
+      'يخطط ثم يتوقف ويعرض عليك الخطوات. لا يُنفَّذ شيء حتى توافق.';
+
+  @override
+  String get chatPlanCriteriaTitle => 'تعريف الإنجاز';
+
+  @override
+  String get chatPlanCriteriaIntro =>
+      'اختياري. اكتب ما يجب أن يتحقق عند انتهاء هذه المهمة. يُرسل مع رسالتك التالية ثم يُمسح. بعد ذلك يُقارن كل بند بما أبلغت به الأدوات، لا بالرد نفسه؛ وإذا لم تعمل أي أداة يبقى البند غير مؤكَّد.';
+
+  @override
+  String get chatPlanCriterionHint => 'مثلاً: تنجح كل الاختبارات';
+
+  @override
+  String get chatPlanCriterionAdd => 'أضف';
+
+  @override
+  String chatPlanCriterionRemove(String text) {
+    return 'أزل \"$text\"';
+  }
+
+  @override
+  String chatPlanCriteriaFull(int max) {
+    return 'يمكنك إضافة حتى $max بندًا.';
+  }
+
+  @override
+  String get chatTurnPlanEscalated =>
+      'اخترت الوضع السريع، لكن هذا الطلب يتضمن تنفيذ إجراء فخُطِّط له.';
+
+  @override
+  String get chatTurnPlanUnavailable =>
+      'طُلبت خطة لكن التخطيط لم يكن متاحًا، فجاء الرد مباشرة.';
+
+  @override
+  String chatTurnAcceptance(int met, int total, int unmet, int unverified) {
+    return 'تعريف الإنجاز: تأكدت $met من $total بنتائج الأدوات ($unmet لم تتحقق، $unverified بلا دليل).';
+  }
+
+  @override
+  String get chatCheckpointMenuItem => 'نقطة استئناف';
+
+  @override
+  String get chatCheckpointTitle => 'نقطة استئناف المحادثة';
+
+  @override
+  String get chatCheckpointIntro =>
+      'ملاحظة قصيرة عن موضع هذه المحادثة، محفوظة على الخادم لتتمكن من استئنافها لاحقًا.';
+
+  @override
+  String get chatCheckpointNone => 'لم تُحفظ نقطة استئناف لهذه المحادثة بعد.';
+
+  @override
+  String get chatCheckpointSave => 'احفظ نقطة استئناف الآن';
+
+  @override
+  String get chatCheckpointUpdate => 'حدّث نقطة الاستئناف';
+
+  @override
+  String get chatCheckpointSaved => 'تم حفظ نقطة الاستئناف.';
+
+  @override
+  String get chatCheckpointEmptySession =>
+      'لا يحتفظ الخادم بأي شيء من هذه المحادثة بعد، فلا شيء لتدوينه. أرسل رسالة أولاً.';
+
+  @override
+  String get chatCheckpointDecisions => 'القرارات';
+
+  @override
+  String get chatCheckpointCompleted => 'ما أُنجز';
+
+  @override
+  String get chatCheckpointBlockers => 'العوائق';
+
+  @override
+  String get chatCheckpointNextSteps => 'الخطوات التالية';
+
+  @override
+  String get chatCheckpointNothingListed => 'لا شيء.';
+
+  @override
+  String get chatCheckpointSourceModel => 'كتبه النموذج';
+
+  @override
+  String get chatCheckpointSourceExtractive => 'مستخرج من المحادثة';
+
+  @override
+  String chatCheckpointMeta(int count, String when) {
+    return 'يشمل $count رسالة. حُفظ $when.';
+  }
+
+  @override
+  String get chatExportMenuItem => 'صدّر المحادثة';
+
+  @override
+  String get chatExportTitle => 'تصدير المحادثة';
+
+  @override
+  String get chatExportPartialNote =>
+      'هذا هو السجل الذي يحتفظ به الخادم للعمل: ملخص للأدوار الأقدم مع الأحدث، ويُحفظ ٣٠ يومًا. أما المحادثة الكاملة فمشفرة على أجهزتك.';
+
+  @override
+  String get chatExportMarkdown => 'احفظ بصيغة Markdown ‏(.md)';
+
+  @override
+  String get chatExportJson => 'احفظ بصيغة JSON ‏(.json)';
+
+  @override
+  String chatExportSaved(String fileName) {
+    return 'تم حفظ $fileName.';
+  }
+
+  @override
+  String get chatExportNothing =>
+      'لا يحتفظ الخادم بسجل لهذه المحادثة بعد. أرسل رسالة أولاً.';
+
+  @override
+  String get chatExportTooSoon =>
+      'عمليات التصدير كثيرة. حاول مرة أخرى بعد دقيقة.';
+
+  @override
+  String get chatFeedbackComment => 'تعليق (اختياري)';
+
+  @override
+  String get engineerMenuBackgroundTasks => 'المهام في الخلفية';
+
+  @override
+  String get bgTasksIntro =>
+      'أعمال سلّمها المساعد إلى وكيل آخر لينجزها في الخلفية. تبقى المهام المنتهية هنا نحو ساعة.';
+
+  @override
+  String get bgTasksEmptyTitle => 'لا توجد مهام في الخلفية';
+
+  @override
+  String get bgTasksEmptyMessage =>
+      'عندما يسلّم المساعد عملًا إلى وكيل آخر لينفذه في الخلفية، سيظهر هنا.';
+
+  @override
+  String get bgTasksUnavailableTitle => 'المهام في الخلفية غير مفعّلة';
+
+  @override
+  String get bgTasksUnavailableMessage =>
+      'هذا الخادم لا يشغّل مهامًا في الخلفية، لذا لا يوجد ما يُعرض هنا.';
+
+  @override
+  String get bgTaskStatusQueued => 'في الانتظار';
+
+  @override
+  String get bgTaskStatusRunning => 'قيد التنفيذ';
+
+  @override
+  String get bgTaskStatusStopping => 'جارٍ الإيقاف';
+
+  @override
+  String get bgTaskStatusSucceeded => 'انتهت';
+
+  @override
+  String get bgTaskStatusFailed => 'فشلت';
+
+  @override
+  String get bgTaskStatusCancelled => 'أُلغيت';
+
+  @override
+  String get bgTaskStatusInterrupted => 'تعطّلت';
+
+  @override
+  String bgTaskAgent(String agent) {
+    return 'الوكيل: $agent';
+  }
+
+  @override
+  String bgTaskStarted(String when) {
+    return 'بدأت $when';
+  }
+
+  @override
+  String bgTaskEnded(String when) {
+    return 'انتهت $when';
+  }
+
+  @override
+  String get bgTaskRequest => 'ما طُلب منها';
+
+  @override
+  String get bgTaskResult => 'النتيجة';
+
+  @override
+  String get bgTaskError => 'ما الذي حدث';
+
+  @override
+  String get bgTaskNoResult => 'انتهت دون نص لعرضه.';
+
+  @override
+  String get bgTaskGone =>
+      'لم تعد هذه المهمة متاحة. تُحفظ المهام المنتهية نحو ساعة.';
+
+  @override
+  String get bgTaskCancel => 'إلغاء المهمة';
+
+  @override
+  String get bgTaskCancelTitle => 'هل تريد إلغاء هذه المهمة؟';
+
+  @override
+  String get bgTaskCancelMessage =>
+      'يتوقف الوكيل في أقرب وقت ممكن. ولا يُتراجع عمّا أنجزه بالفعل.';
+
+  @override
+  String get bgTaskCancelConfirm => 'إلغاء المهمة';
+
+  @override
+  String get bgTaskKeepRunning => 'أبقها تعمل';
+
+  @override
+  String get bgTaskCancelRequested => 'طُلب الإيقاف. ستنتهي خلال ثوانٍ.';
+
+  @override
+  String get bgTaskCancelled => 'أُلغيت المهمة.';
+
+  @override
+  String get voiceTaskTitle => 'صِف مهمة';
+
+  @override
+  String get voiceTaskIntro =>
+      'قل أو اكتب ما تريد إنجازه. يقرأه AURA ويسأل عمّا ينقص، ولا يُرسل شيئًا حتى تؤكد.';
+
+  @override
+  String get voiceTaskHint => 'ماذا تريد من الوكيل أن يفعل؟';
+
+  @override
+  String get voiceTaskCheck => 'افحص طلبي';
+
+  @override
+  String get voiceTaskQuestionsTitle => 'بعض الأمور تحتاج إلى توضيح أولًا';
+
+  @override
+  String get voiceTaskAnswerHint => 'إجابتك';
+
+  @override
+  String get voiceTaskCheckAgain => 'افحص مرة أخرى';
+
+  @override
+  String get voiceTaskUseAsWritten => 'استخدمه كما هو';
+
+  @override
+  String get voiceTaskUseAsWrittenNote =>
+      'يُرسل كلامك وإجاباتك كما هي. وقد يسألك الوكيل لاحقًا عمّا بقي غير واضح.';
+
+  @override
+  String get voiceTaskAnswerNeeded =>
+      'أجب عن سؤال واحد على الأقل، أو استخدمه كما هو.';
+
+  @override
+  String get voiceTaskConfirmTitle => 'جاهزة للإرسال';
+
+  @override
+  String get voiceTaskTaskLabel => 'المهمة';
+
+  @override
+  String get voiceTaskPriorityLabel => 'الأولوية';
+
+  @override
+  String get voiceTaskPriorityHigh => 'عالية';
+
+  @override
+  String get voiceTaskPriorityNormal => 'عادية';
+
+  @override
+  String get voiceTaskPriorityLow => 'منخفضة';
+
+  @override
+  String get voiceTaskSend => 'أرسل المهمة';
+
+  @override
+  String get voiceTaskEdit => 'تعديل';
+
+  @override
+  String get voiceTaskPlanNote =>
+      'تذهب إلى المحلل الذي يكتب خطة توافق عليها قبل أن يُبنى أي شيء.';
+
+  @override
+  String get voiceTaskOptionPullRequest => 'طلب دمج (pull request)';
+
+  @override
+  String get voiceTaskOptionSummary => 'ملخص';
+
+  @override
+  String get voiceTaskOptionReport => 'تقرير';
+
+  @override
+  String get voiceTaskOptionDocument => 'مستند';
+
+  @override
+  String get voiceTaskOptionAnswer => 'إجابة';
+
+  @override
+  String get runStatusCancelled => 'أُلغيت';
+
+  @override
+  String get runStatusStuck => 'توقفت لأنها تكرر نفسها';
+
+  @override
+  String get runLiveFollowing => 'متابعة مباشرة';
+
+  @override
+  String get runLivePaused => 'تم إيقاف التحديث المباشر مؤقتًا';
+
+  @override
+  String get runLivePause => 'إيقاف مؤقت';
+
+  @override
+  String get runLiveFollow => 'تابع مباشرة';
+
+  @override
+  String get runLiveLost => 'توقفت التحديثات المباشرة. لا يتأثر التشغيل نفسه.';
+
+  @override
+  String get runCancel => 'إلغاء التشغيل';
+
+  @override
+  String get runCancelTitle => 'هل تريد إلغاء هذا التشغيل؟';
+
+  @override
+  String get runCancelMessage =>
+      'يتوقف التشغيل عند خطوته التالية. تكتمل الخطوة الجارية أولًا، ولا يُتراجع عمّا أُنجز.';
+
+  @override
+  String get runCancelKeep => 'أبقه يعمل';
+
+  @override
+  String get runCancelRequested =>
+      'طُلب الإيقاف. ينتهي التشغيل عند خطوته التالية.';
+
+  @override
+  String get runCancelOrphaned =>
+      'فقد هذا التشغيل العامل الذي ينفذه. وقد أُغلق الآن.';
+
+  @override
+  String get runCancelAlreadyFinished => 'كان هذا التشغيل قد انتهى بالفعل.';
+
+  @override
+  String get runCancelUnavailable => 'لا يستطيع هذا الخادم إلغاء التشغيل.';
+
+  @override
+  String get runViewList => 'التشغيلات';
+
+  @override
+  String get runViewByDay => 'حسب اليوم';
+
+  @override
+  String get runDaysEmpty => 'لا توجد تشغيلات في آخر ١٤ يومًا';
+
+  @override
+  String get runDaysNote => 'آخر ١٤ يومًا، مجمّعة حسب اليوم بتوقيت UTC.';
+
+  @override
+  String runDaySummary(int runs, int tools, int tokens) {
+    return '$runs تشغيل · $tools استدعاء أداة · $tokens رمز';
+  }
+
+  @override
+  String get cloudCloneTitle => 'نسخة المستودع';
+
+  @override
+  String get cloudCloneNone => 'لم يُنسخ المستودع إلى مساحة العمل بعد.';
+
+  @override
+  String get cloudCloneStart => 'انسخ المستودع';
+
+  @override
+  String get cloudCloneRunning => 'جارٍ نسخ المستودع…';
+
+  @override
+  String cloudClonePercent(int percent) {
+    return '$percent٪';
+  }
+
+  @override
+  String get cloudCloneReady => 'المستودع موجود في مساحة العمل.';
+
+  @override
+  String get cloudCloneFailedTooLarge => 'المستودع أكبر من أن يُنسخ.';
+
+  @override
+  String get cloudCloneFailedTooManyFiles =>
+      'عدد ملفات المستودع أكبر من أن يُنسخ.';
+
+  @override
+  String get cloudCloneFailedTimeout => 'استغرق النسخ وقتًا طويلًا فتوقف.';
+
+  @override
+  String get cloudCloneFailedInterrupted =>
+      'انقطع النسخ عند إعادة تشغيل الخادم.';
+
+  @override
+  String get cloudCloneFailedOther => 'تعذّر نسخ المستودع.';
+
+  @override
+  String get cloudCloneUnavailable => 'نسخ المستودع غير متاح على هذا الخادم.';
+
+  @override
+  String get cloudCloneLost =>
+      'تعذّر التحقق من سير النسخ. لا يتأثر النسخ نفسه.';
+
+  @override
+  String get cloudCloneStartFailed => 'تعذّر بدء نسخ المستودع.';
+
+  @override
+  String get chatNeedsAttentionHeader => 'محتاجة انتباهك';
+
+  @override
+  String get chatWorkingHeader => 'شغالة دلوقتي';
+
+  @override
+  String get chatFailedOrStoppedHeader => 'فشلت أو اتوقفت';
+
+  @override
+  String get chatStatusWorking => 'شغالة';
+
+  @override
+  String get chatStatusNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String get chatStatusFailed => 'فشلت';
+
+  @override
+  String get chatStatusStopped => 'اتوقفت';
+
+  @override
+  String get chatStatusCompleted => 'خلصت';
+
+  @override
+  String get chatInspectorShow => 'اعرض تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorHide => 'اخفي تفاصيل الجلسة';
+
+  @override
+  String get chatInspectorOverview => 'نظرة عامة';
+
+  @override
+  String get chatInspectorStatus => 'الحالة';
+
+  @override
+  String get chatInspectorPersona => 'رد عليك';
+
+  @override
+  String get chatInspectorLastReply => 'آخر رد';
+
+  @override
+  String get chatInspectorUsage => 'استخدام آخر رد';
+
+  @override
+  String get chatInspectorPromptTokens => 'توكنز الطلب';
+
+  @override
+  String get chatInspectorCompletionTokens => 'توكنز الرد';
+
+  @override
+  String get chatInspectorTotalTokens => 'إجمالي التوكنز';
+
+  @override
+  String get chatInspectorCost => 'التكلفة';
+
+  @override
+  String get chatInspectorEstimated => 'السيرفر قدّر الأرقام دي تقدير.';
+
+  @override
+  String get chatInspectorNoUsage => 'السيرفر ما بعتش استخدام لآخر رد.';
+
+  @override
+  String get chatInspectorSteps => 'خطوات آخر رد';
+
+  @override
+  String get chatInspectorNoSteps => 'آخر رد ما شغّلش أدوات ولا خطوات.';
+
+  @override
+  String get chatInspectorNoReply => 'الشات ده لسه ما فيهوش رد.';
+
+  @override
+  String get chatInspectorDeviceNote =>
+      'مقروءة من نسخة الجهاز ده لآخر رد. الرد اللي اتكتب على جهاز تاني بيظهر نصه بس، فتفاصيله مش هنا.';
+
+  @override
+  String get chatStatusArchived => 'متأرشفة';
+
+  @override
+  String get failurePlanLimitTitle => 'ده مش ضمن باقتك';
+
+  @override
+  String get failurePlanLimitUpgrade => 'رقّي الباقة علشان تزوّد الحد.';
+
+  @override
+  String get failurePlanLimitNextMonth => 'الشهر الجاي';
+
+  @override
+  String failurePlanLimitOnDate(String date) {
+    return 'يوم $date';
+  }
+
+  @override
+  String get failureMessagesTitle => 'خلّصت رسايل الشهر ده';
+
+  @override
+  String failureMessagesMessage(String when) {
+    return 'مساحة الشغل دي بعتت كل الرسايل اللي في باقتها. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureTokensTitle => 'خلّصت توكنز الشهر ده';
+
+  @override
+  String failureTokensMessage(String when) {
+    return 'استخدمت كل التوكنز اللي الباقة بتديها لكل عضو في الشهر. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureEngineerTitle => 'وكيل Engineer موجود في باقتي Pro وTeam';
+
+  @override
+  String get failureEngineerMessage =>
+      'باقة مساحة الشغل دي مش فيها الوكيل ده. كل حاجة تانية شغّالة عادي. رقّي الباقة علشان تزوّد الحد.';
+
+  @override
+  String get failureStorageTitle => 'مساحة تخزين المعرفة اتملت';
+
+  @override
+  String get failureStorageMessage =>
+      'امسح المستندات اللي مش محتاجها علشان تفضّي مكان، أو رقّي الباقة علشان مساحة أكبر.';
+
+  @override
+  String get failureSeatsTitle => 'التيم ده مفيهوش مقاعد فاضية';
+
+  @override
+  String get failureSeatsMessage =>
+      'شيل عضو أو دعوة لسه مستنية، أو زوّد المقاعد في الباقة.';
+
+  @override
+  String get failureOverSeatsTitle =>
+      'مساحة الشغل دي فيها أعضاء أكتر من اللي باقتها بتسمح بيه';
+
+  @override
+  String failureOverSeatsMessage(int used, int allowed, int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over عضو',
+      few: '$over أعضاء',
+      two: 'عضوين',
+      one: 'عضو واحد',
+    );
+    return 'فيها $used عضو وباقتها بتسمح بـ $allowed، فبقت للقراءة بس. المالك يقدر يرقّي الباقة أو يشيل $_temp0.';
+  }
+
+  @override
+  String get failureOverStorageTitle =>
+      'مساحة الشغل دي مخزّنة أكتر من اللي باقتها بتسمح بيه';
+
+  @override
+  String failureOverStorageMessage(String used, String allowed, String over) {
+    return 'مخزّن فيها $used وباقتها بتسمح بـ $allowed، فبقت للقراءة بس. المالك يقدر يرقّي الباقة أو يمسح $over من المستندات.';
+  }
+
+  @override
+  String get overLimitTitle => 'مساحة الشغل دي للقراءة بس';
+
+  @override
+  String overLimitSeats(int used, int allowed, int over) {
+    return 'فيها $used عضو وباقتها بتسمح بـ $allowed (زيادة $over).';
+  }
+
+  @override
+  String overLimitStorage(String used, String allowed, String over) {
+    return 'مخزّن فيها $used وباقتها بتسمح بـ $allowed (زيادة $over).';
+  }
+
+  @override
+  String overLimitOwnerSeats(int over) {
+    String _temp0 = intl.Intl.pluralLogic(
+      over,
+      locale: localeName,
+      other: '$over عضو',
+      few: '$over أعضاء',
+      two: 'عضوين',
+      one: 'عضو واحد',
+    );
+    return 'رقّي الباقة أو شيل $_temp0 علشان ترجع تستخدمها.';
+  }
+
+  @override
+  String overLimitOwnerStorage(String over) {
+    return 'رقّي الباقة أو امسح $over من المستندات علشان ترجع تستخدمها.';
+  }
+
+  @override
+  String get overLimitMember =>
+      'مالك مساحة الشغل بس يقدر يصلّح ده. لحد ما يحصل، تقدر تقرا بس مش هتقدر تبعت رسايل أو ترفع ملفات.';
+
+  @override
+  String get overLimitManageMembers => 'إدارة الأعضاء';
+
+  @override
+  String planPriceMonthly(String price) {
+    return '$price في الشهر، شامل الضريبة';
+  }
+
+  @override
+  String planPricePerSeat(String price) {
+    return '$price للمقعد في الشهر، شامل الضريبة';
+  }
+
+  @override
+  String planPriceTotal(String total, int seats) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seats,
+      locale: localeName,
+      other: '$seats مقعد',
+      few: '$seats مقاعد',
+      two: 'مقعدين',
+      one: 'مقعد واحد',
+    );
+    return '$total في الشهر لـ $_temp0';
+  }
+
+  @override
+  String planSaleBadge(int percent) {
+    return 'خصم $percent% عند الدفع';
+  }
+
+  @override
+  String planBuyNamed(String plan) {
+    return 'اشترك في $plan';
+  }
+
+  @override
+  String get planNothingToBuy => 'مفيش باقة تترقّى لها من هنا.';
+
+  @override
+  String get planUnavailableHere =>
+      'الباقات مش متاحة للشرا في النسخة دي من التطبيق.';
+
+  @override
+  String get planPendingSection => 'مستني الدفع';
+
+  @override
+  String checkoutMonthPrice(String amount) {
+    return 'شهر واحد: $amount';
+  }
+
+  @override
+  String checkoutProration(String amount) {
+    return 'باقي المدة الحالية: $amount';
+  }
+
+  @override
+  String checkoutDiscount(int percent) {
+    return 'الخصم: $percent%';
+  }
+
+  @override
+  String checkoutVat(String rate, String amount) {
+    return 'شامل ضريبة القيمة المضافة ($rate%): $amount';
+  }
+
+  @override
+  String get planStoreRestore => 'استرجاع المشتريات';
+
+  @override
+  String get planStoreRestoring => 'بندوّر على مشترياتك…';
+
+  @override
+  String get planStoreRestoreNone =>
+      'ملقيناش مشتريات نسترجعها. لو لسه شاري Pro، ممكن ياخد كام دقيقة لحد ما يظهر.';
+
+  @override
+  String get planStoreCheckAgain => 'اتأكد تاني';
+
+  @override
+  String get planStoreNotConfigured => 'Pro لسه مش متاح للشرا في التطبيق ده.';
+
+  @override
+  String get planStoreProductMissing => 'Pro لسه مش متاح في المتجر.';
+
+  @override
+  String get planStoreUnavailable =>
+      'المتجر مش متاح على الجهاز ده دلوقتي. اتأكد إنك داخل بحسابك فيه، وبعدين جرّب تاني.';
+
+  @override
+  String get planStoreLoadFailed => 'مقدرناش نوصل للمتجر.';
+
+  @override
+  String get notifPriceChangeTitle => 'سعر باقتك هيتغيّر';
+
+  @override
+  String notifPriceChangeMessage(String date, String amount) {
+    return 'من $date، كل تجديد هيكلّف $amount شامل الضريبة.';
+  }
+
+  @override
+  String get notifPriceChangeMessageNoDetails =>
+      'فيه سعر جديد هيتطبّق على التجديدات الجاية. شوف صفحة الباقة للتفاصيل.';
+
+  @override
+  String get approvalCenterHeader => 'مستنية ردّك';
+
+  @override
+  String get approvalCenterNote =>
+      'ولا واحدة من دول اتنفّذت. افتح المحادثة عشان توافق أو ترفض كل واحدة هناك.';
+
+  @override
+  String get approvalCenterOtherDevice => 'اتطلبت من جهاز تاني';
+
+  @override
+  String get approvalCenterUnknownChat => 'محادثة لسه مش على الجهاز ده';
+
+  @override
+  String get approvalCenterOpen => 'افتح المحادثة';
+
+  @override
+  String approvalCenterUntil(String time) {
+    return 'ممكن توافق عليها لحد $time';
+  }
+
+  @override
+  String get chatStepViewTooltip => 'قد إيه من الخطوات يظهر';
+
+  @override
+  String get chatStepViewSummary => 'ملخّص';
+
+  @override
+  String get chatStepViewNormal => 'عادي';
+
+  @override
+  String get chatStepViewDetailed => 'بالتفصيل';
+
+  @override
+  String chatStepsDoneCount(int done, int total) {
+    return '$done من $total خطوات خلصت';
+  }
+
+  @override
+  String chatStepsFailedCount(int count) {
+    return '$count فشلت';
+  }
+
+  @override
+  String chatStepsTotalTime(String seconds) {
+    return '$seconds ث في المجموع';
+  }
+
+  @override
+  String chatStepElapsed(String seconds) {
+    return '$seconds ث';
+  }
+
+  @override
+  String get chatStepStatusRunning => 'شغّالة';
+
+  @override
+  String get chatStepStatusNotFinished => 'ماخلصتش';
+
+  @override
+  String get chatStepStatusDone => 'خلصت';
+
+  @override
+  String get chatStepStatusPartly => 'خلصت جزئيًا';
+
+  @override
+  String get chatStepStatusFailed => 'فشلت';
+
+  @override
+  String get chatStepStatusSkipped => 'اتعدّت';
+
+  @override
+  String get chatStepStatusBlocked => 'متوقفة';
+
+  @override
+  String get chatStepStatusWaiting => 'مستنية';
+
+  @override
+  String engineeringReadFileFailed(String error) {
+    return 'مش قادر أفتح الملف ده: $error';
+  }
+
+  @override
+  String get engineeringFolderUp => 'فولدر لفوق';
+
+  @override
+  String get modelsChecking => 'بنشوف لو AURA متاحة';
+
+  @override
+  String get modelsReachable => 'AURA متاحة';
+
+  @override
+  String get modelsUnreachable => 'مش قادرين نوصل لـ AURA دلوقتي';
+
+  @override
+  String get modelsUnreachableHelp => 'اتأكد من الاتصال، وبعدين جرّب تاني.';
+
+  @override
+  String get markdownLinkTitle => 'تفتح اللينك ده؟';
+
+  @override
+  String get markdownLinkBody =>
+      'اللينك ده جاي من رد. اتأكد هو رايح فين قبل ما تفتحه.';
+
+  @override
+  String get markdownLinkOpen => 'افتح';
+
+  @override
+  String get markdownLinkCopy => 'انسخ اللينك';
+
+  @override
+  String get markdownLinkOpenFailed => 'مش قادر أفتح اللينك ده على الجهاز ده.';
+
+  @override
+  String get markdownLinkNotOpenable => 'اللينكات اللي زي دي مش بتتفتح من رد.';
+
+  @override
+  String get shortcutsTitle => 'اختصارات الكيبورد';
+
+  @override
+  String get shortcutsSectionApp => 'في أي مكان في التطبيق';
+
+  @override
+  String get shortcutsSectionChat => 'وأنت بتكتب رسالة';
+
+  @override
+  String get shortcutsSectionIde => 'الـ IDE على الكمبيوتر';
+
+  @override
+  String get shortcutsCommandPalette => 'ابحث وروح لأي مكان';
+
+  @override
+  String get shortcutsReference => 'اعرض الاختصارات دي';
+
+  @override
+  String shortcutsTab(int index) {
+    return 'افتح التاب رقم $index';
+  }
+
+  @override
+  String get shortcutsSend => 'ابعت';
+
+  @override
+  String get shortcutsNewLine => 'سطر جديد';
+
+  @override
+  String get shortcutsIdeCommandPalette => 'لوحة الأوامر';
+
+  @override
+  String get shortcutsIdeQuickOpen => 'روح لملف';
+
+  @override
+  String get shortcutsIdeSave => 'احفظ الملف';
+
+  @override
+  String get shortcutsIdeCloseTab => 'اقفل الملف';
+
+  @override
+  String get shortcutsIdeNextTab => 'الملف المفتوح اللي بعده';
+
+  @override
+  String get shortcutsIdePreviousTab => 'الملف المفتوح اللي قبله';
+
+  @override
+  String get shortcutsIdeSidebar => 'اظهر أو اخفي الشريط الجانبي';
+
+  @override
+  String get shortcutsIdeChat => 'افتح الشات';
+
+  @override
+  String get shortcutsIdeAgentPanel => 'اظهر أو اخفي لوحة الـ agent';
+
+  @override
+  String get shortcutsIdeBottomPanel => 'اظهر أو اخفي اللوحة اللي تحت';
+
+  @override
+  String get shortcutsIdeTerminal => 'افتح الـ terminal';
+
+  @override
+  String get shortcutsIdeSettings => 'الإعدادات';
+
+  @override
+  String get shortcutsIdeSuggest => 'اقترح كود هنا';
+
+  @override
+  String chatComposerQueueHint(String persona) {
+    return 'اكتب رسالتك الجاية. هتتبعت بعد ما $persona يخلّص';
+  }
+
+  @override
+  String get chatQueueButton => 'حط الرسالة دي في الدور';
+
+  @override
+  String get chatQueuedFieldHint => 'رسالتك الجاية في الدور';
+
+  @override
+  String get chatQueuedWaiting => 'في الدور. هتتبعت لما الرد ده يخلص.';
+
+  @override
+  String get chatQueuedHeld => 'متبعتتش. الرد اللي فات مخلصش، فهي مستنياك.';
+
+  @override
+  String get chatQueuedNotSent => 'في الدور ولسه متبعتتش.';
+
+  @override
+  String get chatQueuedSendNow => 'ابعتها دلوقتي';
+
+  @override
+  String get chatQueuedEdit => 'عدّلها';
+
+  @override
+  String get chatQueuedRemove => 'شيلها';
+
+  @override
+  String get chatSlashMenuLabel => 'الأوامر';
+
+  @override
+  String engineerChangedFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+      zero: 'مفيش ملفات',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesCut =>
+      'القايمة اتقطعت. في ملفات اتغيرت مش ظاهرة.';
+
+  @override
+  String get diffLayoutUnified => 'موحّد';
+
+  @override
+  String get diffLayoutSideBySide => 'جنب بعض';
+
+  @override
+  String get agentActivityTitle => 'نشاط الوكلا';
+
+  @override
+  String get agentActivityIntro =>
+      'المهام والتشغيلات والشغل اللي في الخلفية في قايمة واحدة، زي ما السيرفر سجلها.';
+
+  @override
+  String get agentActivityLive =>
+      'بتتحدث كل كام ثانية طول ما فيه حاجة شغالة أو مستنياك.';
+
+  @override
+  String get agentActivityAll => 'الكل';
+
+  @override
+  String get agentActivityWorking => 'شغال';
+
+  @override
+  String get agentActivityNeedsYou => 'مستنيك';
+
+  @override
+  String get agentActivityDone => 'خلص';
+
+  @override
+  String get agentActivityFailed => 'فشل أو اتوقف';
+
+  @override
+  String agentActivityChip(String label, int count) {
+    return '$label $count';
+  }
+
+  @override
+  String get agentActivityKindTask => 'مهمة';
+
+  @override
+  String get agentActivityKindRun => 'تشغيلة';
+
+  @override
+  String get agentActivityKindSubtask => 'شغل في الخلفية';
+
+  @override
+  String get agentActivityEmpty =>
+      'لسه مفيش حاجة. المهام اللي بتبدأها والتشغيلات اللي الوكلا بيسجلوها هتظهر هنا.';
+
+  @override
+  String get agentActivityEmptyGroup => 'مفيش حاجة في المجموعة دي دلوقتي.';
+
+  @override
+  String get agentActivityTasksFailed => 'معرفتش أحمّل المهام.';
+
+  @override
+  String get agentActivityRunsFailed => 'معرفتش أحمّل التشغيلات.';
+
+  @override
+  String get agentActivitySubtasksFailed =>
+      'معرفتش أحمّل الشغل اللي في الخلفية.';
+
+  @override
+  String agentActivityRanFor(String duration) {
+    return 'خد $duration';
+  }
+
+  @override
+  String get ideTasksActivity => 'كل نشاط الوكلا';
+
+  @override
+  String get coreUnreachableBanner =>
+      'مش قادرين نوصل لـ AURA دلوقتي. تعديلاتك محفوظة على الجهاز وهتتبعت أول ما يرجع.';
+
+  @override
+  String get coreUnreachableBannerSemantic =>
+      'تنبيه اتصال. مش قادرين نوصل لـ AURA دلوقتي. التعديلات محفوظة على الجهاز.';
+
+  @override
+  String get coreUnreachableRetry => 'جرّب تاني';
+
+  @override
+  String get coreUnreachableChecking => 'بنشوف…';
+
+  @override
+  String get chatServerApprovalsPreviewFailed =>
+      'مش قادرين نعرض الإجراء ده هيعمل إيه دلوقتي، فمينفعش توافق عليه من هنا. تقدر ترفضه.';
+
+  @override
+  String get agentTaskDeclinedByYou =>
+      'انت رفضت الإجراءات الموقوفة، فالمهمة اتوقفت.';
+
+  @override
+  String get agentTaskDeniedSnack => 'اترفض. المهمة اتوقفت.';
+
+  @override
+  String skillProposalTitle(String name) {
+    return 'لقينا مهارة للطلب ده: $name';
+  }
+
+  @override
+  String skillProposalSource(String source) {
+    return 'من $source';
+  }
+
+  @override
+  String get skillProposalSafety =>
+      'بتتحفظ كنص بس، ومفيش حاجة فيها بتتشغّل أبدًا، وAURA مش هتستخدمها غير بعد ما توافق عليها.';
+
+  @override
+  String get skillProposalApproveAndRun => 'وافق وشغّل تاني';
+
+  @override
+  String get skillProposalApprove => 'وافق';
+
+  @override
+  String get skillProposalShow => 'اعرض المهارة';
+
+  @override
+  String get skillProposalDismiss => 'تجاهل';
+
+  @override
+  String get skillApprovedForNextTime =>
+      'تمت الموافقة. AURA هتستخدمها أول ما يجي طلب يناسبها.';
+
+  @override
+  String get skillsTitle => 'المهارات';
+
+  @override
+  String get settingsSkillsSubtitle => 'إزاي AURA بتتعامل مع كل نوع طلب';
+
+  @override
+  String get skillsExplainer =>
+      'AURA بتطابق كل طلب مع مهارة وبتوريك المهارة اللي استخدمتها كخطوة. مهارات AURA نفسها موجودة دايمًا. أي مهارة تتلاقى أونلاين مش بتتضاف غير بعد ما توافق عليها.';
+
+  @override
+  String get skillsOnlineSearchOn =>
+      'لما مفيش مهارة تناسب، AURA بتدوّر في المصادر اللي صاحب السيرفر حددها.';
+
+  @override
+  String get skillsMatchingOff => 'مطابقة المهارات مقفولة على السيرفر ده.';
+
+  @override
+  String get skillsPendingHeading => 'مستنية موافقتك';
+
+  @override
+  String get skillsApprovedHeading => 'المهارات اللي وافقت عليها';
+
+  @override
+  String get skillsApprovedEmpty => 'لسه موافقتش على أي مهارة.';
+
+  @override
+  String get skillsLibraryHeading => 'مهارات AURA';
+
+  @override
+  String get skillsRemove => 'شيل';
+
+  @override
+  String skillsRemoveTitle(String name) {
+    return 'تشيل $name؟';
+  }
+
+  @override
+  String get skillsRemoveBody =>
+      'AURA هتبطل تستخدمها. ولو اتلقت تاني، هنسألك تاني.';
+
+  @override
+  String get skillsRemoved => 'اتشالت المهارة.';
+
+  @override
+  String get codeRunningOnDesktop => 'شغالة على الكمبيوتر بتاعك';
+
+  @override
+  String get codeToolRead => 'قرأ';
+
+  @override
+  String get codeToolEdited => 'عدّل';
+
+  @override
+  String get codeToolCreated => 'عمل';
+
+  @override
+  String get codeToolRan => 'شغّل';
+
+  @override
+  String get codeToolListed => 'عرض';
+
+  @override
+  String get codeToolSearched => 'دوّر في';
+
+  @override
+  String codeToolCountsLabel(int added, int removed) {
+    return '$added سطر اتضاف و$removed اتشال';
+  }
+
+  @override
+  String codeToolAddedLabel(int added) {
+    return '$added سطر اتضاف';
+  }
+
+  @override
+  String get codeNeedsApproval => 'محتاجة موافقتك';
+
+  @override
+  String codeApprovalRunCommand(String command) {
+    return 'Aura عايز يشغّل $command.';
+  }
+
+  @override
+  String codeApprovalRunCommandDesktop(String command) {
+    return 'Aura عايز يشغّل $command على الكمبيوتر بتاعك.';
+  }
+
+  @override
+  String get codeNoProjectsMatch => 'مفيش مشاريع مطابقة';
+
+  @override
+  String codeProjectUpdated(String when) {
+    return 'اتحدّث $when';
+  }
+
+  @override
+  String get codeSearchProjects => 'دوّر في المشاريع';
+
+  @override
+  String get codeApprovalsSection => 'الموافقات';
+
+  @override
+  String get codeAskBeforeCommands => 'اسأل قبل تشغيل الأوامر';
+
+  @override
+  String get codePairNewDesktop => 'اربط كمبيوتر جديد';
+
+  @override
+  String get codePairRefused =>
+      'السيرفر مقبلش كود الربط ده. ابدأ الربط من الأول علشان تاخد كود جديد.';
+
+  @override
+  String get codeNotifSessionsSection => 'جلسات الكود';
+
+  @override
+  String get codeQuietMute => 'اكتم التنبيهات في المواعيد دي';
+
+  @override
+  String get codeQuietSchedule => 'المواعيد';
+
+  @override
+  String get codePairSignInAgain =>
+      'انتهت صلاحية تسجيل الدخول. سجّل الدخول مرة أخرى، ثم اربط هذا الكمبيوتر.';
+
+  @override
+  String get codePairServerProblem =>
+      'تعذّر على الخادم الموافقة على هذا الكمبيوتر الآن. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get codeAutoApproveBody => 'يعدّل Aura الملفات دون أن يسألك.';
+
+  @override
+  String get codeCopyPairCode => 'انسخ الرمز';
+
+  @override
+  String get codeGetPairCode => 'احصل على رمز ربط';
+
+  @override
+  String get codeProjectUpdatedJustNow => 'تم التحديث الآن';
+
+  @override
+  String get codeProjectUpdatedYesterday => 'تم التحديث أمس';
+
+  @override
+  String get codeNoProjectsMatchHint => 'جرّب اسمًا آخر، أو امسح البحث.';
+
+  @override
+  String get chatsListTitle => 'المحادثات';
+
+  @override
+  String get chatsListToday => 'النهارده';
+
+  @override
+  String get chatsListYesterday => 'إمبارح';
+
+  @override
+  String get chatsListEarlier => 'قبل كده';
+
+  @override
+  String get chatsListNewChat => 'محادثة جديدة';
+
+  @override
+  String get homeDisclaimer => 'AURA ممكن يغلط، فراجع الإجابات المهمة.';
+
+  @override
+  String get sideMenuChats => 'المحادثات';
+
+  @override
+  String get sideMenuProjects => 'المشاريع';
+
+  @override
+  String get sideMenuCode => 'الكود';
+
+  @override
+  String get sideMenuSettings => 'الإعدادات';
+
+  @override
+  String get sideMenuNewChat => 'محادثة جديدة';
+
+  @override
+  String get sideMenuRecents => 'الأخيرة';
+
+  @override
+  String get sideMenuNoRecents => 'مفيش محادثات لسه';
+
+  @override
+  String get sideMenuRecentsUnavailable => 'مقدرناش نحمّل المحادثات الأخيرة';
+
+  @override
+  String get sideMenuOpen => 'افتح القايمة';
+
+  @override
+  String get sideMenuSearch => 'ابحث';
+
+  @override
+  String get sideMenuOpenSettings => 'افتح الإعدادات';
+
+  @override
+  String get settingsPageTitle => 'الإعدادات';
+
+  @override
+  String get settingsEditProfile => 'عدّل الملف الشخصي';
+
+  @override
+  String get settingsSectionAppearanceTheme => 'الألوان';
+
+  @override
+  String get sideMenuTasks => 'المهام';
+
+  @override
+  String get tasksViewTasks => 'اعرض المهام';
+
+  @override
+  String get settingsTasksSubtitle =>
+      'الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه';
+
+  @override
+  String get settingsSectionLegal => 'الشروط والسياسات';
+
+  @override
+  String get legalLinkOpenFailed =>
+      'مقدرناش نفتح الصفحة. راجع المتصفح وجرب تاني.';
+
+  @override
+  String get loginFirebaseUnavailable =>
+      'تسجيل الدخول مش متاح في النسخة دي. حدّث التطبيق أو جرّب نسخة الويب.';
+
+  @override
+  String get passwordRequired => 'اكتب الباسورد.';
+
+  @override
+  String onboardingPageOf(int current, int total) {
+    return 'صفحة $current من $total';
+  }
+
+  @override
+  String get memoryAddTooltip => 'ضيف ذكرى';
+
+  @override
+  String get voiceLiveMicDenied =>
+      'الصوت المباشر محتاج المايك. اسمح لـ AURA بيه من إعدادات الموبايل، وبعدين دوس «جرّب تاني».';
+
+  @override
+  String get voiceLiveStartFailed =>
+      'الصوت المباشر مقدرش يبدأ. اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String get automationsErrorGithubToken =>
+      'GitHub مقبلش الـ token. راجعه وجرّب تاني.';
+
+  @override
+  String get automationsErrorGithubNotFound =>
+      'GitHub ملقاش الريبو ده، أو الـ token مالوش صلاحية يشوفه.';
+
+  @override
+  String get automationsErrorTryAgain => 'اتأكد من الاتصال وجرّب تاني.';
+
+  @override
+  String editorQuickOpenShortcut(String shortcut) {
+    return 'فتح سريع ($shortcut)';
+  }
+
+  @override
+  String get ideRemoteSignedOut =>
+      'تم تسجيل خروجك من AURA. سجّل الدخول مرة أخرى ثم حاول مجددًا.';
+
+  @override
+  String get ideRemoteForbidden =>
+      'هذا الحساب غير مسموح له باستخدام التحكم عن بُعد.';
+
+  @override
+  String get ideRemoteLinkGone =>
+      'هذا الهاتف لم يعد مرتبطًا. تم تحديث القائمة.';
+
+  @override
+  String get ideRemoteUnavailable =>
+      'التحكم عن بُعد غير متاح على خادم AURA هذا.';
+
+  @override
+  String get ideRemoteTooManyLinks =>
+      'هذا الحساب مرتبط بأقصى عدد مسموح من الأجهزة. ألغِ ربط واحد منها ثم حاول مجددًا.';
+
+  @override
+  String get ideRemoteError =>
+      'تعذّر على التحكم عن بُعد تنفيذ ذلك. حاول مجددًا.';
+
+  @override
+  String ideRemoteUnlinkTitle(String phone) {
+    return 'إلغاء ربط $phone؟';
+  }
+
+  @override
+  String ideRemoteUnlinkBody(String phone) {
+    return 'لن يتمكن $phone من الوصول إلى هذا الكمبيوتر بعد الآن، وسيُحذف ما شاركه هذا الـ IDE معه. لربطه مرة أخرى، استخدم مفتاحًا جديدًا من الهاتف.';
+  }
+
+  @override
+  String get toolStateRunning => 'شغّالة';
+
+  @override
+  String get toolStateNotFinished => 'ماخلصتش';
+
+  @override
+  String get toolStateDone => 'خلصت';
+
+  @override
+  String get toolStateFailed => 'فشلت';
+
+  @override
+  String get toolStateRefused => 'اترفضت';
+
+  @override
+  String get toolStateAwaitingApproval => 'مستنية موافقتك';
+
+  @override
+  String toolStateSemantics(String tool, String state) {
+    return '$tool، $state';
+  }
+
+  @override
+  String get toolRefusedPolicy => 'مش مسموح لحسابك';
+
+  @override
+  String toolRefusedDailyCap(String localTime) {
+    return 'وصلت للحد اليومي. بيتصفّر الساعة 00:00 UTC ($localTime بتوقيتك)';
+  }
+
+  @override
+  String get toolsTitle => 'الأدوات';
+
+  @override
+  String get settingsToolsSubtitle => 'إيه اللي AURA تقدر تستخدمه عشانك هنا';
+
+  @override
+  String get toolsEmptyTitle => 'مفيش أدوات هنا لسه';
+
+  @override
+  String get toolsEmptyMessage =>
+      'مفيش دلوقتي أدوات AURA تقدر تستخدمها عشانك هنا.';
+
+  @override
+  String get toolsLoadFailed => 'مقدرناش نحمّل الأدوات';
+
+  @override
+  String get toolsRetry => 'جرّب تاني';
+
+  @override
+  String get toolsAsksBeforeRunning => 'بتسألك قبل ما تتنفّذ';
+
+  @override
+  String get toolsAsksOnOutsideContent =>
+      'بتسألك لما المحادثة تستخدم محتوى من برّه';
+
+  @override
+  String get toolCategoryUtility => 'أدوات مساعدة';
+
+  @override
+  String get toolCategoryKnowledge => 'المعرفة';
+
+  @override
+  String get toolCategoryMemory => 'الذاكرة';
+
+  @override
+  String get toolCategoryProductivity => 'الإنتاجية';
+
+  @override
+  String get toolCategoryCommunication => 'التواصل';
+
+  @override
+  String get toolCategoryDevelopment => 'البرمجة';
+
+  @override
+  String get toolCategoryData => 'البيانات';
+
+  @override
+  String get toolCategoryMedia => 'الوسائط';
+
+  @override
+  String get toolCategorySystem => 'النظام';
+
+  @override
+  String get toolCategoryOther => 'أدوات تانية';
+
+  @override
+  String get sideMenuInbox => 'الوارد';
+
+  @override
+  String get sideMenuPlan => 'الخطة';
+
+  @override
+  String get sideMenuPlanHint => 'المهام · الأهداف';
+
+  @override
+  String get sideMenuLibrary => 'المكتبة';
+
+  @override
+  String get sideMenuLibraryHint => 'الذاكرة · المهارات';
+
+  @override
+  String inboxBadgeLabel(int count) {
+    return '$count مستنيين منك رد';
+  }
+
+  @override
+  String inboxNeedsYou(int count) {
+    return 'مستنيك · $count';
+  }
+
+  @override
+  String get inboxNothingNeedsYou => 'مفيش حاجة مستنياك دلوقتي.';
+
+  @override
+  String get inboxUpdates => 'التحديثات';
+
+  @override
+  String get inboxNoUpdates => 'مفيش تحديثات لسه.';
+
+  @override
+  String get inboxKindChat => 'محادثة';
+
+  @override
+  String get inboxKindCode => 'جلسة كود';
+
+  @override
+  String get inboxKindBuild => 'بناء';
+
+  @override
+  String get inboxDecideWhereAsked =>
+      'وافق أو ارفض كل واحدة من الكارت بتاعها، في المكان اللي اتطلبت فيه.';
+
+  @override
+  String get inboxOpen => 'افتح';
+
+  @override
+  String get inboxApprovalHistory => 'سجل الموافقات';
+
+  @override
+  String get inboxApprovalHistorySubtitle =>
+      'اللي AURA طلبت تعمله واللي اتقرر فيه';
+
+  @override
+  String get inboxMarkAllRead => 'علّم الكل كمقروء';
+
+  @override
+  String get inboxNotificationSettings => 'إعدادات الإشعارات';
+
+  @override
+  String get libraryTabAgents => 'الوكلاء';
+
+  @override
+  String get codeNew => 'جديد';
+
+  @override
+  String get codeNewSheetTitle => 'ابدأ حاجة جديدة';
+
+  @override
+  String get codeNewSession => 'جلسة';
+
+  @override
+  String get codeNewSessionHint => 'على الكمبيوتر بتاعك أو على السحابة';
+
+  @override
+  String get codeNewBuild => 'بناء';
+
+  @override
+  String get codeNewBuildHint => 'سلّم الشغلانة كلها للوكيل';
+
+  @override
+  String get codeNewVoice => 'اوصفها بصوتك';
+
+  @override
+  String get codeNewVoiceHint => 'قول عايز تبني إيه';
+
+  @override
+  String get codeTabActivity => 'النشاط';
+
+  @override
+  String get codeActivityRunning => 'شغال';
+
+  @override
+  String get codeActivityBuilds => 'البناء';
+
+  @override
+  String get codeActivityChanges => 'التغييرات';
+
+  @override
+  String get codeActivityBackground => 'في الخلفية';
+
+  @override
+  String get settingsAccountSubtitle =>
+      'الملف الشخصي، تسجيل الدخول، حذف الحساب';
+
+  @override
+  String get settingsGroupWorkspace => 'مساحة العمل والباقة';
+
+  @override
+  String get settingsGroupWorkspaceSubtitle =>
+      'الفريق، محادثات الفريق، الباقة، الاستهلاك';
+
+  @override
+  String get settingsGroupConnections => 'الاتصالات';
+
+  @override
+  String get settingsGroupConnectionsSubtitle =>
+      'الكمبيوترات، GitHub، Gmail، Drive، السيرفر';
+
+  @override
+  String get settingsGroupCodeSubtitle => 'إعدادات المهندس، مواعيد الإشعارات';
+
+  @override
+  String get settingsGroupAppearanceSubtitle => 'الألوان واللغة';
+
+  @override
+  String get settingsGroupHelp => 'المساعدة والشروط';
+
+  @override
+  String get settingsGroupHelpSubtitle => 'رأيك، حالة AURA، الشروط، الخصوصية';
+
+  @override
+  String get settingsCodeNotifications => 'الإشعارات وساعات الهدوء';
+
+  @override
+  String get settingsCodeUsageTitle => 'استهلاك الكود';
+
+  @override
+  String get ideActivityAgent => 'الوكيل';
+
+  @override
+  String ideActivityAgentBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count حاجة مستنياك',
+      many: '$count حاجة مستنياك',
+      few: '$count حاجات مستنياك',
+      two: 'حاجتين مستنيينك',
+      one: 'حاجة واحدة مستنياك',
+    );
+    return 'الوكيل، $_temp0';
+  }
+
+  @override
+  String get ideAgentTabChats => 'المحادثات';
+
+  @override
+  String get ideAgentTabTasks => 'المهام';
+
+  @override
+  String get ideAgentTabApprovals => 'الموافقات';
+
+  @override
+  String ideAgentTabApprovalsCount(int count) {
+    return 'الموافقات · $count';
+  }
+
+  @override
+  String get ideAgentTasksWaiting => 'مستنياك';
+
+  @override
+  String get ideAgentTasksRunning => 'شغالة';
+
+  @override
+  String get ideAgentTasksDone => 'خلصت قريب';
+
+  @override
+  String get ideAgentTasksEmpty =>
+      'لسه مفيش مهام ولا تشغيلات ولا شغل في الخلفية.';
+
+  @override
+  String get ideAgentTasksNew => 'مهمة جديدة';
+
+  @override
+  String get ideAgentTaskBranches => 'فروع المهام';
+
+  @override
+  String get ideApprovalsOnThisComputer => 'على الكمبيوتر ده';
+
+  @override
+  String get ideApprovalsInChats => 'في المحادثات';
+
+  @override
+  String get ideApprovalsEmpty => 'مفيش حاجة مستنية موافقتك.';
+
+  @override
+  String get ideApprovalsHistory => 'سجل الموافقات';
+
+  @override
+  String get ideInboxTitle => 'الوارد';
+
+  @override
+  String ideInboxBadge(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count حاجة مستنياك',
+      many: '$count حاجة مستنياك',
+      few: '$count حاجات مستنياك',
+      two: 'حاجتين مستنيينك',
+      one: 'حاجة واحدة مستنياك',
+    );
+    return 'الوارد، $_temp0';
+  }
+
+  @override
+  String get ideInboxEmpty => 'مفيش حاجة مستنياك دلوقتي.';
+
+  @override
+  String ideInboxRunCommand(String command, String project) {
+    return 'تشغيل $command في $project';
+  }
+
+  @override
+  String ideInboxRun(String command) {
+    return 'تشغيل $command';
+  }
+
+  @override
+  String get ideInboxFromChat => 'من محادثة';
+
+  @override
+  String ideInboxTasksWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مهمة مستنياك',
+      many: '$count مهمة مستنياك',
+      few: '$count مهام مستنياك',
+      two: 'مهمتين مستنيينك',
+      one: 'مهمة واحدة مستنياك',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ideInboxOpenApprovals => 'افتح الموافقات';
+
+  @override
+  String get ideInboxUpdates => 'التحديثات';
+
+  @override
+  String get ideMenuAgent => 'الوكيل';
+
+  @override
+  String get ideCmdShowAgentPanel => 'إظهار لوحة الوكيل';
+
+  @override
+  String get ideCmdShowApprovals => 'إظهار الموافقات';
+
+  @override
+  String get ideSettingsMoreInAccount => 'باقي الإعدادات في إعدادات الحساب';
+
+  @override
+  String get ideSettingsConnections => 'الاتصالات';
+
+  @override
+  String get chatPersonaAuto => 'أورا';
+
+  @override
+  String chatAgentHelpedBy(String names) {
+    return 'بمساعدة $names';
   }
 }

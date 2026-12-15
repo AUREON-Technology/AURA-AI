@@ -101,7 +101,7 @@ test.describe("BFF proxy and auth routes refuse cross-site writes (INT-009)", ()
 
 test("an incomplete GDPR forget is reported as incomplete, with what failed (INT-008)", async ({ page }) => {
   await loginAs(page, "SuperAdmin mock login");
-  await page.getByRole("link", { name: "Access" }).click();
+  await page.getByRole("link", { name: "People and billing" }).click();
   await page.getByPlaceholder("email or auth subject").fill("partial@example.com");
   await page.getByRole("button", { name: "Forget" }).click();
   await confirm(page, "partial@example.com");
@@ -152,7 +152,8 @@ test("a failed Enable/Disable shows the gateway's message (INT-032)", async ({ p
 
 test("a namespaced local model is deleted with its '/' still encoded (INT-031)", async ({ page }) => {
   await loginAs(page, "SuperAdmin mock login");
-  await page.getByRole("link", { name: "Models" }).click();
+  await page.getByRole("link", { name: "AI stack" }).click();
+  await page.getByRole("link", { name: "Models", exact: true }).click();
   const item = page.getByRole("listitem").filter({ hasText: "library/llama3:8b" });
   await item.getByRole("button", { name: "Delete" }).click();
   await confirm(page, "library/llama3:8b");

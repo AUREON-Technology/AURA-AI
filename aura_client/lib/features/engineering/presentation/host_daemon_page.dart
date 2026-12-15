@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,7 +24,11 @@ import 'remote_control_toggle.dart';
 /// grant/trust/revoke workspace roots, and browse them. Everything here talks to the daemon's
 /// local control server (`hostd_control_client.dart`), never to the AURA backend directly.
 class HostDaemonPage extends ConsumerStatefulWidget {
-  const HostDaemonPage({super.key});
+  const HostDaemonPage({super.key, this.platform});
+
+  /// The platform to decide availability for; null is the one this app runs on. Tests pass a
+  /// desktop platform, since a widget test runs as Android by default.
+  final TargetPlatform? platform;
 
   @override
   ConsumerState<HostDaemonPage> createState() => _HostDaemonPageState();
@@ -128,22 +133,33 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
       confirmLabel: context.l10n.engineeringRevoke,
       cancelLabel: context.l10n.cancel,
       confirmDestructive: true,
-      onConfirm: () => Navigator.of(context).pop(true),
+      onConfirm: () => Navigator.of(context, rootNavigator: true).pop(true),
     );
-    if (confirmed != true) return;
-    await ref.read(hostdControlClientProvider).revokeRoot(path);
-    ref.invalidate(hostdStatusProvider);
+    if (confirmed != true || !mounted) return;
+    await _changeRoot(() => ref.read(hostdControlClientProvider).revokeRoot(path));
   }
 
-  Future<void> _setTrusted(String path, bool trusted) async {
-    await ref.read(hostdControlClientProvider).setTrusted(path, trusted);
+  Future<void> _setTrusted(String path, bool trusted) =>
+      _changeRoot(() => ref.read(hostdControlClientProvider).setTrusted(path, trusted));
+
+  /// Runs a root change against the daemon. A daemon that refuses it, or has stopped since the
+  /// page loaded, is said in words (the same `describeHostdError` text the other actions on this
+  /// page show) instead of surfacing as an unhandled async error. The status is refreshed either way.
+  Future<void> _changeRoot(Future<void> Function() change) async {
+    try {
+      await change();
+    } on HostdControlError catch (error) {
+      if (mounted) AuraSnackbar.show(context, message: describeHostdError(error), kind: AuraSnackbarKind.error);
+    } on HostdControlUnavailable catch (error) {
+      if (mounted) AuraSnackbar.show(context, message: describeHostdError(error), kind: AuraSnackbarKind.error);
+    }
     ref.invalidate(hostdStatusProvider);
   }
 
   @override
   Widget build(BuildContext context) {
-    // A browser cannot start or reach a local daemon; say where to pair one instead.
-    if (!localDaemonAvailable()) return const WebDaemonNotice();
+    // A browser or a phone cannot start or reach a local daemon; say where to pair one instead.
+    if (!localDaemonAvailable(platform: widget.platform)) return WebDaemonNotice(phone: !kIsWeb);
     final palette = AuraPalette.of(context);
     final statusAsync = ref.watch(hostdStatusProvider);
     final supervisor = ref.watch(hostdSupervisorProvider);
@@ -330,7 +346,7 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.folder_outlined),
-              title: Text(root.path, style: const TextStyle(fontFamily: 'Courier', fontSize: 13)),
+              title: Text(root.path, style: AuraTypography.code(palette, fontSize: 13)),
               subtitle: Text(
                 root.trusted
                     ? context.l10n.engineeringRootTrusted
@@ -372,7 +388,8 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
             width: double.infinity,
             padding: const EdgeInsets.all(AuraSpacing.sm),
             decoration: BoxDecoration(
-              color: Colors.black,
+              color: palette.background,
+              border: Border.all(color: palette.border),
               borderRadius: BorderRadius.circular(AuraRadius.sm),
             ),
             child: ListView.builder(
@@ -382,7 +399,7 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
                 final line = lines[lines.length - 1 - index];
                 return Text(
                   line,
-                  style: const TextStyle(fontFamily: 'Courier', fontSize: 11, color: Colors.white),
+                  style: AuraTypography.terminal(palette, fontSize: 11),
                 );
               },
             ),

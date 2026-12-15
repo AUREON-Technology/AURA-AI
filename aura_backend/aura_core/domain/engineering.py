@@ -21,7 +21,7 @@ from .identifiers import EngineerRunId, UserId, WorkspaceId
 
 __all__ = [
     "EngineerRunStatus", "EngineerRun", "WorkspaceStatus", "AgentWorkspace",
-    "ENGINEER_CONSENT_NOTICE_VERSION", "EngineerConsent",
+    "ENGINEER_CONSENT_NOTICE_VERSION", "EngineerConsent", "EngineerRunMeta",
 ]
 
 
@@ -68,6 +68,23 @@ class EngineerRun:
     removed: int | None = None
     diff: str | None = None
     blocks: tuple[Mapping[str, Any], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class EngineerRunMeta:
+    """What an operator may see of an engineer run (ENG-A01): who, which tool, how it ended, when.
+
+    Deliberately not :class:`EngineerRun`. The goal, the command output, the diff and the file
+    path are the user's work, so the operator view never loads them -- a row of this type cannot
+    leak what it does not carry.
+    """
+
+    id: EngineerRunId
+    user_id: UserId
+    persona: str
+    tool: str
+    status: str
+    created_at: datetime
 
 
 class WorkspaceStatus:

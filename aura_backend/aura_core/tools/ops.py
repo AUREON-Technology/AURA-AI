@@ -49,6 +49,10 @@ _DEPLOYMENT_LOGS = ("query($d:String!,$n:Int!,$f:String,$a:DateTime){deploymentL
                     "filter:$f,startDate:$a){timestamp message severity}}")
 
 OPS_TOOL_NAMES: frozenset[str] = frozenset({"check_platform_health", "query_telemetry"})
+#: The grant every operator read tool requires (TL-001; owner decisions D-2, F-1). Spelled here
+#: rather than imported because engines may not import ``security``; it must equal
+#: ``security.role_capabilities.OPS_READ`` (pinned by ``tests/unit/test_ops_tools.py``).
+OPS_READ_CAPABILITY = "ops_read"
 #: The only paths the health tool requests.
 HEALTH_PATHS: tuple[str, ...] = ("/health/live", "/health/version", "/health/ready")
 #: Cloudflare-fronted APIs (Railway's) refuse urllib's default agent string with error 1010.
@@ -302,6 +306,7 @@ def build_ops_tools(
                   minimum=1, maximum=6),
             category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.PUBLIC, timeout_s=120.0,
             max_result_chars=12_000, tags=("untrusted_content", NETWORK_TAG),
+            required_capability=OPS_READ_CAPABILITY,
         )
         async def check_platform_health(origin: str | None = None, expected_git_sha: str | None = None,
                                         expected_schema_revision: str | None = None, attempts: int = 2) -> str:
@@ -365,6 +370,7 @@ def build_ops_tools(
                   default=200, minimum=1, maximum=500),
             category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.CONFIDENTIAL, timeout_s=60.0,
             max_result_chars=16_000, tags=("untrusted_content", NETWORK_TAG),
+            required_capability=OPS_READ_CAPABILITY,
         )
         async def query_telemetry(source: str, query: str, minutes: int = 60, limit: int = 200) -> str:
             name = "query_telemetry"

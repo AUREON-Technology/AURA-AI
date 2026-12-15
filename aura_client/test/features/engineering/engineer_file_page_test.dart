@@ -8,6 +8,7 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/engineering/data/engineer_file_repository.dart';
 import 'package:aura_client/features/engineering/presentation/cloud_session_page.dart' show CloudSessionStart;
 import 'package:aura_client/features/engineering/presentation/engineer_file_page.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_remote_session_page.dart' show RemoteSessionStart;
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -199,7 +200,8 @@ void main() {
         GoRoute(
           path: '/engineer-remote-session/:id',
           builder: (_, state) {
-            pushed.add('ide ${state.pathParameters['id']} ${state.extra}');
+            final start = state.extra as RemoteSessionStart;
+            pushed.add('ide ${state.pathParameters['id']} send=${start.send} ${start.message}');
             return const Scaffold(body: Text('ide session'));
           },
         ),
@@ -228,7 +230,7 @@ void main() {
       await pumpPage(tester, repo, target);
       expect(find.text('server.js'), findsWidgets);
       expect(find.textContaining('+9 −2'), findsOneWidget);
-      expect(find.textContaining('+new line'), findsOneWidget);
+      expect(find.text('new line'), findsOneWidget, reason: 'the sign sits in its own column');
       expect(find.byKey(const Key('copy-diff')), findsOneWidget);
       expect(find.byKey(const Key('engineer-file-undo')), findsNothing);
       expect(find.byKey(const Key('engineer-file-ask')), findsNothing, reason: 'a run names no session');
@@ -317,23 +319,107 @@ void main() {
       expect(find.byKey(const Key('engineer-file-ask')), findsOneWidget);
     });
 
-    testWidgets('Ask Aura opens the cloud session with the file named in the box, not sent', (tester) async {
+    testWidgets('Ask Aura is a pill message box at the foot of the page, with the design\'s hint', (tester) async {
+      await pumpPage(tester, _Repo(cloudFile()), target);
+      final composer = find.byKey(const Key('engineer-file-ask'));
+      expect(composer, findsOneWidget);
+      expect(find.descendant(of: composer, matching: find.text(_l('en').engineerFileAsk)), findsOneWidget);
+      expect(find.widgetWithText(AuraButton, _l('en').engineerFileAsk), findsNothing, reason: 'no longer a full-width button');
+      final pill = tester.widget<Container>(find.byKey(const Key('engineer-composer')));
+      expect((pill.decoration! as BoxDecoration).borderRadius, BorderRadius.circular(AuraRadius.pill));
+      expect(
+        tester.getBottomLeft(composer).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const Key('engineer-file-undo'))).dy),
+        reason: 'the box is the last thing on the page',
+      );
+    });
+
+    testWidgets('an empty box sends nothing', (tester) async {
       final pushed = await pumpPage(tester, _Repo(cloudFile()), target);
-      await tester.tap(find.byKey(const Key('engineer-file-ask')));
+      expect(tester.widget<IconButton>(find.byKey(const Key('engineer-file-ask-send'))).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('engineer-file-ask-field')), '   ');
+      await tester.pump();
+      expect(tester.widget<IconButton>(find.byKey(const Key('engineer-file-ask-send'))).onPressed, isNull);
+      await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(pushed.single, 'cloud s1 send=false ${_l('en').engineerFileAskMessage('src/a.js')}');
+      expect(pushed, isEmpty);
+    });
+
+    testWidgets('Ask Aura goes back to the cloud session and sends the question with the file named', (tester) async {
+      final pushed = await pumpPage(tester, _Repo(cloudFile()), target);
+      await tester.enterText(find.byKey(const Key('engineer-file-ask-field')), ' Why this limit? ');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('engineer-file-ask-send')));
+      await tester.pumpAndSettle();
+      expect(pushed.single, 'cloud s1 send=true ${_l('en').engineerFileAskMessage('src/a.js')}Why this limit?');
     });
   });
 
   group('an IDE session\'s file', () {
     const target = EngineerFileTarget.ide('i1', path: 'a.py', added: 1, removed: 0);
 
-    testWidgets('never offers Undo (the route is the cloud\'s); Ask goes to the IDE session', (tester) async {
+    testWidgets('never offers Undo (the route is the cloud\'s); Ask sends to the IDE session', (tester) async {
       final pushed = await pumpPage(tester, _Repo(const EngineerFile(path: 'a.py', diff: _diff, undoable: true)), target);
       expect(find.byKey(const Key('engineer-file-undo')), findsNothing);
-      await tester.tap(find.byKey(const Key('engineer-file-ask')));
+      await tester.enterText(find.byKey(const Key('engineer-file-ask-field')), 'Is this safe?');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(pushed.single, 'ide i1 ${_l('en').engineerFileAskMessage('a.py')}');
+      expect(pushed.single, 'ide i1 send=true ${_l('en').engineerFileAskMessage('a.py')}Is this safe?');
+    });
+  });
+
+  group('the diff in the file view', () {
+    const target = EngineerFileTarget.run('r1', path: 'src/server.js', added: 2, removed: 1);
+
+    List<Container> rows(WidgetTester tester, String kind) => tester
+        .widgetList<Container>(find.byWidgetPredicate((w) =>
+            w is Container && w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.endsWith('-$kind')))
+        .toList();
+
+    String gutter(WidgetTester tester, Container row) {
+      final texts = tester.widgetList<Text>(find.descendant(of: find.byWidget(row), matching: find.byType(Text))).toList();
+      return texts.first.data ?? '';
+    }
+
+    testWidgets('has a line-number gutter: old numbers for removed lines, new ones otherwise', (tester) async {
+      await pumpPage(tester, _Repo(const EngineerFile(path: 'src/server.js', diff: _diff)), target);
+      expect(find.byKey(const Key('diff-numbered')), findsOneWidget);
+      expect(rows(tester, 'hunk'), hasLength(1));
+      expect(gutter(tester, rows(tester, 'context').single), '1');
+      expect(gutter(tester, rows(tester, 'removed').single), '2');
+      expect(rows(tester, 'added').map((r) => gutter(tester, r)), ['2', '3']);
+    });
+
+    testWidgets('tints added rows green and removed rows red, from the palette at low alpha', (tester) async {
+      await pumpPage(tester, _Repo(const EngineerFile(path: 'src/server.js', diff: _diff)), target);
+      final palette = AuraPalette.of(tester.element(find.byKey(const Key('diff-numbered'))));
+      final removed = rows(tester, 'removed').single.color!;
+      final added = rows(tester, 'added').first.color!;
+      expect(removed, palette.danger.withValues(alpha: removed.a));
+      expect(added, palette.success.withValues(alpha: added.a));
+      expect(removed.a, lessThan(0.3));
+      expect(added.a, lessThan(0.3));
+      expect(rows(tester, 'context').single.color, isNull);
+    });
+
+    testWidgets('the app bar has the name centred, the folder under it, and Copy', (tester) async {
+      await pumpPage(tester, _Repo(const EngineerFile(path: 'src/server.js', diff: _diff)), target);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).centerTitle, isTrue);
+      expect(find.byKey(const Key('engineer-file-folder')), findsOneWidget);
+      expect(find.text('src/'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.byKey(const Key('copy-diff'))),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('in Arabic the diff and its gutter stay left to right', (tester) async {
+      await pumpPage(tester, _Repo(const EngineerFile(path: 'src/server.js', diff: _diff)), target, locale: 'ar');
+      expect(Directionality.of(tester.element(find.byKey(const Key('engineer-file-tabs')))), TextDirection.rtl);
+      expect(Directionality.of(tester.element(find.byKey(const Key('diff-numbered')))), TextDirection.ltr);
+      final gutterX = tester.getCenter(find.text('3')).dx;
+      final lineX = tester.getCenter(find.text('another line')).dx;
+      expect(gutterX, lessThan(lineX), reason: 'the gutter is on the left whatever the language');
     });
   });
 
@@ -395,7 +481,7 @@ void main() {
       );
       expect(find.text(_l('en').engineerFileStateUncommitted), findsOneWidget);
       expect(find.text(_l('en').engineerFileStatePushed), findsOneWidget);
-      await tester.tap(find.text('src/a.js'));
+      await tester.tap(find.byKey(const Key('changed-file-src/a.js')));
       await tester.pumpAndSettle();
       expect(opened.single, const EngineerFileTarget.cloud('s1', path: 'src/a.js'));
     });

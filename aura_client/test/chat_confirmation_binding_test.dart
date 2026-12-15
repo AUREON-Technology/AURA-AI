@@ -4,6 +4,7 @@ import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -25,6 +26,10 @@ class _RecordingSseClient extends SseAgentClient {
 
   final List<({String message, List<String> approvalIds})> requests = [];
 
+  /// When set, the request is refused with this before any frame, as the gateway does for a plan
+  /// limit or a withdrawn consent (both raised before the held turn is consumed).
+  AuraApiError? refuseWith;
+
   @override
   Stream<SseChatEvent> streamAgentEvents({
     required String message,
@@ -42,6 +47,7 @@ class _RecordingSseClient extends SseAgentClient {
     bool desktopTaskIsolation = false,
   }) async* {
     requests.add((message: message, approvalIds: List.of(approvalIds)));
+    if (refuseWith != null) throw refuseWith!;
     yield SseChatEvent.fromWire('token', {'text': 'Done.'});
     yield SseChatEvent.fromWire('done', {'turn_id': 'turn-resumed', 'pending_tool_calls': []});
   }
@@ -142,6 +148,27 @@ void main() {
     expect(left.map((c) => c.approvalId), ['apr.tok2.n1']);
   });
 
+  // AP-02: a refusal raised before the server consumes the held turn leaves the approval unspent,
+  // so the card must stay -- clearing it would strand a call the server still holds.
+  for (final refusal in [
+    (402, '{"error":"plan_limit","message":"limit","retryable":false,"details":{"limit":"messages"}}'),
+    (403, '{"error":"consent_required","message":"consent","retryable":false,"details":{}}'),
+  ]) {
+    test('a ${refusal.$1} on the approval resend keeps the held call approvable', () async {
+      sse.refuseWith = AuraApiError.fromResponse(statusCode: refusal.$1, body: refusal.$2);
+      final ok = await container
+          .read(chatRepositoryProvider)
+          .confirmPendingCalls(conversationId: 'conv-1', calls: [_turnOneCall]);
+
+      expect(ok, isTrue); // accepted by the client, as for a connection failure
+      expect(sse.requests.single.approvalIds, ['apr.tok1.n1']);
+      expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId),
+          containsAll(['apr.tok1.n1', 'apr.tok2.n1']));
+      final meta = TurnMeta.decode((await (db.select(db.messages)..where((m) => m.id.equals('a1'))).getSingle()).turnMetaJson);
+      expect(meta.confirmationResolved, isFalse);
+    });
+  }
+
   test('approval is refused while another reply is streaming, and nothing is lost', () async {
     container.read(streamingMessagesProvider.notifier).start('conv-1', 'a2');
 
@@ -184,7 +211,9 @@ void main() {
   // Audit E2 (2026-11-30): rejecting only resolved the card on this device, so the call stayed
   // approvable elsewhere and the ledger recorded an expiry instead of the person's "no".
   test('rejecting also refuses the held turn on the server', () async {
-    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+    final delivered = await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    expect(delivered, isTrue);
 
     expect(gatewayRequests.map((r) => '${r.method} ${r.url.path}'),
         ['POST /api/v3/approvals/apr.tok1.n1/reject']);
@@ -192,7 +221,9 @@ void main() {
 
   test('a server that already resolved it (409) still leaves the card resolved here', () async {
     gatewayStatus = 409;
-    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+    final delivered = await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    expect(delivered, isTrue, reason: 'nothing is left to refuse, so the "no" is not lost');
 
     expect(gatewayRequests, hasLength(1));
     expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);
@@ -213,7 +244,11 @@ void main() {
 
   test('a reject the server cannot take (503) still clears the card here', () async {
     gatewayStatus = 503;
-    await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+    final delivered = await container.read(chatRepositoryProvider).rejectPendingCalls([_turnOneCall]);
+
+    // ENG-C05 (audit 2026-12-08): the caller learns the refusal did not reach the server, so the
+    // screen can say the call stays approvable elsewhere until it expires.
+    expect(delivered, isFalse);
 
     expect(gatewayRequests, hasLength(1));
     expect(container.read(pendingConfirmationProvider).map((c) => c.approvalId), ['apr.tok2.n1']);

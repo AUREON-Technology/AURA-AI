@@ -195,9 +195,11 @@ class WorkspaceManager:
                 handle = await self._runner.open_workspace(existing.id.value)
                 return OpenWorkspace(record=existing, handle=handle)
 
-            evicted += await self._make_room_to_run(now, keep=existing.id if existing else None)
+            evicted += await self._make_room_to_run(
+                now, keep=existing.id if existing else None, for_user=user_id
+            )
             if existing is None:
-                evicted += await self._make_room_to_exist(now)
+                evicted += await self._make_room_to_exist(now, for_user=user_id)
             self._check_memory()
 
             if existing is None:
@@ -453,7 +455,7 @@ class WorkspaceManager:
             raise refusal
 
     async def _make_room_to_run(
-        self, now: datetime, *, keep: WorkspaceId | None
+        self, now: datetime, *, keep: WorkspaceId | None, for_user: UserId | None = None
     ) -> list[str]:
         """Pause least-recently-used hot workspaces until one more may run."""
         if self._max_running < 1:
@@ -472,7 +474,7 @@ class WorkspaceManager:
             # list_all is most-recently-active first, so the last entry is the LRU one.
             victim = hot[-1]
             await self._pause(victim, now)
-            evicted.append(f"paused {victim.repo}")
+            evicted.append(f"paused {_seen_by(victim, for_user)}")
             if len(evicted) > self._max_workspaces + self._max_running:
                 # Pausing is not changing the store's view of the victim: a store bug, and a loop
                 # that would otherwise spin forever holding the admission lock for every user.
@@ -481,7 +483,9 @@ class WorkspaceManager:
                     tool="open_workspace",
                 )
 
-    async def _make_room_to_exist(self, now: datetime) -> list[str]:
+    async def _make_room_to_exist(
+        self, now: datetime, *, for_user: UserId | None = None
+    ) -> list[str]:
         """Destroy least-recently-used workspaces until one more may exist.
 
         This one deletes a real checkout, so it is deliberately the last resort and is always
@@ -494,13 +498,40 @@ class WorkspaceManager:
                 tool="open_workspace",
             )
         evicted: list[str] = []
+        # Since nobody's checkout is taken for someone else (OD-1), one person could otherwise
+        # fill every slot and lock everyone else out until the TTL reaper. On the shared host a
+        # person keeps at most all but one slot; past that their own oldest goes first.
+        per_person = max(1, self._max_workspaces - 1)
+        if for_user is not None:
+            own = [w for w in await self._store.list_all() if w.user_id == for_user]
+            while len(own) >= per_person:
+                victim = own.pop()
+                await self.destroy(victim)
+                evicted.append(f"removed {victim.repo} (your workspace limit reached)")
         while True:
             everything = list(await self._store.list_all())
             if len(everything) < self._max_workspaces or not everything:
                 return evicted
-            victim = everything[-1]
+            # OD-1 (owner decision 2026-12-10): a full host never deletes *another person's*
+            # checkout -- their unpushed branch is not this caller's to spend. Only the caller's
+            # own least-recently-used workspace may go; with none of theirs left, refuse.
+            # Pausing someone else's (`_make_room_to_run`) keeps their files and stays as is.
+            mine = [w for w in everything if for_user is None or w.user_id == for_user]
+            if not mine:
+                refusal = WorkspaceCapacityError(
+                    "the workspace limit is reached and every workspace on this host belongs to "
+                    "someone else; none was removed",
+                    tool="open_workspace",
+                )
+                refusal.public_message = (
+                    "the server has no room for another workspace right now, and other people's "
+                    "workspaces are never removed to make room. Nothing was started; remove one "
+                    "of yours or try again later."
+                )
+                raise refusal
+            victim = mine[-1]
             await self.destroy(victim)
-            evicted.append(f"removed {victim.repo} (workspace limit reached)")
+            evicted.append(f"removed {_seen_by(victim, for_user)} (workspace limit reached)")
             if len(evicted) > self._max_workspaces + 1:
                 raise WorkspaceCapacityError(
                     "could not make room for another workspace: removed ones still read as present",
@@ -847,3 +878,17 @@ class WorkspaceManager:
             setter(counts)
         except Exception:  # pragma: no cover - metrics must never break a turn
             logger.debug("workspace gauge publish failed", exc_info=True)
+
+
+def _seen_by(victim: AgentWorkspace, for_user: UserId | None) -> str:
+    """How an evicted workspace is named to the person whose open evicted it.
+
+    Their own workspace by its repository; anyone else's only as "another person's workspace"
+    (audit 2026-12-08, ENG-B01). The host-wide limits are shared (ADR-013 §2), so an eviction can
+    land on someone else's checkout, and the message goes back to the caller over HTTP and into
+    the model's tool output: naming the repository would disclose what another person works on,
+    as ``engineering_ops`` already refuses to.
+    """
+    if for_user is None or victim.user_id == for_user:
+        return victim.repo
+    return "another person's workspace"

@@ -36,7 +36,7 @@ import json
 import secrets
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from ..domain.approvals import ApprovalStatus, ToolApproval
 from ..domain.errors import ConfirmationInvalidError
@@ -70,6 +70,9 @@ _RECORD_KEY = "tool-confirm:pending:v1:{token}"
 _CLAIM_KEY = "tool-confirm:claimed:v1:{token}"
 _ID_PREFIX = "apr"
 _DEFAULT_TTL_S = 3600
+#: The longest any hold can wait (``AGENT_TASKS_APPROVAL_TTL_S``'s ceiling). A record stored
+#: before holds carried their own TTL gets a claim key this long, so it can never outlive one.
+_MAX_HOLD_TTL_S = 7 * 86_400
 
 
 def call_digest(tool: str, arguments: Mapping[str, Any], *, binding: str) -> str:
@@ -153,6 +156,16 @@ class ResumedTurn:
     #: The paired computer the held turn was proposed for (audit D1), pinned the same way: an
     #: approved command runs on that computer, not on whichever one connected since.
     host_device_id: str | None = None
+    #: The custom agent the turn was held under (AG-022). It only ever narrows its base persona, so
+    #: the resume re-applies it rather than trust the resuming request to name it again.
+    custom_agent_id: str | None = None
+    #: Where the held turn came from (WP8): ``"remote"`` when it was started from the phone, the
+    #: web, or a phone message the IDE relayed. Re-applied on resume, so approving a phone-started
+    #: call at the desk still runs it under the phone's rules (the daemon's switches and approvals).
+    origin: str | None = None
+    #: That agent as the kernel reloaded it, owner-scoped, just before the claim; ``None`` for a
+    #: built-in persona. Set by the kernel, never read from the stored record.
+    custom_agent: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +179,8 @@ class HeldTurn:
     origin_turn_id: str | None = None
     workspace_root: str | None = None
     host_device_id: str | None = None
+    custom_agent_id: str | None = None
+    origin: str | None = None
 
 
 class PendingConfirmationStore:
@@ -205,6 +220,8 @@ class PendingConfirmationStore:
         workspace_root: str | None = None,
         ttl_s: int | None = None,
         host_device_id: str | None = None,
+        custom_agent_id: str | None = None,
+        origin: str | None = None,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
 
@@ -238,6 +255,10 @@ class PendingConfirmationStore:
             "turn_id": turn_id,
             "workspace_root": workspace_root,
             "host_device_id": host_device_id,
+            "custom_agent_id": custom_agent_id,
+            "origin": origin,
+            # How long this record lives, so its claim key can be made to outlive it (ENG-B09).
+            "ttl_s": hold_ttl_s,
             "plan": _plan_to_dict(plan),
             "calls": entries,
         }
@@ -334,7 +355,36 @@ class PendingConfirmationStore:
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
+            custom_agent_id=record.get("custom_agent_id") or None,
+            origin=record.get("origin") or None,
         )
+
+    async def describe(
+        self, approval_ids: Sequence[str], *, user_id: str, session_id: str | None,
+        summarize: Callable[[str, Mapping[str, Any]], Mapping[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """What each named held call would do, for a device that never received the turn (AP-03).
+
+        Read-only, with :meth:`peek`'s owner and session checks. Returns one entry per id --
+        ``{approval_id, tool, **summarize(tool, arguments)}`` -- ``summarize`` is the caller's
+        one-line description (``tools.confirmation_summary.describe_pending_call``, passed in so this
+        engine does not depend on ``tools``), never the raw arguments. Nothing is consumed or
+        executable from here.
+        """
+        token, nonces, record, by_nonce = await self._load(
+            approval_ids, user_id=user_id, session_id=session_id
+        )
+        steps = {s.id.value: s for s in _plan_from_dict(record["plan"]).steps}
+        out: list[dict[str, Any]] = []
+        for nonce in nonces:
+            entry = by_nonce[nonce]
+            step = steps.get(str(entry.get("step_id")))
+            out.append({
+                "approval_id": f"{_ID_PREFIX}.{token}.{nonce}",
+                "tool": entry["tool"],
+                **summarize(entry["tool"], dict(step.arguments) if step else {}),
+            })
+        return out
 
     async def claim(
         self,
@@ -373,6 +423,8 @@ class PendingConfirmationStore:
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,
+            custom_agent_id=record.get("custom_agent_id") or None,
+            origin=record.get("origin") or None,
         )
 
     # -- reject --------------------------------------------------------------------------
@@ -400,9 +452,16 @@ class PendingConfirmationStore:
             token, nonces, user_id=user_id, session_id=session_id
         )
         record_key = _RECORD_KEY.format(token=token)
+        # The claim key is what keeps the turn spent if the delete below fails, so it must live
+        # at least as long as the record (ENG-B09): a background hold waits a day or more, and a
+        # claim key that ended after the default hour let the same approval be claimed again.
+        try:
+            record_ttl_s = int(record.get("ttl_s") or _MAX_HOLD_TTL_S)
+        except (TypeError, ValueError):
+            record_ttl_s = _MAX_HOLD_TTL_S
         try:
             claimed = await self._cache.incr(
-                _CLAIM_KEY.format(token=token), ttl_s=self._ttl_s
+                _CLAIM_KEY.format(token=token), ttl_s=max(self._ttl_s, record_ttl_s)
             )
         except Exception as exc:
             raise ConfirmationInvalidError("the confirmation could not be verified") from exc

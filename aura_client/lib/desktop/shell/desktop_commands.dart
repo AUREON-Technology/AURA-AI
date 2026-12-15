@@ -26,12 +26,14 @@ import 'package:flutter_code_editor/src/code_field/actions/search.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/components/aura_command_palette.dart';
+import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
 import 'package:aura_client/desktop/debug/debug_notifier.dart';
 import 'package:aura_client/desktop/editor/editor_tab.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/shell/desktop_actions.dart';
 import 'package:aura_client/desktop/shell/editor_position.dart';
+import 'package:aura_client/desktop/state/desktop_application_state.dart' show IdeAgentTab;
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/workspace/open_folder.dart';
 import 'package:aura_client/desktop/workspace/workspace_welcome_page.dart';
@@ -230,12 +232,35 @@ List<AuraCommandItem> buildDesktopCommands(
       onInvoke: layoutNotifier.showSourceControlPanel,
     ),
     AuraCommandItem(
+      id: 'view.agent',
+      group: groupView,
+      title: l10n.ideCmdShowAgentPanel,
+      icon: Icons.auto_awesome_outlined,
+      onInvoke: () => layoutNotifier.showAgentPanel(),
+    ),
+    AuraCommandItem(
+      id: 'view.approvals',
+      group: groupView,
+      title: l10n.ideCmdShowApprovals,
+      icon: Icons.pending_actions_outlined,
+      onInvoke: () => layoutNotifier.showAgentPanel(IdeAgentTab.approvals),
+    ),
+    // The Tasks panel and Source Control's "Agent tasks" are both in the Agent panel's Tasks tab
+    // now (2026-12-13). Both commands stay, under the ids and names people know, and go there.
+    AuraCommandItem(
+      id: 'view.tasks',
+      group: groupView,
+      title: l10n.ideCmdShowTasks,
+      icon: Icons.task_alt_outlined,
+      onInvoke: layoutNotifier.showTasksPanel,
+    ),
+    AuraCommandItem(
       // The id predates the move into Source Control and stays, so nothing keyed on it breaks.
       id: 'view.controlCenter',
       group: groupView,
       title: l10n.ideCmdShowAgentTasks,
-      icon: Icons.auto_awesome_outlined,
-      onInvoke: layoutNotifier.showSourceControlPanel,
+      icon: Icons.account_tree_outlined,
+      onInvoke: layoutNotifier.showTasksPanel,
     ),
     AuraCommandItem(
       id: 'view.toggleSidebar',
@@ -294,6 +319,14 @@ List<AuraCommandItem> buildDesktopCommands(
       icon: Icons.settings_outlined,
       trailing: '$mod+,',
       onInvoke: () => eventBus.publish(const ShowSettingsRequested()),
+    ),
+    AuraCommandItem(
+      id: 'view.shortcuts',
+      group: groupView,
+      title: l10n.shortcutsTitle,
+      icon: Icons.keyboard_outlined,
+      disabledReason: context == null ? l10n.ideCmdNeedsWindow : null,
+      onInvoke: context == null ? null : () => showShortcutReference(context),
     ),
     AuraCommandItem(
       id: 'aura.toggleAgentPanel',

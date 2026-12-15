@@ -14,6 +14,7 @@ from typing import Any, Callable, Mapping
 from ..domain.errors import (
     AuraError,
     AuthenticationError,
+    ConfirmationInvalidError,
     DependencyUnavailableError,
     RateLimitedError,
 )
@@ -206,6 +207,19 @@ def register_voice_live(
                         "could not check your plan just now", dependency="plans"
                     ).to_dict()) from exc
 
+            async def refuse(approval_ids: Any) -> None:
+                # AP-01: a held turn is one record; rejecting one of its ids discards all of it.
+                confirmations = getattr(container, "tool_confirmations", None)
+                if confirmations is None or not approval_ids:
+                    return
+                try:
+                    await confirmations.reject(
+                        next(iter(approval_ids)), user_id=principal.user_id.value,
+                        session_id=live_session_id.value,
+                    )
+                except ConfirmationInvalidError:
+                    return  # already gone: exactly the state wanted
+
             session = LiveVoiceSession(
                 stt=live["stt"],
                 tts=live["tts"],
@@ -225,6 +239,7 @@ def register_voice_live(
                 origin=principal.origin,
                 admit=admit,
                 release=release_turn,
+                refuse=refuse,
             )
             lang_err = session.check_language()
             if lang_err:

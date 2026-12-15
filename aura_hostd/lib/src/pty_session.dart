@@ -197,6 +197,10 @@ class PtySession implements PtySessionInterface {
 
       startupInfoEx.ref.StartupInfo.cb = sizeOf<STARTUPINFOEX>();
       startupInfoEx.ref.lpAttributeList = _attributeList!.cast();
+      // With the handles left null. Without this flag Windows gives the shell copies of this
+      // process's own standard handles when those are redirected -- as they are when the app
+      // starts the daemon -- so the shell writes there and the terminal stays blank.
+      startupInfoEx.ref.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
 
       commandLine = shellExecutable.toNativeUtf16();
       cwd = workingDirectory.toNativeUtf16();

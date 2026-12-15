@@ -35,6 +35,7 @@ __all__ = [
     "ProviderFailedOver",
     "ProviderHealthChanged",
     "ToolInvoked",
+    "ToolCallsRecorded",
     "MemoryWritten",
     "MemoryConsolidated",
     "DocumentIngested",
@@ -181,6 +182,24 @@ class ToolInvoked(DomainEvent):
     user_id: UserId | None = None
     turn_id: TurnId | None = None
     tainted_context: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCallsRecorded(DomainEvent):
+    """What one pass's tool calls left behind, written down once (KAN-14, problem 7).
+
+    Each call used to await an audit write and an event publish of its own. A pass now buffers
+    them (:class:`~aura_core.tools.journal.ToolCallJournal`) and hands the lot to the durable
+    outbox as this single event, so the cost of a pass does not grow with its tool calls. The
+    drain replays ``audit`` into the audit sink and ``invoked`` onto the live bus.
+
+    Both are lists of JSON-safe dicts rather than typed objects: the envelope is stored as JSON
+    and decoded by :func:`~aura_core.triggers.specs.decode_durable_event`, the same narrow step
+    every durable event uses.
+    """
+
+    audit: tuple[Mapping[str, Any], ...] = ()
+    invoked: tuple[Mapping[str, Any], ...] = ()
 
 
 # --------------------------------------------------------------------------------------

@@ -1,6 +1,10 @@
 # ADR-061 — A per-user share of the shared tool pool
 
-**Status:** Accepted (mechanism); the production value is an open decision · **Date:** 2026-11-30 ·
+> **Numbering:** two ADRs are numbered 061. This one is the per-user tool concurrency ADR; the other is
+> `061-project-tasks-analyst-handoff.md`. Say which when you cite "ADR-061". Renumbering is the owner's
+> call (links in other documents use both), so neither file has been renamed.
+
+**Status:** Accepted (mechanism and production value, R15 2026-12-10) · **Date:** 2026-11-30 ·
 **Related:** ADR-058, audit problem 8 of the Execution Lifecycle ticket (KAN-11)
 
 ## Context
@@ -112,7 +116,24 @@ settle it; it was not run.
 
 ## Open decisions for the owner
 
-1. The production value of `AURA_TOOLS_USER_MAX_PARALLEL` (and whether the VPS and Railway targets
-   differ). Until it is set, behaviour is unchanged.
+1. ~~The production value of `AURA_TOOLS_USER_MAX_PARALLEL`.~~ **Decided 2026-12-10 (owner decision
+   R15, finding TL-009): 2 of the 4 slots per user.** Unset, staging and production now use 2
+   (`config.settings.PRODUCTION_USER_MAX_PARALLEL`); local and development keep 0 (one shared pool);
+   an explicit value on any target still wins. Both deploy targets get the same default. R15 also
+   decided per-plan daily caps on `web_search` and `fetch_url` shared with unattended runs; those are
+   not built yet (WP-TL-08).
 2. Whether a per-user call-count quota (per hour or per day) is wanted at all. If yes: the unit,
    the window and what happens at the limit (refuse, or wait).
+
+## Related: the daily cap (2026-12-13, FR-TL-02 / TL-012)
+
+Concurrency limits how many calls one person runs *at once*; `AURA_TOOLS_DAILY_CAPS` limits how many a person
+may make *per UTC day* of the costly tools (`web_search`, `fetch_url`), because those spend the operator's
+search quota and outbound bandwidth. It lives in the same place, `ToolRegistry.execute`, so every caller path
+(a turn, delegation, `research_topic`'s own nested calls, a future unattended run) draws on one allowance.
+Counted in Postgres (`aura_tool_usage`, migration 0056) when the deployment has one, because a cache entry can be
+evicted and hand back a spent allowance; in memory otherwise. Deciding and counting are one atomic statement. A
+refused call returns the error kind `daily_cap_reached` with the reset time, is never counted, never retried,
+and shows as "refused" on the chip. **Counter outage: fail open, with a warning** (the recommendation was to fail
+closed only for unattended runs, which do not exist yet and which the tool context cannot yet identify).
+**Not decided and not set: the per-plan figures.** Off until an operator sets `AURA_TOOLS_DAILY_CAPS`.

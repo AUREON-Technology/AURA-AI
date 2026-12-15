@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, LogOut, Search } from "lucide-react";
@@ -8,11 +8,15 @@ import { ChevronRight, LogOut, Search } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { CommandPalette } from "@/components/command-palette";
 import { LanguageToggle } from "@/components/language-toggle";
+import { MeContext } from "@/components/me-context";
+import { StepUpContext } from "@/components/settings-context";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { useI18n } from "@/lib/i18n/context";
-import { OPEN_PALETTE_EVENT, groupFor, navGroupsFor } from "@/lib/nav";
+import { StepUp } from "@/lib/control";
+import { OPEN_PALETTE_EVENT, sectionFor, sectionsFor } from "@/lib/nav";
 import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -22,9 +26,14 @@ type Indicator = { top: number; height: number; ready: boolean };
 export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const pathname = usePathname();
   const { t } = useI18n();
-  const current = groupFor(pathname);
+  const current = sectionFor(pathname);
   const initial = (me.email || "?").trim().charAt(0);
-  const activeHref = current?.item.href;
+  const activeHref = current?.section.href;
+  const pending = usePendingApprovals(pathname);
+  // The control center's step-up holder (src/lib/control.ts): one per signed-in Super Admin, so a
+  // grant bought on one control page (Platform, Health > Monitoring, AI stack > Workers AI) serves
+  // the others for its five minutes. Sign-out revokes it on the gateway.
+  const stepUp = useMemo(() => (me.is_super_admin ? new StepUp(me.email) : null), [me.is_super_admin, me.email]);
 
   const navRef = useRef<HTMLElement>(null);
   const links = useRef(new Map<string, HTMLAnchorElement>());
@@ -83,47 +92,49 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
           <span className="absolute top-2 bottom-2 -start-3 w-[3px] rounded-e-[3px] bg-linear-180 from-brand to-brand-2" />
         </span>
 
-        {navGroupsFor(me).map((group) => (
-          <nav key={group.label} aria-label={t(group.label)} className="contents desk:mb-4 desk:block">
-            <p className="mx-2.5 mb-1.5 hidden text-[11px] font-semibold tracking-[0.08em] text-faint uppercase desk:block">
-              {t(group.label)}
-            </p>
-            {group.items.map((item) => {
-              const active = activeHref === item.href;
-              const ItemIcon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  ref={(node) => {
-                    if (node) {
-                      links.current.set(item.href, node);
-                    } else {
-                      links.current.delete(item.href);
-                    }
-                  }}
-                  aria-current={active ? "page" : undefined}
+        <nav aria-label={t("nav.sectionsAria")} className="contents desk:block">
+          {sectionsFor(me).map((item) => {
+            const active = activeHref === item.href;
+            const ItemIcon = item.icon;
+            const count = item.badge === "pendingApprovals" ? pending : 0;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                ref={(node) => {
+                  if (node) {
+                    links.current.set(item.href, node);
+                  } else {
+                    links.current.delete(item.href);
+                  }
+                }}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "group relative z-10 flex items-center gap-2.5 rounded-sm px-2.5 py-[7px] font-medium transition-colors duration-150 desk:mb-0.5",
+                  active
+                    ? cn("text-fg max-desk:bg-brand-soft", !indicator.ready && "desk:bg-brand-soft")
+                    : "text-muted hover:bg-surface-variant hover:text-fg",
+                )}
+              >
+                <ItemIcon
+                  aria-hidden="true"
+                  strokeWidth={1.8}
                   className={cn(
-                    "group relative z-10 flex items-center gap-2.5 rounded-sm px-2.5 py-[7px] font-medium transition-colors duration-150 desk:mb-0.5",
-                    active
-                      ? cn("text-fg max-desk:bg-brand-soft", !indicator.ready && "desk:bg-brand-soft")
-                      : "text-muted hover:bg-surface-variant hover:text-fg",
+                    "size-[18px] shrink-0 transition-[color,transform] duration-200",
+                    active ? "text-accent" : "opacity-85 motion-safe:group-hover:scale-110",
                   )}
-                >
-                  <ItemIcon
-                    aria-hidden="true"
-                    strokeWidth={1.8}
-                    className={cn(
-                      "size-[18px] shrink-0 transition-[color,transform] duration-200",
-                      active ? "text-accent" : "opacity-85 motion-safe:group-hover:scale-110",
-                    )}
-                  />
-                  {t(item.label)}
-                </Link>
-              );
-            })}
-          </nav>
-        ))}
+                />
+                <span className="flex-1">{t(item.label)}</span>
+                {count > 0 ? (
+                  <span data-testid="pending-approvals" className="ms-1 inline-flex min-w-5.5 items-center justify-center rounded-full bg-warn-soft px-1.5 text-[11px] leading-5.5 font-bold text-warn-text">
+                    <span aria-hidden="true">{count}</span>
+                    <span className="sr-only">{" "}{t("nav.pendingCount", { count })}</span>
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </nav>
 
         <div className="mt-2.5 flex w-full items-center justify-between gap-2 border-t border-line pt-3 desk:mt-auto desk:block desk:pt-3.5">
           <div className="flex min-w-0 items-center gap-2.5 px-2 desk:pb-2.5">
@@ -160,10 +171,12 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-line bg-bg/80 px-4 backdrop-blur-md backdrop-saturate-150 desk:px-8">
           <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
-            <span className="truncate">{current ? t(current.group) : t("shell.crumbConsole")}</span>
+            <span className="truncate">
+              {current?.tab ? t(current.section.label) : t("shell.crumbConsole")}
+            </span>
             <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-faint rtl:-scale-x-100" />
-            <strong key={current?.item.label} className="truncate font-semibold text-fg motion-safe:animate-fade-in">
-              {current ? t(current.item.label) : t("shell.crumbPage")}
+            <strong key={pathname} className="truncate font-semibold text-fg motion-safe:animate-fade-in">
+              {current?.tab ? t(current.tab.label) : current ? t(current.section.label) : t("shell.crumbPage")}
             </strong>
           </div>
           <div className="flex items-center gap-2">
@@ -180,14 +193,41 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             <span className="hidden flex-1 text-start desk:inline">{t("shell.jumpTo")}</span>
             <Kbd>⌘K</Kbd>
           </button>
+          <ThemeToggle />
           <LanguageToggle />
           </div>
         </header>
         <main className="w-full max-w-[1280px] px-4 pt-5 pb-10 desk:px-8 desk:pt-7 desk:pb-14">
           <CommandPalette me={me} />
-          {children}
+          <MeContext.Provider value={me}>
+            <StepUpContext.Provider value={stepUp}>{children}</StepUpContext.Provider>
+          </MeContext.Provider>
         </main>
       </div>
     </div>
   );
+}
+
+/**
+ * How many approvals wait for a decision, for the badge on Approvals: read again on every
+ * navigation, so a decision made on the Approvals page shows on the next page. Best effort: a
+ * failure leaves the badge off and never sends anyone to the login page (each page's own calls do).
+ */
+function usePendingApprovals(pathname: string): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fetch(`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/v3/admin/approvals?status=pending`, { credentials: "same-origin" })
+      .then((response) => (response.ok ? (response.json() as Promise<{ approvals?: unknown[] }>) : null))
+      .then((body) => {
+        if (live && body) {
+          setCount(Array.isArray(body.approvals) ? body.approvals.length : 0);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [pathname]);
+  return count;
 }

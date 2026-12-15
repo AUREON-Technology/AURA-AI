@@ -10,7 +10,8 @@ allowlist, a rebinding hostname). This adds what it did not:
   anything that is not globally routable.
 * **Encodings of an internal address**: IPv4-mapped IPv6, NAT64, userinfo tricks, integer
   hosts resolved by DNS.
-* **Redirects** end to end through the real tool: refused, and the target never contacted.
+* **Redirects** end to end through the real tool: a target off the rules is refused and never
+  contacted.
 * **The refresh fetcher's DNS check.** Its docstring promised "the policy is identical to the
   ``fetch_url`` tool's", but it inspected only the literal URL -- an approved source whose DNS
   later pointed inside the network was fetched every night.
@@ -130,10 +131,14 @@ class _Transport:
 
 
 class TestFetchUrlTool:
+    # Redirects are followed since ADR-042 amendment 1, but only to a target that passes every rule
+    # the first URL does; these never do, so the target is never contacted. The followed case and
+    # the per-hop DNS check are in tests/security/test_fetch_url_redirects_and_open_web.py.
     @pytest.mark.parametrize("location", ["http://169.254.169.254/latest/meta-data/",
-                                          "https://example.com/elsewhere",
+                                          "http://example.com/plain-http",
+                                          "https://evil.test/elsewhere",
                                           "https://127.0.0.1/admin"])
-    async def test_a_redirect_is_refused_and_never_followed(
+    async def test_a_redirect_off_the_rules_is_refused_and_never_followed(
         self, monkeypatch, ctx, location: str
     ) -> None:
         monkeypatch.setattr(socket, "getaddrinfo", _resolver("93.184.216.34"))

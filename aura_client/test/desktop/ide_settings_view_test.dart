@@ -1,5 +1,6 @@
-/// The IDE's Settings view (redesign phase 1): drawn over the editor area inside the IDE, with the
-/// design's categories. Only what really does something is live, and every account screen that was
+/// The IDE's Settings view (redesign phase 1): drawn over the editor area inside the IDE. Since
+/// 2026-12-13 it lists only the categories that do something (Commonly Used, Remote Control,
+/// Account) and a link to the account settings; every account screen and connection that was
 /// reachable through You stays reachable from here.
 library;
 
@@ -124,8 +125,9 @@ void main() {
         l10n.serverEnvironmentTitle: '/server-environment',
         l10n.approvalsTitle: '/approvals',
         l10n.engineerPrefsTitle: '/engineer-preferences',
+        l10n.settingsGithubTitle: '/github-connect',
         l10n.engineeringDaemonTitle: '/engineer-daemon',
-        l10n.ideSettingsAllAccount: '/you',
+        l10n.ideSettingsAllAccount: '/settings',
       };
       // Only where each tap lands matters here, not how the page it opens renders on a test host
       // with no server and no network images. A tap that lands on something else proves nothing.
@@ -182,32 +184,57 @@ void main() {
     });
   });
 
-  testWidgets('categories with nothing real are unavailable', (tester) async {
+  testWidgets('only the live categories are listed, then a link to the account settings', (tester) async {
     await app.withApp(tester, TargetPlatform.windows, (router, container) async {
       await openSettings(tester);
 
-      Finder unavailableAround(Finder finder) =>
-          find.ancestor(of: finder, matching: find.byType(AuraUnavailable));
-
-      const greyed = [
-        IdeSettingsCategory.textEditor,
-        IdeSettingsCategory.workbench,
-        IdeSettingsCategory.window,
-        IdeSettingsCategory.features,
-        IdeSettingsCategory.agent,
-        IdeSettingsCategory.extensions,
+      const live = [
+        IdeSettingsCategory.commonlyUsed,
+        IdeSettingsCategory.remoteControl,
+        IdeSettingsCategory.account,
       ];
-      for (final c in greyed) {
-        expect(unavailableAround(category(c)), findsOneWidget, reason: c.name);
-        await tester.tap(category(c), warnIfMissed: false);
-        await settle(tester);
-        expect(find.byKey(const Key('ide-settings-color-theme')), findsOneWidget, reason: c.name);
+      for (final c in IdeSettingsCategory.values) {
+        expect(category(c), live.contains(c) ? findsOneWidget : findsNothing, reason: c.name);
       }
-      for (final c in IdeSettingsCategory.values.where((c) => !greyed.contains(c))) {
-        expect(unavailableAround(category(c)), findsNothing, reason: c.name);
+      final tops = [for (final c in live) tester.getTopLeft(category(c)).dy];
+      expect(tops, [...tops]..sort());
+      // Nothing greyed as "not built", the search box included.
+      expect(inSettings(find.byType(AuraUnavailable)), findsNothing);
+      expect(inSettings(find.text(l10n.ideSettingsSearch)), findsNothing);
+
+      final more = find.byKey(const Key('ide-settings-more'));
+      expect(tester.getTopLeft(more).dy, greaterThan(tops.last));
+      final reportError = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      try {
+        await tapAndSettle(tester, more);
+      } finally {
+        FlutterError.onError = reportError;
       }
-      // Search is drawn in the design and not built.
-      expect(unavailableAround(inSettings(find.text(l10n.ideSettingsSearch))), findsOneWidget);
+      expect(location(router), '/settings');
+    });
+  });
+
+  testWidgets('Account lists the connections: GitHub, this computer and the daemon', (tester) async {
+    await app.withApp(tester, TargetPlatform.windows, size: const Size(1400, 2000), (router, container) async {
+      await openSettings(tester);
+      await tapAndSettle(tester, category(IdeSettingsCategory.account));
+
+      final heading = inSettings(find.byKey(const Key('ide-settings-connections')));
+      expect(heading, findsOneWidget);
+      for (final row in [
+        settingsRow(l10n.settingsGithubTitle),
+        inSettings(find.byKey(const Key('ide-settings-remote-control-row'))),
+        settingsRow(l10n.engineeringDaemonTitle),
+      ]) {
+        expect(row, findsOneWidget);
+        expect(tester.getTopLeft(row).dy, greaterThan(tester.getTopLeft(heading).dy));
+      }
+
+      // This computer's pairing is the Remote Control category, not another page.
+      await tapAndSettle(tester, inSettings(find.byKey(const Key('ide-settings-remote-control-row'))));
+      expect(container.read(layoutNotifierProvider).settingsCategory, IdeSettingsCategory.remoteControl);
+      expect(location(router), '/ide');
     });
   });
 

@@ -7,10 +7,15 @@ name: Assurance (release)
 #   vars.AURA_STAGING_ENABLED=true     deploy to Railway staging
 #   vars.AURA_PROMOTION_ENABLED=true   allow production promotion (and retire `railway up`)
 # With both unset this workflow builds, tests and reports.
+#
+# It runs by hand (Actions -> Assurance (release) -> Run workflow on main), not on every push.
+# Railway's "Wait for CI" holds each main deploy until every GitHub Actions run on the commit has
+# finished. This run takes one to two and a half hours and, while the release gate still blocks,
+# fails; so on push it held every production deploy until Railway gave up after two hours
+# (Dec 11-13). Turn the push trigger back on at cut-over step 6 in
+# docs/deployment/assurance-cutover.md, when this workflow becomes the production deploy path.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -87,6 +92,12 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
+      # logic-audit-self builds its own venv from the hashed lock with uv; without uv on PATH it is
+      # not run at all. Same uv as logic-audit.yml.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"

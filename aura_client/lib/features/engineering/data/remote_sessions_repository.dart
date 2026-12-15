@@ -119,6 +119,8 @@ class RemoteEvent {
     this.filePath,
     this.added,
     this.removed,
+    this.stepId,
+    this.status,
   });
 
   final int seq;
@@ -129,6 +131,11 @@ class RemoteEvent {
   final String? filePath;
   final int? added;
   final int? removed;
+
+  /// A `step` event's id and status (`running`, `succeeded`, `failed`, `skipped`, `blocked`). A
+  /// later event with the same id is that step's new status. Null from an IDE that sends neither.
+  final String? stepId;
+  final String? status;
 
   /// Null for an event kind this app does not know, so a newer IDE cannot break the page.
   static RemoteEvent? tryParse(Object? raw) {
@@ -153,6 +160,8 @@ class RemoteEvent {
       filePath: file is Map ? file['path']?.toString() : null,
       added: file is Map ? _int(file['added']) : null,
       removed: file is Map ? _int(file['removed']) : null,
+      stepId: kind == RemoteEventKind.step ? raw['step_id']?.toString() : null,
+      status: kind == RemoteEventKind.step ? raw['status']?.toString() : null,
     );
   }
 }
@@ -165,7 +174,7 @@ class RemoteEvents {
 }
 
 /// Why a command was refused, in the terms the page says in words.
-enum RemoteCommandRefusal { linkIdle, desktopOffline, notFound }
+enum RemoteCommandRefusal { linkIdle, desktopOffline, remoteControlOff, notFound }
 
 class RemoteCommandRefused implements Exception {
   const RemoteCommandRefused(this.reason);
@@ -244,6 +253,11 @@ class RemoteSessionsRepository {
       if (e.statusCode == 409 && (e.error == 'desktop_offline' || e.details['error'] == 'desktop_offline')) {
         throw const RemoteCommandRefused(RemoteCommandRefusal.desktopOffline);
       }
+      // That computer's own "allow control from my phone and the web" switch is off (or unknown).
+      if (e.statusCode == 409 &&
+          (e.error == 'remote_control_disabled' || e.details['error'] == 'remote_control_disabled')) {
+        throw const RemoteCommandRefused(RemoteCommandRefusal.remoteControlOff);
+      }
       if (e.statusCode == 404) throw const RemoteCommandRefused(RemoteCommandRefusal.notFound);
       rethrow;
     }
@@ -258,7 +272,10 @@ final remoteSessionsRepositoryProvider =
 
 /// `null` data means the gateway has no `/remote/*` routes.
 final remoteProjectsProvider =
-    FutureProvider.autoDispose<List<RemoteProject>?>((ref) => ref.read(remoteSessionsRepositoryProvider).projects());
+    FutureProvider.autoDispose<List<RemoteProject>?>(
+      (ref) => ref.read(remoteSessionsRepositoryProvider).projects(),
+      retry: (_, _) => null,
+    );
 
 /// `null` data means the gateway has no `/remote/*` routes.
 final remoteSessionsProvider = FutureProvider.autoDispose<List<RemoteSession>?>(
@@ -268,4 +285,5 @@ final remoteSessionsProvider = FutureProvider.autoDispose<List<RemoteSession>?>(
 
 final remoteProjectSessionsProvider = FutureProvider.autoDispose.family<List<RemoteSession>, (String, String)>(
   (ref, key) => ref.read(remoteSessionsRepositoryProvider).projectSessions(key.$1, key.$2),
+  retry: (_, _) => null,
 );

@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:aura_client/core/ai/chat_previous_agent.dart';
+import 'package:aura_client/core/ai/chat_remote_relay.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
@@ -17,9 +19,12 @@ import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'package:aura_client/core/platform/page_lifecycle.dart';
 import 'active_agent.dart';
 import 'chat_connection_error.dart';
+import 'pending_action_types.dart';
 import 'server_approvals.dart';
+import 'tool_chips.dart';
 import 'turn_meta.dart';
 import '../../../core/ai/chat_model_choice.dart';
+import '../../../core/ai/chat_plan_choice.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
 // arrived was kept, marked [TurnMeta.interrupted] -- never replaced by the error bubble.
@@ -114,7 +119,10 @@ class PendingActions extends Notifier<List<dynamic>> {
   @override
   List<dynamic> build() => [];
   
-  void setActions(List<dynamic> actions) => state = actions;
+  /// Keeps only the actions the app has a screen for ([actionsWithScreen]): an older server, the
+  /// live voice session or a stored turn can still suggest a calendar, finance or health entry,
+  /// which would be saved where nobody can see it.
+  void setActions(List<dynamic> actions) => state = actionsWithScreen(actions);
   void clear() => state = [];
 }
 
@@ -331,6 +339,31 @@ class ChatRepository {
     });
   }
 
+  /// One message as stored now, or null when there is no such row. What a queued message reads to
+  /// see how the reply it waited for ended before it is sent.
+  Future<Message?> messageById(String id) =>
+      (_db.select(_db.messages)..where((m) => m.id.equals(id))).getSingleOrNull();
+
+  /// The person's own prompts in [conversationId], newest first, with a prompt repeated straight
+  /// after itself kept once: what Up recalls in the composer. Only this device's rows.
+  Future<List<String>> recentUserPrompts(String conversationId, {int limit = 50}) async {
+    final rows = await (_db.select(_db.messages)
+          ..where((m) => m.conversationId.equals(conversationId) & m.role.equals('user'))
+          ..orderBy([
+            (m) => OrderingTerm(expression: m.createdAt, mode: OrderingMode.desc),
+            (m) => OrderingTerm(expression: m.rowId, mode: OrderingMode.desc),
+          ])
+          ..limit(limit))
+        .get();
+    final prompts = <String>[];
+    for (final row in rows) {
+      final text = row.content.trim();
+      if (text.isEmpty || (prompts.isNotEmpty && prompts.last == text)) continue;
+      prompts.add(text);
+    }
+    return prompts;
+  }
+
   /// What the person set on each chat (its title, pin and archive flag), by conversation id. Only chats that
   /// have something set are present.
   Stream<Map<String, ChatConversation>> watchConversationSettings() {
@@ -477,6 +510,10 @@ class ChatRepository {
     // The person confirmed sending this chat's content to the model they chose although its data
     // ceiling is below it (answer to a `model_override_required` prompt). One send only.
     bool confirmModelOverride = false,
+    // Remote Control: the link this message came over from the phone, when the IDE relays it.
+    // The server then runs the turn under the phone's rules. One send only; a retry from the
+    // desk is the desk's own turn.
+    String? remoteLinkId,
     Future<void> Function()? onAccepted,
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
@@ -560,6 +597,11 @@ class ChatRepository {
     EngineerConsentPrompt? consentPrompt;
     ChatModelPrompt? modelPrompt;
     var answered = true;
+    // AP-02: the refusals below are raised before the server consumes a held turn (plan admission,
+    // consent, model choice, quota), so an approval resend that ends in one still holds its
+    // approval. Only `confirmation_invalid` and a finished turn mean it is spent or gone; for
+    // the others the card must stay, as it does for a connection failure.
+    var approvalUnspent = false;
     try {
       if (onAccepted != null) {
         try {
@@ -571,6 +613,17 @@ class ChatRepository {
       // The person's confirmation covers this one send: the stream client consumes it when it
       // builds the request, and it is cleared below whether or not it was.
       if (confirmModelOverride) _ref.read(chatModelConfirmationsProvider.notifier).add(conversationId);
+      if (remoteLinkId != null) _ref.read(chatRemoteRelaysProvider.notifier).set(conversationId, remoteLinkId);
+      // ADR-079: an automatic turn tells the server which agent answered last, so a short
+      // follow-up stays with it. Best effort: without it the server simply routes afresh.
+      if (activeAgentId == kAutoAgentId) {
+        try {
+          final previous = await _lastAnsweringAgent(conversationId, exceptId: assistantMsgId);
+          if (previous != null) _ref.read(chatPreviousAgentsProvider.notifier).set(conversationId, previous);
+        } catch (e) {
+          debugPrint("[ChatRepository] could not read the previous agent: $e");
+        }
+      }
       final sseOutcome = await _sendViaSse(
         message: userContent,
         sessionId: conversationId,
@@ -585,6 +638,17 @@ class ChatRepository {
         desktopTaskIsolation: effectiveIsolation,
       );
 
+      if (approvalIds.isNotEmpty) {
+        approvalUnspent = switch (sseOutcome.outcome) {
+          _SseSendOutcome.planLimit ||
+          _SseSendOutcome.consentRequired ||
+          _SseSendOutcome.quotaExhausted ||
+          _SseSendOutcome.modelOverrideRequired ||
+          _SseSendOutcome.modelUnavailable =>
+            true,
+          _ => false,
+        };
+      }
       if (sseOutcome.outcome == _SseSendOutcome.interrupted) {
         // Partial text, already saved and marked by `_sendViaSse`.
       } else if (sseOutcome.outcome == _SseSendOutcome.withheld) {
@@ -644,6 +708,7 @@ class ChatRepository {
     } finally {
       await _settleTurn(assistantMsgId);
       _ref.read(chatModelConfirmationsProvider.notifier).consume(conversationId);
+      _ref.read(chatRemoteRelaysProvider.notifier).consume(conversationId);
       _stoppedMessageIds.remove(assistantMsgId);
       _ref.read(streamingMessagesProvider.notifier).finish(conversationId, assistantMsgId);
     }
@@ -655,7 +720,8 @@ class ChatRepository {
     if (modelPrompt != null) {
       _ref.read(chatModelPromptProvider.notifier).request(modelPrompt);
     }
-    return answered;
+    // False for an approval resend whose approval is still unspent: callers keep the card.
+    return answered && !approvalUnspent;
   }
 
   /// Re-sends the turn of the assistant message [errorMessageId] -- a connection-error bubble,
@@ -791,22 +857,39 @@ class ChatRepository {
 
   /// Refuses held calls this device only knows from the server's list (audit E3). One request
   /// per held turn: refusing one call discards the turn server-side.
-  Future<void> rejectServerHeld(List<ServerApproval> approvals) async {
+  /// Returns whether the server took every refusal (see [_refuseOnServer]).
+  Future<bool> rejectServerHeld(List<ServerApproval> approvals) async {
     final perTurn = <String, String>{};
     for (final a in approvals) {
       perTurn.putIfAbsent(a.turnId ?? a.approvalId, () => a.approvalId);
     }
-    for (final approvalId in perTurn.values) {
+    return _refuseOnServer(perTurn.values);
+  }
+
+  /// `POST /approvals/{id}/reject` for each id. Returns false when any could not be delivered
+  /// (offline, a 5xx), so the screen can say the "no" did not reach the server and the call stays
+  /// approvable from another device until it expires (audit 2026-12-08, ENG-C05) -- before, a
+  /// failure only reached the debug log. A 404 or 409 means the server no longer holds the call
+  /// (expired, or resolved elsewhere): nothing is left to refuse, so that counts as delivered.
+  Future<bool> _refuseOnServer(Iterable<String> approvalIds) async {
+    var delivered = true;
+    for (final approvalId in approvalIds) {
       try {
         await _ref.read(auraApiClientProvider).json(
               method: 'POST',
               path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
               timeout: const Duration(seconds: 15),
             );
+      } on AuraApiError catch (e) {
+        if (e.statusCode == 404 || e.statusCode == 409) continue;
+        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+        delivered = false;
       } catch (e) {
         debugPrint('[Chat] server-side reject of $approvalId failed: $e');
+        delivered = false;
       }
     }
+    return delivered;
   }
 
   /// Whether the server already released [approvalIds] to run (audit E7): an approval resent
@@ -863,6 +946,26 @@ class ChatRepository {
       assistant.id,
       meta.copyWith(pendingToolCalls: left, confirmationResolved: left.isEmpty),
     );
+    await _withdrawAwaitingChips(assistant.id, [
+      for (final call in meta.pendingToolCalls)
+        if (answered.contains(call.approvalId)) call.tool,
+    ]);
+  }
+
+  /// Takes "Awaiting approval" off [messageId]'s chips for the calls that are no longer waiting.
+  Future<void> _withdrawAwaitingChips(String messageId, List<String> tools) async {
+    if (tools.isEmpty) return;
+    final row = await (_db.select(_db.messages)..where((m) => m.id.equals(messageId))).getSingleOrNull();
+    final raw = row?.toolCallsJson;
+    if (raw == null || raw.isEmpty) return;
+    final List<Map<String, dynamic>> calls;
+    try {
+      calls = [for (final call in jsonDecode(raw) as List) Map<String, dynamic>.from(call as Map)];
+    } catch (e) {
+      debugPrint("[ChatRepository] unreadable tool calls on $messageId: $e");
+      return;
+    }
+    if (withdrawAwaiting(calls, tools)) await _updateMessageToolCalls(messageId, calls);
   }
 
   /// The assistant bubble of [turnId] (its `turn_id`, or the message id standing in for one)
@@ -976,6 +1079,11 @@ class ChatRepository {
           confirmationResolved: fresh.isEmpty,
         ),
       );
+      final dropped = [for (final call in meta.pendingToolCalls) call.tool];
+      for (final call in fresh) {
+        dropped.remove(call.tool);
+      }
+      await _withdrawAwaitingChips(held.assistant.id, dropped);
     }
     return PlanFeedbackOutcome(PlanFeedbackStatus.revised, note: note, calls: fresh);
   }
@@ -986,7 +1094,10 @@ class ChatRepository {
   /// records "rejected" rather than an expiry (audit E2). Refusing one call discards its whole
   /// held turn on the server, so one request per turn is enough. The server call is best-effort:
   /// offline, or already resolved elsewhere (409), the held turn still expires as before.
-  Future<void> rejectPendingCalls(List<PendingToolCall> calls) async {
+  ///
+  /// Returns whether the server took every refusal; false means the card is resolved here but
+  /// another device could still approve the call until it expires, which the caller says.
+  Future<bool> rejectPendingCalls(List<PendingToolCall> calls) async {
     await _rejectLocally(calls);
     final perTurn = <String, String>{};
     for (final call in calls) {
@@ -994,17 +1105,7 @@ class ChatRepository {
       if (approvalId == null) continue;
       perTurn.putIfAbsent(call.turnId ?? approvalId, () => approvalId);
     }
-    for (final approvalId in perTurn.values) {
-      try {
-        await _ref.read(auraApiClientProvider).json(
-              method: 'POST',
-              path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
-              timeout: const Duration(seconds: 15),
-            );
-      } catch (e) {
-        debugPrint('[Chat] server-side reject of $approvalId failed: $e');
-      }
-    }
+    return _refuseOnServer(perTurn.values);
   }
 
   Future<void> _rejectLocally(List<PendingToolCall> calls) async {
@@ -1115,12 +1216,8 @@ class ChatRepository {
             }
             break;
           case SseEventKind.toolCalls:
-            for (final call in event.actions ?? []) {
-              if (call is Map<String, dynamic>) {
-                toolCalls.add({...call, 'settled': false});
-              }
-            }
-            await _updateMessageToolCalls(assistantMsgId, toolCalls);
+            // What the model said it would call. Nothing runs it (ADR-006), so it never makes a
+            // chip: only a `step` frame says a call was dispatched or held (UX-TL-02).
             break;
           case SseEventKind.step:
             if (event.step != null) {
@@ -1128,6 +1225,9 @@ class ChatRepository {
               upsertStep(steps, event.step!);
               meta = meta.copyWith(steps: List.of(steps));
               await _updateMessageTurnMeta(assistantMsgId, meta);
+              if (applyStepToToolCalls(toolCalls, event.step!)) {
+                await _updateMessageToolCalls(assistantMsgId, toolCalls);
+              }
             }
             break;
           case SseEventKind.actions:
@@ -1182,7 +1282,7 @@ class ChatRepository {
               return _SseResult(engineerRefusal, null, event.details);
             }
             if (displayText.isNotEmpty) {
-              return keepPartial("stream_error", error: event.message);
+              return await keepPartial("stream_error", error: event.message);
             }
             if (event.errorKind == 'capability_unavailable') {
               await _logTelemetry(
@@ -1208,12 +1308,6 @@ class ChatRepository {
               citations.addAll(event.citations!.map((c) => c.toString()));
               await _updateMessageCitations(assistantMsgId, citations);
             }
-            for (final call in toolCalls) {
-              call['settled'] = true;
-            }
-            if (toolCalls.isNotEmpty) {
-              await _updateMessageToolCalls(assistantMsgId, toolCalls);
-            }
             final done = event.turnMeta ?? const TurnMeta();
             // G-14d: the turn is over, so nothing it reported as running still is.
             for (var i = 0; i < steps.length; i++) {
@@ -1233,6 +1327,11 @@ class ChatRepository {
               turnId: done.turnId ?? assistantMsgId,
             );
             await _updateMessageTurnMeta(assistantMsgId, meta);
+            // The definition of done was for this task: spent once the turn is over, but not while
+            // a plan is held for approval -- the approval resend runs it and must carry them again.
+            if (meta.pendingToolCalls.isEmpty && !(meta.planMode?.awaitingApproval ?? false)) {
+              await _spendCriteria(sessionId);
+            }
             if (meta.pendingToolCalls.isNotEmpty) {
               // The backend's `pending_tool_calls` (the actual confirm-gated calls, with their
               // real arguments) replaces the old guess from `toolCalls` -- those are the native,
@@ -1263,9 +1362,9 @@ class ChatRepository {
         }
       }
 
-      if (_stoppedMessageIds.contains(assistantMsgId)) return keepPartial("stopped_by_user");
+      if (_stoppedMessageIds.contains(assistantMsgId)) return await keepPartial("stopped_by_user");
       if (!sawDone) {
-        if (displayText.isNotEmpty) return keepPartial("ended_without_done");
+        if (displayText.isNotEmpty) return await keepPartial("ended_without_done");
         await _logTelemetry(
           eventType: "failover",
           isOffline: false,
@@ -1293,7 +1392,7 @@ class ChatRepository {
         return _SseResult(engineerRefusal, null, e.details);
       }
       if (displayText.isNotEmpty || _stoppedMessageIds.contains(assistantMsgId)) {
-        return keepPartial("stream_failed", error: e.message);
+        return await keepPartial("stream_failed", error: e.message);
       }
       if (e.statusCode == 402 && e.error == 'plan_limit') {
         // Refused before generating: not a connection problem, and retrying cannot help.
@@ -1311,7 +1410,7 @@ class ChatRepository {
       debugPrint("[ChatRepository] SSE path failed: $e");
       // Includes the idle timeout (`ChatStreamIdleTimeoutException`) after a partial answer.
       if (displayText.isNotEmpty || _stoppedMessageIds.contains(assistantMsgId)) {
-        return keepPartial("stream_failed", error: e.toString());
+        return await keepPartial("stream_failed", error: e.toString());
       }
       await _logTelemetry(
         eventType: "failover",
@@ -1322,11 +1421,26 @@ class ChatRepository {
       );
       return const _SseResult(_SseSendOutcome.failed);
     } finally {
+      // Every `return keepPartial` above is awaited, so this runs after its writes, not beside them.
+      await _settleToolCalls(assistantMsgId, toolCalls);
       unhookPageHide?.call();
       if (identical(_activeStreams[sessionId], events)) _activeStreams.remove(sessionId);
       // Ends the generator (and its connection) on every early return above; a no-op once the
       // stream has finished on its own.
       if (events != null) unawaited(events.cancel().catchError((_) {}));
+    }
+  }
+
+  /// Drops the definition of done a finished turn used (`chat_plan_choice.dart`). The plan mode
+  /// stays: it is the person's standing choice for this conversation. Never fails the turn.
+  Future<void> _spendCriteria(String conversationId) async {
+    try {
+      if (await _ref.read(chatPlanChoiceStoreProvider).clearCriteria(conversationId)) {
+        // A sheet or badge that is showing this conversation reloads from the store.
+        _ref.invalidate(chatPlanChoiceProvider(conversationId));
+      }
+    } catch (e) {
+      debugPrint("[ChatRepository] could not clear the definition of done: $e");
     }
   }
 
@@ -1444,10 +1558,32 @@ class ChatRepository {
     await _enqueueUpsert(messageId);
   }
 
-  // Persists the in-flight tool-call list for a message. Called on every `tool_calls` frame
-  // (so a chip appears while the turn is still streaming) and once more on `done` to flip
-  // every call's `settled` flag -- there is no per-tool completion signal to key off of, so
-  // "settled" means "the turn finished", not "this specific call finished".
+  /// Persists that the person answered [messageId]'s found skill (approved or dismissed), so the
+  /// reply no longer offers it, here or after a restart (ADR-076).
+  Future<void> markSkillProposalResolved(String messageId) async {
+    final row = await (_db.select(_db.messages)..where((m) => m.id.equals(messageId))).getSingleOrNull();
+    if (row == null) return;
+    final meta = TurnMeta.decode(row.turnMetaJson);
+    if (meta.skillProposal == null || meta.skillProposalResolved) return;
+    await _updateMessageTurnMeta(messageId, meta.copyWith(skillProposalResolved: true));
+  }
+
+  /// The agent that answered [conversationId]'s latest reply before [exceptId] (ADR-079): the
+  /// lead the server picked for an automatic turn, or the persona it resolved to. Null when the
+  /// chat has no earlier reply, or that reply does not say.
+  Future<String?> _lastAnsweringAgent(String conversationId, {required String exceptId}) async {
+    final rows = await (_db.select(_db.messages)
+          ..where((m) =>
+              m.conversationId.equals(conversationId) & m.role.equals('assistant') & m.id.equals(exceptId).not())
+          ..orderBy([(m) => OrderingTerm.desc(m.createdAt)])
+          ..limit(1))
+        .get();
+    if (rows.isEmpty) return null;
+    final meta = TurnMeta.decode(rows.first.turnMetaJson);
+    final agent = meta.route?.lead ?? meta.resolvedAgent;
+    return agent == null || agent.isEmpty || agent == kAutoAgentId ? null : agent;
+  }
+
   Future<void> _updateMessageTurnMeta(String messageId, TurnMeta meta) async {
     await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
       MessagesCompanion(
@@ -1459,6 +1595,21 @@ class ChatRepository {
     await _enqueueUpsert(messageId);
   }
 
+  /// Once a turn's stream is over nothing in it is still running. `outcome` keeps what the server
+  /// last said; `settled` is what stops the pulse in older app versions.
+  Future<void> _settleToolCalls(String messageId, List<Map<String, dynamic>> toolCalls) async {
+    if (toolCalls.every((c) => c['settled'] == true)) return;
+    for (final call in toolCalls) {
+      call['settled'] = true;
+    }
+    try {
+      await _updateMessageToolCalls(messageId, toolCalls);
+    } catch (e) {
+      debugPrint("[ChatRepository] could not settle tool calls: $e");
+    }
+  }
+
+  // Persists a reply's tool calls, written as each `step` frame changes them.
   Future<void> _updateMessageToolCalls(String messageId, List<Map<String, dynamic>> toolCalls) async {
     await (_db.update(_db.messages)..where((m) => m.id.equals(messageId))).write(
       MessagesCompanion(
@@ -1489,6 +1640,8 @@ class ChatRepository {
       await _db.enqueueOutbox(table: 'conversations', recordId: row.id, operation: 'delete');
     }
     await _ref.read(remoteDeletesProvider).request(RemoteDeleteKind.chatSession, conversationId);
+    // This device's plan choice for the conversation goes with it.
+    await _ref.read(chatPlanChoiceStoreProvider).clear(conversationId);
   }
 }
 

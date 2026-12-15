@@ -7,6 +7,7 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -108,8 +109,21 @@ class AgentTask {
   /// `{repo, base, target, mode, agent_branch?}` for a project task; null otherwise.
   final Map<String, dynamic>? delivery;
 
-  /// `{to_task_id, kind}` on a decided plan, `{from_task_id, kind}` on the task it led to.
+  /// `{to_task_id, kind}` on a decided plan, `{from_task_id, kind}` on the task it led to. A
+  /// follow-up message is `{from_task_id, kind: follow_up}`, and the task it continues gains
+  /// `to_task_id` and `to_kind: follow_up` beside any link it had.
   final Map<String, dynamic>? handoff;
+
+  /// This task is the person's follow-up message in a build.
+  bool get isFollowUp => handoff?['kind'] == 'follow_up' && handoff?['from_task_id'] != null;
+
+  /// The task a later message (or a decided plan) led to; null when nothing follows it.
+  String? get nextTaskId => handoff?['to_task_id']?.toString();
+
+  /// The person can send this build a follow-up from this task: an Engineer turn that has ended
+  /// and that nothing has continued yet (the server's own rule, `POST .../follow-up`).
+  bool get acceptsFollowUp =>
+      persona != 'analyst' && const {'succeeded', 'failed', 'cancelled'}.contains(status) && nextTaskId == null;
 
   /// `low` / `medium` / `high` from the approved plan (ADR-062); null otherwise.
   final String? complexity;
@@ -250,9 +264,27 @@ final taskAttachmentUploaderProvider = Provider<Future<TaskAttachment> Function(
   (ref) => (name, bytes) => _uploadAttachment(ref, name, bytes),
 );
 
+/// The largest file a project attachment may be, from `GET /api/v3/capabilities`
+/// (`agent_tasks.max_attachment_bytes`, INT-001). Null when the server does not say (an older
+/// gateway) or cannot be asked: the server enforces its limit either way, this only lets the app
+/// say so before it sends a file that cannot be accepted.
+final taskAttachmentLimitProvider = FutureProvider.autoDispose<int?>((ref) async {
+  try {
+    final decoded = await ref.read(auraApiClientProvider).json(method: 'GET', path: '/api/v3/capabilities');
+    final tasks = decoded['agent_tasks'];
+    final limit = tasks is Map ? tasks['max_attachment_bytes'] : null;
+    return limit is num && limit > 0 ? limit.toInt() : null;
+  } catch (_) {
+    return null;
+  }
+});
+
 Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) async {
   final tokens = ref.read(tokenManagerProvider);
   final backend = ref.read(backendUrlProvider);
+  // One client for the upload and its 401 re-send, closed when it is done (INT-004: each attempt used
+  // to open a client and never close one -- the knowledge upload was fixed the same way, audit C8).
+  final client = http.Client();
   Future<http.StreamedResponse> send() async {
     final token = await tokens.getValidAccessToken();
     final request = http.MultipartRequest('POST', Uri.parse('$backend/api/v3/agents/tasks/attachments'))
@@ -260,19 +292,29 @@ Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) 
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     request.headers.addAll(await workspaceHeaders(ref));
     request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
-    return http.Client().send(request);
+    return client.send(request);
   }
 
-  var streamed = await send().timeout(const Duration(minutes: 3));
-  if (streamed.statusCode == 401) {
-    tokens.invalidateAccessToken();
-    streamed = await send().timeout(const Duration(minutes: 3));
+  // The deadline covers reading the answer too, not just the first byte of it.
+  Future<http.Response> exchange() async {
+    var streamed = await send();
+    if (streamed.statusCode == 401) {
+      tokens.invalidateAccessToken();
+      await streamed.stream.drain<void>(); // free the refused answer before re-sending
+      streamed = await send();
+    }
+    return http.Response.fromStream(streamed);
   }
-  final response = await http.Response.fromStream(streamed);
-  if (response.statusCode != 201) {
-    throw AuraApiError.fromResponse(statusCode: response.statusCode, body: response.body);
+
+  try {
+    final response = await exchange().timeout(const Duration(minutes: 5));
+    if (response.statusCode != 201) {
+      throw AuraApiError.fromResponse(statusCode: response.statusCode, body: response.body);
+    }
+    return TaskAttachment.fromJson(_asMap(_asMap(jsonDecode(response.body))['attachment']));
+  } finally {
+    client.close();
   }
-  return TaskAttachment.fromJson(_asMap(_asMap(jsonDecode(response.body))['attachment']));
 }
 
 /// The task's download is gone: never packaged, or past its keep time.
@@ -382,6 +424,26 @@ class AgentTaskRepository {
         clientRequestId,
       );
 
+  /// `POST /agents/tasks/{id}/follow-up`: the person's next message in a finished build. The
+  /// server starts a new Engineer task on the same branch and pull request, carrying the build's
+  /// conversation so far, and links it after [id]. The same [clientRequestId] on a retry returns
+  /// the same task instead of a second one. Each task takes one follow-up: the next message goes
+  /// from the newest task.
+  Future<PlanActionResult> followUp(String id, String message, {String? clientRequestId}) =>
+      _planAction(
+        '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/follow-up',
+        {'message': message, 'client_request_id': ?clientRequestId},
+        clientRequestId,
+      );
+
+  /// `GET /agents/tasks/{id}/thread`: every task of the build [id] belongs to (the plan, the
+  /// Engineer's turns and each follow-up), oldest first.
+  Future<List<AgentTask>> thread(String id) async {
+    final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/thread');
+    final tasks = decoded['tasks'];
+    return tasks is List ? tasks.whereType<Map>().map((t) => AgentTask.fromJson(_asMap(t))).toList() : const [];
+  }
+
   /// `POST /agents/tasks/{id}/plan/reject`: nothing runs.
   Future<AgentTask> rejectPlan(String id) async {
     final decoded = await _api.json(
@@ -434,14 +496,39 @@ class AgentTaskRepository {
     return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
   }
 
+  /// `POST /approvals/{id}/reject`: refuses the held turn (all of its calls) and, on the next read,
+  /// the task it belongs to reads as declined (AP-06). A 404 or 409 means the server no longer
+  /// holds it, which is the state wanted.
+  Future<void> rejectHeldCall(String approvalId) async {
+    try {
+      await _api.json(
+        method: 'POST',
+        path: '/api/v3/approvals/${Uri.encodeComponent(approvalId)}/reject',
+        body: const {},
+      );
+    } on AuraApiError catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 409) return;
+      rethrow;
+    }
+  }
+
   /// `POST /agents/tasks/{id}/cancel`: stops the task; nothing held runs.
-  Future<AgentTask> cancel(String id) async {
+  Future<AgentTask> cancel(String id) async => (await cancelTask(id)).task;
+
+  /// [cancel], with what the server said about it (UX-001): it stopped now, it will stop shortly
+  /// (a task running on another server is flagged and stops within seconds), or the task had
+  /// already finished and nothing changed.
+  Future<TaskCancelResult> cancelTask(String id) async {
     final decoded = await _api.json(
       method: 'POST',
       path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/cancel',
       body: const {},
     );
-    return AgentTask.fromJson(_asMap(decoded['task']));
+    final task = AgentTask.fromJson(_asMap(decoded['task']));
+    final cancel = decoded['cancel'];
+    // An older server sends no `cancel` block: it only ever answered after stopping the task.
+    final accepted = cancel is Map ? cancel['accepted'] != false : true;
+    return TaskCancelResult(task: task, accepted: accepted, stopped: task.status == 'cancelled');
   }
 
   /// `GET /agents/tasks/{id}/artifact`: the project's ZIP (ADR-063). Throws [ArtifactExpired] when
@@ -464,11 +551,25 @@ class AgentTaskRepository {
   }
 
   /// `GET /agents/tasks`: the caller's own tasks, newest first.
-  Future<List<AgentTask>> list({int limit = 20}) async {
+  Future<List<AgentTask>> list({int limit = kAgentTaskListLimit}) async {
     final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/tasks?limit=$limit');
     final rows = decoded['tasks'];
     return (rows is List ? rows : const []).whereType<Map>().map((r) => AgentTask.fromJson(_asMap(r))).toList();
   }
+}
+
+/// How many tasks the list asks for. The server has no cursor, so a list this long may be cut off,
+/// and the page says so rather than hiding the older ones (UX-002).
+const kAgentTaskListLimit = 20;
+
+/// What a cancel did. [accepted] is false when the task had already finished (nothing changed);
+/// [stopped] is false while a running task on another server is still being told to stop.
+class TaskCancelResult {
+  const TaskCancelResult({required this.task, required this.accepted, required this.stopped});
+
+  final AgentTask task;
+  final bool accepted;
+  final bool stopped;
 }
 
 final agentTaskRepositoryProvider = Provider<AgentTaskRepository>(
@@ -530,16 +631,52 @@ String? agentTaskErrorText(AppLocalizations l10n, AgentTask task) {
     return l10n.agentTaskPrivateContentUnavailable;
   }
   if (kind == 'user_quota_exhausted') return l10n.agentTaskAllowanceSpent;
+  if (kind == 'approval_rejected') return l10n.agentTaskDeclinedByYou;
   if (kind == 'all_providers_failed' || kind == 'capability_unavailable') return l10n.agentTaskModelUnavailable;
   return task.errorMessage;
 }
 
+/// The words for a refused task action, in the app's language. The server names the reason with a
+/// stable code; the ones a person can actually meet get a sentence that says what to do (UX-001).
+/// Anything else is the generic failure text.
+String agentActionErrorText(AppLocalizations l10n, Object? error) {
+  if (error is AuraApiError) {
+    switch (error.error) {
+      case 'plan_action_taken':
+        return l10n.agentTaskErrPlanActionTaken;
+      case 'task_not_retryable':
+        return l10n.agentTaskErrNotRetryable;
+      case 'approval_expired':
+        return l10n.agentTaskErrApprovalExpired;
+      case 'idempotency_in_progress':
+        return l10n.agentTaskErrInProgress;
+      case 'follow_up_taken':
+        return l10n.agentTaskErrFollowUpTaken;
+      case 'task_not_followable':
+        return l10n.agentTaskErrNotFollowable;
+    }
+  }
+  return AuraFailure.from(error).message;
+}
+
 /// Recent tasks the server holds for this person; `autoDispose` so the screen always reads fresh.
+///
+/// No automatic retry, like every provider here that feeds a screen: Riverpod's default re-runs a
+/// failed load up to ten times over ~38 s and shows loading throughout, so an error (or a 404 for a
+/// deleted task) would only surface after that long. The screens have their own Retry.
 final agentTasksProvider = FutureProvider.autoDispose<List<AgentTask>>(
   (ref) => ref.read(agentTaskRepositoryProvider).list(),
+  retry: (_, _) => null,
+);
+
+/// Every task of the build a task belongs to, oldest first (`GET .../thread`).
+final agentTaskThreadProvider = FutureProvider.autoDispose.family<List<AgentTask>, String>(
+  (ref, id) => ref.read(agentTaskRepositoryProvider).thread(id),
+  retry: (_, _) => null,
 );
 
 /// One task by id, with its full result (the plan, for an analyst task).
 final agentTaskProvider = FutureProvider.autoDispose.family<AgentTask, String>(
   (ref, id) => ref.read(agentTaskRepositoryProvider).get(id),
+  retry: (_, _) => null,
 );

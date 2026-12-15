@@ -20,11 +20,14 @@ policy stopped it" is exactly the event a reviewer needs to see.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import hashlib
 import json
 import re
 import time
-from typing import Any, Awaitable, Callable, Iterable, Mapping, Sequence
+from datetime import datetime, timezone
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 
 from ..domain.errors import (
     ToolExecutionError,
@@ -32,15 +35,25 @@ from ..domain.errors import (
     ToolTimeoutError,
     ValidationError,
 )
-from ..domain.events import ToolInvoked
+from ..domain.events import ToolCallsRecorded, ToolInvoked
 from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
-from ..domain.tools import NESTED_DISPATCH_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec
+from ..domain.side_effects import mark_side_effect, settle_side_effect
+from ..domain.tool_usage import DAILY_CAP_KIND, next_reset, usage_day
+from ..domain.tools import (
+    NESTED_DISPATCH_TAG,
+    PUBLIC_WEB_OUTPUT_TAG,
+    ToolPolicyDecision,
+    ToolSensitivity,
+    ToolSpec,
+    may_taint,
+)
 from ..llm.sensitivity import escalate
 from ..observability.logging import get_logger
 from ..ports.coding import TOOL_CALL_CONFIRMED
 from ..ports.runtime import Tool, ToolContext
+from .journal import ToolCallJournal, audit_to_record
 from .policy import ToolPolicy
 from .schema import validate_arguments
 
@@ -58,6 +71,15 @@ PREVIEW_TIMEOUT_S = 15.0
 __all__ = ["ToolRegistry", "ToolExecutionReport"]
 
 logger = get_logger("tools")
+
+
+#: Completion audit rows of the pass now running (KAN-51), or ``None`` outside one. Only the row
+#: that says how an *allowed* call ended is held here; every row written before or instead of
+#: execution (denied, needs_confirmation, and the side-effecting "attempted" row of KAN-204) is
+#: still written at once.
+_AUDIT_BATCH: contextvars.ContextVar[list[Any] | None] = contextvars.ContextVar(
+    "aura_tool_audit_batch", default=None
+)
 
 
 class ToolExecutionReport:
@@ -172,10 +194,22 @@ class ToolRegistry:
         metrics: Any = None,
         event_bus: Any = None,
         audit: Any = None,
+        record_sink: Callable[[ToolCallsRecorded], Awaitable[None]] | None = None,
         host_routed: Callable[[ToolContext], Awaitable[bool]] | None = None,
         result_guard: Callable[[str, str, ToolContext], Awaitable[Any]] | None = None,
+        usage: Any = None,
+        daily_caps: Mapping[str, int] | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._tools: dict[str, Tool] = {}
+        # FR-TL-02: a daily per-person allowance for the tools named in ``daily_caps`` (name -> calls),
+        # counted in ``usage`` (a ``ToolUsageCounter``) on the UTC day ``clock`` gives. Both must be
+        # given for a cap to apply; with neither, nothing is counted and nothing changes. The check is
+        # here, not in a tool, so every caller path (a turn, delegation, ``research_topic``'s own
+        # calls, an unattended run) draws on the one allowance.
+        self._usage = usage
+        self._daily_caps = {k: int(v) for k, v in (daily_caps or {}).items() if int(v) >= 1}
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
         # ``await result_guard(content, tool_name, context)`` -> a ``SafetyDecision`` (the container
         # passes ``SafetyPipeline.guard_tool_result``). Every successful tool result goes through it
         # before the model, a UI or the transcript sees it: credentials are redacted, and output
@@ -194,6 +228,11 @@ class ToolRegistry:
         self._metrics = metrics
         self._events = event_bus
         self._audit = audit
+        # Where per-call audit rows and ``ToolInvoked`` events go instead of straight to
+        # ``audit`` / ``event_bus``: a coroutine function taking one ``ToolCallsRecorded`` (the
+        # container passes the durable event bus's ``publish``, which writes it to the outbox).
+        # ``None`` keeps the direct, awaited writes.
+        self._record_sink = record_sink
         # Whether a call for this context runs on the user's paired desktop rather than in the
         # sandbox; None when no desktop routing exists. Only asked for workspace_local side
         # effects, the one place the answer changes the policy (ToolPolicy.evaluate) and the
@@ -236,6 +275,17 @@ class ToolRegistry:
         return tuple(sorted(self._tools))
 
     # -- budgets -----------------------------------------------------------------------
+
+    async def runs_on_user_machine(self, context: ToolContext) -> bool:
+        """Whether this turn's workspace-local calls would run on the person's own computer
+        through a paired daemon -- the case in which the taint rule gates them (policy). The
+        execution engine asks it to order steps the way policy will judge them (ENG-B07)."""
+        if self._host_routed is None:
+            return False
+        try:
+            return bool(await self._host_routed(context))
+        except Exception:  # pragma: no cover - fail safe: assume it does, so ordering is strict
+            return True
 
     def call_timeout(self, spec: ToolSpec, context: ToolContext, *, host_routed: bool) -> float:
         """Server-side seconds one call of ``spec`` may take for this caller.
@@ -300,13 +350,17 @@ class ToolRegistry:
             for spec in self.available(capabilities=capabilities, max_sensitivity=max_sensitivity)
         )
 
-    def get(self, name: str) -> Tool:
+    def get(self, name: str, *, capabilities: Sequence[str] = ()) -> Tool:
+        """The tool ``name``, or :class:`ToolNotFoundError` naming what ``capabilities`` may use.
+
+        The list in the error follows the caller's real grants (audit AG-023): an unknown name
+        must not read as "here is what exists" to someone who may use only part of it."""
         tool = self._tools.get(name)
         if tool is None or not self._is_visible(tool.spec):
             raise ToolNotFoundError(
                 f"tool {name!r} is not available",
                 tool=name,
-                details={"available": [s.name for s in self.available()]},
+                details={"available": [s.name for s in self.available(capabilities=capabilities)]},
             )
         return tool
 
@@ -369,7 +423,7 @@ class ToolRegistry:
 
         # 1. Resolution
         try:
-            tool = self.get(name)
+            tool = self.get(name, capabilities=capabilities)
         except ToolNotFoundError as exc:
             # The name is whatever the model wrote. It must not become a metrics label (every
             # distinct value would be a new time series, kept for the life of the process), nor an
@@ -472,10 +526,43 @@ class ToolRegistry:
                 diff_preview=diff_preview,
             )
 
+        # 3b. The day's allowance (FR-TL-02). After the policy and the confirmation (a call that is
+        # refused or held used nothing) and before the tool runs. Counting and deciding are one step
+        # in the counter, so two racing calls cannot both take the last unit.
+        cap = self._daily_caps.get(name)
+        if cap is not None and self._usage is not None:
+            now = self._clock()
+            try:
+                admitted, _used = await self._usage.admit(
+                    context.user_id.value, name, usage_day(now), cap)
+            except Exception:  # noqa: BLE001
+                # A counter outage must not take a tool away from everyone. Fail open, loudly: the
+                # call runs uncounted. (Unattended runs are meant to fail closed; none exist yet, and
+                # the ToolContext carries no such flag to branch on.)
+                logger.warning("tool usage counter unavailable; admitting the call uncounted",
+                               extra={"tool": name}, exc_info=True)
+                admitted = True
+            if not admitted:
+                self._observe(name, outcome="daily_cap")
+                await self._audit_call(name, context, "denied", arguments_digest, DAILY_CAP_KIND)
+                await self._publish(name, context, allowed=False, ok=False, duration_ms=0.0,
+                                    error_kind=DAILY_CAP_KIND)
+                reset = next_reset(now)
+                return finish(
+                    ok=False,
+                    content=(f"The daily limit for '{name}' ({cap} calls per person per day) has been "
+                             f"reached. It resets at {reset.strftime('%H:%M')} UTC. Tell the person "
+                             "plainly that the limit is reached and answer without this tool."),
+                    error_kind=DAILY_CAP_KIND,
+                    allowed=False,
+                    policy_reason=DAILY_CAP_KIND,
+                )
+
         # 4. Sandboxed execution
         timeout = self.call_timeout(spec, context, host_routed=on_desktop)
         target = audit_target_of(spec, arguments) if spec.side_effecting else None
         if spec.side_effecting:
+            await mark_side_effect(name)  # a task that fails now must not be replayed (KAN-192)
             # Written *before* the tool runs (KAN-204): whatever happens next -- a crash, a
             # timeout, a withheld result -- the log already says a call to change the world was
             # let through, on what, and under which decision. Audit trouble is made visible
@@ -513,6 +600,7 @@ class ToolRegistry:
                 policy_reason=decision.reason,
             )
         except ToolExecutionError as exc:
+            settle_side_effect(name)  # a clean failure: it is known not to have taken effect
             duration = (time.perf_counter() - started) * 1000.0
             self._observe(name, outcome="error", duration_ms=duration)
             await self._audit_done(name, context, spec, "error", arguments_digest, exc.kind,
@@ -525,13 +613,17 @@ class ToolRegistry:
                 # as a success. Taint here too, or a later side-effecting call would skip its
                 # confirmation after a tool that "only failed".
                 context.tainted = True
-            return finish(ok=False, content=f"The '{name}' tool failed: {exc.message}",
+            message = await self._guard_failure_text(name, exc.message, context)
+            return finish(ok=False, content=f"The '{name}' tool failed: {message}",
                           error_kind=exc.kind, policy_reason=decision.reason)
         except Exception as exc:
             # A tool implementation bug must not end the turn. It is reported to the model as a
             # failure and logged with a stack trace for the operator.
             duration = (time.perf_counter() - started) * 1000.0
             logger.exception("tool raised an unexpected exception", extra={"tool": name})
+            # It reported back, as a failure, so it is not still running: a later cancel must not list
+            # it as in flight. Whether it took effect stays unknown, which the audit row below says.
+            settle_side_effect(name)
             self._observe(name, outcome="error", duration_ms=duration)
             await self._audit_done(name, context, spec, "error", arguments_digest,
                                    "tool_execution_error", effect="unknown", target=target)
@@ -546,12 +638,18 @@ class ToolRegistry:
         finally:
             TOOL_CALL_CONFIRMED.reset(confirmed_token)
 
+        settle_side_effect(name)  # it answered; a cancel after this point loses nothing
         content = str(raw)
         # ADR-030 Phase 4: tool output is whatever the tool reached -- a calendar, a file, a
         # connected system -- so from here on this turn's generations are SENSITIVE and stay
         # off any provider that may not see that. Every tool, not a list of the private ones: a
         # list is the thing that goes stale when the next tool is added.
-        escalate(DataClassification.SENSITIVE, "tool_output")
+        # The one exception is a tool that only returns what the public web answered (ADR-030,
+        # amendment 2): its output is held at the person's own message's level, INTERNAL.
+        if PUBLIC_WEB_OUTPUT_TAG in spec.tags:
+            escalate(DataClassification.INTERNAL, "public_web_output")
+        else:
+            escalate(DataClassification.SENSITIVE, "tool_output")
         if spec.output_schema is not None:
             # ADR-025: a result that claims a shape is held to it before the model or a UI sees it.
             problems = _output_problems(spec.output_schema, content)
@@ -686,6 +784,29 @@ class ToolRegistry:
         await self._publish(name, context, allowed=True, ok=True, duration_ms=duration)
         return finish(ok=True, content=content, policy_reason=decision.reason, truncation=truncation)
 
+    async def _guard_failure_text(self, name: str, message: str, context: ToolContext) -> str:
+        """A failure message after the same output guard a success goes through (AG-009).
+
+        The text of a ``ToolExecutionError`` is free text -- for an external tool the server's own
+        words -- and it travels to the model and the replanner exactly like a result does, so it is
+        redacted, withheld and tainted by the same rules. Fails closed: text that could not be
+        checked is not handed on. The structured ``error_kind`` is untouched, so recovery still
+        sees what kind of failure it was.
+        """
+        if self._result_guard is None:
+            return message
+        try:
+            verdict = await self._result_guard(message, name, context)
+        except Exception:
+            logger.exception("tool failure guard failed", extra={"tool": name})
+            return "(error text withheld: it could not be checked)"
+        if getattr(verdict, "tainted", False):
+            context.tainted = True
+        if not verdict.allowed:
+            reasons = ", ".join(verdict.report.reasons()) or "safety guard"
+            return f"(error text withheld by a safety guard: {reasons})"
+        return verdict.text
+
     async def execute_many(
         self,
         calls: Sequence[ToolCall],
@@ -721,7 +842,7 @@ class ToolRegistry:
             i for i, spec in enumerate(specs)
             if spec is not None and spec.side_effecting and not spec.workspace_local
         ]
-        tainting = any(spec is not None and "untrusted_content" in spec.tags for spec in specs)
+        tainting = any(spec is not None and may_taint(spec) for spec in specs)
         if context.tainted or not tainting or not gated:
             return await run(calls)
 
@@ -756,18 +877,23 @@ class ToolRegistry:
     ) -> None:
         if self._events is None:
             return
+        event = ToolInvoked(
+            tool=name,
+            allowed=allowed,
+            ok=ok,
+            duration_ms=duration_ms,
+            error_kind=error_kind,
+            user_id=context.user_id,
+            tainted_context=context.tainted,
+        )
+        if self._record_sink is not None and context.journal is not None:
+            context.journal.add_invoked(event)  # written once, with the rest of the pass
+            return
         try:
-            await self._events.publish(
-                ToolInvoked(
-                    tool=name,
-                    allowed=allowed,
-                    ok=ok,
-                    duration_ms=duration_ms,
-                    error_kind=error_kind,
-                    user_id=context.user_id,
-                    tainted_context=context.tainted,
-                )
-            )
+            if self._record_sink is not None:
+                await self._record_sink(ToolCallsRecorded(invoked=(event.as_dict(),)))
+            else:
+                await self._events.publish(event)
         except Exception:  # pragma: no cover - defensive
             logger.debug("tool event publication failed", exc_info=True)
 
@@ -787,17 +913,19 @@ class ToolRegistry:
         rows are unchanged.
         """
         if not spec.side_effecting:
-            await self._audit_call(name, context, outcome, digest, reason, decision=decision)
+            await self._audit_call(name, context, outcome, digest, reason, decision=decision,
+                                   batchable=True)
             return
         if outcome == "error" and effect == "executed":
             outcome = "executed_withheld"
         await self._audit_call(name, context, outcome, digest, reason, decision=decision,
-                               target=target, effect=effect)
+                               target=target, effect=effect, batchable=True)
 
     async def _audit_call(
         self, name: str, context: ToolContext, outcome: str, digest: str, reason: str,
         decision: ToolPolicyDecision | None = None, *,
         target: Mapping[str, str] | None = None, effect: str | None = None,
+        batchable: bool = False,
     ) -> None:
         """Audit every attempt.
 
@@ -826,24 +954,88 @@ class ToolRegistry:
             for key in ("rule", "autonomy"):
                 if key in decision.audit_fields:
                     detail[key] = decision.audit_fields[key]
+        event = AuditEvent(
+            action=f"tool.{name}",
+            actor=context.user_id.value,
+            resource=name,
+            outcome=outcome,
+            correlation_id=context.correlation_id,
+            detail=detail,
+        )
+        if self._record_sink is not None and context.journal is not None and effect != "pending":
+            # Buffered on the agent pass's journal: the recorder writes it, with everything else,
+            # once (KAN-14 problem 7). A side-effecting call's "attempted" row (effect="pending")
+            # is the exception: it must be on disk *before* the tool runs (KAN-204), so it goes
+            # out now, below.
+            context.journal.add_audit(event)
+            return
+        held = _AUDIT_BATCH.get() if batchable else None
+        if held is not None:
+            # Held for the end of the pass (KAN-51): one write for all of them. The time is fixed
+            # now, so batching does not move the row.
+            if event.at is None:
+                event.at = datetime.now(timezone.utc)
+            held.append(event)
+            return
+        await self._write_audit([event])
+
+    async def _write_audit(self, events: list[Any]) -> None:
+        """Write audit rows; a failure is logged and counted per row, never raised.
+
+        With a ``record_sink`` the rows go out as one ``ToolCallsRecorded`` outbox entry; without
+        one they are written straight to the audit sink (one ``record_many`` call when it has it).
+        """
+        if not events or self._audit is None:
+            return
         try:
-            await self._audit.record(
-                AuditEvent(
-                    action=f"tool.{name}",
-                    actor=context.user_id.value,
-                    resource=name,
-                    outcome=outcome,
-                    correlation_id=context.correlation_id,
-                    detail=detail,
+            if self._record_sink is not None:
+                await self._record_sink(
+                    ToolCallsRecorded(audit=tuple(audit_to_record(event) for event in events))
                 )
-            )
+            else:
+                many = getattr(self._audit, "record_many", None)
+                if many is not None and len(events) > 1:
+                    await many(events)
+                else:
+                    for event in events:
+                        await self._audit.record(event)
         except Exception:
             logger.warning(
                 "tool audit write failed",
-                extra={"tool": name, "outcome": outcome, "correlation_id": context.correlation_id},
+                extra={"rows": len(events), "tool": events[0].resource,
+                       "outcome": events[0].outcome,
+                       "correlation_id": events[0].correlation_id},
                 exc_info=True,
             )
-            self._count_audit_failure(name, outcome)
+            for event in events:
+                self._count_audit_failure(event.resource, event.outcome)
+
+    @contextlib.asynccontextmanager
+    async def audit_batch(self) -> AsyncIterator[None]:
+        """Hold the completion audit rows of one execution pass and write them together (KAN-51).
+
+        Safety: nothing that must survive a crash is held. The row written *before* a
+        side-effecting tool runs (KAN-204) and the denied / needs-confirmation rows are still
+        written at once; only "how it ended" is deferred, and it is flushed in ``finally`` so an
+        exception or cancellation in the pass still writes it. Nested use joins the outer pass.
+        """
+        if _AUDIT_BATCH.get() is not None or self._audit is None:
+            yield
+            return
+        held: list[Any] = []
+        token = _AUDIT_BATCH.set(held)
+        try:
+            yield
+        finally:
+            _AUDIT_BATCH.reset(token)
+            await self._write_audit(held)
+
+    def open_journal(self) -> tuple[ToolCallJournal, Callable[[ToolCallsRecorded], Awaitable[None]]] | None:
+        """A fresh journal and the sink that writes what it buffers, or ``None`` when this
+        registry still writes each call's audit row and event directly (no ``record_sink``)."""
+        if self._record_sink is None:
+            return None
+        return ToolCallJournal(), self._record_sink
 
     def _count_audit_failure(self, name: str, outcome: str) -> None:
         counter = getattr(self._metrics, "tool_audit_failures_total", None)

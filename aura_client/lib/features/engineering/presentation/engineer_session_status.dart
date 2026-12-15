@@ -5,11 +5,25 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/engineer_sessions.dart';
 
-/// A session's status in words, with an icon and a colour: never colour alone.
+/// A session's status as a coloured dot and a word (the Code list and session header of the
+/// navy design): the word carries it, so it is never colour alone.
 class EngineerStatusLabel extends StatelessWidget {
-  const EngineerStatusLabel(this.status, {super.key});
+  const EngineerStatusLabel(this.status, {super.key, this.style});
 
   final EngineerSessionStatus status;
+
+  /// Overrides the word's text style (its colour stays the status colour). The session page's
+  /// subtitle passes a slightly larger style than the list's label.
+  final TextStyle? style;
+
+  /// The status colour, shared with the session page's subtitle.
+  static Color colorFor(AuraPalette palette, EngineerSessionStatus status) => switch (status) {
+        EngineerSessionStatus.needsApproval => palette.warning,
+        EngineerSessionStatus.running => palette.brandOnSurfaceText,
+        EngineerSessionStatus.done => palette.success,
+        EngineerSessionStatus.failed => palette.danger,
+        EngineerSessionStatus.stopped => palette.textSecondary,
+      };
 
   static String wordFor(AppLocalizations l10n, EngineerSessionStatus status) => switch (status) {
         EngineerSessionStatus.needsApproval => l10n.engineerStatusNeedsApproval,
@@ -22,21 +36,24 @@ class EngineerStatusLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
-    final (icon, color) = switch (status) {
-      EngineerSessionStatus.needsApproval => (Icons.pending_actions_outlined, palette.warning),
-      EngineerSessionStatus.running => (Icons.autorenew, palette.brandOnSurfaceText),
-      EngineerSessionStatus.done => (Icons.check_circle_outline, palette.success),
-      EngineerSessionStatus.failed => (Icons.error_outline, palette.danger),
-      EngineerSessionStatus.stopped => (Icons.stop_circle_outlined, palette.textSecondary),
-    };
+    final color = colorFor(palette, status);
+    final base = style ?? Theme.of(context).textTheme.labelMedium;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 4),
+        ExcludeSemantics(
+          child: Container(
+            key: const ValueKey('engineer-status-dot'),
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+        const SizedBox(width: 6),
         Text(
           wordFor(context.l10n, status),
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+          maxLines: 1,
+          style: base?.copyWith(color: color, fontWeight: FontWeight.w600),
         ),
       ],
     );

@@ -1,8 +1,9 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { Shell } from "@/components/shell";
 import { LANG_COOKIE, parseLang, translate } from "@/lib/i18n";
+import { CONSOLE_PATH_HEADER, loginPathFor } from "@/lib/next-path";
 import { ACCESS_COOKIE, apiOrigin } from "@/lib/session";
 import type { Me } from "@/lib/types";
 
@@ -50,7 +51,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     );
   }
   if (session.kind === "signed-out") {
-    redirect("/login");
+    // Back to this page after the sign-in (ADM-2). middleware.ts names it; loginPathFor drops
+    // anything that is not a safe console path.
+    redirect(loginPathFor((await headers()).get(CONSOLE_PATH_HEADER)));
   }
   const { me } = session;
   if (!me.is_admin) {

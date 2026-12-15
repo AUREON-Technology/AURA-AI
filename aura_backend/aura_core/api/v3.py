@@ -17,7 +17,6 @@ a time behind a flag.
 import asyncio
 import base64
 import binascii
-import hashlib
 from dataclasses import replace
 import json
 import os
@@ -31,7 +30,6 @@ from ..domain.errors import (
     ConflictError,
     DependencyUnavailableError,
     FeatureDisabledError,
-    KnowledgeError,
     NotFoundError,
     OverloadedError,
     RateLimitedError,
@@ -41,7 +39,7 @@ from ..domain.caller_context import MAX_CALLER_CONTEXT, CallerContext
 from ..domain.connectors import CONNECTOR_ID_PATTERN, Credential
 from ..domain.agent_runs import AgentRunStatus
 from ..domain.custom_agents import is_custom_agent_id
-from ..domain.identifiers import AgentRunId, CorrelationId, DocumentId, SessionId, TurnId, UserId
+from ..domain.identifiers import AgentRunId, CorrelationId, SessionId, TurnId, UserId
 from ..domain.cloud_sandbox import (
     CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER,
     CLOUD_CONSENT_NOTICE_KEY,
@@ -55,13 +53,12 @@ from ..domain.plans import PlanLimitError
 from ..llm.workload import workload_class_for_turn
 from ..text.language import CLIENT_LANGUAGE_HEADER, normalize_language
 from ..text.timezone import TIMEZONE_HEADER, normalize_timezone
-from ..domain.memory import MemoryKind, MemoryQuery
 from ..domain.output_schema import check_output_schema
 from ..agents.registry import CONDITIONAL_TOOLS
+from ..agents.routing import AUTO_AGENT
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import withheld_capabilities
 from ..domain.tenancy import WorkspaceContext, WorkspaceKind, workspace_scope
-from ..domain.tenancy import can as can_in_workspace
 from ..domain.untrusted import MAX_UNTRUSTED_CHARS
 from ..kernel.kernel import TurnRequest
 from ..tools.cloud_gate import ENGINEER_VIA_PLAN
@@ -81,24 +78,6 @@ logger = get_logger("api.v3")
 def _first(*values: Any) -> Any:
     """The first value that is not ``None`` (``False`` and ``0`` count as values)."""
     return next((v for v in values if v is not None), None)
-
-
-#: Most documents one ``DELETE /knowledge/documents?confirm=true`` removes: each removal touches the
-#: graph, the indexes and the plan, so a corpus of thousands is cleared by calling again.
-BULK_DELETE_LIMIT = 100
-#: What ``POST /knowledge/documents/upload`` accepts as a file, by extension (no extension means PDF,
-#: as before). Text formats must be UTF-8.
-UPLOAD_TYPES = ("pdf", "md", "txt", "html")
-
-def upload_kind(filename: str | None) -> str | None:
-    """Which of :data:`UPLOAD_TYPES` an uploaded file is, by extension; ``None`` when it is none of
-    them. A name with no extension is a PDF, which is what every earlier client sent."""
-    name = (filename or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
-    if "." not in name:
-        return "pdf"
-    extension = name.rsplit(".", 1)[-1].lower()
-    return {"pdf": "pdf", "md": "md", "markdown": "md", "txt": "txt", "text": "txt",
-            "html": "html", "htm": "html"}.get(extension)
 
 
 #: The role a service-key principal carries (AR-4). Never an admin role, so every admin check
@@ -320,7 +299,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     class ChatRequest(BaseModel):
         message: str = Field(min_length=1, max_length=32_000)
         session_id: str | None = None
+        #: The persona or custom agent that answers. ``"auto"`` lets AURA choose the agent, and add
+        #: helper agents when the request has separate parts (ADR-079). Default ``orchestrator``,
+        #: unchanged for clients that send nothing.
         agent: str = "orchestrator"
+        #: With ``agent="auto"`` only: the agent that answered the previous turn of this chat (that
+        #: turn's ``route.lead`` or ``resolved_agent``), so a short follow-up stays with it. A hint:
+        #: it is used only when it names an agent this turn may be routed to.
+        previous_agent: str | None = Field(default=None, max_length=128)
         #: The id of one of the caller's own earlier agent runs that ended without achieving what it
         #: planned (failed, partial, budget exhausted, cancelled), which this turn retries. Only a
         #: link: the instruction is not stored, so a retry is this request, sent again. The new run
@@ -384,6 +370,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: (a request can only ever name the caller's own computers: sessions are per user).
         #: Absent: the most recently connected computer, as before.
         host_device_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+        #: Desktop IDE only: this turn relays a message sent from the phone over that Remote Control
+        #: link. It runs with the remote origin (the phone's rules: held side effects on this
+        #: computer, the daemon's Remote Control switch and approvals), whatever the token says.
+        #: It can only narrow what the turn may do; the link must be the caller's own (404 otherwise).
+        remote_link_id: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
         #: AR-5: evidence for this turn, carried on the DATA channel (fenced, guarded, tainting)
         #: -- never in `message`, which is the USER channel and is read as instructions.
         context: list[ContextEntry] = Field(default_factory=list, max_length=MAX_CALLER_CONTEXT)
@@ -405,15 +396,6 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: The conversation the plan was held in: an approval is bound to it.
         session_id: str | None = None
 
-    class IngestRequest(BaseModel):
-        title: str = Field(min_length=1, max_length=500)
-        #: INT-112: no more characters than the engine's byte ceiling (a character is at least a
-        #: byte of UTF-8), so text no engine would store is refused before it is hashed or
-        #: reserved against the plan. The engine still checks the exact UTF-8 size.
-        content: str = Field(min_length=1, max_length=settings.knowledge.max_document_bytes)
-        document_id: str | None = None
-        metadata: dict[str, Any] = Field(default_factory=dict)
-
     class SpeakRequest(BaseModel):
         text: str = Field(min_length=1, max_length=4000)
         voice: str | None = None
@@ -430,17 +412,6 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         language: str | None = Field(default=None, max_length=40)
         max_output_tokens: int = Field(default=64, ge=8, le=256)
 
-    class SearchRequest(BaseModel):
-        query: str = Field(min_length=1, max_length=1000)
-        limit: int = Field(default=6, ge=1, le=25)
-
-    class MemoryWriteRequest(BaseModel):
-        content: str = Field(min_length=1, max_length=2000)
-        subject: str | None = Field(default=None, max_length=64)
-        kind: str = "semantic"
-        # True when this write corrects what was saved about ``subject``: the earlier records on that
-        # subject are superseded (kept for audit, no longer recalled). Needs a subject.
-        corrects_subject: bool = False
 
     class FeedbackRequest(BaseModel):
         turn_id: str
@@ -514,18 +485,6 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         except Exception:
             logger.warning("model override audit write failed", exc_info=True)
 
-    def require_knowledge_write(caller: Principal) -> None:
-        """Inside a team only Owners and Admins change the shared corpus (ADR-034); a Member
-        reads it. Outside a team this is the caller's own corpus and nothing is checked."""
-        workspace = caller.workspace
-        if workspace is not None and workspace.kind is WorkspaceKind.TEAM and not can_in_workspace(
-            workspace.role, "manage_knowledge"
-        ):
-            raise HTTPException(
-                status_code=403,
-                detail=AuthorizationError("only a workspace owner or admin can change its knowledge").to_dict(),
-            )
-
     plans = getattr(container, "plans", None)
 
     async def notify_plan_limit(caller: Principal, exc: Exception) -> None:
@@ -574,7 +533,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 turn = replace(turn, capabilities=tuple(
                     c for c in turn.capabilities if c not in ("engineer_agent", ENGINEER_VIA_PLAN)))
         try:
-            # Tokens first: a person over their monthly tokens must not use up a message too.
+            # A workspace over its seats or storage is read-only (D-BILL-5/6). Then tokens: a person
+            # over their monthly tokens must not use up a message too.
+            await plans.require_within_limits(workspace_id)
             user = caller.user_id.value
             period = await plans.admit_tokens(workspace_id, user)
             reservation = await plans.admit_message(workspace_id)
@@ -582,10 +543,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             await notify_plan_limit(caller, exc)
             raise
 
-        async def count_tokens(tokens: int, _ws: str = workspace_id, _user: str = user, _period: str = period) -> None:
-            await plans.record_tokens(_ws, _user, _period, tokens)
+        async def on_limit(exc: PlanLimitError) -> None:
+            await notify_plan_limit(caller, exc)
 
-        return reservation, replace(turn, on_tokens=count_tokens)
+        count_tokens, admit_child = plans.charge_hooks(workspace_id, user, period, on_limit)
+        # ``plan_charge`` is the same thing as plain values: a queued task stores it and rebuilds
+        # the two callables when it runs (KAN-197), which the callables themselves cannot do.
+        return reservation, replace(
+            turn, on_tokens=count_tokens, admit_child=admit_child,
+            plan_charge={"workspace_id": workspace_id, "period": period},
+        )
 
     async def engineer_granted(caller: Principal) -> bool:
         """Whether the caller has the Engineer outside a turn: by role (``granted``) or, with
@@ -636,35 +603,6 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             except Exception:
                 logger.warning("could not give back a reserved message", exc_info=True)
 
-    async def storage_workspace(caller: Principal) -> str | None:
-        return None if plans is None else await plans.metered_workspace(caller)
-
-    async def storage_to_reserve(caller: Principal, text: str) -> int:
-        """Bytes an ingest may add: none when this exact content is already stored for this
-        owner (the engine dedupes on the same hash, so a re-upload stores nothing new)."""
-        stripped = text.strip()
-        digest = hashlib.sha256(stripped.encode("utf-8")).hexdigest()
-        if await container.documents.get_by_hash(digest, owner_id=caller.knowledge_owner) is not None:
-            return 0
-        return len(stripped.encode("utf-8"))
-
-    async def settle_storage(workspace_id: str | None, reserved: int, result: Any) -> None:
-        """Correct the reserved estimate to what the store kept: nothing for a duplicate, the
-        stored content's length otherwise -- so a delete later gives back exactly this much."""
-        if workspace_id is None:
-            return
-        kept = 0
-        if result is not None and getattr(result, "created", False) and result.document is not None:
-            kept = len(result.document.content.encode("utf-8"))
-            if result.document.version > 1:
-                # A new version replaces the previous one: only the difference is new storage,
-                # and deleting the document later frees the latest version's size (review C#1).
-                previous = await container.documents.get(result.document.id, version=result.document.version - 1)
-                if previous is not None:
-                    kept -= len(previous.content.encode("utf-8"))
-        if kept != reserved:
-            await plans.meter.add(workspace_id, "storage_bytes", "all", kept - reserved)
-
     # Optional `Idempotency-Key` support (roadmap P1.4; see api/idempotency.py). Set before any
     # route is declared: APIRouter reads `route_class` at decoration time. A route opts in with
     # `dependencies=idempotent`; without the header the route behaves exactly as before.
@@ -708,6 +646,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 detail=RateLimitedError(
                     "rate limit exceeded", retry_after=decision.retry_after_s
                 ).to_dict(),
+                headers={"Retry-After": str(decision.retry_after_s)},
+            )
+
+    async def enforce_anonymous_rate_limit(request: Request, route_class: str) -> None:
+        """The per-IP layer alone, for the few routes that answer without a session (the public
+        plan list): there is no caller to key on, so the address is the only bucket."""
+        if rate_limiter is None or not settings.security.rate_limit_enabled:
+            return
+        decision = await rate_limiter.check_all(user_key=None, ip_key=client_ip(request), route_class=route_class)
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=429,
+                detail=RateLimitedError("rate limit exceeded", retry_after=decision.retry_after_s).to_dict(),
                 headers={"Retry-After": str(decision.retry_after_s)},
             )
 
@@ -829,6 +780,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if custom_agent is None:
                 raise NotFoundError("agent not found", details={"agent_id": agent_id})
             agent_id = custom_agent.base_agent_id
+        # ADR-079: an "auto" turn may be routed to any of the caller's own custom agents, loaded
+        # here under the caller's ownership, as a custom agent named by id is above.
+        route_custom_agents: tuple[Any, ...] = ()
+        previous_agent = None
+        if agent_id == AUTO_AGENT:
+            previous_agent = payload.previous_agent or None
+            agents_store = getattr(container, "custom_agents", None)
+            if agents_store is not None and not caller.is_service:
+                try:
+                    route_custom_agents = tuple(await agents_store.list_for_owner(caller.user_id))
+                except Exception:  # noqa: BLE001 -- the built-in agents still route
+                    logger.warning("could not list custom agents for routing", exc_info=True)
         # F43: both are client-supplied; an identifier that fails its own validation is a bad
         # request (422), not a server error.
         retry_of = None
@@ -861,6 +824,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         except ValueError as exc:
             raise ValidationError("X-Correlation-Id is not a valid identifier",
                                   details={"field": "x-correlation-id"}) from exc
+        origin = caller.origin
+        if payload.remote_link_id is not None:
+            if caller.is_service:
+                raise ValidationError("a service key has no linked devices", details={"field": "remote_link_id"})
+            links = getattr(container, "remote_control", None)
+            link = await links.get_link(caller.user_id.value, payload.remote_link_id) if links is not None else None
+            if link is None:
+                raise NotFoundError("link not found", details={"link_id": payload.remote_link_id})
+            # A message the phone sent runs under the phone's rules, never the desk's.
+            origin = "remote"
         preferences = await standing_model_settings(caller)
         if payload.model is not None:
             if caller.is_service:
@@ -875,6 +848,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             session_id=session_id,
             agent=agent_id,
             custom_agent=custom_agent,
+            previous_agent=previous_agent,
+            route_custom_agents=route_custom_agents,
             retry_of=retry_of,
             correlation_id=correlation_id,
             use_knowledge=payload.use_knowledge,
@@ -901,8 +876,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
             host_device_id=payload.host_device_id,
-            # WP8: from the token's signed claim, never from the request body.
-            origin=caller.origin,
+            # WP8: from the token's signed claim, never from the request body -- except that a
+            # relayed phone message (`remote_link_id`) narrows it to "remote".
+            origin=origin,
             # Defence in depth behind use_tools=False: an empty grant intersects to no tools.
             delegated_tool_grant=frozenset() if caller.is_service else None,
             caller_context=caller_context,
@@ -1081,6 +1057,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "citations": list(result.citations),
                 "confidence": result.confidence,
                 "tools_used": list(result.tool_calls),
+                # UX-TL-01: what became of each call, in order -- one of done, failed, refused or
+                # awaiting_approval. `tools_used` stays names only, for clients that predate this.
+                "tool_outcomes": [
+                    {"tool": t.name, "outcome": t.outcome,
+                     **({"error_kind": t.error_kind} if t.error_kind and t.outcome in ("failed", "refused") else {})}
+                    for t in result.telemetry.tools
+                ],
                 "needs_confirmation": list(result.needs_confirmation),
                 "pending_tool_calls": list(result.pending_tool_calls),
                 # Personal-OS proposals the client applies after approval (same entries as the stream's
@@ -1106,6 +1089,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "cached": result.telemetry.cache.hit,
                 "degraded": result.degraded,
                 **({"data": result.data} if payload.response_schema is not None else {}),
+                # ADR-076: present only when a skill was used or one found online awaits approval.
+                **({"skill": result.skill} if result.skill is not None else {}),
+                **({"skill_proposal": result.skill_proposal} if result.skill_proposal is not None else {}),
+                # ADR-079: present only on a turn that asked for agent="auto".
+                **({"route": result.route} if result.route is not None else {}),
                 **({"vision": result.vision,
                     "images_used": [{k: v for k, v in i.describe().items() if k != "bytes"}
                                     for i in turn.images]} if turn.images else {}),
@@ -1126,6 +1114,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         ``knowledge.max_upload_bytes`` is the size ``/knowledge/documents/upload`` refuses above
         (its 422 reports the same number as ``limit_bytes``), read from the same setting so a
         client can check a file before sending it.
+
+        ``agent_tasks.max_attachment_bytes`` is the same for ``/agents/tasks/attachments``
+        (INT-001): the size that route refuses above, so the New project screen can say so
+        before it uploads a file nginx or the gateway would reject.
         """
         vision = settings.vision
         return JSONResponse(content={
@@ -1136,6 +1128,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "max_request_image_bytes": vision.max_request_image_bytes,
             },
             "knowledge": {"max_upload_bytes": settings.knowledge.max_document_bytes},
+            "agent_tasks": {"max_attachment_bytes": settings.agent_tasks.attachment_max_bytes},
             # What a client may offer for choosing how a chat is answered (``GET /models``).
             "models": {
                 "routing_policies": [p.value for p in RoutingPolicy],
@@ -1167,6 +1160,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         approval_ids=payload.approval_ids),
             caller, request,
         )
+        # D-BILL-7: replanning is model work, so its tokens count against the person's monthly
+        # allowance and a read-only or over-token workspace is refused (402) -- but it continues
+        # one request, so it takes no message unit.
+        workspace_id = await plans.metered_workspace(caller) if plans is not None else None
+        if workspace_id is not None:
+            try:
+                await plans.require_within_limits(workspace_id)
+                period = await plans.admit_tokens(workspace_id, caller.user_id.value)
+            except PlanLimitError as exc:
+                await notify_plan_limit(caller, exc)
+                raise
+            count_tokens, _admit_child = plans.charge_hooks(workspace_id, caller.user_id.value, period)
+            turn = replace(turn, on_tokens=count_tokens)
         result = await container.kernel.revise_held_plan(turn)
         body = result.as_dict()
         if "approval_ids" in result.extra:
@@ -1317,513 +1323,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             }
         )
 
-    # -- knowledge ---------------------------------------------------------------------
+    # -- knowledge (api/knowledge.py) ----------------------------------------------------
 
-    async def _index_searchable() -> bool | None:
-        """Whether a document written now can be found by search (KB-001).
+    from .knowledge import register_knowledge_ops
 
-        False while the published index was built by another embedding model: an upload is then
-        stored and embedded into the unpublished index, and stays invisible to every query until
-        an admin rebuilds. ``None`` when the index could not be asked.
-        """
-        try:
-            return bool((await container.index_manager.status())["matches_embedder"])
-        except Exception:
-            return None
-
-    @router.post("/knowledge/documents", dependencies=idempotent)
-    async def ingest_document(
-        request: Request, payload: IngestRequest, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        await enforce_rate_limit(request, caller, "ingest")
-        require_knowledge_write(caller)
-        storage_ws = await storage_workspace(caller)
-        reserved = await storage_to_reserve(caller, payload.content) if storage_ws is not None else 0
-        if storage_ws is not None:
-            try:
-                await plans.admit_storage(storage_ws, reserved)
-            except PlanLimitError as exc:
-                await notify_plan_limit(caller, exc)
-                raise
-        result = None
-        try:
-            result = await container.knowledge.ingest(
-                content=payload.content,
-                title=payload.title,
-                document_id=DocumentId(payload.document_id) if payload.document_id else None,
-                owner_id=caller.knowledge_owner,
-                metadata=payload.metadata,
-            )
-        finally:
-            await settle_storage(storage_ws, reserved, result)
-        if container.cag is not None and result.document is not None:
-            await container.cag.on_document_changed(
-                result.document.id, owner_id=caller.knowledge_owner
-            )
-        return JSONResponse(
-            content={
-                "document_id": result.document.id.value if result.document else None,
-                "version": result.document.version if result.document else None,
-                "chunks": result.chunks,
-                "created": result.created,
-                "quarantined_chunks": result.quarantined,
-                "skipped_reason": result.skipped_reason,
-                "searchable": await _index_searchable(),
-            }
-        )
-
-    @router.post("/knowledge/documents/upload", dependencies=idempotent)
-    async def upload_document(
-        request: Request,
-        file: UploadFile = File(...),
-        title: str = Form(..., min_length=1, max_length=500),
-        caller: Principal = Depends(principal),
-    ) -> JSONResponse:
-        """Accept a file upload: a PDF (text and scanned pages alike, Phase F1) or a Markdown, text or
-        HTML file, chosen by the file extension (none means PDF).
-
-        The one HTTP entry point that was missing to reach `knowledge/documents.py`'s
-        page-aware extraction (`extract_pdf` already tells a text page from a scanned one and
-        keeps page numbers) and `apply_ocr`: both existed and were tested, but nothing in this
-        router ever called them. `keep_images` is only requested when Pillow is actually present
-        (`image_extraction_available()`), and OCR only runs when the container built a real
-        `OcrEngine`; a deployment with neither still ingests every text page and marks scanned
-        ones with the same honest "OCR is not configured" note `extract_pdf` always produces.
-        """
-        await enforce_rate_limit(request, caller, "ingest")
-        require_knowledge_write(caller)
-        data = await file.read()
-        if len(data) > settings.knowledge.max_document_bytes:
-            raise ValidationError(
-                "uploaded file exceeds the configured size limit",
-                details={"limit_bytes": settings.knowledge.max_document_bytes},
-            )
-
-        from ..knowledge.documents import (
-            apply_ocr, extract_document, extract_pdf_async, image_extraction_available,
-        )
-
-        kind = upload_kind(file.filename)
-        if kind is None:
-            raise ValidationError(
-                "this file type is not supported; upload a PDF, Markdown, text or HTML file",
-                details={"filename": file.filename, "supported": list(UPLOAD_TYPES)},
-            )
-        if kind == "pdf":
-            # In a worker thread (F40): parsing a long PDF held this worker's event loop. A PDF over
-            # the page cap raises DocumentTooLargeError, which answers 413 naming the limit.
-            extraction = await extract_pdf_async(
-                data, title=title, keep_images=image_extraction_available()
-            )
-            if extraction.unreadable_pages and container.ocr_engine is not None:
-                extraction = await apply_ocr(extraction, container.ocr_engine)
-        else:
-            # Text formats are read as UTF-8; anything else is refused with the reason
-            # (``KnowledgeError``), not stored as garbled text.
-            try:
-                extraction = extract_document(
-                    data, format={"md": "markdown", "txt": "text", "html": "html"}[kind], title=title,
-                )
-            except KnowledgeError as exc:
-                raise ValidationError(exc.message, details={**exc.details, "filename": file.filename}) from exc
-
-        storage_ws = await storage_workspace(caller)
-        joined = "\n\n".join(block.text for block in extraction.blocks if block.text)
-        reserved = await storage_to_reserve(caller, joined) if storage_ws is not None else 0
-        if storage_ws is not None:
-            try:
-                await plans.admit_storage(storage_ws, reserved)
-            except PlanLimitError as exc:
-                await notify_plan_limit(caller, exc)
-                raise
-        result = None
-        try:
-            result = await container.knowledge.ingest(
-                title=title, owner_id=caller.knowledge_owner, segments=extraction.blocks,
-            )
-        finally:
-            await settle_storage(storage_ws, reserved, result)
-        if container.cag is not None and result.document is not None:
-            await container.cag.on_document_changed(
-                result.document.id, owner_id=caller.knowledge_owner
-            )
-        return JSONResponse(
-            content={
-                "document_id": result.document.id.value if result.document else None,
-                "version": result.document.version if result.document else None,
-                "chunks": result.chunks,
-                "created": result.created,
-                "quarantined_chunks": result.quarantined,
-                "skipped_reason": result.skipped_reason,
-                "pages": extraction.pages,
-                "unreadable_pages": list(extraction.unreadable_pages),
-                "blank_pages": list(extraction.blank_pages),
-                "ocr_used": container.ocr_engine.name if container.ocr_engine is not None else None,
-                "searchable": await _index_searchable(),
-            }
-        )
-
-    @router.post("/knowledge/search")
-    async def search(
-        request: Request, payload: SearchRequest, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        await enforce_rate_limit(request, caller, "search")
-        result = await container.knowledge.retrieve(
-            payload.query, owner_id=caller.knowledge_owner, limit=payload.limit
-        )
-        return JSONResponse(
-            content={
-                "query": payload.query,
-                "strategy": result.strategy,
-                "candidates_considered": result.candidates_considered,
-                "results": [
-                    {
-                        "content": c.chunk.content,
-                        "citation": c.citation(),
-                        "score": round(c.score, 4),
-                        "document_id": c.chunk.document_id.value,
-                        "version": c.chunk.document_version,
-                    }
-                    for c in result.chunks
-                ],
-                # An empty result with candidates considered is the honest "I searched and found
-                # nothing relevant" signal, and the client should render it as such.
-                "searched_but_empty": result.is_empty_but_searched,
-            }
-        )
-
-    async def remove_document(caller: Principal, stored: Any) -> int:
-        """Remove one of the caller's own documents everywhere it lives, and give its bytes back to
-        the plan. ``stored`` is the document as the store holds it, already checked as the caller's."""
-        doc_id = stored.id
-        removed = await container.knowledge.delete_document(doc_id, owner_id=caller.knowledge_owner)
-        storage_ws = await storage_workspace(caller)
-        if removed and storage_ws is not None:
-            # Gives back what settle_storage counted for it (spec 5.3); never below 0.
-            await plans.free_storage(storage_ws, len(stored.content.encode("utf-8")))
-        if container.cag is not None:
-            await container.cag.on_document_changed(doc_id, owner_id=caller.knowledge_owner)
-        return removed
-
-    @router.delete("/knowledge/documents/{document_id}", dependencies=idempotent)
-    async def delete_document(
-        request: Request, document_id: str, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        await enforce_rate_limit(request, caller, "ingest")
-        require_knowledge_write(caller)
-        doc_id = DocumentId(document_id)
-        stored = await container.documents.get(doc_id)
-        if stored is None or stored.owner_id != caller.knowledge_owner:
-            # INT-111: someone else's, a global or an unknown document is "not found" -- never a
-            # 200 "deleted" for a document that is still there. Checked on the stored owner, not
-            # on "0 chunks removed", which a fully quarantined document of one's own reports.
-            raise NotFoundError(f"document {document_id!r} not found",
-                                details={"document_id": document_id})
-        removed = await remove_document(caller, stored)
-        return JSONResponse(content={"deleted": True, "chunks_removed": removed})
-
-    @router.delete("/knowledge/documents", dependencies=idempotent)
-    async def delete_all_documents(
-        request: Request,
-        caller: Principal = Depends(principal),
-        confirm: bool = Query(default=False, description="Must be true: this removes every document."),
-    ) -> JSONResponse:
-        """Delete every document in the caller's own corpus (a team's corpus for a team owner or
-        admin), at most ``BULK_DELETE_LIMIT`` per call: ``remaining`` says whether to call again.
-
-        Each document goes through the same removal as ``DELETE /knowledge/documents/{id}`` -- its
-        graph facts, tombstone, index entries and plan storage -- one at a time, so one that fails
-        is reported in ``failed`` and the rest still go. Never reaches another person's documents
-        or the global corpus: the list it works from is the caller's owner scope alone.
-        """
-        await enforce_rate_limit(request, caller, "ingest")
-        require_knowledge_write(caller)
-        if not confirm:
-            raise ValidationError(
-                "confirm=true is required: this deletes every document in the corpus",
-                details={"field": "confirm"},
-            )
-        owner = caller.knowledge_owner
-        mine = await container.documents.list_active(owner_id=owner, limit=BULK_DELETE_LIMIT)
-        deleted, chunks_removed, failed = 0, 0, []
-        for stored in mine:
-            try:
-                chunks_removed += await remove_document(caller, stored)
-                deleted += 1
-            except Exception:  # noqa: BLE001 -- report it and carry on with the rest
-                logger.warning("bulk knowledge delete: a document could not be removed", exc_info=True)
-                failed.append(stored.id.value)
-        stats = await container.documents.owner_stats(owner_id=owner)
-        return JSONResponse(content={
-            "deleted": deleted, "chunks_removed": chunks_removed, "failed": failed,
-            "remaining": stats.documents,
-        })
-
-    @router.get("/knowledge/documents/{document_id}")
-    async def get_document(
-        request: Request,
-        document_id: str,
-        caller: Principal = Depends(principal),
-        content: bool = Query(default=False, description="Include the document's full text."),
-    ) -> JSONResponse:
-        """One of the caller's documents: what it is, its size and how many chunks it was split into.
-
-        Someone else's, a global one and an unknown id all answer the same 404, like the delete.
-        The text comes back only when asked for (``content=true``); it is the caller's own upload.
-        """
-        await enforce_rate_limit(request, caller, "read")
-        stored = await container.documents.get(DocumentId(document_id))
-        if stored is None or stored.owner_id != caller.knowledge_owner:
-            raise NotFoundError(f"document {document_id!r} not found", details={"document_id": document_id})
-        chunks = await container.documents.chunks_for(stored.id, stored.version)
-        body = {
-            "document_id": stored.id.value,
-            "title": stored.title,
-            "version": stored.version,
-            "status": str(stored.status),
-            "cag_pinned": stored.cag_pinned,
-            "source_type": str(stored.source_type),
-            "language": stored.language,
-            "size_bytes": len(stored.content.encode("utf-8")),
-            "chunks": len(chunks),
-            "created_at": stored.created_at.isoformat(),
-            "updated_at": stored.updated_at.isoformat(),
-            "metadata": dict(stored.metadata),
-        }
-        if content:
-            body["content"] = stored.content
-        return JSONResponse(content=body)
-
-    @router.get("/knowledge")
-    async def knowledge_summary(
-        request: Request, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        """The caller's corpus at a glance: how many documents, their size, how many are pinned, what
-        a single upload may be and how much of the plan's storage is used (when the workspace is
-        metered). There is one corpus per person (or per team), not several named knowledge bases."""
-        await enforce_rate_limit(request, caller, "read")
-        stats = await container.documents.owner_stats(owner_id=caller.knowledge_owner)
-        storage = None
-        storage_ws = await storage_workspace(caller)
-        if storage_ws is not None:
-            usage = await plans.usage(storage_ws)
-            storage = {
-                "plan": usage["plan"], "used_bytes": usage["storage_used"], "allowed_bytes": usage["storage_allowed"],
-            }
-        return JSONResponse(content={
-            "documents": stats.documents,
-            "content_bytes": stats.content_bytes,
-            "cag_pinned": stats.pinned,
-            "max_document_bytes": settings.knowledge.max_document_bytes,
-            "upload_types": list(UPLOAD_TYPES),
-            "storage": storage,
-        })
-
-    @router.post("/knowledge/documents/{document_id}/cag-pin", dependencies=idempotent)
-    async def pin_cag_document(
-        request: Request, document_id: str, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        """Pin a user-owned document into the CAG prefix (ADR-010)."""
-        await enforce_rate_limit(request, caller, "ingest")
-        require_knowledge_write(caller)
-        if container.cag is None:
-            raise DependencyUnavailableError(
-                "CAG is disabled on this deployment",
-                dependency="cag",
-            )
-        document = await container.cag.set_pin(
-            DocumentId(document_id), owner_id=caller.knowledge_owner, pinned=True
-        )
-        return JSONResponse(
-            content={
-                "document_id": document.id.value,
-                "version": document.version,
-                "cag_pinned": document.cag_pinned,
-            }
-        )
-
-    @router.delete("/knowledge/documents/{document_id}/cag-pin", dependencies=idempotent)
-    async def unpin_cag_document(
-        request: Request, document_id: str, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        """Remove a document from the CAG prefix."""
-        await enforce_rate_limit(request, caller, "ingest")
-        require_knowledge_write(caller)
-        if container.cag is None:
-            raise DependencyUnavailableError(
-                "CAG is disabled on this deployment",
-                dependency="cag",
-            )
-        document = await container.cag.set_pin(
-            DocumentId(document_id), owner_id=caller.knowledge_owner, pinned=False
-        )
-        return JSONResponse(
-            content={
-                "document_id": document.id.value,
-                "version": document.version,
-                "cag_pinned": document.cag_pinned,
-            }
-        )
-
-    @router.get("/knowledge/cag")
-    async def cag_preview(
-        request: Request, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        """Preview the caller's current CAG prefix (budget, docs, clipped text)."""
-        await enforce_rate_limit(request, caller, "read")
-        if container.cag is None:
-            return JSONResponse(
-                content={
-                    "enabled": False,
-                    "tokens": 0,
-                    "budget": 0,
-                    "documents": [],
-                }
-            )
-        prefix = await container.cag.prefix_for(caller.knowledge_owner)
-        if prefix is None:
-            return JSONResponse(
-                content={
-                    "enabled": True,
-                    "tokens": 0,
-                    "budget": container.cag.max_tokens,
-                    "global_budget": container.cag.global_tokens,
-                    "user_budget": container.cag.user_tokens,
-                    "documents": [],
-                    "identity": None,
-                    "text": "",
-                }
-            )
-        return JSONResponse(content={"enabled": True, **prefix.preview()})
-
-    @router.get("/knowledge/documents")
-    async def list_documents(
-        request: Request,
-        caller: Principal = Depends(principal),
-        limit: int = Query(default=50, ge=1, le=100),
-        # Bounded: an offset past int64 reached the database and came back as an outage.
-        offset: int = Query(default=0, ge=0, le=1_000_000_000),
-    ) -> JSONResponse:
-        await enforce_rate_limit(request, caller, "read")
-        documents = await container.documents.list_active(
-            owner_id=caller.knowledge_owner, limit=limit, offset=offset
-        )
-        return JSONResponse(
-            content={
-                "documents": [
-                    {
-                        "document_id": d.id.value,
-                        "title": d.title,
-                        "version": d.version,
-                        "status": str(d.status),
-                        "cag_pinned": d.cag_pinned,
-                        "created_at": d.created_at.isoformat(),
-                    }
-                    for d in documents
-                ]
-            }
-        )
-
-    # -- knowledge graph (Phase 11) --------------------------------------------------------
-
-    def _entity_json(entity: Any) -> dict[str, Any]:
-        return {
-            "key": entity.key,
-            "name": entity.name,
-            "type": entity.type,
-            "aliases": list(entity.aliases),
-            "confidence": round(entity.confidence, 4),
-            "mention_count": entity.mention_count,
-            "sources": list(entity.sources),
-            "valid_from": entity.valid_from.isoformat() if entity.valid_from else None,
-            "valid_to": entity.valid_to.isoformat() if entity.valid_to else None,
-        }
-
-    def _relation_json(relation: Any) -> dict[str, Any]:
-        return {
-            "subject": relation.subject_key,
-            "predicate": relation.predicate,
-            "object": relation.object_key,
-            "confidence": round(relation.confidence, 4),
-            "sources": list(relation.sources),
-            "valid_from": relation.valid_from.isoformat() if relation.valid_from else None,
-            "valid_to": relation.valid_to.isoformat() if relation.valid_to else None,
-        }
-
-    @router.get("/knowledge/graph")
-    async def knowledge_graph(
-        request: Request,
-        caller: Principal = Depends(principal),
-        query: str = Query(default="", max_length=200),
-        type: str | None = Query(default=None, max_length=40),
-        limit: int = Query(default=50, ge=1, le=200),
-        include_expired: bool = Query(default=False),
-    ) -> JSONResponse:
-        """The caller's own entities and the relations between them.
-
-        Owner-scoped by construction: every store call takes ``caller.user_id`` and nothing from
-        the request can name another owner. Global (``owner_id=None``) facts are not listed --
-        this is "what AURA has learned from *my* documents".
-        """
-        await enforce_rate_limit(request, caller, "read")
-        enabled = container.settings.knowledge.graph_enabled
-        entities = await container.graph.find_entities(
-            owner_id=caller.knowledge_owner, name=query or None, type=type, limit=limit,
-            include_expired=include_expired,
-        )
-        relations = await container.graph.list_relations(
-            owner_id=caller.knowledge_owner,
-            entity_keys=[e.key for e in entities] if query or type else None,
-            limit=limit * 2,
-            include_expired=include_expired,
-        )
-        return JSONResponse(
-            content={
-                "enabled": enabled,
-                "entities": [_entity_json(e) for e in entities],
-                "relations": [_relation_json(r) for r in relations],
-            }
-        )
-
-    @router.get("/knowledge/graph/entities/{entity_key}")
-    async def knowledge_graph_entity(
-        request: Request,
-        entity_key: str,
-        caller: Principal = Depends(principal),
-        depth: int = Query(default=1, ge=1, le=3),
-    ) -> JSONResponse:
-        """One of the caller's entities, its provenance, and its current neighbourhood.
-
-        Another user's key is reported exactly like an absent one (404).
-        """
-        await enforce_rate_limit(request, caller, "read")
-        entity = await container.graph.get_entity(entity_key, owner_id=caller.knowledge_owner)
-        if entity is None:
-            raise HTTPException(status_code=404, detail={"error": "not_found"})
-        neighbours, relations = await container.graph.neighbours(
-            entity_key, owner_id=caller.knowledge_owner, depth=depth, limit=100
-        )
-        provenance = await container.graph.provenance(
-            owner_id=caller.knowledge_owner, entity_key=entity_key
-        )
-        return JSONResponse(
-            content={
-                "entity": _entity_json(entity),
-                "provenance": [
-                    {
-                        "source": p.source_id,
-                        "document_id": p.document_id,
-                        "document_version": p.document_version,
-                        "extractor": p.extractor,
-                        "confidence": round(p.confidence, 4),
-                        "retired_at": p.retired_at.isoformat() if p.retired_at else None,
-                    }
-                    for p in provenance
-                ],
-                "neighbours": [_entity_json(e) for e in neighbours if e.key != entity_key],
-                "relations": [_relation_json(r) for r in relations],
-            }
-        )
+    register_knowledge_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        notify_plan_limit=notify_plan_limit,
+    )
 
     # -- voice (Phase F2) ----------------------------------------------------------------
 
@@ -2022,163 +1530,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "started": False,
         })
 
-    # -- memory ------------------------------------------------------------------------
+    # -- memory (api/memory.py) ----------------------------------------------------------
 
-    @router.get("/memory")
-    async def list_memories(
-        request: Request,
-        caller: Principal = Depends(principal),
-        query: str = Query(default="", max_length=500),
-        limit: int = Query(default=20, ge=1, le=100),
-        # The client pages with ``offset`` (INT-043); it used to be dropped, so every page was
-        # page one. Bounded so a ranked search cannot be asked to over-fetch without limit.
-        offset: int = Query(default=0, ge=0, le=1000),
-    ) -> JSONResponse:
-        await enforce_rate_limit(request, caller, "read")
-        if container.memory is None:
-            return JSONResponse(content={"memories": [], "enabled": False})
-        if query:
-            # Recall ranks rather than pages, so take the first ``offset + limit`` by rank and
-            # drop the ones already shown: the same ordering as the page before it.
-            hits = await container.memory.recall(
-                MemoryQuery(owner_id=caller.user_id, text=query, limit=offset + limit)
-            )
-            records = [h.record for h in hits][offset:offset + limit]
-        else:
-            records = await container.memory_store.list_for_owner(
-                caller.user_id, limit=limit, offset=offset
-            )
-        return JSONResponse(
-            content={
-                "enabled": True,
-                "memories": [
-                    {
-                        "id": r.id.value,
-                        "kind": str(r.kind),
-                        "content": r.content,
-                        "subject": r.subject,
-                        "confidence": round(r.confidence, 3),
-                        "source": r.provenance.source,
-                        "created_at": r.created_at.isoformat(),
-                    }
-                    for r in records
-                ],
-            }
-        )
+    from .memory import register_memory_ops
 
-    @router.post("/memory", dependencies=idempotent)
-    async def write_memory(
-        request: Request, payload: MemoryWriteRequest, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        await enforce_rate_limit(request, caller, "read")
-        if container.memory is None:
-            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
-        record = await container.memory.remember(
-            owner_id=caller.user_id,
-            content=payload.content,
-            subject=payload.subject,
-            kind=_parse_enum(MemoryKind, payload.kind) or MemoryKind.SEMANTIC,
-            source=f"api:v3:{caller.user_id.value}",
-            corrects_subject=payload.corrects_subject,
-        )
-        return JSONResponse(content={"id": record.id.value, "content": record.content})
-
-    @router.delete("/memory/{memory_id}", dependencies=idempotent)
-    async def delete_memory(
-        request: Request, memory_id: str, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        await enforce_rate_limit(request, caller, "read")
-        if container.memory is None:
-            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
-        from ..domain.identifiers import MemoryId
-
-        try:
-            wanted = MemoryId(memory_id)
-        except ValueError:  # no memory can have such an id
-            raise HTTPException(status_code=404, detail={"error": "not_found"}) from None
-        deleted = await container.memory.forget(wanted, owner_id=caller.user_id)
-        if not deleted:
-            raise HTTPException(status_code=404, detail={"error": "not_found"})
-        return JSONResponse(content={"deleted": True})
-
-    # -- automatic lessons awaiting review (ADR-040, row 60; ADR-008's human promotion) ------
-
-    def _lessons_engine(caller: Principal) -> Any:
-        if caller.is_service:
-            # Memory is a person's (AR-4): a service key has none, so it has no lessons to review.
-            raise HTTPException(status_code=403, detail={"error": "forbidden"})
-        if container.memory is None:
-            raise FeatureDisabledError("memory is not enabled on this install", feature="memory")
-        return container.memory
-
-    @router.get("/memory/lessons")
-    async def list_pending_lessons(
-        request: Request, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        """The caller's Engineer lessons waiting for approval, newest first.
-
-        Written by the lesson-extraction job after Engineer turns (``AURA_AUTO_LESSONS_ENABLED``);
-        until approved they sit in a scope no persona's recall reads.
-        """
-        await enforce_rate_limit(request, caller, "read")
-        from ..domain.lessons import ENGINEER_SCOPE
-
-        records = await _lessons_engine(caller).list_pending_lessons(caller.user_id, scope=ENGINEER_SCOPE)
-        return JSONResponse(content={"lessons": [
-            {
-                "id": r.id.value,
-                "content": r.content,
-                "kind": r.metadata.get("lesson_kind"),
-                "turn_outcome": r.metadata.get("turn_outcome"),
-                "created_at": r.created_at.isoformat(),
-                "expires_at": r.expires_at.isoformat() if r.expires_at else None,
-            }
-            for r in records
-        ]})
-
-    @router.post("/memory/lessons/{memory_id}/approve", dependencies=idempotent)
-    async def approve_lesson(
-        request: Request, memory_id: str, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        """Promote one pending lesson into the Engineer's memory. The approval names the caller
-        and the time, on the record and in the audit log. Not the caller's lesson: 404."""
-        await enforce_rate_limit(request, caller, "read")
-        from ..domain.identifiers import MemoryId
-        from ..domain.lessons import ENGINEER_SCOPE
-
-        engine = _lessons_engine(caller)
-        approver = caller.email or caller.user_id.value
-        try:
-            lesson_id = MemoryId(memory_id)
-        except ValueError:
-            raise HTTPException(status_code=404, detail={"error": "not_found"}) from None
-        record = await engine.approve_lesson(
-            lesson_id, owner_id=caller.user_id, scope=ENGINEER_SCOPE, approved_by=approver,
-        )
-        if record is None:
-            raise HTTPException(status_code=404, detail={"error": "not_found"})
-        await audit_admin(request, caller, "memory.lesson.approve", f"memory:{record.id.value}", "success")
-        return JSONResponse(content={"id": record.id.value, "approved": True, "content": record.content})
-
-    @router.post("/memory/lessons/{memory_id}/reject", dependencies=idempotent)
-    async def reject_lesson(
-        request: Request, memory_id: str, caller: Principal = Depends(principal)
-    ) -> JSONResponse:
-        """Discard one pending lesson. Not the caller's lesson: 404."""
-        await enforce_rate_limit(request, caller, "read")
-        from ..domain.identifiers import MemoryId
-        from ..domain.lessons import ENGINEER_SCOPE
-
-        engine = _lessons_engine(caller)
-        try:
-            lesson_id = MemoryId(memory_id)
-        except ValueError:
-            raise HTTPException(status_code=404, detail={"error": "not_found"}) from None
-        deleted = await engine.reject_lesson(lesson_id, owner_id=caller.user_id, scope=ENGINEER_SCOPE)
-        if not deleted:
-            raise HTTPException(status_code=404, detail={"error": "not_found"})
-        await audit_admin(request, caller, "memory.lesson.reject", f"memory:{memory_id}", "success")
-        return JSONResponse(content={"id": memory_id, "rejected": True})
+    register_memory_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        audit_admin=audit_admin, parse_enum=_parse_enum,
+    )
 
     # -- personal data key (ADR-032) ---------------------------------------------------
 
@@ -2424,7 +1784,27 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.get("/tools")
     async def list_tools(caller: Principal = Depends(principal)) -> JSONResponse:
-        specs = container.tools.available(capabilities=granted(caller))
+        caps = frozenset(granted(caller))
+        # INT-002: the Engineer a customer's plan includes (WP11) is usable on ``/agents``, so its tools
+        # belong in the catalog the app reads for its chips and confirmation cards. Display only (a
+        # call is still checked at dispatch), so a failed plan lookup lists what the role grants
+        # instead of failing the whole catalog -- unlike ``/agents``, which must not report "not
+        # entitled" for a customer who is.
+        if "engineer_agent" not in caps:
+            try:
+                if await engineer_granted(caller):
+                    caps = caps | {"engineer_agent"}
+            except HTTPException:
+                logger.warning("could not read the caller's plan for the tool catalog", exc_info=True)
+        specs = container.tools.available(capabilities=tuple(caps))
+        # UX-TL-03: what the Settings screen groups and marks. `available` is false for a tool this
+        # deployment cannot run for this caller right now (no runner, no paired desktop): the chip
+        # catalog keeps listing those (INT-002), the Settings list shows only the available ones.
+        try:
+            hidden = await container.kernel.hidden_tool_names(caller.user_id)
+        except Exception:  # noqa: BLE001 -- the catalog must not fail because a runner probe did
+            hidden = frozenset()
+            logger.warning("could not tell which tools are unavailable for the tool catalog", exc_info=True)
         return JSONResponse(
             content={
                 "tools": [
@@ -2434,6 +1814,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "category": str(s.category),
                         "side_effecting": s.side_effecting,
                         "requires_confirmation": s.requires_confirmation,
+                        # When the person is asked before it runs: `always` (the tool is declared
+                        # confirm-gated), `untrusted_content` (a side effect, held only when the turn
+                        # read third-party or quarantined content, ADR-006) or `never` (a read).
+                        "approval": ("always" if s.requires_confirmation
+                                     else "untrusted_content" if s.side_effecting else "never"),
+                        "available": s.name not in hidden,
                         "parameters": s.json_schema(),
                     }
                     for s in specs
@@ -2749,9 +2135,23 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         store = _consent_store_or_refuse(caller)
         return JSONResponse(content=_consent_body(await store.get(caller.user_id)))
 
+    async def _audit_consent(request: Request, caller: Principal, action: str, version: str | None) -> None:
+        """Who agreed to or withdrew the Engineer notice, and when (audit 2026-12-08, ENG-B08):
+        consent is what lets a person's code reach Anthropic, so its changes belong in the audit
+        log. Best-effort: a failed audit write never undoes the person's choice."""
+        try:
+            await container.audit.record(AuditEvent(
+                action=action, actor=caller.email or caller.user_id.value,
+                actor_role=caller.role, resource=f"user:{caller.user_id.value}", outcome="ok",
+                correlation_id=request.headers.get("x-correlation-id") or "",
+                source_ip=client_ip(request), detail={"notice_version": version},
+            ))
+        except Exception:
+            logger.warning("engineer consent audit write failed", exc_info=False)
+
     @router.post("/engineering/consent")
     async def accept_engineer_consent(
-        payload: EngineerConsentRequest, caller: Principal = Depends(principal)
+        request: Request, payload: EngineerConsentRequest, caller: Principal = Depends(principal)
     ) -> JSONResponse:
         """Record agreement to the notice the client showed. Only the current version counts: an
         out-of-date client must not record agreement to text the server no longer presents."""
@@ -2766,16 +2166,22 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                     "details": {"current_version": ENGINEER_CONSENT_NOTICE_VERSION},
                 },
             )
+        await enforce_rate_limit(request, caller, "read")
         consent = await store.accept(
             caller.user_id, payload.notice_version, at=container.clock.now()
         )
+        await _audit_consent(request, caller, "engineer.consent_accepted", payload.notice_version)
         return JSONResponse(content=_consent_body(consent))
 
     @router.delete("/engineering/consent")
-    async def withdraw_engineer_consent(caller: Principal = Depends(principal)) -> JSONResponse:
+    async def withdraw_engineer_consent(
+        request: Request, caller: Principal = Depends(principal)
+    ) -> JSONResponse:
         """Withdraw agreement. Idempotent; the next Engineer turn is refused until agreed again."""
         store = _consent_store_or_refuse(caller)
+        await enforce_rate_limit(request, caller, "read")
         consent = await store.withdraw(caller.user_id, at=container.clock.now())
+        await _audit_consent(request, caller, "engineer.consent_withdrawn", None)
         return JSONResponse(content=_consent_body(consent))
 
     # -- cloud consent (ADR-072 decision 6, WP-05) ---------------------------------------
@@ -2938,22 +2344,49 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Cancels every turn of the caller running on this server (the cancellation reaches a
         running tool, and a host-routed call sends its ``cancel`` frame to the desktop), closes
         the caller's paired-desktop connection, and -- with ``revoke_devices`` -- revokes their
-        paired desktop devices so the daemon cannot reconnect. Idempotent: with nothing running it
+        paired desktop devices so the daemon cannot reconnect. It also cancels every pending task
+        in the caller's task queue (ADR-043): queued, scheduled, running, awaiting approval and
+        plan ready, reported per prior status in ``tasks_cancelled_by_status``; a task whose
+        cancel failed is counted in ``tasks_cancel_failed``. Idempotent: with nothing running it
         answers with zeros. Owner-scoped: it acts only on the caller's own turns, sessions and
         devices. Audited. Not replayed by the idempotency cache: a second press must act again.
 
         Limits, reported rather than hidden: turns held in another gateway worker are not seen
         (``scope: "this_process"``) unless the deployment shares a Redis cache across workers, in which
         case they are told too and ``scope`` is ``"all_workers"`` (the count is of this process's
-        turns only). A held confirmation stays answerable.
+        turns only). A confirmation held by an interactive turn stays answerable; one held by a queued
+        task is revoked when that task is cancelled.
         """
         _refuse_service_key(caller, "stop a person's agent")
         revoke = bool(payload.revoke_devices) if payload is not None else False
         user_id = caller.user_id
 
+        # The HTTP task queue (ADR-043) is a separate system: its queued, scheduled, waiting and
+        # running tasks of this person all end up cancelled (owner decision D-5). Swept first, so a
+        # running task is counted as running and not as whatever the turn stop leaves behind.
+        queue = getattr(container, "task_queue", None)
+        tasks_by_status: dict[str, int] = {}
+        tasks_failed = 0
+        if queue is not None:
+            try:
+                tasks_by_status, tasks_failed = await queue.cancel_all(user_id.value)
+            except Exception:
+                tasks_failed = 1
+                logger.warning("cancelling queued agent tasks failed", exc_info=True)
+        tasks_cancelled = sum(tasks_by_status.values())
+
         stopped = container.kernel.active_turns.stop_user(user_id.value)
         # With a shared cache the other workers' turns of this person are told too (ADR-059).
         published = await container.kernel.active_turns._publish(user_id.value, "stop")
+
+        # Delegated background sub-tasks (ADR-040) are tasks of their own; their records end up cancelled.
+        subtasks = getattr(container, "agent_tasks", None)
+        subtasks_cancelled = 0
+        if subtasks is not None:
+            try:
+                subtasks_cancelled = await subtasks.cancel_all(user_id.value)
+            except Exception:
+                logger.warning("cancelling background sub-tasks failed", exc_info=True)
 
         registry = getattr(container, "host_agent_registry", None)
         sessions_closed = 0
@@ -2982,7 +2415,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 correlation_id=request.headers.get("x-correlation-id") or "",
                 source_ip=client_ip(request),
                 detail={
-                    "turns_stopped": len(stopped), "desktop_sessions_closed": sessions_closed,
+                    "turns_stopped": len(stopped), "background_tasks_cancelled": subtasks_cancelled,
+                    "tasks_cancelled": tasks_cancelled,
+                    "tasks_cancelled_by_status": tasks_by_status,
+                    "tasks_cancel_failed": tasks_failed,
+                    "desktop_sessions_closed": sessions_closed,
                     "revoke_devices": revoke,
                     "devices_revoked": len(devices.get("revoked", [])),
                 },
@@ -2998,9 +2435,62 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 {"turn_id": s.turn_id, "kind": s.kind, "running_s": s.running_s} for s in stopped
             ],
             "turns_stopped": len(stopped),
+            "background_tasks_cancelled": subtasks_cancelled,
+            "tasks_cancelled": tasks_cancelled,
+            "tasks_cancelled_by_status": tasks_by_status,
+            "tasks_cancel_failed": tasks_failed,
             "desktop_sessions_closed": sessions_closed,
             "devices": devices,
         })
+
+    # -- delegated background sub-tasks (ADR-040, AG-016) --------------------------------
+
+    def _subtasks() -> Any:
+        manager = getattr(container, "agent_tasks", None)
+        if manager is None:
+            raise NotFoundError("background delegation is not enabled on this deployment")
+        return manager
+
+    def _subtask_view(task: Any) -> dict[str, Any]:
+        view: dict[str, Any] = {
+            "agent_task_id": task.id, "agent": task.agent_id, "status": task.status, "subtask": task.subtask,
+            "created_at": task.created_at, "finished_at": task.finished_at,
+            "cancel_requested": task.cancel_requested,
+        }
+        if task.result is not None:
+            view["result"] = task.result
+        if task.error:
+            view["error"] = task.error
+        return view
+
+    @router.get("/agents/subtasks")
+    async def list_subtasks(limit: int = 20, caller: Principal = Depends(principal)) -> JSONResponse:
+        """The caller's delegated background sub-tasks, newest first (the tasks ``delegate_to_agent`` with
+        ``background=true`` starts; not the queue behind ``/agents/tasks``). Owner-scoped."""
+        _refuse_service_key(caller, "list a person's background tasks")
+        tasks = await _subtasks().list(caller.user_id.value, limit=max(1, min(limit, 100)))
+        return JSONResponse(content={"tasks": [_subtask_view(t) for t in tasks]})
+
+    @router.get("/agents/subtasks/{task_id}")
+    async def get_subtask(task_id: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        _refuse_service_key(caller, "read a person's background task")
+        task = await _subtasks().get(caller.user_id.value, task_id)
+        if task is None:
+            raise NotFoundError("no such background task")
+        return JSONResponse(content=_subtask_view(task))
+
+    @router.post("/agents/subtasks/{task_id}/cancel")
+    async def cancel_subtask(
+        request: Request, task_id: str, caller: Principal = Depends(principal),
+    ) -> JSONResponse:
+        """Cancel one background sub-task. A finished one is returned unchanged; another person's id is
+        indistinguishable from one that does not exist."""
+        _refuse_service_key(caller, "cancel a person's background task")
+        task = await _subtasks().cancel(caller.user_id.value, task_id)
+        if task is None:
+            raise NotFoundError("no such background task")
+        await _audit_control(request, caller, "agents.subtask_cancel", {"task_id": task_id, "status": task.status})
+        return JSONResponse(content=_subtask_view(task))
 
     # -- push notification devices (ADR-060) --------------------------------------------
 
@@ -3053,7 +2543,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     @router.post("/agents/pause")
     async def pause_agents(request: Request, caller: Principal = Depends(principal)) -> JSONResponse:
         """Hold the caller's running agent turns at their next checkpoint (between steps, never
-        inside a tool call). Idempotent; auto-resumes after 15 minutes. Same scope as stop-all:
+        inside a tool call). Idempotent; auto-resumes after 4 minutes. Same scope as stop-all:
         this process's turns, plus other workers' when a shared cache is configured."""
         _refuse_service_key(caller, "pause a person's agent")
         sent = await container.kernel.active_turns.signal(caller.user_id.value, "pause")
@@ -3213,7 +2703,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     @router.get("/engineering/runs")
     async def list_engineer_runs(
-        caller: Principal = Depends(principal), since: str | None = Query(default=None),
+        request: Request, caller: Principal = Depends(principal),
+        since: str | None = Query(default=None),
     ) -> JSONResponse:
         """Durable history of engineer-agent tool outcomes for the caller (Engineer Task History).
 
@@ -3221,6 +2712,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         the `UserId` value object's string form, not the v2 relational `users.id` UUID every
         `SYNCABLE_MODELS` table assumes -- see `adapters/postgres_engineer_runs.py`.
         """
+        # As the per-run routes do (`_own_engineer_run`), and rate-limited like every other
+        # read of a person's data (audit 2026-12-08, ENG-B08).
+        _refuse_service_key(caller, "read engineer runs")
+        await enforce_rate_limit(request, caller, "read")
         if container.engineer_runs is None:
             return JSONResponse(content={"runs": []})
         since_dt = None
@@ -3311,6 +2806,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_agent_task_ops(
         router, container, principal=principal, enforce_rate_limit=enforce_rate_limit,
         build_turn=build_task_turn, admit_turn=admit_turn, release_turn=release_turn,
+        current_capabilities=granted,
         Depends=Depends, JSONResponse=JSONResponse, Query=Query, Request=Request,
     )
 
@@ -3420,7 +2916,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "worker_pid": os.getpid(),
                 "prompts": await _shared_prompt_inventory(),
                 "tools": container.tools.describe(),
+                # NFR-TL-03: which opt-in tool groups are registered here, and why the rest are not.
+                "tool_groups": container.tool_group_status(),
                 "mcp": container.mcp_status(detail=True),
+                "persona_grants": container.persona_grant_status(detail=True),
                 "settings": container.settings.as_dict(),
                 "learning": extra_payload.get("learning") or {},
                 "refresh": report.as_dict() if report else None,
@@ -3593,6 +3092,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Request=Request,
     )
 
+    from .admin_engineer import register_engineer_activity_ops
+
+    register_engineer_activity_ops(
+        router,
+        container,
+        principal=principal,
+        require_admin=require_admin,
+        audit_admin=audit_admin,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Query=Query,
+        Request=Request,
+    )
+
     from .admin_service_keys import register_service_key_ops
 
     register_service_key_ops(
@@ -3630,6 +3143,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
     )
 
+    from .admin_pricing import register_pricing_ops
+
+    # WP-17: prices, VAT, sales and workspace discounts, edited from the console (D-BILL-18..25).
+    register_pricing_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+    )
+
     from .shared_conversations import register_sharing_ops
 
     register_sharing_ops(router, container, principal=principal, Depends=Depends,
@@ -3650,6 +3176,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .agents import register_agent_ops
 
     register_agent_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse,
+    )
+
+    from .skills import register_skill_routes
+
+    register_skill_routes(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse,
     )
@@ -3720,6 +3253,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_usage_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        enforce_anonymous_rate_limit=enforce_anonymous_rate_limit,
     )
 
     from .models import register_model_ops
@@ -3873,6 +3407,17 @@ def build_app(
         # Carried on the readiness payload too, so an operator reading a 503 can tell which
         # build produced it without a second request.
         health["release"] = container.settings.release.to_public_dict()
+        # The two reads below are independent and each bounded by SCRAPE_REFRESH_TIMEOUT_S, so they
+        # run at the same time: with the cache slow, a probe waits for the slower one, not both.
+        background, replicas = await asyncio.gather(
+            background_readiness(container), replica_readiness(container),
+        )
+        # Informational only: a stopped background plane is an alert (ADR-074), not a reason to take
+        # this gateway out of rotation, so it never touches ``healthy``.
+        health["background"] = background
+        # ADR-075, informational like the block above. The replica ids stay out of this public
+        # payload; the gauge and the alert carry the fact.
+        health["replicas"] = {k: v for k, v in replicas.items() if k in ("single", "other_age_s", "error")}
         return JSONResponse(
             status_code=200 if health["healthy"] else 503, content=health
         )
@@ -3903,6 +3448,11 @@ def build_app(
         start = getattr(container, "start_control_reconciler", None)
         if start is not None:
             start()
+        # Readiness reads a provider report this keeps fresh; its first probe also opens each
+        # provider's connection now, before traffic, rather than inside the first check.
+        refresh = getattr(container, "start_provider_health_refresh", None)
+        if refresh is not None:
+            refresh()
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
@@ -3947,7 +3497,67 @@ async def refresh_scrape_gauges(container: Any) -> None:
         guarded("provider", refresh_provider_gauges),
         guarded("outbox", _refresh_outbox_gauges),
         guarded("cloud sandbox", refresh_cloud_gauges),
+        guarded("task queue", _refresh_task_queue_gauges),
+        guarded("background plane", _refresh_background_gauges),
+        guarded("replicas", _refresh_replica_gauges),
     )
+
+
+async def replica_readiness(container: Any) -> dict[str, Any]:
+    """Take or refresh this replica's lease and report a second replica (ADR-075). Never raises."""
+    from ..observability.replicas import check_single_replica
+
+    cache = getattr(container, "cache_backend", None)
+    if cache is None:
+        return {"error": "no_cache"}
+    try:
+        return await asyncio.wait_for(
+            check_single_replica(
+                cache, replica=container.settings.release.replica_id, now=container.clock.now().timestamp(),
+            ),
+            timeout=SCRAPE_REFRESH_TIMEOUT_S,
+        )
+    except Exception:
+        logger.warning("single-replica lease could not be checked", exc_info=True)
+        return {"error": "unavailable"}
+
+
+async def _refresh_replica_gauges(container: Any) -> None:
+    status = await replica_readiness(container)
+    if "error" not in status:
+        container.metrics.gateway_replica_conflict.set(0 if status["single"] else 1)
+
+
+async def background_readiness(container: Any) -> dict[str, Any]:
+    """Beat, its schedule and each job's last success, from the shared cache (ADR-074).
+
+    Bounded like a scrape read and never raises: readiness must answer while the cache is down, and
+    then says so instead of guessing.
+    """
+    from ..observability.background_jobs import background_status
+
+    expected = bool(container.settings.observability.background_jobs_expected)
+    cache = getattr(container, "cache_backend", None)
+    if cache is None:
+        return {"expected": expected, "error": "no_cache"}
+    try:
+        return await asyncio.wait_for(
+            background_status(cache, now=container.clock.now().timestamp(), expected=expected),
+            timeout=SCRAPE_REFRESH_TIMEOUT_S,
+        )
+    except Exception:
+        logger.warning("background plane status could not be read", exc_info=True)
+        return {"expected": expected, "error": "unavailable"}
+
+
+async def _refresh_background_gauges(container: Any) -> None:
+    status = await background_readiness(container)
+    if "error" in status:
+        # The expectation is set regardless, so an unreadable cache cannot silence the alerts; the
+        # job gauges keep their last reading, and a long outage then shows as staleness.
+        container.metrics.background_jobs_expected.set(1 if status["expected"] else 0)
+        return
+    container.metrics.set_background(status)
 
 
 async def _refresh_gpu_gauges(container: Any) -> None:
@@ -3991,6 +3601,23 @@ async def _refresh_knowledge_gauges(container: Any) -> None:
             )
     except Exception:
         logger.debug("knowledge refresh gauge refresh failed", exc_info=True)
+
+
+async def _refresh_task_queue_gauges(container: Any) -> None:
+    """KAN-198: the fleet's queue depth, running count, silent runners and oldest wait, read from the
+    shared task store so every worker's scrape reports the same fleet, not its own slice."""
+    queue = getattr(container, "task_queue", None)
+    if queue is None:
+        return
+    try:
+        health = await asyncio.wait_for(queue.fleet_health(), timeout=SCRAPE_REFRESH_TIMEOUT_S)
+        metrics = container.metrics
+        metrics.agent_tasks_queued.set(health["queued"])
+        metrics.agent_tasks_running.set(health["running"])
+        metrics.agent_tasks_stale.set(health["stale"])
+        metrics.agent_task_oldest_queued_age_seconds.set(health["oldest_queued_age_s"])
+    except Exception:
+        logger.debug("task queue gauge refresh failed", exc_info=True)
 
 
 async def _refresh_outbox_gauges(container: Any) -> None:

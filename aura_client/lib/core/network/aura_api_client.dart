@@ -13,6 +13,7 @@ import '../security/device_validation_service.dart';
 import '../workspaces/active_workspace.dart';
 import '../../features/chat/data/chat_connection_error.dart' show isUnreachableBackendError;
 import 'aura_api_error.dart';
+import 'backend_reachability.dart';
 
 /// Shared authenticated HTTP client for `/api/v3` JSON routes.
 ///
@@ -147,8 +148,10 @@ class AuraApiClient {
       if (!uri.path.startsWith('/api/v3/workspaces')) {
         healActiveWorkspace(_ref, statusCode: response.statusCode, body: response.body);
       }
+      _report(reachable: true);
       return response;
     } on TimeoutException {
+      _report(reachable: false);
       throw AuraApiError.unreachable(
         'no answer within ${deadline.inSeconds > 0 ? '${deadline.inSeconds} s' : '${deadline.inMilliseconds} ms'}',
         correlation,
@@ -160,10 +163,19 @@ class AuraApiClient {
       // Only a failure of the network is "unreachable" (W-12). Anything else -- a token,
       // attestation or encoding error -- is this device's own and is reported as such.
       if (isUnreachableBackendError(e)) {
+        _report(reachable: false);
         throw AuraApiError.unreachable(e, correlation, writeKey);
       }
       throw AuraApiError.client(e, correlation);
     }
+  }
+
+  /// Feeds the app-wide reachability signal (UX-16). Never lets that bookkeeping fail a request.
+  void _report({required bool reachable}) {
+    try {
+      final notifier = _ref.read(backendReachabilityProvider.notifier);
+      reachable ? notifier.reportReachable() : notifier.reportUnreachable();
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>> json({

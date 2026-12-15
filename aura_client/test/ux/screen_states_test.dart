@@ -14,6 +14,7 @@ import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
+import 'package:aura_client/features/approvals/data/held_approvals.dart';
 import 'package:aura_client/features/approvals/data/approvals_history.dart';
 import 'package:aura_client/features/approvals/presentation/approvals_page.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
@@ -268,6 +269,7 @@ void main() {
         ProviderScope(
           overrides: [
             approvalsHistoryClientProvider.overrideWithValue(_EmptyHistory()),
+            heldApprovalsProvider.overrideWithValue(const []),
           ],
           child: _app(const ApprovalsPage()),
         ),
@@ -333,6 +335,18 @@ void main() {
         );
       },
     );
+
+    testWidgets('the add button has a name for screen readers and a tooltip (MOB-3)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, script: [const <MemoryItem>[]]);
+      await tester.pumpAndSettle();
+      final label = AppLocalizationsEn().memoryAddTooltip;
+      expect(find.byTooltip(label), findsOneWidget);
+      final node = tester.getSemantics(find.byTooltip(label)).getSemanticsData();
+      expect(node.tooltip, label);
+      expect(node.flagsCollection.isButton, isTrue);
+      semantics.dispose();
+    });
   });
 
   group('Copilot chat', () {
@@ -441,6 +455,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10n.onboardingTourTitle), findsOneWidget);
       expect(find.text(l10n.onboardingGetStarted), findsOneWidget);
+    });
+
+    // MOB-6: the tour names what the app actually has, says "this device" (the web and desktop
+    // read it too), and the page dots tell a screen reader where you are.
+    testWidgets('the copy matches the side menu, and the dots read "Page N of 3"', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, _Gate(failures: 0));
+      final l10n = AppLocalizationsEn();
+      final dots = find.byKey(const Key('onboarding-page-dots'));
+      expect(tester.getSemantics(dots), isSemantics(label: 'Page 1 of 3'));
+
+      await tester.tap(find.text(l10n.onboardingNext));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(dots), isSemantics(label: 'Page 2 of 3'));
+      expect(l10n.onboardingPrivacyBody, contains('this device'));
+      expect(l10n.onboardingPrivacyBody, isNot(contains('this phone')));
+
+      await tester.tap(find.text(l10n.onboardingNext));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(dots), isSemantics(label: 'Page 3 of 3'));
+      for (final label in [l10n.sideMenuChats, l10n.sideMenuCode, l10n.sideMenuTasks, l10n.settingsPageTitle]) {
+        expect(l10n.onboardingTourTitle, contains(label));
+      }
+      for (final gone in ['Today', 'Life Hub', 'You']) {
+        expect(l10n.onboardingTourTitle, isNot(contains(gone)));
+        expect(l10n.onboardingTourBody, isNot(contains(gone)));
+      }
+      semantics.dispose();
     });
 
     testWidgets(

@@ -56,11 +56,11 @@ test("an expired access token is refreshed on a full reload and on sidebar navig
 
   // Sidebar navigation after expiry, then a full reload of where it landed.
   await expireAccess(page);
-  await page.getByRole("link", { name: "Providers" }).click();
+  await page.getByRole("link", { name: "AI stack" }).click();
   await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/providers");
+  expect(new URL(page.url()).pathname).toBe("/ai/providers");
   expect(await cookie(page, "aura_refresh")).not.toBe(secondRefresh);
 
   expect((await replays(page.request)) - before).toBe(0);
@@ -76,9 +76,9 @@ test("an access cookie whose JWT exp has passed is refreshed before the render",
   await page.context().addCookies([
     { name: "aura_access", value: jwtWithExp(Math.floor(Date.now() / 1000) - 60), url: app },
   ]);
-  await page.goto("/prompts");
+  await page.goto("/ai/prompts");
   await expect(page.getByRole("heading", { name: "Prompts", level: 1 })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/prompts");
+  expect(new URL(page.url()).pathname).toBe("/ai/prompts");
   expect(await cookie(page, "aura_refresh")).not.toBe(refresh);
   expect((await replays(page.request)) - before).toBe(0);
 });
@@ -88,10 +88,17 @@ test("an invalid refresh token sends the page render to /login and clears both c
   await expireAccess(page);
   await page.context().addCookies([{ name: "aura_refresh", value: "not-a-live-token", url: app }]);
 
-  await page.goto("/providers");
-  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/ai/providers?tab=circuits");
+  // ADM-2: the login page knows where the operator was, and a new sign-in goes back there.
+  await expect(page).toHaveURL(/\/login\?next=%2Fai%2Fproviders%3Ftab%3Dcircuits$/);
   expect(await cookie(page, "aura_access")).toBeFalsy();
   expect(await cookie(page, "aura_refresh")).toBeFalsy();
+
+  await page.getByRole("button", { name: "Developer mock login" }).click();
+  await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
+  const back = new URL(page.url());
+  expect(back.pathname).toBe("/ai/providers");
+  expect(back.search).toBe("?tab=circuits");
 });
 
 // middleware.ts and the /api/v3 proxy are bundled separately; they must still share one
@@ -108,7 +115,7 @@ test("a page render and a proxied request with the same refresh cookie share one
   const before = await replays(page.request);
   const headers = { cookie: `aura_refresh=${refresh}` };
 
-  const render = await fetch(`${app}/providers`, { headers, redirect: "manual" });
+  const render = await fetch(`${app}/ai/providers`, { headers, redirect: "manual" });
   expect(render.status).toBe(200);
   expect(render.headers.getSetCookie().some((c) => c.startsWith("aura_access="))).toBe(true);
 
@@ -138,11 +145,11 @@ test("a gateway outage during the refresh answers 503 and keeps the session", as
 
   await refreshOutage(page, refresh, 503);
   try {
-    const outage = await page.goto("/providers");
+    const outage = await page.goto("/ai/providers");
     expect(outage?.status()).toBe(503);
     expect(outage?.headers()["retry-after"]).toBeTruthy();
     await expect(page.getByRole("heading", { name: "The gateway is unavailable" })).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe("/providers");
+    expect(new URL(page.url()).pathname).toBe("/ai/providers");
     expect(await cookie(page, "aura_refresh")).toBe(refresh);
   } finally {
     await refreshOutage(page, refresh, null);
@@ -150,7 +157,7 @@ test("a gateway outage during the refresh answers 503 and keeps the session", as
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/providers");
+  expect(new URL(page.url()).pathname).toBe("/ai/providers");
   expect(await cookie(page, "aura_access")).toBeTruthy();
   expect(await cookie(page, "aura_refresh")).not.toBe(refresh);
 });

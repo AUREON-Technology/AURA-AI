@@ -111,6 +111,11 @@ def _context(secret_ref: str) -> str:
     return f"connector_credential:{secret_ref}"
 
 
+def encryption_context(secret_ref: str) -> str:
+    """What binds a sealed credential to its ref; ``scripts/reencrypt_fields.py`` needs it too."""
+    return _context(secret_ref)
+
+
 def _check_ref(secret_ref: Any) -> None:
     if not isinstance(secret_ref, str) or not SECRET_REF_PATTERN.match(secret_ref):
         raise ValidationError("not a vault reference")

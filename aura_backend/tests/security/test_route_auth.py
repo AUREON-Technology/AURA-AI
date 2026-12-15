@@ -46,6 +46,9 @@ PUBLIC = {
     ("GET", "/docs/oauth2-redirect"): "schema UI, no data; development only",
     ("GET", "/redoc"): "schema UI, no data; development only",
     ("POST", "/api/v3/auth/nonce"): "attestation nonce, issued before a session can exist",
+    ("GET", "/api/v3/public/plans"): "the website's plans and prices page (web.aureon-ai.tech/plans): "
+        "the plan catalogue and what a new checkout pays, nobody's data; limited per address "
+        "(tests/unit/test_usage_api.py::TestPublicPlans)",
     ("POST", "/api/v3/auth/refresh"): "authenticated by the refresh token in the body",
     ("POST", "/api/v3/auth/revoke"): "authenticated by the refresh token in the body",
     ("POST", "/api/v3/auth/desktop/pair/start"): "RFC 8628 device flow: daemon has no identity yet",
@@ -61,6 +64,10 @@ PUBLIC = {
     ("POST", "/api/v3/billing/fawry/notify"): "Fawry's server notification; authenticated by its "
         "SHA-256 messageSignature over the payment and our secure key (tests/unit/test_fawry_adapter.py, "
         "tests/integration/test_billing_api.py); 403 without it, and a payment leaves pending once",
+    ("POST", "/api/v3/billing/paymob/notify"): "Paymob's server callback; authenticated by its "
+        "HMAC-SHA512 (``hmac`` query parameter) over the transaction or token and our HMAC secret, then "
+        "bound to a payment only through Paymob's own transaction inquiry (tests/unit/test_paymob_adapter.py, "
+        "tests/integration/test_paymob_billing_api.py); 403 without it, 404 unless Paymob is the provider",
     ("POST", "/api/v3/billing/apple/notify"): "App Store Server Notification V2; authenticated by its "
         "ES256 JWS whose x5c chain must end in the pinned Apple Root CA - G3 "
         "(tests/unit/test_apple_store_verifier.py, tests/integration/test_store_billing_api.py); 403 without it",

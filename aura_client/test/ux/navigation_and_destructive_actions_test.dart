@@ -8,6 +8,7 @@
 ///   was one tap with no confirmation.
 library;
 
+import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -76,12 +77,14 @@ void main() {
       expect(await redirect('/ide', desktop: false), '/chat');
     });
 
-    test('mobile: Copilot, Engineer, You and the other screens stay reachable', () async {
+    test('mobile: Chats, Code, Settings and the other screens stay reachable', () async {
       for (final location in [
         '/chat',
         '/engineer-history',
+        '/engineer-projects',
         '/github-connect',
         '/engineer-daemon',
+        '/settings',
         '/you',
         '/knowledge',
       ]) {
@@ -90,7 +93,7 @@ void main() {
     });
 
     test('desktop: the IDE, You and its own settings are reachable', () async {
-      for (final location in ['/ide', '/ide/workspace', '/you', '/appearance']) {
+      for (final location in ['/ide', '/ide/workspace', '/settings', '/you', '/appearance']) {
         expect(await redirect(location, desktop: true), isNull, reason: location);
       }
     });
@@ -99,6 +102,19 @@ void main() {
       for (final location in ['/engineer-daemon', '/engineer-daemon/browse']) {
         expect(await redirect(location, desktop: true), isNull, reason: location);
       }
+    });
+
+    // WP-04 / FR-002: the IDE's Tasks panel opens a task here, and so does a tap on a plan-ready or
+    // approval-needed alert. Without this a task waiting for the person had no screen on Windows or Linux.
+    test('desktop: the Tasks pages the IDE panel and a task alert open', () async {
+      for (final location in ['/engineer-tasks', '/engineer-tasks/t-1', '/engineer-tasks/new']) {
+        expect(await redirect(location, desktop: true), isNull, reason: location);
+      }
+    });
+
+    // The IDE's Settings lists GitHub under Connections (2026-12-13).
+    test("desktop: GitHub, which the IDE's Settings lists under Connections", () async {
+      expect(await redirect('/github-connect', desktop: true), isNull);
     });
 
     test('desktop: every other screen goes to the IDE', () async {
@@ -160,6 +176,8 @@ void main() {
     );
     await tester.pumpWidget(
       ProviderScope(
+        // The You screen's notification bell reads the device database (UX-15).
+        overrides: [unreadNotificationCountProvider.overrideWithValue(0)],
         child: MaterialApp.router(theme: AuraThemeV2.light, routerConfig: router),
       ),
     );
@@ -173,7 +191,7 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('Appearance page'), findsNothing);
-    expect(find.text('You'), findsWidgets);
+    expect(find.text('Settings'), findsWidgets);
   });
 
   group('sign-out asks first', () {

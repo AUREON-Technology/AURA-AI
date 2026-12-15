@@ -1,0 +1,1101 @@
+[
+ {
+  "area": "T01",
+  "name": "health/live",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T01",
+  "name": "health/ready healthy",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T01",
+  "name": "health/version identified",
+  "code": 200,
+  "ok": false,
+  "note": "release unidentified: {'app_version': '3.0.0', 'api_version': 'v3', 'revision': 'unknown', 'git_sha': '', 'git_ref': '', 'build_time': '', 'deployment_id': '', 'inference_contract': 'openai-compatible/v1', 'identified': False}"
+ },
+ {
+  "area": "T01",
+  "name": "capabilities",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T01",
+  "name": "runtime/status (user: 403 expected)",
+  "code": 403,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T01",
+  "name": "runtime/status (developer)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "no token -> 401",
+  "code": 401,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "garbage token -> 401",
+  "code": 401,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "auth/nonce",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "auth/token (no firebase id_token) refused cleanly",
+  "code": 200,
+  "ok": false,
+  "note": "{\"access_token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtb2NrX3VzZXJfMTIzIiwiZW1haWwiOiJtb2NrX3VzZXJAYXVyYS5haSIsIm5hbWUiOiJNb2NrIERldmVsb3BlciIsInBpY3R1cmUiOiJodHRwczovL2FwaS5kaWNlYmVhci5jb20vNy54L2JvdHR0cy9wbm"
+ },
+ {
+  "area": "T02",
+  "name": "auth/refresh bogus -> 401",
+  "code": 401,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "GET /me (profile/onboarding)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "PATCH /me",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "GET /me/export (DSAR)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "desktop pair/start",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "desktop devices list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T03",
+  "name": "notifications list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T03",
+  "name": "notifications unread-count",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T03",
+  "name": "notifications read-all",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T03",
+  "name": "push device register",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T03",
+  "name": "push device delete",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T03",
+  "name": "insights list (home cards)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T03",
+  "name": "insights generate",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "POST /chat (echo provider)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "POST /chat/stream SSE",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "chat detach run",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "chats list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "chats create",
+  "code": 201,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "chats get",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "chats messages",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "chats pin",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "chats archive",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "user B cannot read A's chat",
+  "code": 404,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "session checkpoint save",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "session checkpoint read",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "session export",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "turn usage",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T11",
+  "name": "feedback on turn",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "voice/speak (TTS)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "voice/transcribe (STT) tiny wav",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T04",
+  "name": "voice/live WS handshake",
+  "code": 101,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge ingest",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge search finds doc",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge search as B isolated",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge upload (file)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge graph",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge cag",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge get doc",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "B cannot delete A's doc",
+  "code": 404,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "knowledge delete doc",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "memory write",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "memory list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "memory isolated from B",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "memory lessons",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T05",
+  "name": "chat uses memory/knowledge",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T06",
+  "name": "sync push projects",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T06",
+  "name": "sync push tasks",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T06",
+  "name": "sync push goals",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T07",
+  "name": "sync push calendar_events",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T07",
+  "name": "sync push finance_records",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T07",
+  "name": "sync push health_records",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T06",
+  "name": "sync pull",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T06",
+  "name": "sync pull returns projects",
+  "code": 200,
+  "ok": true,
+  "note": "projects: 1 rows"
+ },
+ {
+  "area": "T06",
+  "name": "sync pull returns tasks",
+  "code": 200,
+  "ok": true,
+  "note": "tasks: 1 rows"
+ },
+ {
+  "area": "T06",
+  "name": "sync pull returns goals",
+  "code": 200,
+  "ok": true,
+  "note": "goals: 1 rows"
+ },
+ {
+  "area": "T07",
+  "name": "sync pull returns calendar_events",
+  "code": 200,
+  "ok": true,
+  "note": "calendar_events: 1 rows"
+ },
+ {
+  "area": "T07",
+  "name": "sync pull returns finance_records",
+  "code": 200,
+  "ok": true,
+  "note": "finance_records: 1 rows"
+ },
+ {
+  "area": "T07",
+  "name": "sync pull returns health_records",
+  "code": 200,
+  "ok": true,
+  "note": "health_records: 1 rows"
+ },
+ {
+  "area": "T12",
+  "name": "sync pull as B is empty",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T12",
+  "name": "stale write rejected as conflict",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T12",
+  "name": "idempotent replay",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T12",
+  "name": "B cannot overwrite A's task",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T12",
+  "name": "delete tombstone",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T12",
+  "name": "unknown table rejected",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T06",
+  "name": "agent task (async goal)",
+  "code": 202,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T06",
+  "name": "agent tasks list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "models list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "tools list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "agents list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "custom agent create",
+  "code": 201,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "custom agent get",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "B cannot see A's agent",
+  "code": 404,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "custom agent delete",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "agent runs",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "agents pause/resume",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "agents resume",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "approvals list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "automation analyze-email",
+  "code": 503,
+  "ok": false,
+  "note": "{\"error\":\"analysis_unavailable\",\"reason\":\"unparseable_output\",\"detail\":{\"error\":\"analysis_unavailable\",\"reason\":\"unparseable_output\"}}"
+ },
+ {
+  "area": "T08",
+  "name": "automation analyze-issue",
+  "code": 503,
+  "ok": false,
+  "note": "{\"error\":\"analysis_unavailable\",\"reason\":\"unparseable_output\",\"detail\":{\"error\":\"analysis_unavailable\",\"reason\":\"unparseable_output\"}}"
+ },
+ {
+  "area": "T08",
+  "name": "model-settings get",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "model-settings put",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T08",
+  "name": "code complete",
+  "code": 503,
+  "ok": false,
+  "note": "{\"error\":\"completion_unavailable\",\"message\":\"Could not generate a completion.\"}"
+ },
+ {
+  "area": "T09",
+  "name": "host status (daemon)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "host folders (user -> 403 by design)",
+  "code": 403,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "host folders (developer, no daemon)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "engineering policy",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "engineering consent",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "engineering workspaces list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "engineering workspace create (developer)",
+  "code": 404,
+  "ok": false,
+  "note": "{\"detail\":\"workspaces are not enabled\"}"
+ },
+ {
+  "area": "T09",
+  "name": "engineering runs",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "github status",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "engineer consent (developer)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "engineer chat turn (developer)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "github connect url",
+  "code": 503,
+  "ok": false,
+  "note": "{\"detail\":\"GitHub OAuth is not configured on this deployment (AURA_GITHUB_OAUTH_ENABLED / _CLIENT_ID / _CALLBACK_URL).\"}"
+ },
+ {
+  "area": "T09",
+  "name": "cloud sessions list (developer)",
+  "code": 404,
+  "ok": false,
+  "note": "{\"error\":\"not_found\",\"message\":\"not found\",\"retryable\":false,\"details\":{}}"
+ },
+ {
+  "area": "T09",
+  "name": "cloud session create (developer)",
+  "code": 404,
+  "ok": false,
+  "note": "{\"error\":\"not_found\",\"message\":\"not found\",\"retryable\":false,\"details\":{}}"
+ },
+ {
+  "area": "T09",
+  "name": "remote desktops",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "remote sessions",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T09",
+  "name": "remote pair key",
+  "code": 201,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "workspace create",
+  "code": 201,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "workspaces list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "workspace members",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "workspace invite",
+  "code": 201,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "B cannot list A's members",
+  "code": 403,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "B accepts invite",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "B now sees members",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "workspace plan",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "workspace billing",
+  "code": 503,
+  "ok": false,
+  "note": "{\"error\":\"billing_unavailable\",\"message\":\"billing is not enabled on this deployment\",\"retryable\":false,\"details\":{}}"
+ },
+ {
+  "area": "T10",
+  "name": "shared conversations",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "usage summary",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "usage turns",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "me usage",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "me usage history",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T10",
+  "name": "plans catalogue",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T11",
+  "name": "notification-settings get",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T11",
+  "name": "notification-settings put",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T11",
+  "name": "feedback list",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T11",
+  "name": "data keys",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T11",
+  "name": "learning log (user -> 403 admin-only)",
+  "code": 403,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T13",
+  "name": "CORS preflight from web origin",
+  "code": 200,
+  "ok": true,
+  "note": "{'date': 'Mon, 07 Dec 2026 18:47:45 GMT', 'server': 'uvicorn', 'vary': 'Origin', 'access-control-allow-methods': 'DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT', 'access-control-max-age': '600', 'acces"
+ },
+ {
+  "area": "T13",
+  "name": "security headers on responses",
+  "code": 200,
+  "ok": true,
+  "note": "missing: []"
+ },
+ {
+  "area": "T14",
+  "name": "NUL in body refused or stripped",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T14",
+  "name": "oversized message refused",
+  "code": 422,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T14",
+  "name": "user cannot reach admin",
+  "code": 403,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T14",
+  "name": "metrics gated or open in dev",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T14",
+  "name": "Arabic text round-trips",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T14",
+  "name": "Arabic stored",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET me",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET users",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET status",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET audit",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET models",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET approvals",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET operators",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET customers",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET scorecard",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET model-monitor",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET control/overview",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET control/monitoring",
+  "code": 404,
+  "ok": false,
+  "note": "{\"error\":\"not_found\",\"message\":\"Grafana Cloud is not connected; connect it in Settings\",\"retryable\":false,\"details\":{}}"
+ },
+ {
+  "area": "T15",
+  "name": "admin GET service-keys",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET indexes",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T15",
+  "name": "admin GET connectors",
+  "code": 503,
+  "ok": false,
+  "note": "{\"error\":\"feature_disabled\",\"message\":\"the adaptation layer is disabled on this install (AURA_ADAPTATION_ENABLED)\",\"retryable\":false,\"details\":{\"feature\":\"adaptation\"}}"
+ },
+ {
+  "area": "T15",
+  "name": "admin GET learning/jobs",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ },
+ {
+  "area": "T02",
+  "name": "same email, new uid -> clean error (not 500)",
+  "code": 500,
+  "ok": false,
+  "note": "Internal Server Error"
+ },
+ {
+  "area": "T12",
+  "name": "same email, new uid -> sync not 500",
+  "code": 500,
+  "ok": false,
+  "note": "Internal Server Error"
+ },
+ {
+  "area": "T02",
+  "name": "account delete (B)",
+  "code": 200,
+  "ok": true,
+  "note": ""
+ }
+]

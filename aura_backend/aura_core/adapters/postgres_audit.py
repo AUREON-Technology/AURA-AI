@@ -68,6 +68,35 @@ class PostgresAuditSink:
         except Exception as exc:
             raise _unavailable(f"could not write audit event: {exc}") from exc
 
+    async def record_many(self, events: Sequence[AuditEvent]) -> None:
+        """Write several rows in one round trip and one transaction (KAN-51): all or none."""
+        if not events:
+            return
+        rows = []
+        for event in events:
+            if event.at is None:
+                event.at = self._clock.now()
+            rows.append((
+                uuid.uuid4().hex, event.at, event.actor, event.actor_role, event.action,
+                event.resource, event.outcome, event.correlation_id, event.source_ip,
+                json.dumps(dict(event.detail or {})),
+            ))
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                async with conn.transaction():
+                    await conn.executemany(
+                        """
+                        INSERT INTO aura_audit_events (
+                            id, at, actor, actor_role, action, resource, outcome,
+                            correlation_id, source_ip, detail
+                        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                        """,
+                        rows,
+                    )
+        except Exception as exc:
+            raise _unavailable(f"could not write audit events: {exc}") from exc
+
     async def query(
         self,
         *,

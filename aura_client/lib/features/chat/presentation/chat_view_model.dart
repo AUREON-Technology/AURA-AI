@@ -158,12 +158,16 @@ class ChatViewModel extends Notifier<ChatUiState> {
   ///
   /// [desktopTaskIsolation] asks the daemon to do the turn's work in the conversation's own git
   /// worktree (WP4, D-09) -- every Engineer turn on the user's computer does.
+  ///
+  /// [remoteLinkId] marks a message the phone sent over Remote Control that the Desktop IDE
+  /// relays: the server runs that turn under the phone's rules, not the desk's.
   Future<bool> sendMessage(
     String text, {
     String? conversationId,
     String? agentId,
     String? workspaceRoot,
     bool desktopTaskIsolation = false,
+    String? remoteLinkId,
   }) async {
     final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
     final isStreaming = ref.read(streamingMessageIdProvider(sessionId)) != null;
@@ -186,6 +190,7 @@ class ChatViewModel extends Notifier<ChatUiState> {
             agentId: agentId,
             workspaceRoot: workspaceRoot,
             desktopTaskIsolation: desktopTaskIsolation,
+            remoteLinkId: remoteLinkId,
           );
       return true;
     } finally {
@@ -220,9 +225,10 @@ class ChatViewModel extends Notifier<ChatUiState> {
 
   /// Declines the given pending calls without sending anything to the backend -- their approval
   /// ids are never sent, so they never run, and the held turn expires server-side.
-  void rejectTools(List<PendingToolCall> calls) {
-    unawaited(ref.read(chatRepositoryProvider).rejectPendingCalls(calls));
-  }
+  /// Whether the server took the refusal; false means another device could still approve the
+  /// call until it expires (ENG-C05), which the screen tells the person.
+  Future<bool> rejectTools(List<PendingToolCall> calls) =>
+      ref.read(chatRepositoryProvider).rejectPendingCalls(calls);
 
   void rejectPendingActions({String? conversationId}) {
     final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);

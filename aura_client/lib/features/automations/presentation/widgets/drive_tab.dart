@@ -130,7 +130,7 @@ class _DriveTabState extends ConsumerState<DriveTab> {
                           padding: const EdgeInsets.symmetric(vertical: 4.0),
                           child: Text(
                             log,
-                            style: TextStyle(fontFamily: 'Courier', fontSize: 12, color: palette.success),
+                            style: TextStyle(fontFamily: AuraTypography.monoFamily, fontFamilyFallback: AuraTypography.monoFallback, fontSize: 12, color: palette.success),
                           ),
                         )),
                   ],

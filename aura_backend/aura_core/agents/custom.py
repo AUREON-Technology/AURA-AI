@@ -50,4 +50,5 @@ def apply_custom_agent(base: AgentSpec, custom: CustomAgent) -> AgentSpec:
         allowed_tool_prefixes=prefixes,
         risk_ceiling=risk,
         extra_instruction=custom.instruction,
+        base_id=base.base_id or base.id,
     )

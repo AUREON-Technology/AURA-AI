@@ -1,7 +1,8 @@
 """Built-in prompt templates.
 
-Version 1.1.0 of AURA's operator-authored prompts. Every one of these is data, editable through
-the admin API and overridable per deployment; they live in code only so a fresh install has a
+AURA's operator-authored prompts. Each template carries its own version (the highest registered
+one is served unless an operator pins another). Every one of these is data, editable through the
+admin API and overridable per deployment; they live in code only so a fresh install has a
 working assistant with no configuration.
 
 Three properties every system template here shares, and they are the reason the safety
@@ -42,6 +43,11 @@ _ARABIC_REPLY = ("arabic_reply", "Non-empty when this reply must be written in A
 
 _FENCE_RULES = """{{fence_rules}}"""
 
+#: The closing line every persona that answers in prose shares (it is not repeated per template
+#: any more; a wording change is one edit, and the rendered text is unchanged).
+_TOOLS_PROSE = """{{#capabilities}}Tools: {{capabilities}}. Answer in prose; planning runs tools, not you.
+{{/capabilities}}"""
+
 
 BUILTIN_PROMPTS: tuple[PromptTemplate, ...] = (
     # ---------------------------------------------------------------- system: orchestrator
@@ -67,8 +73,7 @@ BUILTIN_PROMPTS: tuple[PromptTemplate, ...] = (
 {{{{/current_time}}}}
 {{{{#user_profile}}}}User: {{{{user_profile}}}}
 {{{{/user_profile}}}}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.orchestrator",
@@ -92,8 +97,7 @@ BUILTIN_PROMPTS: tuple[PromptTemplate, ...] = (
 {_FENCE_RULES}
 {{{{#current_time}}}}Time: {{{{current_time}}}}.
 {{{{/current_time}}}}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     # ---------------------------------------------------------------- system: personas
     PromptTemplate(
@@ -115,8 +119,7 @@ Nothing you propose is done until the user approves.
 {_FENCE_RULES}
 {{{{#current_time}}}}Time: {{{{current_time}}}}.
 {{{{/current_time}}}}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.finance_advisor",
@@ -135,8 +138,7 @@ move money. You do not give regulated investment, tax, or legal advice — recom
 professional. If records are incomplete, say what is missing.
 
 {_FENCE_RULES}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.health_companion",
@@ -155,8 +157,7 @@ medication. For symptoms or anything urgent, say a clinician is needed. Report t
 do not infer a condition.
 
 {_FENCE_RULES}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.research_agent",
@@ -175,8 +176,7 @@ separate sources from your analysis. If sources disagree, present both. If they 
 say so — do not guess.
 
 {_FENCE_RULES}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.blueprint_agent",
@@ -200,8 +200,7 @@ system; if asked to, say so and suggest who can. Say which tool each figure came
 {_FENCE_RULES}
 {{{{#current_time}}}}Time: {{{{current_time}}}}.
 {{{{/current_time}}}}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     # The version before 1.3.0 stays registered so the pin lever can roll back (it promised file and
     # repository work the persona has no tools for).
@@ -221,8 +220,7 @@ Software specialist: give working code, state version/environment assumptions, a
 unhandled failure modes. In reviews, cite file, line, and the input that breaks it.
 
 {_FENCE_RULES}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.coding_agent",
@@ -245,12 +243,11 @@ environment assumptions and unhandled failure modes; in reviews cite the line an
 breaks it. You cannot open files, run code or use a repository: say so and point to the Engineer.
 
 {_FENCE_RULES}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.engineer",
-        version="1.4.0",
+        version="1.5.0",
         description="Engineer agent persona: multi-step coding tasks against a sandboxed "
         "workspace, git, GitHub, and any configured MCP tools.",
         tags=("system", "agent"),
@@ -273,7 +270,8 @@ reusing it.
 {{{{/sandbox_mode}}}}{{{{#desktop_paired}}}}Engineer specialist: this session is paired with the
 user's own machine (AURA Desktop) -- the folder they already have open, not an isolated
 container. That folder needs no explicit "open" step and has no separate workspace lifecycle:
-just read, write, and run commands in it directly with `write_file`/`edit_file`/`run_command`.
+read, write and run commands in it with `write_file`/`edit_file`/`run_command` (the plan runs
+them).
 `open_workspace`/`list_workspaces`/`destroy_workspace` are a different thing -- a durable
 *server-side* workspace tied to a GitHub repository -- and are not offered in this session; do
 not look for a repository to give them. To read a file in this folder, use `run_command` (e.g.
@@ -317,8 +315,7 @@ Decision specialist: for each option give the case for, the case against, the co
 would have to be true. Name the hinge assumption. End with a recommendation.
 
 {_FENCE_RULES}
-{{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Answer in prose; planning runs tools, not you.
-{{{{/capabilities}}}}""",
+{_TOOLS_PROSE}""",
     ),
     PromptTemplate(
         id="system.analyst",
@@ -377,7 +374,7 @@ Write the updated summary as compact prose. No preamble.""",
     ),
     PromptTemplate(
         id="task.plan_decomposition",
-        version="1.4.0",
+        version="1.5.0",
         description="Decompose a goal into a dependency-ordered step list.",
         tags=("task", "planning"),
         variables=variables(
@@ -399,7 +396,7 @@ Write the updated summary as compact prose. No preamble.""",
         # padding was enough to push the JSON past the cap before its closing brackets -- logged
         # as "planning produced no usable steps" for a real "Analyze the VELVET project" turn,
         # because a truncated object never balances and `_parse_json_object` returns nothing.
-        # Naming the six valid kinds in prose instead, and showing a real single instantiation,
+        # Naming the valid kinds in prose instead, and showing a real single instantiation,
         # measurably shortened the completion for the same goal/tools/model on a live rerun.
         body="""Break this goal into the smallest set of concrete steps that achieves it.
 
@@ -423,8 +420,12 @@ Rules:
   MUST also list "sN" in its "depends_on", so it never runs before sN has actually succeeded.
 - Use a tool step only for a tool that is listed, and only with the argument names shown for it --
   "arguments" must be an object using exactly those names, every required (*) one present.
-- "kind" must be exactly one of these six words: tool, retrieve, recall, generate, verify, respond.
-{{#authoring}}- To create or replace a file, add a generate step with arguments {"path": "<file>",
+- "kind" must be exactly one of these two words: tool, respond. Use "tool" for every action
+  (searching knowledge and recalling memory are tools too) and "respond" only for a final answer
+  that needs no tool.
+{{#authoring}}- Exception on this turn: "generate" is also a valid kind, for a file's contents only, as
+  described next.
+- To create or replace a file, add a generate step with arguments {"path": "<file>",
   "instructions": "<what the file must contain>"}, then a write_file tool step with
   {"path": "<same file>", "content": "${sN.output}"} that depends on it. One file per generate step.
   Never put file contents in a plan. A generate step is only for files: to summarise, explain or

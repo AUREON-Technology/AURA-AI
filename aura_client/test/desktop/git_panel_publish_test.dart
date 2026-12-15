@@ -25,6 +25,7 @@ const _root = '/tmp/ws-1';
 class _FakeHostd extends HostdControlClient {
   String? upstream;
   List<String> remotes = ['origin'];
+  List<Map<String, dynamic>> files = [];
   final published = <String>[];
 
   /// The panel's Agent tasks section asks too; unanswered, the real client would go looking for
@@ -38,7 +39,7 @@ class _FakeHostd extends HostdControlClient {
         'upstream': upstream,
         'ahead': 0,
         'behind': 0,
-        'files': <Map<String, dynamic>>[],
+        'files': files,
       };
 
   @override
@@ -97,15 +98,42 @@ void main() {
           theme: AuraThemeV2.dark,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          // Wider than the real 280 px sidebar on purpose: the panel's existing sync-button row
-          // (three icon buttons plus Merge and Branch) already overflows at the real width, which
-          // is a separate finding (04-gap-and-risk-register F10), not what these tests are about.
-          home: const Scaffold(body: SizedBox(width: 560, height: 760, child: GitPanel())),
+          // The sidebar's own width, so every test here also holds the panel to fitting it.
+          home: const Scaffold(
+            body: Align(alignment: Alignment.topLeft, child: SizedBox(width: 280, height: 560, child: GitPanel())),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the toolbar fits the sidebar: Branch is wholly inside it', (tester) async {
+    await pumpPanel(tester);
+
+    expect(tester.takeException(), isNull);
+    final panel = tester.getRect(find.byType(GitPanel));
+    for (final label in [l10n.gitMerge, l10n.gitBranch]) {
+      expect(tester.getRect(find.text(label)).right, lessThanOrEqualTo(panel.right), reason: label);
+    }
+  });
+
+  testWidgets('Commit follows the message as it is typed and cleared', (tester) async {
+    hostd.files = [
+      {'path': 'a.txt', 'index_status': 'M', 'worktree_status': ' ', 'staged': true},
+    ];
+    await pumpPanel(tester);
+    bool enabled() => tester.widget<AuraButton>(find.widgetWithText(AuraButton, l10n.gitCommit)).onPressed != null;
+    expect(enabled(), isFalse, reason: 'no message yet');
+
+    await tester.enterText(find.byType(EditableText), 'a message');
+    await tester.pump();
+    expect(enabled(), isTrue);
+
+    await tester.enterText(find.byType(EditableText), '   ');
+    await tester.pump();
+    expect(enabled(), isFalse, reason: 'blank again');
+  });
 
   testWidgets('a branch that has an upstream has nothing to publish', (tester) async {
     hostd.upstream = 'origin/feature/login';

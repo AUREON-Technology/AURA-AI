@@ -29,7 +29,9 @@ test("signed in, an old deep link opens that page", async ({ page }) => {
   await page.getByRole("button", { name: "Developer mock login" }).click();
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
 
+  // Two hops: /console/providers -> /providers (the prefix), then -> /ai/providers (the page moved
+  // into AI stack on 2026-12-13, src/lib/redirects.ts).
   await page.goto("/console/providers");
-  await expect(page).toHaveURL(/\/providers$/);
+  await expect(page).toHaveURL(/\/ai\/providers$/);
   await expect(page.getByRole("heading", { name: "Providers", level: 1 })).toBeVisible();
 });

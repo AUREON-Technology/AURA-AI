@@ -19,6 +19,9 @@ Security properties, each pinned by ``tests/unit/test_web_search_tool.py``:
   ``untrusted_content`` tag, so the registry taints the turn, and every field is length-capped and
   stripped of control characters. A result whose URL is not ``http(s)`` (``javascript:``, ``data:``,
   ``file:``) is dropped, not passed on for ``fetch_url`` to reject.
+* **Vouched addresses.** Every result URL is recorded on the turn's ``ToolContext``
+  (``search_result_urls``). When ``fetch_url`` may read any public host, a turn that has already read
+  outside content may open only those addresses (ADR-042, amendment 1).
 * **Bounded.** The response body is streamed and read to at most ``max_body_bytes``; a larger body is
   an error, not a partial parse. Time is capped by the HTTP client and the tool's own timeout.
 """
@@ -32,8 +35,13 @@ from urllib.parse import urlparse
 
 from ..domain.errors import ToolExecutionError
 from ..domain.network import validate_search_url
-from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
-from ..ports.runtime import Tool
+from ..domain.tools import (
+    NETWORK_TAG,
+    PUBLIC_WEB_OUTPUT_TAG,
+    ToolCategory,
+    ToolSensitivity,
+)
+from ..ports.runtime import Tool, ToolContext
 from .base import param, tool
 
 __all__ = ["build_web_search_tool", "validate_search_url", "WEB_SEARCH_TOOL_NAMES"]
@@ -139,9 +147,9 @@ def build_web_search_tool(
         timeout_s=timeout_s + 5.0,
         max_result_chars=12_000,
         # Other people's page titles and snippets: attacker-influenceable text, exactly like fetch_url's.
-        tags=("untrusted_content", NETWORK_TAG),
+        tags=("untrusted_content", NETWORK_TAG, PUBLIC_WEB_OUTPUT_TAG),
     )
-    async def web_search(query: str, limit: int = _DEFAULT_RESULTS) -> str:
+    async def web_search(query: str, context: ToolContext, limit: int = _DEFAULT_RESULTS) -> str:
         text = (query or "").strip()
         if not text:
             raise ToolExecutionError("query is empty", tool="web_search")
@@ -197,6 +205,11 @@ def build_web_search_tool(
             results, extra = parse_searxng(json.loads(bytes(body).decode("utf-8", errors="replace")), limit)
         except (ValueError, RecursionError) as exc:
             raise ToolExecutionError(f"unreadable search response: {exc}", tool="web_search") from exc
+        # The addresses this search vouched for: in a turn that has read outside content, an
+        # open-web ``fetch_url`` opens only these (``ToolContext.search_result_urls``).
+        urls = getattr(context, "search_result_urls", None)
+        if isinstance(urls, set):
+            urls.update(result["url"] for result in results)
         return json.dumps({
             "query": text,
             "count": len(results),

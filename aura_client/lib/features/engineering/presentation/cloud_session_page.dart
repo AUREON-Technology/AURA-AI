@@ -7,7 +7,7 @@
 /// (UX-003).
 ///
 /// What is **not built yet** is said in words and nothing stands in for it: approving a held action
-/// (WP-06) and changed files / undo (WP-08).
+/// (WP-06). Changed files and undo are reached from the page's menu (`/engineer-cloud-files/:id`).
 library;
 
 import 'dart:async';
@@ -19,10 +19,14 @@ import 'package:go_router/go_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/widgets/step_log_panel.dart';
 import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'cloud_refusal.dart';
+import 'engineer_composer.dart';
+import 'engineer_session_header.dart';
 
 /// What opening a cloud session carries as the route's `extra`.
 class CloudSessionStart {
@@ -47,6 +51,14 @@ class _Line {
 
   final bool mine;
   String text;
+
+  /// What the server said went wrong with this reply, kept apart from [text]: an ordinary `error`
+  /// frame is not part of the answer, so it is never written into it (audit UX-05).
+  String? error;
+
+  /// The reply's steps as the run's `step` frames reported them, one per `step_id`, each with its
+  /// latest status -- the same rows a chat turn shows, so a cloud run's progress is live too.
+  final List<TurnStep> steps = [];
 }
 
 class CloudSessionPage extends ConsumerStatefulWidget {
@@ -56,6 +68,7 @@ class CloudSessionPage extends ConsumerStatefulWidget {
     this.initialMessage,
     this.sendInitial = true,
     this.pollGap = const Duration(milliseconds: 400),
+    this.clonePollEvery = const Duration(seconds: 2),
   });
 
   final String sessionId;
@@ -69,6 +82,9 @@ class CloudSessionPage extends ConsumerStatefulWidget {
   /// long-poll wait cannot make this a busy loop.
   final Duration pollGap;
 
+  /// How often the repository checkout's progress is read while it is running.
+  final Duration clonePollEvery;
+
   @override
   ConsumerState<CloudSessionPage> createState() => _CloudSessionPageState();
 }
@@ -80,6 +96,13 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
   String? _runId;
   int _lastSeq = 0;
   bool _running = false;
+
+  /// A start request is in flight. Set before the first await so a second tap on Send cannot send
+  /// the same message twice while the server is still answering; [_running] only follows the reply.
+  bool _starting = false;
+
+  /// The busy notice is up because another turn is being followed; it goes when that turn ends.
+  bool _busyNotice = false;
   bool _following = false;
   bool _gap = false;
   bool _lost = false;
@@ -87,6 +110,19 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
   /// The server's status for the session, once a run has told us; else the record's.
   String? _status;
   String? _notice;
+
+  /// The repository checkout, as the latest start / poll said; falls back to the record's.
+  CloudClone? _clone;
+  Timer? _cloneTimer;
+  bool _cloneBusy = false;
+  bool _clonePolling = false;
+
+  /// The server has no cloning (404): said once, no button.
+  bool _cloneUnavailable = false;
+
+  /// The last status read failed: say so and offer to check again (the copy itself is unaffected).
+  bool _cloneLost = false;
+  String? _cloneNotice;
 
   @override
   void initState() {
@@ -105,47 +141,69 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
   void dispose() {
     // Leaving ends only this follower; the turn keeps running on the server.
     _following = false;
+    _cloneTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   Future<void> _send([String? override]) async {
     final text = (override ?? _controller.text).trim();
-    if (text.isEmpty || _running) return;
+    if (text.isEmpty || _running || _starting) return;
     final l10n = context.l10n;
-    setState(() => _notice = null);
+    _starting = true;
+    setState(() {
+      _notice = null;
+      _busyNotice = false;
+    });
     final CloudRun run;
     try {
       run = await ref.read(cloudRunsClientProvider).start(sessionId: widget.sessionId, message: text);
     } on AuraApiError catch (e) {
+      _starting = false;
       if (!mounted) return;
       // The text stays in the composer on every refusal.
       if (override != null) _controller.text = override;
-      setState(() => _notice = switch (e.error) {
-            'turn_in_progress' => l10n.engineerCloudBusy,
-            'server_run_disabled' || 'server_run_unsupported' => l10n.engineerCloudServerRunOff,
-            _ => cloudRefusalTextFor(l10n, e) ?? l10n.engineerCloudCreateFailed,
-          });
+      // 409 `turn_in_progress` carries the run that holds the session: follow it, so the person
+      // sees that turn instead of only being told it exists. The message is not sent.
+      final busyRun = e.error == 'turn_in_progress' ? e.details['run_id']?.toString() : null;
+      setState(() {
+        _notice = switch (e.error) {
+          'turn_in_progress' => l10n.engineerCloudBusy,
+          'server_run_disabled' || 'server_run_unsupported' => l10n.engineerCloudServerRunOff,
+          _ => cloudRefusalTextFor(l10n, e) ?? l10n.engineerCloudCreateFailed,
+        };
+        if (busyRun != null && busyRun.isNotEmpty) {
+          _busyNotice = true;
+          _beginFollowing(busyRun);
+        }
+      });
+      if (busyRun != null && busyRun.isNotEmpty) unawaited(_follow());
       return;
     } catch (_) {
+      _starting = false;
       if (!mounted) return;
       if (override != null) _controller.text = override;
       setState(() => _notice = l10n.engineerCloudCreateFailed);
       return;
     }
+    _starting = false;
     if (!mounted) return;
     if (override == null) _controller.clear();
     setState(() {
-      _lines
-        ..add(_Line(true, text))
-        ..add(_Line(false, ''));
-      _runId = run.runId;
-      _lastSeq = 0;
-      _running = true;
-      _status = 'running';
-      _gap = false;
+      _lines.add(_Line(true, text));
+      _beginFollowing(run.runId);
     });
     unawaited(_follow());
+  }
+
+  /// Points the page at [runId] with an empty reply line for its frames, from the start of the run.
+  void _beginFollowing(String runId) {
+    _lines.add(_Line(false, ''));
+    _runId = runId;
+    _lastSeq = 0;
+    _running = true;
+    _status = 'running';
+    _gap = false;
   }
 
   /// Reads the run's frames after the last one seen until it ends. Safe to start again after a
@@ -169,7 +227,13 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
         });
         if (page.done || (page.status != 'running' && page.frames.isEmpty)) {
           if (!mounted) return;
-          setState(() => _running = false);
+          setState(() {
+            _running = false;
+            if (_busyNotice) {
+              _busyNotice = false;
+              _notice = null;
+            }
+          });
           ref.invalidate(cloudSessionProvider(widget.sessionId));
           return;
         }
@@ -188,13 +252,27 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
       case 'token':
         final t = frame.data['text'];
         if (t is String && reply != null) reply.text += t;
+      // The output guard runs after the tokens streamed (03-turn-pipeline §3.2). A `revision`
+      // carries the whole corrected answer -- redacted, or with an unbacked claim noted -- and
+      // replaces what was shown, never appends to it, exactly as the chat stream does.
+      case 'revision':
+        final t = frame.data['text'];
+        if (t is String && reply != null) reply.text = t;
       case 'error':
-        final message = frame.data['message'];
-        if (message is String && message.isNotEmpty && reply != null) {
-          reply.text += reply.text.isEmpty ? message : '\n$message';
+        if (reply == null) break;
+        // `post_hoc`: the streamed answer was withheld after it was shown. It must not stay on
+        // screen with the error under it; the reply becomes the withheld notice instead.
+        if (frame.data['post_hoc'] == true) {
+          reply.text = context.l10n.chatWithheldNotice;
+          break;
         }
-      // `step`, `actions`, `citations`, the loop's own frames and any type this app does not know
-      // are ignored rather than guessed at: nothing is shown that the server did not say in text.
+        final message = frame.data['message'];
+        if (message is String && message.isNotEmpty) reply.error = message;
+      // A step as it starts and ends: one row per `step_id`, updated in place, exactly as chat does.
+      case 'step':
+        if (reply != null) upsertStep(reply.steps, TurnStep.fromJson(frame.data));
+      // `actions`, `citations`, the loop's own frames and any type this app does not know are
+      // ignored rather than guessed at: nothing is shown that the server did not say in text.
       default:
         break;
     }
@@ -207,8 +285,159 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
       final status = await ref.read(cloudRunsClientProvider).stop(runId);
       if (mounted) setState(() => _status = status);
     } catch (_) {
-      // The turn is still running; the next events page says how it ended.
+      // The turn may still be running; the next events page says how it ended.
+      if (mounted) setState(() => _notice = context.l10n.engineerCloudStopFailed);
     }
+  }
+
+  void _scheduleClonePoll() {
+    _cloneTimer?.cancel();
+    _cloneTimer = Timer(widget.clonePollEvery, _pollClone);
+  }
+
+  Future<void> _pollClone() async {
+    _cloneTimer = null;
+    if (!mounted || _clonePolling) return;
+    _clonePolling = true;
+    try {
+      final read = await ref.read(cloudSessionsClientProvider).cloneStatus(widget.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _cloneLost = false;
+        if (read != null) _clone = read;
+      });
+      if (read != null && read.isActive) _scheduleClonePoll();
+    } on AuraApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.statusCode == 404) {
+          _cloneUnavailable = true;
+        } else {
+          _cloneLost = true;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _cloneLost = true);
+    } finally {
+      _clonePolling = false;
+    }
+  }
+
+  /// `POST .../clone`: starts the copy, or retries a failed one.
+  Future<void> _startClone() async {
+    final l10n = context.l10n;
+    setState(() {
+      _cloneBusy = true;
+      _cloneNotice = null;
+      _cloneLost = false;
+    });
+    try {
+      final started = await ref.read(cloudSessionsClientProvider).startClone(widget.sessionId);
+      if (!mounted) return;
+      setState(() => _clone = started);
+      if (started.isActive) _scheduleClonePoll();
+    } on AuraApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.statusCode == 404 && cloudRefusalTextFor(l10n, e) == null) {
+          _cloneUnavailable = true;
+        } else {
+          _cloneNotice = cloudRefusalTextFor(l10n, e) ?? l10n.cloudCloneStartFailed;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _cloneNotice = l10n.cloudCloneStartFailed);
+    } finally {
+      if (mounted) setState(() => _cloneBusy = false);
+    }
+  }
+
+  /// The words for why a copy failed: each code the server defines has its own; another one reads as
+  /// the general failure (the server's English message is not shown in a translated page).
+  String _cloneFailureText(CloudClone clone) {
+    final l10n = context.l10n;
+    return switch (clone.reasonCode) {
+      'clone_repo_too_large' => l10n.cloudCloneFailedTooLarge,
+      'clone_too_many_files' => l10n.cloudCloneFailedTooManyFiles,
+      'clone_timeout' => l10n.cloudCloneFailedTimeout,
+      'clone_interrupted' => l10n.cloudCloneFailedInterrupted,
+      _ => l10n.cloudCloneFailedOther,
+    };
+  }
+
+  Widget _cloneCard(CloudClone? clone) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final small = TextStyle(fontSize: 12, color: palette.textSecondary);
+    final Widget body;
+    if (_cloneUnavailable) {
+      body = Text(l10n.cloudCloneUnavailable, key: const ValueKey('cloud-clone-unavailable'), style: small);
+    } else if (clone != null && clone.isActive) {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.cloudCloneRunning, key: const ValueKey('cloud-clone-running'), style: small),
+          const SizedBox(height: AuraSpacing.xs),
+          // A bar with a value when git reports one, else the indeterminate one; the figure is also
+          // written, so the progress is not only a bar.
+          LinearProgressIndicator(value: clone.percent == null ? null : clone.percent! / 100),
+          if (clone.percent != null) Text(l10n.cloudClonePercent(clone.percent!), key: const ValueKey('cloud-clone-percent'), style: small),
+        ],
+      );
+    } else if (clone != null && clone.isReady) {
+      body = Row(children: [
+        Icon(Icons.check_circle_outline, size: 18, color: palette.success),
+        const SizedBox(width: AuraSpacing.sm),
+        Expanded(child: Text(l10n.cloudCloneReady, key: const ValueKey('cloud-clone-ready'))),
+      ]);
+    } else {
+      final failed = clone != null && clone.isFailed;
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            failed ? _cloneFailureText(clone) : l10n.cloudCloneNone,
+            key: ValueKey(failed ? 'cloud-clone-failed' : 'cloud-clone-none'),
+            style: failed ? TextStyle(color: palette.danger) : small,
+          ),
+          const SizedBox(height: AuraSpacing.sm),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AuraButton(
+              key: ValueKey(failed ? 'cloud-clone-retry' : 'cloud-clone-start'),
+              label: failed ? l10n.retry : l10n.cloudCloneStart,
+              variant: AuraButtonVariant.secondary,
+              onPressed: _cloneBusy ? null : _startClone,
+            ),
+          ),
+        ],
+      );
+    }
+    return AuraCard(
+      key: const ValueKey('cloud-clone-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.cloudCloneTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: AuraSpacing.xs),
+          body,
+          if (_cloneNotice != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AuraSpacing.sm),
+              child: Text(_cloneNotice!, key: const ValueKey('cloud-clone-notice'), style: TextStyle(color: palette.danger)),
+            ),
+          if (_cloneLost)
+            Row(children: [
+              Expanded(child: Text(l10n.cloudCloneLost, key: const ValueKey('cloud-clone-lost'), style: small)),
+              TextButton(
+                key: const ValueKey('cloud-clone-recheck'),
+                onPressed: _pollClone,
+                child: Text(l10n.engineerCloudCheckAgain),
+              ),
+            ]),
+        ],
+      ),
+    );
   }
 
   String _statusText(String status) {
@@ -223,6 +452,16 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     };
   }
 
+  /// The status colour: done green, running the accent, waiting amber, anything else that is not a
+  /// clean end red. The word beside it carries the meaning.
+  static Color _statusColor(AuraPalette palette, String status) => switch (status) {
+        'done' => palette.success,
+        'running' => palette.brandOnSurfaceText,
+        'waiting_approval' => palette.warning,
+        'stopped' || 'expired' => palette.textSecondary,
+        _ => palette.danger,
+      };
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -231,12 +470,27 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     final record = session.value;
     final status = _status ?? record?.status;
     final title = record?.title.isNotEmpty == true ? record!.title : (record?.repo ?? '');
+    final clone = _clone ?? record?.clone;
+    // A copy the record says is running is followed from the moment the page has it.
+    if (clone != null && clone.isActive && _cloneTimer == null && !_clonePolling && !_cloneUnavailable && !_cloneLost && !_cloneBusy) {
+      _scheduleClonePoll();
+    }
 
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
-        title: Text(title, textDirection: TextDirection.ltr),
+        // Centred, with "● status · repository" under the name (the navy design's session header).
+        // A repository name reads left to right whatever the app language.
+        centerTitle: true,
+        title: EngineerSessionTitle(
+          title: title,
+          titleDirection: record?.title.isNotEmpty == true ? null : TextDirection.ltr,
+          status: status == null ? null : _statusText(status),
+          statusColor: status == null ? null : _statusColor(palette, status),
+          statusKey: const ValueKey('cloud-status'),
+          project: record?.title.isNotEmpty == true ? record!.repo : null,
+        ),
         actions: [
           if (record != null)
             PopupMenuButton<String>(
@@ -267,32 +521,73 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
           ? _loadFailed(session.error!)
           : Column(
               children: [
-                if (status != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.sm),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      // A word as well as a colour: status is never colour alone (UX-001).
-                      child: Text(_statusText(status),
-                          key: const ValueKey('cloud-status'),
-                          style: TextStyle(fontWeight: FontWeight.w600, color: palette.textSecondary)),
-                    ),
-                  ),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.all(AuraSpacing.lg),
                     children: [
-                      if (record != null && record.text.isNotEmpty && _lines.isEmpty)
+                      if (record != null && !record.archived)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                          child: _cloneCard(clone),
+                        ),
+                      if (record != null && record.text.isNotEmpty)
                         Text(record.text, key: const ValueKey('cloud-record-text')),
                       for (final line in _lines)
                         Padding(
                           padding: const EdgeInsets.only(bottom: AuraSpacing.md),
                           child: Align(
                             alignment: line.mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                            child: Text(
-                              line.text,
-                              textDirection: directionOfText(line.text),
-                              style: TextStyle(color: line.mine ? palette.brand : palette.textPrimary),
+                            child: Column(
+                              crossAxisAlignment: line.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                              children: [
+                                // The person's message is a flat rounded bubble; the reply is plain text.
+                                if (line.mine)
+                                  Container(
+                                    margin: const EdgeInsetsDirectional.only(start: AuraSpacing.xxl),
+                                    padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.md),
+                                    decoration: BoxDecoration(
+                                      gradient: palette.userBubbleGradient,
+                                      borderRadius: BorderRadius.circular(AuraRadius.xl),
+                                    ),
+                                    child: Text(
+                                      line.text,
+                                      textDirection: directionOfText(line.text),
+                                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: palette.onUserBubble),
+                                    ),
+                                  )
+                                else if (line.text.isNotEmpty || line.error == null)
+                                  Text(
+                                    line.text,
+                                    textDirection: directionOfText(line.text),
+                                    style: Theme.of(context).textTheme.bodyLarge,
+                                  ),
+                                if (line.steps.isNotEmpty)
+                                  StepLogPanel(
+                                    key: const ValueKey('cloud-reply-steps'),
+                                    steps: line.steps,
+                                    // Only the reply still being followed can have a running step.
+                                    live: _running && identical(line, _lines.last),
+                                  ),
+                                if (line.error != null)
+                                  Padding(
+                                    padding: EdgeInsets.only(top: line.text.isEmpty ? 0 : AuraSpacing.xs),
+                                    child: Row(
+                                      key: const ValueKey('cloud-reply-error'),
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.error_outline, size: 16, color: palette.danger),
+                                        const SizedBox(width: AuraSpacing.xs),
+                                        Flexible(
+                                          child: Text(
+                                            line.error!,
+                                            textDirection: directionOfText(line.error!),
+                                            style: TextStyle(color: palette.danger),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
@@ -300,7 +595,6 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                       // What is not built yet, said plainly (nothing is faked in its place).
                       if (status == 'waiting_approval')
                         _note(l10n.engineerCloudApprovalNotYet, const ValueKey('cloud-approval-not-yet')),
-                      _note(l10n.engineerCloudFilesNotYet, const ValueKey('cloud-files-not-yet')),
                     ],
                   ),
                 ),
@@ -329,7 +623,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
 
   Widget _note(String text, Key key) => Padding(
         padding: const EdgeInsets.only(top: AuraSpacing.sm),
-        child: Text(text, key: key, style: TextStyle(fontSize: 12, color: AuraPalette.of(context).textSecondary)),
+        child: Text(text, key: key, style: Theme.of(context).textTheme.bodySmall),
       );
 
   Widget _loadFailed(Object error) {
@@ -351,36 +645,18 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     );
   }
 
-  Widget _composer(AppLocalizations l10n) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AuraSpacing.md),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey('cloud-message'),
-                controller: _controller,
-                minLines: 1,
-                maxLines: 5,
-                textDirection: directionOfText(_controller.text) ?? Directionality.of(context),
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(hintText: l10n.engineerCloudMessageHint),
-              ),
-            ),
-            const SizedBox(width: AuraSpacing.sm),
-            if (_running)
-              AuraButton(
-                key: const ValueKey('cloud-stop'),
-                label: l10n.engineerCloudStop,
-                variant: AuraButtonVariant.secondary,
-                onPressed: _stop,
-              )
-            else
-              AuraButton(
-                key: const ValueKey('cloud-send'),
-                label: l10n.engineerCloudSend,
-                onPressed: _controller.text.trim().isEmpty ? null : _send,
-              ),
-          ]),
-        ),
+  Widget _composer(AppLocalizations l10n) => EngineerComposer(
+        controller: _controller,
+        hintText: l10n.engineerCloudMessageHint,
+        fieldKey: const ValueKey('cloud-message'),
+        sendKey: const ValueKey('cloud-send'),
+        sendTooltip: l10n.engineerCloudSend,
+        maxLines: 5,
+        onChanged: (_) => setState(() {}),
+        onSend: _controller.text.trim().isEmpty || _starting ? null : _send,
+        // While a turn runs, the round button is Stop: an explicit request to the server.
+        onStop: _running ? _stop : null,
+        stopKey: const ValueKey('cloud-stop'),
+        stopTooltip: l10n.engineerCloudStop,
       );
 }

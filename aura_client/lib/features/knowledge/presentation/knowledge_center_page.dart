@@ -16,7 +16,10 @@ import 'package:aura_client/l10n/l10n.dart';
 const List<String> kKnowledgeUploadExtensions = ['pdf', 'md', 'markdown', 'txt', 'text', 'html', 'htm'];
 
 class KnowledgeCenterPage extends ConsumerStatefulWidget {
-  const KnowledgeCenterPage({super.key});
+  const KnowledgeCenterPage({super.key, this.embedded = false});
+
+  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
+  final bool embedded;
 
   @override
   ConsumerState<KnowledgeCenterPage> createState() => _KnowledgeCenterPageState();
@@ -78,7 +81,7 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
 
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
+      appBar: widget.embedded ? null : AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(context.l10n.knowledgeTitle, style: Theme.of(context).textTheme.headlineMedium),

@@ -245,7 +245,9 @@ deployment that never trains does not install.
 
 `alembic downgrade` refuses to run past any revision whose `downgrade()` drops a table or column or
 deletes rows, unless you opt in (KAN-80). The guard reads each revision's `downgrade()` source
-(`infrastructure/db/downgrade_guard.py`, attached in `alembic/env.py`), so a new migration is covered
+plus every module-level constant and helper function it refers to, so SQL kept in a tuple the
+downgrade only loops over (`DOWNGRADE_STATEMENTS`) is seen too
+(`infrastructure/db/downgrade_guard.py`, attached in `alembic/env.py`). A new migration is covered
 without anyone extending a list. It runs before any step, in online and `--sql` mode, and names every
 revision that would lose data. Upgrades are never affected.
 

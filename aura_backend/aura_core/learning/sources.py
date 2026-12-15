@@ -88,6 +88,7 @@ class SourceRegistry(Protocol):
         license_spdx: str | None = None,
         license_status: LicenseStatus | None = None,
         attribution: str | None = None,
+        license_override: Mapping[str, Any] | None = None,
     ) -> None:
         """Set the named provenance fields; fields left as ``None`` are not touched."""
         ...
@@ -142,6 +143,7 @@ class InMemorySourceRegistry:
         license_spdx: str | None = None,
         license_status: LicenseStatus | None = None,
         attribution: str | None = None,
+        license_override: Mapping[str, Any] | None = None,
     ) -> None:
         source = self._sources.get(source_id)
         if source is None:
@@ -156,6 +158,7 @@ class InMemorySourceRegistry:
                 "license_spdx": license_spdx,
                 "license_status": license_status,
                 "attribution": attribution,
+                "license_override": dict(license_override) if license_override is not None else None,
             }.items()
             if value is not None
         }
@@ -306,6 +309,13 @@ class CompositeFetcher:
 
     def register(self, source_type: SourceType, fetcher: SourceFetcher) -> None:
         self._fetchers[source_type] = fetcher
+
+    def describe(self, source: KnowledgeSource) -> str:
+        """Which reader ``source`` gets, without fetching it: the type's fetcher's own answer when
+        it has one (``learning/source_router.py``), else the source's type."""
+        fetcher = self._fetchers.get(source.type, self._default)
+        describe = getattr(fetcher, "describe", None)
+        return describe(source) if callable(describe) else str(source.type)
 
     async def fetch(self, source: KnowledgeSource) -> Sequence[FetchedDocument]:
         fetcher = self._fetchers.get(source.type, self._default)

@@ -10,16 +10,63 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/widgets/step_log_panel.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/presentation/widgets/server_approvals_banner.dart';
-import 'package:aura_client/features/engineering/data/engineer_file_repository.dart' show EngineerFileTarget;
+import 'package:aura_client/features/engineering/data/engineer_file_repository.dart'
+    show EngineerFileTarget, ideChangedFilesProvider;
+import 'package:aura_client/features/engineering/presentation/changed_file_tree.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_session_notice.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_notice_bar.dart';
 import 'package:aura_client/features/engineering/presentation/output_blocks_view.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_composer.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_session_header.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_tool_row.dart';
+import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:go_router/go_router.dart';
 import 'package:aura_client/l10n/l10n.dart';
+
+/// The events as the page shows them: each run of steps becomes one step list, and a step's later
+/// event updates its row in place wherever that row is. A step with no id (an older IDE) is a
+/// plain line, as before.
+List<Object> remoteDisplayItems(List<RemoteEvent> events) {
+  final items = <Object>[];
+  final groupOf = <String, List<TurnStep>>{};
+  for (final e in events) {
+    final id = e.stepId;
+    if (e.kind != RemoteEventKind.step || id == null) {
+      items.add(e);
+      continue;
+    }
+    final step = TurnStep(stepId: id, status: e.status, label: e.text);
+    final known = groupOf[id];
+    if (known != null) {
+      upsertStep(known, step);
+      continue;
+    }
+    final last = items.isEmpty ? null : items.last;
+    final group = last is List<TurnStep> ? last : <TurnStep>[];
+    if (!identical(group, last)) items.add(group);
+    group.add(step);
+    groupOf[id] = group;
+  }
+  return items;
+}
+
+/// What opening a remote session can carry as the route's `extra` besides a plain message: the file
+/// view's "Ask Aura about this change" question, sent as the page opens.
+class RemoteSessionStart {
+  const RemoteSessionStart({required this.message, required this.send});
+
+  final String message;
+
+  /// True sends [message] as the page opens; false only puts it in the message box.
+  final bool send;
+}
 
 class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
   const EngineerRemoteSessionPage({
@@ -28,12 +75,15 @@ class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
     this.waitSeconds = 20,
     this.retryDelay = const Duration(seconds: 2),
     this.initialMessage,
+    this.sendInitial = false,
   });
 
   final String sessionId;
 
-  /// Put in the message box on opening (not sent): "Ask Aura about this change" from the file view.
+  /// Put in the message box on opening, and sent at once when [sendInitial] (the file view's
+  /// "Ask Aura about this change"). A send the session refuses leaves it in the box.
   final String? initialMessage;
+  final bool sendInitial;
 
   /// How long the server may hold a request open waiting for news (0 to 25).
   final int waitSeconds;
@@ -48,6 +98,8 @@ class EngineerRemoteSessionPage extends ConsumerStatefulWidget {
 class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessionPage>
     with WidgetsBindingObserver {
   final _controller = TextEditingController();
+  // Follows the newest event while the reader is at the bottom; stops once they scroll up.
+  final _scroll = StickyBottomController();
   final _events = <RemoteEvent>[];
   RemoteSession? _session;
   int _last = 0;
@@ -67,6 +119,9 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     WidgetsBinding.instance.addObserver(this);
     _controller.text = widget.initialMessage ?? '';
     unawaited(_load());
+    // Through the page's own send path, so a refusal (offline computer, Remote Control off) is shown
+    // the same way and the question stays in the box to send again.
+    if (widget.sendInitial && _controller.text.trim().isNotEmpty) unawaited(Future.microtask(_send));
   }
 
   @override
@@ -75,6 +130,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     _sleeper?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -121,9 +177,16 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
             final sawStatus = batch.events.any((e) => e.kind == RemoteEventKind.status);
             setState(() {
               _events.addAll(batch.events);
-              _last = batch.lastSeq > _last ? batch.lastSeq : batch.events.last.seq;
+              // The cursor moves to the last event actually received, never to the session's
+              // newest seq (`batch.lastSeq`): pages are capped, and jumping ahead would skip every
+              // event between this page and the newest, or one stored between the two queries. The
+              // next request, with events still waiting, is answered at once, so a long backlog
+              // drains without pausing.
+              final newest = batch.events.last.seq;
+              if (newest > _last) _last = newest;
               _lost = false;
             });
+            _scroll.followIfPinned();
             if (sawStatus) unawaited(_refreshSession());
           } else {
             if (widget.waitSeconds == 0) await _sleep(widget.retryDelay);
@@ -209,6 +272,58 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     ));
   }
 
+  /// Every file the IDE reported changing in this session (`GET /remote/sessions/{id}/files`), as a
+  /// list to open one from, not only the ones that scrolled past in the feed.
+  void _showChangedFiles() {
+    ref.invalidate(ideChangedFilesProvider(widget.sessionId));
+    unawaited(showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Consumer(builder: (ctx, ref, _) {
+        final l10n = ctx.l10n;
+        final async = ref.watch(ideChangedFilesProvider(widget.sessionId));
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+            child: async.when(
+              loading: () => const Padding(padding: EdgeInsets.all(AuraSpacing.xl), child: Center(child: CircularProgressIndicator())),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(AuraSpacing.xl),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(AuraFailure.from(e).message, key: const Key('remote-files-error')),
+                  TextButton(
+                    onPressed: () => ref.invalidate(ideChangedFilesProvider(widget.sessionId)),
+                    child: Text(l10n.engineerRemoteRetry),
+                  ),
+                ]),
+              ),
+              data: (list) => list.files.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(AuraSpacing.xl),
+                      child: Text(l10n.engineerChangedFilesNone, key: const Key('remote-files-none')),
+                    )
+                  : SingleChildScrollView(
+                      key: const Key('remote-files-list'),
+                      child: ChangedFileTree(
+                        files: list.files,
+                        truncated: list.truncated,
+                        fileKey: (f) => Key('remote-file-${f.path}'),
+                        onOpen: (f) {
+                          Navigator.of(sheetContext).pop();
+                          unawaited(context.push(
+                            '/engineer-file',
+                            extra: EngineerFileTarget.ide(widget.sessionId, path: f.path, added: f.added, removed: f.removed),
+                          ));
+                        },
+                      ),
+                    ),
+            ),
+          ),
+        );
+      }),
+    ));
+  }
+
   String _statusWord(RemoteSessionStatus s) {
     final l10n = context.l10n;
     return switch (s) {
@@ -219,11 +334,19 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     };
   }
 
+  static Color _statusColor(AuraPalette palette, RemoteSessionStatus s) => switch (s) {
+        RemoteSessionStatus.running => palette.brandOnSurfaceText,
+        RemoteSessionStatus.waitingApproval => palette.warning,
+        RemoteSessionStatus.done => palette.success,
+        RemoteSessionStatus.failed => palette.danger,
+      };
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final session = _session;
+    final items = remoteDisplayItems(_events);
     // This session's computer among the paired ones, and what that says (phone spec 6.3).
     final paired = ref.watch(pairedComputersProvider).value;
     final mine = paired?.computers.where((c) => c.linkId == session?.linkId).firstOrNull;
@@ -241,15 +364,20 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
       backgroundColor: palette.background,
       appBar: AppBar(
         backgroundColor: palette.background,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(session?.title.isNotEmpty == true ? session!.title : l10n.engineerRemoteSession, overflow: TextOverflow.ellipsis),
-            if (session != null)
-              Text(_statusWord(session.status), key: const Key('remote-status'), style: Theme.of(context).textTheme.labelMedium),
-          ],
+        centerTitle: true,
+        title: EngineerSessionTitle(
+          title: session?.title.isNotEmpty == true ? session!.title : l10n.engineerRemoteSession,
+          status: session == null ? null : _statusWord(session.status),
+          statusColor: session == null ? null : _statusColor(palette, session.status),
+          statusKey: const Key('remote-status'),
         ),
         actions: [
+          IconButton(
+            key: const Key('remote-files'),
+            tooltip: l10n.engineerChangedFilesTitle,
+            icon: const Icon(Icons.difference_outlined),
+            onPressed: _showChangedFiles,
+          ),
           if (session?.status == RemoteSessionStatus.running)
             TextButton(
               key: const Key('remote-stop'),
@@ -276,9 +404,21 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                       ? Center(child: Text(l10n.engineerRemoteNoEvents, style: TextStyle(color: palette.textSecondary)))
                       : ListView.builder(
                           key: const Key('remote-events'),
+                          controller: _scroll,
                           padding: const EdgeInsets.all(AuraSpacing.md),
-                          itemCount: _events.length,
-                          itemBuilder: (context, i) => _eventTile(_events[i], palette),
+                          itemCount: items.length,
+                          itemBuilder: (context, i) => switch (items[i]) {
+                            final RemoteEvent e => _eventTile(e, palette),
+                            final List<TurnStep> steps => Padding(
+                                padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+                                child: StepLogPanel(
+                                  key: ValueKey('remote-steps-$i'),
+                                  steps: steps,
+                                  live: i == items.length - 1 && session?.status == RemoteSessionStatus.running,
+                                ),
+                              ),
+                            _ => const SizedBox.shrink(),
+                          },
                         ),
                 ),
                 if (notice != null)
@@ -304,6 +444,7 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     final text = switch (_refusal!) {
       RemoteCommandRefusal.linkIdle => l10n.engineerRemoteIdle,
       RemoteCommandRefusal.desktopOffline => l10n.engineerRemoteOffline,
+      RemoteCommandRefusal.remoteControlOff => l10n.engineerRemoteControlOff,
       RemoteCommandRefusal.notFound => l10n.engineerRemoteGone,
     };
     return Padding(
@@ -316,46 +457,48 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     );
   }
 
-  Widget _composer(AppLocalizations l10n, {bool readOnly = false}) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AuraSpacing.sm),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                key: const Key('remote-input'),
-                enabled: !readOnly,
-                controller: _controller,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _send(),
-                decoration: InputDecoration(hintText: l10n.engineerRemoteMessageHint),
-              ),
-            ),
-            IconButton(
-              key: const Key('remote-send'),
-              tooltip: l10n.chatSend,
-              onPressed: _sending || readOnly ? null : _send,
-              icon: const Icon(Icons.arrow_upward),
-            ),
-          ]),
-        ),
+  Widget _composer(AppLocalizations l10n, {bool readOnly = false}) => EngineerComposer(
+        controller: _controller,
+        hintText: l10n.engineerRemoteMessageHint,
+        fieldKey: const Key('remote-input'),
+        sendKey: const Key('remote-send'),
+        enabled: !readOnly,
+        maxLines: 4,
+        textInputAction: TextInputAction.send,
+        onSubmitted: (_) => _send(),
+        onSend: _sending || readOnly ? null : _send,
+        footer: l10n.codeRunningOnDesktop,
       );
 
   Widget _eventTile(RemoteEvent e, AuraPalette palette) {
     switch (e.kind) {
       case RemoteEventKind.message:
         final mine = e.role == 'user';
-        return Align(
-          alignment: mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-          child: Container(
-            margin: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
-            padding: const EdgeInsets.all(AuraSpacing.md),
-            decoration: BoxDecoration(
-              color: mine ? palette.brand.withValues(alpha: 0.16) : palette.surface,
-              borderRadius: BorderRadius.circular(AuraRadius.lg),
+        // The person's message is a flat rounded bubble; the Engineer's reply is plain text.
+        if (!mine) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+            child: SelectableText(
+              e.text,
+              textDirection: directionOfText(e.text),
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
-            child: SelectableText(e.text),
+          );
+        }
+        return Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Container(
+            margin: const EdgeInsetsDirectional.only(top: AuraSpacing.xs, bottom: AuraSpacing.xs, start: AuraSpacing.xxl),
+            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.md),
+            decoration: BoxDecoration(
+              gradient: palette.userBubbleGradient,
+              borderRadius: BorderRadius.circular(AuraRadius.xl),
+            ),
+            child: SelectableText(
+              e.text,
+              textDirection: directionOfText(e.text),
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: palette.onUserBubble),
+            ),
           ),
         );
       case RemoteEventKind.step:
@@ -366,26 +509,20 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
       case RemoteEventKind.output:
         return OutputBlocksView(blocks: e.blocks);
       case RemoteEventKind.fileChange:
-        final counts = e.added == null
-            ? ''
-            : e.removed == null
-                ? context.l10n.engineerChangeCountsUnknown(e.added!)
-                : context.l10n.engineerChangeCounts(e.added!, e.removed!);
-        return ListTile(
+        return EngineerToolRow(
           key: Key('file-${e.seq}'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.edit_note),
-          title: Text(e.filePath ?? '', style: AuraTypography.code(palette, fontSize: 13)),
-          trailing: Text(counts),
-          onTap: () => _openFile(e),
+          kind: EngineerToolKind.edited,
+          path: e.filePath ?? '',
+          added: e.added,
+          removed: e.added == null ? null : e.removed,
+          onTap: e.filePath == null ? null : () => _openFile(e),
         );
       case RemoteEventKind.status:
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Text(
             e.text,
-            style: TextStyle(fontSize: 12, color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
           ),
         );
     }

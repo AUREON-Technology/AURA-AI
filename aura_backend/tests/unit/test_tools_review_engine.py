@@ -589,6 +589,7 @@ def _all_tools() -> dict[str, ToolSpec]:
     )
     # ADR-046: the two groups the Container registers itself because they need its cache / registry.
     from aura_core.llm.cache import InMemoryCache
+    from aura_core.tools.documents import build_document_tools
     from aura_core.tools.drift import build_drift_tools
     from aura_core.tools.extract import build_extract_tools
     from aura_core.tools.research import build_research_tools
@@ -597,6 +598,8 @@ def _all_tools() -> dict[str, ToolSpec]:
         build_drift_tools(InMemoryCache())
         + build_research_tools(lambda: None)
         + build_extract_tools(extractor=object(), audit=object(), clock=object())
+        # ADR-074: `create_pdf`, which the Container registers itself (it needs the document store).
+        + build_document_tools(store=object(), renderer=object(), clock=object(), limits=object())
     )
     return {t.spec.name: t.spec for t in tools}
 

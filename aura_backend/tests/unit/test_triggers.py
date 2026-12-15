@@ -12,7 +12,9 @@ from __future__ import annotations
 import pytest
 
 from aura_core.domain.errors import ExecutionError
-from aura_core.domain.events import DocumentIngested, DomainEvent, TurnFailed
+from aura_core.domain.events import (
+    DocumentIngested, DomainEvent, ToolCallsRecorded, TurnFailed,
+)
 from aura_core.domain.identifiers import DocumentId, UserId
 from aura_core.domain.outbox import OutboxEntry
 from aura_core.learning import run_outbox_drain
@@ -171,7 +173,13 @@ class TestDurableDecodeRegistry:
         """A durable type with no decoder would enqueue successfully and then fail every drain
         attempt forever -- this is the fitness check that prevents that drift."""
         for event_type in DURABLE_EVENT_TYPES:
-            event = _quarantined_event() if event_type is DocumentIngested else None
+            event = {
+                DocumentIngested: _quarantined_event,
+                ToolCallsRecorded: lambda: ToolCallsRecorded(
+                    audit=({"action": "tool.x", "actor": "u", "outcome": "success"},),
+                    invoked=({"tool": "x", "occurred_at": "2026-12-05T00:00:00+00:00"},),
+                ),
+            }.get(event_type, lambda: None)()
             assert event is not None, f"add a construction case for {event_type.__name__}"
             entry = OutboxEntry(
                 id="x", event_name=event.name, payload=event.as_dict(),
@@ -179,6 +187,7 @@ class TestDurableDecodeRegistry:
             )
             decoded = decode_durable_event(entry)
             assert isinstance(decoded, event_type)
+            assert decoded.as_dict() == event.as_dict()  # nothing lost in the envelope
 
     def test_an_unregistered_event_name_raises(self) -> None:
         entry = OutboxEntry(id="x", event_name="NotARealEvent", payload={}, created_at=None, attempts=0)

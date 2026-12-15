@@ -98,6 +98,8 @@ VENDOR_MODULES = frozenset({
     "torch", "tensorflow", "transformers", "peft", "sentence_transformers", "tokenizers",
     "safetensors", "huggingface_hub", "tiktoken", "onnxruntime", "ctranslate2",
     "faster_whisper", "numpy", "scipy", "sklearn", "PIL", "pytesseract", "pypdf", "av",
+    # PDF layout and shaping for create_pdf (ADR-074): adapters/pdf_renderer.py only, imported lazily
+    "fpdf", "fontTools",
     # observability
     "prometheus_client", "opentelemetry",
     # data / crypto / schema

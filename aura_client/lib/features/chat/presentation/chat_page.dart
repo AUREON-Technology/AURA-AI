@@ -22,9 +22,11 @@ import 'widgets/engineer_desktop_bar.dart';
 import 'widgets/message_bubble.dart';
 import 'widgets/pending_actions_card.dart';
 import 'widgets/server_approvals_banner.dart';
+import 'widgets/session_inspector.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import '../../workspaces/presentation/over_limit_banner.dart';
 import 'widgets/chat_model_chip.dart';
 
 /// "Copilot" -- chat, rebuilt on the V2 design system.
@@ -46,6 +48,26 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final _messageController = TextEditingController();
   final _scrollController = StickyBottomController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  /// Whether the session details panel is open beside the conversation (wide windows only).
+  bool _inspectorOpen = false;
+
+  /// Phones keep the drawer and the conversation alone; wider windows get the list beside it, and
+  /// at [AuraWorkspaceShell.minWidthForInspector] the session details when they are open.
+  Widget _workspace({
+    required bool isMobile,
+    required Widget sidebar,
+    required Widget inspector,
+    required Widget center,
+  }) {
+    if (isMobile) return center;
+    return AuraWorkspaceShell(
+      sidebar: sidebar,
+      center: center,
+      inspector: inspector,
+      inspectorOpen: _inspectorOpen,
+    );
+  }
 
   @override
   void initState() {
@@ -137,6 +159,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final isMobile = MediaQuery.of(context).size.width < 768;
     final agentId = ref.watch(activeAgentIdProvider);
     final isEngineer = agentId == kEngineerAgentId;
+    // An empty conversation is Home: the composer is drawn as its rounded box, with the disclaimer
+    // under it (navy redesign). Not while the messages are still loading.
+    final isHome = messagesAsync.asData?.value.isEmpty ?? false;
 
     ref.listen<AsyncValue<List<Message>>>(
       chatMessagesStreamProvider(activeSessionId),
@@ -175,16 +200,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 ),
               )
             : null,
-        body: Row(
-          children: [
-            if (!isMobile)
-              ChatSidebar(
-                activeSessionId: activeSessionId,
-                sessionsAsync: sessionsAsync,
-                isMobile: false,
-              ),
-            Expanded(
-              child: Container(
+        body: _workspace(
+          isMobile: isMobile,
+          sidebar: ChatSidebar(
+            activeSessionId: activeSessionId,
+            sessionsAsync: sessionsAsync,
+            isMobile: false,
+          ),
+          inspector: SessionInspector(conversationId: activeSessionId),
+          center: Container(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
                     center: const Alignment(-0.6, -0.6),
@@ -197,6 +221,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     ChatHeader(
                       isMobile: isMobile,
                       onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
+                      inspectorOpen: _inspectorOpen,
+                      onToggleInspector: isMobile || !AuraWorkspaceShell.fitsInspector(MediaQuery.sizeOf(context).width)
+                          ? null
+                          : () => setState(() => _inspectorOpen = !_inspectorOpen),
                     ),
                     Expanded(
                       // Web: a readable column in the middle of a wide window. A no-op elsewhere.
@@ -271,6 +299,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     AuraReadableWidth(
                       child: ServerApprovalsBanner(conversationId: activeSessionId, agentId: agentId),
                     ),
+                    // WP-6 (UX-020): a workspace over its seats or storage is read-only; say so
+                    // before a send is refused.
+                    const AuraReadableWidth(child: OverLimitChatBanner()),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
                     AuraReadableWidth(
@@ -280,13 +311,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         onSend: _sendMessage,
                         conversationId: activeSessionId,
                         agentId: agentId,
+                        pill: isHome,
                       ),
                     ),
+                    if (isHome) const AuraReadableWidth(child: HomeDisclaimer()),
                   ],
                 ),
               ),
-            ),
-          ],
         ),
       )),
     );

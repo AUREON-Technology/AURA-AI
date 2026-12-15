@@ -1,9 +1,13 @@
+// "Usage on this device" (MOB-7): the server's own count, then what this device logged. Colours
+// come from the theme's palette, so the page reads in light and dark; each chart takes its height
+// from the width its card has rather than from a fixed grid aspect ratio; a failed read offers
+// Retry.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
-import 'package:aura_client/core/theme/theme.dart';
+import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -14,29 +18,31 @@ final telemetryLogsFutureProvider = FutureProvider.autoDispose<List<TelemetryLog
   return db.getTelemetry();
 });
 
+/// Two columns of cards from this width up; one below it.
+const double _twoColumnWidth = 768;
+
+/// A chart's height for the width its card has: about half of it, within readable limits.
+double analyticsChartHeight(double width) => (width * 0.5).clamp(140.0, 260.0);
+
 class AnalyticsPage extends ConsumerWidget {
   const AnalyticsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final logsAsync = ref.watch(telemetryLogsFutureProvider);
-    final isMobile = MediaQuery.of(context).size.width < 768;
     final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
 
     return Scaffold(
-      backgroundColor: AuraTheme.background,
+      backgroundColor: palette.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          context.l10n.analyticsTitle,
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
+        backgroundColor: palette.background,
+        title: Text(l10n.analyticsTitle),
         actions: [
           IconButton(
-            tooltip: context.l10n.refresh,
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: () => ref.refresh(telemetryLogsFutureProvider),
+            tooltip: l10n.refresh,
+            icon: const Icon(Icons.refresh),
+            onPressed: () => ref.invalidate(telemetryLogsFutureProvider),
           ),
         ],
       ),
@@ -46,318 +52,351 @@ class AnalyticsPage extends ConsumerWidget {
             // Audit C7: the server's own count (plan, messages, tokens) shows even before this
             // device has logged anything.
             return ListView(
-              padding: const EdgeInsets.all(24.0),
+              padding: const EdgeInsets.all(AuraSpacing.lg),
               children: [
                 const AccountUsageCard(),
-                const SizedBox(height: 48),
-                _buildEmptyState(l10n),
+                const SizedBox(height: AuraSpacing.lg),
+                AuraEmptyState(
+                  key: const Key('analytics-empty'),
+                  icon: Icons.bar_chart,
+                  title: l10n.analyticsEmptyTitle,
+                  message: l10n.analyticsEmptyMessage,
+                ),
               ],
             );
           }
 
-          // Compute telemetry details
-          final totalRequests = logs.where((l) => l.eventType == 'request').length;
+          final requests = logs.where((l) => l.eventType == 'request').toList();
+          final totalRequests = requests.length;
           final failovers = logs.where((l) => l.eventType == 'failover').length;
           final errors = logs.where((l) => l.eventType == 'error').length;
-          final averageLatency = totalRequests > 0
-              ? logs.where((l) => l.eventType == 'request').map((l) => l.latencyMs).reduce((a, b) => a + b) / totalRequests
-              : 0.0;
+          final averageLatency =
+              totalRequests > 0 ? requests.map((l) => l.latencyMs).reduce((a, b) => a + b) / totalRequests : 0.0;
 
           // Inference path distribution (server-sse vs failover), not Gemini/offline models.
-          int serverSseCount = logs.where((l) =>
-              (l.modelUsed.contains('server-sse') || l.modelUsed == 'server') &&
-              l.eventType == 'request' &&
-              !l.isOffline).length;
-          int failoverCount = logs.where((l) => l.eventType == 'failover' || l.isOffline).length;
+          final serverSseCount = requests
+              .where((l) => (l.modelUsed.contains('server-sse') || l.modelUsed == 'server') && !l.isOffline)
+              .length;
+          final failoverCount = logs.where((l) => l.eventType == 'failover' || l.isOffline).length;
 
-          return Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          final charts = <Widget>[
+            _LatencyChartCard(requests: requests),
+            _InferencePathsCard(serverSse: serverSseCount, failover: failoverCount),
+            _FailoverCard(total: totalRequests, failovers: failovers),
+            _LatestLogsCard(logs: logs),
+          ];
+
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= _twoColumnWidth;
+              return ListView(
+                key: const Key('analytics-list'),
+                padding: const EdgeInsets.all(AuraSpacing.lg),
                 children: [
                   const AccountUsageCard(),
-                  const SizedBox(height: 28),
-                  // KPI Indicator cards row
-                  _buildKPISection(l10n, isMobile, totalRequests, failovers, averageLatency, errors),
-                  const SizedBox(height: 28),
-                  
-                  // Charts Grid
-                  isMobile
-                      ? Column(
-                          children: [
-                            _buildLatencyChartCard(l10n, logs),
-                            const SizedBox(height: 20),
-                            _buildModelDistributionCard(l10n, serverSseCount, failoverCount),
-                            const SizedBox(height: 20),
-                            _buildFailoverChartCard(l10n, totalRequests, failovers),
-                          ],
-                        )
-                      : GridView.count(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 20,
-                          mainAxisSpacing: 20,
-                          childAspectRatio: 1.4,
-                          children: [
-                            _buildLatencyChartCard(l10n, logs),
-                            _buildModelDistributionCard(l10n, serverSseCount, failoverCount),
-                            _buildFailoverChartCard(l10n, totalRequests, failovers),
-                            _buildTelemetriesHistoryCard(l10n, logs),
-                          ],
-                        ),
+                  const SizedBox(height: AuraSpacing.lg),
+                  _KpiGrid(
+                    perRow: wide ? 4 : 2,
+                    cards: [
+                      _KpiCard(l10n.analyticsTotalRequests, totalRequests.toString(), Icons.forum, palette.brand),
+                      _KpiCard(l10n.analyticsAvgLatency, '${averageLatency.toStringAsFixed(0)} ms', Icons.speed,
+                          palette.warning),
+                      _KpiCard(l10n.analyticsFailovers, failovers.toString(), Icons.loop, palette.info),
+                      _KpiCard(l10n.analyticsErrorsLogged, errors.toString(), Icons.error_outline, palette.danger),
+                    ],
+                  ),
+                  const SizedBox(height: AuraSpacing.lg),
+                  if (wide)
+                    for (var i = 0; i < charts.length; i += 2) ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: charts[i]),
+                          const SizedBox(width: AuraSpacing.lg),
+                          Expanded(child: i + 1 < charts.length ? charts[i + 1] : const SizedBox.shrink()),
+                        ],
+                      ),
+                      const SizedBox(height: AuraSpacing.lg),
+                    ]
+                  else
+                    for (final chart in charts) ...[chart, const SizedBox(height: AuraSpacing.lg)],
                 ],
-              ),
-            ),
+              );
+            },
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator(color: AuraTheme.accentIndigo)),
+        loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(
           child: SingleChildScrollView(
-            child: AuraFailureView(failure: AuraFailure.from(err)),
+            child: AuraFailureView(
+              failure: AuraFailure.from(err),
+              // A local database error's own text means nothing to the reader.
+              showDetail: false,
+              onRetry: () => ref.invalidate(telemetryLogsFutureProvider),
+            ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildEmptyState(AppLocalizations l10n) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+/// The four counts, [perRow] to a row, each row as tall as its tallest card.
+class _KpiGrid extends StatelessWidget {
+  const _KpiGrid({required this.perRow, required this.cards});
+
+  final int perRow;
+  final List<Widget> cards;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < cards.length; i += perRow) ...[
+          if (i > 0) const SizedBox(height: AuraSpacing.md),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = i; j < i + perRow; j++) ...[
+                  if (j > i) const SizedBox(width: AuraSpacing.md),
+                  Expanded(child: j < cards.length ? cards[j] : const SizedBox.shrink()),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _KpiCard extends StatelessWidget {
+  const _KpiCard(this.title, this.value, this.icon, this.color);
+
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return AuraCard(
+      padding: const EdgeInsets.all(AuraSpacing.md),
+      child: Row(
         children: [
-          Icon(Icons.bar_chart, size: 72, color: Colors.white.withValues(alpha: 0.3)),
-          const SizedBox(height: 16),
-          Text(l10n.analyticsEmptyTitle, style: TextStyle(color: AuraTheme.textSecondary, fontSize: 16)),
-          const SizedBox(height: 8),
-          Text(l10n.analyticsEmptyMessage, style: TextStyle(color: Colors.white30, fontSize: 13)),
+          CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.14),
+            radius: 18,
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: AuraSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(title, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+                const SizedBox(height: AuraSpacing.xs),
+                Text(
+                  value,
+                  style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: palette.textPrimary),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildKPISection(AppLocalizations l10n, bool isMobile, int total, int failovers, double latency, int errors) {
-    final cards = [
-      _buildKPICard(l10n.analyticsTotalRequests, total.toString(), Icons.forum, AuraTheme.accentIndigo),
-      _buildKPICard(l10n.analyticsAvgLatency, "${latency.toStringAsFixed(0)} ms", Icons.speed, AuraTheme.accentAmber),
-      _buildKPICard(l10n.analyticsFailovers, failovers.toString(), Icons.loop, AuraTheme.accentTeal),
-      _buildKPICard(l10n.analyticsErrorsLogged, errors.toString(), Icons.error_outline, Colors.redAccent),
-    ];
+/// A titled card. With [chartHeight] its child is as tall as [analyticsChartHeight] says for the
+/// card's width; without, the child takes its own height (a list of rows rather than a chart).
+class _ChartCard extends StatelessWidget {
+  const _ChartCard({required this.title, required this.child, this.chartHeight = true});
 
-    if (isMobile) {
-      return GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 1.6,
-        children: cards,
+  final String title;
+  final Widget child;
+  final bool chartHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final heading = Text(
+      title,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: palette.textPrimary),
+    );
+    return AuraCard(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            heading,
+            const SizedBox(height: AuraSpacing.md),
+            if (chartHeight)
+              SizedBox(width: double.infinity, height: analyticsChartHeight(constraints.maxWidth), child: child)
+            else
+              child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What a chart says when it has nothing to draw, in the secondary text colour.
+class _NoData extends StatelessWidget {
+  const _NoData(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AuraPalette.of(context).textSecondary),
+        ),
       );
-    }
+}
 
-    return Row(
-      children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: c))).toList(),
-    );
-  }
+class _LatencyChartCard extends StatelessWidget {
+  const _LatencyChartCard({required this.requests});
 
-  Widget _buildKPICard(String title, String value, IconData icon, Color color) {
-    return Card(
-      color: AuraTheme.cardBg,
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: color.withValues(alpha: 0.1),
-              radius: 20,
-              child: Icon(icon, color: color, size: 20),
-            ),
-            const SizedBox(width: 14),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 12, color: AuraTheme.textSecondary)),
-                const SizedBox(height: 4),
-                Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
-              ],
-            )
-          ],
-        ),
-      ),
-    );
-  }
+  /// The request events, oldest first; the last ten are drawn.
+  final List<TelemetryLog> requests;
 
-  Widget _buildLatencyChartCard(AppLocalizations l10n, List<TelemetryLog> logs) {
-    final spots = <FlSpot>[];
-    final reqs = logs.where((l) => l.eventType == 'request').toList();
-    
-    // Grab the last 10 points
-    final count = reqs.length > 10 ? reqs.length - 10 : 0;
-    int index = 0;
-    for (int i = count; i < reqs.length; i++) {
-      spots.add(FlSpot(index.toDouble(), reqs[i].latencyMs));
-      index++;
-    }
-
-    return Card(
-      color: AuraTheme.cardBg,
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.analyticsLatencyHistory, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
-            const SizedBox(height: 24),
-            Expanded(
-              child: spots.isEmpty
-                  ? Center(child: Text(l10n.analyticsInsufficientData, style: const TextStyle(color: Colors.white24)))
-                  : LineChart(
-                      LineChartData(
-                        gridData: const FlGridData(show: false),
-                        titlesData: const FlTitlesData(show: false),
-                        borderData: FlBorderData(show: false),
-                        lineBarsData: [
-                          LineChartBarData(
-                            spots: spots,
-                            isCurved: true,
-                            color: AuraTheme.accentAmber,
-                            barWidth: 3,
-                            dotData: const FlDotData(show: true),
-                            belowBarData: BarAreaData(
-                              show: true,
-                              color: AuraTheme.accentAmber.withValues(alpha: 0.1),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildModelDistributionCard(AppLocalizations l10n, int serverSseCount, int failoverCount) {
-    final sections = <PieChartSectionData>[
-      if (serverSseCount > 0)
-        PieChartSectionData(
-          color: AuraTheme.accentIndigo,
-          value: serverSseCount.toDouble(),
-          title: 'server-sse ($serverSseCount)',
-          radius: 50,
-          titleStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-      if (failoverCount > 0)
-        PieChartSectionData(
-          color: AuraTheme.accentTeal,
-          value: failoverCount.toDouble(),
-          title: 'failover ($failoverCount)',
-          radius: 50,
-          titleStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-    ];
-
-    return Card(
-      color: AuraTheme.cardBg,
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.analyticsInferencePaths, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
-            const SizedBox(height: 24),
-            Expanded(
-              child: sections.isEmpty
-                  ? Center(child: Text(l10n.analyticsNoInferenceData, style: const TextStyle(color: Colors.white24)))
-                  : PieChart(PieChartData(sections: sections)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFailoverChartCard(AppLocalizations l10n, int total, int failovers) {
-    final success = total - failovers;
-    return Card(
-      color: AuraTheme.cardBg,
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.analyticsFailoverStats, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
-            const SizedBox(height: 24),
-            Expanded(
-              child: total == 0
-                  ? Center(child: Text(l10n.analyticsNoFailoverEvents, style: const TextStyle(color: Colors.white24)))
-                  : PieChart(
-                      PieChartData(
-                        sections: [
-                          PieChartSectionData(
-                            color: AuraTheme.accentTeal,
-                            value: success.toDouble(),
-                            title: l10n.analyticsSuccessCount(success),
-                            radius: 50,
-                            titleStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                          ),
-                          PieChartSectionData(
-                            color: AuraTheme.accentAmber,
-                            value: failovers.toDouble(),
-                            title: l10n.analyticsFailoversCount(failovers),
-                            radius: 50,
-                            titleStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTelemetriesHistoryCard(AppLocalizations l10n, List<TelemetryLog> logs) {
-    // Reverse logs to show latest first
-    final latest = logs.reversed.take(5).toList();
-
-    return Card(
-      color: AuraTheme.cardBg,
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.analyticsLatestLogs, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
-            const SizedBox(height: 16),
-            Expanded(
-              child: ListView.builder(
-                itemCount: latest.length,
-                itemBuilder: (context, index) {
-                  final log = latest[index];
-                  final isErr = log.eventType == 'error';
-                  final color = isErr ? Colors.redAccent : AuraTheme.textSecondary;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text("${log.eventType.toUpperCase()} (${log.modelUsed})", style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold)),
-                        Text("${log.latencyMs.toStringAsFixed(0)}ms", style: const TextStyle(color: Colors.white54, fontSize: 11)),
-                      ],
-                    ),
-                  );
-                },
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final recent = requests.length > 10 ? requests.sublist(requests.length - 10) : requests;
+    final spots = [for (var i = 0; i < recent.length; i++) FlSpot(i.toDouble(), recent[i].latencyMs)];
+    return _ChartCard(
+      title: l10n.analyticsLatencyHistory,
+      child: spots.isEmpty
+          ? _NoData(l10n.analyticsInsufficientData)
+          : LineChart(
+              key: const Key('analytics-latency-chart'),
+              LineChartData(
+                gridData: const FlGridData(show: false),
+                titlesData: const FlTitlesData(show: false),
+                borderData: FlBorderData(show: false),
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: spots,
+                    isCurved: true,
+                    color: palette.brand,
+                    barWidth: 3,
+                    dotData: const FlDotData(show: true),
+                    belowBarData: BarAreaData(show: true, color: palette.brand.withValues(alpha: 0.12)),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+    );
+  }
+}
+
+/// A pie slice whose label is drawn in the colour made to sit on [color].
+PieChartSectionData _slice(BuildContext context, Color color, Color onColor, int value, String title) =>
+    PieChartSectionData(
+      color: color,
+      value: value.toDouble(),
+      title: title,
+      radius: 50,
+      titleStyle: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold, color: onColor),
+    );
+
+class _InferencePathsCard extends StatelessWidget {
+  const _InferencePathsCard({required this.serverSse, required this.failover});
+
+  final int serverSse;
+  final int failover;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final sections = [
+      if (serverSse > 0) _slice(context, palette.brandFill, palette.onBrand, serverSse, 'server-sse ($serverSse)'),
+      if (failover > 0) _slice(context, palette.danger, palette.onDanger, failover, 'failover ($failover)'),
+    ];
+    return _ChartCard(
+      title: l10n.analyticsInferencePaths,
+      child: sections.isEmpty ? _NoData(l10n.analyticsNoInferenceData) : PieChart(PieChartData(sections: sections)),
+    );
+  }
+}
+
+class _FailoverCard extends StatelessWidget {
+  const _FailoverCard({required this.total, required this.failovers});
+
+  final int total;
+  final int failovers;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final success = total - failovers;
+    return _ChartCard(
+      title: l10n.analyticsFailoverStats,
+      child: total == 0
+          ? _NoData(l10n.analyticsNoFailoverEvents)
+          : PieChart(
+              PieChartData(
+                sections: [
+                  _slice(context, palette.success, palette.onSuccess, success, l10n.analyticsSuccessCount(success)),
+                  _slice(context, palette.danger, palette.onDanger, failovers, l10n.analyticsFailoversCount(failovers)),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _LatestLogsCard extends StatelessWidget {
+  const _LatestLogsCard({required this.logs});
+
+  final List<TelemetryLog> logs;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final small = Theme.of(context).textTheme.bodySmall;
+    // Latest first.
+    final latest = logs.reversed.take(5).toList();
+    return _ChartCard(
+      title: context.l10n.analyticsLatestLogs,
+      chartHeight: false,
+      child: Column(
+        children: [
+          for (final log in latest)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      "${log.eventType.toUpperCase()} (${log.modelUsed})",
+                      overflow: TextOverflow.ellipsis,
+                      style: small?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: log.eventType == 'error' ? palette.danger : palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AuraSpacing.sm),
+                  Text("${log.latencyMs.toStringAsFixed(0)}ms", style: small?.copyWith(color: palette.textSecondary)),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

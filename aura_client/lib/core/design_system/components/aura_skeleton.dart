@@ -96,3 +96,28 @@ class AuraSkeletonCard extends StatelessWidget {
     );
   }
 }
+
+/// Convenience: rows shaped like a list of tiles (an icon and a line of text), for a list whose
+/// rows are loading. Use in place of a bare spinner over a list.
+class AuraSkeletonList extends StatelessWidget {
+  final int rows;
+  const AuraSkeletonList({super.key, this.rows = 6});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(AuraSpacing.lg),
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: rows,
+      separatorBuilder: (_, _) => const SizedBox(height: AuraSpacing.md),
+      itemBuilder: (_, i) => Row(
+        children: [
+          const AuraSkeleton(height: 24, width: 24),
+          const SizedBox(width: AuraSpacing.md),
+          // Varied widths read as text rather than as a grid of bars.
+          Expanded(child: FractionallySizedBox(alignment: AlignmentDirectional.centerStart, widthFactor: const [0.7, 0.5, 0.85, 0.6][i % 4], child: const AuraSkeleton(height: 14))),
+        ],
+      ),
+    );
+  }
+}

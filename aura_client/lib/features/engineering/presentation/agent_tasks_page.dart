@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import 'package:aura_client/l10n/l10n.dart';
 import '../data/agent_task_outbox.dart';
 import '../data/agent_task_repository.dart';
 import 'agent_task_detail_page.dart';
+import 'engineer_consent_sheet.dart';
 
 /// Send a task to the agent task gateway and watch it (ADR-043, inventory row 91).
 ///
@@ -38,16 +41,36 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
   bool _submitting = false;
   String? _selectedTaskId;
 
+  Timer? _poll;
+
   @override
   void dispose() {
+    _poll?.cancel();
     _goal.dispose();
     super.dispose();
+  }
+
+  /// While any task on the list is live, read the list again every few seconds, so a status
+  /// changes on its own as it does on the task's own page; once none is, stop (UX-002).
+  void _keepFresh(List<AgentTask> tasks) {
+    final live = tasks.any((t) => const {'queued', 'running', 'awaiting_approval', 'plan_ready'}.contains(t.status));
+    if (!live) {
+      _poll?.cancel();
+      _poll = null;
+      return;
+    }
+    _poll ??= Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) ref.invalidate(agentTasksProvider);
+    });
   }
 
   Future<void> _send() async {
     final l10n = context.l10n;
     final text = _goal.text.trim();
     if (text.isEmpty || _submitting) return;
+    // A project starts Engineer work: ask for the consent here rather than park the task as
+    // "not sent" on a 403 that Resend would only repeat (G-12). The text stays in the box.
+    if (!await ensureEngineerConsent(context, ref) || !mounted) return;
     setState(() => _submitting = true);
     final outbox = ref.read(agentTaskOutboxProvider.notifier);
     // A project starts with the analyst, who writes the plan the person approves before the
@@ -81,6 +104,7 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     });
     final queued = outbox.forOwner(owner);
     final tasksAsync = ref.watch(agentTasksProvider);
+    if (tasksAsync.value case final tasks?) _keepFresh(tasks);
 
     Future<void> refresh() async {
       await ref.read(agentTaskOutboxProvider.notifier).flush(force: true);
@@ -100,7 +124,7 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
               expand: true,
               onPressed: () => context.push('/engineer-tasks/new'),
             ),
-            const SizedBox(height: AuraSpacing.md),
+            const SizedBox(height: AuraSpacing.sm),
             AuraTextField(
               controller: _goal,
               hintText: l10n.agentTasksGoalHint,
@@ -120,6 +144,10 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
             const SizedBox(height: AuraSpacing.lg),
             AuraSectionHeader(title: l10n.agentTasksSentTitle),
             tasksAsync.when(
+              // The five-second poll re-reads the list: keep the rows on screen while it loads, and
+              // when one tick fails. Only a first load that fails shows the error and Retry.
+              skipLoadingOnReload: true,
+              skipError: true,
               data: (tasks) => tasks.isEmpty
                   ? AuraEmptyState(
                       icon: Icons.task_alt_outlined,
@@ -138,6 +166,17 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
                               onTap: split
                                   ? () => setState(() => _selectedTaskId = p.latest.id)
                                   : () => context.push('/engineer-tasks/${p.latest.id}'),
+                            ),
+                          ),
+                        // The server hands back at most this many and has no next page: say so
+                        // rather than let older tasks vanish without a word (UX-002).
+                        if (tasks.length >= kAgentTaskListLimit)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AuraSpacing.xs),
+                            child: Text(
+                              l10n.agentTasksCutoffNote(kAgentTaskListLimit),
+                              key: const ValueKey('agent-tasks-cutoff-note'),
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.textSecondary),
                             ),
                           ),
                       ],
@@ -160,7 +199,16 @@ class _AgentTasksPageState extends ConsumerState<AgentTasksPage> {
     PreferredSizeWidget bar() => AppBar(
           backgroundColor: palette.background,
           title: Text(l10n.agentTasksTitle),
-          actions: [AuraRefreshAction(isWeb: widget.isWeb, onRefresh: refresh)],
+          actions: [
+            // Say it (or type it) in your own words; the server reads it into a task to confirm.
+            IconButton(
+              key: const ValueKey('agent-tasks-describe'),
+              tooltip: l10n.voiceTaskTitle,
+              icon: const Icon(Icons.record_voice_over_outlined),
+              onPressed: () => context.push('/engineer-tasks/describe'),
+            ),
+            AuraRefreshAction(isWeb: widget.isWeb, onRefresh: refresh),
+          ],
         );
 
     return LayoutBuilder(
@@ -302,12 +350,16 @@ class _TaskTile extends ConsumerWidget {
   /// held call is approved on its own: push, commit and pull request are separate decisions
   /// (owner decision D-7), so the list does not approve them all in one tap.
   Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    // Same question the task's own page asks: a tap on a small tile must not stop work (UX-001).
+    if (!await confirmStopTask(context) || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
     try {
-      await ref.read(agentTaskRepositoryProvider).cancel(task.id);
+      final result = await ref.read(agentTaskRepositoryProvider).cancelTask(task.id);
+      AuraSnackbar.showOn(messenger, palette: palette, message: stopTaskMessage(l10n, result), kind: AuraSnackbarKind.info);
     } catch (e) {
-      AuraSnackbar.showOn(messenger, palette: palette, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+      AuraSnackbar.showOn(messenger, palette: palette, message: agentActionErrorText(l10n, e), kind: AuraSnackbarKind.error);
     }
     ref.invalidate(agentTasksProvider);
   }

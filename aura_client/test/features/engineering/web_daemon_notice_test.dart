@@ -25,6 +25,18 @@ void main() {
     expect(find.textContaining("can't run the AURA desktop daemon"), findsOneWidget);
   });
 
+  testWidgets('in the phone app it says a phone, not a browser, cannot run the daemon', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const WebDaemonNotice(phone: true),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Pair a computer in the desktop app'), findsOneWidget);
+    expect(find.textContaining("A phone can't run the AURA desktop daemon"), findsOneWidget);
+    expect(find.textContaining('A browser'), findsNothing);
+  });
+
   testWidgets('says it in Arabic, right to left', (tester) async {
     await tester.pumpWidget(_host(const Locale('ar')));
     await tester.pumpAndSettle();

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/idempotency.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -48,6 +49,10 @@ class _PendingFile {
   TaskAttachment? uploaded;
   bool failed = false;
 
+  /// Why it failed, in the person's words (too large, or the server's own reason); null when the
+  /// cause is not known more precisely than "failed".
+  String? error;
+
   bool get uploading => uploaded == null && !failed;
 }
 
@@ -81,13 +86,43 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
   }
 
   Future<void> _upload(_PendingFile file) async {
-    setState(() => file.failed = false);
+    setState(() {
+      file.failed = false;
+      file.error = null;
+    });
+    final l10n = context.l10n;
+    // Said before sending: a file over the limit would be refused by the gateway (or by nginx before
+    // it) after the whole upload, with nothing the person could act on.
+    final limit = await ref.read(taskAttachmentLimitProvider.future);
+    if (limit != null && file.bytes.length > limit) {
+      if (mounted) setState(() => _fail(file, l10n.attachTooLarge(_megabytes(limit))));
+      return;
+    }
     try {
       final result = await ref.read(taskAttachmentUploaderProvider)(file.name, file.bytes);
       if (mounted) setState(() => file.uploaded = result);
-    } catch (_) {
-      if (mounted) setState(() => file.failed = true);
+    } catch (error) {
+      if (!mounted) return;
+      // 413 is nginx's answer to a body over its cap; a 422 with `limit_bytes` is the gateway's.
+      final reported = error is AuraApiError ? error.details['limit_bytes'] : null;
+      final tooLarge = error is AuraApiError && (error.statusCode == 413 || reported is num);
+      final bound = reported is num ? reported.toInt() : limit;
+      setState(() => _fail(
+            file,
+            tooLarge && bound != null ? l10n.attachTooLarge(_megabytes(bound)) : AuraFailure.from(error).message,
+          ));
     }
+  }
+
+  void _fail(_PendingFile file, String message) {
+    file.failed = true;
+    file.error = message;
+  }
+
+  /// `25000000` -> `25 MB`, `1500000` -> `1.5 MB` (decimal megabytes, as the limit is set in bytes).
+  String _megabytes(int bytes) {
+    final mb = bytes / 1000000;
+    return '${mb == mb.roundToDouble() ? mb.toInt() : mb.toStringAsFixed(1)} MB';
   }
 
   bool get _baseValid => _base.text.trim().isEmpty || _branchPattern.hasMatch(_base.text.trim());
@@ -308,16 +343,30 @@ class _FileRow extends StatelessWidget {
       key: ValueKey('new-project-file-${file.name}'),
       padding: const EdgeInsets.only(bottom: AuraSpacing.xs),
       child: Semantics(
-        label: '${file.name}: $word',
-        child: Row(
+        label: '${file.name}: $word${file.error == null ? '' : '. ${file.error}'}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: AuraSpacing.xs),
-            Expanded(child: Text(file.name, overflow: TextOverflow.ellipsis)),
-            Text(word, key: ValueKey('new-project-file-${file.name}-status'), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color)),
-            if (file.failed)
-              IconButton(tooltip: l10n.attachRetry, icon: const Icon(Icons.refresh), onPressed: onRetry),
-            IconButton(tooltip: l10n.attachRemove, icon: const Icon(Icons.close), onPressed: file.uploading ? null : onRemove),
+            Row(
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: AuraSpacing.xs),
+                Expanded(child: Text(file.name, overflow: TextOverflow.ellipsis)),
+                Text(word, key: ValueKey('new-project-file-${file.name}-status'), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color)),
+                if (file.failed)
+                  IconButton(tooltip: l10n.attachRetry, icon: const Icon(Icons.refresh), onPressed: onRetry),
+                IconButton(tooltip: l10n.attachRemove, icon: const Icon(Icons.close), onPressed: file.uploading ? null : onRemove),
+              ],
+            ),
+            if (file.error != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 26),
+                child: Text(
+                  file.error!,
+                  key: ValueKey('new-project-file-${file.name}-error'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.danger),
+                ),
+              ),
           ],
         ),
       ),

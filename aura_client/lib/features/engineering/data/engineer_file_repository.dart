@@ -206,6 +206,14 @@ class EngineerFileRepository {
     );
   }
 
+  /// The files an IDE session reported changing (`GET /remote/sessions/{id}/files`). The rows carry
+  /// only `path`, `added`, `removed` and `changed_at`: there is no workspace state and no Undo here.
+  Future<ChangedFiles> ideChangedFiles(String sessionId) async {
+    final json = await _api.json(method: 'GET', path: '/api/v3/remote/sessions/${_e(sessionId)}/files');
+    final rows = json['files'];
+    return ChangedFiles(files: [if (rows is List) for (final r in rows) ?ChangedFile.tryParse(r)]);
+  }
+
   /// Puts one changed file of a cloud session back (`POST /cloud/sessions/{id}/files/undo`).
   /// Throws [UndoRefused] for a refusal the page says in words; anything else is an [AuraApiError].
   Future<void> undoCloud(String sessionId, String path) async {
@@ -237,6 +245,11 @@ final engineerFileRepositoryProvider =
 
 final engineerFileProvider = FutureProvider.autoDispose.family<EngineerFile, EngineerFileTarget>(
   (ref, target) => ref.read(engineerFileRepositoryProvider).load(target),
+  retry: (_, _) => null,
+);
+
+final ideChangedFilesProvider = FutureProvider.autoDispose.family<ChangedFiles, String>(
+  (ref, sessionId) => ref.read(engineerFileRepositoryProvider).ideChangedFiles(sessionId),
   retry: (_, _) => null,
 );
 

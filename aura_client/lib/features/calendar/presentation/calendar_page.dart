@@ -300,7 +300,8 @@ class _CalendarHeader extends StatelessWidget {
                                       style: TextStyle(
                                         color: logColor,
                                         fontSize: 13,
-                                        fontFamily: 'Courier',
+                                        fontFamily: AuraTypography.monoFamily,
+                                        fontFamilyFallback: AuraTypography.monoFallback,
                                       ),
                                     ),
                                   ),

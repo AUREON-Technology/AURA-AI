@@ -34,8 +34,9 @@ def main(mode: str, role: str, out: Path) -> None:
         "--report", "junit", "--report-junit-path", str(out / "junit.xml"),
         # Excluded, and why. admin/: can disable the stack under test. auth/ and account/: end the
         # fuzzing user (account deletion once left 156 of 166 operations answering 401, which looked
-        # like a run and tested almost nothing). The billing webhooks and the GitHub callback answer
-        # 503 "not configured" on this stack by design.
+        # like a run and tested almost nothing). The billing webhooks answer 503 "not configured" on
+        # this stack by design. The GitHub callback is a browser page, not an API; it has dummy
+        # OAuth settings on gateway-open so that ZAP exercises its validation.
         "--exclude-path-regex", os.environ.get(
             "AURA_QA_FUZZ_EXCLUDE",
             r"^/api/v3/(admin|auth|account)(/|$)|^/api/v3/billing/[^/]+/notify|^/api/v3/integrations/github/callback"),

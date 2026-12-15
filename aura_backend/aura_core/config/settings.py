@@ -26,8 +26,15 @@ from typing import ClassVar, Any, Mapping, Sequence
 from urllib.parse import urlsplit, urlunsplit
 
 from ..domain.errors import ConfigurationError
+from ..domain.generated_documents import (
+    DEFAULT_MAX_DOCUMENT_BYTES,
+    DEFAULT_MAX_DOCUMENTS,
+    DEFAULT_MAX_TOTAL_BYTES,
+    DocumentLimits,
+)
 from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES
 from ..domain.llm import DataClassification, Modality, ModelPool, RoutingPolicy, WorkloadClass
+from ..domain.tool_usage import parse_daily_caps
 from .external_inference import (
     CLAUDE_PROVIDER_KIND,
     is_claude_model,
@@ -46,6 +53,7 @@ logger = logging.getLogger("aura_core.config")
 __all__ = [
     "Environment",
     "AuraSettings",
+    "AgentRoutingSettings",
     "TenancySettings",
     "BillingSettings",
     "LLMSettings",
@@ -65,6 +73,8 @@ __all__ = [
     "McpServerConfig",
     "McpSettings",
     "OpenToolsSettings",
+    "GeneratedDocumentsSettings",
+    "PdfSettings",
     "ExtractionSettings",
     "ServerRunTurnSettings",
     "AdvisorySettings",
@@ -136,6 +146,31 @@ class Environment(str, Enum):
 
 def _env(key: str, default: str | None = None) -> str | None:
     return os.environ.get(f"AURA_{key}", default)
+
+
+#: R15 (owner decision 2026-12-10): one user may hold at most 2 of the 4 tool slots in staging and
+#: production, so one user's burst (or a burst of their unattended runs) cannot stall everyone else.
+PRODUCTION_USER_MAX_PARALLEL = 2
+
+
+def _default_user_max_parallel() -> int:
+    """The per-user tool-slot default when ``AURA_TOOLS_USER_MAX_PARALLEL`` is unset: R15's 2 in a
+    staging or production environment, 0 (one shared pool) anywhere else. An unknown
+    ``AURA_ENVIRONMENT`` is left to ``AuraSettings.from_env`` to refuse."""
+    raw = (_env("ENVIRONMENT", "local") or "local").lower()
+    try:
+        production_like = Environment(raw).is_production_like
+    except ValueError:
+        production_like = False
+    return PRODUCTION_USER_MAX_PARALLEL if production_like else 0
+
+
+def _parse_daily_caps_setting(raw: str) -> tuple[tuple[str, int], ...]:
+    """``AURA_TOOLS_DAILY_CAPS`` as pairs; a malformed list stops startup naming the variable."""
+    try:
+        return parse_daily_caps(raw)
+    except ValueError as exc:
+        raise ConfigurationError(f"AURA_TOOLS_DAILY_CAPS: {exc}") from exc
 
 
 def _embedding_prefix(kind: str) -> str:
@@ -232,6 +267,21 @@ def _list(key: str, default: Sequence[str] = ()) -> tuple[str, ...]:
     if raw is None:
         return tuple(default)
     return tuple(item.strip() for item in raw.split(",") if item.strip())
+
+
+def _int_list(key: str) -> tuple[int, ...]:
+    """``AURA_{key}`` as comma-separated positive integers (Paymob's integration ids)."""
+    values = []
+    for item in _list(key):
+        try:
+            value = int(item)
+        except ValueError as exc:
+            raise ConfigurationError(f"AURA_{key} must be comma-separated integers",
+                                     details={"value": item}) from exc
+        if value <= 0:
+            raise ConfigurationError(f"AURA_{key} must be positive integers", details={"value": value})
+        values.append(value)
+    return tuple(values)
 
 
 def _host_list(key: str) -> tuple[str, ...]:
@@ -879,7 +929,11 @@ class LLMSettings:
     #: a query expansion. 0 = no cap. AURA_LLM_MAX_ENGINE_GENERATIONS_PER_TURN.
     max_engine_generations_per_turn: int = 32
     #: USD ceiling on every generation in one turn (F30); 0 disables. Checked before each generation.
-    max_cost_per_turn_usd: float = 0.0
+    #: Non-zero by default (KAN-194): a background task on a paid provider had no ceiling at all.
+    max_cost_per_turn_usd: float = 5.0
+    #: Token ceiling (prompt plus completion) on every generation in one turn; 0 disables. The
+    #: fallback for a provider that reports no cost, which the dollar ceiling can never stop.
+    max_tokens_per_turn: int = 2_000_000
     #: Assembled prompt cap (prefill). Independent of the provider context window so a local
     #: 8k model does not ingest 1k+ token RAG prompts that CPU Ollama cannot evaluate in time.
     max_prompt_tokens: int = 400
@@ -894,6 +948,11 @@ class LLMSettings:
     #: the per-process behaviour. ``AURA_LLM_ADMISSION_PROCESSES`` sets it; unset, it follows
     #: ``AURA_WORKERS`` (the image's uvicorn worker count), so Railway divides too.
     admission_processes: int = 1
+    #: Share each capacity group's slots across every process and replica through the cache
+    #: (evaluation R6, ADR-075 exit criterion 1). On: the declared cap is fleet-wide and not divided
+    #: by ``admission_processes``, which is then only the fallback share while the cache is down.
+    #: Off (the default): the static per-process split above. ``AURA_LLM_ADMISSION_SHARED``.
+    admission_shared: bool = False
     #: Concurrent generations one user may hold across all pools (and queue as many more);
     #: 0 disables the quota.
     user_max_concurrent_generations: int = 0
@@ -968,7 +1027,8 @@ class LLMSettings:
             max_engine_generations_per_turn=_int(
                 "LLM_MAX_ENGINE_GENERATIONS_PER_TURN", 32, minimum=0, maximum=512
             ),
-            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 0.0, minimum=0.0),
+            max_cost_per_turn_usd=_float("LLM_MAX_COST_PER_TURN_USD", 5.0, minimum=0.0),
+            max_tokens_per_turn=_int("LLM_MAX_TOKENS_PER_TURN", 2_000_000, minimum=0),
             max_prompt_tokens=_int(
                 "LLM_MAX_PROMPT_TOKENS", 400, minimum=64, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
@@ -976,6 +1036,7 @@ class LLMSettings:
             admission_queue_timeout_s=_float("LLM_ADMISSION_QUEUE_TIMEOUT_S", 0.0, minimum=0.0),
             # Unset, the gateway's own worker count: Railway runs the image's
             # `--workers ${AURA_WORKERS:-4}` with no compose file to set the division.
+            admission_shared=_bool("LLM_ADMISSION_SHARED", False),
             admission_processes=_int(
                 "LLM_ADMISSION_PROCESSES", _int("WORKERS", 1, minimum=1), minimum=1, maximum=256
             ),
@@ -1233,6 +1294,29 @@ class SafetySettings:
         )
 
 
+#: Calendar, money and health have had no screen since Life Hub was hidden (2026-11-17).
+DEFAULT_PERSONAL_OS_HIDDEN_KINDS: tuple[str, ...] = ("calendar_event", "finance_record", "health_record")
+_PERSONAL_OS_RECORD_KINDS = frozenset({"task", "calendar_event", "finance_record", "health_record"})
+
+
+def _hidden_record_kinds() -> tuple[str, ...]:
+    """``AURA_PERSONAL_OS_HIDDEN_KINDS``: unset keeps the default, ``none`` (or empty) hides
+    nothing, and an unknown kind stops start-up rather than silently hiding nothing."""
+    raw = _env("PERSONAL_OS_HIDDEN_KINDS")
+    if raw is None:
+        return DEFAULT_PERSONAL_OS_HIDDEN_KINDS
+    kinds = tuple(k.strip().lower() for k in raw.split(",") if k.strip())
+    if kinds in ((), ("none",)):
+        return ()
+    unknown = sorted(set(kinds) - _PERSONAL_OS_RECORD_KINDS)
+    if unknown:
+        raise ValueError(
+            f"AURA_PERSONAL_OS_HIDDEN_KINDS has unknown kinds {unknown}; "
+            f"use any of {sorted(_PERSONAL_OS_RECORD_KINDS)} or 'none'"
+        )
+    return kinds
+
+
 @dataclass(frozen=True, slots=True)
 class ToolSettings:
     enabled: bool = True
@@ -1243,25 +1327,40 @@ class ToolSettings:
     max_parallel: int = 4
     #: Per-user share of ``max_parallel`` (audit problem 8): at most this many of one user's tool
     #: calls run at once in this process; the rest wait, and wait *without* holding a shared slot,
-    #: so one user's burst can no longer fill every slot and starve everyone else. ``0`` (the
-    #: default) keeps the old single shared pool. No value is chosen here: it is a capacity
-    #: decision (see docs/architecture/061-per-user-tool-concurrency.md). Must be <= max_parallel.
+    #: so one user's burst can no longer fill every slot and starve everyone else. ``0`` keeps the
+    #: old single shared pool. Unset, staging and production use 2 of the 4 slots (owner decision
+    #: R15, 2026-12-10; finding TL-009) and every other environment 0; an explicit
+    #: ``AURA_TOOLS_USER_MAX_PARALLEL`` always wins (docs/architecture/061-per-user-tool-concurrency.md).
+    #: Must be <= max_parallel.
     user_max_parallel: int = 0
+    #: Calls per person per UTC day for a costly tool, ``(("web_search", 50), ("fetch_url", 100))``, from
+    #: ``AURA_TOOLS_DAILY_CAPS="web_search=50,fetch_url=100"`` (FR-TL-02, owner decision R15). Empty (the
+    #: default) means no cap, so nothing changes until an operator sets one. Counted in the registry for
+    #: every caller (interactive, delegated, ``research_topic``), and kept in Postgres when there is one.
+    #: The per-plan figures R15 asks for are the owner's to choose and are not set here.
+    daily_caps: tuple[tuple[str, int], ...] = ()
     require_confirmation_for_side_effects: bool = True
     #: Directory ``list_files`` / ``read_file`` are confined to (``tools/builtin.py::build_file_tools``).
     #: Empty (the default) registers neither tool: a file tool with no root would be advertised and
     #: then refuse every call. Must be an absolute path that is not ``/``; it is created if missing.
-    #: One directory for every user: nothing here partitions it by caller, so on a multi-user
-    #: install any user's turn can list and read what another user's files sit under it. Point it at
-    #: a directory that is meant to be shared (backlog item 12); per-user roots are not built.
+    #: Without ``files_per_user`` it is one directory for every user: any user's turn can list and
+    #: read what another user's files sit under it. Staging and production refuse that unless
+    #: ``files_shared_acknowledged`` says the directory is meant to be shared (owner decision R14,
+    #: 2026-12-10; finding TL-005).
     files_root: str = ""
     #: Give each user their own directory under ``files_root`` (``tools/per_user_workspace.py``)
     #: instead of one directory every user's turn can read. Off by default: turning it on makes
     #: files already sitting in the root invisible to the tools until they are moved into a user's
-    #: directory.
+    #: directory. The production mode (R14).
     files_per_user: bool = False
-    #: Hosts ``fetch_url`` may reach (``build_http_tool``); subdomains are not implied. Empty (the
-    #: default) registers no ``fetch_url``. Private/loopback addresses are refused regardless.
+    #: The operator's explicit statement that a shared ``files_root`` (``files_per_user`` off) is
+    #: intended on a staging or production deployment, e.g. a single-user install. Without it such
+    #: a deployment refuses to start (R14).
+    files_shared_acknowledged: bool = False
+    #: Hosts ``fetch_url`` may reach (``build_http_tool``); a host covers its subdomains. ``*`` on
+    #: its own means any public https host, and in a turn that has read outside content only the
+    #: addresses ``web_search`` returned (ADR-042, amendment 1). Empty (the default) registers no
+    #: ``fetch_url``. Private/loopback addresses and the platform's own hosts are refused regardless.
     http_allowed_hosts: tuple[str, ...] = ()
     #: Whether ``get_weather`` (Open-Meteo current conditions, ``build_weather_tool``) is registered.
     #: Off by default so a default install makes no outbound network calls (audit T-06).
@@ -1289,6 +1388,13 @@ class ToolSettings:
     #: ``strict`` (an operator who wants every side effect confirmed by default). ``autonomous``
     #: cannot be a default -- it is something a person opts into.
     autonomy_default: str = "standard"
+    #: Personal-OS record kinds whose screen the app hides: Copilot is not given the tools that
+    #: create them (``tools/personal_os.CREATION_TOOLS_BY_KIND``), so nothing is saved where the
+    #: person cannot see it. Listing, updating and deleting stay, and no saved record is touched.
+    #: Life Hub (calendar, money, health) was hidden on 2026-11-17; tasks get their screen back
+    #: (owner decision F-8, 2026-12-10), so they are not listed. ``AURA_PERSONAL_OS_HIDDEN_KINDS``
+    #: is a comma-separated list; ``none`` hides nothing (for when those screens come back).
+    personal_os_hidden_kinds: tuple[str, ...] = DEFAULT_PERSONAL_OS_HIDDEN_KINDS
 
     @classmethod
     def from_env(cls) -> "ToolSettings":
@@ -1299,10 +1405,13 @@ class ToolSettings:
             max_calls_per_turn=_int("TOOLS_MAX_CALLS_PER_TURN", 6, minimum=0, maximum=50),
             default_timeout_s=_float("TOOLS_DEFAULT_TIMEOUT_S", 15.0, minimum=0.5),
             max_parallel=_int("TOOLS_MAX_PARALLEL", 4, minimum=1, maximum=32),
-            user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", 0, minimum=0, maximum=32),
+            user_max_parallel=_int("TOOLS_USER_MAX_PARALLEL", _default_user_max_parallel(),
+                                   minimum=0, maximum=32),
+            daily_caps=_parse_daily_caps_setting(_env("TOOLS_DAILY_CAPS", "") or ""),
             require_confirmation_for_side_effects=_bool("TOOLS_REQUIRE_CONFIRMATION", True),
             files_root=(_env("TOOLS_FILES_ROOT", "") or "").strip(),
             files_per_user=_bool("TOOLS_FILES_PER_USER", False),
+            files_shared_acknowledged=_bool("TOOLS_FILES_SHARED_ACKNOWLEDGED", False),
             http_allowed_hosts=_list("TOOLS_HTTP_ALLOWED_HOSTS"),
             weather_enabled=_bool("TOOLS_WEATHER_ENABLED", False),
             web_search_url=(_env("WEB_SEARCH_URL", "") or "").strip(),
@@ -1312,6 +1421,7 @@ class ToolSettings:
             policy_file=(_env("TOOL_POLICY_FILE", "") or "").strip(),
             allow_autonomous_profile=_bool("AUTONOMY_ALLOW_AUTONOMOUS", False),
             autonomy_default=(_env("AUTONOMY_DEFAULT", "standard") or "standard").strip().lower(),
+            personal_os_hidden_kinds=_hidden_record_kinds(),
         )
 
 
@@ -1371,8 +1481,9 @@ class ReasoningSettings:
     #: replans (today: engineer). ``critic_llm_enabled`` adds an advisory model critic on top.
     critic_enabled: bool = True
     critic_llm_enabled: bool = False
-    #: Token budget for the engineer persona's run (planner generations plus held tool output;
-    #: ``0`` = unbounded). Generous: 9 passes of a 1,200-token plan use a small fraction of it.
+    #: Token budget for the engineer persona's run: every generation of the run (planning, file
+    #: authoring, the answer; prompt plus completion) plus held tool output (KAN-194; it used to
+    #: count planner generations only). ``0`` = unbounded.
     engineer_token_budget: int = 400_000
     #: Fraction of the token budget at which ``context_pressure`` is signalled and older tool
     #: output is compressed, once.
@@ -1386,10 +1497,14 @@ class ReasoningSettings:
     #: so it holds across workers), and the cap on tasks this process runs at once.
     agent_tasks_per_user: int = 3
     agent_tasks_global: int = 16
+    #: KAN-193: whether ``agent_tasks_global`` is the whole fleet's cap (atomic leases in the shared
+    #: cache) or each process's own. Fleet-wide by default: with 4 workers the per-process reading
+    #: lets 64 background sub-turns run outside admission. Set false for the old per-process cap.
+    agent_tasks_global_shared: bool = True
     #: How long a finished task's status and result stay readable, and the wall-clock limit on one
     #: background sub-turn.
     agent_task_ttl_s: int = 3600
-    agent_task_deadline_s: float = 900.0
+    agent_task_deadline_s: float = 1080.0
     #: ADR-040. A delegated sub-turn receives a structured, fenced DATA-channel handoff (goal,
     #: decisions, completed, blockers, pending, relevant paths) built from the parent session's
     #: checkpoint, and its result is stored back as a structured outcome. Off: the child sees only
@@ -1441,9 +1556,10 @@ class ReasoningSettings:
             background_delegation_enabled=_bool("REASONING_BACKGROUND_DELEGATION", False),
             agent_tasks_per_user=_int("REASONING_AGENT_TASKS_PER_USER", 3, minimum=1, maximum=50),
             agent_tasks_global=_int("REASONING_AGENT_TASKS_GLOBAL", 16, minimum=1, maximum=500),
+            agent_tasks_global_shared=_bool("REASONING_AGENT_TASKS_GLOBAL_SHARED", True),
             agent_task_ttl_s=_int("REASONING_AGENT_TASK_TTL_S", 3600, minimum=60, maximum=7 * 86400),
             agent_task_deadline_s=_float(
-                "REASONING_AGENT_TASK_DEADLINE_S", 900.0, minimum=10.0, maximum=7200.0
+                "REASONING_AGENT_TASK_DEADLINE_S", 1080.0, minimum=10.0, maximum=7200.0
             ),
             structured_handoff_enabled=_bool("REASONING_STRUCTURED_HANDOFF", False),
             default_plan_mode=(_env("REASONING_DEFAULT_PLAN_MODE", "") or "").strip().lower(),
@@ -1478,6 +1594,15 @@ class ObservabilitySettings:
     #: on user traffic or on someone calling readiness. One probe per interval across workers
     #: (shared cache); each costs one health request per provider. ``0`` turns probing off.
     metrics_provider_probe_interval_s: float = 60.0
+    #: How often each gateway worker probes every active provider in the background, so
+    #: ``/health/ready`` answers from that report instead of calling every provider itself. The
+    #: first probe runs at worker startup, which also opens each provider's connection before
+    #: traffic arrives. Readiness probes on its own only when the report is older than three
+    #: intervals (a stalled refresher). ``0`` restores a live probe on every readiness call.
+    #: Measured on Railway (Dec 2026): the live probe took readiness to 2.5-3.0 s after deploys,
+    #: past the 3 s synthetic check. Five minutes, not one, because each probe is one health request
+    #: per provider per worker against Groq's and Cloudflare's daily limits (owner's choice, Dec 2026).
+    readiness_provider_refresh_s: float = 300.0
     #: How long audit events and turn telemetry are kept (audit FSA-016). Both hold personal
     #: data (the audit actor is an email or subject, with a source IP; telemetry names a user's
     #: conversations) and were kept forever. ``0`` keeps rows indefinitely. The daily
@@ -1485,12 +1610,18 @@ class ObservabilitySettings:
     #: and drops the user's conversations' telemetry regardless of age.
     audit_retention_days: int = 365
     telemetry_retention_days: int = 90
+    #: This deployment runs Celery beat and workers (ADR-074). It changes no behaviour here: it is
+    #: published as ``aura_background_jobs_expected`` so the background alerts (beat absent, a job
+    #: stale) fire only where a plane is supposed to exist. Off until the services are created --
+    #: set it in the same change that creates them, or the missing plane stays silent.
+    background_jobs_expected: bool = False
 
     @classmethod
     def from_env(cls) -> "ObservabilitySettings":
         return cls(
             audit_retention_days=_int("AUDIT_RETENTION_DAYS", 365, minimum=0),
             telemetry_retention_days=_int("TELEMETRY_RETENTION_DAYS", 90, minimum=0),
+            background_jobs_expected=_bool("BACKGROUND_JOBS_EXPECTED", False),
             log_level=(_env("LOG_LEVEL", "INFO") or "INFO").upper(),
             log_format=(_env("LOG_FORMAT", "json") or "json").lower(),
             metrics_enabled=_bool("METRICS_ENABLED", True),
@@ -1503,6 +1634,9 @@ class ObservabilitySettings:
             metrics_token=(_env("METRICS_TOKEN", "") or "").strip(),
             metrics_challenge=_bool("METRICS_CHALLENGE", False),
             metrics_provider_probe_interval_s=_float("METRICS_PROVIDER_PROBE_INTERVAL_S", 60.0, minimum=0.0),
+            readiness_provider_refresh_s=_float(
+                "READINESS_PROVIDER_REFRESH_S", 300.0, minimum=0.0, maximum=3600.0
+            ),
         )
 
 
@@ -1529,6 +1663,13 @@ class SecuritySettings:
     #: system. Empty by default for the same reason as `engineer_agent_roles`: which staff may
     #: query that system through AURA is a per-deployment decision.
     project_data_roles: tuple[str, ...] = ()
+    #: Roles granted the "ops_read" capability -- the gate on the operator read tools
+    #: (query_telemetry, check_platform_health, list_workflow_runs), which read the operator's own
+    #: logs, metrics and CI with the operator's tokens and so see every tenant's data (TL-001).
+    #: Staff only, and deliberately separate from `engineer_agent_roles`: granting a role the
+    #: Engineer never grants it the operator's telemetry (owner decisions D-2, F-1, 2026-12-10).
+    #: Startup refuses "User" here (``AuraSettings.validate``).
+    ops_read_roles: tuple[str, ...] = ("SuperAdmin", "Developer")
     #: Send the response header floor from the application itself. On by default: the nginx
     #: template is not in the path on every deploy target, and a Railway probe found the gateway
     #: serving no HSTS, XCTO, XFO, Referrer-Policy or Permissions-Policy at all. nginx strips the
@@ -1562,6 +1703,7 @@ class SecuritySettings:
             engineer_agent_roles=_list("ENGINEER_AGENT_ROLES", ()),
             engineer_for_customers=_bool("ENGINEER_FOR_CUSTOMERS", False),
             project_data_roles=_list("PROJECT_DATA_ROLES", ()),
+            ops_read_roles=_list("OPS_READ_ROLES", ("SuperAdmin", "Developer")),
             security_headers_enabled=_bool("SECURITY_HEADERS_ENABLED", True),
             content_security_policy=(_env("CONTENT_SECURITY_POLICY", "") or "").strip(),
             rate_limit_enabled=_bool("RATE_LIMIT_ENABLED", True),
@@ -1625,6 +1767,9 @@ class InfrastructureSettings:
     document_backend: str = "memory"  # memory | postgres
     memory_backend: str = "memory"  # memory | postgres
     cache_backend: str = "memory"  # memory | redis
+    #: The gateway's uvicorn worker count (``AURA_WORKERS``; the image's CMD exports the value it
+    #: passes to ``--workers``). Only used to refuse an in-memory cache shared by several processes.
+    workers: int = 1
     #: Relay desktop host-agent calls between gateway workers over Redis
     #: (``adapters/host_agent_relay.py``). On whenever ``redis_url`` is set; ``False`` is the
     #: kill switch back to single-process behaviour (only the worker holding a daemon's socket
@@ -1664,6 +1809,7 @@ class InfrastructureSettings:
             document_backend=(_env("DOCUMENT_BACKEND", "memory") or "memory").lower(),
             memory_backend=(_env("MEMORY_BACKEND", "memory") or "memory").lower(),
             cache_backend=(_env("CACHE_BACKEND", "memory") or "memory").lower(),
+            workers=_int("WORKERS", 1, minimum=1, maximum=256),
             host_agent_relay=_bool("HOST_AGENT_RELAY", True),
             postgres_pool_min_size=pool_min,
             postgres_pool_max_size=pool_max,
@@ -1746,6 +1892,18 @@ class LearningSettings:
     #: (strict JSON, validated) instead of only extracting them by keyword; any failure falls back
     #: to the keyword extractor, and lessons still wait in the owner's review queue. Off by default.
     auto_lessons_model_enabled: bool = False
+    #: The environment variable holding OpenAlex's API key (free at openalex.org). OpenAlex has
+    #: asked for a key on every call since February 2026; without one an OpenAlex source fails
+    #: with a note saying so. Like ``GitHubSettings.token_env``, only the variable's *name* is a
+    #: field, so ``as_dict()`` cannot reach the key; :attr:`openalex_api_key` reads it.
+    openalex_api_key_env: str = "AURA_LEARNING_OPENALEX_API_KEY"
+    #: A web address or mailbox the operators of the APIs AURA reads can reach about its reads.
+    #: Goes in the User-Agent where the API asks for one (Wikimedia); empty means AURA's website.
+    source_contact: str = ""
+
+    @property
+    def openalex_api_key(self) -> str:
+        return (os.environ.get(self.openalex_api_key_env, "") or "").strip()
 
     @classmethod
     def from_env(cls) -> "LearningSettings":
@@ -1755,6 +1913,7 @@ class LearningSettings:
             refresh_enabled=_bool("LEARNING_REFRESH_ENABLED", True),
             refresh_cron=_env("LEARNING_REFRESH_CRON", "0 2 * * *") or "0 2 * * *",
             refresh_max_documents=_int("LEARNING_REFRESH_MAX_DOCS", 5000, minimum=1),
+            source_contact=(_env("LEARNING_SOURCE_CONTACT", "") or "").strip(),
             promote_requires_gates=_bool("LEARNING_PROMOTE_REQUIRES_GATES", True),
             gate_max_recall_drop=_float("LEARNING_GATE_RECALL_DROP", 0.02, minimum=0.0, maximum=1.0),
             gate_max_error_rate=_float("LEARNING_GATE_ERROR_RATE", 0.05, minimum=0.0, maximum=1.0),
@@ -2026,6 +2185,61 @@ class OpenToolsSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class GeneratedDocumentsSettings:
+    """Limits on one person's library of documents the agent wrote (ADR-074, section 4).
+
+    The defaults are the figures the owner approved on 2026-12-10: 10 MB per document, 100
+    documents and 200 MB in total per person. The figures are the plaintext size of the PDFs.
+    Over any of them a create is refused with ``generated_document_quota`` and nothing is stored.
+    """
+
+    max_document_bytes: int = DEFAULT_MAX_DOCUMENT_BYTES
+    max_documents: int = DEFAULT_MAX_DOCUMENTS
+    max_total_bytes: int = DEFAULT_MAX_TOTAL_BYTES
+
+    @classmethod
+    def from_env(cls) -> "GeneratedDocumentsSettings":
+        return cls(
+            max_document_bytes=_int("GENERATED_DOCUMENTS_MAX_DOCUMENT_BYTES", DEFAULT_MAX_DOCUMENT_BYTES,
+                                    minimum=1_000, maximum=100_000_000),
+            max_documents=_int("GENERATED_DOCUMENTS_MAX_DOCUMENTS", DEFAULT_MAX_DOCUMENTS,
+                               minimum=1, maximum=10_000),
+            max_total_bytes=_int("GENERATED_DOCUMENTS_MAX_TOTAL_BYTES", DEFAULT_MAX_TOTAL_BYTES,
+                                 minimum=1_000, maximum=10_000_000_000),
+        )
+
+    def limits(self) -> DocumentLimits:
+        return DocumentLimits(
+            max_document_bytes=self.max_document_bytes, max_documents=self.max_documents,
+            max_total_bytes=self.max_total_bytes,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PdfSettings:
+    """The ``create_pdf`` tool (ADR-074): what one render may cost.
+
+    ``enabled`` is a kill switch; with it off the tool is never registered. The three figures bound a
+    render so no input, however hostile, holds a worker: the Markdown length is checked before any
+    work is done, the page count while pages are added, and the time at every block.
+    """
+
+    enabled: bool = True
+    max_content_chars: int = 200_000
+    max_pages: int = 100
+    render_timeout_s: float = 45.0
+
+    @classmethod
+    def from_env(cls) -> "PdfSettings":
+        return cls(
+            enabled=_bool("PDF_TOOL_ENABLED", True),
+            max_content_chars=_int("PDF_MAX_CONTENT_CHARS", 200_000, minimum=1_000, maximum=2_000_000),
+            max_pages=_int("PDF_MAX_PAGES", 100, minimum=1, maximum=500),
+            render_timeout_s=_float("PDF_RENDER_TIMEOUT_S", 45.0, minimum=5.0, maximum=120.0),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ExtractionSettings:
     """The ``extract_structured`` tool (ADR-038): typed fields from user-supplied text, through
     Cloudflare's ``clairic``.
@@ -2160,6 +2374,59 @@ class PushSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class SkillSettings:
+    """Prompt-to-skill matching (ADR-076).
+
+    ``match`` is how a turn picks a skill: ``model`` (a short model call over a word-match
+    shortlist, the default), ``words`` (word overlap only, no call) or ``off``. ``sources`` are the
+    GitHub folders searched when nothing matches, as ``owner/repo`` or ``owner/repo/path``; empty
+    (the default) means no online search. What is found there waits for the person's approval and is
+    stored as text only.
+    """
+
+    match: str = "model"
+    match_timeout_s: float = 6.0
+    sources: tuple[str, ...] = ()
+
+    @classmethod
+    def from_env(cls) -> "SkillSettings":
+        d = cls()
+        return cls(
+            match=_choice("SKILL_MATCH", d.match, ("model", "words", "off")),
+            match_timeout_s=_float("SKILL_MATCH_TIMEOUT_S", d.match_timeout_s, minimum=0.5, maximum=60.0),
+            sources=_list("SKILL_SOURCES"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AgentRoutingSettings:
+    """Automatic agent routing and team turns (ADR-079), for a turn that asks for ``agent="auto"``.
+
+    ``mode`` is how the lead is chosen: ``model`` (one short model call that may also name up to
+    ``max_agents - 1`` helpers, the default), ``words`` (a keyword score, lead only, no call) or
+    ``off`` (the orchestrator answers every ``"auto"`` turn). ``helper_deadline_s`` bounds each
+    helper turn; one that runs past it is left out and the lead answers without it.
+    """
+
+    mode: str = "model"
+    timeout_s: float = 6.0
+    max_agents: int = 3
+    helper_deadline_s: float = 120.0
+
+    @classmethod
+    def from_env(cls) -> "AgentRoutingSettings":
+        d = cls()
+        return cls(
+            mode=_choice("AGENT_ROUTING", d.mode, ("model", "words", "off")),
+            timeout_s=_float("AGENT_ROUTING_TIMEOUT_S", d.timeout_s, minimum=0.5, maximum=60.0),
+            max_agents=_int("AGENT_ROUTING_MAX_AGENTS", d.max_agents, minimum=1, maximum=3),
+            helper_deadline_s=_float(
+                "AGENT_ROUTING_HELPER_DEADLINE_S", d.helper_deadline_s, minimum=5.0, maximum=600.0
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class CloudSessionSettings:
     """Cloud sessions (ADR-072): a server-side record bound to one GitHub repository. Off by default.
 
@@ -2227,6 +2494,11 @@ class CloudRetentionSettings:
             retention_days=_int("CLOUD_RETENTION_DAYS", 30, minimum=1, maximum=365),
             batch_limit=_int("CLOUD_RETENTION_BATCH_LIMIT", 200, minimum=1, maximum=5000),
         )
+
+
+#: Roles that may be named in AURA_OPS_READ_ROLES: the people who run AURA (owner decision D-2).
+#: Mirrors ``services.rbac`` from Developer up, which aura_core may not import.
+OPS_READ_STAFF_ROLES = frozenset({"Developer", "Admin", "SuperAdmin"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -2562,8 +2834,11 @@ class AgentTaskSettings:
     #: How far ahead ``run_at`` may be. The task runs with the capabilities the owner had when
     #: they submitted it, so this also bounds how stale that grant can get.
     max_schedule_ahead_s: int = 86_400
-    #: Hard ceiling on one task's execution; it then fails with ``timeout``.
-    task_timeout_s: float = 900.0
+    #: Hard ceiling on one task's execution; it then fails with ``timeout``. It must stay above the
+    #: Engineer loop's own deadline (``REASONING_ENGINEER_LOOP_DEADLINE_S``, 960 s) with room to
+    #: spare, or this cut-off lands first and the loop never reaches its own orderly stop; 1200 is
+    #: that deadline plus 240 s. ``AuraSettings.validate`` warns when a deployment sets it lower.
+    task_timeout_s: float = 1200.0
     #: How long a task's record (status and result) is kept after its last update.
     record_ttl_s: int = 7 * 86_400
     #: How long a project task's downloadable ZIP is kept (ADR-063).
@@ -2582,6 +2857,31 @@ class AgentTaskSettings:
     aging_s: float = 120.0
     #: How long a ``client_request_id`` / ``Idempotency-Key`` is remembered (ADR-043).
     idempotency_ttl_s: int = 86_400
+    #: How many times a restart may put one waiting task back in a queue before it is reported
+    #: ``failed`` instead (KAN-191): a task that keeps being lost should not loop for ever.
+    max_recoveries: int = 3
+    #: How many of the newest tasks the recovery scan looks at (the cache has no scan, so it reads
+    #: an index of the most recently created ones).
+    recover_window: int = 1000
+    #: How many runs one task may have, the first included (KAN-192). Past it a failure is final
+    #: (``dead_letter``) and ``/retry`` answers 409 ``task_not_retryable``. 0 turns the cap off.
+    max_attempts: int = 5
+    #: Opt-in (KAN-192): how many times the queue itself runs a task again after a *transient*
+    #: failure (a saturated or down provider, a rate limit, a restart) with nothing changed
+    #: outside AURA, waiting ``auto_retry_base_s`` doubled each time, capped at
+    #: ``auto_retry_max_s``, with jitter. 0 (the default) leaves every retry to a person.
+    auto_retry_attempts: int = 0
+    auto_retry_base_s: float = 30.0
+    auto_retry_max_s: float = 600.0
+    #: A cancel asks a running task to stop at the next step first (KAN-199): the step in flight
+    #: finishes and nothing further starts. Only if the task is still running this many seconds
+    #: later is it cancelled hard, which can land inside a tool. 0 cancels hard at once.
+    cancel_grace_s: float = 3.0
+    #: Opt-in (KAN-195): make ``max_concurrent`` and ``max_queued`` the whole fleet's limits instead
+    #: of each worker's. Off by default because it changes capacity: with 4 workers at the default
+    #: ``max_concurrent`` of 2 the fleet runs up to 8 tasks today and would run 2, so raise the
+    #: values when turning it on. The per-user limits are always shared.
+    shared_limits: bool = False
 
     def __post_init__(self) -> None:
         if self.max_concurrent_per_user > self.max_concurrent:
@@ -2605,7 +2905,7 @@ class AgentTaskSettings:
             max_schedule_ahead_s=_int(
                 "AGENT_TASKS_MAX_SCHEDULE_AHEAD_S", 86_400, minimum=60, maximum=30 * 86_400
             ),
-            task_timeout_s=_float("AGENT_TASKS_TIMEOUT_S", 900.0, minimum=5.0, maximum=86_400.0),
+            task_timeout_s=_float("AGENT_TASKS_TIMEOUT_S", 1200.0, minimum=5.0, maximum=86_400.0),
             record_ttl_s=_int("AGENT_TASKS_RECORD_TTL_S", 7 * 86_400, minimum=3600, maximum=90 * 86_400),
             artifact_ttl_s=_int("AGENT_TASKS_ARTIFACT_TTL_S", 7 * 86_400, minimum=3600, maximum=30 * 86_400),
             attachment_max_bytes=_int("AGENT_TASKS_ATTACHMENT_MAX_BYTES", 25_000_000, minimum=1, maximum=100_000_000),
@@ -2617,6 +2917,14 @@ class AgentTaskSettings:
             idempotency_ttl_s=_int(
                 "AGENT_TASKS_IDEMPOTENCY_TTL_S", 86_400, minimum=60, maximum=30 * 86_400
             ),
+            max_recoveries=_int("AGENT_TASKS_MAX_RECOVERIES", 3, minimum=0, maximum=20),
+            recover_window=_int("AGENT_TASKS_RECOVER_WINDOW", 1000, minimum=10, maximum=10_000),
+            max_attempts=_int("AGENT_TASKS_MAX_ATTEMPTS", 5, minimum=0, maximum=100),
+            auto_retry_attempts=_int("AGENT_TASKS_AUTO_RETRIES", 0, minimum=0, maximum=10),
+            auto_retry_base_s=_float("AGENT_TASKS_AUTO_RETRY_BASE_S", 30.0, minimum=1.0, maximum=3600.0),
+            shared_limits=_bool("AGENT_TASKS_SHARED_LIMITS", False),
+            cancel_grace_s=_float("AGENT_TASKS_CANCEL_GRACE_S", 3.0, minimum=0.0, maximum=120.0),
+            auto_retry_max_s=_float("AGENT_TASKS_AUTO_RETRY_MAX_S", 600.0, minimum=1.0, maximum=86_400.0),
         )
 
 
@@ -2893,6 +3201,10 @@ class TenancySettings:
 
 
 FAWRY_SANDBOX_URL = "https://atfawry.fawrystaging.com/ECommerceWeb/Fawry/"
+#: Who collects AURA's own payments (``AURA_PAYMENT_PROVIDER``).
+PAYMENT_PROVIDERS = ("fawry", "paymob")
+PAYMOB_BASE_URL = "https://accept.paymob.com/"
+PAYMOB_CHECKOUT_URL = "https://accept.paymob.com/unifiedcheckout/"
 
 
 @dataclass(frozen=True, slots=True)
@@ -2905,9 +3217,36 @@ class BillingSettings:
     ``/admin/status``) can never walk into it."""
 
     enabled: bool = False
+    #: ``AURA_PAYMENT_PROVIDER``: ``fawry`` (default) or ``paymob``. One at a time; the other's
+    #: notification route answers 404.
+    payment_provider: str = "fawry"
     fawry_base_url: str = FAWRY_SANDBOX_URL
+    #: ``AURA_FAWRY_ALLOW_SANDBOX``: production refuses Fawry's sandbox -- the default when
+    #: ``AURA_FAWRY_BASE_URL`` is unset -- unless this says it is meant (SEC-001, F-03).
+    fawry_allow_sandbox: bool = False
     fawry_merchant_code: str = ""
     fawry_secure_key_env: str = "AURA_FAWRY_SECURE_KEY"
+    #: Paymob (Accept, Egypt). The public key is not a secret (it is in every checkout link); the
+    #: secret key, API key and HMAC secret are read from the environment through properties, never
+    #: fields, so ``as_dict`` cannot walk into them.
+    paymob_public_key: str = ""
+    paymob_secret_key_env: str = "AURA_PAYMOB_SECRET_KEY"
+    paymob_api_key_env: str = "AURA_PAYMOB_API_KEY"
+    paymob_hmac_secret_env: str = "AURA_PAYMOB_HMAC_SECRET"
+    #: ``AURA_PAYMOB_INTEGRATION_IDS``: the integrations the hosted checkout offers (card, wallet),
+    #: comma-separated. Test integrations with test keys, live with live.
+    paymob_integration_ids: tuple[int, ...] = ()
+    #: ``AURA_PAYMOB_MOTO_INTEGRATION_ID``: charges a saved card for a renewal. Unset: no card is
+    #: kept, and every renewal is a checkout link.
+    paymob_moto_integration_id: int | None = None
+    paymob_base_url: str = PAYMOB_BASE_URL
+    paymob_checkout_url: str = PAYMOB_CHECKOUT_URL
+    #: Sent with each payment so Paymob calls it back (otherwise the integration's own callback
+    #: URL in Paymob's dashboard is used); and where the payer's browser returns afterwards.
+    paymob_notification_url: str = ""
+    paymob_redirection_url: str = ""
+    #: ``AURA_PAYMOB_ALLOW_TEST``: production refuses Paymob test keys unless this says it is meant.
+    paymob_allow_test: bool = False
     #: ``AURA_PLAN_PRICES``: JSON plan -> piastres per month (per seat for team).
     prices_json: str = ""
     renewal_lead_days: int = 3
@@ -2954,11 +3293,48 @@ class BillingSettings:
     def fawry_configured(self) -> bool:
         return bool(self.fawry_merchant_code and self.fawry_secure_key)
 
+    @property
+    def paymob_secret_key(self) -> str:
+        return (os.environ.get(self.paymob_secret_key_env, "") or "").strip()
+
+    @property
+    def paymob_api_key(self) -> str:
+        return (os.environ.get(self.paymob_api_key_env, "") or "").strip()
+
+    @property
+    def paymob_hmac_secret(self) -> str:
+        return (os.environ.get(self.paymob_hmac_secret_env, "") or "").strip()
+
+    @property
+    def paymob_configured(self) -> bool:
+        return bool(self.paymob_public_key and self.paymob_secret_key and self.paymob_api_key
+                    and self.paymob_hmac_secret and self.paymob_integration_ids)
+
+    @property
+    def paymob_test_mode(self) -> bool:
+        """Paymob's test keys carry ``_test_`` (``egy_sk_test_...``, ``egy_pk_test_...``)."""
+        return "_test_" in self.paymob_secret_key.lower() or "_test_" in self.paymob_public_key.lower()
+
+    @property
+    def provider_configured(self) -> bool:
+        """Whether the chosen payment provider has its credentials."""
+        return self.paymob_configured if self.payment_provider == "paymob" else self.fawry_configured
+
     @classmethod
     def from_env(cls) -> "BillingSettings":
         return cls(
             enabled=_bool("BILLING_ENABLED", False),
+            payment_provider=_choice("PAYMENT_PROVIDER", "fawry", PAYMENT_PROVIDERS),
+            paymob_public_key=(_env("PAYMOB_PUBLIC_KEY", "") or "").strip(),
+            paymob_integration_ids=_int_list("PAYMOB_INTEGRATION_IDS"),
+            paymob_moto_integration_id=(_int_list("PAYMOB_MOTO_INTEGRATION_ID") or (None,))[0],
+            paymob_base_url=(_env("PAYMOB_BASE_URL", "") or "").strip() or PAYMOB_BASE_URL,
+            paymob_checkout_url=(_env("PAYMOB_CHECKOUT_URL", "") or "").strip() or PAYMOB_CHECKOUT_URL,
+            paymob_notification_url=(_env("PAYMOB_NOTIFICATION_URL", "") or "").strip(),
+            paymob_redirection_url=(_env("PAYMOB_REDIRECTION_URL", "") or "").strip(),
+            paymob_allow_test=_bool("PAYMOB_ALLOW_TEST", False),
             fawry_base_url=(_env("FAWRY_BASE_URL", "") or "").strip() or FAWRY_SANDBOX_URL,
+            fawry_allow_sandbox=_bool("FAWRY_ALLOW_SANDBOX", False),
             fawry_merchant_code=(_env("FAWRY_MERCHANT_CODE", "") or "").strip(),
             prices_json=(_env("PLAN_PRICES", "") or "").strip(),
             renewal_lead_days=_int("BILLING_RENEWAL_LEAD_DAYS", 3, minimum=1, maximum=14),
@@ -3090,6 +3466,8 @@ class ReleaseSettings:
     app_version: str = "3.0.0"
     #: Contract version the Control Plane requires of an Inference Plane it talks to.
     inference_contract: str = "openai-compatible/v1"
+    #: This process's replica (ADR-075). Deliberately left out of ``to_public_dict``.
+    replica_id: str = ""
 
     #: Commit-SHA variables set by a PaaS build, tried in order when no build arg was passed.
     #: These are read from the bare environment, not through the AURA_ prefix, because the
@@ -3111,6 +3489,13 @@ class ReleaseSettings:
         "VERCEL_GIT_COMMIT_REF",
         "GITHUB_REF",
     )
+    #: Which replica of the service this process belongs to (ADR-075), for the single-replica lease.
+    #: Read bare like the SHA variables above; the host name is the last resort, so it is never empty.
+    PLATFORM_REPLICA_VARS: ClassVar[tuple[str, ...]] = (
+        "RAILWAY_REPLICA_ID",
+        "FLY_MACHINE_ID",
+        "HOSTNAME",
+    )
     PLATFORM_DEPLOY_VARS: ClassVar[tuple[str, ...]] = (
         "RAILWAY_DEPLOYMENT_ID",
         "RENDER_SERVICE_ID",
@@ -3129,6 +3514,12 @@ class ReleaseSettings:
                 return value
         return ""
 
+    @staticmethod
+    def _host_name() -> str:
+        import platform
+
+        return platform.node() or "unknown"
+
     @classmethod
     def from_env(cls) -> "ReleaseSettings":
         return cls(
@@ -3145,6 +3536,11 @@ class ReleaseSettings:
             app_version=_env("APP_VERSION", "3.0.0") or "3.0.0",
             inference_contract=(
                 _env("INFERENCE_CONTRACT", "openai-compatible/v1") or "openai-compatible/v1"
+            ),
+            replica_id=(
+                (_env("REPLICA_ID", "") or "").strip()
+                or cls._first_set(cls.PLATFORM_REPLICA_VARS)
+                or cls._host_name()
             ),
         )
 
@@ -3273,9 +3669,13 @@ class AuraSettings:
     vision: VisionSettings = field(default_factory=VisionSettings)
     mcp: McpSettings = field(default_factory=McpSettings)
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
+    generated_documents: GeneratedDocumentsSettings = field(default_factory=GeneratedDocumentsSettings)
+    pdf: PdfSettings = field(default_factory=PdfSettings)
     advisories: AdvisorySettings = field(default_factory=AdvisorySettings)
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
+    skills: SkillSettings = field(default_factory=SkillSettings)
+    agent_routing: AgentRoutingSettings = field(default_factory=AgentRoutingSettings)
     cloud_clone: CloudCloneSettings = field(default_factory=CloudCloneSettings)
     cloud_retention: CloudRetentionSettings = field(default_factory=CloudRetentionSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
@@ -3325,9 +3725,13 @@ class AuraSettings:
             vision=VisionSettings.from_env(),
             mcp=McpSettings.from_env(),
             open_tools=OpenToolsSettings.from_env(),
+            generated_documents=GeneratedDocumentsSettings.from_env(),
+            pdf=PdfSettings.from_env(),
             advisories=AdvisorySettings.from_env(),
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),
+            skills=SkillSettings.from_env(),
+            agent_routing=AgentRoutingSettings.from_env(),
             cloud_clone=CloudCloneSettings.from_env(),
             cloud_retention=CloudRetentionSettings.from_env(),
             ops=OpsSettings.from_env(),
@@ -3359,6 +3763,24 @@ class AuraSettings:
 
         if self.reasoning.default_plan_mode not in ("", "auto", "plan", "fast", "review"):
             problems.append("AURA_REASONING_DEFAULT_PLAN_MODE must be empty, auto, plan, fast or review")
+
+        # TL-001 / SEC-TL-02: the ops read tools see the operator's logs, metrics and CI, which hold
+        # every tenant's data. They are for staff only, so the list may name staff roles and nothing
+        # else (User and Premium are customers; Moderator is not an operator role either), and a
+        # configured source with nobody able to use it is a mistake worth stopping at boot.
+        outside_staff = [r for r in self.security.ops_read_roles if r not in OPS_READ_STAFF_ROLES]
+        if outside_staff:
+            problems.append(
+                f"AURA_OPS_READ_ROLES cannot contain {', '.join(sorted(outside_staff))}: query_telemetry, "
+                "check_platform_health and list_workflow_runs read the operator's own telemetry, which "
+                f"holds every tenant's data; they are for staff roles only ({', '.join(sorted(OPS_READ_STAFF_ROLES))})")
+        ops = self.ops
+        if not self.security.ops_read_roles and (
+            ops.reads_operator_telemetry or ops.platform_origins or ops.deploy_workflows
+        ):
+            problems.append(
+                "AURA_OPS_READ_ROLES is empty but an AURA_OPS_* source is configured: the operator tools "
+                "would be registered and no role could use them. Name a staff role or unset the source")
 
         if self.security.engineer_for_customers:
             # SaaS P1-E: a customer's Engineer runs on their own computer only. Each of these
@@ -3406,11 +3828,34 @@ class AuraSettings:
             problems.append(
                 "AURA_TOOLS_USER_MAX_PARALLEL must be <= AURA_TOOLS_MAX_PARALLEL "
                 f"({self.tools.user_max_parallel} > {self.tools.max_parallel})")
+        if self.generated_documents.max_document_bytes > self.generated_documents.max_total_bytes:
+            problems.append(
+                "AURA_GENERATED_DOCUMENTS_MAX_DOCUMENT_BYTES must be <= AURA_GENERATED_DOCUMENTS_MAX_TOTAL_BYTES "
+                f"({self.generated_documents.max_document_bytes} > {self.generated_documents.max_total_bytes})")
         root = self.tools.files_root
         if root and (not root.startswith("/") or root.rstrip("/") == "" or ".." in root.split("/")):
             problems.append("AURA_TOOLS_FILES_ROOT must be an absolute path that is not '/' and has no '..'")
         if self.tools.files_per_user and not root:
             problems.append("AURA_TOOLS_FILES_PER_USER needs AURA_TOOLS_FILES_ROOT")
+        if (self.reasoning.background_delegation_enabled
+                and self.reasoning.agent_task_deadline_s < self.reasoning.engineer_loop_deadline_s + 60):
+            # NFR-003 / G-18. Unlike the queue's check below this one refuses: the background manager
+            # cuts a task off at this deadline, the Engineer is a delegation target, and a child cut
+            # off first is lost work rather than a loop that stopped itself. The flag is off by default,
+            # so no existing deployment meets this.
+            problems.append(
+                "AURA_REASONING_AGENT_TASK_DEADLINE_S must be at least AURA_REASONING_ENGINEER_LOOP_DEADLINE_S "
+                f"plus 60 s when background delegation is on ({int(self.reasoning.agent_task_deadline_s)} < "
+                f"{int(self.reasoning.engineer_loop_deadline_s) + 60})")
+        if (self.agent_tasks.enabled
+                and self.agent_tasks.task_timeout_s < self.reasoning.engineer_loop_deadline_s + 60):
+            # A warning, not a refusal: a deployment may choose short tasks on purpose.
+            logger.warning(
+                "AURA_AGENT_TASKS_TIMEOUT_S (%ss) is below the Engineer loop deadline "
+                "(AURA_REASONING_ENGINEER_LOOP_DEADLINE_S, %ss) plus 60 s: a long Engineer task is "
+                "cut off by the queue before the loop can stop on its own",
+                int(self.agent_tasks.task_timeout_s), int(self.reasoning.engineer_loop_deadline_s),
+            )
         if self.tools.web_search_url:
             from ..domain.network import validate_search_url
 
@@ -3430,10 +3875,12 @@ class AuraSettings:
             problems.append("AURA_SANDBOX_ALLOWED_EGRESS_HOSTS lists more than 100 hosts")
         problems.extend(self.sandbox.broker_problems())
         for host in self.tools.http_allowed_hosts:
+            if host.strip() == "*":
+                continue  # any public host (ADR-042, amendment 1); the only wildcard there is
             if "://" in host or "/" in host or "*" in host or ":" in host:
                 problems.append(
                     f"AURA_TOOLS_HTTP_ALLOWED_HOSTS entry {host!r} must be a bare host name "
-                    "(no scheme, path, port or wildcard)"
+                    "(no scheme, path, port or wildcard), or `*` on its own for any public host"
                 )
 
         if self.billing.apple_environment not in ("", "Production", "Sandbox"):
@@ -3444,7 +3891,25 @@ class AuraSettings:
             problems.append("billing.google_package_name needs AURA_GOOGLE_PUSH_AUDIENCE, "
                             "AURA_GOOGLE_PUSH_SERVICE_ACCOUNT and the Play credentials JSON")
 
+        if self.infrastructure.cache_backend == "memory" and self.infrastructure.workers > 1:
+            # AG-031: the cache port carries run cancellation, idempotency keys, approval state and
+            # rate-limit counters. In memory each worker has its own copy, so with several of them a
+            # cancel reaches one process and the rest keep going, a retried key is accepted again,
+            # and every limit is multiplied. Wrong in any environment, not only production-like ones.
+            problems.append(
+                f"infrastructure.cache_backend is 'memory' but AURA_WORKERS={self.infrastructure.workers}: "
+                "each worker would keep its own cancellation, idempotency and rate-limit state "
+                "(set AURA_CACHE_BACKEND=redis and AURA_REDIS_URL, or run one worker)"
+            )
+
         if self.environment.is_production_like:
+            # R14 / TL-005: a shared files root lets every user's turn read every other user's files.
+            if (self.tools.files_root and not self.tools.files_per_user
+                    and not self.tools.files_shared_acknowledged):
+                problems.append(
+                    "AURA_TOOLS_FILES_ROOT is one directory shared by every user: set "
+                    "AURA_TOOLS_FILES_PER_USER=true (each user gets their own directory), or set "
+                    "AURA_TOOLS_FILES_SHARED_ACKNOWLEDGED=true if sharing it is intended")
             # SEC-05: a single debug flag currently turns every endpoint into an
             # unauthenticated one operating as a fixed mock user.
             if self.debug:
@@ -3459,10 +3924,27 @@ class AuraSettings:
                 )
             if not self.safety.enabled:
                 problems.append("safety.enabled must be true in staging/production")
-            if self.billing.enabled and not self.billing.fawry_configured:
+            paymob = self.billing.payment_provider == "paymob"
+            if self.billing.enabled and paymob and not self.billing.paymob_configured:
+                problems.append("billing.enabled with AURA_PAYMENT_PROVIDER=paymob needs AURA_PAYMOB_PUBLIC_KEY, "
+                                "AURA_PAYMOB_SECRET_KEY, AURA_PAYMOB_API_KEY, AURA_PAYMOB_HMAC_SECRET and "
+                                "AURA_PAYMOB_INTEGRATION_IDS")
+            if (self.environment is Environment.PRODUCTION and self.billing.enabled and paymob
+                    and self.billing.paymob_test_mode and not self.billing.paymob_allow_test):
+                # As Fawry's sandbox below: test keys grant plans for test cards nobody pays for.
+                problems.append("billing in production uses Paymob test keys; set live keys, or "
+                                "AURA_PAYMOB_ALLOW_TEST=true if that is intended")
+            if self.billing.enabled and not paymob and not self.billing.fawry_configured:
                 # SaaS P1-D1: billing on with no merchant credentials would answer every checkout
                 # with the in-memory fake provider -- payments nobody can actually make.
                 problems.append("billing.enabled needs AURA_FAWRY_MERCHANT_CODE and AURA_FAWRY_SECURE_KEY")
+            if (self.environment is Environment.PRODUCTION and self.billing.enabled and not paymob
+                    and "fawrystaging" in self.billing.fawry_base_url.lower() and not self.billing.fawry_allow_sandbox):
+                # SEC-001 (F-03): an unset AURA_FAWRY_BASE_URL falls back to Fawry's sandbox, where
+                # live credentials fail every checkout and sandbox ones grant plans for fake money.
+                # Staging is meant to use the sandbox, so only production refuses it.
+                problems.append("billing in production points at Fawry's sandbox; set AURA_FAWRY_BASE_URL to "
+                                "Fawry's live address, or AURA_FAWRY_ALLOW_SANDBOX=true if that is intended")
             if not self.security.rate_limit_enabled:
                 problems.append("security.rate_limit_enabled must be true in staging/production")
             if not self.security.audit_enabled:
@@ -3505,6 +3987,19 @@ class AuraSettings:
                     "cannot be verified. Pass --build-arg GIT_SHA=$(git rev-parse HEAD), or set "
                     "AURA_GIT_SHA. On Railway/Render/Heroku/Fly the platform's own commit "
                     "variable is picked up automatically -- see ReleaseSettings.from_env.",
+                    extra={"environment": str(self.environment)},
+                )
+            # Agent tasks keep their record, stored request, delivered ZIP and attachments in the
+            # cache. With the in-memory cache a restart (every deploy) erases all of them, and a
+            # retry then answers "the task's request is no longer stored". A warning, not a
+            # refusal: whether a given deployment has Redis is the operator's to confirm, and
+            # /health/ready reports it (`task_store.durable`).
+            if self.agent_tasks.enabled and self.infrastructure.cache_backend == "memory":
+                logger.warning(
+                    "AURA_CACHE_BACKEND is 'memory' while agent tasks are enabled: task records, "
+                    "their stored requests, ZIP deliveries and attachments are lost on every "
+                    "restart, so a task interrupted by a deploy cannot be retried. Set "
+                    "AURA_CACHE_BACKEND=redis and AURA_REDIS_URL.",
                     extra={"environment": str(self.environment)},
                 )
             # In-memory stores lose all data on restart -- never acceptable as a system of record.

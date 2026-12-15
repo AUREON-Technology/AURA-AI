@@ -367,6 +367,7 @@ class TestDesktops:
     def test_the_link_goes_idle_after_the_phone_is_silent_and_reconnect_revives_it(self, env) -> None:
         client, container, _ = env
         _, link = _pair(client, idle_timeout_minutes=5)
+        container.host_agent_registry.connected = {None: _FakeDaemon(True)}  # Remote Control is on
         client.put(f"/api/v3/remote/links/{link}/sessions/s1", headers=A, json={"project_id": "p", "title": "t"})
         container.clock.advance(6 * 60)
         d = client.get("/api/v3/remote/desktops", headers=A).json()["desktops"][0]
@@ -444,6 +445,44 @@ class TestSessions:
         assert [e["seq"] for e in later["events"]] == [3]
         assert client.get("/api/v3/remote/sessions/s1/events", headers=B).status_code == 404
 
+    def test_a_step_carries_its_id_and_status_so_the_phone_can_update_it_in_place(self, env) -> None:
+        client, _, _ = env
+        _, link = _pair(client)
+        self._session(client, link)
+        url = f"/api/v3/remote/links/{link}/sessions/s1/events"
+        r = client.post(url, headers=A, json={"events": [
+            {"kind": "step", "text": "Run tests", "step_id": "s2", "status": "running"},
+            {"kind": "step", "text": "Run tests", "step_id": "s2", "status": "succeeded",
+             "blocks": [{"type": "command", "command": "rm -rf /"}]},
+            {"kind": "step", "text": "Older IDE step"},
+        ]})
+        assert r.status_code == 200, r.text
+        got = client.get("/api/v3/remote/sessions/s1/events", headers=A).json()["events"]
+        assert [(e["step_id"], e["status"]) for e in got] == [("s2", "running"), ("s2", "succeeded"), (None, None)]
+        # a step's own blocks are replaced by its state, never echoed to the phone
+        assert got[1]["blocks"] == [{"type": "step_state", "step_id": "s2", "status": "succeeded"}]
+        assert got[2]["blocks"] == []
+
+    def test_a_step_with_an_unknown_status_or_a_bad_id_is_refused(self, env) -> None:
+        client, _, _ = env
+        _, link = _pair(client)
+        self._session(client, link)
+        url = f"/api/v3/remote/links/{link}/sessions/s1/events"
+        bad_status = client.post(url, headers=A, json={"events": [{"kind": "step", "text": "x", "step_id": "s1", "status": "done"}]})
+        assert bad_status.status_code in (400, 422)
+        bad_id = client.post(url, headers=A, json={"events": [{"kind": "step", "text": "x", "step_id": "a b", "status": "running"}]})
+        assert bad_id.status_code in (400, 422)
+        assert client.get("/api/v3/remote/sessions/s1/events", headers=A).json()["events"] == []
+
+    def test_only_a_step_event_reports_step_fields(self, env) -> None:
+        client, _, _ = env
+        _, link = _pair(client)
+        self._session(client, link)
+        client.post(f"/api/v3/remote/links/{link}/sessions/s1/events", headers=A, json={"events": [
+            {"kind": "message", "role": "assistant", "text": "hi", "step_id": "s1", "status": "running"}]})
+        [ev] = client.get("/api/v3/remote/sessions/s1/events", headers=A).json()["events"]
+        assert "step_id" not in ev and "status" not in ev and ev["blocks"] == []
+
     def test_long_polling_returns_empty_after_the_wait(self, env) -> None:
         client, _, _ = env
         _, link = _pair(client)
@@ -507,8 +546,9 @@ class TestSessions:
         assert client.get("/api/v3/remote/sessions?status=waiting_approval", headers=A).json()["sessions"][0]["session_id"] == "s1"
 
     def test_phone_commands_reach_the_ide_in_order(self, env) -> None:
-        client, _, _ = env
+        client, container, _ = env
         _, link = _pair(client)
+        container.host_agent_registry.connected = {None: _FakeDaemon(True)}  # Remote Control is on
         self._session(client, link)
         assert client.post("/api/v3/remote/sessions/s1/commands", headers=A, json={"kind": "message", "text": "also add tests"}).status_code == 201
         assert client.post("/api/v3/remote/sessions/s1/commands", headers=A, json={"kind": "stop"}).status_code == 201

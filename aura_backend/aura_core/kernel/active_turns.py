@@ -33,7 +33,7 @@ __all__ = ["ActiveTurns", "TrackedTurn", "StoppedTurn", "MAX_PAUSE_S", "MAX_REDI
 
 #: A pause that nobody resumes ends by itself, so a forgotten phone cannot hold a turn (and the
 #: connection and sandbox behind it) forever. The loop then carries on and says so.
-MAX_PAUSE_S = 900.0
+MAX_PAUSE_S = 240.0
 
 #: How often a running turn looks for a control event another worker appended. One small Redis read per
 #: running turn per interval; nothing is read when no shared cache is configured.
@@ -98,11 +98,19 @@ class ActiveTurns:
         if self.shared is None:
             return False
         event = {"id": uuid.uuid4().hex, "op": op, "text": text}
+        # The caller applied the op to this process's turns before publishing, so those turns must not
+        # apply the same event again when their watcher reads it back (AG-014: a redirect was queued twice
+        # on the worker that received it). Marked before the write so the watcher can never win the race.
+        local = list(self._by_user.get(user_id, ()))
+        for entry in local:
+            entry.seen.add(event["id"])
         try:
             await self.shared.append_capped(
                 self._key(user_id), json.dumps(event).encode("utf-8"), max_len=_EVENT_CAP, ttl_s=_EVENT_TTL_S)
             return True
         except Exception:
+            for entry in local:
+                entry.seen.discard(event["id"])
             return False
 
     async def _events(self, user_id: str) -> list[dict[str, Any]]:
@@ -291,21 +299,34 @@ class ActiveTurns:
                 return entry
         return None
 
-    async def hold(self, user_id: str, turn_id: str) -> bool:
+    @staticmethod
+    async def _wait_resumed(entry: "TrackedTurn", wake: "asyncio.Event | None") -> bool:
+        """Wait for a resume, a redirect, ``wake`` (a cancel of the run) or :data:`MAX_PAUSE_S`; false when
+        the time ran out."""
+        waits = [asyncio.ensure_future(entry.resumed.wait())]
+        if wake is not None:
+            waits.append(asyncio.ensure_future(wake.wait()))
+        try:
+            done, _ = await asyncio.wait(waits, timeout=MAX_PAUSE_S, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for w in waits:
+                w.cancel()
+        return bool(done)
+
+    async def hold(self, user_id: str, turn_id: str, wake: "asyncio.Event | None" = None) -> bool:
         """Wait while the turn is paused; true when an instruction is waiting for it (the caller then
         stops what it is doing and lets the loop pick the instruction up). Does not drain."""
         entry = self.entry_for(user_id, turn_id)
         if entry is None:
             return False
-        if entry.paused:
-            try:
-                await asyncio.wait_for(entry.resumed.wait(), timeout=MAX_PAUSE_S)
-            except asyncio.TimeoutError:
-                entry.paused = False
-                entry.resumed.set()
+        if entry.paused and not await self._wait_resumed(entry, wake) and entry.paused:
+            entry.paused = False
+            entry.resumed.set()
         return bool(entry.redirects)
 
-    async def checkpoint(self, user_id: str, turn_id: str) -> tuple[list[str], str | None]:
+    async def checkpoint(
+        self, user_id: str, turn_id: str, wake: "asyncio.Event | None" = None,
+    ) -> tuple[list[str], str | None]:
         """Called by the agent loop between passes. Holds while the turn is paused (at most
         :data:`MAX_PAUSE_S`), then returns ``(redirects, note)``: the instructions queued for this turn
         (drained) and, if a pause timed out, a sentence saying so. A turn nobody controls returns
@@ -315,9 +336,7 @@ class ActiveTurns:
             return [], None
         note: str | None = None
         if entry.paused:
-            try:
-                await asyncio.wait_for(entry.resumed.wait(), timeout=MAX_PAUSE_S)
-            except asyncio.TimeoutError:
+            if not await self._wait_resumed(entry, wake):
                 entry.paused = False
                 entry.resumed.set()
                 note = f"The pause lasted {int(MAX_PAUSE_S // 60)} minutes with no answer, so the run carried on."

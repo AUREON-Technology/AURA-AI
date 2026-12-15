@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../security/aura_secure_storage.dart';
 import 'hostd_bundled_path.dart';
 import 'hostd_control_client.dart';
+import 'hostd_error_messages.dart';
 import 'hostd_supervisor.dart';
 
 class HostdRoot {
@@ -181,6 +182,21 @@ final hostdStatusProvider = StreamProvider.autoDispose<HostdStatusSnapshot>((ref
   }
 });
 
+/// Asks this computer's daemon, fresh, whether "allow control from my phone and the web" is on.
+/// False whenever the daemon can't be reached or its answer can't be read, so a phone's message is
+/// relayed only while the switch is known to be on (fail closed). A function rather than a value so
+/// each relay reads the switch as it is now, not as it was at the last poll.
+final hostdRemoteControlCheckProvider = Provider<Future<bool> Function()>((ref) {
+  return () async {
+    try {
+      final body = await ref.read(hostdControlClientProvider).status();
+      return parseHostdStatusBody(body).remoteControl;
+    } on Object {
+      return false;
+    }
+  };
+});
+
 /// Parses `GET /status`'s JSON body into a snapshot -- pulled out of [_fetchStatus] so it's
 /// testable against a plain map, without needing a real or fake `HostdControlClient` (whose
 /// conditional web/io export type the analyzer resolves inconsistently between this file's own
@@ -276,19 +292,40 @@ class PendingApprovalSnapshot {
 /// polling is the right fit -- see D5's plan design decision 7.
 final pendingApprovalsProvider = StreamProvider.autoDispose<List<PendingApprovalSnapshot>>((ref) async* {
   final client = ref.watch(hostdControlClientProvider);
+  final failure = ref.read(approvalsFetchErrorProvider.notifier);
   while (true) {
-    yield await _fetchApprovals(client);
+    try {
+      yield await _fetchApprovals(client);
+      if (ref.mounted) failure.set(null);
+    } on HostdControlError catch (error) {
+      // The daemon is up but refused to list (401/403, an outdated daemon). That is not "nothing
+      // is pending": emitting an empty list would wipe the approvals already shown, and saying
+      // nothing left the agent blocked with no explanation (audit C3). Keep the last list and
+      // say why; the approvals dialog shows it.
+      if (ref.mounted) failure.set(describeHostdError(error));
+    }
     await Future<void>.delayed(const Duration(seconds: 2));
   }
 });
+
+/// Why the daemon could not list its pending approvals (already in the language on screen), or
+/// null when the last poll worked.
+class ApprovalsFetchError extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? message) {
+    if (state != message) state = message;
+  }
+}
+
+final approvalsFetchErrorProvider = NotifierProvider<ApprovalsFetchError, String?>(ApprovalsFetchError.new);
 
 Future<List<PendingApprovalSnapshot>> _fetchApprovals(HostdControlClient client) async {
   try {
     final raw = await client.listApprovals();
     return raw.map(PendingApprovalSnapshot.fromJson).toList();
   } on HostdControlUnavailable {
-    return const [];
-  } on HostdControlError {
     return const [];
   }
 }

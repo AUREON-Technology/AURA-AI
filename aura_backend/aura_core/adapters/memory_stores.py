@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ..domain.agent_runs import AgentRun, AgentStep
-from ..domain.engineering import AgentWorkspace, EngineerRun
+from ..domain.engineering import AgentWorkspace, EngineerRun, EngineerRunMeta
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..domain.github_identity import GitHubIdentity
 from ..domain.goals import GoalSnapshot
@@ -593,9 +593,24 @@ class InMemoryPersonalOsStore:
         matches.sort(key=lambda r: r.created_at, reverse=True)
         return matches[:limit]
 
-    async def update(self, record: PersonalOsRecord) -> None:
+    async def update(self, record: PersonalOsRecord) -> bool:
         async with self._lock:
+            current = self._records.get(record.id.value)
+            if current is None or current.owner_id != record.owner_id:
+                return False  # deleted, or not theirs: never brought back (as in Postgres)
+            if record.kind is RecordKind.HEALTH_RECORD:
+                day = _health_day(record)
+                if any(r.owner_id == record.owner_id and r.kind is RecordKind.HEALTH_RECORD
+                       and r.id != record.id and _health_day(r) == day
+                       for r in self._records.values()):
+                    # Postgres' unique (user, record_date) key refuses this, as a ValidationError.
+                    raise ValidationError(
+                        "could not update the personal-OS record: the values conflict with an "
+                        "existing record",
+                        details={"reason": "UniqueViolationError"},
+                    )
             self._records[record.id.value] = record
+            return True
 
     async def delete(self, record_id: PersonalOsRecordId, *, owner_id: UserId) -> bool:
         record = self._records.get(record_id.value)
@@ -681,6 +696,16 @@ class InMemoryEngineerRunStore:
 
     # -- engineer runs -----------------------------------------------------------------------
 
+    async def delete_for_user(self, user_id: UserId) -> int:
+        async with self._lock:
+            before = len(self._runs)
+            self._runs = [r for r in self._runs if r.user_id != user_id]
+            mine = [rid for rid, r in self._agent_runs.items() if r.user_id == user_id]
+            for rid in mine:
+                del self._agent_runs[rid]
+                self._agent_steps.pop(rid, None)
+            return before - len(self._runs) + len(mine)
+
     async def record(self, run: EngineerRun) -> None:
         async with self._lock:
             self._runs.append(run)
@@ -701,6 +726,20 @@ class InMemoryEngineerRunStore:
 
     async def get_for_user(self, user_id: UserId, run_id: str) -> EngineerRun | None:
         return next((r for r in reversed(self._runs) if r.user_id == user_id and r.id.value == run_id), None)
+
+    async def list_recent_across_users(
+        self, *, since: datetime, limit: int = 200,
+    ) -> list[EngineerRunMeta]:
+        """The operator view's read (ENG-A01): metadata only, every user, newest first."""
+        matches = [r for r in self._runs if r.created_at >= since]
+        matches.sort(key=lambda r: (r.created_at, r.id.value), reverse=True)
+        return [
+            EngineerRunMeta(
+                id=r.id, user_id=r.user_id, persona=r.persona, tool=r.tool, status=r.status,
+                created_at=r.created_at,
+            )
+            for r in matches[: max(0, limit)]
+        ]
 
 
 class InMemoryWorkspaceStore:

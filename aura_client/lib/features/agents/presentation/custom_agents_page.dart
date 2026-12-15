@@ -32,7 +32,10 @@ String customAgentErrorMessage(BuildContext context, Object error) {
 }
 
 class CustomAgentsPage extends ConsumerStatefulWidget {
-  const CustomAgentsPage({super.key});
+  const CustomAgentsPage({super.key, this.embedded = false});
+
+  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
+  final bool embedded;
 
   @override
   ConsumerState<CustomAgentsPage> createState() => _CustomAgentsPageState();
@@ -85,7 +88,7 @@ class _CustomAgentsPageState extends ConsumerState<CustomAgentsPage> {
     await _run(agent.id, () async {
       await ref.read(customAgentsRepositoryProvider).delete(agent.id);
       // A chat must not keep naming an agent that no longer exists: the server would answer 404.
-      ref.read(activeAgentIdProvider.notifier).restoreIfStill(agent.id, 'orchestrator');
+      ref.read(activeAgentIdProvider.notifier).restoreIfStill(agent.id, kAutoAgentId);
     }, l10n.customAgentDeleted);
   }
 
@@ -97,7 +100,7 @@ class _CustomAgentsPageState extends ConsumerState<CustomAgentsPage> {
     final atLimit = (agents.value?.length ?? 0) >= maxCustomAgents;
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
+      appBar: widget.embedded ? null : AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(l10n.customAgentsTitle, style: Theme.of(context).textTheme.headlineMedium),
@@ -198,6 +201,10 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
   final _instruction = TextEditingController();
   String _base = 'orchestrator';
   String? _risk;
+
+  /// The tools switched on. Null: all of the base persona's, the same as sending no list (the server
+  /// then follows the base, new tools included). Set the moment one is switched off.
+  Set<String>? _tools;
   bool _loading = false;
   bool _saving = false;
   String? _error;
@@ -213,6 +220,7 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
     _description.text = existing.description;
     _base = existing.baseAgent;
     _risk = existing.riskCeiling;
+    _tools = existing.allowedTools?.toSet();
     // The list leaves the instruction out; fetch it before the form can be saved over it.
     _loading = true;
     ref.read(customAgentsRepositoryProvider).get(existing.id).then((full) {
@@ -246,11 +254,16 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
       setState(() => _error = l10n.customAgentNameRequired);
       return;
     }
+    final repo = ref.read(customAgentsRepositoryProvider);
+    final tools = _tools == null ? null : (_tools!.toList()..sort());
+    if (tools != null && tools.length > maxCustomAgentTools) {
+      setState(() => _error = l10n.customAgentToolsTooMany(maxCustomAgentTools));
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
     });
-    final repo = ref.read(customAgentsRepositoryProvider);
     try {
       if (_editing) {
         await repo.update(
@@ -259,6 +272,7 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
           description: _description.text.trim(),
           instruction: _instruction.text.trim(),
           riskCeiling: _risk,
+          allowedTools: tools,
         );
       } else {
         await repo.create(
@@ -267,6 +281,7 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
           description: _description.text.trim(),
           instruction: _instruction.text.trim(),
           riskCeiling: _risk,
+          allowedTools: tools,
         );
       }
       if (!mounted) return;
@@ -291,6 +306,9 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
         .toList();
     if (!builtins.contains(_base)) builtins.insert(0, _base);
     final baseLabel = personaDisplay(_base).$1;
+    final baseInfo = (ref.watch(agentsProvider).value ?? const <AgentInfo>[])
+        .where((a) => a.id == _base && a.name == null)
+        .firstOrNull;
     return AlertDialog(
       title: Text(_editing ? l10n.customAgentEditTitle : l10n.customAgentNew),
       content: SizedBox(
@@ -325,7 +343,12 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
                       items: [
                         for (final id in builtins) DropdownMenuItem(value: id, child: Text(personaDisplay(id).$1)),
                       ],
-                      onChanged: _editing ? null : (v) => setState(() => _base = v ?? _base),
+                      onChanged: _editing
+                          ? null
+                          : (v) => setState(() {
+                                _base = v ?? _base;
+                                _tools = null; // a list names the old base's tools
+                              }),
                     ),
                     const SizedBox(height: AuraSpacing.sm),
                     AuraTextField(
@@ -348,6 +371,16 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
                       ],
                       onChanged: (v) => setState(() => _risk = v),
                     ),
+                    if (baseInfo != null && (baseInfo.availableTools.isNotEmpty || baseInfo.unavailableTools.isNotEmpty))
+                      _ToolsSection(
+                        available: baseInfo.availableTools,
+                        unavailable: baseInfo.unavailableTools,
+                        selected: _tools,
+                        onChanged: (next) => setState(() {
+                          _tools = next;
+                          _error = null;
+                        }),
+                      ),
                     if (_error != null) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       Text(
@@ -372,6 +405,87 @@ class _CustomAgentEditorState extends ConsumerState<CustomAgentEditor> {
           onPressed: _saving || _loading ? null : _save,
         ),
       ],
+    );
+  }
+}
+
+/// The tools of the base persona, each switched on or off (G-21, INT-002). A custom agent can only
+/// narrow its base, so a tool the person cannot use here is listed greyed out with why, rather than
+/// missing without a word. Null [selected] means every available tool is on.
+class _ToolsSection extends StatelessWidget {
+  const _ToolsSection({
+    required this.available,
+    required this.unavailable,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<String> available;
+  final List<UnavailableTool> unavailable;
+  final Set<String>? selected;
+  final ValueChanged<Set<String>?> onChanged;
+
+  bool _on(String name) => selected == null || selected!.contains(name);
+
+  void _toggle(String name, bool on) {
+    final next = {...(selected ?? available.toSet())};
+    on ? next.add(name) : next.remove(name);
+    onChanged(next.containsAll(available) ? null : next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final on = available.where(_on).length;
+    return Padding(
+      padding: const EdgeInsets.only(top: AuraSpacing.sm),
+      child: ExpansionTile(
+        key: const Key('custom-agent-tools'),
+        tilePadding: EdgeInsets.zero,
+        title: Text(l10n.customAgentToolsTitle(on, available.length)),
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(l10n.customAgentToolsHint, style: const TextStyle(fontSize: 13)),
+          ),
+          if (selected != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const Key('custom-agent-tools-all'),
+                onPressed: () => onChanged(null),
+                child: Text(l10n.customAgentToolsAllOn),
+              ),
+            ),
+          for (final name in available)
+            CheckboxListTile(
+              key: Key('custom-agent-tool-$name'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(name, style: const TextStyle(fontSize: 14)),
+              value: _on(name),
+              onChanged: (v) => _toggle(name, v ?? false),
+            ),
+          for (final tool in unavailable)
+            CheckboxListTile(
+              key: Key('custom-agent-tool-unavailable-${tool.name}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(tool.name, style: TextStyle(fontSize: 14, color: palette.textSecondary)),
+              subtitle: Text(
+                tool.reason == UnavailableTool.notPermitted
+                    ? l10n.customAgentToolNotPermitted
+                    : l10n.customAgentToolNotSetUp,
+                style: const TextStyle(fontSize: 12),
+              ),
+              value: false,
+              onChanged: null,
+            ),
+        ],
+      ),
     );
   }
 }

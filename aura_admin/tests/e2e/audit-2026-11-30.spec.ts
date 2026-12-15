@@ -68,7 +68,9 @@ test("a gateway outage shows an outage page, not the login page", async ({ page 
 // dialog gets a new one.
 test("a confirmed write carries an idempotency key that a retry in the same dialog reuses", async ({ page }) => {
   await loginAs(page, "SuperAdmin mock login");
-  await page.getByRole("link", { name: "Customers" }).click();
+  // Customers are People and billing > Workspaces since 2026-12-13.
+  await page.getByRole("link", { name: "People and billing" }).click();
+  await page.getByRole("link", { name: "Workspaces", exact: true }).click();
   const before = (await (await page.request.get(`${gateway}/__test/customer-lists`)).json()).grace_keys.length;
 
   await page.getByRole("button", { name: "Extend grace for Refunded Co" }).click();

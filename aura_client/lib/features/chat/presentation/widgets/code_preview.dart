@@ -45,11 +45,7 @@ class CodePreview extends StatelessWidget {
               Expanded(
                 child: Text(
                   path,
-                  style: TextStyle(
-                    fontFamily: 'Courier',
-                    fontSize: 12,
-                    color: palette.textSecondary,
-                  ),
+                  style: AuraTypography.code(palette, fontSize: 12, color: palette.textSecondary),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -59,11 +55,7 @@ class CodePreview extends StatelessWidget {
           for (final line in visible)
             Text(
               '+ $line',
-              style: TextStyle(
-                fontFamily: 'Courier',
-                fontSize: 12,
-                color: palette.success,
-              ),
+              style: AuraTypography.code(palette, fontSize: 12, color: palette.success),
             ),
           if (truncated)
             Padding(

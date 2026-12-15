@@ -13,10 +13,27 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:aura_hostd/src/posix_pty_session.dart';
+import 'package:aura_hostd/src/pty_session_interface.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('PosixPtySession', () {
+    test('a missing perl helper is reported as PtyHelperMissing and leaves nothing running (N-1)', () async {
+      if (Platform.isWindows) {
+        return; // This backend is Linux/macOS-only.
+      }
+      final session = PosixPtySession(
+        sessionId: 'no-perl',
+        workingDirectory: Directory.systemTemp.path,
+        shellExecutable: '/bin/sh',
+        perlExecutable: 'definitely-not-perl-9f3a',
+      );
+
+      await expectLater(session.start(), throwsA(isA<PtyHelperMissing>()));
+      expect(session.isChildAlive, isFalse);
+      await session.dispose(); // the fds it opened before failing were already released
+    });
+
     test('runs a real shell command and captures its output', () async {
       if (Platform.isWindows) {
         return; // This backend is Linux/macOS-only; PtySession/ConPTY covers Windows separately.

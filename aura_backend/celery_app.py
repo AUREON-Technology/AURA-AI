@@ -258,4 +258,47 @@ if _truthy(os.environ.get("AURA_MODEL_MONITOR_ENABLED"), default=False):
         "options": {"queue": "learning"},
     }
 
-celery_app.conf.beat_schedule = _beat_schedule
+#: Every queue a compose worker consumes. An entry must name one of these: one that names none lands
+#: on Celery's default ``celery`` queue, which nothing consumes (audit FSA-043).
+KNOWN_QUEUES = frozenset({"realtime", "ingestion", "learning", "training"})
+
+
+def filter_schedule_by_queues(schedule: Mapping[str, dict], raw: str | None) -> dict[str, dict]:
+    """The entries of ``schedule`` whose queue is in the comma-separated ``raw`` (ADR-074 decision 3).
+
+    A deployment runs only the workers it can afford: Railway starts with ``worker-realtime`` alone,
+    and a beat there that still sent ``learning`` and ``training`` messages would pile them up in
+    Redis with nothing to read them. ``AURA_BEAT_QUEUES`` tells beat which queues have a consumer.
+    Unset or blank keeps every entry (the compose stacks, which run every worker). A name that is
+    not a known queue raises: a typo must not quietly empty the schedule, the very silence this
+    setting exists to end.
+    """
+    if raw is None or not raw.strip():
+        return dict(schedule)
+    wanted = {part.strip() for part in raw.split(",") if part.strip()}
+    unknown = wanted - KNOWN_QUEUES
+    if unknown:
+        raise ValueError(
+            f"AURA_BEAT_QUEUES names unknown queue(s) {sorted(unknown)}; known: {sorted(KNOWN_QUEUES)}"
+        )
+    return {
+        name: entry for name, entry in schedule.items()
+        if entry.get("options", {}).get("queue") in wanted
+    }
+
+
+celery_app.conf.beat_schedule = filter_schedule_by_queues(
+    _beat_schedule, os.environ.get("AURA_BEAT_QUEUES")
+)
+
+# ADR-074 decision 1: `celery -A celery_app beat` holds a singleton lock in the broker's Redis and
+# publishes this (filtered) schedule for /health/ready. See beat_guard.py.
+#
+# The class itself, not a "beat_guard:..." string. The celery CLI puts the working directory on
+# sys.path only while it imports the -A app (celery.app.utils.find_app); the scheduler is resolved
+# after that, so a string naming a sibling module failed with ModuleNotFoundError and beat exited 1
+# (assurance stacks, PR #487). Imported here, inside the -A import, it resolves from sys.modules.
+# Constructing the scheduler is what touches Redis, so this import alone connects to nothing.
+from beat_guard import GuardedPersistentScheduler  # noqa: E402
+
+celery_app.conf.beat_scheduler = GuardedPersistentScheduler

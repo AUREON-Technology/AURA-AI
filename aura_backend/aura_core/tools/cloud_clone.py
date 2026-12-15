@@ -73,8 +73,22 @@ def parse_progress(line: str) -> tuple[str, int] | None:
 
 def tree_stats(path: Path) -> tuple[int, int]:
     """``(bytes on disk, files in the working tree)`` below ``path``. Symlinks are counted, never
-    followed; ``.git`` counts toward bytes but not toward files."""
+    followed; ``.git`` counts toward bytes but not toward files.
+
+    This also runs while git is still writing the tree (the in-flight size check), so two things
+    git does there are not counted twice:
+
+    * A file with several names is one file on disk. git writes a pack as ``tmp_pack_*``, then
+      hard-links it to ``pack-<hash>.pack`` and only afterwards removes the temporary name (the
+      same for ``.idx``, ``.rev`` and loose objects); counting both names counted the pack twice,
+      and refused a repository that fits.
+    * ``*.lock`` and ``*.keep`` inside ``.git`` are git's own short-lived lock and marker files
+      (``config.lock`` is a copy of ``config`` while it is rewritten). None is left once git
+      exits, so the check after the clone is unchanged. The temporary pack being downloaded is
+      not one of them: it is still counted, which is what stops an oversized clone mid-way.
+    """
     total = files = 0
+    seen: set[tuple[int, int]] = set()
     stack = [path]
     while stack:
         directory = stack.pop()
@@ -83,15 +97,24 @@ def tree_stats(path: Path) -> tuple[int, int]:
         except OSError:
             continue
         for entry in entries:
+            in_git = Path(entry.path).relative_to(path).parts[0] == ".git"
             try:
                 if entry.is_dir(follow_symlinks=False):
                     stack.append(Path(entry.path))
                     continue
-                total += entry.stat(follow_symlinks=False).st_size
+                if in_git and entry.name.endswith((".lock", ".keep")):
+                    continue
+                info = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if Path(entry.path).relative_to(path).parts[0] != ".git":
-                files += 1
+            if not in_git:
+                files += 1  # a path is a path: the file limit counts every name
+            if info.st_nlink > 1:
+                inode = (info.st_dev, info.st_ino)
+                if inode in seen:
+                    continue
+                seen.add(inode)
+            total += info.st_size
     return total, files
 
 
