@@ -396,3 +396,66 @@ def test_skills_and_tool_usage_are_not_listed_as_not_erased() -> None:
     from api.admin_platform import NOT_ERASED
 
     assert not any("skill" in item or "tool usage" in item for item in NOT_ERASED)
+
+
+# -- KAN-227: the stores the audit found missing ---------------------------------------------
+
+
+async def test_knowledge_sources_invites_and_memberships_go_with_the_account(container) -> None:
+    from aura_core.domain.knowledge import KnowledgeSource, SourceType
+    from aura_core.domain.tenancy import WorkspaceRole
+
+    for owner in (ALICE, BOB):
+        await container.sources.register(KnowledgeSource(
+            id=f"src-{owner.value}", type=SourceType.WEB, uri="https://example.com/feed", owner_id=owner))
+    await container.sources.register(KnowledgeSource(
+        id="src-global", type=SourceType.WEB, uri="https://example.com/public", owner_id=None))
+    tenancy = container.tenancy
+    team = await tenancy.create_team(ALICE.value, "Alice's team", owner_email="alice@example.com")
+    await tenancy.invite(ALICE.value, team.id, "carol@example.com", WorkspaceRole.MEMBER)
+    other = await tenancy.create_team(BOB.value, "Bob's team", owner_email="bob@example.com")
+    await tenancy.invite(BOB.value, other.id, "dan@example.com", WorkspaceRole.MEMBER)
+
+    counts, failed = await _erase_core(container, ALICE.value, set(), aliases={"alice@example.com"})
+
+    assert failed == []
+    assert counts["knowledge_sources"] == 1
+    assert counts["team_memberships_and_invites"] >= 2     # the invite she sent and her membership
+    remaining = {s.id for s in await container.sources.list_all()}
+    assert remaining == {"src-bob-sub", "src-global"}
+    assert await container.tenancy.store.list_invites(team.id) == []
+    assert len(await container.tenancy.store.list_invites(other.id)) == 1   # Bob's is untouched
+    assert await container.tenancy.store.memberships_of(ALICE.value) == []
+    assert await container.tenancy.store.memberships_of(BOB.value) != []
+
+
+async def test_a_workspace_checkout_on_disk_is_removed_with_the_account(container) -> None:
+    """``aura_agent_workspaces.workspace_path`` is a checkout of the person's code on this host.
+    Erasing the account removes the row *and* the directory, and not anyone else's."""
+    from pathlib import Path
+
+    from aura_core.adapters.coding_fakes import InMemorySandboxRunner
+    from aura_core.adapters.memory_stores import InMemoryWorkspaceStore
+    from aura_core.tools.workspaces import WorkspaceManager
+
+    runner, store = InMemorySandboxRunner(), InMemoryWorkspaceStore()
+    container.workspace_manager = WorkspaceManager(
+        runner=runner, store=store, max_workspaces=4, max_running=4, min_free_memory_mb=0,
+        max_workspaces_per_user=3, max_running_per_user=3,
+    )
+    opened = {}
+    for owner in (ALICE, BOB):
+        for repo in ("acme/app", "acme/lib"):
+            ws = await container.workspace_manager.open(owner, repo)
+            await runner.write_file(ws.handle, "secret.txt", f"{owner.value} code")
+            opened[(owner.value, repo)] = Path(await runner.workspace_path(ws.handle))
+    assert all(p.exists() for p in opened.values())
+
+    counts, failed = await _erase_core(container, ALICE.value, set())
+
+    assert failed == []
+    assert counts["cloud_sandboxes"] >= 2
+    assert not any(p.exists() for (who, _), p in opened.items() if who == ALICE.value)
+    assert all(p.exists() for (who, _), p in opened.items() if who == BOB.value)
+    assert list(await store.list_for_user(ALICE)) == []
+    assert len(list(await store.list_for_user(BOB))) == 2

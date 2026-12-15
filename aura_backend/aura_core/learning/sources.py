@@ -26,7 +26,7 @@ from typing import Any, Awaitable, Callable, Mapping, Protocol, Sequence, runtim
 from urllib.parse import urlparse
 
 from ..domain.errors import AuraError, AuthorizationError, NotFoundError, ValidationError
-from ..domain.identifiers import DocumentId
+from ..domain.identifiers import DocumentId, UserId
 from ..domain.knowledge import KnowledgeSource, LicenseStatus, SourceType, TrustTier
 from ..domain.network import is_internal_address
 from ..security.pinned_http import pinned_transport
@@ -59,6 +59,10 @@ class FetchedDocument:
 
 @runtime_checkable
 class SourceRegistry(Protocol):
+    async def remove_owner(self, owner_id: UserId) -> int:
+        """Account erasure (KAN-227): every source ``owner_id`` registered. Returns how many."""
+        ...
+
     async def list_enabled(self) -> Sequence[KnowledgeSource]:
         ...
 
@@ -102,6 +106,12 @@ class InMemorySourceRegistry:
 
     async def list_enabled(self) -> list[KnowledgeSource]:
         return [s for s in self._sources.values() if s.enabled]
+
+    async def remove_owner(self, owner_id: UserId) -> int:
+        doomed = [sid for sid, s in self._sources.items() if s.owner_id == owner_id]
+        for sid in doomed:
+            del self._sources[sid]
+        return len(doomed)
 
     async def list_all(self) -> list[KnowledgeSource]:
         return list(self._sources.values())
