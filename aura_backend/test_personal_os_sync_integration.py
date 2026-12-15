@@ -465,15 +465,23 @@ class TestPersonalOsSyncIntegration(unittest.TestCase):
         rings = self._with_stores(race)
         self.assertEqual(len({r.primary.kid for r in rings}), 1)
 
-    def test_erasing_the_user_row_destroys_their_keys(self):
+    def test_the_user_row_cannot_be_deleted_out_from_under_their_keys(self):
+        """Deleting an account archives it (revision 0059): nothing cascades from ``users``, so a raw
+        ``DELETE FROM users`` is refused while the person's data key exists, and the key stays."""
+        import asyncpg
+
         self._keyring("ned-1")
         self.assertEqual(asyncio.run(self._scalar(
             "SELECT count(*) FROM aura_user_data_keys WHERE owner_id = 'ned-1'"
         )), 1)
-        asyncio.run(self._scalar("DELETE FROM users WHERE auth_subject = 'ned-1' RETURNING 1"))
+        with self.assertRaises(asyncpg.exceptions.ForeignKeyViolationError):
+            asyncio.run(self._scalar("DELETE FROM users WHERE auth_subject = 'ned-1' RETURNING 1"))
         self.assertEqual(asyncio.run(self._scalar(
             "SELECT count(*) FROM aura_user_data_keys WHERE owner_id = 'ned-1'"
-        )), 0)
+        )), 1)
+        self.assertEqual(asyncio.run(self._scalar(
+            "SELECT count(*) FROM users WHERE auth_subject = 'ned-1'"
+        )), 1)
 
     def test_the_stored_key_is_wrapped(self):
         import base64

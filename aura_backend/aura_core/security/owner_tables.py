@@ -59,6 +59,9 @@ def _t(table: str, erase: str, erase_detail: str, export: str = EXPORT_EXCLUDED,
 
 
 _USERS_FK = "users.auth_subject / users.id foreign key, ON DELETE CASCADE"
+_ARCHIVED = ("archived with the account, not erased (revision 0059, decision register: archive, never "
+             "erase): deleting an account marks it deleted and keeps what it owned until an approved restore "
+             "or a retention policy decides otherwise")
 _OPERATOR = ("operator or billing attribution: an opaque auth subject on a platform record, no "
              "profile or content; the record belongs to the team or the platform, not the person")
 
@@ -141,6 +144,16 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_workspace_discounts", ERASE_RETAINED, _OPERATOR),
     _t("aura_billing_contacts", ERASE_RETAINED, "team billing contact; set_by is an opaque subject"),
     _t("aura_workspace_entitlements", ERASE_RETAINED, _OPERATOR),
+    # -- unified schema (revisions 0059-0063): archived with the account, never erased ---------
+    _t("aura_billing_accounts", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_code_projects", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_devices", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_file_versions", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_learning_events", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_organization_members", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_organizations", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_sync_watermarks", ERASE_RETAINED, _ARCHIVED),
+    _t("aura_training_datasets", ERASE_RETAINED, _ARCHIVED),
     _t("aura_corpus_revisions", ERASE_RETAINED,
        "one integer revision counter per owner key, read by workers to refresh their lexical "
        "shards; it holds no content, and erasing documents advances it so every worker drops the index"),
@@ -204,6 +217,12 @@ _EXPORT: dict[str, tuple[str, str]] = {
     "github_identities": (_X, "OAuth tokens (secrets); the linked GitHub login is shown in Settings"),
     "users": (_S, "account"),
 }
+_EXPORT.update({
+    t: (_X, "not in the /me/export bundle yet: a table of the unified schema (revisions 0059-0063); "
+            "give it a section before it holds customer data") for t in (
+        "aura_billing_accounts", "aura_code_projects", "aura_devices", "aura_file_versions", "aura_learning_events", "aura_organization_members", "aura_organizations", "aura_sync_watermarks", "aura_training_datasets"
+    )
+})
 _EXPORT.update({
     t: (_X, _OPS) for t in (
         "aura_adaptation_blueprints", "aura_adaptation_twin_versions", "aura_adaptation_blueprint_active",

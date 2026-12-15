@@ -25,6 +25,12 @@ def is_placeholder_email(email: str | None) -> bool:
     return bool(email) and email.lower().endswith(PLACEHOLDER_EMAIL_SUFFIX)
 
 
+class AccountDeletedError(RuntimeError):
+    """The subject belongs to an archived (deleted) account. It is never silently recreated: that would
+    resurrect it, and a fresh account needs a new owner key under a policy decision still open
+    (docs/architecture/unified-schema/decision-register.md, D-ID-1). Mapped to HTTP 403 by the service."""
+
+
 async def get_or_create_user(db: AsyncSession, user_info: dict) -> User:
     """The caller's row, created on first sight.
 
@@ -39,6 +45,8 @@ async def get_or_create_user(db: AsyncSession, user_info: dict) -> User:
     """
     subject = user_info["uid"]
     user = await _find_by_subject(db, subject)
+    if user is not None and getattr(user, "status", "active") == "deleted":
+        raise AccountDeletedError("this account was deleted")
     if user is None:
         placeholder = f"{subject}{PLACEHOLDER_EMAIL_SUFFIX}"
         email = user_info.get("email") or placeholder

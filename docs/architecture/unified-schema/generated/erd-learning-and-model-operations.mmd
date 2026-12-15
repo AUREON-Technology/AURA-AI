@@ -1,0 +1,33 @@
+erDiagram
+  aura_experiment_runs {
+    text id PK
+    text experiment_id FK
+  }
+  aura_experiments {
+    text id PK
+  }
+  aura_finetune_jobs {
+    text id PK
+  }
+  aura_learning_events {
+    text id PK
+    text dataset_id FK
+  }
+  aura_model_versions {
+    text model_id PK
+    text version PK
+  }
+  aura_osv_advisories {
+    text ecosystem PK
+    text package PK
+    text advisory_id PK
+  }
+  aura_osv_sync {
+    text ecosystem PK
+  }
+  aura_training_datasets {
+    text id PK
+    text workspace_id FK
+  }
+  aura_experiments ||--o{ aura_experiment_runs : "aura_experiment_runs_experiment_id_fkey"
+  aura_training_datasets ||--o{ aura_learning_events : "aura_learning_events_dataset_id_fkey"

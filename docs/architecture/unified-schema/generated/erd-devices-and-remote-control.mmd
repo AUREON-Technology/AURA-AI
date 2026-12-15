@@ -1,0 +1,70 @@
+erDiagram
+  aura_control_changes {
+    text change_id PK
+  }
+  aura_control_leases {
+    text name PK
+  }
+  aura_control_platforms {
+    text platform PK
+  }
+  aura_control_step_up {
+    text digest PK
+  }
+  aura_devices {
+    text id PK
+  }
+  aura_notification_settings {
+    text owner_id PK
+  }
+  aura_notifications {
+    text id PK
+  }
+  aura_push_devices {
+    text user_id PK
+    text device_id PK
+  }
+  aura_remote_attempts {
+  }
+  aura_remote_commands {
+    text owner_id PK
+    text session_id PK
+    integer seq PK
+    text project_id FK
+    text approval_id FK
+  }
+  aura_remote_events {
+    text owner_id PK
+    text session_id PK
+    integer seq PK
+  }
+  aura_remote_files {
+    text owner_id PK
+    text session_id PK
+    text path PK
+  }
+  aura_remote_keys {
+    text pairing_id PK
+  }
+  aura_remote_links {
+    text link_id PK
+    text phone_device_id FK
+    text desktop_device_id FK
+  }
+  aura_remote_projects {
+    text owner_id PK
+    text link_id PK
+    text project_id PK
+  }
+  aura_remote_sessions {
+    text owner_id PK
+    text session_id PK
+    text link_id FK
+  }
+  aura_remote_sessions ||--o{ aura_remote_commands : "aura_remote_commands_owner_id_session_id_fkey"
+  aura_remote_sessions ||--o{ aura_remote_events : "aura_remote_events_owner_id_session_id_fkey"
+  aura_remote_sessions ||--o{ aura_remote_files : "aura_remote_files_owner_id_session_id_fkey"
+  aura_devices ||--o{ aura_remote_links : "aura_remote_links_desktop_device_fkey"
+  aura_devices ||--o{ aura_remote_links : "aura_remote_links_phone_device_fkey"
+  aura_remote_links ||--o{ aura_remote_projects : "aura_remote_projects_link_id_fkey"
+  aura_remote_links ||--o{ aura_remote_sessions : "aura_remote_sessions_link_id_fkey"

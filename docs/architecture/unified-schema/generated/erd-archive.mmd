@@ -1,0 +1,20 @@
+erDiagram
+  aura_archive_holds {
+    text id PK
+    text archive_id FK
+  }
+  aura_archive_objects {
+    text id PK
+    text archive_id FK
+  }
+  aura_archive_requests {
+    text id PK
+    text archive_id FK
+  }
+  aura_archives {
+    text id PK
+    text organization_id FK
+  }
+  aura_archives ||--o{ aura_archive_holds : "aura_archive_holds_archive_id_fkey"
+  aura_archives ||--o{ aura_archive_objects : "aura_archive_objects_archive_id_fkey"
+  aura_archives ||--o{ aura_archive_requests : "aura_archive_requests_archive_id_fkey"

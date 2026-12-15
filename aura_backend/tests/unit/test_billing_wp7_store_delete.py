@@ -52,6 +52,11 @@ async def _team_with(container, provider: str | None, status=SubscriptionStatus.
     return ws
 
 
+def _without_archive_id(detail: dict) -> dict:
+    """Deleting a team archives it, and the audit entry names the archive; the rest is the billing warning."""
+    return {k: v for k, v in detail.items() if k != "archive_id"}
+
+
 async def _delete_audit(container):
     rows = await container.audit.query(action="workspace.delete")
     assert rows, "the delete was not audited"
@@ -73,7 +78,7 @@ async def test_no_store_subscription_means_no_warning(wired, provider, outbox) -
     await wired.tenancy.delete_team(OWNER, ws)
 
     assert outbox.outbox == []
-    assert (await _delete_audit(wired)).detail == {"store_subscription_live": False}
+    assert _without_archive_id((await _delete_audit(wired)).detail) == {"store_subscription_live": False}
 
 
 @pytest.mark.parametrize("status", [SubscriptionStatus.CANCELED, SubscriptionStatus.EXPIRED])
@@ -85,7 +90,7 @@ async def test_a_store_subscription_that_no_longer_renews_needs_no_warning(wired
 
 
 @pytest.mark.parametrize("store, where", [("apple", "Settings"), ("google", "Google Play app")])
-async def test_deleting_emails_the_contact_audits_and_then_the_contact_is_gone(wired, outbox, store, where) -> None:
+async def test_deleting_emails_the_contact_audits_and_archives_the_team(wired, outbox, store, where) -> None:
     ws = await _team_with(wired, store)
 
     await wired.tenancy.delete_team(OWNER, ws)
@@ -96,24 +101,26 @@ async def test_deleting_emails_the_contact_audits_and_then_the_contact_is_gone(w
     assert mail.tag == "store_sub_on_delete"
     assert "keeps charging" in mail.text and where in mail.text and "Acme" in mail.text
     # ...the deletion is audited with the flag support needs for a later chargeback...
-    detail = (await _delete_audit(wired)).detail
+    detail = _without_archive_id((await _delete_audit(wired)).detail)
     assert detail == {"store_subscription_live": True, "store": store, "warning_emailed": True}
-    # ...and the cascade then removed the contact with the workspace.
+    # ...and the team is archived, not erased: nobody can resolve it (so nothing reaches its billing
+    # contact either), while the archived row is still there to be restored.
     assert await wired.tenancy.store.get_workspace(ws) is None
+    assert await wired.tenancy.store.get_workspace_including_archived(ws) is not None
     assert await wired.billing.contacts.get(ws) is None
 
 
 async def test_the_email_is_sent_while_the_contact_still_exists(wired, outbox) -> None:
-    """Order matters: the contact row is read before the workspace row (and its cascade) goes."""
+    """Order matters: the warning goes out before the team is archived, while the contact is read."""
     ws = await _team_with(wired, "google")
     seen: list[bool] = []
-    original = wired.tenancy.store.delete_workspace
+    original = wired.tenancy.store.archive_workspace
 
-    async def delete_workspace(workspace_id):
+    async def archive_workspace(workspace_id, **kwargs):
         seen.append(bool(outbox.outbox))
-        await original(workspace_id)
+        return await original(workspace_id, **kwargs)
 
-    wired.tenancy.store.delete_workspace = delete_workspace
+    wired.tenancy.store.archive_workspace = archive_workspace
     await wired.tenancy.delete_team(OWNER, ws)
     assert seen == [True]
 
@@ -122,8 +129,8 @@ async def test_without_a_contact_the_delete_still_happens_and_says_no_email_went
     ws = await _team_with(wired, "apple", contact=False)
     await wired.tenancy.delete_team(OWNER, ws)
     assert outbox.outbox == []
-    assert (await _delete_audit(wired)).detail == {"store_subscription_live": True, "store": "apple",
-                                                   "warning_emailed": False}
+    assert _without_archive_id((await _delete_audit(wired)).detail) == {
+        "store_subscription_live": True, "store": "apple", "warning_emailed": False}
 
 
 async def test_a_failure_reading_the_subscription_stops_the_delete(wired) -> None:
