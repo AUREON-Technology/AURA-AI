@@ -12,6 +12,7 @@ import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
 import '../chat_model_choice.dart';
 import '../chat_plan_choice.dart';
+import '../chat_previous_agent.dart';
 import '../chat_remote_relay.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
@@ -209,6 +210,7 @@ Map<String, dynamic> chatStreamBody({
   bool desktopTaskIsolation = false,
   String? hostDeviceId,
   String? remoteLinkId,
+  String? previousAgent,
   Map<String, dynamic> modelFields = const {},
   bool confirmModelOverride = false,
   Map<String, dynamic> planFields = const {},
@@ -243,6 +245,9 @@ Map<String, dynamic> chatStreamBody({
     // Remote Control: this turn relays a message the phone sent over that link, so the server runs
     // it under the phone's rules (held side effects, the daemon's switches). Omitted otherwise.
     "remote_link_id": ?remoteLinkId,
+    // ADR-079: the agent that answered this chat's last turn, so a short follow-up stays with it.
+    // Only an automatic turn sends it; the server reads it only then. Omitted otherwise.
+    if (agentId == 'auto') "previous_agent": ?previousAgent,
   };
 }
 
@@ -358,6 +363,8 @@ class SseAgentClient {
       final planChoice = await _ref.read(chatPlanChoiceStoreProvider).load(sessionId);
       // A phone message the IDE relays (Remote Control): consumed by exactly this send.
       final remoteLinkId = _ref.read(chatRemoteRelaysProvider.notifier).consume(sessionId);
+      // The agent that answered this chat's last turn (ADR-079): consumed by exactly this send.
+      final previousAgent = _ref.read(chatPreviousAgentsProvider.notifier).consume(sessionId);
       final request = http.Request('POST', Uri.parse(_url));
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
@@ -387,6 +394,7 @@ class SseAgentClient {
         desktopTaskIsolation: desktopTaskIsolation,
         hostDeviceId: isDesktopApp ? localHostDeviceId(_ref, appBackendUrl: _backendUrl) : null,
         remoteLinkId: remoteLinkId,
+        previousAgent: previousAgent,
         modelFields: choice.toRequestFields(),
         confirmModelOverride: confirmModelOverride,
         planFields: planChoice.toRequestFields(),

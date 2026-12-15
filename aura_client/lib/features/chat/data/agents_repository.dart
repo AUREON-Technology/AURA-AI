@@ -118,6 +118,9 @@ class AgentInfo {
 /// title-cased id + generic icon for anything the backend adds later that
 /// this map doesn't know about yet, so a new persona never breaks the UI.
 Map<String, (String, IconData)> _knownPersonas(AppLocalizations l10n) => {
+      // ADR-079: the server picks the agent for each message. Before a reply says who answered,
+      // the chat is simply talking to AURA.
+      'auto': (l10n.chatPersonaAuto, Icons.auto_awesome_outlined),
       'orchestrator': (l10n.chatPersonaOrchestrator, Icons.hub_outlined),
       'task_planner': (l10n.chatPersonaTaskPlanner, Icons.checklist_outlined),
       'finance_advisor': (l10n.chatPersonaFinanceAdvisor, Icons.account_balance_outlined),
@@ -166,6 +169,20 @@ void rememberCustomAgentNames(Map<String, String> names) {
       .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
       .join(' ');
   return (label.isEmpty ? agentId : label, Icons.smart_toy_outlined);
+}
+
+/// Label + icon for an agent that answered or helped with a turn: a built-in persona id, a custom
+/// agent's id, or `custom:<id>` as an automatic turn's route names it (ADR-079). [name] is the
+/// name the server sent, used when this device has not listed that custom agent yet.
+(String label, IconData icon) answeringAgentDisplay(String agentId, {String? name}) {
+  const customPrefix = 'custom:';
+  final id = agentId.startsWith(customPrefix) ? agentId.substring(customPrefix.length) : agentId;
+  final (label, icon) = personaDisplay(id);
+  final fromServer = name?.trim() ?? '';
+  if (_customAgentNames[id] == null && _uuidShape.hasMatch(id) && fromServer.isNotEmpty) {
+    return (fromServer, icon);
+  }
+  return (label, icon);
 }
 
 final _uuidShape = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');

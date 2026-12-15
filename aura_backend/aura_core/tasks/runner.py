@@ -85,6 +85,10 @@ REBUILT_FIELDS: dict[str, str] = {
 NOT_CARRIED_FIELDS: dict[str, str] = {
     "connector_tokens": "a person's delegated connector sign-ins are never stored; a background "
                         "task has no live caller to hold them (build_task_turn clears them)",
+    "previous_agent": "a hint about the chat's last answer for an auto turn (ADR-079); a queued "
+                      "task has no chat to follow up, so it is routed on its own message",
+    "route_custom_agents": "loaded per request under the caller's ownership (ADR-079); a stored "
+                           "copy would go stale, so a queued auto turn routes to built-in agents",
 }
 
 #: What the task route cannot carry. Writing such a turn into a spec would let it resume *without*

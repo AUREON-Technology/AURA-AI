@@ -17,6 +17,7 @@ import 'package:aura_client/core/markdown/gated_markdown_link.dart';
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import '../../data/step_view_mode.dart';
+import '../../data/active_agent.dart';
 import '../../data/agents_repository.dart';
 import '../../data/approval_gate.dart';
 import '../../data/server_approvals.dart';
@@ -276,8 +277,19 @@ class MessageBubble extends ConsumerWidget {
         ? const <Map<String, dynamic>>[]
         : _decodeToolCalls();
     final agentId = message.agentId;
-    final personaInfo = agentId != null ? personaDisplay(agentId) : null;
     final turnMeta = TurnMeta.decode(message.turnMetaJson);
+    // ADR-079: an automatic turn is labelled with the agent the server picked to answer, once the
+    // reply says so; until then (and for a turn that named its persona) with the one asked.
+    final route = turnMeta.route;
+    final answeringId = route?.lead ??
+        (agentId == kAutoAgentId ? (turnMeta.resolvedAgent ?? agentId) : agentId);
+    final personaInfo = answeringId != null
+        ? answeringAgentDisplay(answeringId, name: route?.leadAgent?.name)
+        : null;
+    final helperLabels = [
+      for (final helper in route?.helpers ?? const <TurnRouteAgent>[])
+        if (helper.helped) answeringAgentDisplay(helper.id, name: helper.name).$1,
+    ];
     // G-14a: whether this turn's held calls are on offer right now (live, or brought back after a
     // restart). A held turn with none left was answered, or outlived the server's TTL.
     final turnKey = turnMeta.turnId ?? message.id;
@@ -357,12 +369,19 @@ class MessageBubble extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (personaInfo != null && !engineerLayout) ...[
-                      PersonaBadge(label: personaInfo.$1, icon: personaInfo.$2),
+                      PersonaBadge(
+                        label: personaInfo.$1,
+                        icon: personaInfo.$2,
+                        helpers: helperLabels,
+                      ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
+                    // Only for a persona the turn named: an automatic turn answers with whichever
+                    // agent the server picked, which is not a fallback.
                     if (!isStreaming &&
                         turnMeta.resolvedAgent != null &&
                         agentId != null &&
+                        agentId != kAutoAgentId &&
                         turnMeta.resolvedAgent != agentId) ...[
                       _ResolvedAgentMismatchBanner(
                         requested: agentId,
@@ -533,10 +552,8 @@ class MessageBubble extends ConsumerWidget {
 
 /// Shown when the backend answered with a different persona than the one requested --
 /// `AgentRegistry.resolve()` silently falls back to the orchestrator when the caller lacks a
-/// persona's required capability, with no error anywhere else in the response. The picker
-/// (`persona_picker.dart`) already tries to prevent selecting an unusable persona in the first
-/// place; this is the belt-and-suspenders signal for when that guard is somehow bypassed (a
-/// stale cached agent list, for instance).
+/// persona's required capability, with no error anywhere else in the response. Only a surface
+/// that names its persona can meet this: chat lets the server pick (ADR-079).
 class _ResolvedAgentMismatchBanner extends StatelessWidget {
   const _ResolvedAgentMismatchBanner({required this.requested, required this.resolved});
 

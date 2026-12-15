@@ -8,7 +8,7 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (launch-gap fixes and the simpler app layout; see the 2026-12-13 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-14** (automatic agent routing; see the 2026-12-14 entry below).
 
 ## Update 2026-12-13 (launch-gap fixes, branch `claude/app-launch-gaps`)
 
@@ -194,6 +194,8 @@ opens the app and removes its token from the address bar (`scripts/web-app-smoke
 the session); the Railway deploy and the two-workflow handover with the desktop installer; Fawry
 checkout; Safari and Firefox; Arabic rendering per OS; screen readers; real-network performance
 (6 MB `main.dart.js` plus CanvasKit). The manual test checklist has not been run.
+
+**Update 2026-12-14, automatic agent routing (branch `claude/auto-agent-routing`; plan [`auto-agent-routing_plan.md`](../plans/auto-agent-routing_plan.md), [ADR-079](../architecture/079-automatic-agent-routing.md); needs the server change deployed first).** The chat no longer has a persona picker (header, wide header, drawer): every chat message goes as `agent: "auto"` with the agent that answered last (`previous_agent`), and the composer reads "Ask AURA anything". Each reply's badge names the agent the server picked and the helpers that answered parts ("Finance Advisor, with help from Research Agent"); the step list shows the routing step and each helper live. The fallback banner shows only for a turn that named its persona. Strings in English and Arabic. New tests: `test/auto_agent_routing_test.dart`; the picker's own tests were removed with it.
 
 **Update 2026-11-22 (evening, UTC): the web app is live, published by hand, and observed working for
 one Google sign-in; not PROVEN.** Done by the owner's session that day (backlog CB-50; detail and

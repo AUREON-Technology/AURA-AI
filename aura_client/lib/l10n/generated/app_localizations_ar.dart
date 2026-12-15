@@ -10579,4 +10579,12 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideSettingsConnections => 'الاتصالات';
+
+  @override
+  String get chatPersonaAuto => 'أورا';
+
+  @override
+  String chatAgentHelpedBy(String names) {
+    return 'بمساعدة $names';
+  }
 }

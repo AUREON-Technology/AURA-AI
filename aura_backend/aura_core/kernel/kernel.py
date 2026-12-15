@@ -128,6 +128,8 @@ from ..prompts.language import reply_language
 from ..prompts.library import AGENT_PROMPT_IDS
 from ..agents.custom import apply_custom_agent
 from ..agents.registry import AgentRegistry, AgentSpec
+from ..agents.routing import AUTO_AGENT, DEFAULT_AGENT, RouteDecision, RouteHelper, route_candidates
+from .team import helper_entry, helper_failed, helper_request
 from ..planning.feedback import PlanFeedbackService
 from ..planning.modes import PlanDecision, decide_plan, normalise_mode
 from ..reasoning.engine import ReasoningRequest
@@ -354,6 +356,13 @@ class TurnRequest:
     #: ``period``), set beside them by the API layer. The callables cannot be stored with a queued
     #: task; this can, and the task runner rebuilds them from it (KAN-197). ``None``: unmetered.
     plan_charge: Mapping[str, str] | None = None
+    #: The agent that answered the previous turn of this chat, as the app saw it in that turn's
+    #: ``route``/``resolved_agent`` (ADR-079). Read only when ``agent`` is ``"auto"``: a short
+    #: follow-up stays with it. A hint, never a grant -- it must name a routing candidate.
+    previous_agent: str | None = None
+    #: The caller's own custom agents, loaded by the API layer under the caller's ownership, that
+    #: an ``"auto"`` turn may be routed to (ADR-079). Empty for every other turn.
+    route_custom_agents: tuple[CustomAgent, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,6 +425,9 @@ class TurnResult:
     skill: Mapping[str, Any] | None = None
     #: A skill found in the listed sources, waiting for the person's approval (ADR-076), or ``None``.
     skill_proposal: Mapping[str, Any] | None = None
+    #: How an ``"auto"`` turn was routed (ADR-079): ``{method, lead, agents: [{id, name, role,
+    #: status, task?}]}``; ``None`` for a turn that named its agent.
+    route: Mapping[str, Any] | None = None
 
     @property
     def degraded(self) -> bool:
@@ -496,6 +508,9 @@ class KernelDependencies:
     #: resume, the custom agent a confirmation was held under (AG-022). `None` means a hold made
     #: under a custom agent cannot be resumed, never that it resumes without the agent.
     custom_agents: Any = None
+    #: `AgentRouter` (`agents/routing.py`, ADR-079): picks the lead and helpers of an ``"auto"``
+    #: turn. `None` answers every ``"auto"`` turn with the orchestrator, alone.
+    agent_router: Any = None
     #: `ApprovalHoldCoordinator` (`tools/approval_holds.py`, ADR-072 WP-06): the 24 h Engineer hold
     #: window, and saving / restoring the cloud workspace around a held call. `None` -- the default,
     #: and what the container wires unless `AURA_APPROVAL_HOLD_ENABLED` -- changes nothing.
@@ -796,6 +811,17 @@ class AIKernel:
 
         # 1b. Images become DATA evidence before anything reads the turn (ADR-031) ----
         request, perception = await self._perceive_images(request, message)
+
+        # 1b'. Which agent answers, and which help first (ADR-079) ---------------------
+        request, route = await self._route(request, message, resume)
+        if route is not None:
+            resolved_spec = self._resolve_agent(request)
+            resolved_agent = resolved_spec.id if resolved_spec is not None else request.agent
+            for index, helper in enumerate(route.helpers):
+                status, entry, _ = await self._run_helper(request, helper, index)
+                route.outcomes[helper.agent.id] = status
+                if entry is not None:
+                    request = replace(request, caller_context=(*request.caller_context, entry))
 
         # 1c. Which skill fits the prompt (ADR-076) -----------------------------------
         request, skill_decision, skill_entries = await self._decide_skill(request, message, resume)
@@ -1112,6 +1138,7 @@ class AIKernel:
             vision=perception.as_dict() if perception is not None else None,
             skill=_skill_summary(skill_decision),
             skill_proposal=_proposal_summary(skill_decision),
+            route=route.as_dict() if route is not None else None,
             agent_loop=self._with_acceptance(agent_loop, acceptance),
             plan_mode=plan_decision.as_dict(
                 awaiting_approval=bool(held is not None and held.held), planning_failed=planning_failed,
@@ -1228,6 +1255,29 @@ class AIKernel:
                         "detail": perception.as_dict(),
                         "elapsed_ms": round(perception.duration_ms, 2),
                     }
+
+                route: RouteDecision | None = None
+                if request.agent == AUTO_AGENT:
+                    routing = self._route_step_applies(request, resume)
+                    if routing:
+                        yield _route_step_frame(None, 0.0)
+                    route_start = time.perf_counter()
+                    request, route = await self._route(request, message, resume)
+                    if route is not None:
+                        yield _route_step_frame(route, (time.perf_counter() - route_start) * 1000.0)
+                        resolved_spec = self._resolve_agent(request)
+                        resolved_agent = (
+                            resolved_spec.id if resolved_spec is not None else request.agent
+                        )
+                        for index, helper in enumerate(route.helpers):
+                            yield _helper_step_frame(helper, index, None, 0.0)
+                            status, entry, elapsed = await self._run_helper(request, helper, index)
+                            route.outcomes[helper.agent.id] = status
+                            if entry is not None:
+                                request = replace(
+                                    request, caller_context=(*request.caller_context, entry)
+                                )
+                            yield _helper_step_frame(helper, index, status, elapsed)
 
                 skill_decision: SkillDecision | None = None
                 skill_entries: tuple[CallerContext, ...] = ()
@@ -1653,6 +1703,8 @@ class AIKernel:
                     # ADR-076: the skill this turn used, and one found online awaiting approval.
                     "skill": _skill_summary(skill_decision),
                     "skill_proposal": _proposal_summary(skill_decision),
+                    # ADR-079: who led this turn, who helped, and how that was decided.
+                    "route": route.as_dict() if route is not None else None,
                     "usage": {
                         **budget.usage.as_dict(),
                         "engine_generations": budget.engine_generations_used,
@@ -1891,6 +1943,71 @@ class AIKernel:
     # -- data classification (ADR-030 Phase 4) ----------------------------------------------
 
     # -- images (ADR-031) -----------------------------------------------------------------
+
+    def _route_step_applies(self, request: TurnRequest, resume: Any) -> bool:
+        """An ``"auto"`` turn is routed when it is a person's own new turn: not a resumed
+        (approved) turn, whose agent was decided when it was held, and not a delegated one."""
+        return (
+            request.agent == AUTO_AGENT and self._deps.agent_router is not None
+            and resume is None and request.delegation_depth == 0
+        )
+
+    async def _route(
+        self, request: TurnRequest, message: str, resume: Any
+    ) -> tuple[TurnRequest, RouteDecision | None]:
+        """ADR-079: choose the lead (and helpers) of an ``"auto"`` turn. The request comes back
+        naming the lead's base persona, with its custom agent when the lead is one. A turn that
+        cannot be routed runs as the orchestrator; a turn that named its agent is unchanged."""
+        if request.agent != AUTO_AGENT:
+            return request, None
+        if not self._route_step_applies(request, resume):
+            return replace(request, agent=DEFAULT_AGENT, custom_agent=None), None
+        candidates = route_candidates(
+            self._deps.agents,
+            capabilities=request.capabilities,
+            custom_agents=request.route_custom_agents,
+        )
+        decision = await self._deps.agent_router.choose(
+            message, candidates, previous=request.previous_agent
+        )
+        if self._metrics is not None:
+            counter = getattr(self._metrics, "agent_routes", None)
+            if counter is not None:
+                try:
+                    counter.labels(
+                        agent=decision.lead.base_id, method=decision.method,
+                        team="yes" if decision.team else "no",
+                    ).inc()
+                except Exception:  # noqa: BLE001 - a metric never fails a turn
+                    logger.debug("agent route metric failed", exc_info=True)
+        lead = decision.lead
+        return replace(request, agent=lead.base_id, custom_agent=lead.custom_agent), decision
+
+    async def _run_helper(
+        self, request: TurnRequest, helper: RouteHelper, index: int
+    ) -> tuple[str, CallerContext | None, float]:
+        """Run one helper of a team turn (``kernel/team.py``): ``(status, entry, elapsed_ms)``.
+        Status is ``done``, ``failed`` or ``timeout``; a helper that does not finish costs the
+        lead its evidence, never the turn."""
+        child = helper_request(request, helper, read_only_tools=self.read_only_tool_names())
+        deadline = float(getattr(self._deps.agent_router, "helper_deadline_s", 120.0) or 120.0)
+        started = time.perf_counter()
+        try:
+            result = await asyncio.wait_for(self.run(child), timeout=deadline)
+        except asyncio.TimeoutError:
+            return "timeout", None, (time.perf_counter() - started) * 1000.0
+        except Exception:  # noqa: BLE001 - the lead answers without this helper
+            logger.warning("a helper agent failed; the lead answers without it", exc_info=True)
+            return "failed", None, (time.perf_counter() - started) * 1000.0
+        elapsed = (time.perf_counter() - started) * 1000.0
+        if helper_failed(result):
+            return "failed", None, elapsed
+        try:
+            entry = helper_entry(helper, index, result.text)
+        except Exception:  # noqa: BLE001 - an answer that cannot be fenced is left out, not sent bare
+            logger.info("a helper's answer could not be made context; skipped", exc_info=True)
+            entry = None
+        return ("done" if entry is not None else "failed"), entry, elapsed
 
     def _skill_step_applies(self, request: TurnRequest, resume: Any) -> bool:
         """A skill is matched on a person's own new turn: not on a resumed (approved) turn, whose
@@ -4746,3 +4863,41 @@ def _skill_step_frame(decision: SkillDecision | None, elapsed_ms: float) -> dict
         status, description = "skipped", "No skill matched this request"
     return {**frame, "status": status, "description": description, "detail": detail,
             "elapsed_ms": round(elapsed_ms, 2)}
+
+
+def _route_step_frame(decision: RouteDecision | None, elapsed_ms: float) -> dict[str, Any]:
+    """The live step for routing (ADR-079): running first, then who leads and who helps."""
+    frame: dict[str, Any] = {"type": "step", "step_id": "route", "kind": "route"}
+    if decision is None:
+        return {**frame, "status": "running", "description": "Choosing the right agent",
+                "detail": {}, "elapsed_ms": 0.0}
+    names = [decision.lead.name, *(h.agent.name for h in decision.helpers)]
+    if decision.helpers:
+        description = f"{decision.lead.name} answers, with help from " + ", ".join(names[1:])
+    else:
+        description = f"{decision.lead.name} answers"
+    return {**frame, "status": "succeeded", "description": description,
+            "detail": decision.as_dict(), "elapsed_ms": round(elapsed_ms, 2)}
+
+
+def _helper_step_frame(
+    helper: RouteHelper, index: int, status: str | None, elapsed_ms: float
+) -> dict[str, Any]:
+    """The live step for one helper of a team turn: running, then done, failed or out of time."""
+    frame: dict[str, Any] = {
+        "type": "step", "step_id": f"agent.{index}", "kind": "agent",
+        "agent": {"id": helper.agent.id, "name": helper.agent.name, "role": "helper"},
+    }
+    detail = {"agent": helper.agent.id, "name": helper.agent.name, "task": helper.subtask}
+    if status is None:
+        return {**frame, "status": "running",
+                "description": f"{helper.agent.name}: {helper.subtask}",
+                "detail": detail, "elapsed_ms": 0.0}
+    if status == "done":
+        outcome, description = "succeeded", f"{helper.agent.name} finished"
+    elif status == "timeout":
+        outcome, description = "failed", f"{helper.agent.name} ran out of time; answering without it"
+    else:
+        outcome, description = "failed", f"{helper.agent.name} could not finish; answering without it"
+    return {**frame, "status": outcome, "description": description,
+            "detail": {**detail, "status": status}, "elapsed_ms": round(elapsed_ms, 2)}

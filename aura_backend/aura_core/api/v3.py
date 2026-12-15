@@ -55,6 +55,7 @@ from ..text.language import CLIENT_LANGUAGE_HEADER, normalize_language
 from ..text.timezone import TIMEZONE_HEADER, normalize_timezone
 from ..domain.output_schema import check_output_schema
 from ..agents.registry import CONDITIONAL_TOOLS
+from ..agents.routing import AUTO_AGENT
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import withheld_capabilities
 from ..domain.tenancy import WorkspaceContext, WorkspaceKind, workspace_scope
@@ -298,7 +299,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     class ChatRequest(BaseModel):
         message: str = Field(min_length=1, max_length=32_000)
         session_id: str | None = None
+        #: The persona or custom agent that answers. ``"auto"`` lets AURA choose the agent, and add
+        #: helper agents when the request has separate parts (ADR-079). Default ``orchestrator``,
+        #: unchanged for clients that send nothing.
         agent: str = "orchestrator"
+        #: With ``agent="auto"`` only: the agent that answered the previous turn of this chat (that
+        #: turn's ``route.lead`` or ``resolved_agent``), so a short follow-up stays with it. A hint:
+        #: it is used only when it names an agent this turn may be routed to.
+        previous_agent: str | None = Field(default=None, max_length=128)
         #: The id of one of the caller's own earlier agent runs that ended without achieving what it
         #: planned (failed, partial, budget exhausted, cancelled), which this turn retries. Only a
         #: link: the instruction is not stored, so a retry is this request, sent again. The new run
@@ -772,6 +780,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if custom_agent is None:
                 raise NotFoundError("agent not found", details={"agent_id": agent_id})
             agent_id = custom_agent.base_agent_id
+        # ADR-079: an "auto" turn may be routed to any of the caller's own custom agents, loaded
+        # here under the caller's ownership, as a custom agent named by id is above.
+        route_custom_agents: tuple[Any, ...] = ()
+        previous_agent = None
+        if agent_id == AUTO_AGENT:
+            previous_agent = payload.previous_agent or None
+            agents_store = getattr(container, "custom_agents", None)
+            if agents_store is not None and not caller.is_service:
+                try:
+                    route_custom_agents = tuple(await agents_store.list_for_owner(caller.user_id))
+                except Exception:  # noqa: BLE001 -- the built-in agents still route
+                    logger.warning("could not list custom agents for routing", exc_info=True)
         # F43: both are client-supplied; an identifier that fails its own validation is a bad
         # request (422), not a server error.
         retry_of = None
@@ -828,6 +848,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             session_id=session_id,
             agent=agent_id,
             custom_agent=custom_agent,
+            previous_agent=previous_agent,
+            route_custom_agents=route_custom_agents,
             retry_of=retry_of,
             correlation_id=correlation_id,
             use_knowledge=payload.use_knowledge,
@@ -1070,6 +1092,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 # ADR-076: present only when a skill was used or one found online awaits approval.
                 **({"skill": result.skill} if result.skill is not None else {}),
                 **({"skill_proposal": result.skill_proposal} if result.skill_proposal is not None else {}),
+                # ADR-079: present only on a turn that asked for agent="auto".
+                **({"route": result.route} if result.route is not None else {}),
                 **({"vision": result.vision,
                     "images_used": [{k: v for k, v in i.describe().items() if k != "bytes"}
                                     for i in turn.images]} if turn.images else {}),

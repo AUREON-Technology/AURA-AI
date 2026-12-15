@@ -53,6 +53,7 @@ logger = logging.getLogger("aura_core.config")
 __all__ = [
     "Environment",
     "AuraSettings",
+    "AgentRoutingSettings",
     "TenancySettings",
     "BillingSettings",
     "LLMSettings",
@@ -2398,6 +2399,34 @@ class SkillSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class AgentRoutingSettings:
+    """Automatic agent routing and team turns (ADR-079), for a turn that asks for ``agent="auto"``.
+
+    ``mode`` is how the lead is chosen: ``model`` (one short model call that may also name up to
+    ``max_agents - 1`` helpers, the default), ``words`` (a keyword score, lead only, no call) or
+    ``off`` (the orchestrator answers every ``"auto"`` turn). ``helper_deadline_s`` bounds each
+    helper turn; one that runs past it is left out and the lead answers without it.
+    """
+
+    mode: str = "model"
+    timeout_s: float = 6.0
+    max_agents: int = 3
+    helper_deadline_s: float = 120.0
+
+    @classmethod
+    def from_env(cls) -> "AgentRoutingSettings":
+        d = cls()
+        return cls(
+            mode=_choice("AGENT_ROUTING", d.mode, ("model", "words", "off")),
+            timeout_s=_float("AGENT_ROUTING_TIMEOUT_S", d.timeout_s, minimum=0.5, maximum=60.0),
+            max_agents=_int("AGENT_ROUTING_MAX_AGENTS", d.max_agents, minimum=1, maximum=3),
+            helper_deadline_s=_float(
+                "AGENT_ROUTING_HELPER_DEADLINE_S", d.helper_deadline_s, minimum=5.0, maximum=600.0
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class CloudSessionSettings:
     """Cloud sessions (ADR-072): a server-side record bound to one GitHub repository. Off by default.
 
@@ -3646,6 +3675,7 @@ class AuraSettings:
     push: PushSettings = field(default_factory=PushSettings)
     cloud_sessions: CloudSessionSettings = field(default_factory=CloudSessionSettings)
     skills: SkillSettings = field(default_factory=SkillSettings)
+    agent_routing: AgentRoutingSettings = field(default_factory=AgentRoutingSettings)
     cloud_clone: CloudCloneSettings = field(default_factory=CloudCloneSettings)
     cloud_retention: CloudRetentionSettings = field(default_factory=CloudRetentionSettings)
     ops: OpsSettings = field(default_factory=OpsSettings)
@@ -3701,6 +3731,7 @@ class AuraSettings:
             push=PushSettings.from_env(),
             cloud_sessions=CloudSessionSettings.from_env(),
             skills=SkillSettings.from_env(),
+            agent_routing=AgentRoutingSettings.from_env(),
             cloud_clone=CloudCloneSettings.from_env(),
             cloud_retention=CloudRetentionSettings.from_env(),
             ops=OpsSettings.from_env(),

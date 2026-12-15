@@ -11037,5 +11037,9 @@
   "ideSettingsMoreInAccount": "More in account settings",
   "@ideSettingsMoreInAccount": {"description": "Desktop IDE Settings: link under the categories to every account setting"},
   "ideSettingsConnections": "Connections",
-  "@ideSettingsConnections": {"description": "Desktop IDE Settings, Account: heading of the GitHub, remote control and daemon rows"}
+  "@ideSettingsConnections": {"description": "Desktop IDE Settings, Account: heading of the GitHub, remote control and daemon rows"},
+  "chatPersonaAuto": "AURA",
+  "@chatPersonaAuto": {"description": "Chat: name for the assistant when it picks the agent for each message itself (ADR-079); also fills the composer hint, e.g. Ask AURA anything"},
+  "chatAgentHelpedBy": "with help from {names}",
+  "@chatAgentHelpedBy": {"description": "Chat reply: after the name of the agent that answered, the other agents that helped with parts of the request (ADR-079)", "placeholders": {"names": {"type": "String"}}}
 }
