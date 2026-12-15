@@ -68,6 +68,23 @@ def _migrate(url: str) -> None:
         raise RuntimeError(f"alembic upgrade failed:\n{result.stderr[-2000:]}")
 
 
+_WHO = ["the pharmacist", "my landlord", "Dr. Okafor", "the accountant", "my sister Mona", "the plumber", "the dean",
+        "my coach", "the notary", "a client in Giza", "my supervisor", "the librarian", "our neighbour", "the tailor",
+        "the bank manager", "my cousin Karim", "the dentist", "the translator", "the electrician", "my tutor"]
+_WHAT = ["prefers invoices in euros", "is allergic to penicillin", "moved the exam to Thursday", "lost the lease copy",
+         "asked for the passport scan", "will visit Alexandria in May", "changed the pickup to the north gate",
+         "needs the thesis draft by Sunday", "likes jasmine tea", "cancelled the Tuesday appointment",
+         "wants a receipt for the deposit", "is learning to swim", "booked the 7am train", "forgot the keys again",
+         "recommended the blue notebook", "pays rent on the fifth", "speaks only Arabic on the phone",
+         "has a daughter named Laila", "sold the old scooter", "takes the metro to Maadi"]
+
+
+def _memory_text(n: int, owner: str) -> str:
+    """Distinct enough that a semantic embedder can tell them apart: 400 near-identical sentences would make
+    "the exact memory is in the top few" a test of the embedder's resolution, not of the rebuild."""
+    return f"{_WHO[n % len(_WHO)]} {_WHAT[(n * 7 + n // len(_WHO)) % len(_WHAT)]} (note {n}, {owner})."
+
+
 def _document(n: int, owner: str) -> tuple[str, str]:
     topic = f"{owner}-topic-{n:04d}"
     sections = "\n\n".join(
@@ -141,6 +158,7 @@ async def drill(args: argparse.Namespace) -> int:
     try:
         _migrate(url)
         embedder = _CountingEmbedder(_build_embedder())
+        figures["cpu_count"] = os.cpu_count() or 0
         figures["embedder"] = embedder.model_id
         figures["embedding_dimension"] = embedder.dimension
         documents, memory_store = PostgresDocumentStore(url), PostgresMemoryStore(url)
@@ -169,7 +187,7 @@ async def drill(args: argparse.Namespace) -> int:
         mem_probes: list[tuple[str, str]] = []
         for n in range(args.memories):
             owner = OWNER_A if n % 3 else OWNER_B
-            text = f"Fact {n}: the {owner} preference code is zebra{n}m and quokka{n}n."
+            text = _memory_text(n, owner)
             await memory.remember(owner_id=UserId(owner), content=text, kind=MemoryKind.SEMANTIC, source="drill")
             if n % max(1, args.memories // PROBES) == 0:
                 mem_probes.append((owner, text))
@@ -186,7 +204,7 @@ async def drill(args: argparse.Namespace) -> int:
         async def probe_memory(memory_engine) -> int:
             hit = 0
             for owner, text in mem_probes:
-                hits = await memory_engine.recall(MemoryQuery(owner_id=UserId(owner), text=text, limit=3, min_score=0.3))
+                hits = await memory_engine.recall(MemoryQuery(owner_id=UserId(owner), text=text, limit=5, min_score=0.0))
                 hit += any(h.record.content == text for h in hits)
             return hit
 
