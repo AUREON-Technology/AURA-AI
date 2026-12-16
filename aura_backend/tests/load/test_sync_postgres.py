@@ -246,6 +246,54 @@ async def test_a_constraint_violation_fails_only_its_own_row(migrated_url, monke
         assert sorted(_ids(await api.pull(), "tasks")) == sorted([before, after])
 
 
+def _project(project_id: str, *, at: str = "2026-01-01T00:00:00Z") -> dict:
+    return {"table": "projects", "op": "upsert", "id": project_id, "client_updated_at": at,
+            "payload": {"title_enc": "gcm:iv:ct"}}
+
+
+async def test_a_task_can_belong_to_the_callers_project_and_the_link_syncs(migrated_url, monkeypatch) -> None:
+    """KAN-328: project and task in one batch, in either order; the link comes back on pull."""
+    async with _Api(migrated_url, monkeypatch) as api:
+        project, task = str(uuid.uuid4()), str(uuid.uuid4())
+        response = await api.push(_project(project), _task(task, project_id=project))
+        assert [r["status"] for r in response.json()] == ["applied", "applied"], response.text
+        [row] = (await api.pull())["data"]["tasks"]
+        assert row["project_id"] == project
+        # Unlinking is an ordinary edit.
+        await api.push(_task(task, at="2026-01-02T00:00:00Z", project_id=None))
+        [row] = (await api.pull())["data"]["tasks"]
+        assert row["project_id"] is None
+
+
+async def test_a_task_cannot_name_another_persons_project(migrated_url, monkeypatch) -> None:
+    async with _Api(migrated_url, monkeypatch) as alice:
+        project = str(uuid.uuid4())
+        assert [r["status"] for r in (await alice.push(_project(project))).json()] == ["applied"]
+        async with _Api(migrated_url, monkeypatch) as bob:
+            stolen = str(uuid.uuid4())
+            response = await bob.push(_task(stolen, project_id=project))
+            [result] = response.json()
+            assert result["status"] == "error" and result["retryable"] is False
+            assert _ids(await bob.pull(), "tasks") == [], "the task must not have been stored"
+
+
+async def test_a_task_naming_a_project_that_has_not_arrived_is_retryable(migrated_url, monkeypatch) -> None:
+    async with _Api(migrated_url, monkeypatch) as api:
+        [result] = (await api.push(_task(str(uuid.uuid4()), project_id=str(uuid.uuid4())))).json()
+        assert result["status"] == "error" and result["retryable"] is True
+
+
+async def test_a_task_may_still_name_a_deleted_project_so_undo_works(migrated_url, monkeypatch) -> None:
+    """Undo of a project delete restores the project and its task; the task's write must not be refused
+    because the server has not yet seen the project come back."""
+    async with _Api(migrated_url, monkeypatch) as api:
+        project, task = str(uuid.uuid4()), str(uuid.uuid4())
+        await api.push(_project(project))
+        await api.push({"table": "projects", "op": "delete", "id": project, "client_updated_at": "2026-01-02T00:00:00Z"})
+        [result] = (await api.push(_task(task, at="2026-01-03T00:00:00Z", project_id=project))).json()
+        assert result["status"] == "applied", result
+
+
 async def test_a_malformed_envelope_fails_only_its_own_row(migrated_url, monkeypatch) -> None:
     """Before, the request model validated every mutation up front, so one bad
     `client_updated_at` was a 422 for the batch."""

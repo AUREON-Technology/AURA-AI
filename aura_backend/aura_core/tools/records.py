@@ -25,6 +25,7 @@ the wrong record kind outright.
 from __future__ import annotations
 
 import math
+import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
@@ -116,6 +117,21 @@ def _list_summary(
     return "\n".join(lines)
 
 
+def _project_id(value: Any, tool_name: str, *, allow_unlink: bool = False) -> str:
+    """A task's project id as a canonical UUID string. ``""`` unlinks the task from its project
+    (update only); anything else that is not a UUID is the model's mistake, said plainly."""
+    text = str(value).strip()
+    if not text and allow_unlink:
+        return ""
+    try:
+        return str(uuid.UUID(text))
+    except ValueError:
+        raise ToolExecutionError(
+            "project_id must be a project's id (a UUID)" + (", or empty to unlink" if allow_unlink else ""),
+            tool=tool_name,
+        ) from None
+
+
 def _checked(
     kind: RecordKind, fields: Mapping[str, Any], tool_name: str, zone: ZoneInfo | None = None,
 ) -> dict[str, Any]:
@@ -132,6 +148,8 @@ def _checked(
         elif isinstance(value, float) and not math.isfinite(value):
             raise ToolExecutionError(f"{key} must be a finite number", tool=tool_name)
         out[key] = value
+    if "project_id" in out:
+        out["project_id"] = _project_id(out["project_id"], tool_name, allow_unlink=True)
     if "title" in out:
         out["title"] = require_title(out["title"], tool_name)
     for key in _DATE_FIELDS:
@@ -171,7 +189,7 @@ def _as_optional(params: Sequence[ParameterSpec]) -> tuple[ParameterSpec, ...]:
 
 def _domain(
     *, kind: RecordKind, noun: str, plural: str, create_params, extra_fields=(),
-    create_note: str = "", update_note: str = "",
+    create_note: str = "", update_note: str = "", list_params=(),
 ):
     """The (create, list, update, delete) tool quartet for a personal-OS record kind.
 
@@ -249,14 +267,19 @@ def _domain(
             f"list_{plural}", f"List this user's {plural.replace('_', ' ')}, most recent first.",
             param("limit", "integer", "Maximum records to return (1-50).", required=False,
                   minimum=1, maximum=50, default=20),
+            *list_params,
             category=ToolCategory.PRODUCTIVITY,
             sensitivity=ToolSensitivity.PERSONAL,
             # The person's own records: never read in a team turn (ADR-034 §5).
             tags=(PERSONAL_DATA_TAG, MAY_TAINT_TAG),
         )
-        async def list_records(context: ToolContext, limit: int = 20) -> str:
+        async def list_records(context: ToolContext, limit: int = 20, **kwargs: Any) -> str:
+            # A filter reaches the store only when the model asked for one, so a store without it still works.
+            filters = {k: v for k, v in kwargs.items() if k == "project_id" and v}
+            if "project_id" in filters:
+                filters["project_id"] = _project_id(filters["project_id"], f"list_{plural}")
             records = await builder.store.list_for_owner(
-                context.user_id, kind=kind, limit=limit
+                context.user_id, kind=kind, limit=limit, **filters
             )
             if any(r.source == THIRD_PARTY_SYNC_SOURCE for r in records):
                 # Text a third party wrote (a Google Tasks title, an invite's description) is in
@@ -352,6 +375,12 @@ _DOMAINS = (
             param("priority", "string", "Task priority.", required=False,
                   enum=["low", "medium", "high"], default="medium"),
             param("completed", "boolean", "Whether the task is done.", required=False),
+            param("project_id", "string", "The id of one of the user's projects this task belongs to; optional. "
+                  "On update, an empty value unlinks the task.", required=False, max_length=64),
+        ),
+        list_params=(
+            param("project_id", "string", "Only the tasks that belong to this project.", required=False,
+                  max_length=64),
         ),
     ),
     _domain(
