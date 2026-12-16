@@ -16,10 +16,13 @@ import '../../data/chat_repository.dart';
 import '../chat_message_queue.dart';
 import '../chat_view_model.dart';
 import 'enter_to_send.dart';
+import 'chat_add_menu.dart';
 import 'chat_document_upload.dart';
 import 'chat_image_attachments.dart';
 import 'chat_model_chip.dart';
 import 'chat_plan_sheet.dart';
+import 'chat_repo_picker.dart';
+import 'chat_settings_sheet.dart';
 import 'chat_slash_menu.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -45,6 +48,7 @@ class ChatComposer extends ConsumerStatefulWidget {
     this.engineerStyle = false,
     this.footer,
     this.pill = false,
+    this.alwaysShowSettings = false,
     @visibleForTesting this.isWeb = kIsWeb,
   });
 
@@ -59,6 +63,11 @@ class ChatComposer extends ConsumerStatefulWidget {
   /// buttons on one surface with a border, and a round Send. Only the look changes; every button,
   /// key and action is the same as in the ordinary composer.
   final bool pill;
+
+  /// Shows the settings row (sources and tools, model, repository) above the box even after the
+  /// chat has started. Off in the chat screen, where the header's settings button holds them once
+  /// the first message is sent; on in panels that have no such header.
+  final bool alwaysShowSettings;
 
   /// Whether this is the browser build, where Enter's meaning follows the input mode.
   final bool isWeb;
@@ -168,6 +177,24 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
         label: l10n.chatAttachDocument,
         icon: Icons.note_add_outlined,
         run: () => _documentButton.currentState?.attach(),
+      ),
+      ChatSlashCommand(
+        keyword: 'model',
+        label: l10n.chatSlashModel,
+        icon: Icons.memory,
+        run: () => showChatModelSheet(context, id),
+      ),
+      ChatSlashCommand(
+        keyword: 'sources',
+        label: l10n.chatSlashSources,
+        icon: Icons.tune,
+        run: () => showChatSettingsSheet(context, id),
+      ),
+      ChatSlashCommand(
+        keyword: 'repo',
+        label: l10n.chatSlashRepo,
+        icon: Icons.folder_outlined,
+        run: () => showChatRepoSheet(context, id),
       ),
       ChatSlashCommand(
         keyword: 'shortcuts',
@@ -391,7 +418,6 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     }
 
     final pill = widget.pill;
-    final noBorder = pill ? InputBorder.none : null;
     return Container(
       // Phones give the conversation the room.
       padding: pill
@@ -426,33 +452,22 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
               );
             },
           ),
+          if (pill || widget.alwaysShowSettings) ...[
+            ChatSettingsRow(conversationId: id, enabled: !locked),
+            const SizedBox(height: AuraSpacing.sm),
+          ],
           PendingImagesStrip(conversationId: id, enabled: !locked),
           if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
           _PillFrame(
-            enabled: pill,
             child: Row(
               // Send stays at the bottom edge as the field grows to several lines.
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                // On a phone the four buttons before the field are drawn compact, so the field
-                // keeps room for a line of text instead of a narrow column.
+                // The settings now sit above the box (or behind the header's settings button), so
+                // the only control before the field is the + menu: images and documents.
                 _CompactOnPhone(
                   compact: widget.isMobile,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ContextOptionsButton(enabled: !locked, conversationId: id),
-                      LayoutBuilder(
-                        builder: (context, c) => ChatModelChip(
-                          conversationId: id,
-                          enabled: !locked,
-                          compact: widget.isMobile || c.maxWidth < 560,
-                        ),
-                      ),
-                      AttachImageButton(conversationId: id, enabled: !locked),
-                      AttachDocumentButton(key: _documentButton, enabled: !locked),
-                    ],
-                  ),
+                  child: ChatAddMenu(conversationId: id, enabled: !locked, documentKey: _documentButton),
                 ),
                 Expanded(
                   // Arabic typed into an English app reads right-to-left, and English or code typed
@@ -483,12 +498,12 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                             hintText: hint,
                             // A hint never wraps: one line, cut with an ellipsis if it must be.
                             hintMaxLines: 1,
-                            // Inside Home's box the box is the border.
-                            border: noBorder,
-                            enabledBorder: noBorder,
-                            focusedBorder: noBorder,
-                            disabledBorder: noBorder,
-                            filled: pill ? false : null,
+                            // The box is the border.
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            filled: false,
                           ),
                           style: TextStyle(color: palette.textPrimary),
                         ),
@@ -518,15 +533,10 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                             onPressed: _queue,
                           ),
                   ),
-                SizedBox(width: pill ? AuraSpacing.sm : AuraSpacing.lg),
+                const SizedBox(width: AuraSpacing.sm),
                 Container(
-                  // Home's box has a round Send in the accent; elsewhere the gradient tile.
-                  decoration: pill
-                      ? BoxDecoration(color: palette.brand, shape: BoxShape.circle)
-                      : BoxDecoration(
-                          gradient: palette.brandGradient,
-                          borderRadius: BorderRadius.circular(AuraRadius.md),
-                        ),
+                  // A round Send in the accent, at the end of the box.
+                  decoration: BoxDecoration(color: palette.brand, shape: BoxShape.circle),
                   // While a response streams, Send becomes Stop: it unlocks the chat at once and
                   // keeps whatever text already arrived (F-31).
                   child: isStreaming
@@ -538,7 +548,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                         )
                       : IconButton(
                           tooltip: l10n.chatSend,
-                          icon: Icon(pill ? Icons.arrow_upward : Icons.send, color: palette.onBrand),
+                          icon: Icon(Icons.arrow_upward, color: palette.onBrand),
                           onPressed: locked || queued != null
                               ? null
                               : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
@@ -648,16 +658,15 @@ extension on _ChatComposerState {
   }
 }
 
-/// Home's rounded box around the composer's row (see [ChatComposer.pill]); just [child] otherwise.
+/// The rounded box around the composer's row: + on the start side, the field, then the mic and a
+/// round Send on the end side. Drawn in an empty chat and in a running one alike.
 class _PillFrame extends StatelessWidget {
-  const _PillFrame({required this.enabled, required this.child});
+  const _PillFrame({required this.child});
 
-  final bool enabled;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) return child;
     final palette = AuraPalette.of(context);
     return Container(
       key: const ValueKey('chat-composer-pill'),
@@ -765,10 +774,14 @@ class _QueuedMessageBar extends StatelessWidget {
 /// `chat_plan_sheet.dart`); the dot then also says when this chat is not on Automatic or has a
 /// definition of done waiting for its next message.
 class ContextOptionsButton extends ConsumerWidget {
-  const ContextOptionsButton({super.key, required this.enabled, this.conversationId});
+  const ContextOptionsButton({super.key, required this.enabled, this.conversationId, this.labelled = false});
 
   final bool enabled;
   final String? conversationId;
+
+  /// Drawn as a chip that says "Sources & tools" (the settings row above the box) rather than
+  /// a bare icon (the Code screens' box).
+  final bool labelled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -808,17 +821,32 @@ class ContextOptionsButton extends ConsumerWidget {
             child: Text(l10n.chatPlanMenuItem),
           ),
       ],
-      builder: (context, controller, _) => IconButton(
-        key: const ValueKey('chat-options-button'),
-        tooltip: l10n.chatSourcesAndTools,
-        onPressed: enabled ? () => controller.isOpen ? controller.close() : controller.open() : null,
-        icon: Badge(
-          isLabelVisible: anyOff || planChanged,
-          smallSize: 8,
-          backgroundColor: palette.warning,
-          child: Icon(Icons.tune, color: palette.textSecondary),
-        ),
-      ),
+      builder: (context, controller, _) => labelled
+          ? Tooltip(
+              message: l10n.chatSourcesAndTools,
+              child: ActionChip(
+                key: const ValueKey('chat-options-button'),
+                avatar: Badge(
+                  isLabelVisible: anyOff || planChanged,
+                  smallSize: 8,
+                  backgroundColor: palette.warning,
+                  child: Icon(Icons.tune, size: 16, color: palette.textSecondary),
+                ),
+                label: Text(l10n.chatSourcesChip),
+                onPressed: enabled ? () => controller.isOpen ? controller.close() : controller.open() : null,
+              ),
+            )
+          : IconButton(
+              key: const ValueKey('chat-options-button'),
+              tooltip: l10n.chatSourcesAndTools,
+              onPressed: enabled ? () => controller.isOpen ? controller.close() : controller.open() : null,
+              icon: Badge(
+                isLabelVisible: anyOff || planChanged,
+                smallSize: 8,
+                backgroundColor: palette.warning,
+                child: Icon(Icons.tune, color: palette.textSecondary),
+              ),
+            ),
     );
   }
 }

@@ -78,7 +78,7 @@ from ..domain.memory import MemoryHit, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
 from ..domain.text import restates
-from ..domain.delivery import delivery_note
+from ..domain.delivery import chat_repo_note, delivery_note
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
@@ -288,6 +288,11 @@ class TurnRequest:
     #: inside a granted root, and refuses it otherwise. `None` for every caller without an open
     #: desktop workspace, which leaves the daemon on its "first granted root" fallback.
     workspace_root: str | None = None
+    #: The GitHub repository (`owner/name`) the person chose for this chat (the chat screen's
+    #: Repository button). Rides `ToolContext.metadata` as ``chat_repo``: the GitHub tools use it
+    #: when a call names no repo, after a task's delivery target. It grants nothing on its own --
+    #: every call still goes through the person's own GitHub connection. `None`: as before.
+    chat_repo: str | None = None
     #: The paired computer the desktop app runs on (its daemon's device id, audit D1). Rides
     #: `ToolContext.metadata` to the sandbox runner, which sends the task to that computer only --
     #: never to another computer this person paired. `None` (phone, web, older apps): the most
@@ -3246,6 +3251,7 @@ class AIKernel:
                 "session_id": str(request.session_id) if request.session_id else None,
                 "desktop_task_isolation": request.desktop_task_isolation,
                 "workspace_root": request.workspace_root,
+                "chat_repo": request.chat_repo,
                 "host_device_id": request.host_device_id,
                 "origin": request.origin,
                 # What keeps this turn off a hosted provider, for `delegate_to_agent` to hand to its
@@ -3288,6 +3294,13 @@ class AIKernel:
             # ADR-063: how this project task is delivered, in the server's words (the tools
             # enforce it either way). Part of the goal, so every replan keeps it.
             message = f"{message}\n\n{delivery_note(request.delivery)}"
+        elif (
+            agent is not None and getattr(agent, "id", None) == "engineer"
+            and (repo_note := chat_repo_note(request.chat_repo))
+        ):
+            # The repository this chat chose (its Repository button). A task's own delivery target,
+            # above, wins; the person can still name another repo in the message.
+            message = f"{message}\n\n{repo_note}"
         if files:
             # ADR-068: written before the first step, so the plan can read them, not rewrite them.
             names = [str(f["path"]) for f in files]

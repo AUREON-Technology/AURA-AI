@@ -129,6 +129,36 @@ def _step_output(step: Any, report: Any, text: str) -> dict[str, Any] | None:
     return out or None
 
 
+def _running_output(step: Any) -> dict[str, Any] | None:
+    """What a tool step is about to do, for its ``running`` frame: the command it runs or the file it
+    writes, so the person sees it before the step ends. Only plain text the model wrote as the
+    argument -- never a reference still waiting for another step's output -- and bounded like the
+    finished frame (a command to 500 characters)."""
+    tool = getattr(step, "tool", None) or ""
+    arguments = getattr(step, "arguments", None) or {}
+    if not isinstance(arguments, Mapping):
+        return None
+
+    def plain(value: Any, limit: int) -> str | None:
+        if not isinstance(value, str) or not value.strip() or "${" in value or "{{" in value:
+            return None
+        return value[:limit]
+
+    if tool in COMMAND_TOOLS:
+        command = plain(arguments.get("command"), 500)
+        return {"command": command} if command else None
+    if tool in ("write_file", "edit_file"):
+        path = plain(arguments.get("path"), 1024)
+        return {"path": path} if path else None
+    if tool == "write_files":
+        for op in arguments.get("operations") or ():
+            if isinstance(op, Mapping):
+                path = plain(op.get("path"), 1024)
+                if path:
+                    return {"path": path}
+    return None
+
+
 def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict[str, Any]:
     """The ``tool``/``outcome``/``error_kind`` keys of a tool step's frame, or ``{}`` for any other step
     (UX-TL-01). The outcome is read from the registry's own report of the call, never guessed."""
@@ -567,6 +597,7 @@ class ExecutionEngine:
                                 StepEvent(
                                     step_id=step.id.value, kind=str(step.kind),
                                     status="running", description=step.description,
+                                    output=_running_output(step),
                                     **_tool_frame(step, running=True),
                                 ),
                             )

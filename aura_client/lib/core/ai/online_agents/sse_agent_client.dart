@@ -14,6 +14,7 @@ import '../chat_model_choice.dart';
 import '../chat_plan_choice.dart';
 import '../chat_previous_agent.dart';
 import '../chat_remote_relay.dart';
+import '../chat_repo_choice.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
@@ -214,8 +215,12 @@ Map<String, dynamic> chatStreamBody({
   Map<String, dynamic> modelFields = const {},
   bool confirmModelOverride = false,
   Map<String, dynamic> planFields = const {},
+  Map<String, dynamic> repoFields = const {},
 }) {
   return {
+    // The chat's own repository for engineering work (`repo`); empty when none is chosen, so such
+    // a turn is exactly the body it was before the Repository button existed.
+    ...repoFields,
     // The chat's own plan choice (`plan_mode`, `success_criteria`); empty for Automatic, so such a
     // turn is exactly the body it was before the plan sheet existed.
     ...planFields,
@@ -361,6 +366,7 @@ class SseAgentClient {
       final choice = await _ref.read(chatModelChoiceStoreProvider).load(sessionId);
       final confirmModelOverride = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
       final planChoice = await _ref.read(chatPlanChoiceStoreProvider).load(sessionId);
+      final repoChoice = await _ref.read(chatRepoChoiceStoreProvider).load(sessionId);
       // A phone message the IDE relays (Remote Control): consumed by exactly this send.
       final remoteLinkId = _ref.read(chatRemoteRelaysProvider.notifier).consume(sessionId);
       // The agent that answered this chat's last turn (ADR-079): consumed by exactly this send.
@@ -398,6 +404,7 @@ class SseAgentClient {
         modelFields: choice.toRequestFields(),
         confirmModelOverride: confirmModelOverride,
         planFields: planChoice.toRequestFields(),
+        repoFields: repoRequestFields(repoChoice),
       ));
 
       var response = await client.send(request).timeout(kLlmConnectTimeout);

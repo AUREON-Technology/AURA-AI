@@ -336,6 +336,8 @@ class _AgentPanelState extends ConsumerState<AgentPanel> {
               onSend: _send,
               conversationId: conversationId,
               agentId: ref.watch(activeAgentIdProvider),
+              // The panel has no chat header, so its settings stay above the box.
+              alwaysShowSettings: true,
             ),
             ],
           ],

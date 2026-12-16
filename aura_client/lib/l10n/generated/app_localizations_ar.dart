@@ -10590,4 +10590,99 @@ class AppLocalizationsAr extends AppLocalizations {
   String chatAgentHelpedBy(String names) {
     return 'بمساعدة $names';
   }
+
+  @override
+  String get chatAddMenuTooltip => 'إضافة صورة أو مستند';
+
+  @override
+  String get chatSourcesChip => 'المصادر والأدوات';
+
+  @override
+  String get chatRepoChip => 'الريبو';
+
+  @override
+  String get chatRepoChipTooltip => 'اختار الريبو لشغل الـ Engineer';
+
+  @override
+  String get chatRepoSheetTitle => 'اختار ريبو';
+
+  @override
+  String get chatRepoSheetNote => 'بيتستخدم لما أورا يحوّل الشغل للـ Engineer.';
+
+  @override
+  String get chatRepoNone => 'من غير ريبو';
+
+  @override
+  String get chatSettingsTitle => 'إعدادات المحادثة';
+
+  @override
+  String get chatSettingsNote => 'التغييرات بتسري من رسالتك الجاية.';
+
+  @override
+  String get chatSettingsModel => 'الموديل';
+
+  @override
+  String get chatSlashModel => 'الموديل';
+
+  @override
+  String get chatSlashSources => 'المصادر والأدوات';
+
+  @override
+  String get chatSlashRepo => 'الريبو';
+
+  @override
+  String get chatStepRunningCommand => 'بيشغّل أمر';
+
+  @override
+  String get chatStepRanCommand => 'شغّل أمر';
+
+  @override
+  String get chatStepCommandFailed => 'أمر فشل';
+
+  @override
+  String get chatStepCreatingFile => 'بيعمل ملف جديد';
+
+  @override
+  String get chatStepCreatedFile => 'عمل ملف جديد';
+
+  @override
+  String get chatStepEditingFile => 'بيعدّل ملف';
+
+  @override
+  String get chatStepEditedFile => 'عدّل ملف';
+
+  @override
+  String get chatStepFileFailed => 'معرفش يعدّل ملف';
+
+  @override
+  String get chatStepSearchingWeb => 'بيدوّر على النت';
+
+  @override
+  String get chatStepSearchedWeb => 'دوّر على النت';
+
+  @override
+  String get chatStepReadingPage => 'بيقرا صفحة';
+
+  @override
+  String get chatStepReadPage => 'قرا صفحة';
+
+  @override
+  String get chatStepReadPageFailed => 'معرفش يقرا صفحة';
+
+  @override
+  String get chatStepsHide => 'إخفاء الخطوات';
+
+  @override
+  String get chatStepOpenChange => 'افتح التغيير';
+
+  @override
+  String chatStepsWorkedThrough(int count, String seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اشتغل على $count خطوات في $seconds ث',
+      one: 'اشتغل على خطوة واحدة في $seconds ث',
+    );
+    return '$_temp0';
+  }
 }

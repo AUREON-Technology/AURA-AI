@@ -52,7 +52,7 @@ from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch,
 from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
-from ..domain.delivery import build_workspace_zip
+from ..domain.delivery import REPO_PATTERN, build_workspace_zip
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.tools import NETWORK_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
 from ..observability.logging import get_logger
@@ -357,6 +357,15 @@ def _task_delivery(context: Any) -> Mapping[str, Any] | None:
     """The project task's delivery intent this call works under (ADR-063), or ``None``."""
     delivery = (getattr(context, "metadata", None) or {}).get("delivery")
     return delivery if isinstance(delivery, Mapping) and delivery else None
+
+
+def _chat_repo(context: Any) -> str | None:
+    """The repository the person chose for this chat (``ToolContext.metadata['chat_repo']``), or
+    ``None``. A value that is not a plain ``owner/name`` is ignored, never guessed at."""
+    repo = (getattr(context, "metadata", None) or {}).get("chat_repo")
+    if isinstance(repo, str) and re.fullmatch(REPO_PATTERN, repo):
+        return repo
+    return None
 
 
 def _delivery_guard(
@@ -3166,8 +3175,11 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
             )
         return client
 
-    def _repo(explicit: str | None) -> str:
-        given = explicit or default_repo
+    def _repo(explicit: str | None, context: Any = None) -> str:
+        # The call's own repo, then the one the person chose for this chat (the chat screen's
+        # Repository button), then the deployment default. A task's delivery target is applied
+        # before this, by `_delivery_guard`, and is never overridden here.
+        given = explicit or _chat_repo(context) or default_repo
         if not given:
             raise ToolExecutionError(
                 "no repo given and no default configured "
@@ -3178,7 +3190,8 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
 
     _repo_param = param(
         "repo", "string",
-        "Repository as 'owner/name' or its GitHub URL. Omit to use the configured default.",
+        "Repository as 'owner/name' or its GitHub URL. Omit to use the repository chosen for this "
+        "chat, else the configured default.",
         required=False, max_length=400, format="github_repo",
     )
 
@@ -3331,7 +3344,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         from .open.github_repository_branches_viewer import GitHubRepositoryBranchesViewer
 
         client = await _client(context)
-        slug = _repo(repo)
+        slug = _repo(repo, context)
         branches = await client.list_branches(
             slug, protected_only=protected_only,
             limit=min(max(int(limit), 100) if query else int(limit), 200),
@@ -3371,12 +3384,12 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
     ) -> str:
         client = await _client(context)
         _check_ref(ref, "ref", "github_list_repository_files")
-        tree = await client.list_files(_repo(repo), ref=ref)
+        tree = await client.list_files(_repo(repo, context), ref=ref)
         prefix = (path_prefix or "").lstrip("/")
         files = [f for f in tree.files if not prefix or f.path.startswith(prefix)]
         if not files:
             return (
-                f"No files{' under ' + prefix if prefix else ''} in {_repo(repo)}"
+                f"No files{' under ' + prefix if prefix else ''} in {_repo(repo, context)}"
                 f"{'@' + ref if ref else ''}."
                 + (
                     " (GitHub truncated this repository's file listing, so a file may exist that "
@@ -3421,7 +3434,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
     ) -> str:
         client = await _client(context)
         _check_ref(ref, "ref", "github_get_file_contents")
-        slug = _repo(repo)
+        slug = _repo(repo, context)
         get_bytes = getattr(client, "get_file_bytes", None)
         if get_bytes is None:
             text, lead = await client.get_file_contents(slug, path, ref=ref), ""
@@ -3461,7 +3474,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
     )
     async def github_get_issue(number: int, context: ToolContext, repo: str | None = None) -> str:
         client = await _client(context)
-        return await client.get_issue(_repo(repo), int(number))
+        return await client.get_issue(_repo(repo, context), int(number))
 
     @tool(
         "github_get_pull_request",
@@ -3480,7 +3493,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         number: int, context: ToolContext, repo: str | None = None
     ) -> str:
         client = await _client(context)
-        return await client.get_pull_request(_repo(repo), int(number))
+        return await client.get_pull_request(_repo(repo, context), int(number))
 
     @tool(
         "github_create_branch",
@@ -3516,7 +3529,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
                 "branch, e.g. 'main')",
                 tool="github_create_branch",
             )
-        return await client.create_branch(_repo(repo), branch=new_branch, from_ref=base_ref)
+        return await client.create_branch(_repo(repo, context), branch=new_branch, from_ref=base_ref)
 
     # D6: caps how much diff text a single confirmation prompt ever carries -- mirrors
     # run_command's max_result_chars / git_diff's own cap (this file's other size-cap
@@ -3539,7 +3552,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
         except ToolExecutionError:
             return None  # no GitHub connection to diff against -- confirmation proceeds without one
         try:
-            repo = _repo(arguments.get("repo") if isinstance(arguments.get("repo"), str) else None)
+            repo = _repo(arguments.get("repo") if isinstance(arguments.get("repo"), str) else None, context)
         except ToolExecutionError:
             return None
         branch = str(arguments.get("branch") or "")
@@ -3602,7 +3615,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
     ) -> str:
         repo = _delivery_guard(context, tool="github_commit_files", repo=repo, branch=branch) or repo
         client = await _client(context)
-        slug = _repo(repo)
+        slug = _repo(repo, context)
         if not isinstance(files, Mapping) or not files:
             raise ToolExecutionError(
                 "files must be a non-empty object mapping each file path to its full new text",
@@ -3692,7 +3705,7 @@ def build_github_tools(client_resolver: Any, *, default_repo: str = "") -> list[
                 tool="github_create_draft_pull_request",
             )
         return await client.create_draft_pull_request(
-            _repo(repo), branch=head, base=base_branch, title=title, body=body
+            _repo(repo, context), branch=head, base=base_branch, title=title, body=body
         )
 
     return [

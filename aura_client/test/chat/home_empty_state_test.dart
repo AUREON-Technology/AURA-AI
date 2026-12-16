@@ -134,6 +134,13 @@ void main() {
       expect(find.byType(EmptyStateChat), findsOneWidget);
       expect(find.byKey(const ValueKey('chat-composer-pill')), findsOneWidget);
       expect(find.text(en.homeDisclaimer), findsOneWidget);
+      // The settings sit above the box, and the header has no settings button yet.
+      expect(find.byKey(const ValueKey('chat-settings-row')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-settings-button')), findsNothing);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('chat-settings-row'))).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('chat-composer-pill'))).top),
+      );
       final field = tester.getRect(find.byKey(const ValueKey('chat-composer-field')));
       expect(tester.getTopLeft(find.text(en.homeDisclaimer)).dy, greaterThan(field.bottom));
       // Send keeps its name for a screen reader.
@@ -155,7 +162,8 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a chat with messages keeps the ordinary composer and no disclaimer', (tester) async {
+    testWidgets('a chat with messages keeps the box, moves the settings to the header and drops the disclaimer',
+        (tester) async {
       await pump(tester, messages: [
         Message(
           id: 'm1',
@@ -166,7 +174,11 @@ void main() {
         ),
       ]);
       expect(find.byType(EmptyStateChat), findsNothing);
-      expect(find.byKey(const ValueKey('chat-composer-pill')), findsNothing);
+      // The same rounded box, now without the settings row above it: they sit behind the
+      // header's settings button, so the box takes the full width.
+      expect(find.byKey(const ValueKey('chat-composer-pill')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-settings-row')), findsNothing);
+      expect(find.byKey(const ValueKey('chat-settings-button')), findsOneWidget);
       expect(find.text(en.homeDisclaimer), findsNothing);
       await unmount(tester);
     });

@@ -263,6 +263,8 @@ def build_delegation_tools(
             # The same open desktop workspace (AG-028): without it an Engineer child works in the
             # daemon's "first granted root", not the folder the person has open.
             workspace_root=(context.metadata or {}).get("workspace_root"),
+            # The repository the parent chat chose, so a helper reads and writes the same one.
+            chat_repo=(context.metadata or {}).get("chat_repo"),
             # The same person's clock: a delegated sub-turn writing a calendar event reads "14:30"
             # in the user's zone, not the server's.
             timezone=context.timezone,
