@@ -511,48 +511,61 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                     ),
                   ),
                 ),
-                if (voiceNoteAvailable())
-                  VoiceRecorderButton(
-                    enabled: !locked,
-                    onTranscribed: (text) {
-                      final existing = widget.controller.text;
-                      _setText(existing.isEmpty ? text : '$existing $text');
-                    },
-                  ),
-                // Queuing from a phone, where Enter breaks the line: shown only while a reply
-                // streams and something is typed.
-                if (isStreaming && fieldEnabled)
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: widget.controller,
-                    builder: (context, value, _) => value.text.trim().isEmpty
-                        ? const SizedBox.shrink()
-                        : IconButton(
+                // One button on the right: the mic while the box is empty, Send once something is
+                // typed or an image waits, and Stop while a reply streams. While a reply streams
+                // and text is typed, Queue sits before Stop.
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: widget.controller,
+                  builder: (context, value, _) {
+                    final hasText = value.text.trim().isNotEmpty;
+                    final hasImages = ref.watch(pendingChatImagesProvider(id)).isNotEmpty;
+                    final showMic = !isStreaming && !hasText && !hasImages && voiceNoteAvailable();
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isStreaming && fieldEnabled && hasText)
+                          IconButton(
                             key: const ValueKey('chat-queue-button'),
                             tooltip: l10n.chatQueueButton,
                             icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
                             onPressed: _queue,
                           ),
-                  ),
-                const SizedBox(width: AuraSpacing.sm),
-                Container(
-                  // A round Send in the accent, at the end of the box.
-                  decoration: BoxDecoration(color: palette.brand, shape: BoxShape.circle),
-                  // While a response streams, Send becomes Stop: it unlocks the chat at once and
-                  // keeps whatever text already arrived (F-31).
-                  child: isStreaming
-                      ? IconButton(
-                          key: const ValueKey('chat-stop-button'),
-                          tooltip: l10n.chatStopGenerating,
-                          icon: Icon(Icons.stop_rounded, color: palette.onBrand),
-                          onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(id),
-                        )
-                      : IconButton(
-                          tooltip: l10n.chatSend,
-                          icon: Icon(Icons.arrow_upward, color: palette.onBrand),
-                          onPressed: locked || queued != null
-                              ? null
-                              : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
-                        ),
+                        if (showMic)
+                          VoiceRecorderButton(
+                            key: const ValueKey('chat-voice-button'),
+                            enabled: !locked,
+                            onTranscribed: (text) {
+                              final existing = widget.controller.text;
+                              _setText(existing.isEmpty ? text : '$existing $text');
+                            },
+                          )
+                        else ...[
+                          const SizedBox(width: AuraSpacing.xs),
+                          Container(
+                            // A round Send in the accent, at the end of the box.
+                            decoration: BoxDecoration(color: palette.brand, shape: BoxShape.circle),
+                            // While a response streams, Send becomes Stop: it unlocks the chat at
+                            // once and keeps whatever text already arrived (F-31).
+                            child: isStreaming
+                                ? IconButton(
+                                    key: const ValueKey('chat-stop-button'),
+                                    tooltip: l10n.chatStopGenerating,
+                                    icon: Icon(Icons.stop_rounded, color: palette.onBrand),
+                                    onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(id),
+                                  )
+                                : IconButton(
+                                    key: const ValueKey('chat-send-button'),
+                                    tooltip: l10n.chatSend,
+                                    icon: Icon(Icons.arrow_upward, color: palette.onBrand),
+                                    onPressed: locked || queued != null
+                                        ? null
+                                        : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
+                                  ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ],
             ),

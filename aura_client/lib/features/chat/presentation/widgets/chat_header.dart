@@ -66,12 +66,22 @@ class ChatHeader extends ConsumerWidget {
           // No persona picker (ADR-079): the server picks the agent for each message, and the
           // reply says who answered.
           if (isMobile)
-            const Spacer()
+            Expanded(
+              // Once the chat has started, the model and repository it runs on show here, and
+              // tapping them opens its settings. A new chat shows them as chips above the box.
+              child: settingsConversationId == null
+                  ? const SizedBox.shrink()
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ChatSettingsSubtitle(conversationId: settingsConversationId!),
+                    ),
+            )
           else
             Expanded(
               child: _DesktopTitle(
                 palette: palette,
                 status: ref.watch(aiRouterStatusProvider),
+                conversationId: settingsConversationId,
               ),
             ),
           if (settingsConversationId case final id?) ChatSettingsButton(conversationId: id),
@@ -146,7 +156,11 @@ class _DesktopTitle extends StatelessWidget {
   final AuraPalette palette;
   final AIRouterStatus status;
 
-  const _DesktopTitle({required this.palette, required this.status});
+  /// When set, the second line names this chat's model and repository (tap to change them)
+  /// instead of the router's live status.
+  final String? conversationId;
+
+  const _DesktopTitle({required this.palette, required this.status, this.conversationId});
 
   @override
   Widget build(BuildContext context) {
@@ -170,18 +184,21 @@ class _DesktopTitle extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                context.l10n.chatHeaderStatus(
-                  status.activeModel,
-                  status.status,
-                  status.latencyMs.toStringAsFixed(0),
+            if (conversationId case final id?)
+              Flexible(child: ChatSettingsSubtitle(conversationId: id, fontSize: 11))
+            else
+              Expanded(
+                child: Text(
+                  context.l10n.chatHeaderStatus(
+                    status.activeModel,
+                    status.status,
+                    status.latencyMs.toStringAsFixed(0),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: palette.textSecondary),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: palette.textSecondary),
               ),
-            ),
           ],
         ),
       ],

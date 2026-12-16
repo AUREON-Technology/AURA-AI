@@ -131,6 +131,23 @@ void main() {
     });
   });
 
+  group('top bar subtitle', () {
+    testWidgets('names the model, adds the repository once chosen, and opens the sheet', (tester) async {
+      final container = await pump(tester, const ChatSettingsSubtitle(conversationId: 'c1'));
+      expect(find.text(en.chatModelAutomatic), findsOneWidget);
+      expect(find.text('app'), findsNothing);
+
+      await container.read(chatRepoChoiceProvider('c1').notifier).choose('acme/app');
+      await tester.pump();
+      expect(find.text(en.chatModelAutomatic), findsOneWidget);
+      expect(find.text('app'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('chat-settings-subtitle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat-settings-sheet')), findsOneWidget);
+    });
+  });
+
   group('+ menu', () {
     testWidgets('offers images and a document, and the document item starts the picker', (tester) async {
       var picked = 0;

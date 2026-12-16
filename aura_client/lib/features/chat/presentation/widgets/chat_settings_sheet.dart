@@ -183,3 +183,56 @@ class ChatSettingsSheet extends ConsumerWidget {
     );
   }
 }
+
+/// The top bar's second line once a chat has started: the model this chat uses and, when one is
+/// picked, its repository ("Automatic · aura-ai ›"). Tapping it opens the same settings sheet as
+/// [ChatSettingsButton], so the person can see what the chat runs on without opening anything.
+class ChatSettingsSubtitle extends ConsumerWidget {
+  const ChatSettingsSubtitle({super.key, required this.conversationId, this.fontSize = 12});
+
+  final String conversationId;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AuraPalette.of(context);
+    final choice = ref.watch(chatModelChoiceProvider(conversationId));
+    final models = choice.model == null
+        ? const <CatalogModel>[]
+        : ref.watch(modelSettingsProvider).asData?.value.models ?? const <CatalogModel>[];
+    final model = chatModelChoiceLabel(context, choice, models);
+    final repo = ref.watch(chatRepoChoiceProvider(conversationId));
+    final style = TextStyle(fontSize: fontSize, color: palette.textSecondary);
+    return Semantics(
+      button: true,
+      label: context.l10n.chatSettingsTitle,
+      child: InkWell(
+        key: const ValueKey('chat-settings-subtitle'),
+        borderRadius: BorderRadius.circular(AuraRadius.sm),
+        onTap: () => showChatSettingsSheet(context, conversationId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(model, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+              ),
+              if (repo != null) ...[
+                Text(_subtitleDot, style: style),
+                Icon(Icons.folder_outlined, size: fontSize + 1, color: palette.textSecondary),
+                const SizedBox(width: 2),
+                Flexible(
+                  child: Text(repoShortName(repo), maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                ),
+              ],
+              Icon(Icons.chevron_right, size: fontSize + 4, color: palette.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _subtitleDot = ' · ';

@@ -190,7 +190,8 @@ void main() {
 
     expect(container.read(streamingMessageIdProvider('default_session')), isNull);
     expect(find.byTooltip(_stopLabel), findsNothing);
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+    // The box is empty, so the one button on the right is the mic again.
+    expect(find.byKey(const ValueKey('chat-voice-button')), findsOneWidget);
     semantics.dispose();
   });
 

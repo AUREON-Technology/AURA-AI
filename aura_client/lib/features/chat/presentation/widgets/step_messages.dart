@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -7,13 +9,14 @@ import '../../data/turn_meta.dart';
 import 'sandbox_diff_view.dart';
 import 'step_log_panel.dart';
 
-/// A reply's steps as one small message each, above the answer: what is being done now and what
-/// is done. A command shows the command it runs (never its output) and a file step shows the
-/// file and its line counts, so the person can follow the work as it happens.
+/// A reply's steps, above the answer: what is being done now and what is done. All steps sit in
+/// one card, one line each, joined by a thin line down their icons; the running step counts its
+/// seconds. A command shows the command it runs (never its output) and a file step shows the file,
+/// its line counts and, once done, the first lines it changed.
 ///
-/// Once the reply has finished, the finished steps fold into one line ("Worked through 5 steps in
-/// 9 s") that opens them again. A step that failed, was blocked or only partly worked always
-/// stays in view: a short view never hides trouble.
+/// Once the reply has finished, the steps fold into one line ("Worked through 5 steps in 9 s") that
+/// opens them again. A step that failed, was blocked or only partly worked stays in view in its
+/// own card ("1 step needs a look"): a short view never hides trouble.
 class StepMessages extends StatefulWidget {
   const StepMessages({super.key, required this.steps, this.live = false});
 
@@ -38,7 +41,7 @@ class _StepMessagesState extends State<StepMessages> {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final fold = !widget.live && !_expanded;
-    final shown = fold ? steps.where(_isTrouble).toList() : steps;
+    final trouble = fold ? steps.where(_isTrouble).toList() : const <TurnStep>[];
     final totalMs = steps.fold<double>(0, (t, s) => t + (s.elapsedMs ?? 0));
 
     return Column(
@@ -69,10 +72,28 @@ class _StepMessagesState extends State<StepMessages> {
               ),
             ),
           ),
-        for (var i = 0; i < shown.length; i++) ...[
-          if (i > 0 || fold) const SizedBox(height: AuraSpacing.xs),
-          StepMessage(key: Key('step-message-${shown[i].stepId ?? i}'), step: shown[i], live: widget.live),
+        if (trouble.isNotEmpty) ...[
+          const SizedBox(height: AuraSpacing.xs),
+          _StepCard(
+            key: const Key('step-messages-trouble'),
+            trouble: true,
+            header: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, size: 16, color: palette.warning),
+                const SizedBox(width: AuraSpacing.sm),
+                Expanded(
+                  child: Text(
+                    l10n.chatStepsNeedLook(trouble.length),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.textPrimary),
+                  ),
+                ),
+              ],
+            ),
+            steps: trouble,
+            live: false,
+          ),
         ],
+        if (!fold) _StepCard(key: const Key('step-messages-card'), steps: steps, live: widget.live),
         if (!widget.live && _expanded)
           TextButton.icon(
             key: const Key('step-messages-hide'),
@@ -81,6 +102,45 @@ class _StepMessagesState extends State<StepMessages> {
             label: Text(l10n.chatStepsHide),
           ),
       ],
+    );
+  }
+}
+
+/// One card of steps, one line each, joined by a thin line down their icons.
+class _StepCard extends StatelessWidget {
+  const _StepCard({super.key, required this.steps, required this.live, this.header, this.trouble = false});
+
+  final List<TurnStep> steps;
+  final bool live;
+  final Widget? header;
+  final bool trouble;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm),
+      decoration: BoxDecoration(
+        color: palette.surfaceVariant,
+        borderRadius: BorderRadius.circular(AuraRadius.md),
+        border: Border.all(color: trouble ? palette.warning.withValues(alpha: 0.5) : palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (header != null) ...[header!, const SizedBox(height: AuraSpacing.xs)],
+          for (var i = 0; i < steps.length; i++)
+            StepMessage(
+              key: Key('step-message-${steps[i].stepId ?? i}'),
+              step: steps[i],
+              live: live,
+              inList: true,
+              connectBelow: i < steps.length - 1,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -98,13 +158,18 @@ String stepSeconds(double ms) {
   return s < 10 ? s.toStringAsFixed(1) : s.round().toString();
 }
 
-/// One step as a small card: a spinner while it runs, a tick and its time when done, red when it
-/// failed. Its title says what kind of work it is in plain words.
+/// One step: a spinner and a running count of seconds while it runs, a tick and its time when
+/// done, red when it failed. Its title says what kind of work it is in plain words.
+///
+/// On its own it is a small card. In a list of steps ([inList]) it is one line of that list's card,
+/// and [connectBelow] draws the thin line from its icon down to the next step's.
 class StepMessage extends StatelessWidget {
-  const StepMessage({super.key, required this.step, this.live = false});
+  const StepMessage({super.key, required this.step, this.live = false, this.inList = false, this.connectBelow = false});
 
   final TurnStep step;
   final bool live;
+  final bool inList;
+  final bool connectBelow;
 
   bool get _running => step.status == 'running';
   bool get _done => step.status == 'succeeded' || step.status == 'done';
@@ -160,6 +225,126 @@ class StepMessage extends StatelessWidget {
         detail != null &&
         detail.isNotEmpty;
     final diff = step.diff;
+    final preview = _done && isFileTool && diff != null ? previewDiff(diff) : null;
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title(context),
+                style: TextStyle(fontSize: 13, color: _failed ? palette.danger : palette.textPrimary),
+              ),
+            ),
+            if (_done && step.elapsedMs != null)
+              Text(
+                l10n.chatStepElapsed(stepSeconds(step.elapsedMs!)),
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
+              )
+            else if (_running && live)
+              _LiveSeconds(style: TextStyle(fontSize: 12, color: palette.brandOnSurfaceText)),
+          ],
+        ),
+        // A command and a file path are Latin text: they read left to right in Arabic too.
+        if (command != null && command.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              shellLine(command),
+              key: const Key('step-message-command'),
+              textDirection: TextDirection.ltr,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: code.copyWith(color: palette.textSecondary),
+            ),
+          ),
+        if (path != null && path.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Wrap(
+                spacing: AuraSpacing.sm,
+                children: [
+                  Text(path, key: const Key('step-message-path'), style: code.copyWith(color: palette.textSecondary)),
+                  if ((step.added ?? 0) > 0)
+                    Text(addedCount(step.added!), style: code.copyWith(color: palette.success)),
+                  if ((step.removed ?? 0) > 0)
+                    Text(removedCount(step.removed!), style: code.copyWith(color: palette.danger)),
+                ],
+              ),
+            ),
+          ),
+        if (showDetail)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              step.status == 'blocked' ? l10n.chatStepBlocked(detail) : detail,
+              style: TextStyle(fontSize: 12, color: step.status == 'failed' ? palette.danger : palette.warning),
+            ),
+          ),
+        // The first lines the step changed, so the change can be read without opening it.
+        if (preview != null)
+          Container(
+            key: const Key('step-message-diff-preview'),
+            margin: const EdgeInsets.only(top: AuraSpacing.xs),
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: palette.background,
+              borderRadius: BorderRadius.circular(AuraRadius.sm),
+              border: Border.all(color: palette.border),
+            ),
+            child: SandboxDiffView(diffText: preview, lineNumbers: true, hunkHeaders: false),
+          ),
+        if (_done && isFileTool && diff != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const Key('step-message-open-change'),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () => showStepChangeSheet(context, path: path, diff: diff),
+              child: Text(l10n.chatStepOpenChange),
+            ),
+          ),
+      ],
+    );
+
+    if (inList) {
+      // The connector is drawn behind the line, from under the icon to the line's bottom edge,
+      // so it reaches the next step's icon whatever the line's height.
+      return Stack(
+        children: [
+          if (connectBelow)
+            PositionedDirectional(
+              start: 7.5,
+              top: 22,
+              bottom: 0,
+              child: Container(key: const Key('step-connector'), width: 1, color: palette.border),
+            ),
+          Padding(
+            padding: EdgeInsets.only(bottom: connectBelow ? AuraSpacing.sm : 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: SizedBox(width: 16, height: 16, child: _icon(palette)),
+                ),
+                const SizedBox(width: AuraSpacing.sm),
+                Expanded(child: content),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     return Container(
       width: double.infinity,
@@ -177,84 +362,7 @@ class StepMessage extends StatelessWidget {
             child: SizedBox(width: 16, height: 16, child: _icon(palette)),
           ),
           const SizedBox(width: AuraSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(title(context), style: TextStyle(fontSize: 13, color: palette.textPrimary)),
-                    ),
-                    if (_done && step.elapsedMs != null)
-                      Text(
-                        l10n.chatStepElapsed(stepSeconds(step.elapsedMs!)),
-                        style: TextStyle(fontSize: 12, color: palette.textSecondary),
-                      ),
-                  ],
-                ),
-                // A command and a file path are Latin text: they read left to right in Arabic too.
-                if (command != null && command.trim().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      shellLine(command),
-                      key: const Key('step-message-command'),
-                      textDirection: TextDirection.ltr,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: code.copyWith(color: palette.textSecondary),
-                    ),
-                  ),
-                if (path != null && path.trim().isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Wrap(
-                        spacing: AuraSpacing.sm,
-                        children: [
-                          Text(
-                            path,
-                            key: const Key('step-message-path'),
-                            style: code.copyWith(color: palette.textSecondary),
-                          ),
-                          if ((step.added ?? 0) > 0)
-                            Text(addedCount(step.added!), style: code.copyWith(color: palette.success)),
-                          if ((step.removed ?? 0) > 0)
-                            Text(removedCount(step.removed!), style: code.copyWith(color: palette.danger)),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (showDetail)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      step.status == 'blocked' ? l10n.chatStepBlocked(detail) : detail,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: step.status == 'failed' ? palette.danger : palette.warning,
-                      ),
-                    ),
-                  ),
-                if (_done && isFileTool && diff != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      key: const Key('step-message-open-change'),
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () => showStepChangeSheet(context, path: path, diff: diff),
-                      child: Text(l10n.chatStepOpenChange),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          Expanded(child: content),
         ],
       ),
     );
@@ -270,6 +378,91 @@ class StepMessage extends StatelessWidget {
       'skipped' => Icon(Icons.arrow_forward, size: 16, color: palette.textSecondary),
       _ => Icon(Icons.circle_outlined, size: 16, color: palette.textSecondary),
     };
+  }
+}
+
+/// The start of a unified [diff], for a step's inline preview: from its first hunk, at most
+/// [maxChanged] added or removed lines and [maxRows] lines in all. Null when it has no change.
+String? previewDiff(String diff, {int maxChanged = 4, int maxRows = 6}) {
+  final out = <String>[];
+  var changed = 0;
+  var rows = 0;
+  var inHunk = !diff.contains('\n@@') && !diff.startsWith('@@');
+  for (final line in diff.split('\n')) {
+    if (line.startsWith('@@')) {
+      if (changed > 0) break;
+      inHunk = true;
+      out
+        ..clear()
+        ..add(line);
+      rows = 0;
+      continue;
+    }
+    if (!inHunk || line.isEmpty) continue;
+    if (line.startsWith('diff --git') || line.startsWith('index ') || line.startsWith('--- ') || line.startsWith('+++ ')) {
+      continue;
+    }
+    final isChange = line.startsWith('+') || line.startsWith('-');
+    // Context before the first change is cut down to one line, so the change itself shows.
+    if (!isChange && changed == 0 && rows >= 1) {
+      out.removeAt(out.length - 1);
+      rows--;
+      _shiftHunk(out);
+    }
+    out.add(line);
+    rows++;
+    if (isChange) changed++;
+    if (changed >= maxChanged || rows >= maxRows) break;
+  }
+  return changed == 0 ? null : '${out.join('\n')}\n';
+}
+
+/// Moves the hunk header in [out] down by one line on both sides, after a context line before it
+/// was dropped, so the preview's line numbers stay right.
+void _shiftHunk(List<String> out) {
+  if (out.isEmpty || !out.first.startsWith('@@')) return;
+  final m = RegExp(r'^@@ -(\d+)(,\d+)? \+(\d+)(,\d+)? @@(.*)$').firstMatch(out.first);
+  if (m == null) return;
+  final oldNo = int.parse(m.group(1)!) + 1;
+  final newNo = int.parse(m.group(3)!) + 1;
+  out[0] = '@@ -$oldNo +$newNo @@';
+}
+
+/// The seconds a running step has taken so far, counted from when it first showed.
+class _LiveSeconds extends StatefulWidget {
+  const _LiveSeconds({required this.style});
+
+  final TextStyle style;
+
+  @override
+  State<_LiveSeconds> createState() => _LiveSecondsState();
+}
+
+class _LiveSecondsState extends State<_LiveSeconds> {
+  var _seconds = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _seconds++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      context.l10n.chatStepElapsed(_seconds.toString()),
+      key: const Key('step-message-live-seconds'),
+      style: widget.style,
+    );
   }
 }
 

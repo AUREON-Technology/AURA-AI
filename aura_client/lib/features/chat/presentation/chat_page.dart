@@ -258,7 +258,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
                           // Selectable, so any part of an answer can be copied (a browser and a
                           // desktop window have no other way to get text out of the app).
-                          return SelectionArea(child: ListView.builder(
+                          final list = SelectionArea(child: ListView.builder(
                             controller: _scrollController,
                             padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.xl, vertical: AuraSpacing.lg),
                             itemCount: itemCount,
@@ -284,6 +284,23 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                               );
                             },
                           ));
+                          // While AURA answers, scrolling up shows a Latest button to come back.
+                          return Stack(
+                            children: [
+                              list,
+                              PositionedDirectional(
+                                start: 0,
+                                end: 0,
+                                bottom: AuraSpacing.md,
+                                child: Center(
+                                  child: JumpToLatestButton(
+                                    controller: _scrollController,
+                                    working: ref.watch(streamingMessageIdProvider(activeSessionId)) != null,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
                         },
                         loading: () => Center(child: CircularProgressIndicator(color: palette.brand)),
                         error: (err, _) => Center(

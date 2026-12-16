@@ -18039,6 +18039,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{Worked through 1 step in {seconds} s} other{Worked through {count} steps in {seconds} s}}'**
   String chatStepsWorkedThrough(int count, String seconds);
+
+  /// Chat reply: header of the card that keeps failed or blocked steps in view after the steps fold
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 step needs a look} other{{count} steps need a look}}'**
+  String chatStepsNeedLook(int count);
+
+  /// Chat reply: header of the card listing the files the Engineer changed
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file changed} other{{count} files changed}}'**
+  String chatFilesChangedCount(int count);
+
+  /// Files changed card: badge on a file the Engineer created
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get chatFileNew;
+
+  /// Files changed card: button that shows every change in one sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Open changes'**
+  String get chatOpenChanges;
+
+  /// Chat: floating button shown when scrolled up while AURA works; goes to the newest message
+  ///
+  /// In en, this message translates to:
+  /// **'Latest'**
+  String get chatJumpToLatest;
+
+  /// Chat: screen-reader hint and tooltip of the Latest button
+  ///
+  /// In en, this message translates to:
+  /// **'Go to the newest message'**
+  String get chatJumpToLatestHint;
 }
 
 class _AppLocalizationsDelegate

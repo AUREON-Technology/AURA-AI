@@ -34,6 +34,7 @@ import 'skill_proposal_card.dart';
 import 'incomplete_plan_notice.dart';
 import 'loop_notes_row.dart';
 import 'step_log_panel.dart';
+import 'files_changed_card.dart';
 import 'step_messages.dart';
 import 'streaming_message_skeleton.dart';
 import '../../data/tool_catalog_repository.dart';
@@ -452,6 +453,8 @@ class MessageBubble extends ConsumerWidget {
                         live: isStreaming,
                       ),
                     ],
+                    // What the Engineer changed, once its answer is in: each file, and every change.
+                    if (stepMessages && !isStreaming) FilesChangedCard(steps: turnMeta.steps),
                     if (turnMeta.steps.isNotEmpty && !stepMessages) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       StepLogPanel(

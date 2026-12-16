@@ -3,11 +3,13 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-16** (chat box and step messages; see the 2026-12-16 update below).
+[README.md](README.md). **Last updated 2026-12-16** (chat design polish; see the 2026-12-16 updates below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-16 (chat design polish, branch `claude/chat-design-polish`, draft PR; not run on a desktop).** The desktop chat gets the same polish as the phone (see MOBILE_APP_STATUS.md): one button on the right of the box, the model and repository under the title in a started chat (in place of the live router status line), compact steps, the Latest button, changed lines inside file steps and the Files changed card. The IDE's Agent panel shares the box, so it gets the one button too.
 
 **Update 2026-12-16 (chat box and step messages, branch `claude/chat-box-steps`, draft PR; not run on a desktop).** The desktop chat gets the same box and step messages as the phone (see MOBILE_APP_STATUS.md). The IDE's Agent panel has no chat header, so its settings row (Sources & tools, Model, Repository) stays above the box after the chat starts.
 

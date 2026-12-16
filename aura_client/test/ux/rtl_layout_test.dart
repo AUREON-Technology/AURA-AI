@@ -143,6 +143,9 @@ void main() {
         ),
       );
       await tester.pump();
+      // One button on the right: the mic while the box is empty, Send once there is text.
+      await tester.enterText(find.byType(TextField), 'مرحبا');
+      await tester.pump();
 
       expect(tester.takeException(), isNull);
       final send = find.byTooltip(_ar.chatSend);
