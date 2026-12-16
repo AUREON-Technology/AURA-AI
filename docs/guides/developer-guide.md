@@ -261,6 +261,22 @@ Take a backup first (`docs/deployment/backups.md`). Tests that downgrade on purp
 from `tests/postgres_migrations.py::alembic`; pass `allow_destructive=False` to see the refusal.
 `0019` and `0030` still refuse on their own while they hold data the downgrade cannot restore.
 
+## Migrations run while the old release is still serving
+
+`alembic upgrade head` is the pre-deploy step, so it runs against a database the previous release is
+using (KAN-256). `alembic/env.py` therefore connects with `lock_timeout = 5s` and
+`statement_timeout = 150s` (`infrastructure/db/migration_safety.py`; override with
+`AURA_MIGRATION_LOCK_TIMEOUT` / `AURA_MIGRATION_STATEMENT_TIMEOUT`, `0` switches one off for a deliberate
+backfill), and retries the whole upgrade, which is one transaction, up to three times when a lock cannot
+be had. Any other failure is not retried.
+
+A revision after `0058` must also be safe for that overlap, and `tests/unit/test_migration_safety.py`
+fails it otherwise: no `DROP COLUMN`/`DROP TABLE`, `RENAME`, `SET NOT NULL`, column type change or
+`TRUNCATE` in `upgrade()`, and no plain `CREATE INDEX` on a table that already exists. Build such an
+index with `create_index_concurrently(...)` (and drop it with `drop_index_concurrently`). A change that
+cannot be additive says why in a `# rolling-deploy: allow <reason>` comment in the revision, so a reviewer
+sees the decision in the diff; split it across two releases where you can.
+
 ## Persistent engineer workspaces
 
 Server-side Engineer tools use durable per-(user, repository) Docker workspaces when

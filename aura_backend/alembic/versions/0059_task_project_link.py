@@ -21,26 +21,20 @@ from typing import Sequence, Union
 
 from alembic import op
 
+from infrastructure.db.migration_safety import create_index_concurrently, drop_index_concurrently
+
 revision: str = "0059"
 down_revision: Union[str, None] = "0058"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-UPGRADE_STATEMENTS = (
-    "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS project_id UUID REFERENCES projects (id) ON DELETE SET NULL",
-    "CREATE INDEX IF NOT EXISTS ix_tasks_user_project ON tasks (user_id, project_id)",
-)
-DOWNGRADE_STATEMENTS = (
-    "DROP INDEX IF EXISTS ix_tasks_user_project",
-    "ALTER TABLE tasks DROP COLUMN IF EXISTS project_id",
-)
-
-
 def upgrade() -> None:
-    for statement in UPGRADE_STATEMENTS:
-        op.execute(statement)
+    # Additive and nullable: the previous release, still serving during the deploy, never names the column.
+    op.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS project_id UUID REFERENCES projects (id) ON DELETE SET NULL")
+    # `tasks` is large in production: build the index without blocking writes (KAN-256).
+    create_index_concurrently("ix_tasks_user_project", "tasks", ("user_id", "project_id"))
 
 
 def downgrade() -> None:
-    for statement in DOWNGRADE_STATEMENTS:
-        op.execute(statement)
+    drop_index_concurrently("ix_tasks_user_project")
+    op.execute("ALTER TABLE tasks DROP COLUMN IF EXISTS project_id")
