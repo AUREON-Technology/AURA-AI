@@ -262,6 +262,32 @@ void main() {
     });
   });
 
+  group('a reply after approval carries on the held turn', () {
+    test('it is labelled with the agent that led the held turn, and the held reply says so', () async {
+      await seedHeldTurn();
+      final c = session();
+      final repo = c.read(chatRepositoryProvider);
+      await repo.rehydratePendingConfirmations('conv-1');
+
+      await repo.confirmPendingCalls(conversationId: 'conv-1', calls: c.read(pendingConfirmationProvider));
+
+      final reply = (await db.select(db.messages).get()).lastWhere((m) => m.role == 'assistant' && m.id != 'a1');
+      expect(TurnMeta.decode(reply.turnMetaJson).continuesAgent, 'engineer');
+      final held = TurnMeta.decode((await row('a1')).turnMetaJson);
+      expect(held.continuedBelow, isTrue);
+      expect(held.confirmationResolved, isTrue);
+    });
+
+    test('a declined call does not say the work continued', () async {
+      await seedHeldTurn();
+      final c = session();
+      await c.read(chatRepositoryProvider).rehydratePendingConfirmations('conv-1');
+      await c.read(chatRepositoryProvider).rejectPendingCalls(c.read(pendingConfirmationProvider));
+
+      expect(TurnMeta.decode((await row('a1')).turnMetaJson).continuedBelow, isFalse);
+    });
+  });
+
   group('G-14b: an expired approval', () {
     Future<Message> approveExpired(Object? failure, List<SseChatEvent>? frames, {String? approvalStatus}) async {
       await seedHeldTurn();

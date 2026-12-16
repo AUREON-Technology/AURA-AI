@@ -106,6 +106,15 @@ String chatUnavailableText(Object? details, {String? agentId}) {
   return agentId == 'engineer' ? _en.engineerUnavailableNotice : _en.chatPrivateContentUnavailableNotice;
 }
 
+/// Earlier wordings of the two notices above, still stored on older rows: they told the person to
+/// turn features off without naming the cause. Matched so those rows show today's notice.
+const _legacyEngineerUnavailableText =
+    "The Engineer can't work on this server yet: it has no model that is allowed to handle your code. "
+    'Ask whoever runs your AURA server to set one up.';
+const _legacyPrivateContentUnavailableText =
+    'This server has no model that may read private content, and this message used some (your '
+    "documents, memories or a tool's results). Turn off Knowledge, Memory and Tools for it and ask again.";
+
 /// The Engineer refusal rows above are stored in English (they are persisted and synced as the
 /// turn's text); this is the same notice in the language on screen, or null when [content] is
 /// not one of them. The limit row keeps its stored reset time and only rewraps it.
@@ -113,8 +122,12 @@ String? localizedEngineerRefusal(String content, AppLocalizations l10n) {
   if (content == kChatEngineerConsentNeededText) return l10n.engineerConsentNeededNotice;
   if (content == kChatModelOverrideNeededText) return l10n.chatModelOverrideNeededNotice;
   if (content == kChatModelUnavailableText) return l10n.chatModelUnavailableNotice;
-  if (content == _en.engineerUnavailableNotice) return l10n.engineerUnavailableNotice;
-  if (content == _en.chatPrivateContentUnavailableNotice) return l10n.chatPrivateContentUnavailableNotice;
+  if (content == _en.engineerUnavailableNotice || content == _legacyEngineerUnavailableText) {
+    return l10n.engineerUnavailableNotice;
+  }
+  if (content == _en.chatPrivateContentUnavailableNotice || content == _legacyPrivateContentUnavailableText) {
+    return l10n.chatPrivateContentUnavailableNotice;
+  }
   if (content == _en.engineerLimitReachedNoTime) return l10n.engineerLimitReachedNoTime;
   const marker = '\u0000';
   final template = _en.engineerLimitReached(marker);

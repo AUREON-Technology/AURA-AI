@@ -176,4 +176,29 @@ void main() {
       expect(previewDiff('@@ -1 +1 @@\n same\n'), isNull);
     });
   });
+
+  group('the folded line counts the plan, not how the turn was set up', () {
+    const route = TurnStep(stepId: 'route', kind: 'route', status: 'succeeded', label: 'Picked Coding Agent');
+    const skill = TurnStep(stepId: 'skill', kind: 'skill', status: 'succeeded', label: 'Used a skill');
+
+    testWidgets('picking the agent and the skill are not counted as steps', (tester) async {
+      await tester.pumpWidget(_app(const StepMessages(steps: [route, skill, _command, _edit])));
+      expect(find.text(en.chatStepsWorkedThrough(2, stepSeconds(3000))), findsOneWidget);
+    });
+
+    testWidgets('while the plan waits for an OK, it says how many steps were planned', (tester) async {
+      await tester.pumpWidget(_app(const StepMessages(
+        steps: [route, skill],
+        plannedSteps: 5,
+        awaitingApproval: true,
+      )));
+      expect(find.text(en.chatStepsPlannedWaiting(5)), findsOneWidget);
+      expect(find.textContaining('Worked through'), findsNothing);
+    });
+
+    testWidgets('a turn that only picked its agent still names its one frame', (tester) async {
+      await tester.pumpWidget(_app(const StepMessages(steps: [route])));
+      expect(find.text(en.chatStepsWorkedThrough(1, stepSeconds(0))), findsOneWidget);
+    });
+  });
 }

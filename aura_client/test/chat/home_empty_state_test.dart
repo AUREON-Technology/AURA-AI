@@ -180,11 +180,12 @@ void main() {
         ),
       ]);
       expect(find.byType(EmptyStateChat), findsNothing);
-      // The same rounded box, now without the settings row above it: they sit behind the
-      // header's settings button, so the box takes the full width.
+      // The same rounded box, now without the settings row above it: on a phone they sit behind
+      // the title's second line (model and repository), so the box takes the full width.
       expect(find.byKey(const ValueKey('chat-composer-pill')), findsOneWidget);
       expect(find.byKey(const ValueKey('chat-settings-row')), findsNothing);
-      expect(find.byKey(const ValueKey('chat-settings-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-settings-subtitle')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-settings-button')), findsNothing);
       expect(find.text(en.homeDisclaimer), findsNothing);
       await unmount(tester);
     });

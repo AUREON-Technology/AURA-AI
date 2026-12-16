@@ -203,5 +203,24 @@ void main() {
     test('anything else is left alone', () {
       expect(localizedEngineerRefusal('Here is the fix.', ar), isNull);
     });
+
+    test('rows stored with the older no-model wording show the new notice that names the cause', () {
+      const oldEngineer = "The Engineer can't work on this server yet: it has no model that is allowed to "
+          'handle your code. Ask whoever runs your AURA server to set one up.';
+      const oldPrivate = 'This server has no model that may read private content, and this message used '
+          "some (your documents, memories or a tool's results). Turn off Knowledge, Memory and Tools for "
+          'it and ask again.';
+      expect(localizedEngineerRefusal(oldEngineer, ar), ar.engineerUnavailableNotice);
+      expect(localizedEngineerRefusal(oldPrivate, ar), ar.chatPrivateContentUnavailableNotice);
+      expect(isChatRefusedText(oldPrivate), isTrue);
+    });
+
+    test('the private-content notice no longer tells the person to turn things off first', () {
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(chatUnavailableText({'data_classification': 'sensitive'}, agentId: 'engineer'),
+          en.engineerUnavailableNotice);
+      expect(en.engineerUnavailableNotice, contains('server owner'));
+      expect(en.chatPrivateContentUnavailableNotice, startsWith("I can't use your documents"));
+    });
   });
 }

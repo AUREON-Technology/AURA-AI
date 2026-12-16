@@ -162,5 +162,29 @@ void main() {
     test('never mid-stream', () {
       expect(showIncompletePlanNotice(TurnMeta(plan: heldPlan), isStreaming: true), isFalse);
     });
+
+    test('not once the person approved the calls and the work went on in the reply below', () {
+      expect(
+        showIncompletePlanNotice(TurnMeta(plan: heldPlan, confirmationResolved: true, continuedBelow: true),
+            isStreaming: false),
+        isFalse,
+      );
+    });
+
+    test('a declined plan is still reported as unfinished', () {
+      expect(
+        showIncompletePlanNotice(TurnMeta(plan: heldPlan, confirmationResolved: true), isStreaming: false),
+        isTrue,
+      );
+    });
+
+    test('the two client-side marks survive being stored', () {
+      final back = TurnMeta.decode(
+        const TurnMeta(continuesAgent: 'coding_agent', continuedBelow: true).encode(),
+      );
+      expect(back.continuesAgent, 'coding_agent');
+      expect(back.continuedBelow, isTrue);
+      expect(TurnMeta.decode(const TurnMeta().encode()).continuesAgent, isNull);
+    });
   });
 }

@@ -23,6 +23,8 @@ class TurnStatusRow extends StatelessWidget {
     if (reasons.contains('tool_failure')) return l10n.chatTurnToolFailed;
     if (reasons.contains('empty_generation_fallback')) return l10n.chatTurnEmptyReply;
     if (reasons.contains('tool_output_dropped')) return l10n.chatTurnToolOutputTrimmed;
+    // Tools left out says more than documents left out (the Coding Agent could not read the repository).
+    if (reasons.contains('private_tools_skipped')) return l10n.chatTurnPrivateToolsSkipped;
     if (reasons.contains('private_context_skipped')) return l10n.chatTurnPrivateContextSkipped;
     if (reasons.contains('knowledge_unavailable')) return l10n.chatTurnKnowledgeUnavailable;
     return null;

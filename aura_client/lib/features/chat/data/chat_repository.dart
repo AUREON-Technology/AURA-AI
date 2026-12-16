@@ -514,6 +514,9 @@ class ChatRepository {
     // The server then runs the turn under the phone's rules. One send only; a retry from the
     // desk is the desk's own turn.
     String? remoteLinkId,
+    // An approval resend: the agent that led the held turn, so the new reply is labelled with it
+    // ("<agent> · after your approval") instead of the persona the resend was asked under.
+    String? continuesAgent,
     Future<void> Function()? onAccepted,
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
@@ -579,6 +582,7 @@ class ChatRepository {
               workspaceRoot: effectiveRoot,
               desktopTaskIsolation: effectiveIsolation,
               inProgress: true,
+              continuesAgent: continuesAgent,
             ).encode(),
           ),
           createdAt: DateTime.now(),
@@ -636,6 +640,7 @@ class ChatRepository {
         images: images,
         workspaceRoot: effectiveRoot,
         desktopTaskIsolation: effectiveIsolation,
+        continuesAgent: continuesAgent,
       );
 
       if (approvalIds.isNotEmpty) {
@@ -660,7 +665,7 @@ class ChatRepository {
       } else if (sseOutcome.outcome == _SseSendOutcome.unavailable) {
         // Deliberately without `kChatConnectionErrorPrefix`: that prefix is what puts a Retry
         // card on the row, and retrying this turn reaches the same refusal.
-        await _updateMessageText(assistantMsgId, chatUnavailableText(sseOutcome.details, agentId: activeAgentId));
+        await _updateMessageText(assistantMsgId, chatUnavailableText(sseOutcome.details, agentId: continuesAgent ?? activeAgentId));
       } else if (sseOutcome.outcome == _SseSendOutcome.consentRequired) {
         // Consent was withdrawn elsewhere, or the notice changed: what this app knew is stale.
         await _updateMessageText(assistantMsgId, kChatEngineerConsentNeededText);
@@ -819,6 +824,8 @@ class ChatRepository {
       // Where the held turn ran -- still known after a restart, unlike the in-memory maps.
       workspaceRoot: heldMeta.workspaceRoot,
       desktopTaskIsolation: heldMeta.desktopTaskIsolation,
+      // The reply carries on the held turn, so it is labelled with the agent that led it.
+      continuesAgent: heldMeta.route?.lead ?? heldMeta.resolvedAgent ?? held.assistant.agentId,
       onAccepted: () async => accepted = true,
     );
     if (!accepted) return false;
@@ -828,7 +835,11 @@ class ChatRepository {
     // The server consumed that whole held turn: the approved calls ran, and anything still
     // needing approval came back under the new turn with fresh ids. The old entries are dead.
     _ref.read(pendingConfirmationProvider.notifier).removeByTurnId(turnId);
-    await _resolveHeldCalls(held.assistant, heldMeta.pendingToolCalls.map((c) => c.approvalId));
+    await _resolveHeldCalls(
+      held.assistant,
+      heldMeta.pendingToolCalls.map((c) => c.approvalId),
+      continuedBelow: true,
+    );
     return true;
   }
 
@@ -938,13 +949,24 @@ class ChatRepository {
 
   /// Persists that the user answered [approvalIds] of [assistant]'s held calls, so they are not
   /// offered again after a restart; the turn is resolved once none is left.
-  Future<void> _resolveHeldCalls(Message assistant, Iterable<String?> approvalIds) async {
+  ///
+  /// [continuedBelow]: the calls were approved and the server carried the turn on in a new reply,
+  /// so this one no longer reads as an unfinished plan.
+  Future<void> _resolveHeldCalls(
+    Message assistant,
+    Iterable<String?> approvalIds, {
+    bool continuedBelow = false,
+  }) async {
     final answered = approvalIds.whereType<String>().toSet();
     final meta = TurnMeta.decode(assistant.turnMetaJson);
     final left = meta.pendingToolCalls.where((c) => !answered.contains(c.approvalId)).toList();
     await _updateMessageTurnMeta(
       assistant.id,
-      meta.copyWith(pendingToolCalls: left, confirmationResolved: left.isEmpty),
+      meta.copyWith(
+        pendingToolCalls: left,
+        confirmationResolved: left.isEmpty,
+        continuedBelow: continuedBelow ? true : null,
+      ),
     );
     await _withdrawAwaitingChips(assistant.id, [
       for (final call in meta.pendingToolCalls)
@@ -1139,6 +1161,7 @@ class ChatRepository {
     List<ChatImageAttachment> images = const [],
     String? workspaceRoot,
     bool desktopTaskIsolation = false,
+    String? continuesAgent,
   }) async {
     final stopwatch = Stopwatch()..start();
     String displayText = "";
@@ -1149,6 +1172,7 @@ class ChatRepository {
       workspaceRoot: workspaceRoot,
       desktopTaskIsolation: desktopTaskIsolation,
       inProgress: true,
+      continuesAgent: continuesAgent,
     );
     final steps = <TurnStep>[];
     final loopNotes = <String>[];
@@ -1322,6 +1346,7 @@ class ChatRepository {
               // resumes it in the same folder and worktree (G-14a, WP4).
               workspaceRoot: workspaceRoot,
               desktopTaskIsolation: desktopTaskIsolation,
+              continuesAgent: continuesAgent,
               // The message id doubles as this turn's scoping key for pending confirmations --
               // stable even when the backend's own `turn_id` is absent (an un-upgraded backend).
               turnId: done.turnId ?? assistantMsgId,

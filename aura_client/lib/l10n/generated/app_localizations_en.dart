@@ -4151,11 +4151,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerUnavailableNotice =>
-      'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.';
+      'I can\'t read your repository yet, because no model on this server is allowed to see private code. The server owner can allow one in the model settings, and then this will work.';
 
   @override
   String get chatPrivateContentUnavailableNotice =>
-      'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.';
+      'I can\'t use your documents, memories or tools yet, because no model on this server is allowed to see private content. The server owner can allow one. You can still ask with Knowledge, Memory and Tools off.';
 
   @override
   String get chatFeatureUnavailableNotice =>
@@ -10715,4 +10715,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatJumpToLatestHint => 'Go to the newest message';
+
+  @override
+  String get chatAfterYourApproval => ' · after your approval';
+
+  @override
+  String get chatApprovedContinuedBelow =>
+      'You approved this, and the work continued below.';
+
+  @override
+  String chatStepsPlannedWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Planned $count steps · waiting for your OK',
+      one: 'Planned 1 step · waiting for your OK',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatTurnPrivateToolsSkipped =>
+      'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.';
 }

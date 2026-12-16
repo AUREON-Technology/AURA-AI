@@ -48,9 +48,10 @@ bool planHasGaps(List<PlanStep> plan) => plan.any((s) => !planStepSettled(s));
 
 /// Whether a finished turn should say its plan did not complete. Not while it streams (a step not
 /// done yet is simply in progress), and not while calls are held for approval: a plan waiting for
-/// the person is pending, not unfinished (UX-04).
+/// the person is pending, not unfinished (UX-04). Nor once the person approved those calls and the
+/// turn carried on in the reply below: its plan continued there.
 bool showIncompletePlanNotice(TurnMeta meta, {required bool isStreaming}) =>
-    !isStreaming && meta.pendingToolCalls.isEmpty && planHasGaps(meta.plan);
+    !isStreaming && !meta.continuedBelow && meta.pendingToolCalls.isEmpty && planHasGaps(meta.plan);
 
 class IncompletePlanNotice extends StatelessWidget {
   const IncompletePlanNotice({super.key, required this.plan});

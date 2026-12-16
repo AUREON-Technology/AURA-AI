@@ -15,8 +15,16 @@ class PersonaBadge extends StatelessWidget {
   final String label;
   final IconData icon;
   final List<String> helpers;
+  // The reply carries on a turn the person approved: "<agent> · after your approval".
+  final bool afterApproval;
 
-  const PersonaBadge({super.key, required this.label, required this.icon, this.helpers = const []});
+  const PersonaBadge({
+    super.key,
+    required this.label,
+    required this.icon,
+    this.helpers = const [],
+    this.afterApproval = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +40,11 @@ class PersonaBadge extends StatelessWidget {
             TextSpan(
               text: label,
               children: [
+                if (afterApproval)
+                  TextSpan(
+                    text: context.l10n.chatAfterYourApproval,
+                    style: style.copyWith(fontWeight: FontWeight.w400, color: palette.textSecondary),
+                  ),
                 if (helpers.isNotEmpty)
                   TextSpan(
                     text: '${context.l10n.chatListSeparator}${context.l10n.chatAgentHelpedBy(helpers.join(context.l10n.chatListSeparator))}',

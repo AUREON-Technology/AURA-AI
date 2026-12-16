@@ -17,13 +17,35 @@ import 'step_log_panel.dart';
 /// Once the reply has finished, the steps fold into one line ("Worked through 5 steps in 9 s") that
 /// opens them again. A step that failed, was blocked or only partly worked stays in view in its
 /// own card ("1 step needs a look"): a short view never hides trouble.
+///
+/// The folded line counts the work only: picking the agent and the skill are shown when opened but
+/// are not steps of the plan. While the plan waits for the person's OK, the line says how many steps
+/// were planned ("Planned 5 steps · waiting for your OK") rather than how few ran before it stopped.
 class StepMessages extends StatefulWidget {
-  const StepMessages({super.key, required this.steps, this.live = false});
+  const StepMessages({
+    super.key,
+    required this.steps,
+    this.live = false,
+    this.plannedSteps = 0,
+    this.awaitingApproval = false,
+  });
 
   final List<TurnStep> steps;
 
   /// Whether the reply is still streaming. Only then can a step be running.
   final bool live;
+
+  /// How many steps the turn's plan has (`TurnMeta.plan`); 0 when it sent none.
+  final int plannedSteps;
+
+  /// Whether the turn's held calls wait for the person's OK right now.
+  final bool awaitingApproval;
+
+  /// Frames that say how the turn was set up, not work it did.
+  static const setupKinds = {'route', 'skill'};
+
+  /// How many [steps] were work, leaving out the setup frames.
+  static int workCount(List<TurnStep> steps) => steps.where((s) => !setupKinds.contains(s.kind)).length;
 
   @override
   State<StepMessages> createState() => _StepMessagesState();
@@ -43,6 +65,11 @@ class _StepMessagesState extends State<StepMessages> {
     final fold = !widget.live && !_expanded;
     final trouble = fold ? steps.where(_isTrouble).toList() : const <TurnStep>[];
     final totalMs = steps.fold<double>(0, (t, s) => t + (s.elapsedMs ?? 0));
+    final work = StepMessages.workCount(steps);
+    final foldText = widget.awaitingApproval && widget.plannedSteps > 0
+        ? l10n.chatStepsPlannedWaiting(widget.plannedSteps)
+        // A turn that only picked its agent still says something true rather than "0 steps".
+        : l10n.chatStepsWorkedThrough(work > 0 ? work : steps.length, stepSeconds(totalMs));
 
     return Column(
       key: const Key('step-messages'),
@@ -59,11 +86,15 @@ class _StepMessagesState extends State<StepMessages> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.check_circle_outline, size: 16, color: palette.textSecondary),
+                  Icon(
+                    widget.awaitingApproval ? Icons.pending_actions_outlined : Icons.check_circle_outline,
+                    size: 16,
+                    color: palette.textSecondary,
+                  ),
                   const SizedBox(width: AuraSpacing.sm),
                   Flexible(
                     child: Text(
-                      l10n.chatStepsWorkedThrough(steps.length, stepSeconds(totalMs)),
+                      foldText,
                       style: TextStyle(fontSize: 13, color: palette.textSecondary),
                     ),
                   ),

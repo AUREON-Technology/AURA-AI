@@ -5537,11 +5537,11 @@
   "@engineerUnavailableMessage": {
     "description": "Engineer tab: why the Engineer is unavailable and what to do"
   },
-  "engineerUnavailableNotice": "The Engineer can't work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.",
+  "engineerUnavailableNotice": "I can't read your repository yet, because no model on this server is allowed to see private code. The server owner can allow one in the model settings, and then this will work.",
   "@engineerUnavailableNotice": {
     "description": "Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)"
   },
-  "chatPrivateContentUnavailableNotice": "This server has no model that may read private content, and this message used some (your documents, memories or a tool's results). Turn off Knowledge, Memory and Tools for it and ask again.",
+  "chatPrivateContentUnavailableNotice": "I can't use your documents, memories or tools yet, because no model on this server is allowed to see private content. The server owner can allow one. You can still ask with Knowledge, Memory and Tools off.",
   "@chatPrivateContentUnavailableNotice": {
     "description": "Chat: a turn refused because it carried sensitive content and no eligible model may receive it (capability_unavailable, data_classification sensitive)"
   },
@@ -11113,5 +11113,13 @@
   "chatJumpToLatest": "Latest",
   "@chatJumpToLatest": {"description": "Chat: floating button shown when scrolled up while AURA works; goes to the newest message"},
   "chatJumpToLatestHint": "Go to the newest message",
-  "@chatJumpToLatestHint": {"description": "Chat: screen-reader hint and tooltip of the Latest button"}
+  "@chatJumpToLatestHint": {"description": "Chat: screen-reader hint and tooltip of the Latest button"},
+  "chatAfterYourApproval": " · after your approval",
+  "@chatAfterYourApproval": {"description": "Chat reply: added after the agent's name on the reply that carries on a turn once the person approved its held calls (starts with a separator)"},
+  "chatApprovedContinuedBelow": "You approved this, and the work continued below.",
+  "@chatApprovedContinuedBelow": {"description": "Chat reply: line on a reply whose held calls the person approved; the work went on in the next reply"},
+  "chatStepsPlannedWaiting": "{count, plural, =1{Planned 1 step · waiting for your OK} other{Planned {count} steps · waiting for your OK}}",
+  "@chatStepsPlannedWaiting": {"description": "Chat reply: the folded steps line while the plan's calls wait for the person's approval", "placeholders": {"count": {"type": "int"}}},
+  "chatTurnPrivateToolsSkipped": "This answer didn't read your files or use tools, because no model on this server is allowed to see private content yet.",
+  "@chatTurnPrivateToolsSkipped": {"description": "Chat: note when the server left out tools whose output is private because no eligible model may receive it (degraded reason private_tools_skipped)"}
 }
