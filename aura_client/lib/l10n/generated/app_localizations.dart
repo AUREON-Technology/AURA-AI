@@ -17865,6 +17865,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'with help from {names}'**
   String chatAgentHelpedBy(String names);
+
+  /// Chat composer: the + button on the left of the message box that opens Attach image and Add a document
+  ///
+  /// In en, this message translates to:
+  /// **'Add image or document'**
+  String get chatAddMenuTooltip;
+
+  /// Chat composer: chip above the message box (before the first message) that opens Knowledge, Memory, Tools and Plan
+  ///
+  /// In en, this message translates to:
+  /// **'Sources & tools'**
+  String get chatSourcesChip;
+
+  /// Chat composer: chip above the message box, and the row in Chat settings, for choosing the GitHub repository for engineering work
+  ///
+  /// In en, this message translates to:
+  /// **'Repository'**
+  String get chatRepoChip;
+
+  /// Chat composer: tooltip of the Repository chip
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the repository for engineering work'**
+  String get chatRepoChipTooltip;
+
+  /// Chat: title of the sheet for choosing this chat's GitHub repository
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a repository'**
+  String get chatRepoSheetTitle;
+
+  /// Chat: note under the title of the repository sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Used when AURA hands work to the Engineer.'**
+  String get chatRepoSheetNote;
+
+  /// Chat: the repository sheet's first option, and the Chat settings value when none is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'No repository'**
+  String get chatRepoNone;
+
+  /// Chat header: the sliders button's tooltip and the title of its sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Chat settings'**
+  String get chatSettingsTitle;
+
+  /// Chat settings sheet: note under the title
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply from your next message.'**
+  String get chatSettingsNote;
+
+  /// Chat settings sheet: row that opens the model choice
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get chatSettingsModel;
+
+  /// Composer slash menu: entry that opens the model choice
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get chatSlashModel;
+
+  /// Composer slash menu: entry that opens Chat settings (Knowledge, Memory, Tools)
+  ///
+  /// In en, this message translates to:
+  /// **'Sources & tools'**
+  String get chatSlashSources;
+
+  /// Composer slash menu: entry that opens the repository choice
+  ///
+  /// In en, this message translates to:
+  /// **'Repository'**
+  String get chatSlashRepo;
+
+  /// Chat step message: a command is running now
+  ///
+  /// In en, this message translates to:
+  /// **'Running a command'**
+  String get chatStepRunningCommand;
+
+  /// Chat step message: a command finished
+  ///
+  /// In en, this message translates to:
+  /// **'Ran a command'**
+  String get chatStepRanCommand;
+
+  /// Chat step message: a command failed
+  ///
+  /// In en, this message translates to:
+  /// **'A command failed'**
+  String get chatStepCommandFailed;
+
+  /// Chat step message: a new file is being written now
+  ///
+  /// In en, this message translates to:
+  /// **'Creating a file'**
+  String get chatStepCreatingFile;
+
+  /// Chat step message: a new file was written
+  ///
+  /// In en, this message translates to:
+  /// **'Created a file'**
+  String get chatStepCreatedFile;
+
+  /// Chat step message: a file is being changed now
+  ///
+  /// In en, this message translates to:
+  /// **'Editing a file'**
+  String get chatStepEditingFile;
+
+  /// Chat step message: a file was changed
+  ///
+  /// In en, this message translates to:
+  /// **'Edited a file'**
+  String get chatStepEditedFile;
+
+  /// Chat step message: writing or changing a file failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t change a file'**
+  String get chatStepFileFailed;
+
+  /// Chat step message: a web search is running now
+  ///
+  /// In en, this message translates to:
+  /// **'Searching the web'**
+  String get chatStepSearchingWeb;
+
+  /// Chat step message: a web search finished
+  ///
+  /// In en, this message translates to:
+  /// **'Searched the web'**
+  String get chatStepSearchedWeb;
+
+  /// Chat step message: a web page is being read now
+  ///
+  /// In en, this message translates to:
+  /// **'Reading a page'**
+  String get chatStepReadingPage;
+
+  /// Chat step message: a web page was read
+  ///
+  /// In en, this message translates to:
+  /// **'Read a page'**
+  String get chatStepReadPage;
+
+  /// Chat step message: reading a web page failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read a page'**
+  String get chatStepReadPageFailed;
+
+  /// Chat reply: link under the opened steps that folds them again
+  ///
+  /// In en, this message translates to:
+  /// **'Hide steps'**
+  String get chatStepsHide;
+
+  /// Chat step message: button on a finished file edit that shows its change
+  ///
+  /// In en, this message translates to:
+  /// **'Open the change'**
+  String get chatStepOpenChange;
+
+  /// Chat reply: the line the finished steps fold into when the answer is ready; tap to open them
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Worked through 1 step in {seconds} s} other{Worked through {count} steps in {seconds} s}}'**
+  String chatStepsWorkedThrough(int count, String seconds);
 }
 
 class _AppLocalizationsDelegate

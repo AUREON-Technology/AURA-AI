@@ -10585,4 +10585,100 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatAgentHelpedBy(String names) {
     return 'with help from $names';
   }
+
+  @override
+  String get chatAddMenuTooltip => 'Add image or document';
+
+  @override
+  String get chatSourcesChip => 'Sources & tools';
+
+  @override
+  String get chatRepoChip => 'Repository';
+
+  @override
+  String get chatRepoChipTooltip =>
+      'Choose the repository for engineering work';
+
+  @override
+  String get chatRepoSheetTitle => 'Choose a repository';
+
+  @override
+  String get chatRepoSheetNote => 'Used when AURA hands work to the Engineer.';
+
+  @override
+  String get chatRepoNone => 'No repository';
+
+  @override
+  String get chatSettingsTitle => 'Chat settings';
+
+  @override
+  String get chatSettingsNote => 'Changes apply from your next message.';
+
+  @override
+  String get chatSettingsModel => 'Model';
+
+  @override
+  String get chatSlashModel => 'Model';
+
+  @override
+  String get chatSlashSources => 'Sources & tools';
+
+  @override
+  String get chatSlashRepo => 'Repository';
+
+  @override
+  String get chatStepRunningCommand => 'Running a command';
+
+  @override
+  String get chatStepRanCommand => 'Ran a command';
+
+  @override
+  String get chatStepCommandFailed => 'A command failed';
+
+  @override
+  String get chatStepCreatingFile => 'Creating a file';
+
+  @override
+  String get chatStepCreatedFile => 'Created a file';
+
+  @override
+  String get chatStepEditingFile => 'Editing a file';
+
+  @override
+  String get chatStepEditedFile => 'Edited a file';
+
+  @override
+  String get chatStepFileFailed => 'Couldn\'t change a file';
+
+  @override
+  String get chatStepSearchingWeb => 'Searching the web';
+
+  @override
+  String get chatStepSearchedWeb => 'Searched the web';
+
+  @override
+  String get chatStepReadingPage => 'Reading a page';
+
+  @override
+  String get chatStepReadPage => 'Read a page';
+
+  @override
+  String get chatStepReadPageFailed => 'Couldn\'t read a page';
+
+  @override
+  String get chatStepsHide => 'Hide steps';
+
+  @override
+  String get chatStepOpenChange => 'Open the change';
+
+  @override
+  String chatStepsWorkedThrough(int count, String seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Worked through $count steps in $seconds s',
+      one: 'Worked through 1 step in $seconds s',
+    );
+    return '$_temp0';
+  }
 }
