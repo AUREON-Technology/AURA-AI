@@ -65,7 +65,7 @@ PERSISTED_FIELDS: frozenset[str] = frozenset({
     "success_criteria", "strategy", "routing_policy", "require_local", "capabilities", "approval_ids",
     "max_output_tokens", "temperature", "delegated_tool_grant", "desktop_task_isolation",
     "workspace_root", "origin", "caller_context", "preferred_language", "timezone", "plan_charge",
-    "inherited_classification",
+    "inherited_classification", "chat_repo",
 })
 
 #: Not stored because the run sets them from the task's own record.
@@ -175,6 +175,8 @@ def turn_to_spec(turn: TurnRequest) -> dict[str, Any]:
         "temperature": turn.temperature,
         "desktop_task_isolation": turn.desktop_task_isolation,
         "workspace_root": turn.workspace_root,
+        # The repository the chat chose; older specs lack it and run as before.
+        "chat_repo": turn.chat_repo,
         "origin": turn.origin,
         "delegated_tool_grant": (
             sorted(turn.delegated_tool_grant) if turn.delegated_tool_grant is not None else None
@@ -224,6 +226,7 @@ def spec_to_turn(spec: Mapping[str, Any], *, task: AgentTask) -> TurnRequest:
         temperature=float(spec.get("temperature") if spec.get("temperature") is not None else 0.3),
         desktop_task_isolation=bool(spec.get("desktop_task_isolation", False)),
         workspace_root=spec.get("workspace_root"),
+        chat_repo=spec.get("chat_repo"),
         origin=spec.get("origin"),
         delegated_tool_grant=frozenset(grant) if grant is not None else None,
         caller_context=tuple(

@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 __all__ = [
-    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "delivery_note",
+    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "chat_repo_note",
+    "delivery_note",
     "is_valid_branch",
 ]
 
@@ -109,6 +110,19 @@ def build_workspace_zip(files: Sequence[tuple[str, str]]) -> bytes:
             info.external_attr = 0o644 << 16
             archive.writestr(info, text.encode("utf-8"))
     return buffer.getvalue()
+
+
+def chat_repo_note(repo: str | None) -> str:
+    """The server's own line to the Engineer's planner naming the repository the person chose for
+    this chat (the chat screen's Repository button). Empty for no repo or one that is not a plain
+    ``owner/name``, so nothing a request smuggles in reaches the plan as text."""
+    if not repo or not re.fullmatch(REPO_PATTERN, repo):
+        return ""
+    return (
+        f"Repository: the person chose the GitHub repository {repo} for this chat. Use it for "
+        "repository work unless the person names another one; the GitHub tools use it when a "
+        "call names no repo."
+    )
 
 
 def delivery_note(delivery: Mapping[str, Any] | None) -> str:

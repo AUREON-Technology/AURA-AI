@@ -72,6 +72,7 @@ NON_DEFAULTS = {
     "delegated_tool_grant": frozenset({"search_knowledge"}),
     "desktop_task_isolation": True,
     "workspace_root": "/work/app",
+    "chat_repo": "acme/app",
     "origin": "phone",
     "caller_context": (CallerContext.of(id="c1", text="a document", source="upload"),),
     "preferred_language": "ar",

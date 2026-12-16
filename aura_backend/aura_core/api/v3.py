@@ -45,6 +45,7 @@ from ..domain.cloud_sandbox import (
     CLOUD_CONSENT_NOTICE_KEY,
     CLOUD_CONSENT_NOTICE_VERSION,
 )
+from ..domain.delivery import REPO_PATTERN
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.llm import RoutingPolicy, WorkloadClass
@@ -370,6 +371,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: (a request can only ever name the caller's own computers: sessions are per user).
         #: Absent: the most recently connected computer, as before.
         host_device_id: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+        #: The GitHub repository (`owner/name`) this chat chose for engineering work. The GitHub
+        #: tools use it when a call names none, and the Engineer's plan is told about it. It grants
+        #: nothing: every call still goes through the person's own GitHub connection. Absent: as
+        #: before (the call's own repo, else the server default).
+        repo: str | None = Field(default=None, max_length=201, pattern=REPO_PATTERN)
         #: Desktop IDE only: this turn relays a message sent from the phone over that Remote Control
         #: link. It runs with the remote origin (the phone's rules: held side effects on this
         #: computer, the daemon's Remote Control switch and approvals), whatever the token says.
@@ -875,6 +881,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             temperature=_first(payload.temperature, preferences.temperature, SERVER_DEFAULTS["temperature"]),
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
+            chat_repo=payload.repo,
             host_device_id=payload.host_device_id,
             # WP8: from the token's signed claim, never from the request body -- except that a
             # relayed phone message (`remote_link_id`) narrows it to "remote".
