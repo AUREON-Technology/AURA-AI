@@ -8,7 +8,22 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-14** (automatic agent routing; see the 2026-12-14 entry below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-16** (chat box and step messages; see the 2026-12-16 entry below).
+
+## Update 2026-12-16 (chat box and step messages, branch `claude/chat-box-steps`, draft PR)
+
+Plan: [`chat-composer-redesign_plan.md`](../plans/chat-composer-redesign_plan.md). Built and tested
+locally (`flutter analyze` clean, widget tests added); not run on a device, not CI-run.
+
+- **Settings above the box:** an empty chat shows Sources & tools, Model and Repository as chips
+  above the message box. Once the chat starts they move behind a settings button in the header
+  (a dot when anything differs from the defaults), and the box takes the full width.
+- **The box:** + (images, when the server can read them, and documents) at the start; the field;
+  the mic and a round Send at the end. The slash menu adds model, sources and repo.
+- **Repository per chat:** saved on the device, sent as `repo` with each message.
+- **Steps as messages:** each step of a reply is its own small message above the answer, with the
+  command it runs or the file it creates or edits (+/− lines, Open the change). Finished steps fold
+  into one line; failed steps stay in view. The Code screens keep their own rows.
 
 ## Update 2026-12-13 (launch-gap fixes, branch `claude/app-launch-gaps`)
 

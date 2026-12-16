@@ -3,11 +3,13 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-14** (automatic agent routing; see the 2026-12-14 update below).
+[README.md](README.md). **Last updated 2026-12-16** (chat box and step messages; see the 2026-12-16 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-16 (chat box and step messages, branch `claude/chat-box-steps`, draft PR; not run on a desktop).** The desktop chat gets the same box and step messages as the phone (see MOBILE_APP_STATUS.md). The IDE's Agent panel has no chat header, so its settings row (Sources & tools, Model, Repository) stays above the box after the chat starts.
 
 **Update 2026-12-14, automatic agent routing (branch `claude/auto-agent-routing`; plan [`auto-agent-routing_plan.md`](../plans/auto-agent-routing_plan.md), [ADR-079](../architecture/079-automatic-agent-routing.md)).** The chat's wide header no longer has a persona picker; chat messages go as `agent: "auto"` and replies name who answered and who helped. The Agent panel and Build screens still pin the Engineer.
 
