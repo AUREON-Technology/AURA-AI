@@ -1,6 +1,7 @@
 #!/bin/sh
 # Railway pre-deploy step: bring the production database to the image's Alembic head before the
-# new deployment takes traffic. railway.json points `preDeployCommand` at this file.
+# new deployment takes traffic. The AURA-AI service's `preDeployCommand` points at this file
+# (recorded in deploy/railway/services.json).
 #
 # Why a script and not an inline `a && b || c` chain (CB-43, found 2026-10-30): Railway does not
 # run `preDeployCommand` through a shell. With the old inline chain every deploy logged
@@ -33,7 +34,7 @@ export PYTHONUNBUFFERED=1
 
 cd "$(dirname "$0")/.."
 
-# Budget, all inside railway.json's preDeployTimeoutSeconds (300), so a stuck step ends with a
+# Budget, all inside the service's preDeployTimeoutSeconds (300), so a stuck step ends with a
 # FAILED marker and a non-zero exit instead of Railway killing it with nothing in the log:
 # two `alembic current` calls + the upgrade + the flush pause. tests/unit/test_release_identity.py
 # pins the sum.

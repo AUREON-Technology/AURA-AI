@@ -223,15 +223,22 @@ class TestPlatformMetadataFallback:
         assert not {"PLATFORM_SHA_VARS", "PLATFORM_REF_VARS", "PLATFORM_DEPLOY_VARS"} & names
 
 
+def _railway_gateway() -> dict:
+    """The gateway's Railway settings, as recorded in deploy/railway/services.json. Railway does
+    not read that file; the dashboard holds the live values (see the file's _comment)."""
+    import json
+
+    record = json.loads((_REPO_ROOT / "deploy" / "railway" / "services.json").read_text(encoding="utf-8"))
+    return record["services"]["AURA-AI"]
+
+
 class TestRailwayDeployGate:
     def test_the_healthcheck_is_liveness_not_readiness(self) -> None:
         """Railway gates a deploy on this path. `/health/ready` returns 503 whenever any
         dependency is unhealthy, so pointing the gate at it means no deploy can pass while the
         inference provider is down -- and a good build cannot replace a bad one exactly when
         that matters most."""
-        import json
-
-        config = json.loads((_BACKEND / "railway.json").read_text(encoding="utf-8"))
+        config = {"deploy": _railway_gateway()}
 
         assert config["deploy"]["healthcheckPath"] == "/health/live"
 
@@ -244,9 +251,7 @@ class TestRailwayPreDeployMigration:
     _SCRIPT = _BACKEND / "scripts" / "railway-predeploy.sh"
 
     def _command(self) -> str:
-        import json
-
-        config = json.loads((_BACKEND / "railway.json").read_text(encoding="utf-8"))
+        config = {"deploy": _railway_gateway()}
         return config["deploy"]["preDeployCommand"]
 
     def test_the_command_has_no_shell_syntax(self) -> None:
@@ -266,10 +271,9 @@ class TestRailwayPreDeployMigration:
         """Two `alembic current` calls, the upgrade and the flush pause must all finish before
         Railway's own limit, or the step is killed with nothing logged -- the failure this
         script exists to make visible."""
-        import json
         import re
 
-        config = json.loads((_BACKEND / "railway.json").read_text(encoding="utf-8"))
+        config = {"deploy": _railway_gateway()}
         text = self._SCRIPT.read_text()
 
         def default(name: str) -> int:

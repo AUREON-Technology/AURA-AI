@@ -1,12 +1,12 @@
 # Retention purges and Celery Beat on Railway (KAN-83)
 
-Status: **prepared, not executed.** The purge code, its schedule and its tests already exist
-(`tasks.purge_audit_and_telemetry_task`, `tasks.purge_idempotency_keys_task`,
-`tests/unit/test_audit_retention.py`). What was missing is a way to run them on Railway and prove
-they ran. This change adds `aura_backend/scripts/run_retention_now.py` (tested in
-`tests/unit/test_run_retention_now.py`) and this runbook. **Nothing has run on Railway**: the
-Beat service below is for the owner to create, and until it exists no scheduled task runs there
-at all (the gateway does not schedule anything).
+Status: **being set up (2026-12-16).** Three services run the background plane on Railway:
+`aura-worker` (`realtime`), `aura-learning-worker` (`learning`) and `aura-beat`. Their settings
+are recorded in `deploy/railway/services.json` (Railway does not read that file; the dashboard
+holds the live values) and pinned by `tests/unit/test_deploy_robustness.py`
+(`TestRailwayBackgroundServices`). Until they deploy, no scheduled task runs on Railway (the
+gateway schedules nothing). `aura_backend/scripts/run_retention_now.py` still proves the purges
+by hand.
 
 ## What the schedule does
 
@@ -26,32 +26,42 @@ railway ssh -- python /app/scripts/run_retention_now.py
 One JSON line: effective retention and the rows removed (counts only). Run it twice; the second
 run must report 0 purged.
 
-## 2. Add the Beat and realtime worker services (owner, dashboard)
+## 2. The Beat and worker services
 
-Beat only schedules; a worker must consume `realtime`. Both use the same image as the gateway
-(same repository and Dockerfile) with their own start command. Mirror `deploy/docker-compose.prod.yml`:
+Beat only schedules; workers consume. All three use the gateway's repository, root directory
+(`aura_backend`) and Dockerfile, with their own start command:
 
 | Service | Start command | Notes |
 |---|---|---|
-| `beat` | `celery -A celery_app beat --loglevel=info --schedule=/app/celerybeat-schedule` | **exactly one replica**: two Beats send every task twice |
-| `worker-realtime` | `celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200` | |
+| `aura-beat` | `celery -A celery_app beat --loglevel=info --schedule=/var/lib/aura/celerybeat-schedule` | **exactly one replica**: two Beats send every task twice. The schedule file is under `/var/lib/aura`, not `/app` as in compose: the image runs as the `aura` user, which cannot write `/app` (compose runs these as root). |
+| `aura-worker` | `celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200` | same as compose's `worker-realtime` |
+| `aura-learning-worker` | `celery -A tasks worker -Q learning -c 2 --loglevel=info --max-tasks-per-child=50` | `learning` only. Compose's `worker-ingestion` also takes `ingestion`, but `ingest_pdf_task` reads a file the gateway staged on its own disk, which another Railway service cannot see. |
 
-Variables: copy the gateway's `AURA_*` set, at least `AURA_REDIS_URL` (the broker; the same Redis
-the gateway must use, KAN-77), `AURA_DATABASE_URL`, `AURA_DATA_ENCRYPTION_KEYS`, the retention
-days. Leave the healthcheck path empty (they serve nothing); set the restart policy to *On
-failure*. Do not set a pre-deploy command on these (only the gateway migrates).
+Variables: every gateway variable as a `${{AURA-AI.NAME}}` reference (not a copy, so a rotated
+secret reaches the workers too), except `PORT`. That includes `AURA_REDIS_URL` (the broker; the
+same Redis the gateway uses, KAN-77), `AURA_DATABASE_URL` and `AURA_DATA_ENCRYPTION_KEYS`. No
+health check path (they serve nothing), restart *On failure*, no pre-deploy command (only the
+gateway migrates), draining 120 s on the workers.
+
+**No `railway.json` under `aura_backend/`.** Railway's builder reads a `railway.json` or
+`railway.toml` at a service's root directory, or at the repository root, even when no config
+path is set, and its values override the service settings. The gateway's file would have given
+each worker the `/health/live` gate (which a worker never passes) and the migration step. Its
+values were moved into AURA-AI's service settings on 2026-12-16 and the file deleted; the test
+`test_no_config_file_a_background_service_would_inherit` keeps it from coming back.
 
 ADR-074 settings (built; see `aura_backend/beat_guard.py` and `aura_core/observability/background_jobs.py`):
 
 | Variable | Set on | Value | Why |
 |---|---|---|---|
-| `AURA_BEAT_QUEUES` | `beat` | `realtime` | Schedule only the queues a worker consumes. Without it, beat also sends `learning` and `training` messages that pile up in Redis unread. An unknown name stops beat at startup. Remove it (or add `learning`) once `worker-ingestion` exists. |
+| `AURA_BEAT_QUEUES` | `aura-beat` | `realtime,learning` | Schedule only the queues a Railway worker consumes. Without it, beat also sends `training` messages that pile up in Redis unread. An unknown name stops beat at startup. |
 | `AURA_BACKGROUND_JOBS_EXPECTED` | gateway | `true` | Turns on the `AuraBackgroundBeatAbsent` / `AuraBackgroundJobStale` alerts. Set it **in the same change that creates the services**: before then the alerts would fire for a plane that does not exist; after, leaving it off silences them. |
 | `AURA_BEAT_SINGLETON_GUARD` | `beat` | leave unset (on) | Beat takes the `background:beat:lock` key in Redis at startup and exits non-zero if another beat keeps it. `false` turns the guard off and logs a warning. |
 | `AURA_BEAT_LOCK_TTL_S` | `beat` | leave unset (90) | Lock TTL; beat refreshes every third of it. A redeployed beat waits up to TTL + 30 s for its predecessor's key to lapse. |
 
-`worker-ingestion` (`-Q ingestion,learning`) is a separate decision: it carries the nightly
-knowledge refresh and memory consolidation and needs Qdrant and an embedding provider.
+`aura-learning-worker` carries the nightly knowledge refresh, memory consolidation and vector
+reconciliation; it needs Qdrant and the embedding provider, which the referenced variables give
+it. `training` (fine-tune queue drain) and `ingestion` stay off Railway for now.
 
 ## 3. Verify the schedule is live
 
@@ -72,8 +82,8 @@ A delete in the app reaches the user's other devices as a tombstone row (`delete
 blanked); nothing pruned them, so the synced tables only grew. `scripts/sync_tombstone_gc.py`
 (and `tasks.purge_sync_tombstones_task`, scheduled daily at 03:40 UTC where a beat runs) deletes tombstones
 older than `AURA_SYNC_TOMBSTONE_MAX_AGE_DAYS` (default **90**: the longest a device may stay offline and
-still sync incrementally; `0` keeps them). **Railway has no beat today, so run the script from a Railway
-cron service (daily) or by hand:**
+still sync incrementally; `0` keeps them). Once `aura-beat` and `aura-worker` run, this is scheduled; before that, or to check it, run
+it by hand:
 
 ```bash
 railway ssh                                    # into the gateway service

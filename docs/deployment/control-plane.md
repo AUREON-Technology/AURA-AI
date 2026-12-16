@@ -16,8 +16,8 @@ see `docs/deployment/architecture.md` for the ownership boundary this rests on.
   requirement `AuraSettings` imposes.
 - `/health/ready` reflects Postgres/Redis/Qdrant/inference dependency health (see
   `docs/deployment/operations.md` §2), so load balancers and monitors should read it. Railway's
-  *deploy* healthcheck deliberately uses `/health/live` instead (`railway.json`; the reason is under
-  `AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S` below), and the dashboard setting wins over the file.
+  *deploy* healthcheck deliberately uses `/health/live` instead (service settings, recorded in
+  `deploy/railway/services.json`; the reason is under `AURA_PROVIDER_HFSPACE_HEALTH_TIMEOUT_S` below).
 
 ## 2. Railway services to create
 
@@ -52,7 +52,7 @@ create **four services from the same repo**, each with `aura_backend/` as its Ro
 
 | Service | Start Command | Healthcheck |
 | --- | --- | --- |
-| `gateway` (web) | *(default image CMD — no override)* | `/health/live` (`railway.json`; see below) |
+| `gateway` (web) | *(default image CMD — no override)* | `/health/live` (service settings; see below) |
 | `worker-realtime` | `celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200` | none (not a web service) |
 | `worker-ingestion` | `celery -A tasks worker -Q ingestion,learning -c 2 --loglevel=info --max-tasks-per-child=50` | none |
 | `beat` | `celery -A celery_app beat --loglevel=info` | none |
@@ -66,10 +66,12 @@ Every service must set `AURA_SANDBOX_ENABLED=false` unless the Engineer-agent wo
 (ADR-013/014) is explicitly wanted — that feature depends on `docker-socket-proxy` and a bind
 mount that Railway's container model does not provide, and is out of scope here; see §5.
 
-`railway.json` (added at `aura_backend/railway.json`) configures the `gateway` service's build
-and healthcheck. Railway does not support declaring four services with different start commands
-in one config file today — the other three are dashboard/CLI service creations pointed at the
-same repo, using the commands in the table above.
+**As built (2026-12-16):** the live services are `aura-worker` (`realtime`),
+`aura-learning-worker` (`learning` only) and `aura-beat`; `docs/deployment/railway-retention-and-beat.md`
+has their exact commands and why they differ from this table. There is **no `railway.json`** under
+`aura_backend/`: Railway's builder reads one at a service's root even with no config path set,
+so the gateway's file would have applied to every worker. All settings live in the dashboard and
+are recorded in `deploy/railway/services.json`.
 
 **Backups are a separate, sixth service.** Nothing above backs up Railway's Postgres or Redis,
 or Qdrant Cloud. A cron service built from `deploy/backup/railway.Dockerfile` does it nightly, to
@@ -206,7 +208,7 @@ Two things worth knowing before choosing a value:
 
 * **A longer probe means `/health/ready` can block for that long** when the Space is cold, since
   the endpoint waits on the probe. That is the cost, and it is why 30 rather than 300.
-* **It does not affect deploys.** `aura_backend/railway.json` sets `healthcheckPath` to
+* **It does not affect deploys.** The gateway's service settings set `healthcheckPath` to
   `/health/live`, which has no dependency checks — deliberately, because readiness 503s on any
   unhealthy dependency and a deploy could otherwise never pass while inference was down.
 
@@ -381,8 +383,7 @@ Without these, the code defaults apply on Railway:
 - a failing chat turn can take about 210 s before it reports an error: up to 3 providers per
   generation, two generations per turn, each attempt with a full timeout.
 
-None of these is in `railway.json`, and Railway ignores that file for this service anyway, so set
-them in the dashboard (Variables).
+Set these in the dashboard (Variables).
 
 **These are starting values, not measured ones.** No generation on this topology has been
 measured yet (GAP-041). Phase 3 of the provider performance plan runs the load test that confirms
@@ -507,11 +508,11 @@ Railway does not run a Compose `depends_on` gate. Instead, the service's **pre-d
 runs `alembic upgrade head` against the service's `DATABASE_URL` before the new release receives
 traffic.
 
-**Where that command lives matters.** Railway applies `aura_backend/railway.json` only when the
-service links it as its config file. The production AURA-AI service does not (`railwayConfigFile`
-null), so its dashboard settings are what run, and editing `railway.json` changes nothing live.
-The command is set in **Settings → Deploy → Pre-deploy command** (done 2026-10-31; first live run
-logged `MIGRATION OK` at `0016 (head)`). It matches the value `railway.json` records:
+**Where that command lives matters.** It is set in the AURA-AI service's **Settings → Deploy →
+Pre-deploy command** (done 2026-10-31; first live run logged `MIGRATION OK` at `0016 (head)`),
+and only there: the worker and beat services must not migrate. `aura_backend/railway.json` was
+deleted on 2026-12-16 so that the services sharing its root do not inherit it. The value is
+recorded in `deploy/railway/services.json`:
 
 ```json
 "preDeployCommand": "sh /app/scripts/railway-predeploy.sh"
