@@ -85,6 +85,13 @@ class _StepMessagesState extends State<StepMessages> {
   }
 }
 
+/// A command as a shell line, after a "\$" prompt. Not words, so not translated.
+String shellLine(String command) => '\$ $command';
+
+/// A file step's line counts, as a diff shows them.
+String addedCount(int n) => '+$n';
+String removedCount(int n) => '−$n';
+
 /// Milliseconds as the seconds a person reads: one decimal under ten seconds, whole above.
 String stepSeconds(double ms) {
   final s = ms / 1000;
@@ -191,7 +198,7 @@ class StepMessage extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      '\$ $command',
+                      shellLine(command),
                       key: const Key('step-message-command'),
                       textDirection: TextDirection.ltr,
                       maxLines: 3,
@@ -213,9 +220,9 @@ class StepMessage extends StatelessWidget {
                             style: code.copyWith(color: palette.textSecondary),
                           ),
                           if ((step.added ?? 0) > 0)
-                            Text('+${step.added}', style: code.copyWith(color: palette.success)),
+                            Text(addedCount(step.added!), style: code.copyWith(color: palette.success)),
                           if ((step.removed ?? 0) > 0)
-                            Text('−${step.removed}', style: code.copyWith(color: palette.danger)),
+                            Text(removedCount(step.removed!), style: code.copyWith(color: palette.danger)),
                         ],
                       ),
                     ),

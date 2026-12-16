@@ -190,7 +190,7 @@ void main() {
 
     expect(container.read(streamingMessageIdProvider('default_session')), isNull);
     expect(find.byTooltip(_stopLabel), findsNothing);
-    expect(find.byIcon(Icons.send), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
     semantics.dispose();
   });
 
