@@ -1,0 +1,73 @@
+{
+  "_comment": "Record of the Railway service settings for project intuitive-adaptation, production. Railway does NOT read this file: it is not named railway.json/railway.toml and no service uses deploy/railway as its root, so it cannot be applied by accident. The live values are the service settings in the Railway dashboard; edit both together. aura_backend/railway.json was removed on purpose (see docs/deployment/railway-retention-and-beat.md): Railway's builder reads a railway.json at a service's root directory even with no config path set, so every service rooted at aura_backend (the workers and beat below) would have inherited the gateway's health check and its migration step. tests/unit/test_deploy_robustness.py and tests/unit/test_release_identity.py pin this file.",
+  "services": {
+    "AURA-AI": {
+      "role": "gateway",
+      "rootDirectory": "aura_backend",
+      "builder": "DOCKERFILE",
+      "dockerfilePath": "Dockerfile",
+      "startCommand": null,
+      "healthcheckPath": "/health/live",
+      "healthcheckTimeout": 30,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 5,
+      "preDeployCommand": "sh /app/scripts/railway-predeploy.sh",
+      "preDeployTimeoutSeconds": 300,
+      "drainingSeconds": 180,
+      "replicas": 1,
+      "variables": {
+        "AURA_BACKGROUND_JOBS_EXPECTED": "true"
+      },
+      "_comment_draining": "SIGTERM-to-SIGKILL window. uvicorn drains for --timeout-graceful-shutdown 150 (Dockerfile CMD), then lifespan shutdown needs its margin (audit F-25).",
+      "_comment_predeploy": "One argv, no shell operators. Railway does not evaluate preDeployCommand in a shell, so an inline chain runs only its first word (CB-43). The chain lives in scripts/railway-predeploy.sh.",
+      "_comment_healthcheck": "Liveness, not readiness. /health/ready returns 503 whenever any dependency is unhealthy, so gating deploys on it would block every deploy during a provider outage."
+    },
+    "aura-worker": {
+      "role": "worker",
+      "rootDirectory": "aura_backend",
+      "builder": "DOCKERFILE",
+      "dockerfilePath": "Dockerfile",
+      "startCommand": "celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200",
+      "healthcheckPath": null,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 5,
+      "preDeployCommand": null,
+      "drainingSeconds": 120,
+      "replicas": 1,
+      "variables": {},
+      "_comment": "Same command as worker-realtime in deploy/docker-compose.prod.yml. Variables: every gateway variable as a ${{AURA-AI.NAME}} reference, except PORT."
+    },
+    "aura-learning-worker": {
+      "role": "worker",
+      "rootDirectory": "aura_backend",
+      "builder": "DOCKERFILE",
+      "dockerfilePath": "Dockerfile",
+      "startCommand": "celery -A tasks worker -Q learning -c 2 --loglevel=info --max-tasks-per-child=50",
+      "healthcheckPath": null,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 5,
+      "preDeployCommand": null,
+      "drainingSeconds": 120,
+      "replicas": 1,
+      "variables": {},
+      "_comment": "learning only, unlike compose's worker-ingestion (-Q ingestion,learning): ingest_pdf_task reads a file the gateway staged on its own disk, which a separate Railway service cannot see. ingestion stays unconsumed and unscheduled on Railway."
+    },
+    "aura-beat": {
+      "role": "beat",
+      "rootDirectory": "aura_backend",
+      "builder": "DOCKERFILE",
+      "dockerfilePath": "Dockerfile",
+      "startCommand": "celery -A celery_app beat --loglevel=info --schedule=/var/lib/aura/celerybeat-schedule",
+      "healthcheckPath": null,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 5,
+      "preDeployCommand": null,
+      "drainingSeconds": 30,
+      "replicas": 1,
+      "variables": {
+        "AURA_BEAT_QUEUES": "realtime,learning"
+      },
+      "_comment": "Exactly one replica: two beats send every task twice (the ADR-074 lock makes the second exit). The schedule file is under /var/lib/aura, not /app as in compose: the image runs as the unprivileged aura user, which cannot write /app (compose runs these as root)."
+    }
+  }
+}

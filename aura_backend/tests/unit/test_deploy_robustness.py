@@ -47,6 +47,15 @@ WORKER_GRACE_FLOOR_S = 120
 LIFESPAN_MARGIN_S = 15
 
 
+_RAILWAY_RECORD = _DEPLOY / "railway" / "services.json"
+
+
+def _railway_services() -> dict:
+    """The record of the Railway service settings. Railway never reads it (see its _comment)."""
+    assert _RAILWAY_RECORD.is_file(), f"{_RAILWAY_RECORD} is missing; these checks would pass vacuously"
+    return json.loads(_RAILWAY_RECORD.read_text(encoding="utf-8"))["services"]
+
+
 def _load(name: str) -> dict:
     path = _COMPOSE[name]
     assert path.is_file(), f"{path} is missing; these checks would pass vacuously"
@@ -151,7 +160,7 @@ class TestGracefulDrain:
             assert prod[svc_name]["healthcheck"] == dev[svc_name]["healthcheck"], svc_name
 
     def test_railway_drains_the_same_way(self) -> None:
-        config = json.loads((_BACKEND / "railway.json").read_text(encoding="utf-8"))
+        config = {"deploy": _railway_services()["AURA-AI"]}
         cmd = next(
             ln for ln in (_BACKEND / "Dockerfile").read_text(encoding="utf-8").splitlines()
             if ln.startswith("CMD")
@@ -162,6 +171,74 @@ class TestGracefulDrain:
         assert config["deploy"]["drainingSeconds"] >= drain + LIFESPAN_MARGIN_S
         # Railway's gate stays on liveness (test_release_identity.py says why); unchanged here.
         assert config["deploy"]["healthcheckPath"] == "/health/live"
+
+
+class TestRailwayBackgroundServices:
+    """The worker and beat services on Railway share the gateway's image and root directory.
+
+    Railway's builder reads a ``railway.json``/``railway.toml`` at a service's root directory (or
+    the repository root) even when no config path is set, and that file would then override each
+    service's own settings. With ``aura_backend/railway.json`` in place every worker would have
+    run the gateway's migration step before starting and failed the ``/health/live`` gate, since
+    a worker serves no HTTP. So the file is gone and its values live in the dashboard, recorded in
+    ``deploy/railway/services.json``.
+    """
+
+    def test_no_config_file_a_background_service_would_inherit(self) -> None:
+        roots = {_ROOT} | {_ROOT / svc["rootDirectory"] for svc in _railway_services().values()}
+        for root in roots:
+            for name in ("railway.json", "railway.toml"):
+                assert not (root / name).exists(), f"{root / name} would apply to every service rooted there"
+
+    def test_only_the_gateway_migrates_and_is_health_checked(self) -> None:
+        services = _railway_services()
+        gateways = [n for n, s in services.items() if s["role"] == "gateway"]
+        assert gateways == ["AURA-AI"]
+        for name, svc in services.items():
+            if svc["role"] == "gateway":
+                continue
+            assert svc["preDeployCommand"] is None, f"{name} would race the gateway's migration"
+            assert svc["healthcheckPath"] is None, f"{name} serves no HTTP; a path gate never passes"
+            assert svc["startCommand"], f"{name} would start uvicorn from the image CMD"
+            assert re.match(r"celery -A \S+ (worker|beat)\b", svc["startCommand"]), name
+
+    def test_the_realtime_worker_matches_compose(self) -> None:
+        compose = _load("prod")["services"]
+        assert _railway_services()["aura-worker"]["startCommand"] == compose["worker-realtime"]["command"]
+
+    def test_workers_get_their_warm_shutdown_window(self) -> None:
+        for name, svc in _railway_services().items():
+            if svc["role"] == "worker":
+                assert svc["drainingSeconds"] >= WORKER_GRACE_FLOOR_S, name
+
+    def test_exactly_one_beat_and_it_writes_where_the_image_user_can(self) -> None:
+        beats = {n: s for n, s in _railway_services().items() if s["role"] == "beat"}
+        assert len(beats) == 1
+        (beat,) = beats.values()
+        assert beat["replicas"] == 1, "two beats send every task twice"
+        schedule = re.search(r"--schedule=(\S+)", beat["startCommand"]).group(1)
+        # The image drops to the `aura` user, which owns /var/lib/aura and cannot write /app.
+        assert schedule.startswith("/var/lib/aura/"), schedule
+        assert "USER aura" in (_BACKEND / "Dockerfile").read_text(encoding="utf-8")
+
+    def test_beat_only_schedules_queues_a_railway_worker_consumes(self) -> None:
+        from celery_app import KNOWN_QUEUES
+
+        services = _railway_services()
+        consumed: set[str] = set()
+        for svc in services.values():
+            if svc["role"] == "worker":
+                consumed |= set(re.search(r"-Q (\S+)", svc["startCommand"]).group(1).split(","))
+        (beat,) = (s for s in services.values() if s["role"] == "beat")
+        scheduled = set(beat["variables"]["AURA_BEAT_QUEUES"].split(","))
+        assert scheduled <= KNOWN_QUEUES, "an unknown queue name stops beat at startup"
+        assert scheduled <= consumed, f"beat would fill Redis with {sorted(scheduled - consumed)} nobody reads"
+        # ingest_pdf_task reads a file staged on the gateway's own disk, which no other Railway
+        # service can see. Keep `ingestion` off Railway's workers until that staging is shared.
+        assert "ingestion" not in consumed
+
+    def test_the_gateway_turns_the_background_alerts_on(self) -> None:
+        assert _railway_services()["AURA-AI"]["variables"]["AURA_BACKGROUND_JOBS_EXPECTED"] == "true"
 
 
 # ---------------------------------------------------------------------------- healthchecks

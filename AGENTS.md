@@ -71,18 +71,20 @@ from it change how the paragraph above reads (checked live on 2026-10-28, `main`
   the code expected `0015`. The owner ran `alembic upgrade head` over `railway ssh` (`0013 → 0016`).
   Live `/health/ready` then showed `healthy: true`, `schema.revision 0016` at `6417c43`. The cause:
   Railway does not run `preDeployCommand` in a shell, so the old inline `echo … && alembic upgrade
-  head && …` ran only the `echo` and still passed. `aura_backend/railway.json` now says
-  `sh /app/scripts/railway-predeploy.sh` (one argv; pinned by `tests/unit/test_release_identity.py`).
-  **Railway does not read `railway.json` for this service**: no config file is linked, so its
-  dashboard settings win. On 2026-10-31 the owner set the dashboard's pre-deploy command
+  head && …` ran only the `echo` and still passed. The service's pre-deploy command is now
+  `sh /app/scripts/railway-predeploy.sh` (one argv; recorded in `deploy/railway/services.json`,
+  pinned by `tests/unit/test_release_identity.py`). **Railway's dashboard settings are the live
+  ones.** `aura_backend/railway.json` was deleted on 2026-12-16: Railway's builder reads a
+  `railway.json` at a service's root even with no config path set, and the worker and beat
+  services share the `aura_backend` root. Never add one back there or at the repo root. On 2026-10-31 the owner set the dashboard's pre-deploy command
   (Settings → Deploy) to `sh /app/scripts/railway-predeploy.sh`. It has since run on a real
   deploy (`4afdd9a8` at `9bfaa22`). The log showed `[HH:MM:SSZ] database url: set`,
   `revision before: 0016 (head)`, alembic's own output, `revision after: 0016 (head)` and
   `=== MIGRATION OK ===`, all before the app container started.
 
   What still holds:
-  - **Edit the dashboard, not just the file.** A change to `railway.json` alone changes nothing
-    live. Its health check (`/health/live`) and builder settings are not applied either.
+  - **Edit the dashboard and the record together.** `deploy/railway/services.json` records the
+    settings of AURA-AI, `aura-worker`, `aura-learning-worker` and `aura-beat`; Railway never reads it.
   - Never put `&&`, `||` or `;` into that field.
   - An unprefixed `=== MIGRATION START ===` in a deploy log means the old command is back.
   - That deploy had nothing to apply. Check `/health/ready`'s `schema` block after the first merge
