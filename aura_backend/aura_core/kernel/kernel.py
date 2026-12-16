@@ -85,6 +85,7 @@ from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import (
     PERSONAL_DATA_TAG,
+    PUBLIC_WEB_OUTPUT_TAG,
     ToolSensitivity,
     intersect_tool_grants,
     tool_grant_permits,
@@ -554,6 +555,19 @@ PLANNING_FAILED_NOTE = (
 )
 
 
+#: Told to the model when the turn's tools were left out because no model may read what they
+#: return (``TurnLookups.skipped_private_tools``).
+PRIVATE_TOOLS_SKIPPED_NOTE = (
+    "No model on this server is allowed to read private content yet, so the tools that read the "
+    "user's repository, files, documents or connected accounts were not available for this "
+    "turn, and none of them ran. Do not ask the user to paste a URL, file or screenshot as a "
+    "workaround, and do not describe their project as if you had read it. Say in one or two "
+    "sentences that you can't read their private content yet because no model on this server is "
+    "allowed to, and that the server owner can allow one; then help with what you can from the "
+    "message alone."
+)
+
+
 #: Told to the model when a ``review``-mode turn stopped at the approval gate (ADR-040).
 PLAN_REVIEW_NOTE = (
     "Plan review: a plan was prepared for this request and is waiting for the user's approval. No "
@@ -942,6 +956,8 @@ class AIKernel:
         tools_tainted = False
 
         tool_declarations = await self._tool_declarations(request)
+        if self._private_tools_skipped():
+            execution_notes.append(PRIVATE_TOOLS_SKIPPED_NOTE)
         plan_decision = self._plan_decision(
             request, tool_declarations, resumed=resume is not None, previous_reply=previous_reply
         )
@@ -1396,6 +1412,8 @@ class AIKernel:
                 tool_telemetry: list[ToolTelemetry] = []
                 execution_notes: list[str] = []
                 planning_failed = False
+                if self._private_tools_skipped():
+                    execution_notes.append(PRIVATE_TOOLS_SKIPPED_NOTE)
                 outcome: ExecutionOutcome | None = None
                 plan_decision = self._plan_decision(
                     request, tool_declarations, resumed=resume is not None,
@@ -1750,6 +1768,8 @@ class AIKernel:
                 lookups = current_turn_lookups()
                 if lookups is not None and lookups.skipped_private_context:
                     degraded_reasons.append("private_context_skipped")
+                if lookups is not None and lookups.skipped_private_tools:
+                    degraded_reasons.append("private_tools_skipped")
                 yield {
                     "type": "done",
                     "tainted": tainted,
@@ -2226,6 +2246,11 @@ class AIKernel:
             # An earlier turn's answer may quote a document or a memory; the history carries it.
             escalate(DataClassification.SENSITIVE, "session_history")
 
+    @staticmethod
+    def _private_tools_skipped() -> bool:
+        lookups = current_turn_lookups()
+        return bool(lookups is not None and lookups.skipped_private_tools)
+
     def _restricts_data(self) -> bool:
         return bool(getattr(self._deps.router, "restricts_data_classification", False))
 
@@ -2287,6 +2312,9 @@ class AIKernel:
             return False
 
     def _note_private_context_skipped(self, request: TurnRequest) -> None:
+        lookups = current_turn_lookups()
+        if lookups is not None:
+            lookups.private_unservable = True
         skipped = tuple(
             name for name, wanted in (
                 ("memory", request.use_memory and self._deps.memory is not None),
@@ -2931,6 +2959,7 @@ class AIKernel:
                 d for d in declarations
                 if PERSONAL_DATA_TAG not in self._tool_tags(str(d.get("name", "")))
             )
+        declarations = self._without_private_output_tools(declarations)
         # A capability bound to another persona (the Engineer's) is not advertised either: the
         # policy would refuse the call (ADR-058), so offering it only teaches the model a tool it
         # cannot use. Applied before the grant check so the unrestricted orchestrator is covered.
@@ -2950,6 +2979,34 @@ class AIKernel:
             d for d in declarations
             if tool_grant_permits(str(d.get("name", "")), allowed_tools, allowed_prefixes)
         )
+
+    def _without_private_output_tools(
+        self, declarations: tuple[Mapping[str, Any], ...],
+    ) -> tuple[Mapping[str, Any], ...]:
+        """``declarations`` without the tools whose output makes the turn SENSITIVE, when no
+        provider can take this turn at SENSITIVE (set by the KAN-112 probe before context).
+
+        A tool's output escalates the turn to SENSITIVE unless the tool only returns what the
+        public web answered (``PUBLIC_WEB_OUTPUT_TAG``, ADR-030 amendment 2). On a deployment
+        with no provider for SENSITIVE content, planning such a tool held it for approval, and
+        the approved call then failed the resumed turn ``capability_unavailable``: an approval
+        card that could never lead anywhere. Leaving those tools out answers the turn as plain
+        chat and marks it (``private_tools_skipped``) so the person is told why.
+        """
+        lookups = current_turn_lookups()
+        if lookups is None or not lookups.private_unservable or not declarations:
+            return declarations
+        kept = tuple(
+            d for d in declarations
+            if PUBLIC_WEB_OUTPUT_TAG in self._tool_tags(str(d.get("name", "")))
+        )
+        if len(kept) < len(declarations):
+            lookups.skipped_private_tools = True
+            logger.info(
+                "private tools skipped: no provider can take their output",
+                extra={"skipped": len(declarations) - len(kept)},
+            )
+        return kept
 
     def _base_agent_id(self, request: TurnRequest, agent: Any) -> str | None:
         """The built-in persona the turn runs on: itself, or what its custom agent is built on --

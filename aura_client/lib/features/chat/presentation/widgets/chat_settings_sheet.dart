@@ -212,22 +212,52 @@ class ChatSettingsSubtitle extends ConsumerWidget {
         onTap: () => showChatSettingsSheet(context, conversationId),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(model, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-              ),
-              if (repo != null) ...[
-                Text(_subtitleDot, style: style),
-                Icon(Icons.folder_outlined, size: fontSize + 1, color: palette.textSecondary),
-                const SizedBox(width: 2),
-                Flexible(
-                  child: Text(repoShortName(repo), maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-                ),
-              ],
-              Icon(Icons.chevron_right, size: fontSize + 4, color: palette.textSecondary),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final dir = Directionality.of(context);
+              final scaler = MediaQuery.textScalerOf(context);
+              // Measured as the Text below lays out: its style merged over the inherited one.
+              final measured = DefaultTextStyle.of(context).style.merge(style);
+              double widthOf(String text) {
+                final painter = TextPainter(
+                  text: TextSpan(text: text, style: measured),
+                  maxLines: 1,
+                  textDirection: dir,
+                  textScaler: scaler,
+                )..layout();
+                final width = painter.width.ceilToDouble() + 1;
+                painter.dispose();
+                return width;
+              }
+
+              // The model keeps its whole name while there is room for it; the repository is what
+              // shortens. Only a line too narrow for both cuts the model too.
+              final chevron = fontSize + 4;
+              final reserved = chevron +
+                  (repo == null ? 0 : widthOf(_subtitleDot) + fontSize + 1 + 2 + _minRepoWidth);
+              final needed = widthOf(model);
+              final modelWidth = constraints.hasBoundedWidth
+                  ? needed.clamp(0.0, (constraints.maxWidth - reserved).clamp(0.0, double.infinity))
+                  : needed;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: modelWidth,
+                    child: Text(model, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                  ),
+                  if (repo != null) ...[
+                    Text(_subtitleDot, style: style),
+                    Icon(Icons.folder_outlined, size: fontSize + 1, color: palette.textSecondary),
+                    const SizedBox(width: 2),
+                    Flexible(
+                      child: Text(repoShortName(repo), maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                    ),
+                  ],
+                  Icon(Icons.chevron_right, size: chevron, color: palette.textSecondary),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -236,3 +266,5 @@ class ChatSettingsSubtitle extends ConsumerWidget {
 }
 
 const _subtitleDot = ' · ';
+// Room kept for the repository's first letters before the model's name is cut.
+const _minRepoWidth = 24.0;

@@ -138,17 +138,27 @@ _LOOSE_OUTPUT_REFERENCE = re.compile(
 
 def _remap_output_tokens(arguments: Mapping[str, Any], mapping: Mapping[str, str]) -> dict[str, Any]:
     """``arguments`` with every ``${old.output}`` token whose step was renumbered rewritten to
-    name the new id. Only string values, the same ones ``execution/engine.py`` resolves; a token
+    name the new id, at any nesting depth, as ``execution/engine.py`` resolves them; a token
     naming a step outside ``mapping`` is left exactly as written."""
 
     def repl(match: "re.Match[str]") -> str:
         new_id = mapping.get(match.group(1))
         return match.group(0) if new_id is None else "${" + new_id + ".output}"
 
-    return {
-        key: _STEP_OUTPUT_TOKEN.sub(repl, value) if isinstance(value, str) else value
-        for key, value in arguments.items()
-    }
+    def walk(value: Any, depth: int) -> Any:
+        # Nested values too: the executor resolves tokens inside arrays and objects
+        # (``write_files.operations``), so a renumbering that skipped them fed the wrong step.
+        if isinstance(value, str):
+            return _STEP_OUTPUT_TOKEN.sub(repl, value)
+        if depth >= 32:
+            return value
+        if isinstance(value, Mapping):
+            return {key: walk(item, depth + 1) for key, item in value.items()}
+        if isinstance(value, list):
+            return [walk(item, depth + 1) for item in value]
+        return value
+
+    return {key: walk(value, 0) for key, value in arguments.items()}
 
 
 def _normalise_output_references(arguments: Mapping[str, Any], step_ids: set[str]) -> dict[str, Any]:
@@ -164,6 +174,74 @@ def _normalise_output_references(arguments: Mapping[str, Any], step_ids: set[str
         key: _LOOSE_OUTPUT_REFERENCE.sub(repl, value) if isinstance(value, str) else value
         for key, value in arguments.items()
     }
+
+
+#: Deepest nesting `_canonicalise_output_tokens` walks, matching the executor's resolver cap.
+_MAX_REFERENCE_DEPTH = 32
+
+
+def _canonicalise_output_tokens(
+    arguments: Mapping[str, Any], declared: Mapping[str, str], self_id: str,
+) -> tuple[dict[str, Any], set[str], list[str]]:
+    """``arguments`` with every ``${ref.output}`` token made to name a canonical step id, plus the
+    canonical ids referenced and the references that were dropped.
+
+    The model writes its own step ids; ``_parse_steps`` renumbers them ``s1..sN``. A token naming
+    the model's raw id used to keep that raw id, and a token naming no step at all (models copy
+    ``s0`` from examples) or the step itself was kept as written. Either way the executor could
+    never resolve it and failed the step with "could not resolve reference(s) to an earlier
+    step's output: s0", which reached the person as a broken step. Now:
+
+    - a raw id of this plan is rewritten to its canonical id;
+    - a canonical id of this plan is kept;
+    - ``s0``, any id that is not ``sN``-shaped, and the step itself are removed from the text,
+      because no step can ever produce that output (a top-level argument left empty is dropped,
+      so the tool's own default or "missing argument" error applies);
+    - an ``sN`` beyond this plan is kept: on a replan it names a preserved step of the plan being
+      revised, which the executor resolves.
+
+    Walks nested arrays and objects, as the executor resolves tokens at any depth.
+    """
+    declared_ids = set(declared.values())
+    referenced: set[str] = set()
+    dropped: list[str] = []
+
+    def repl(match: "re.Match[str]") -> str:
+        ref = match.group(1)
+        canonical = declared.get(ref) or (ref if ref in declared_ids else None)
+        if canonical is not None and canonical != self_id:
+            referenced.add(canonical)
+            return "${" + canonical + ".output}"
+        shaped = _CANONICAL_STEP_ID.match(ref)
+        if canonical is None and shaped is not None and int(shaped.group(1)) > 0:
+            return match.group(0)
+        dropped.append(ref)
+        return ""
+
+    def walk(value: Any, depth: int) -> Any:
+        if isinstance(value, str):
+            if not _STEP_OUTPUT_TOKEN.search(value):
+                return value
+            return _STEP_OUTPUT_TOKEN.sub(repl, value)
+        if depth >= _MAX_REFERENCE_DEPTH:
+            return value
+        if isinstance(value, Mapping):
+            return {key: walk(item, depth + 1) for key, item in value.items()}
+        if isinstance(value, list):
+            return [walk(item, depth + 1) for item in value]
+        return value
+
+    result: dict[str, Any] = {}
+    for key, value in arguments.items():
+        before = len(dropped)
+        new = walk(value, 0)
+        if (
+            len(dropped) > before and isinstance(value, str) and isinstance(new, str)
+            and not new.strip()
+        ):
+            continue
+        result[key] = new.strip() if len(dropped) > before and isinstance(new, str) else new
+    return result, referenced, dropped
 
 
 def _tools_before_answer_steps(steps: list[PlanStep]) -> list[PlanStep]:
@@ -626,16 +704,19 @@ class PlanningEngine:
             arguments = dict(raw.get("arguments") or {})
             declared_ids = set(declared.values())
             arguments = _normalise_output_references(arguments, set(declared) | declared_ids)
-            for value in arguments.values():
-                for match in _STEP_OUTPUT_TOKEN.finditer(str(value)):
-                    ref = match.group(1)
-                    # The token may name either the model's own raw step id (resolved through
-                    # `declared`, same as `depends_on` above) or the canonical "sN" id directly --
-                    # a model that already numbers its steps "s1", "s2", ... (the convention the
-                    # prompt's example shows) produces a token that is already canonical.
-                    canonical = declared.get(ref) or (ref if ref in declared_ids else None)
-                    if canonical and canonical != self_id:
-                        depends_set.add(StepId(canonical))
+            # A token may name the model's own raw step id or the canonical "sN" id directly (a
+            # model that already numbers its steps "s1", "s2", ... produces canonical tokens).
+            # Both become canonical here and force a dependency; a token that can name no step
+            # is dropped instead of failing the step at execution.
+            arguments, referenced, dropped = _canonicalise_output_tokens(
+                arguments, declared, self_id,
+            )
+            depends_set.update(StepId(ref) for ref in referenced)
+            if dropped:
+                logger.info(
+                    "plan step referenced output of no step; reference dropped",
+                    extra={"step": self_id, "refs": sorted(set(dropped))},
+                )
 
             depends = tuple(sorted(depends_set, key=lambda s: s.value))
 

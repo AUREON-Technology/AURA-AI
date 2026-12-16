@@ -6,6 +6,11 @@ import 'package:aura_client/features/workspaces/presentation/share_with_team_but
 import 'package:aura_client/core/ai/ai_router/aura_ai_router.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/side_menu_scope.dart';
+import 'package:aura_client/core/database/database.dart';
+import 'package:aura_client/features/chat/data/active_agent.dart';
+import 'package:aura_client/features/chat/data/agents_repository.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/turn_meta.dart';
 
 import 'chat_header_action_button.dart';
 import 'chat_header_overflow_menu.dart';
@@ -67,14 +72,12 @@ class ChatHeader extends ConsumerWidget {
           // reply says who answered.
           if (isMobile)
             Expanded(
-              // Once the chat has started, the model and repository it runs on show here, and
-              // tapping them opens its settings. A new chat shows them as chips above the box.
+              // Once the chat has started: the agent that answered last on the first line, and the
+              // model and repository on the second (tap to change them). A new chat shows them as
+              // chips above the box.
               child: settingsConversationId == null
                   ? const SizedBox.shrink()
-                  : Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: ChatSettingsSubtitle(conversationId: settingsConversationId!),
-                    ),
+                  : _MobileTitle(conversationId: settingsConversationId!),
             )
           else
             Expanded(
@@ -84,11 +87,13 @@ class ChatHeader extends ConsumerWidget {
                 conversationId: settingsConversationId,
               ),
             ),
-          if (settingsConversationId case final id?) ChatSettingsButton(conversationId: id),
+          // On a phone the second line of the title opens the same settings, and Share sits in the
+          // more-menu, so the model's name has room.
+          if (!isMobile)
+            if (settingsConversationId case final id?) ChatSettingsButton(conversationId: id),
           if (isMobile) ...[
             const SizedBox(width: AuraSpacing.xs),
-            const ShareWithTeamButton(),
-            const ChatHeaderOverflowMenu(),
+            const ChatHeaderOverflowMenu(withShare: true),
           ] else ...[
             const ShareWithTeamButton(),
             ChatHeaderActionButton(
@@ -123,6 +128,51 @@ class ChatHeader extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A phone's chat title: the agent that answered the latest reply, then the chat's model and
+/// repository.
+class _MobileTitle extends ConsumerWidget {
+  const _MobileTitle({required this.conversationId});
+
+  final String conversationId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = AuraPalette.of(context);
+    final messages = ref.watch(chatMessagesStreamProvider(conversationId)).value ?? const <Message>[];
+    final agent = latestAnsweringAgent(messages);
+    final label = agent == null ? personaDisplay(kAutoAgentId).$1 : answeringAgentDisplay(agent).$1;
+    return Column(
+      key: const ValueKey('chat-mobile-title'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          key: const ValueKey('chat-mobile-title-agent'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: palette.textPrimary),
+        ),
+        ChatSettingsSubtitle(conversationId: conversationId),
+      ],
+    );
+  }
+}
+
+/// The agent that answered the newest reply in [messages]: the one a reply after approval carries
+/// on, the lead the server picked, or the persona it resolved to. Null when none says.
+String? latestAnsweringAgent(List<Message> messages) {
+  Message? latest;
+  for (final m in messages) {
+    if (m.role != 'assistant') continue;
+    if (latest == null || m.createdAt.isAfter(latest.createdAt)) latest = m;
+  }
+  if (latest == null) return null;
+  final meta = TurnMeta.decode(latest.turnMetaJson);
+  final agent = meta.continuesAgent ?? meta.route?.lead ?? meta.resolvedAgent ?? latest.agentId;
+  return agent == null || agent.isEmpty || agent == kAutoAgentId ? null : agent;
 }
 
 class _HeaderAvatar extends StatelessWidget {

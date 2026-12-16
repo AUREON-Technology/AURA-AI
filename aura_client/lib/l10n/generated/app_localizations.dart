@@ -6945,13 +6945,13 @@ abstract class AppLocalizations {
   /// Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)
   ///
   /// In en, this message translates to:
-  /// **'The Engineer can\'t work on this server yet: it has no model that is allowed to handle your code. Ask whoever runs your AURA server to set one up.'**
+  /// **'I can\'t read your repository yet, because no model on this server is allowed to see private code. The server owner can allow one in the model settings, and then this will work.'**
   String get engineerUnavailableNotice;
 
   /// Chat: a turn refused because it carried sensitive content and no eligible model may receive it (capability_unavailable, data_classification sensitive)
   ///
   /// In en, this message translates to:
-  /// **'This server has no model that may read private content, and this message used some (your documents, memories or a tool\'s results). Turn off Knowledge, Memory and Tools for it and ask again.'**
+  /// **'I can\'t use your documents, memories or tools yet, because no model on this server is allowed to see private content. The server owner can allow one. You can still ask with Knowledge, Memory and Tools off.'**
   String get chatPrivateContentUnavailableNotice;
 
   /// Chat: shown in place of an answer the server refused because a needed capability is unavailable
@@ -18075,6 +18075,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go to the newest message'**
   String get chatJumpToLatestHint;
+
+  /// Chat reply: added after the agent's name on the reply that carries on a turn once the person approved its held calls (starts with a separator)
+  ///
+  /// In en, this message translates to:
+  /// **' · after your approval'**
+  String get chatAfterYourApproval;
+
+  /// Chat reply: line on a reply whose held calls the person approved; the work went on in the next reply
+  ///
+  /// In en, this message translates to:
+  /// **'You approved this, and the work continued below.'**
+  String get chatApprovedContinuedBelow;
+
+  /// Chat reply: the folded steps line while the plan's calls wait for the person's approval
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Planned 1 step · waiting for your OK} other{Planned {count} steps · waiting for your OK}}'**
+  String chatStepsPlannedWaiting(int count);
+
+  /// Chat: note when the server left out tools whose output is private because no eligible model may receive it (degraded reason private_tools_skipped)
+  ///
+  /// In en, this message translates to:
+  /// **'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.'**
+  String get chatTurnPrivateToolsSkipped;
 }
 
 class _AppLocalizationsDelegate

@@ -4206,11 +4206,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerUnavailableNotice =>
-      'المهندس مش هيقدر يشتغل على السيرفر ده لسه: مفيش نموذج مسموح له يتعامل مع الكود بتاعك. اطلب من اللي بيشغّل سيرفر AURA بتاعك يجهّز واحد.';
+      'مقدرش أقرا الريبو بتاعك لسه، لأن مفيش موديل على السيرفر ده مسموح له يشوف الكود الخاص. صاحب السيرفر يقدر يسمح لموديل من إعدادات الموديلات، وساعتها هتشتغل.';
 
   @override
   String get chatPrivateContentUnavailableNotice =>
-      'السيرفر ده مفيهوش نموذج مسموح له يقرا المحتوى الخاص، والرسالة دي استخدمت منه (مستنداتك أو ذكرياتك أو نتايج أداة). اقفل المعرفة والذاكرة والأدوات للرسالة دي واسأل تاني.';
+      'مقدرش أستخدم مستنداتك ولا ذكرياتك ولا الأدوات لسه، لأن مفيش موديل على السيرفر ده مسموح له يشوف المحتوى الخاص. صاحب السيرفر يقدر يسمح لموديل. وتقدر تسأل برضه والمعرفة والذاكرة والأدوات مقفولين.';
 
   @override
   String get chatFeatureUnavailableNotice =>
@@ -10719,4 +10719,25 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatJumpToLatestHint => 'روح لآخر رسالة';
+
+  @override
+  String get chatAfterYourApproval => ' · بعد موافقتك';
+
+  @override
+  String get chatApprovedContinuedBelow => 'وافقت على ده، والشغل كمّل تحت.';
+
+  @override
+  String chatStepsPlannedWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'خطة من $count خطوات · مستنية موافقتك',
+      one: 'خطة من خطوة واحدة · مستنية موافقتك',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatTurnPrivateToolsSkipped =>
+      'الإجابة دي مقرتش ملفاتك ولا استخدمت أدوات، لأن مفيش موديل على السيرفر ده مسموح له يشوف المحتوى الخاص لسه.';
 }

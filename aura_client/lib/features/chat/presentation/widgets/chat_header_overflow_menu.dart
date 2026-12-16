@@ -1,6 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:aura_client/core/workspaces/active_workspace.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 
@@ -13,13 +18,17 @@ bool chatHeaderShowsLiveVoice() {
           defaultTargetPlatform == TargetPlatform.iOS);
 }
 
-/// Compact more-menu for Memory / Live voice on narrow chat headers.
-class ChatHeaderOverflowMenu extends StatelessWidget {
-  const ChatHeaderOverflowMenu({super.key});
+/// Compact more-menu for Memory / Live voice (and, on a phone, Share) on narrow chat headers.
+class ChatHeaderOverflowMenu extends ConsumerWidget {
+  const ChatHeaderOverflowMenu({super.key, this.withShare = false});
+
+  /// Lists Share in the menu, for a phone's header where the Share button does not fit.
+  final bool withShare;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
+    final team = ref.watch(activeWorkspaceProvider)?.isTeam ?? false;
     return MenuAnchor(
       builder: (context, controller, child) {
         return ChatHeaderActionButton(
@@ -36,6 +45,13 @@ class ChatHeaderOverflowMenu extends StatelessWidget {
         );
       },
       menuChildren: [
+        if (withShare && team)
+          MenuItemButton(
+            key: const Key('share-with-team-menu'),
+            leadingIcon: const Icon(Icons.ios_share, size: 18),
+            onPressed: () => shareChatWithTeam(context, ref, ref.read(activeConversationIdProvider)),
+            child: Text(context.l10n.shareWithTeam),
+          ),
         MenuItemButton(
           onPressed: () => context.go('/memory'),
           child: Text(context.l10n.memoryTitle),

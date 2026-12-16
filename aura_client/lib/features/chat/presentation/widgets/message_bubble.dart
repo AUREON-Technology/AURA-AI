@@ -287,7 +287,9 @@ class MessageBubble extends ConsumerWidget {
     // ADR-079: an automatic turn is labelled with the agent the server picked to answer, once the
     // reply says so; until then (and for a turn that named its persona) with the one asked.
     final route = turnMeta.route;
+    // A reply that carries on a held turn after approval is labelled with the agent that led it.
     final answeringId = route?.lead ??
+        turnMeta.continuesAgent ??
         (agentId == kAutoAgentId ? (turnMeta.resolvedAgent ?? agentId) : agentId);
     final personaInfo = answeringId != null
         ? answeringAgentDisplay(answeringId, name: route?.leadAgent?.name)
@@ -379,6 +381,7 @@ class MessageBubble extends ConsumerWidget {
                         label: personaInfo.$1,
                         icon: personaInfo.$2,
                         helpers: helperLabels,
+                        afterApproval: turnMeta.continuesAgent != null,
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
@@ -398,7 +401,12 @@ class MessageBubble extends ConsumerWidget {
                     // One message per step, above the answer, while the work happens and after it
                     // (folded). The Code screens keep their own rows below.
                     if (stepMessages) ...[
-                      StepMessages(steps: turnMeta.steps, live: isStreaming),
+                      StepMessages(
+                        steps: turnMeta.steps,
+                        live: isStreaming,
+                        plannedSteps: turnMeta.plan.length,
+                        awaitingApproval: awaitingHere,
+                      ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
                     if (showSkeleton)
@@ -468,6 +476,15 @@ class MessageBubble extends ConsumerWidget {
                     // has not completed yet is simply a step in progress.
                     if (showIncompletePlanNotice(turnMeta, isStreaming: isStreaming))
                       IncompletePlanNotice(plan: turnMeta.plan),
+                    // The person approved this turn's calls and the work carried on in the next reply.
+                    if (!isStreaming && turnMeta.continuedBelow) ...[
+                      const SizedBox(height: AuraSpacing.sm),
+                      _AwaitingConfirmationHint(
+                        key: const Key('approved-continued-below'),
+                        text: context.l10n.chatApprovedContinuedBelow,
+                        icon: Icons.south_rounded,
+                      ),
+                    ],
                     if (!isStreaming) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       _engineerApprovalCard(context, ref, turnMeta),
@@ -606,9 +623,10 @@ class _ResolvedAgentMismatchBanner extends StatelessWidget {
 /// waiting on the user to confirm a proposed tool action, not because it failed outright --
 /// retrying would just resend the same unconfirmed request.
 class _AwaitingConfirmationHint extends StatelessWidget {
-  const _AwaitingConfirmationHint({required this.text});
+  const _AwaitingConfirmationHint({super.key, required this.text, this.icon = Icons.pending_actions_outlined});
 
   final String text;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -616,7 +634,7 @@ class _AwaitingConfirmationHint extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(Icons.pending_actions_outlined, size: 16, color: palette.textSecondary),
+        Icon(icon, size: 16, color: palette.textSecondary),
         const SizedBox(width: 6),
         Expanded(
           child: Text(

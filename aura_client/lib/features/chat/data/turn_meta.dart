@@ -68,6 +68,13 @@ class TurnMeta {
   // answered and any helpers it asked. Null for a turn that named its persona, or from an older
   // backend.
   final TurnRoute? route;
+  // Client-side only: on the reply that carries on a held turn after the person approved its calls,
+  // the agent that led the held turn -- so the reply is labelled with it ("<agent> · after your
+  // approval") rather than the generic name the resend was asked under.
+  final String? continuesAgent;
+  // Client-side only: on the held turn's own reply, set once the person approved its calls and the
+  // server carried the turn on in a new reply below. The plan was not left unfinished.
+  final bool continuedBelow;
 
   const TurnMeta({
     this.turnId,
@@ -100,6 +107,8 @@ class TurnMeta {
     this.skillProposal,
     this.skillProposalResolved = false,
     this.route,
+    this.continuesAgent,
+    this.continuedBelow = false,
   });
 
   /// Whether the reply should still offer the found skill for approval.
@@ -138,6 +147,8 @@ class TurnMeta {
     SkillProposal? skillProposal,
     bool? skillProposalResolved,
     TurnRoute? route,
+    String? continuesAgent,
+    bool? continuedBelow,
   }) {
     return TurnMeta(
       turnId: turnId ?? this.turnId,
@@ -170,6 +181,8 @@ class TurnMeta {
       skillProposal: skillProposal ?? this.skillProposal,
       skillProposalResolved: skillProposalResolved ?? this.skillProposalResolved,
       route: route ?? this.route,
+      continuesAgent: continuesAgent ?? this.continuesAgent,
+      continuedBelow: continuedBelow ?? this.continuedBelow,
     );
   }
 
@@ -203,6 +216,8 @@ class TurnMeta {
         if (skillProposal != null) 'skill_proposal': skillProposal!.toJson(),
         if (skillProposalResolved) 'skill_proposal_resolved': true,
         if (route != null) 'route': route!.toJson(),
+        'continues_agent': ?continuesAgent,
+        if (continuedBelow) 'continued_below': true,
       };
 
   String encode() => jsonEncode(toJson());
@@ -274,6 +289,8 @@ class TurnMeta {
           : null,
       skillProposalResolved: json['skill_proposal_resolved'] == true,
       route: TurnRoute.tryParse(json['route']),
+      continuesAgent: json['continues_agent']?.toString(),
+      continuedBelow: json['continued_below'] == true,
     );
   }
 

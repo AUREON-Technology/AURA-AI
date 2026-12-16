@@ -39,6 +39,13 @@ class TurnLookups:
     #: The private context sources this turn skipped because no provider could take them
     #: (KAN-112); empty when nothing was skipped.
     skipped_private_context: tuple[str, ...] = ()
+    #: Whether no provider could take this turn once it became SENSITIVE (KAN-112): set with
+    #: the context skip, read by the tool list.
+    private_unservable: bool = False
+    #: Whether tools whose output would make the turn SENSITIVE were left out of it, for the
+    #: same reason. Their output could never be answered from, so offering them only produced an
+    #: approval card whose approved calls then failed the turn.
+    skipped_private_tools: bool = False
     #: What the person wrote, as the kernel guarded it: this turn's message and the session's
     #: earlier user messages (audit B5). ``remember_fact`` stores only facts these restate. A
     #: delegated sub-turn inherits its parent's: its own "message" is a brief the parent's model

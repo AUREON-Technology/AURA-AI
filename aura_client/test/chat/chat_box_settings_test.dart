@@ -13,6 +13,7 @@ import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:aura_client/l10n/generated/app_localizations_en.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,6 +133,23 @@ void main() {
   });
 
   group('top bar subtitle', () {
+    testWidgets('on a narrow line the model keeps its whole name and only the repository shortens',
+        (tester) async {
+      final container = await pump(
+        tester,
+        const SizedBox(width: 260, child: Align(
+          alignment: Alignment.centerLeft,
+          child: ChatSettingsSubtitle(conversationId: 'c1'),
+        )),
+      );
+      await container.read(chatRepoChoiceProvider('c1').notifier).choose('velora-web/frontend-site-renewal');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      RenderParagraph paragraph(String text) => tester.renderObject<RenderParagraph>(find.text(text));
+      expect(paragraph(en.chatModelAutomatic).didExceedMaxLines, isFalse);
+      expect(paragraph('frontend-site-renewal').didExceedMaxLines, isTrue);
+    });
+
     testWidgets('names the model, adds the repository once chosen, and opens the sheet', (tester) async {
       final container = await pump(tester, const ChatSettingsSubtitle(conversationId: 'c1'));
       expect(find.text(en.chatModelAutomatic), findsOneWidget);
