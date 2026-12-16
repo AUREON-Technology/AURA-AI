@@ -179,3 +179,48 @@ class TestFallbackStates:
         _use(container, ProviderRouter([_local()], default_policy=RoutingPolicy.QUALITY_FIRST))
         result = await container.kernel.run(_turn())
         assert result.citations
+
+
+class TestPrivateOutputTools:
+    """The Coding Agent case: with no provider for SENSITIVE content, a tool whose output makes
+    the turn SENSITIVE was still planned and held for approval, and the approved call then failed
+    the resumed turn. Those tools are now left out, and the turn says why."""
+
+    async def test_only_public_web_tools_are_offered(self, handbook_container) -> None:
+        from aura_core.domain.tools import PUBLIC_WEB_OUTPUT_TAG
+        from aura_core.kernel.turn_scope import turn_lookup_scope
+
+        kernel = handbook_container.kernel
+        request = _turn(use_tools=True)
+        everything = await kernel._tool_declarations(request)
+        with turn_lookup_scope() as lookups:
+            lookups.private_unservable = True
+            offered = await kernel._tool_declarations(request)
+            assert lookups.skipped_private_tools is True
+        assert len(offered) < len(everything)
+        for d in offered:
+            assert PUBLIC_WEB_OUTPUT_TAG in kernel._tool_tags(str(d["name"]))
+
+    async def test_tools_are_untouched_when_a_provider_can_take_private_output(
+        self, handbook_container
+    ) -> None:
+        from aura_core.kernel.turn_scope import turn_lookup_scope
+
+        kernel = handbook_container.kernel
+        request = _turn(use_tools=True)
+        everything = await kernel._tool_declarations(request)
+        with turn_lookup_scope() as lookups:
+            offered = await kernel._tool_declarations(request)
+            assert lookups.skipped_private_tools is False
+        assert [d["name"] for d in offered] == [d["name"] for d in everything]
+
+    async def test_the_stream_says_tools_were_skipped_and_holds_nothing(
+        self, handbook_container
+    ) -> None:
+        container = handbook_container
+        _use(container, ProviderRouter([_hosted()], default_policy=RoutingPolicy.QUALITY_FIRST))
+        frames = [f async for f in container.kernel.stream(_turn(use_tools=True))]
+        done = frames[-1]
+        assert done["type"] == "done"
+        assert "private_tools_skipped" in done["degraded_reasons"]
+        assert done["pending_tool_calls"] == []
