@@ -66,7 +66,7 @@ class ChatModelChip extends ConsumerWidget {
       message: l10n.chatModelChipTooltip,
       child: ActionChip(
         key: const Key('chat-model-chip'),
-        avatar: Icon(pinned ? Icons.push_pin_outlined : Icons.tune, size: 16, color: palette.textSecondary),
+        avatar: Icon(pinned ? Icons.push_pin_outlined : Icons.memory, size: 16, color: palette.textSecondary),
         label: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 140),
           child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),

@@ -9,6 +9,7 @@ import 'package:aura_client/core/routing/side_menu_scope.dart';
 
 import 'chat_header_action_button.dart';
 import 'chat_header_overflow_menu.dart';
+import 'chat_settings_sheet.dart';
 import 'chat_sync_indicator.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -29,7 +30,12 @@ class ChatHeader extends ConsumerWidget {
     required this.onOpenDrawer,
     this.inspectorOpen = false,
     this.onToggleInspector,
+    this.settingsConversationId,
   });
+
+  /// The conversation whose settings the header's settings button opens. Null in an empty chat,
+  /// where the same settings sit as chips above the message box, and then no button is shown.
+  final String? settingsConversationId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,6 +74,7 @@ class ChatHeader extends ConsumerWidget {
                 status: ref.watch(aiRouterStatusProvider),
               ),
             ),
+          if (settingsConversationId case final id?) ChatSettingsButton(conversationId: id),
           if (isMobile) ...[
             const SizedBox(width: AuraSpacing.xs),
             const ShareWithTeamButton(),

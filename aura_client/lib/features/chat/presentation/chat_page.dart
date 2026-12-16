@@ -225,6 +225,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       onToggleInspector: isMobile || !AuraWorkspaceShell.fitsInspector(MediaQuery.sizeOf(context).width)
                           ? null
                           : () => setState(() => _inspectorOpen = !_inspectorOpen),
+                      // Once the chat has started the settings leave the box for this button.
+                      settingsConversationId: isHome ? null : activeSessionId,
                     ),
                     Expanded(
                       // Web: a readable column in the middle of a wide window. A no-op elsewhere.

@@ -21,9 +21,14 @@ typedef DocumentUploadOutcome = ({String message, bool error});
 /// key and error wording), then the Knowledge toggle is switched on, since a document that the
 /// next answer ignores would look like a failure.
 class AttachDocumentButton extends ConsumerStatefulWidget {
-  const AttachDocumentButton({super.key, required this.enabled, this.pickFiles, this.upload});
+  const AttachDocumentButton({super.key, required this.enabled, this.pickFiles, this.upload, this.buttonBuilder});
 
   final bool enabled;
+
+  /// Draws the button in place of the default icon, given the action that starts an upload
+  /// (null while the button is off). The composer's + menu uses it. The spinner still shows
+  /// while an upload runs.
+  final Widget Function(BuildContext context, VoidCallback? attach)? buttonBuilder;
 
   /// Seam for tests: returns the picked files. Defaults to the platform file picker.
   final Future<List<PlatformFile>> Function()? pickFiles;
@@ -100,6 +105,8 @@ class AttachDocumentButtonState extends ConsumerState<AttachDocumentButton> {
         ),
       );
     }
+    final builder = widget.buttonBuilder;
+    if (builder != null) return builder(context, widget.enabled ? attach : null);
     return IconButton(
       tooltip: context.l10n.chatAttachDocument,
       icon: const Icon(Icons.note_add_outlined),
