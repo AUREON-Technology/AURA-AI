@@ -26,6 +26,28 @@ Approved on the design canvas (Dec 16, 2026), then "Build it" as one draft PR. M
   its path and the lines added and removed; tapping a finished edit opens the change.
 - The Code (Engineer) screens keep their own composer; this change is for the chat screen.
 
+### Polish, second round (do not re-ask)
+After #577 merged, the user asked to "Improve the design more". Six proposals went on the design
+canvas and the user picked all six on 2026-12-16 ("One button on the right / Model and repo in
+top bar / Compact steps / Jump to latest / Change shown in the step / Files changed card"). Built
+in a second draft PR on `claude/chat-design-polish`; client only, no contract change.
+- 2026-12-16: One button on the right of the box: the mic while the box is empty, Send once there
+  is text (or images wait), Stop while AURA answers. The queue button still shows beside Stop when
+  text is typed during an answer. The box grows to 6 lines with the buttons on its bottom edge.
+- 2026-12-16: Once the chat has started, the top bar's second line names the model and the
+  repository ("Automatic · aura-ai ›"); tapping it opens Chat settings. The sliders button stays.
+  On a desktop it takes the place of the live router status line in a started chat.
+- 2026-12-16: Compact steps: all steps in one card, one line each, joined by a thin line; the
+  running step counts its seconds. After folding, failed, blocked or partly done steps stay in
+  their own card headed "N steps need a look".
+- 2026-12-16: A "Latest" pill with a down arrow floats above the box when the reader scrolls up
+  while AURA answers; tapping it goes back down and follows the answer again.
+- 2026-12-16: A finished file step shows its first changed lines inline (line numbers, +/- tints,
+  at most four changed lines) above "Open the change".
+- 2026-12-16: After the answer, a "Files changed" card lists each file the Engineer changed (New
+  badge for a created file, +added/−removed), the totals, and "Open changes" for every diff.
+- The answer's own action row (rate, copy, retry, listen) stays as it is.
+
 ## Client (`aura_client`)
 - `core/ai/chat_repo_choice.dart` (new): per-conversation repository choice on this device, like
   the plan and model choices (`chat.repo_choice.<id>`), never synced. Adds `repo` to the

@@ -10681,4 +10681,38 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String chatStepsNeedLook(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count steps need a look',
+      one: '1 step needs a look',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatFilesChangedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files changed',
+      one: '1 file changed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatFileNew => 'New';
+
+  @override
+  String get chatOpenChanges => 'Open changes';
+
+  @override
+  String get chatJumpToLatest => 'Latest';
+
+  @override
+  String get chatJumpToLatestHint => 'Go to the newest message';
 }

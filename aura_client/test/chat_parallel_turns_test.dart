@@ -262,7 +262,8 @@ void main() {
     );
 
     expect(find.byKey(const ValueKey('chat-stop-button')), findsNothing);
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+    // An empty box shows the mic in the one button's place; nothing streams here.
+    expect(find.byKey(const ValueKey('chat-voice-button')), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
     expect(scope.read(chatViewModelProvider).composerLocked('b', isStreaming: false), isFalse);
 
@@ -272,5 +273,6 @@ void main() {
     // Its own reply streaming: the field stays open, for a next message that is queued (UX-11).
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
     expect(find.byIcon(Icons.arrow_upward), findsNothing);
+    expect(find.byKey(const ValueKey('chat-voice-button')), findsNothing);
   });
 }

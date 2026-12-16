@@ -8,7 +8,21 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-16** (chat box and step messages; see the 2026-12-16 entry below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-16** (chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-16 (chat design polish, branch `claude/chat-design-polish`, draft PR)
+
+Plan: the "Polish, second round" part of [`chat-composer-redesign_plan.md`](../plans/chat-composer-redesign_plan.md).
+Built and tested locally (`flutter analyze` clean, full `flutter test` run); not run on a device.
+The chat box redesign before it (#577) merged on 2026-12-16.
+
+- **One button:** the mic while the box is empty, Send once there is text, Stop while AURA answers.
+- **Top bar:** a started chat names its model and repository under the title; tap for settings.
+- **Compact steps:** one card, one line per step, joined by a thin line, with a live seconds count;
+  trouble stays in its own "needs a look" card after folding.
+- **Latest button:** shows when scrolled up during an answer.
+- **Changes in view:** a finished file step shows its first changed lines; a Files changed card
+  after the answer lists every file with New badges and line counts.
 
 ## Update 2026-12-16 (chat box and step messages, branch `claude/chat-box-steps`, draft PR)
 

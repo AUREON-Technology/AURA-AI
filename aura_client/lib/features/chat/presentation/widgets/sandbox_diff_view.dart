@@ -11,7 +11,13 @@ import 'package:aura_client/l10n/l10n.dart';
 /// old/new text is available (e.g. `edit_file`'s `find`/`replace` arguments), synthesizing a
 /// minimal two-hunk diff rather than a real line-by-line one.
 class SandboxDiffView extends StatelessWidget {
-  const SandboxDiffView({super.key, required this.diffText, this.maxLines = 300, this.lineNumbers = false});
+  const SandboxDiffView({
+    super.key,
+    required this.diffText,
+    this.maxLines = 300,
+    this.lineNumbers = false,
+    this.hunkHeaders = true,
+  });
 
   final String diffText;
   final int maxLines;
@@ -19,6 +25,10 @@ class SandboxDiffView extends StatelessWidget {
   /// The file view's look: a line-number gutter, added and removed rows tinted, and the file
   /// header lines (`diff --git`, `index`, `---`, `+++`) left out.
   final bool lineNumbers;
+
+  /// Whether the file view shows its `@@ … @@` lines. A short preview leaves them out: the line
+  /// numbers already say where the change is.
+  final bool hunkHeaders;
 
   static final _hunk = RegExp(r'^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@');
 
@@ -152,6 +162,7 @@ class SandboxDiffView extends StatelessWidget {
         newNo = newNo == null ? null : newNo + 1;
         if (line.startsWith(' ')) body = line.substring(1);
       }
+      if (kind == 'hunk' && !hunkHeaders) continue;
       final isMeta = kind == 'hunk' || kind == 'note';
       rows.add(Container(
         key: ValueKey('diff-row-${rows.length}-$kind'),

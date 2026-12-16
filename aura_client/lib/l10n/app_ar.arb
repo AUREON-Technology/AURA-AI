@@ -2990,5 +2990,11 @@
   "chatStepReadPageFailed": "معرفش يقرا صفحة",
   "chatStepsHide": "إخفاء الخطوات",
   "chatStepOpenChange": "افتح التغيير",
-  "chatStepsWorkedThrough": "{count, plural, =1{اشتغل على خطوة واحدة في {seconds} ث} other{اشتغل على {count} خطوات في {seconds} ث}}"
+  "chatStepsWorkedThrough": "{count, plural, =1{اشتغل على خطوة واحدة في {seconds} ث} other{اشتغل على {count} خطوات في {seconds} ث}}",
+  "chatStepsNeedLook": "{count, plural, =1{خطوة محتاجة تبص عليها} other{{count} خطوات محتاجة تبص عليها}}",
+  "chatFilesChangedCount": "{count, plural, =1{ملف واحد اتغير} other{{count} ملفات اتغيرت}}",
+  "chatFileNew": "جديد",
+  "chatOpenChanges": "افتح التغييرات",
+  "chatJumpToLatest": "الأحدث",
+  "chatJumpToLatestHint": "روح لآخر رسالة"
 }

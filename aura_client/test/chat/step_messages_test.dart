@@ -124,4 +124,56 @@ void main() {
     expect(step.diff!.length, kStepDiffMaxChars);
     expect(TurnStep.fromJson(step.toJson()).diff, step.diff);
   });
+
+  testWidgets('while live, the steps share one card joined by a line, and the running one counts', (tester) async {
+    await tester.pumpWidget(_app(const StepMessages(
+      live: true,
+      steps: [
+        _command,
+        TurnStep(stepId: 's9', status: 'running', tool: 'run_command', command: 'flutter test'),
+      ],
+    )));
+    expect(find.byKey(const Key('step-messages-card')), findsOneWidget);
+    // One line between two steps.
+    expect(find.byKey(const Key('step-connector')), findsOneWidget);
+    expect(find.byKey(const Key('step-message-live-seconds')), findsOneWidget);
+    expect(find.text(en.chatStepElapsed('0')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text(en.chatStepElapsed('2')), findsOneWidget);
+  });
+
+  testWidgets('after folding, a failure stays in its own card that says it needs a look', (tester) async {
+    await tester.pumpWidget(_app(const StepMessages(steps: [_command, _failed])));
+    expect(find.byKey(const Key('step-messages-trouble')), findsOneWidget);
+    expect(find.text(en.chatStepsNeedLook(1)), findsOneWidget);
+    expect(find.byKey(const Key('step-messages-card')), findsNothing);
+  });
+
+  testWidgets('a finished edit shows its first changed lines before Open the change', (tester) async {
+    await tester.pumpWidget(_app(const StepMessage(step: _edit)));
+    expect(find.byKey(const Key('step-message-diff-preview')), findsOneWidget);
+    expect(find.text('old'), findsOneWidget);
+    expect(find.text('new'), findsOneWidget);
+    // The @@ line is left out of the preview.
+    expect(find.textContaining('@@'), findsNothing);
+  });
+
+  group('previewDiff', () {
+    test('keeps the first changes of the first hunk, with one line of context before them', () {
+      const diff = 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -10,6 +10,7 @@\n a\n b\n c\n-d\n+e\n+f\n g\n';
+      final preview = previewDiff(diff)!;
+      // Two context lines were dropped, so the numbers start two lines later.
+      expect(preview, '@@ -12 +12 @@\nc\n-d\n+e\n+f\n g\n'.replaceFirst('\nc', '\n c'));
+    });
+
+    test('stops at four changed lines', () {
+      final diff = '@@ -1,0 +1,8 @@\n${List.generate(8, (i) => '+line$i').join('\n')}\n';
+      final preview = previewDiff(diff)!;
+      expect(preview.split('\n').where((l) => l.startsWith('+')).length, 4);
+    });
+
+    test('is null when nothing changed', () {
+      expect(previewDiff('@@ -1 +1 @@\n same\n'), isNull);
+    });
+  });
 }

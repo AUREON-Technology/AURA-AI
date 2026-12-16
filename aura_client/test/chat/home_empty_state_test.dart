@@ -143,8 +143,14 @@ void main() {
       );
       final field = tester.getRect(find.byKey(const ValueKey('chat-composer-field')));
       expect(tester.getTopLeft(find.text(en.homeDisclaimer)).dy, greaterThan(field.bottom));
-      // Send keeps its name for a screen reader.
+      // One button on the right: the mic while the box is empty, Send (named for a screen reader)
+      // once there is text.
+      expect(find.byKey(const ValueKey('chat-voice-button')), findsOneWidget);
+      expect(find.byTooltip(en.chatSend), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('chat-composer-field')), 'Hello');
+      await tester.pump();
       expect(find.byTooltip(en.chatSend), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-voice-button')), findsNothing);
       await unmount(tester);
     });
 

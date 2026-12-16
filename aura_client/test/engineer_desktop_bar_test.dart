@@ -270,6 +270,8 @@ void main() {
 
   Future<void> send(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField), text);
+    // Send takes the mic's place once the box has text.
+    await tester.pump();
     await tester.tap(find.byTooltip('Send'));
     await settle(tester);
   }

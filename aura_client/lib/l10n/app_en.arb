@@ -11101,5 +11101,17 @@
   "chatStepOpenChange": "Open the change",
   "@chatStepOpenChange": {"description": "Chat step message: button on a finished file edit that shows its change"},
   "chatStepsWorkedThrough": "{count, plural, =1{Worked through 1 step in {seconds} s} other{Worked through {count} steps in {seconds} s}}",
-  "@chatStepsWorkedThrough": {"description": "Chat reply: the line the finished steps fold into when the answer is ready; tap to open them", "placeholders": {"count": {"type": "int"}, "seconds": {"type": "String"}}}
+  "@chatStepsWorkedThrough": {"description": "Chat reply: the line the finished steps fold into when the answer is ready; tap to open them", "placeholders": {"count": {"type": "int"}, "seconds": {"type": "String"}}},
+  "chatStepsNeedLook": "{count, plural, =1{1 step needs a look} other{{count} steps need a look}}",
+  "@chatStepsNeedLook": {"description": "Chat reply: header of the card that keeps failed or blocked steps in view after the steps fold", "placeholders": {"count": {"type": "int"}}},
+  "chatFilesChangedCount": "{count, plural, =1{1 file changed} other{{count} files changed}}",
+  "@chatFilesChangedCount": {"description": "Chat reply: header of the card listing the files the Engineer changed", "placeholders": {"count": {"type": "int"}}},
+  "chatFileNew": "New",
+  "@chatFileNew": {"description": "Files changed card: badge on a file the Engineer created"},
+  "chatOpenChanges": "Open changes",
+  "@chatOpenChanges": {"description": "Files changed card: button that shows every change in one sheet"},
+  "chatJumpToLatest": "Latest",
+  "@chatJumpToLatest": {"description": "Chat: floating button shown when scrolled up while AURA works; goes to the newest message"},
+  "chatJumpToLatestHint": "Go to the newest message",
+  "@chatJumpToLatestHint": {"description": "Chat: screen-reader hint and tooltip of the Latest button"}
 }
