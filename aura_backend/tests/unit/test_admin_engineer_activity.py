@@ -91,6 +91,7 @@ class TestContent:
     def test_runs_across_users_in_the_window_newest_first(self, body) -> None:
         runs = body["runs"]
         assert runs["available"] is True
+        assert runs["reason_code"] is None and runs["reason"] is None
         assert runs["total"] == 3, "the 3-day-old run is outside a 24-hour window"
         assert runs["people"] == 2
         assert runs["by_status"] == {"succeeded": 1, "failed": 1, "pending": 1}
@@ -113,6 +114,36 @@ class TestContent:
         for leaked in (SECRET_GOAL, SECRET_OUTPUT, "secret.py", "token = 1", "aura/secret",
                        "/srv/aura/workspaces", "c0ffee"):
             assert leaked not in text, leaked
+
+
+class TestReasonCodes:
+    """UX-025: the console renders its own localized sentence from a stable code; the English text
+    stays beside it for one release so an older console keeps working (WP-UX-12)."""
+
+    def test_the_code_values_are_pinned(self) -> None:
+        from aura_core.api import admin_engineer as mod
+
+        assert mod.REASON_NO_OPERATOR_READ == "no_operator_read"
+        assert mod.REASON_STORE_UNAVAILABLE == "store_unavailable"
+
+    def test_a_store_without_an_operator_read_says_so_by_code(self, container) -> None:
+        container.engineer_runs = SimpleNamespace()
+        with _client(container, role="Admin", capabilities=("admin.act",)) as client:
+            runs = client.get(ROUTE).json()["runs"]
+        assert runs["available"] is False
+        assert runs["reason_code"] == "no_operator_read"
+        assert "operator read" in runs["reason"], "the English fallback stays for one release"
+
+    def test_a_failing_store_says_so_by_code(self, container) -> None:
+        async def boom(**_kw):
+            raise RuntimeError("db down")
+
+        container.engineer_runs = SimpleNamespace(list_recent_across_users=boom)
+        with _client(container, role="Admin", capabilities=("admin.act",)) as client:
+            runs = client.get(ROUTE).json()["runs"]
+        assert runs["available"] is False
+        assert runs["reason_code"] == "store_unavailable"
+        assert runs["reason"] == "the run store is unavailable"
 
 
 class TestDaemonCounts:
