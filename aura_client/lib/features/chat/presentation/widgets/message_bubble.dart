@@ -34,6 +34,7 @@ import 'skill_proposal_card.dart';
 import 'incomplete_plan_notice.dart';
 import 'loop_notes_row.dart';
 import 'step_log_panel.dart';
+import 'step_messages.dart';
 import 'streaming_message_skeleton.dart';
 import '../../data/tool_catalog_repository.dart';
 import 'tool_call_chip.dart';
@@ -278,6 +279,10 @@ class MessageBubble extends ConsumerWidget {
         : _decodeToolCalls();
     final agentId = message.agentId;
     final turnMeta = TurnMeta.decode(message.turnMetaJson);
+    // A reply's steps show as one message each above the answer (not in the Code screens' rows).
+    final stepMessages = !isUser && !engineerLayout && turnMeta.steps.isNotEmpty;
+    // The tool chips say the same as the tool steps, so they go once the steps carry the tools.
+    final toolsAsSteps = stepMessages && turnMeta.steps.any((s) => s.tool != null);
     // ADR-079: an automatic turn is labelled with the agent the server picked to answer, once the
     // reply says so; until then (and for a turn that named its persona) with the one asked.
     final route = turnMeta.route;
@@ -389,6 +394,12 @@ class MessageBubble extends ConsumerWidget {
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
+                    // One message per step, above the answer, while the work happens and after it
+                    // (folded). The Code screens keep their own rows below.
+                    if (stepMessages) ...[
+                      StepMessages(steps: turnMeta.steps, live: isStreaming),
+                      const SizedBox(height: AuraSpacing.sm),
+                    ],
                     if (showSkeleton)
                       const StreamingMessageSkeleton()
                     else if (!isStreaming &&
@@ -432,7 +443,7 @@ class MessageBubble extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    if (toolCalls.isNotEmpty) ...[
+                    if (toolCalls.isNotEmpty && !toolsAsSteps) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       ToolCallChips(
                         toolCalls: toolCalls,
@@ -441,7 +452,7 @@ class MessageBubble extends ConsumerWidget {
                         live: isStreaming,
                       ),
                     ],
-                    if (turnMeta.steps.isNotEmpty) ...[
+                    if (turnMeta.steps.isNotEmpty && !stepMessages) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       StepLogPanel(
                         steps: turnMeta.steps,

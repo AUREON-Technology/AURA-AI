@@ -489,6 +489,10 @@ class TurnStep {
   final int? added;
   final int? removed;
 
+  /// The unified diff of a finished file step, from its `diff` block, cut at [kStepDiffMaxChars].
+  /// The chat's "Open the change" button shows it.
+  final String? diff;
+
   const TurnStep({
     this.stepId,
     this.kind,
@@ -503,6 +507,7 @@ class TurnStep {
     this.command,
     this.added,
     this.removed,
+    this.diff,
   });
 
   /// The same step with another status.
@@ -520,6 +525,26 @@ class TurnStep {
         command: command,
         added: added,
         removed: removed,
+        diff: diff,
+      );
+
+  /// This frame of the step, filled in from [earlier] where this one says nothing: a step's
+  /// finished frame may not repeat the command or file its running frame named.
+  TurnStep mergedOver(TurnStep earlier) => TurnStep(
+        stepId: stepId,
+        kind: kind ?? earlier.kind,
+        status: status,
+        label: label ?? earlier.label,
+        detail: detail ?? earlier.detail,
+        elapsedMs: elapsedMs ?? earlier.elapsedMs,
+        tool: tool ?? earlier.tool,
+        outcome: outcome ?? earlier.outcome,
+        errorKind: errorKind,
+        path: path ?? earlier.path,
+        command: command ?? earlier.command,
+        added: added ?? earlier.added,
+        removed: removed ?? earlier.removed,
+        diff: diff ?? earlier.diff,
       );
 
   Map<String, dynamic> toJson() => {
@@ -536,6 +561,7 @@ class TurnStep {
         'command': ?command,
         'added': ?added,
         'removed': ?removed,
+        'diff': ?diff,
       };
 
   /// The command of a live frame's `command` block; a stored step keeps it under `command`.
@@ -547,6 +573,23 @@ class TurnStep {
       }
     }
     return json['command']?.toString();
+  }
+
+  /// The diff of a live frame's `diff` block; a stored step keeps it under `diff`.
+  static String? _diffOf(Map<String, dynamic> json) {
+    String? found;
+    final blocks = json['blocks'];
+    if (blocks is List) {
+      for (final block in blocks) {
+        if (block is Map && block['type'] == 'diff') {
+          found = block['diff']?.toString();
+          break;
+        }
+      }
+    }
+    found ??= json['diff']?.toString();
+    if (found == null || found.trim().isEmpty) return null;
+    return found.length > kStepDiffMaxChars ? found.substring(0, kStepDiffMaxChars) : found;
   }
 
   /// The step's detail as text. A routing step (ADR-079) sends structured detail: a helper's
@@ -579,9 +622,13 @@ class TurnStep {
       command: _commandOf(json),
       added: (json['added'] as num?)?.toInt(),
       removed: (json['removed'] as num?)?.toInt(),
+      diff: _diffOf(json),
     );
   }
 }
+
+/// How much of a step's diff is kept with the turn: enough to read a change, not a whole file.
+const kStepDiffMaxChars = 20000;
 
 /// One entry from the backend's whole-turn `plan_summary` -- the plan as composed, not the live
 /// per-step progress `TurnStep` already covers. Distinct from `TurnStep`: this reflects the plan
@@ -718,14 +765,15 @@ class PendingToolCall {
 ///
 /// The server sends one frame when a step starts (`running`) and another when it ends
 /// (`succeeded`, `done`, `failed`, `degraded`, ...) under the same `step_id`. Appending both left
-/// every finished step's "running" row spinning forever beside its result. A step without an id
-/// cannot be matched and is appended, as before.
+/// every finished step's "running" row spinning forever beside its result. The new frame keeps
+/// what the earlier one said and it does not (the command, the file). A step without an id cannot
+/// be matched and is appended, as before.
 void upsertStep(List<TurnStep> steps, TurnStep step) {
   final id = step.stepId;
   if (id != null) {
     final index = steps.indexWhere((s) => s.stepId == id);
     if (index >= 0) {
-      steps[index] = step;
+      steps[index] = step.mergedOver(steps[index]);
       return;
     }
   }
