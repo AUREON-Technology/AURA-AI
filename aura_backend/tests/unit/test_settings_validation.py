@@ -246,6 +246,12 @@ class TestProductionGate:
         problems = _problems(self._production(env, AURA_CACHE_BACKEND="memory"))
         assert any("cache_backend must not be 'memory'" in p for p in problems)
 
+    def test_push_detail_is_refused_in_production(self, env) -> None:
+        """UX-032 / R8: a held action's headline would show on a lock screen."""
+        problems = _problems(self._production(env, AURA_PUSH_INCLUDE_DETAIL="true"))
+        assert any("AURA_PUSH_INCLUDE_DETAIL must be false" in p for p in problems)
+        assert not any("AURA_PUSH_INCLUDE_DETAIL" in p for p in _problems(self._production(env, AURA_PUSH_INCLUDE_DETAIL="false")))
+
     def test_the_default_cache_backend_is_refused_in_production(self, env) -> None:
         """Unset means 'memory': a deployment that forgot the variable must not boot."""
         problems = _problems(self._production(env))

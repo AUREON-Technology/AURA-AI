@@ -1,0 +1,74 @@
+{
+  "payloads": {
+    "agent_paused": {
+      "agent_id": "agent-1",
+      "type": "agent_paused"
+    },
+    "approval_needed_agent_run": {
+      "agent_id": "agent-1",
+      "run_id": "run-1",
+      "session_id": "",
+      "session_kind": "agent_run",
+      "turn_id": "t-5",
+      "type": "approval_needed"
+    },
+    "approval_needed_cloud": {
+      "session_id": "s-cloud",
+      "session_kind": "cloud",
+      "turn_id": "t-3",
+      "type": "approval_needed"
+    },
+    "approval_needed_ide": {
+      "link_id": "link-1",
+      "session_id": "s-ide",
+      "session_kind": "ide",
+      "turn_id": "t-2",
+      "type": "approval_needed"
+    },
+    "approval_needed_local": {
+      "session_id": "s-local",
+      "session_kind": "local",
+      "turn_id": "t-1",
+      "type": "approval_needed"
+    },
+    "approval_needed_task": {
+      "session_id": "s-local",
+      "session_kind": "local",
+      "task_id": "task-1",
+      "turn_id": "t-4",
+      "type": "approval_needed"
+    },
+    "chat_reply": {
+      "link_id": "link-1",
+      "session_id": "s-ide",
+      "session_kind": "ide",
+      "type": "chat_reply"
+    },
+    "plan_ready": {
+      "task_id": "task-1",
+      "type": "plan_ready"
+    },
+    "session_failed": {
+      "link_id": "link-1",
+      "session_id": "s-ide",
+      "session_kind": "ide",
+      "type": "session_failed"
+    },
+    "session_finished": {
+      "link_id": "link-1",
+      "session_id": "s-ide",
+      "session_kind": "ide",
+      "type": "session_finished"
+    },
+    "task_finished": {
+      "task_id": "task-1",
+      "type": "task_finished"
+    }
+  },
+  "session_kinds": [
+    "local",
+    "ide",
+    "cloud",
+    "agent_run"
+  ]
+}
