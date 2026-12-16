@@ -105,6 +105,7 @@ GET /api/v3/chat/runs/{run_id}  query=-  body=-  ok=200=object
 GET /api/v3/chat/runs/{run_id}/events  query=after,limit,wait_s  body=-  ok=200=object
 GET /api/v3/cloud/sessions  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
+GET /api/v3/cloud/sessions/{session_id}/approvals  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}/clone  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}/files  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}/files/content  query=path  body=-  ok=200=object
@@ -272,6 +273,7 @@ POST /api/v3/chat/plan-feedback  query=-  body=aura_core__api__v3__build_router_
 POST /api/v3/chat/runs/{run_id}/stop  query=-  body=-  ok=200=object
 POST /api/v3/chat/stream  query=-  body=ChatRequest  ok=200=untyped
 POST /api/v3/cloud/sessions  query=-  body=aura_core__api__cloud_sessions__register_cloud_session_ops___locals___CreateRequest  ok=200=object
+POST /api/v3/cloud/sessions/{session_id}/approvals/{approval_id}/reject  query=-  body=-  ok=200=object
 POST /api/v3/cloud/sessions/{session_id}/archive  query=-  body=-  ok=200=object
 POST /api/v3/cloud/sessions/{session_id}/clone  query=-  body=-  ok=200=object
 POST /api/v3/cloud/sessions/{session_id}/files/undo  query=-  body=UndoRequest  ok=200=object

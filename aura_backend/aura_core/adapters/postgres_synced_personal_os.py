@@ -207,7 +207,7 @@ def from_row(
     fields: dict[str, Any] = {}
     unreadable: list[str] = []
     for col in TABLES[kind].columns:
-        raw = row[col.column]
+        raw = row.get(col.column)  # a row from before a column existed has no such key (code ahead of migration)
         if col.type == "done":
             fields[col.field] = raw is not None
             continue
