@@ -89,6 +89,7 @@ TABLES: dict[RecordKind, _Table] = {
         _Col("category", "category", "text"),
         _Col("due_date", "due_date", "date"),
         _Col("completed", "completed_at", "done"),
+        _Col("project_id", "project_id", "uuid"),
     ), external_id_column="google_task_id"),
     RecordKind.CALENDAR_EVENT: _Table("calendar_events", (
         _Col("title", "title_enc", "enc", required=True),
@@ -148,6 +149,13 @@ def _parse_datetime(field: str, value: Any) -> datetime:
 def _column_value(col: _Col, value: Any, keyring: UserKeyring, now: datetime) -> Any:
     if value is None:
         return None
+    if col.type == "uuid":
+        if value == "":  # an explicit "no project": unlink
+            return None
+        parsed = _as_uuid(str(value))
+        if parsed is None:
+            raise ValidationError(f"{col.field} must be a UUID", details={"field": col.field})
+        return parsed
     if col.type == "enc":
         return encrypt_field(keyring, str(value))
     if col.type in ("ts", "date"):
@@ -199,11 +207,14 @@ def from_row(
     fields: dict[str, Any] = {}
     unreadable: list[str] = []
     for col in TABLES[kind].columns:
-        raw = row[col.column]
+        raw = row.get(col.column)  # a row from before a column existed has no such key (code ahead of migration)
         if col.type == "done":
             fields[col.field] = raw is not None
             continue
         if raw is None:
+            continue
+        if col.type == "uuid":
+            fields[col.field] = str(raw)
             continue
         if col.type == "enc":
             try:
@@ -277,6 +288,19 @@ class PostgresSyncedPersonalOsStore:
                 ) from exc
             raise _unavailable(f"could not {what}: {type(exc).__name__}") from exc
 
+    @staticmethod
+    async def _require_own_project(conn: Any, user_id: uuid.UUID, columns: Mapping[str, Any]) -> None:
+        """A task may only point at one of the caller's own live projects (KAN-328): another person's
+        project id answers exactly as a missing one."""
+        project_id = columns.get("project_id")
+        if project_id is None:
+            return
+        found = await conn.fetchval(
+            "SELECT 1 FROM projects WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL", project_id, user_id,
+        )
+        if found is None:
+            raise ValidationError("project not found", details={"field": "project_id"})
+
     # -- port -------------------------------------------------------------------------
 
     async def put(self, record: PersonalOsRecord) -> PersonalOsRecord | None:
@@ -306,6 +330,7 @@ class PostgresSyncedPersonalOsStore:
         async def work(conn):
             async with conn.transaction():
                 user_id = await ensure_user_id(conn, record.owner_id.value)
+                await self._require_own_project(conn, user_id, columns)
                 if table.natural_key is not None:
                     twin = await conn.fetchrow(
                         f"SELECT id, deleted_at FROM {table.name} "
@@ -403,8 +428,15 @@ class PostgresSyncedPersonalOsStore:
 
     async def list_for_owner(
         self, owner_id: UserId, *, kind: RecordKind | None = None, limit: int = 100,
+        project_id: str | None = None,
     ) -> list[PersonalOsRecord]:
         kinds = [kind] if kind is not None else list(TABLES)
+        wanted_project = None
+        if project_id:  # only tasks carry a project: asking for one project lists that project's tasks
+            wanted_project = _as_uuid(project_id)
+            if wanted_project is None:
+                raise ValidationError("project_id must be a UUID", details={"field": "project_id"})
+            kinds = [k for k in kinds if k is RecordKind.TASK]
 
         async def work(conn):
             user_id = await find_user_id(conn, owner_id.value)
@@ -412,12 +444,20 @@ class PostgresSyncedPersonalOsStore:
                 return []
             found = []
             for k in kinds:
-                rows = await conn.fetch(
-                    f"SELECT * FROM {TABLES[k].name} "
-                    "WHERE user_id = $1 AND deleted_at IS NULL "
-                    "ORDER BY created_at DESC LIMIT $2",
-                    user_id, limit,
-                )
+                if wanted_project is not None:
+                    rows = await conn.fetch(
+                        f"SELECT * FROM {TABLES[k].name} "
+                        "WHERE user_id = $1 AND deleted_at IS NULL AND project_id = $3 "
+                        "ORDER BY created_at DESC LIMIT $2",
+                        user_id, limit, wanted_project,
+                    )
+                else:
+                    rows = await conn.fetch(
+                        f"SELECT * FROM {TABLES[k].name} "
+                        "WHERE user_id = $1 AND deleted_at IS NULL "
+                        "ORDER BY created_at DESC LIMIT $2",
+                        user_id, limit,
+                    )
                 found += [(k, r) for r in rows]
             return found
 
@@ -444,6 +484,7 @@ class PostgresSyncedPersonalOsStore:
             user_id = await find_user_id(conn, record.owner_id.value)
             if user_id is None:
                 return False
+            await self._require_own_project(conn, user_id, columns)
             # Live rows only (``_write`` without ``revive``): a deleted record is not updated.
             return await self._write(conn, table, row_id, user_id, columns, now)
 

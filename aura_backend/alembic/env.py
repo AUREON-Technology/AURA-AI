@@ -11,6 +11,7 @@ from alembic import context
 from config import settings
 from infrastructure.db.downgrade_guard import guarded
 from infrastructure.db.base import Base, with_asyncpg_driver
+from infrastructure.db.migration_safety import migration_server_settings, retry_on_lock_timeout
 from infrastructure.db import models  # noqa: F401 — registers all tables on Base.metadata
 
 config = context.config
@@ -108,16 +109,23 @@ def do_run_migrations(connection):
 
 
 async def run_migrations_online() -> None:
+    # KAN-256: lock/statement timeouts for every revision, sent at connect (no transaction needed).
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args={"server_settings": migration_server_settings()},
     )
 
-    async with connectable.connect() as connection:
-        await connection.run_sync(do_run_migrations)
+    async def upgrade_once() -> None:
+        async with connectable.connect() as connection:
+            await connection.run_sync(do_run_migrations)
 
-    await connectable.dispose()
+    try:
+        # The whole run is one transaction, so a lock timeout rolls it back and a retry starts clean.
+        await retry_on_lock_timeout(upgrade_once)
+    finally:
+        await connectable.dispose()
 
 
 if context.is_offline_mode():

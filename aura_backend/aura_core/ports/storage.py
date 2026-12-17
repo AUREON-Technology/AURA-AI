@@ -441,7 +441,10 @@ class PersonalOsStore(Protocol):
 
     async def list_for_owner(
         self, owner_id: UserId, *, kind: RecordKind | None = None, limit: int = 100,
+        project_id: str | None = None,
     ) -> Sequence[PersonalOsRecord]:
+        """The owner's live records, newest first. ``project_id`` keeps only the tasks that belong to
+        that project (KAN-328); it is never passed unless the caller asked for one."""
         ...
 
     async def update(self, record: PersonalOsRecord) -> bool:

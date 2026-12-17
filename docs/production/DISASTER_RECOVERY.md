@@ -3,7 +3,11 @@
 What AURA can recover from today, what has actually been proven, and what the plan needs before
 recovery can be called production-grade. Part of
 [MASTER_PRODUCTION_ROADMAP.md](MASTER_PRODUCTION_ROADMAP.md) Phase 20. Verified against tree
-`11abb50` on 2026-09-24. The operator procedure lives in
+`11abb50` on 2026-09-24; **the backup, encryption and offsite rows were re-read against
+[`docs/deployment/backups.md`](../deployment/backups.md) on 2026-12-16 (KAN-238), a document read, not a
+drill**: nothing below was run on Railway, and sections 2 and 4 are unchanged. Production is the
+Railway stack now (the VPS deploy path was removed on 2026-12-05); the VPS sections are history. The
+operator procedure lives in
 [`docs/guides/maintenance-guide.md`](../guides/maintenance-guide.md) ("Practise a restore"). Note
 that it still shows `/opt/aura/...` paths, while the VPS checkout is at `/opt/aura-stack`
 (GAP-039).
@@ -41,14 +45,14 @@ against `aa43ed9`) is the only recovery evidence:
 
 | Item | State | Gap |
 | --- | --- | --- |
-| Offsite `rclone` copy | Never exercised (roadmap A2). Whether `BACKUP_S3_URI` is set on the VPS is unknown | GAP-028 |
+| Offsite copy | Railway cron: copies to Backblaze B2 **and** Cloudflare R2, verifies each, and exits 0 only when both verified (`backups.md`); proven locally with two folders standing in for them (2026-11-17), **never against the real buckets or on Railway**. The VPS `rclone` copy was never exercised (roadmap A2) | GAP-028 |
 | `restore.sh` | Never exercised against a real target (roadmap A2) | GAP-028 |
 | Drill on the production VPS / production-sized data | Never. A2 used seeded data in a sandbox | GAP-028 |
-| Backup encryption | **None.** Dumps, snapshots and RDBs are plaintext locally and when copied offsite. Memory, documents and v3 personal-OS content are plaintext in Postgres (GAP-016) | GAP-016 |
+| Backup encryption | **Depends on the path.** The Railway cron backup (`docs/deployment/backups.md`) encrypts every artifact to **both** age public keys before it leaves the job, so either private key restores; built and run locally against stock services on 2026-11-17, **not run on Railway**. Dumps, snapshots and RDBs taken by the old VPS `backup` service are plaintext locally and when copied offsite. Memory, documents and v3 personal-OS content are plaintext in Postgres itself (GAP-016) | GAP-016 |
 | Qdrant rebuild vs snapshot | A2 restored a snapshot. The rebuild-from-Postgres path **was drilled and timed on 2026-12-15** for knowledge *and* memory (section 7); not on the production host or at production size | GAP-028 |
 | Host loss (VPS destroyed) | No rebuild drill. Backups default to `./backups` on the **same VPS** unless offsite is configured, so losing the host loses the backups with it | GAP-028, GAP-029 |
 | Ollama model volume, secrets, `.env` | Not in `backup.sh`. Models can be re-pulled (by tag only, GAP-030). Secrets and `.env` recovery rely on the operator | GAP-028 |
-| Measured RPO / RTO | **Never measured** | GAP-028 |
+| Measured RPO / RTO | **Never measured.** The Railway backup runs nightly, so the worst-case loss is up to 24 h of data, payment and billing state included, until a drill measures otherwise. KAN-238 closes when a real Railway backup-and-restore drill report in `docs/reports/` shows measured RPO and RTO for the Railway Postgres and this page cites it | GAP-028 |
 
 ## 4. Proposed objectives (unmeasured targets)
 

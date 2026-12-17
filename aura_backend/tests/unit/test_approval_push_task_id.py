@@ -28,7 +28,8 @@ class TestNotifier:
         await notifier.register("alice", "p", "tok", "android")
         await notifier.notify_approval_needed("alice", turn_id="t1", session_id="s1", task_id="task-9")
         assert sender.sent[0][1].data == {
-            "type": "approval_needed", "turn_id": "t1", "session_id": "s1", "task_id": "task-9",
+            "type": "approval_needed", "turn_id": "t1", "session_id": "s1", "session_kind": "local",
+            "task_id": "task-9",
         }
 
     async def test_a_chat_turn_push_is_unchanged(self) -> None:
@@ -36,7 +37,7 @@ class TestNotifier:
         notifier, _ = _notifier(sender)
         await notifier.register("alice", "p", "tok", "android")
         await notifier.notify_approval_needed("alice", turn_id="t1", session_id="s1")
-        assert sender.sent[0][1].data == {"type": "approval_needed", "turn_id": "t1", "session_id": "s1"}
+        assert sender.sent[0][1].data == {"type": "approval_needed", "turn_id": "t1", "session_id": "s1", "session_kind": "local"}
 
 
 class TestHeldTaskPush:

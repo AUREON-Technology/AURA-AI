@@ -86,3 +86,66 @@ async def test_a_health_record_with_a_time_and_offset_merges_with_that_calendar_
     await tools["create_health_record"].execute({"record_date": "2026-09-01", "water_ml": 50}, ctx)
     days = await store.list_for_owner(USER, kind=RecordKind.HEALTH_RECORD)
     assert len(days) == 1 and days[0].fields["water_ml"] == 150
+
+
+# -- KAN-328: a task may belong to a project ------------------------------------------------------
+
+
+async def _make_project(store, owner: UserId = USER, *, deleted: bool = False) -> str:
+    """A ``projects`` row for ``owner``, written as the app's sync would. Returns its id."""
+    import uuid
+
+    from aura_core.adapters.postgres_synced_personal_os import ensure_user_id
+
+    project = uuid.uuid4()
+    pool = await store._pool._get_pool()
+    async with pool.acquire() as conn:
+        user_id = await ensure_user_id(conn, owner.value)
+        await conn.execute(
+            "INSERT INTO projects (id, user_id, title_enc, client_updated_at, deleted_at) "
+            "VALUES ($1, $2, 'gcm:a:b', now(), CASE WHEN $3 THEN now() END)", project, user_id, deleted,
+        )
+    return str(project)
+
+
+async def test_a_task_links_to_the_owners_project_and_lists_by_it(store) -> None:
+    project = await _make_project(store)
+    linked, loose = _rec(title="in project", project_id=project), _rec(title="no project")
+    await store.put(linked)
+    await store.put(loose)
+    assert (await store.get(linked.id, owner_id=USER)).fields["project_id"] == project
+    assert "project_id" not in (await store.get(loose.id, owner_id=USER)).fields
+    in_project = await store.list_for_owner(USER, kind=RecordKind.TASK, project_id=project)
+    assert [r.id for r in in_project] == [linked.id]
+    assert len(await store.list_for_owner(USER, kind=RecordKind.TASK)) == 2
+
+
+async def test_a_task_cannot_link_to_another_persons_or_a_deleted_project(store) -> None:
+    other = UserId("somebody-else")
+    theirs = await _make_project(store, other)
+    gone = await _make_project(store, deleted=True)
+    for bad in (theirs, gone, "00000000-0000-4000-8000-000000000000"):
+        with pytest.raises(ValidationError):
+            await store.put(_rec(title="x", project_id=bad))
+    with pytest.raises(ValidationError):
+        await store.put(_rec(title="x", project_id="not-a-uuid"))
+    record = _rec(title="mine")
+    await store.put(record)
+    with pytest.raises(ValidationError):
+        await store.update(record.with_fields({"project_id": theirs}, updated_at=NOW))
+    assert "project_id" not in (await store.get(record.id, owner_id=USER)).fields
+
+
+async def test_an_empty_project_id_unlinks_and_the_tools_filter(store) -> None:
+    project = await _make_project(store)
+    tools = {t.spec.name: t for t in build_personal_os_crud_tools(store)}
+    ctx = ToolContext(user_id=USER, correlation_id="c", deadline_s=30.0, metadata={})
+    made = await tools["create_task"].execute({"title": "linked", "project_id": project}, ctx)
+    task_id = made.rstrip(".").split()[-1]
+    await tools["create_task"].execute({"title": "other"}, ctx)
+    listed = await tools["list_tasks"].execute({"project_id": project}, ctx)
+    assert "linked" in listed and "other" not in listed
+    await tools["update_task"].execute({"record_id": task_id, "project_id": ""}, ctx)
+    assert "No tasks" in await tools["list_tasks"].execute({"project_id": project}, ctx)
+    with pytest.raises(ToolExecutionError):
+        await tools["create_task"].execute({"title": "x", "project_id": "nope"}, ctx)

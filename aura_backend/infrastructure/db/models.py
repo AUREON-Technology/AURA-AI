@@ -129,6 +129,7 @@ class Task(Base, SyncableMixin):
     __table_args__ = (
         Index("ix_tasks_user_updated", "user_id", "updated_at"),
         Index("ix_tasks_user_sync_txid", "user_id", "sync_txid"),
+        Index("ix_tasks_user_project", "user_id", "project_id"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -142,6 +143,11 @@ class Task(Base, SyncableMixin):
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     google_task_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # A task may belong to one project (KAN-328, migration 0059). Optional (Q-T4). A project's delete is
+    # a tombstone, so this FK only acts on the tombstone purge, leaving the task unlinked.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class CalendarEvent(Base, SyncableMixin):

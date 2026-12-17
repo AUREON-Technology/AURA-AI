@@ -112,6 +112,7 @@
       "due_date",
       "google_task_id",
       "priority",
+      "project_id",
       "title_enc"
     ],
     "required": [

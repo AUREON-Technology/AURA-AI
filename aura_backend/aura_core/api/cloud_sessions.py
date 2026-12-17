@@ -8,6 +8,14 @@ The model is ``domain/cloud_sessions.py``. This module is only the owner-scoped 
     POST   /cloud/sessions/{session_id}/clone     start or retry the clone (202); GET the same path for its state
     POST   /cloud/sessions/{session_id}/archive   free the repository slot, keep the record
     DELETE /cloud/sessions/{session_id}       delete the record, with its chat and turn logs (WP-07)
+    GET    /cloud/sessions/{session_id}/approvals                       the session's held calls as phone cards (KAN-336)
+    POST   /cloud/sessions/{session_id}/approvals/{approval_id}/reject  refuse one; 409 if already decided
+
+**Approving a cloud session's held call is ``POST /chat``** with ``session_id`` and ``approval_ids``, exactly
+as for every other session (see ``api/approvals.py``): the approval is released by resuming the turn that
+held it, so the call runs in the same request and stays bound to the call the person was shown. These two
+routes give the phone what it needs around that: the cards (pending, approved, rejected, expired,
+superseded) and a refusal scoped to this session.
 
 and, for the operator (Super Admin; ``register_cloud_retention_admin``):
 
@@ -30,7 +38,9 @@ import uuid
 from typing import Any, Callable
 
 from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, normalize_repo
-from ..domain.errors import NotFoundError
+from ..domain.approvals import ApprovalStatus
+from ..domain.errors import ConfirmationInvalidError, ConflictError, NotFoundError
+from ..domain.identifiers import UserId
 
 __all__ = ["register_cloud_session_ops", "register_cloud_retention_admin"]
 
@@ -106,6 +116,59 @@ def register_cloud_session_ops(
         await enforce_rate_limit(request, caller, "read")
         found = await session_or_404(owner_of(caller), session_id)
         return JSONResponse(content=found.as_dict(with_payload=True))
+
+    def approval_ledger() -> Any:
+        found = getattr(container, "approval_ledger", None)
+        if found is None:
+            raise NotFoundError("approvals are not recorded on this deployment")
+        return found
+
+    @router.get("/cloud/sessions/{session_id}/approvals")
+    async def list_cloud_session_approvals(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
+        """The session's held calls, newest first, one card each. ``state`` is the approval's status
+        (``pending``, ``approved``, ``rejected``, ``expired``, ``superseded``); a card that is no longer
+        ``pending`` was decided -- on this phone or another device -- and ``decided_via`` says where."""
+        await enforce_rate_limit(request, caller, "read")
+        owner = owner_of(caller)
+        await session_or_404(owner, session_id)
+        now = container.clock.now()
+        rows = [r for r in await approval_ledger().list(UserId(owner), now=now, limit=200) if r.session_id == session_id]
+        cards = []
+        for row in rows:
+            card = row.as_dict(now)
+            cards.append({**card, "state": card["status"], "decided": card["status"] not in ("pending", "expired")})
+        return JSONResponse(content={"session_id": session_id, "approvals": cards})
+
+    @router.post("/cloud/sessions/{session_id}/approvals/{approval_id}/reject", dependencies=idempotent)
+    async def reject_cloud_session_approval(
+        request: Request, session_id: str, approval_id: str, caller: Any = Depends(principal),
+    ) -> Any:
+        """Refuse a held call of this session. Discards the whole held turn (``api/approvals.py``).
+        404 for another person's session or an approval that belongs to a different session; 409
+        (``not_pending``) when it was already decided or has expired."""
+        await enforce_rate_limit(request, caller, "write")
+        owner = owner_of(caller)
+        await session_or_404(owner, session_id)
+        ledger, who = approval_ledger(), UserId(owner)
+        row = await ledger.get(who, approval_id)
+        if row is None or row.session_id != session_id:
+            raise NotFoundError("approval not found", details={"approval_id": approval_id})
+        effective = row.effective_status(container.clock.now())
+        if effective is not ApprovalStatus.PENDING:
+            raise ConflictError(
+                f"this approval is {effective.value}", details={"reason": "not_pending", "status": effective.value},
+            )
+        confirmations = getattr(container, "tool_confirmations", None)
+        if confirmations is None:
+            raise ConflictError("approvals cannot be refused on this deployment", details={"reason": "unavailable"})
+        try:
+            await confirmations.reject(approval_id, user_id=owner, session_id=session_id)
+        except ConfirmationInvalidError:
+            raise ConflictError(
+                "this approval is no longer pending", details={"reason": "no_longer_pending"},
+            ) from None
+        after = await ledger.get(who, approval_id)
+        return JSONResponse(content=(after or row).as_dict(container.clock.now()))
 
     def clones() -> Any:
         found = getattr(container, "cloud_clone", None)

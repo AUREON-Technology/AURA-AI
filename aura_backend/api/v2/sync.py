@@ -49,6 +49,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import DateTime, select, text, tuple_
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError, StatementError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -91,6 +92,11 @@ def _coerce_value(model, key: str, value: Any) -> Any:
     column = model.__table__.columns.get(key)
     if column is not None and isinstance(column.type, DateTime) and isinstance(value, str):
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if column is not None and isinstance(column.type, PG_UUID) and isinstance(value, str):
+        try:
+            return uuid.UUID(value)
+        except ValueError:
+            raise _RowError(f"{key} must be a UUID", retryable=False) from None
     return value
 
 
@@ -499,6 +505,26 @@ class _RowError(Exception):
         self.retryable = retryable
 
 
+async def _require_own_project(db: AsyncSession, table: str, user_id, payload: dict[str, Any]) -> None:
+    """A task's ``project_id`` must not name another person's project (KAN-328).
+
+    A project that does not exist *yet* is left to the foreign key, which reports a retryable error:
+    the project may simply not have arrived (the same rule goals follow). One that exists under
+    another account is refused for good. A deleted project of the caller's still counts: Undo of a
+    project delete restores the project and its tasks in one batch, in any order."""
+    value = payload.get("project_id") if table == "tasks" else None
+    if value in (None, ""):
+        return
+    try:
+        project_id = uuid.UUID(str(value))
+    except ValueError:
+        raise _RowError("project_id must be a UUID", retryable=False) from None
+    project = SYNCABLE_MODELS["projects"]
+    owner = (await db.execute(select(project.user_id).where(project.id == project_id))).scalar_one_or_none()
+    if owner is not None and owner != user_id:
+        raise _RowError("project not found", retryable=False)
+
+
 async def _natural_key_twin(db: AsyncSession, model, table: str, user_id, payload: dict[str, Any]):
     keys = _NATURAL_KEYS.get(table)
     if not keys or any(payload.get(k) is None for k in keys):
@@ -607,6 +633,8 @@ async def _apply_mutation(
             existing.client_updated_at = client_clock
             _drop_tombstone_content(existing)
     else:
+        # Before the row is built: this reads, and a read would flush a half-written row.
+        await _require_own_project(db, mutation.table, user_id, payload)
         if existing is None:
             # The creation time is set once, here; `created_at` stays out of the payload loop
             # below (`_SERVER_OWNED_COLUMNS`), so no later upsert can move it (INT-110).
