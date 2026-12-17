@@ -82,7 +82,12 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-03: Per-agent tool pre-approval with tainted-run guardrails
 
-**Status (2026-12-13): NOT STARTED, blocked by design.** ADR-077 (WP-TL-02) is Proposed, not Accepted, and SEC-TL-07 forbids any code honouring a pre-approval on a tainted run before it is. The unattended-run runner it needs (R9) also does not exist yet. The plan's own dependency line says so.
+**Status (2026-12-17): the inert half is built and tested; the policy branch is NOT, on purpose.** Ownership: decided on 2026-12-17 that **WP-TL-03 owns pre-approvals** (WP-AG-09 to be closed as a duplicate, its runner-side acceptance folded in here).
+Built: the record and the ADR-077 section 5 rule (`domain/tool_preapprovals.py`, `preapproval_refusal`), the port, in-memory and Postgres stores, migration 0059 (`aura_tool_preapprovals`, one active row per owner, agent and tool), owner-only routes `GET|PUT|DELETE /agents/{agent}/tool-preapprovals[/{tool}]` (agent, tool, grant and rule all checked, each refusal names its reason, every change audited), account erasure and the data export (DATA-TL-03), IDOR scenario, and the API contract/reachability registries. Verified on a real Postgres 16, including the racing-grant cases and the migration round-trip.
+**Not built, and why:** the policy branch (plan items 2 to 6: the `ToolContext` flag, the branch before the tainted-side-effect rule, the registry audit extension, the runner pause/push/expire flow, the run summary). SEC-TL-07 forbids any code that honours a pre-approval on a tainted run until ADR-077 is Accepted, and ADR-077 is still Proposed (the product owner has not read it or answered its section 5). The unattended runner (WP-AG-07/08) does not exist either, so none of it could be exercised. `tests/unit/test_tool_preapprovals_inert.py` pins that a stored approval changes no decision today and that neither the policy, the registry, the engine, the runner nor the kernel names the store.
+**Also not done:** team-admin approvals for team agents (R13a, WP-TL-09), the agent-setup screen (UI), the run-summary flag (UX-TL-04).
+**Decided by default, to confirm:** ADR-077 section 5's narrow list is what the routes enforce (no deletes, no confidential or always-confirmed tools, no Engineer tools), because widening later is one edit and having admitted a delete on a tainted run cannot be undone.
+
 
 | Field | Content |
 |---|---|

@@ -159,3 +159,16 @@ or apply to interactive turns; the negative tests above are the mitigation.
 
 **Review trigger.** Revisit this ADR if the guards' measured miss rate rises, if an incident involves a pre-approved
 call on a tainted run, or if the owner wants a tool added to the section 5 list.
+
+## As built so far (2026-12-17)
+
+Ownership was settled on 2026-12-17: WP-TL-03 owns pre-approvals. **Only the inert half exists.** There is a store
+(migration 0059), owner-only routes, the section 5 rule as code (`preapproval_refusal`), erasure and export, and
+tests. **Nothing consults a stored pre-approval to decide a call**, and a test (`test_tool_preapprovals_inert.py`)
+fails if the policy, the registry, the engine, the runner or the kernel starts to. The branch of sections 1 to 4
+is written only after this ADR is Accepted.
+
+The routes enforce section 5's *proposed* list (no deletes, nothing declared to always ask, no Engineer tools).
+That is the narrow reading, chosen because widening is one edit and an admitted delete cannot be taken back. If the
+owner declines the proposal, remove the three clauses in `preapproval_refusal` and update the pinned set in
+`tests/unit/test_tool_preapprovals_domain.py`.

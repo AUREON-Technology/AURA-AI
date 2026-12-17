@@ -9,6 +9,7 @@ DELETE /api/v3/admin/prompts/{template_id}/pin  query=-  body=-  ok=200=untyped
 DELETE /api/v3/admin/sources/{source_id}  query=documents  body=-  ok=200=untyped
 DELETE /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=-  ok=200=PricingView
 DELETE /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
+DELETE /api/v3/agents/{agent_ref}/tool-preapprovals/{tool}  query=-  body=-  ok=200=object
 DELETE /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/engineering/cloud-consent  query=-  body=-  ok=200=untyped
 DELETE /api/v3/engineering/consent  query=-  body=-  ok=200=untyped
@@ -97,6 +98,7 @@ GET /api/v3/agents/tasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks/{task_id}/artifact  query=-  body=-  ok=200=object
 GET /api/v3/agents/tasks/{task_id}/thread  query=-  body=-  ok=200=TaskThreadResponse
 GET /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
+GET /api/v3/agents/{agent_ref}/tool-preapprovals  query=-  body=-  ok=200=object
 GET /api/v3/approvals  query=cursor,limit,since,status,tool,until  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}  query=-  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}/preview  query=-  body=-  ok=200=object
@@ -322,6 +324,7 @@ PUT /api/v3/admin/users/{user_id}/token-limit  query=-  body=TokenLimitRequest  
 PUT /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=DiscountRequest  ok=200=PricingView
 PUT /api/v3/admin/workspaces/{workspace_id}/plan  query=-  body=SetPlanRequest  ok=200=untyped
 PUT /api/v3/agents/{agent_id}/config  query=-  body=ConfigureAgent  ok=200=object
+PUT /api/v3/agents/{agent_ref}/tool-preapprovals/{tool}  query=-  body=-  ok=200=object
 PUT /api/v3/engineering/policy  query=-  body=AutonomyRequest  ok=200=untyped
 PUT /api/v3/me/model-settings  query=-  body=ModelSettingsRequest  ok=200=object
 PUT /api/v3/me/notification-settings  query=-  body=SettingsRequest  ok=200=object

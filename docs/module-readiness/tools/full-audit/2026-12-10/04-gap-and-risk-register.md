@@ -38,7 +38,7 @@ reading code only.
 | TL-008 | P2 (was P3) | No list of enabled tools for users or operators | BACKEND, readiness block and Settings screen done (tested locally); console page open (2026-12-13) | R16 |
 | TL-009 | P2 (was P3) | Per-user tool concurrency is off | FIXED IN CODE (production default 2), tested | R15 |
 | TL-010 | P3 | Minor hardening items | OPEN | none needed |
-| TL-011 | **P1** (new) | No per-agent tool pre-approval and no ADR for the R9c-taint exception | OPEN, CORRECTION APPROVED | R9, R9c, R9c-taint |
+| TL-011 | **P1** (new) | No per-agent tool pre-approval and no ADR for the R9c-taint exception | STORE, ROUTES AND RULES BUILT (2026-12-17); policy branch blocked on ADR-077 acceptance and the unattended runner | R9, R9c, R9c-taint |
 | TL-012 | P2 (new) | No per-plan daily caps on `web_search` / `fetch_url` | MECHANISM BUILT, per-plan figures not set (2026-12-13) | R15 |
 | TL-013 | P2 (new) | No tool scoping for team-owned agents and their unattended runs | OPEN, CORRECTION APPROVED | R13a, D-4 |
 | TL-014 | P3 (new) | ADR number 061 is used by two different ADRs | OPEN | none needed |

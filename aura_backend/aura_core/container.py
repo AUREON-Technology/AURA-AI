@@ -256,6 +256,9 @@ class Container:
         self.generated_documents = self._build_generated_documents()
         # FR-TL-02: per-person daily tool counts (None when no cap is configured -- nothing to count).
         self.tool_usage = self._build_tool_usage()
+        # WP-TL-03 / ADR-077: a person's standing tool approvals per agent. Built always; nothing consults it
+        # to decide a call until ADR-077 is Accepted (SEC-TL-07).
+        self.tool_preapprovals = self._build_tool_preapprovals()
         self.email, self.notifier = self._build_email()
         self.tenancy.notifier = self.notifier
         self.billing = self._build_billing()
@@ -2332,6 +2335,16 @@ class Container:
 
             store = InMemorySharedConversationStore()
         return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
+
+    def _build_tool_preapprovals(self) -> Any:
+        """Postgres where the deployment has one (migration 0059), else in memory."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_tool_preapprovals import PostgresToolPreapprovalStore
+
+            return PostgresToolPreapprovalStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.tool_preapprovals import InMemoryToolPreapprovalStore
+
+        return InMemoryToolPreapprovalStore()
 
     def _build_tool_usage(self) -> Any:
         """The counter behind ``AURA_TOOLS_DAILY_CAPS`` (FR-TL-02): Postgres where the deployment has

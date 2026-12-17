@@ -114,6 +114,12 @@ class TestGitHubBranches:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    ("GET", "/api/v3/agents/{agent_ref}/tool-preapprovals"):
+        "TestToolPreapprovals::test_bob_cannot_list_grant_or_revoke_on_alices_agent",
+    ("PUT", "/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}"):
+        "TestToolPreapprovals::test_bob_cannot_list_grant_or_revoke_on_alices_agent",
+    ("DELETE", "/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}"):
+        "TestToolPreapprovals::test_bob_cannot_list_grant_or_revoke_on_alices_agent",
     ("GET", "/api/v3/integrations/github/repos/{owner}/{repo}/branches"):
         "TestGitHubBranches::test_bob_without_a_linked_account_cannot_list_alices_repository_branches",
     ("GET", "/api/v3/chat/runs/{run_id}"):
@@ -798,6 +804,30 @@ class TestAgentTasks:
             "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared"})
         assert first.json()["task"]["id"] != second.json()["task"]["id"]
         assert second.json()["idempotent_replay"] is False
+class TestToolPreapprovals:
+    """WP-TL-03 / SEC-TL-06: a person's standing tool approvals belong to that person and that agent."""
+
+    def test_bob_cannot_list_grant_or_revoke_on_alices_agent(self, client) -> None:
+        made = client.post("/api/v3/agents", headers={**AUTH_A, "Idempotency-Key": "idor-a-1"},
+                           json={"name": "Alice's planner", "base_agent": "task_planner"})
+        assert made.status_code == 201, made.text
+        agent = made.json()["id"]
+        base = f"/api/v3/agents/{agent}/tool-preapprovals"
+        granted = client.put(f"{base}/create_task", headers={**AUTH_A, "Idempotency-Key": "idor-a-2"})
+        assert granted.status_code == 200, granted.text
+
+        assert client.get(base, headers=AUTH_B).status_code == 404
+        assert client.put(f"{base}/update_task", headers={**AUTH_B, "Idempotency-Key": "idor-b-1"}).status_code == 404
+        assert client.delete(f"{base}/create_task", headers={**AUTH_B, "Idempotency-Key": "idor-b-2"}).status_code == 404
+
+        mine = client.get(base, headers=AUTH_A).json()["preapprovals"]
+        assert [p["tool"] for p in mine] == ["create_task"], "Bob changed nothing of Alice's"
+        # On a built-in persona an approval is still each person's own: Bob sees none of Alice's.
+        client.put("/api/v3/agents/task_planner/tool-preapprovals/create_task",
+                   headers={**AUTH_A, "Idempotency-Key": "idor-a-3"})
+        assert client.get("/api/v3/agents/task_planner/tool-preapprovals", headers=AUTH_B).json()["preapprovals"] == []
+
+
 class TestNotifications:
     """A notification is the person's own: listing, marking read, deleting, the badge and read-all."""
 
