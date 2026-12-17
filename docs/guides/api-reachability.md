@@ -138,7 +138,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/admin/sources/{source_id}/documents` | — | `aura_admin/app/(console)/knowledge/page.tsx:286` | — | called |  |
 | PUT | `/api/v3/admin/sources/{source_id}/provenance` | — | `aura_admin/app/(console)/knowledge/page.tsx:170` | — | called |  |
 | POST | `/api/v3/admin/sources/{source_id}/takedown` | — | `aura_admin/app/(console)/knowledge/page.tsx:254` | — | called |  |
-| GET | `/api/v3/admin/status` | — | `aura_admin/app/(console)/(health)/page.tsx:25`, `aura_admin/app/(console)/ai/prompts/page.tsx:22` (+1) | — | called |  |
+| GET | `/api/v3/admin/status` | — | `aura_admin/app/(console)/(health)/page.tsx:25`, `aura_admin/app/(console)/ai/prompts/page.tsx:22` (+2) | — | called |  |
 | GET | `/api/v3/admin/twin/diff` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | POST | `/api/v3/admin/twin/snapshot` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
 | GET | `/api/v3/admin/twin/versions` | — | — | — | none | to wire: Console twin browser and diff are Track AP phase AP9 |
