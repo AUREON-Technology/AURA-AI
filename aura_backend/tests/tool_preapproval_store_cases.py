@@ -101,3 +101,16 @@ class ToolPreapprovalStoreCases:
         rows = await store.list_for_owner("u1")
         assert [(r.agent_ref, r.tool, r.active) for r in rows] == [
             ("research_agent", "remember_fact", True), ("task_planner", "create_task", False)]
+
+    async def test_an_approval_owned_by_a_team_scope_survives_its_authors_erasure(self, store) -> None:
+        """WP-TL-09 / DATA-TL-03: a team agent's approvals belong to the team scope, not to whoever clicked, so
+        erasing or removing the author leaves them in place and keeps them out of the author's own listing."""
+        team = "workspace:team-1"
+        await store.grant(ToolPreapproval(id=new_preapproval_id(), owner_id=team, agent_ref="agent-x",
+                                          tool="create_task", approved_by="alice", approved_at=T0), limit=10)
+        await store.grant(pre(owner="alice"), limit=10)
+        assert [r.owner_id for r in await store.list_for_owner("alice")] == ["alice"], "not in the author's export"
+        assert await store.delete_all_for_owner("alice") == 1, "only what alice owns"
+        survivor = await store.active(team, "agent-x", "create_task")
+        assert survivor is not None and survivor.approved_by == "alice"
+        assert await store.active("alice", "agent-x", "create_task") is None

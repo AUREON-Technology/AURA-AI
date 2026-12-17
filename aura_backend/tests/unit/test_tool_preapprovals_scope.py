@@ -85,3 +85,21 @@ def test_the_policy_never_names_the_store_and_only_the_registry_reads_it() -> No
     for rel in ("tools/policy.py", "execution/engine.py", "execution/confirmations.py", "kernel/kernel.py"):
         text = (core / rel).read_text(encoding="utf-8")
         assert "tool_preapprovals" not in text and "ToolPreapproval" not in text, rel
+
+
+async def test_a_team_scoped_run_cannot_reach_personal_data_even_with_an_approval_and_the_flag(container) -> None:
+    """SEC-TL-08 criterion 1 meets ADR-077: the team-scope deny is the policy's first check, so no pre-approval
+    and no unattended flag can lift it. Every tool tagged `personal_data` is denied, not merely held."""
+    from aura_core.domain.tools import PERSONAL_DATA_TAG
+
+    team_ctx = context(tainted=True, unattended=True, knowledge_owner=UserId("workspace:team-1"))
+    assert team_ctx.team_scoped
+    tagged = [n for n in container.tools.names() if PERSONAL_DATA_TAG in container.tools.get(n).spec.tags]
+    assert "list_tasks" in tagged and len(tagged) >= 5, "the default container has personal-data tools to test"
+    for name in tagged:
+        decision = ToolPolicy().evaluate(container.tools.get(name).spec, context=team_ctx, capabilities=(),
+                                         preapproved=True)
+        assert not decision.allowed and decision.reason == "team_scope_private_data", name
+    result, _ = await container.tools.execute(
+        ToolCall(id=ToolCallId.new(), name="list_tasks", arguments={}), team_ctx, capabilities=())
+    assert not result.ok and result.error_kind == "policy_denied"
