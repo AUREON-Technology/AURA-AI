@@ -60,7 +60,7 @@ def test_the_owner_grants_lists_and_revokes_for_a_built_in_persona(container) ->
         assert granted.status_code == 200, granted.text
         body = granted.json()
         assert body["created"] and body["tool"] == "create_task" and body["approved_by"] == "alice"
-        assert "changes nothing" in body["note"], "the response says a stored approval is only a record today"
+        assert "without asking" in body["note"] and "In a chat you are still asked" in body["note"]
         listed = c.get(url("task_planner"), headers=h("alice")).json()
         assert [p["tool"] for p in listed["preapprovals"]] == ["create_task"] and listed["limit"] == 50
         revoked = c.delete(url("task_planner", "create_task"), headers=h("alice", "r1"))

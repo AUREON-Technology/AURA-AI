@@ -2656,6 +2656,7 @@ class Container:
             usage=self.tool_usage,
             daily_caps=dict(self.settings.tools.daily_caps),
             clock=self.clock.now,
+            preapprovals=self.tool_preapprovals,  # ADR-077: asked only on an unattended, tainted call
         )
         github_default_repo = ""
         if self.settings.github.default_owner and self.settings.github.default_repo:

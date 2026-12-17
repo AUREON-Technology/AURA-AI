@@ -1,10 +1,10 @@
 """A person's standing approval of one named tool for one of their agents (WP-TL-03, ADR-077). Stdlib only.
 
-An unattended run has nobody to confirm a side effect. ADR-077 (owner decision R9c) lets the owner approve
-specific tools per agent at setup, and R9c-taint lets that approval hold even on a tainted run. This module
-is only the record and the rule for which tools may be approved. **Nothing consults it yet**: the policy
-branch that would honour it is written only once ADR-077 is Accepted (SEC-TL-07), and a test pins that a
-stored pre-approval changes no policy decision today.
+An unattended run has nobody to confirm a side effect. ADR-077 (owner decision R9c, Accepted 2026-12-17) lets the
+owner approve specific tools per agent at setup, and R9c-taint lets that approval hold even on a tainted run. This
+module is the record and the rule for which tools may be approved; ``ToolRegistry`` reads it (live, so a revoke is
+effective on the next call) and ``ToolPolicy`` lifts the one rule, the hold on a tainted side effect, and only on a
+run a runner marked ``unattended``.
 
 A pre-approval is exactly (owner, agent, tool): no wildcards, no groups, no inheritance. Revoking keeps the
 row (``revoked_at``) so the audit trail stays readable; approving again after a revoke is a new row.

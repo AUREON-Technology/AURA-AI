@@ -12,8 +12,9 @@ What is checked before an approval is stored, in this order, each failure saying
 3. the agent's grant names the tool, because approving a tool the agent can never call is a mistake;
 4. the tool may be pre-approved at all (``preapproval_refusal``, ADR-077 section 5).
 
-**Storing an approval changes no decision today.** Nothing in the policy consults it until ADR-077 is
-Accepted, and ``tests/unit/test_tool_preapprovals_inert.py`` pins that. Every grant and revoke is audited.
+What an approval does (ADR-077, Accepted 2026-12-17): on an **unattended** run, a pre-approved tool is not held
+for the run being tainted. It does nothing on an interactive turn, where ``tests/unit/test_tool_preapprovals_scope.py``
+pins that a stored approval changes no decision. Every grant and revoke is audited, and so is every call it admits.
 
 No ``from __future__ import annotations``, like ``approvals.py``: FastAPI resolves the ``Request`` annotation from
 the enclosing function's scope, and a string annotation would read as a required query parameter.
@@ -33,8 +34,8 @@ from ..ports.runtime import AuditEvent
 
 __all__ = ["register_tool_preapproval_routes"]
 
-_NOTE = ("A stored approval is a record only: it changes nothing until ADR-077 is accepted and the policy "
-         "honours it on unattended runs.")
+_NOTE = ("On a scheduled or triggered run, this agent may use this tool without asking even when the run has "
+         "read outside content. In a chat you are still asked first. You can revoke it at any time.")
 
 
 def register_tool_preapproval_routes(

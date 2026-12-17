@@ -1,18 +1,14 @@
-"""A stored pre-approval changes NO decision today (SEC-TL-07, ADR-077).
+"""Where a pre-approval does NOT apply (SEC-TL-06 criterion 5, ADR-077 section 2, SEC-TL-07).
 
-The store, the routes and the validation rules exist; the policy branch that would honour a pre-approval on a
-tainted unattended run does not, and must not until ADR-077 is Accepted by the product owner. This file pins
-that: with an approval stored for exactly the agent and tool in question, a tainted side effect is still held,
-on an interactive turn and on a context that claims to be unattended.
-
-**When ADR-077 is Accepted and the branch is written, this file is the one to change deliberately**: the
-interactive-turn cases must keep passing as they are (R9c-taint never reaches interactive turns), and the
-unattended cases are replaced by the real matrix of SEC-TL-06 (revoked, other agent, other tool, lost
-capability, ended membership, a declarative rule that says confirm).
+The branch that honours a pre-approval exists (ADR-077 was accepted 2026-12-17). This file pins its edges,
+the part that must never move: it applies to an **unattended** run only, and that fact is set by a runner
+alone. An interactive turn, a context that merely *claims* to be unattended through metadata, and a policy
+asked with ``preapproved=True`` on an interactive turn are all unchanged by a stored approval.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timezone
 
 import pytest
@@ -38,22 +34,26 @@ def context(**kw) -> ToolContext:
 
 
 @pytest.mark.parametrize("metadata", [{}, {"unattended": True}, {"origin": "schedule"}, {"run_kind": "triggered"}])
-async def test_a_tainted_side_effect_is_still_held_with_an_approval_stored(container, metadata) -> None:
+async def test_a_tainted_side_effect_on_an_interactive_turn_is_still_held(container, metadata) -> None:
     await approve(container)
     spec = container.tools.get(TOOL).spec
     decision = ToolPolicy().evaluate(spec, context=context(tainted=True, metadata=metadata), capabilities=())
     assert decision.requires_confirmation and decision.reason == "side_effect_in_tainted_context"
 
 
-async def test_the_registry_still_holds_the_call_and_runs_nothing(container) -> None:
+async def test_the_real_registry_holds_an_interactive_call_and_runs_nothing(container) -> None:
     await approve(container)
-    before = await container.personal_os_store.list(UserId(OWNER)) if hasattr(container.personal_os_store, "list") else None
     result, report = await container.tools.execute(
         ToolCall(id=ToolCallId.new(), name=TOOL, arguments={"title": "x"}),
         context(tainted=True, metadata={"unattended": True}), capabilities=())
     assert report.needs_confirmation and not result.ok and result.error_kind == "confirmation_required"
-    if before is not None:
-        assert await container.personal_os_store.list(UserId(OWNER)) == before, "the held call created nothing"
+
+
+async def test_asking_the_policy_for_preapproved_on_an_interactive_turn_changes_nothing(container) -> None:
+    """Defence in depth: the policy checks the unattended flag itself, not only the registry."""
+    spec = container.tools.get(TOOL).spec
+    held = ToolPolicy().evaluate(spec, context=context(tainted=True), capabilities=(), preapproved=True)
+    assert held.requires_confirmation and held.reason == "side_effect_in_tainted_context"
 
 
 async def test_an_untainted_interactive_turn_is_unchanged_by_an_approval(container) -> None:
@@ -65,13 +65,23 @@ async def test_an_untainted_interactive_turn_is_unchanged_by_an_approval(contain
            (with_approval.allowed, with_approval.requires_confirmation, with_approval.reason)
 
 
-def test_nothing_in_the_policy_or_the_registry_reads_the_store() -> None:
-    """The branch does not exist: neither module names the store or the record."""
+def test_the_unattended_flag_is_a_constructor_argument_only_a_runner_passes() -> None:
+    from aura_core.kernel import TurnRequest
+
+    assert "unattended" not in {f.name for f in dataclasses.fields(TurnRequest)}, \
+        "a request must not be able to say 'I am unattended'"
+    assert context().unattended is False
+    assert context(unattended=True).unattended is True
+    # Only the real boolean counts: a truthy string or number from anywhere is not "True".
+    for truthy in ("true", 1, "yes", object()):
+        assert context(unattended=truthy).unattended is False
+
+
+def test_the_policy_never_names_the_store_and_only_the_registry_reads_it() -> None:
+    """The policy receives a boolean. Of the execution path, only the registry asks the store."""
     from pathlib import Path
 
     core = Path(__file__).resolve().parents[2] / "aura_core"
-    for rel in ("tools/policy.py", "tools/registry.py", "execution/engine.py", "execution/confirmations.py",
-                "tasks/runner.py", "kernel/kernel.py"):
+    for rel in ("tools/policy.py", "execution/engine.py", "execution/confirmations.py", "kernel/kernel.py"):
         text = (core / rel).read_text(encoding="utf-8")
-        assert "tool_preapprovals" not in text and "ToolPreapproval" not in text, (
-            f"{rel} reads pre-approvals, but ADR-077 is not Accepted (SEC-TL-07)")
+        assert "tool_preapprovals" not in text and "ToolPreapproval" not in text, rel

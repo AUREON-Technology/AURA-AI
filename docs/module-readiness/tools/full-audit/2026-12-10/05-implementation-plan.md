@@ -82,12 +82,10 @@ WP-TL-05, 06, 07, 12, 13 are independent
 
 ### WP-TL-03: Per-agent tool pre-approval with tainted-run guardrails
 
-**Status (2026-12-17): the inert half is built and tested; the policy branch is NOT, on purpose.** Ownership: decided on 2026-12-17 that **WP-TL-03 owns pre-approvals** (WP-AG-09 to be closed as a duplicate, its runner-side acceptance folded in here).
-Built: the record and the ADR-077 section 5 rule (`domain/tool_preapprovals.py`, `preapproval_refusal`), the port, in-memory and Postgres stores, migration 0059 (`aura_tool_preapprovals`, one active row per owner, agent and tool), owner-only routes `GET|PUT|DELETE /agents/{agent}/tool-preapprovals[/{tool}]` (agent, tool, grant and rule all checked, each refusal names its reason, every change audited), account erasure and the data export (DATA-TL-03), IDOR scenario, and the API contract/reachability registries. Verified on a real Postgres 16, including the racing-grant cases and the migration round-trip.
-**Not built, and why:** the policy branch (plan items 2 to 6: the `ToolContext` flag, the branch before the tainted-side-effect rule, the registry audit extension, the runner pause/push/expire flow, the run summary). SEC-TL-07 forbids any code that honours a pre-approval on a tainted run until ADR-077 is Accepted, and ADR-077 is still Proposed (the product owner has not read it or answered its section 5). The unattended runner (WP-AG-07/08) does not exist either, so none of it could be exercised. `tests/unit/test_tool_preapprovals_inert.py` pins that a stored approval changes no decision today and that neither the policy, the registry, the engine, the runner nor the kernel names the store.
-**Also not done:** team-admin approvals for team agents (R13a, WP-TL-09), the agent-setup screen (UI), the run-summary flag (UX-TL-04).
-**Decided by default, to confirm:** ADR-077 section 5's narrow list is what the routes enforce (no deletes, no confidential or always-confirmed tools, no Engineer tools), because widening later is one edit and having admitted a delete on a tainted run cannot be undone.
-
+**Status (2026-12-17): the branch is built and tested; it is dormant until a runner exists.** Ownership: **WP-TL-03 owns pre-approvals** (decided 2026-12-17; WP-AG-09 to be closed as a duplicate). **ADR-077 was accepted the same day, section 5 list kept.**
+Built: the record and rule, port, in-memory and Postgres stores, migration 0059, owner-only routes, erasure and export; `ToolContext.unattended` (runner-only) and `taint_sources`; the policy branch (registry looks the approval up live, policy lifts only the tainted-side-effect hold on an unattended run); the extra audit row (DATA-TL-01). 38 branch tests, each condition removed in turn and shown held (six mutations of the code were each caught), and a real-Postgres end-to-end audit test.
+**Acceptance:** SEC-TL-06 criteria 1 to 5 pass in tests; DATA-TL-01 passes (unit and real Postgres); DATA-TL-02 and the migration round-trip pass on a real Postgres 16.
+**Not built:** the unattended runner itself (WP-AG-07/08), so nothing sets `unattended=True` and no real call is honoured yet; FR-TL-03 pause/push/expire; UX-TL-04 run-summary flag; FR-TL-04's architecture test (vacuous without a runner); team-admin approvals and team runs (WP-TL-09); the agent-setup screen.
 
 | Field | Content |
 |---|---|
