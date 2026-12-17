@@ -58,6 +58,16 @@ class PlanLimits:
     #: plan. Per person, never pooled: one heavy user cannot spend a teammate's share. 0 means no
     #: token limit, which is what a catalogue written before this field existed gets.
     tokens_per_user_per_month: int = 0
+    #: Per-person calls per UTC day for named tools (WP-TL-08, FR-TL-02): ``(("web_search", 20), ...)``.
+    #: A tool not named here falls back to the operator-wide ``AURA_TOOLS_DAILY_CAPS``; empty (the
+    #: default, and what every built-in plan has until the owner sets figures) names no plan cap.
+    tool_daily_calls: tuple[tuple[str, int], ...] = ()
+
+    def tool_daily_cap(self, tool: str) -> int | None:
+        for name, calls in self.tool_daily_calls:
+            if name == tool:
+                return calls if calls >= 1 else None
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +148,19 @@ def _non_negative_int(raw: Any, field: str, plan_id: str) -> int:
     return raw
 
 
+def _tool_daily_calls(raw: Any, plan_id: str) -> tuple[tuple[str, int], ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise ConfigurationError(f"plan {plan_id!r}: tool_daily_calls must be an object of tool name to calls")
+    out: list[tuple[str, int]] = []
+    for tool, calls in raw.items():
+        if not isinstance(tool, str) or not tool.strip():
+            raise ConfigurationError(f"plan {plan_id!r}: tool_daily_calls names must be non-empty strings")
+        out.append((tool.strip(), _non_negative_int(calls, f"tool_daily_calls[{tool}]", plan_id)))
+    return tuple(sorted(out))
+
+
 def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
     """``AURA_PLAN_CATALOGUE``: empty means the built-in placeholders."""
     if not raw_json.strip():
@@ -175,5 +198,6 @@ def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
             tokens_per_user_per_month=_non_negative_int(
                 spec.get("tokens_per_user_per_month", 0), "tokens_per_user_per_month", plan_id,
             ),
+            tool_daily_calls=_tool_daily_calls(spec.get("tool_daily_calls"), plan_id),
         )
     return MappingProxyType(plans)

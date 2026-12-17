@@ -74,6 +74,7 @@ BUNDLE_SECTIONS = (
     "generated_documents",
     "skills",
     "skill_proposals",
+    "tool_preapprovals",
     "feedback",
     "shared_chats",
     "team_memberships",
@@ -321,6 +322,12 @@ def register_export_ops(
             for proposal in await store.list_proposals(owner, status=status):
                 yield proposal.as_dict()
 
+    async def tool_preapprovals(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        """The person's standing tool approvals per agent (WP-TL-03, DATA-TL-03), revoked ones included."""
+        for p in await need("tool_preapprovals").list_for_owner(owner.value):
+            yield {"id": p.id, "agent": p.agent_ref, "tool": p.tool, "approved_by": p.approved_by,
+                   "approved_at": p.approved_at.isoformat(), "revoked_at": _iso(p.revoked_at)}
+
     async def feedback(owner: Any) -> AsyncIterator[dict[str, Any]]:
         for f in await need("feedback").list_for_owner(owner, limit=_ALL):
             yield {"id": f.id, "rating": f.rating, "prompt": f.prompt, "response": f.response,
@@ -390,6 +397,8 @@ def register_export_ops(
                  note="details only; the PDF files are not in this bundle"),
         _Section("skills", items=skills),
         _Section("skill_proposals", items=skill_proposals),
+        _Section("tool_preapprovals", items=tool_preapprovals,
+                 note="which tools you approved for which of your agents, including ones you later revoked"),
         _Section("feedback", items=feedback),
         _Section("shared_chats", items=shared_chats),
         _Section("team_memberships", items=team_memberships),

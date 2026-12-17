@@ -1,9 +1,9 @@
 # ADR-077: pre-approved tools may run on tainted unattended runs (amends ADR-006 section 4)
 
-**Status:** Proposed. The decision itself (R9c-taint) was taken by the owner on 2026-12-10; this text records it and
-its guardrails and **has not yet been read and accepted by the accepted-risk owner (the product owner)**. No code may
-honour a pre-approval on a tainted run until this ADR is Accepted (SEC-TL-07). Section 5 holds one proposal that
-narrows the owner's decision; it is marked and needs an explicit yes or no.
+**Status:** **Accepted by the owner on 2026-12-17** (said in the build session; the owner answered "Accept, keep list"). The
+decision itself (R9c-taint) was taken on 2026-12-10, and the owner's acceptance covers this text including the section 5 list
+of tools that cannot be pre-approved on a tainted run, which is kept as proposed. SEC-TL-07 is therefore satisfied for the
+branch of sections 1 to 4; section "As built so far" says what exists.
 **Date:** 2026-12-13 · **Amends:** ADR-006 section 4 · **Related:** ADR-039 to 042 (agent loop, delegation, tool
 policy, autonomy profiles), ADR-041, ADR-034 (team scopes), ADR-074 (background execution plane)
 **Readiness record:** `docs/module-readiness/tools/full-audit/2026-12-10/` (TL-011, SEC-TL-06, SEC-TL-07, WP-TL-02,
@@ -102,6 +102,8 @@ A pre-approval replaces the confirmation and nothing before it. Still enforced, 
 
 ### 5. What stays forbidden
 
+**Decided 2026-12-17: the proposed list below is kept** (the owner's answer to the question this section raised).
+
 **Decided by the owner's wording (R9c-taint):** only what is listed in sections 1 to 4 is allowed; a pre-approval
 never creates a capability, never overrides a declarative rule, and never applies to a tool the agent's persona does
 not hold.
@@ -159,3 +161,31 @@ or apply to interactive turns; the negative tests above are the mitigation.
 
 **Review trigger.** Revisit this ADR if the guards' measured miss rate rises, if an incident involves a pre-approved
 call on a tainted run, or if the owner wants a tool added to the section 5 list.
+
+## As built so far (2026-12-17)
+
+Accepted the same day; ownership: WP-TL-03 owns pre-approvals (WP-AG-09 is folded in).
+
+**Built and tested** (`test_tool_preapprovals_policy.py`, `_scope.py`, `_routes.py`, `_domain.py`, the store cases on a real Postgres, and an
+end-to-end audit test on a real Postgres):
+
+- the record and the section 5 rule as code (`preapproval_refusal`), the store (migration 0059), owner-only routes, erasure and export;
+- `ToolContext.unattended`, a constructor argument only a runner can pass (a request has no such field; a truthy string is not `True`;
+  a delegated child starts held), and `ToolContext.taint_sources`, recorded where a tool or a guard taints the run;
+- the branch: `ToolRegistry` asks the store **live** (so a revoke is effective on the next call) only for a call that is
+  unattended, tainted and side-effecting; the rule is re-checked at call time (a stored delete is never honoured); a team run, a run
+  with no agent, a missing store and a failed lookup all hold. `ToolPolicy` then lifts **only** the tainted-side-effect hold, and
+  re-checks `unattended` itself. Capabilities, persona grants, declarative rules, the `strict` profile, a tool's own confirmation and the
+  confidential rule all still apply (each has a test);
+- the extra audit row `tool.<name>.preapproved` (pre-approval id, agent, run id, `tainted`, taint source, approver; never the arguments).
+
+**Dormant in production, on purpose.** Nothing passes `unattended=True` yet, because the runner that would (WP-AG-07/08) does not exist. Until it does,
+no real call is ever honoured, and the interactive-turn guarantee is pinned by test.
+
+**Not built:** the runner and its pause/push/expire flow for what is not pre-approved (FR-TL-03), the run-summary flag (UX-TL-04), the
+architecture test that unattended runs reach tools only through `ExecutionEngine` (FR-TL-04; vacuous without a runner), team-admin
+approvals and team-scoped runs (R13a, WP-TL-09), and the agent-setup screen. A child run delegated from an unattended run is held
+(it does not inherit the flag), which is the safe default and may need revisiting when the runner delegates.
+
+Section 5 is enforced as written: no deletes, nothing declared to always ask, no Engineer tools. To widen it, edit
+`preapproval_refusal` and the pinned set in `tests/unit/test_tool_preapprovals_domain.py`.

@@ -56,6 +56,7 @@ export const NAV_SECTIONS: NavSection[] = [
       // The gateway's Cloudflare providers and the Workers AI catalog: control-center calls.
       { href: "/ai/workers-ai", label: "nav.workersAi", superAdminOnly: true },
       { href: "/ai/prompts", label: "nav.prompts" },
+      { href: "/ai/tools", label: "nav.tools" },
       { href: "/ai/learning", label: "nav.learning" },
     ],
   },
