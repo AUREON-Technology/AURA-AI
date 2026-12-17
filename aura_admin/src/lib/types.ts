@@ -483,6 +483,7 @@ export type PlanSummary = {
   messages_per_month: number;
   /** 0: the plan sets no token limit. */
   tokens_per_user_per_month: number;
+  tool_daily_calls?: Record<string, number>;
 };
 
 export type UserWorkspacePlan = {

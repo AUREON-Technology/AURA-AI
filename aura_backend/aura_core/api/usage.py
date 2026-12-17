@@ -201,6 +201,7 @@ def register_usage_ops(
                 "engineer": p.engineer,
                 "storage_bytes": p.storage_bytes,
                 "tokens_per_user_per_month": p.tokens_per_user_per_month,
+                "tool_daily_calls": dict(p.tool_daily_calls),
                 "min_seats": p.min_seats,
                 "max_seats": p.max_seats,
                 "workspace_kinds": sorted(k.value for k in p.workspace_kinds),

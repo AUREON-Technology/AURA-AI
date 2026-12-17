@@ -209,8 +209,16 @@ class ToolRegistry:
         daily_caps: Mapping[str, int] | None = None,
         clock: Callable[[], datetime] | None = None,
         preapprovals: Any = None,
+        plan_daily_cap: Callable[[ToolContext, str], Awaitable[int | None]] | None = None,
+        plan_capped_tools: Iterable[str] = (),
     ) -> None:
         self._tools: dict[str, Tool] = {}
+        # WP-TL-08: ``await plan_daily_cap(context, tool)`` -> the caller's plan cap for ``tool`` or ``None``.
+        # Asked only for the tools in ``plan_capped_tools`` (some plan names them), so an uncapped tool
+        # costs no plan lookup. The plan's figure wins over the operator-wide one; a lookup that fails
+        # falls back to that operator-wide figure (the same fail-open choice as a counter outage).
+        self._plan_daily_cap = plan_daily_cap
+        self._plan_capped_tools = frozenset(plan_capped_tools)
         # ADR-077: a ``ToolPreapprovalStore``. Asked only for an unattended, tainted, side-effecting call
         # (see ``_honoured_preapproval``), so an interactive turn never reaches it. ``None`` honours nothing.
         self._preapprovals = preapprovals
@@ -555,6 +563,15 @@ class ToolRegistry:
         # refused or held used nothing) and before the tool runs. Counting and deciding are one step
         # in the counter, so two racing calls cannot both take the last unit.
         cap = self._daily_caps.get(name)
+        if self._plan_daily_cap is not None and name in self._plan_capped_tools:
+            try:
+                plan_cap = await self._plan_daily_cap(context, name)
+            except Exception:  # noqa: BLE001
+                logger.warning("plan daily cap lookup failed; using the operator-wide cap",
+                               extra={"tool": name}, exc_info=True)
+                plan_cap = None
+            if plan_cap is not None:
+                cap = plan_cap
         if cap is not None and self._usage is not None:
             now = self._clock()
             try:

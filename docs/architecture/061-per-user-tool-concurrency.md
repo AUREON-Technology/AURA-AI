@@ -136,4 +136,4 @@ evicted and hand back a spent allowance; in memory otherwise. Deciding and count
 refused call returns the error kind `daily_cap_reached` with the reset time, is never counted, never retried,
 and shows as "refused" on the chip. **Counter outage: fail open, with a warning** (the recommendation was to fail
 closed only for unattended runs, which do not exist yet and which the tool context cannot yet identify).
-**Not decided and not set: the per-plan figures.** Off until an operator sets `AURA_TOOLS_DAILY_CAPS`.
+**Per-plan caps (2026-12-17, WP-TL-08):** a plan may set `tool_daily_calls` in `AURA_PLAN_CATALOGUE`; it overrides the operator-wide figure for that tool. **Not decided and not set: the figures.** Off until an operator sets `AURA_TOOLS_DAILY_CAPS` or a plan names one. The counter is still per person; keying by team workspace for team-agent runs waits on WP-AG-10.

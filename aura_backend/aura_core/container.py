@@ -2346,11 +2346,28 @@ class Container:
 
         return InMemoryToolPreapprovalStore()
 
+    def _plan_capped_tools(self) -> frozenset[str]:
+        """Tools some plan in the catalogue gives a daily cap (WP-TL-08). Empty with the built-in catalogue."""
+        return frozenset(
+            name for plan in self.plans.catalogue.values() for name, calls in plan.tool_daily_calls if calls >= 1)
+
+    async def _plan_daily_cap(self, context: Any, tool: str) -> int | None:
+        """The daily cap the caller's plan sets for ``tool``. A team-scoped run (``knowledge_owner`` is
+        ``workspace:<id>``) uses that team's plan; anything else uses the person's personal workspace.
+        Counter *keying* by team workspace for unattended team-agent runs waits on WP-AG-10."""
+        owner = getattr(getattr(context, "knowledge_owner", None), "value", None)
+        if isinstance(owner, str) and owner.startswith("workspace:"):
+            workspace_id = owner.split(":", 1)[1]
+        else:
+            workspace_id = (await self.tenancy.ensure_personal(str(context.user_id.value))).id
+        plan, _seats = await self.plans.entitlement(workspace_id)
+        return plan.tool_daily_cap(tool)
+
     def _build_tool_usage(self) -> Any:
         """The counter behind ``AURA_TOOLS_DAILY_CAPS`` (FR-TL-02): Postgres where the deployment has
         one, so the count is shared by every worker and survives a restart (a cache entry could be
         evicted and hand back a spent allowance), else in memory. ``None`` with no cap configured."""
-        if not self.settings.tools.daily_caps:
+        if not self.settings.tools.daily_caps and not self._plan_capped_tools():
             return None
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_tool_usage import PostgresToolUsageCounter
@@ -2657,6 +2674,8 @@ class Container:
             daily_caps=dict(self.settings.tools.daily_caps),
             clock=self.clock.now,
             preapprovals=self.tool_preapprovals,  # ADR-077: asked only on an unattended, tainted call
+            plan_daily_cap=self._plan_daily_cap,
+            plan_capped_tools=self._plan_capped_tools(),
         )
         github_default_repo = ""
         if self.settings.github.default_owner and self.settings.github.default_repo:

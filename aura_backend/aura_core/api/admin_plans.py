@@ -55,6 +55,7 @@ def register_plan_ops(
             "min_seats": p.min_seats, "max_seats": p.max_seats, "engineer": p.engineer,
             "messages_per_month": p.messages_per_month,
             "tokens_per_user_per_month": p.tokens_per_user_per_month,
+            "tool_daily_calls": dict(p.tool_daily_calls),
         }
 
     async def user_view(user_id: str) -> dict:
