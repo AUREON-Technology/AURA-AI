@@ -35,13 +35,13 @@ reading code only.
 | TL-005 | P2 (P1 if live-configured) | One shared files directory across users by default | FIXED IN CODE, isolation proven locally (2026-12-13) | R14 |
 | TL-006 | P2 | No evidence of the live tool set or live behaviour | VERIFICATION GAP | none (owner step) |
 | TL-007 | P3 | Tool suites not portable to Windows hosts or `.claude/` worktrees | OPEN | none needed |
-| TL-008 | P2 (was P3) | No list of enabled tools for users or operators | BACKEND, readiness block and Settings screen done (tested locally); console page open (2026-12-13) | R16 |
+| TL-008 | P2 (was P3) | No list of enabled tools for users or operators | backend, readiness block and console Tools tab done (tested locally; e2e on the mock gateway); the app's Settings screen is Flutter, not built (2026-12-17) | R16 |
 | TL-009 | P2 (was P3) | Per-user tool concurrency is off | FIXED IN CODE (production default 2), tested | R15 |
 | TL-010 | P3 | Minor hardening items | OPEN | none needed |
 | TL-011 | **P1** (new) | No per-agent tool pre-approval and no ADR for the R9c-taint exception | BRANCH BUILT AND TESTED, dormant (2026-12-17; ADR-077 accepted); live only once the unattended runner sets `unattended` | R9, R9c, R9c-taint |
 | TL-012 | P2 (new) | No per-plan daily caps on `web_search` / `fetch_url` | MECHANISM BUILT, per-plan figures not set (2026-12-13) | R15 |
 | TL-013 | P2 (new) | No tool scoping for team-owned agents and their unattended runs | OPEN, blocked on team-owned agents (WP-AG-10); criterion 1 already enforced and pinned (2026-12-17) | R13a, D-4 |
-| TL-014 | P3 (new) | ADR number 061 is used by two different ADRs | OPEN | none needed |
+| TL-014 | P3 (new) | ADR number 061 is used by two different ADRs | CLOSED, not renumbered: R10 decided both keep their number; `00-overview.md` disambiguates and a test blocks new pairs (2026-12-17) | none needed |
 
 Counts: P0 0 confirmed, **P1 2**, P2 9, P3 3.
 

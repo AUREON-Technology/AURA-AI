@@ -31,11 +31,33 @@ export type PromptRow = {
   description?: string;
 };
 
+/** One registered tool as /admin/status lists it (ToolRegistry.describe). Newer fields are optional. */
+export type ToolRow = {
+  name: string;
+  description?: string;
+  category?: string;
+  sensitivity?: string;
+  side_effecting?: boolean;
+  requires_confirmation?: boolean;
+  required_capability?: string | null;
+  timeout_s?: number;
+  version?: string;
+};
+
+export type ToolGroup = {
+  condition: string;
+  registered: string[];
+  unregistered: string[];
+  enabled: boolean;
+};
+
 export type AdminStatus = {
   health: { healthy: boolean; environment?: string; index?: string | null };
   providers: ProviderRow[];
   prompts: PromptRow[];
-  tools: { name: string; description?: string }[];
+  tools: ToolRow[];
+  /** Opt-in tool groups: which are registered here and why the rest are not (names only, no values). */
+  tool_groups?: ToolGroup[];
   settings: Record<string, unknown>;
   learning: Record<string, unknown>;
   refresh: Record<string, unknown> | null;
