@@ -578,12 +578,13 @@ class ToolRegistry:
                 admitted, _used = await self._usage.admit(
                     context.user_id.value, name, usage_day(now), cap)
             except Exception:  # noqa: BLE001
-                # A counter outage must not take a tool away from everyone. Fail open, loudly: the
-                # call runs uncounted. (Unattended runs are meant to fail closed; none exist yet, and
-                # the ToolContext carries no such flag to branch on.)
-                logger.warning("tool usage counter unavailable; admitting the call uncounted",
+                # A counter outage must not take a tool away from everyone in an interactive turn:
+                # fail open, loudly (the call runs uncounted). An unattended run has nobody to see a
+                # runaway, so it fails closed (WP-TL-08 recommendation): the call is refused as a cap.
+                unattended = context.unattended is True
+                logger.warning("tool usage counter unavailable; %s the call", "refusing" if unattended else "admitting uncounted",
                                extra={"tool": name}, exc_info=True)
-                admitted = True
+                admitted = not unattended
             if not admitted:
                 self._observe(name, outcome="daily_cap")
                 await self._audit_call(name, context, "denied", arguments_digest, DAILY_CAP_KIND)

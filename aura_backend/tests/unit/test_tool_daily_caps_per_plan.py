@@ -106,3 +106,28 @@ class TestContainer:
         finally:
             monkeypatch.undo()
             load_settings(refresh=True, validate=False)
+
+
+class TestCounterOutage:
+    class _Down:
+        async def admit(self, *a, **k):
+            raise RuntimeError("down")
+
+    async def _call(self, unattended: bool):
+        from aura_core.domain.identifiers import ToolCallId, UserId
+        from aura_core.domain.messages import ToolCall
+        from aura_core.ports.runtime import ToolContext
+
+        rig = Rig({"web_search": 5}, usage=self._Down())
+        context = ToolContext(user_id=UserId("u1"), correlation_id="c", deadline_s=30.0, unattended=unattended)
+        result, _ = await rig.registry.execute(
+            ToolCall(id=ToolCallId.new(), name="web_search", arguments={"query": "x"}), context)
+        return result, rig
+
+    async def test_an_interactive_turn_fails_open(self) -> None:
+        result, rig = await self._call(False)
+        assert result.ok and rig.calls["web_search"] == 1
+
+    async def test_an_unattended_run_fails_closed(self) -> None:
+        result, rig = await self._call(True)
+        assert result.error_kind == DAILY_CAP_KIND and rig.calls["web_search"] == 0
