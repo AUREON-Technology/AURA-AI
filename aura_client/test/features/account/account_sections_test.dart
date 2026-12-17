@@ -198,6 +198,12 @@ void main() {
   });
 
   group('password', () {
+    test('the minimum length is eight characters, matching the server policy', () {
+      expect(passwordMeetsPolicy('Abcd1!xy'), isTrue);
+      expect(passwordMeetsPolicy('Abc1!xy'), isFalse);
+      expect(passwordMeetsPolicy('abcd1!xy'), isFalse, reason: 'the other rules are unchanged');
+    });
+
     testWidgets('mismatched or weak new passwords are caught before any call', (tester) async {
       final account = _FakeAccount();
       await _pump(tester, const AccountDetailsCard(), account: account);

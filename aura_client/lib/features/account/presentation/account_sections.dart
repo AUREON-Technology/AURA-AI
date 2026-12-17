@@ -185,7 +185,7 @@ class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
 /// The password rules of the platform's own policy (`SecurityPolicy`), checked here so a person
 /// learns them before a round trip. The server checks again and is the authority.
 bool passwordMeetsPolicy(String p) =>
-    p.length >= 12 &&
+    p.length >= 8 &&
     p.contains(RegExp(r'[A-Z]')) &&
     p.contains(RegExp(r'[a-z]')) &&
     p.contains(RegExp(r'[0-9]')) &&

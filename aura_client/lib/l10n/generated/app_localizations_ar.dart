@@ -6406,14 +6406,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get accountPasswordRules =>
-      '12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
+      '8 أحرف على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
 
   @override
   String get accountPasswordMismatch => 'كلمتا المرور الجديدتان غير متطابقتين.';
 
   @override
   String get accountPasswordWeak =>
-      'كلمة المرور هذه ضعيفة. يجب أن تتكون من 12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
+      'كلمة المرور هذه ضعيفة. يجب أن تتكون من 8 أحرف على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.';
 
   @override
   String get accountPasswordWrongCurrent => 'كلمة المرور الحالية غير صحيحة.';

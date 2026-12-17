@@ -10617,7 +10617,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountPasswordRules.
   ///
   /// In en, this message translates to:
-  /// **'At least 12 characters, with upper and lower case letters, a digit and a symbol.'**
+  /// **'At least 8 characters, with upper and lower case letters, a digit and a symbol.'**
   String get accountPasswordRules;
 
   /// No description provided for @accountPasswordMismatch.
@@ -10629,7 +10629,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountPasswordWeak.
   ///
   /// In en, this message translates to:
-  /// **'That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.'**
+  /// **'That password is too weak. It needs at least 8 characters, with upper and lower case letters, a digit and a symbol.'**
   String get accountPasswordWeak;
 
   /// No description provided for @accountPasswordWrongCurrent.

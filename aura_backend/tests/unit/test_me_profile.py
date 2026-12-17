@@ -251,7 +251,7 @@ class TestChangePassword:
 
     def test_the_new_password_must_meet_the_platform_policy(self, client, firebase) -> None:
         firebase.fresh_password_signin("alice-sub")
-        for weak in ("short1!A", "alllowercase1!x", "ALLUPPERCASE1!X", "NoDigitsHere!!xx", "NoSymbolsHere123x"):
+        for weak in ("Shrt1!A", "alllowercase1!x", "ALLUPPERCASE1!X", "NoDigitsHere!!xx", "NoSymbolsHere123x"):
             response = _change(client, _pair(), password=weak)
             assert response.status_code == 422, weak
             assert response.json()["detail"]["error"] == "weak_password"
@@ -352,3 +352,9 @@ def test_password_problems_names_requirements_not_the_password() -> None:
     assert me.password_problems(NEW_PASSWORD) == []
     problems = me.password_problems("abc")
     assert problems and all("abc" not in p for p in problems)
+
+
+def test_the_minimum_length_is_eight_characters() -> None:
+    """Change-password accepts 8 characters (was 12); 7 is still too short."""
+    assert me.password_problems("Abcd1!xy") == []
+    assert me.password_problems("Abc1!xy") == ["at least 8 characters"]

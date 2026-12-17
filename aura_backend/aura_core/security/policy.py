@@ -70,7 +70,7 @@ class SecurityPolicy:
     require_auth: bool = True
     auth_token_ttl_s: int = 3600
     auth_refresh_token_ttl_s: int = 2592000
-    password_min_length: int = 12
+    password_min_length: int = 8
     password_require_uppercase: bool = True
     password_require_lowercase: bool = True
     password_require_numbers: bool = True

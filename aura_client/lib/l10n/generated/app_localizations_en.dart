@@ -6374,14 +6374,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountPasswordRules =>
-      'At least 12 characters, with upper and lower case letters, a digit and a symbol.';
+      'At least 8 characters, with upper and lower case letters, a digit and a symbol.';
 
   @override
   String get accountPasswordMismatch => 'The new passwords do not match.';
 
   @override
   String get accountPasswordWeak =>
-      'That password is too weak. It needs at least 12 characters, with upper and lower case letters, a digit and a symbol.';
+      'That password is too weak. It needs at least 8 characters, with upper and lower case letters, a digit and a symbol.';
 
   @override
   String get accountPasswordWrongCurrent =>
