@@ -2211,6 +2211,7 @@ class Container:
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_plans import (
                 PostgresEntitlementStore,
+                PostgresPlanLimitStore,
                 PostgresPlanToolCapStore,
                 PostgresTokenLimitStore,
                 PostgresUsageMeter,
@@ -2221,9 +2222,11 @@ class Container:
             meter: Any = PostgresUsageMeter(url, pool=self._postgres_pool())
             token_limits: Any = PostgresTokenLimitStore(url, pool=self._postgres_pool())
             tool_caps: Any = PostgresPlanToolCapStore(url, pool=self._postgres_pool())
+            plan_limits: Any = PostgresPlanLimitStore(url, pool=self._postgres_pool())
         else:
             from .adapters.plans import (
                 InMemoryEntitlementStore,
+                InMemoryPlanLimitStore,
                 InMemoryPlanToolCapStore,
                 InMemoryTokenLimitStore,
                 InMemoryUsageMeter,
@@ -2232,10 +2235,12 @@ class Container:
             entitlements, meter = InMemoryEntitlementStore(), InMemoryUsageMeter()
             token_limits = InMemoryTokenLimitStore()
             tool_caps = InMemoryPlanToolCapStore()
+            plan_limits = InMemoryPlanLimitStore()
         return PlanService(
             entitlements=entitlements, meter=meter, tenancy=self.tenancy, clock=self.clock,
             audit=self.audit, catalogue=load_catalogue(self.settings.tenancy.plan_catalogue_json),
-            token_limits=token_limits, tool_caps=tool_caps,
+            token_limits=token_limits, tool_caps=tool_caps, plan_limits=plan_limits,
+            day_tz=self.settings.tenancy.limits_day_tz,
         )
 
     def _build_billing(self) -> Any:
@@ -3980,7 +3985,9 @@ class _TaskReservations:
     def dump(reservation: Any) -> dict[str, Any] | None:
         try:
             return {"workspace_id": reservation.workspace_id, "metric": reservation.metric,
-                    "period": reservation.period, "amount": int(reservation.amount)}
+                    "period": reservation.period, "amount": int(reservation.amount),
+                    # The hour and day it was also counted in (2026-12-20); older records have none.
+                    "extra_periods": list(getattr(reservation, "extra_periods", ()) or ())}
         except AttributeError:
             return None
 
@@ -3989,7 +3996,8 @@ class _TaskReservations:
         from .plans.service import Reservation
 
         return Reservation(str(record["workspace_id"]), str(record["metric"]),
-                           str(record["period"]), int(record["amount"]))
+                           str(record["period"]), int(record["amount"]),
+                           extra_periods=tuple(str(p) for p in (record.get("extra_periods") or ())))
 
     async def release(self, reservation: Any) -> None:
         plans = getattr(self._container, "plans", None)

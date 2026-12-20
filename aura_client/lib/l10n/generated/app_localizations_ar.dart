@@ -10740,4 +10740,153 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatTurnPrivateToolsSkipped =>
       'الإجابة دي مقرتش ملفاتك ولا استخدمت أدوات، لأن مفيش موديل على السيرفر ده مسموح له يشوف المحتوى الخاص لسه.';
+
+  @override
+  String chatContextMeterTooltip(int percent) {
+    return 'السياق ممتلئ بنسبة $percent%';
+  }
+
+  @override
+  String get chatContextTitle => 'نافذة السياق';
+
+  @override
+  String chatContextUsedOf(String used, String budget, int percent) {
+    return 'مستخدم $used من $budget توكنز · $percent%';
+  }
+
+  @override
+  String get chatContextPartInstructions => 'التعليمات';
+
+  @override
+  String get chatContextPartFiles => 'الملفات في هذه المحادثة';
+
+  @override
+  String get chatContextPartKnowledge => 'المعرفة';
+
+  @override
+  String get chatContextPartMemory => 'الذاكرة';
+
+  @override
+  String get chatContextPartTools => 'نتائج الأدوات';
+
+  @override
+  String get chatContextPartConversation => 'المحادثة';
+
+  @override
+  String get chatContextPartSummary => 'ملخص الرسائل السابقة';
+
+  @override
+  String chatContextHistoryKept(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'آخر $count رسائل كاملة.',
+      one: 'آخر رسالة كاملة.',
+      zero: 'لا توجد رسائل سابقة كاملة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatContextHistorySummarized => 'والرسائل الأقدم داخل ملخص.';
+
+  @override
+  String chatContextHistoryLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'حُذفت $count رسائل أقدم.',
+      one: 'حُذفت رسالة أقدم واحدة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatContextWindowNote(String window, String reserve) {
+    return 'نافذة النموذج $window، ويبقى $reserve متاحًا للرد.';
+  }
+
+  @override
+  String chatContextMeasured(String model) {
+    return 'مقيس عند آخر رد · $model';
+  }
+
+  @override
+  String get chatContextClose => 'إغلاق';
+
+  @override
+  String get chatContextNewChat => 'بدء محادثة جديدة';
+
+  @override
+  String get chatContextNewChatShort => 'محادثة جديدة';
+
+  @override
+  String chatContextWarningTitle(int percent) {
+    return 'سياق هذه المحادثة ممتلئ بنسبة $percent%';
+  }
+
+  @override
+  String get chatContextWarningBody =>
+      'يتم تلخيص الرسائل السابقة أو حذفها لإفساح المجال. المحادثة الجديدة تبدأ فارغة.';
+
+  @override
+  String chatContextDraftAdds(String tokens) {
+    return 'مسودتك تضيف حوالي $tokens توكنز.';
+  }
+
+  @override
+  String get usageWindowHour => 'هذه الساعة';
+
+  @override
+  String get usageWindowDay => 'اليوم';
+
+  @override
+  String get usageWindowMonth => 'هذا الشهر';
+
+  @override
+  String usageWindowRefills(String time) {
+    return 'يتجدد الساعة $time';
+  }
+
+  @override
+  String usageHourShareNote(int hour, int day) {
+    return 'يمكن لساعة واحدة استخدام حتى $hour من رسائل اليوم البالغة $day. ما لا يُستخدم في الساعة يبقى ضمن رصيد اليوم.';
+  }
+
+  @override
+  String failurePlanLimitAtTime(String time) {
+    return 'الساعة $time';
+  }
+
+  @override
+  String get failureMessagesHourTitle => 'خلّصت رسايل الساعة دي';
+
+  @override
+  String failureMessagesHourMessage(String when) {
+    return 'باقتك بتسمح للساعة الواحدة بجزء من رسايل اليوم. هترجع رسايل تانية $when، وباقي رسايل النهارده لسه موجودة.';
+  }
+
+  @override
+  String get failureMessagesDayTitle => 'خلّصت رسايل النهارده';
+
+  @override
+  String failureMessagesDayMessage(String when) {
+    return 'مساحة الشغل دي بعتت كل الرسايل اللي باقتها بتديها لليوم. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureTokensHourTitle => 'خلّصت توكنز الساعة دي';
+
+  @override
+  String failureTokensHourMessage(String when) {
+    return 'باقتك بتسمح للساعة الواحدة بجزء من توكنز اليوم. هترجع توكنز تانية $when.';
+  }
+
+  @override
+  String get failureTokensDayTitle => 'خلّصت توكنز النهارده';
+
+  @override
+  String failureTokensDayMessage(String when) {
+    return 'استخدمت كل التوكنز اللي الباقة بتديها لكل عضو في اليوم. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
 }

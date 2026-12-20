@@ -67,6 +67,32 @@ export type PlanToolCaps = {
   operator_default: Record<string, number>;
 };
 
+/** The five figures of a plan's limits (2026-12-20). 0 means no limit for that window. */
+export type PlanLimitFigures = {
+  messages_per_day: number;
+  hour_share_percent: number;
+  tokens_per_user_per_day: number;
+  messages_per_month: number;
+  tokens_per_user_per_month: number;
+};
+
+/** GET|PUT|DELETE /admin/plans/limits: one plan's daily, hourly and monthly limits. */
+export type PlanLimitRow = {
+  plan: string;
+  messages_pooled_per_seat: boolean;
+  limits: PlanLimitFigures;
+  catalogue: PlanLimitFigures;
+  source: "console" | "catalogue";
+  updated_at: string | null;
+  updated_by: string | null;
+};
+
+export type PlanLimitsView = {
+  plans: PlanLimitRow[];
+  /** The zone days refill in (AURA_LIMITS_DAY_TZ). */
+  day_tz: string;
+};
+
 export type AdminStatus = {
   health: { healthy: boolean; environment?: string; index?: string | null };
   providers: ProviderRow[];

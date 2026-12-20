@@ -46,7 +46,7 @@ def test_member_reads_plan_and_usage(client) -> None:
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["plan"] == "free" and body["messages_used"] == 0
-    assert body["messages_allowed"] == 50 and body["seat_limit"] == 3 and body["engineer"] is True
+    assert body["messages_allowed"] == 150 and body["seat_limit"] == 3 and body["engineer"] is True
     assert body["resets_at"]
 
 
@@ -201,3 +201,54 @@ def test_a_superadmin_sets_lifts_and_clears_a_plan_tool_cap(client, container) -
 ])
 def test_a_bad_plan_tool_cap_request_is_refused(client, path, payload) -> None:
     assert client.put(path, headers=_as("sa"), json=payload).status_code == 422
+
+
+_LIMITS = {"messages_per_day": 3, "hour_share_percent": 0, "tokens_per_user_per_day": 0,
+           "messages_per_month": 0, "tokens_per_user_per_month": 0}
+
+
+def test_only_a_superadmin_reads_or_sets_plan_limits(client) -> None:
+    for who in ("admin", "bea"):
+        assert client.get("/api/v3/admin/plans/limits", headers=_as(who)).status_code == 403
+        assert client.put("/api/v3/admin/plans/free/limits", headers=_as(who), json=_LIMITS).status_code == 403
+        assert client.delete("/api/v3/admin/plans/free/limits", headers=_as(who)).status_code == 403
+
+
+def test_a_superadmin_sets_and_resets_a_plans_limits_and_the_app_sees_them(client, container) -> None:
+    listed = client.get("/api/v3/admin/plans/limits", headers=_as("sa")).json()
+    assert listed["day_tz"] == "UTC"
+    free = next(r for r in listed["plans"] if r["plan"] == "free")
+    assert free["source"] == "catalogue" and free["limits"]["messages_per_day"] == 10
+
+    body = client.put("/api/v3/admin/plans/free/limits", headers=_as("sa"), json=_LIMITS).json()
+    free = next(r for r in body["plans"] if r["plan"] == "free")
+    assert (free["source"], free["limits"]) == ("console", _LIMITS)
+    assert free["catalogue"]["messages_per_day"] == 10
+
+    plans = {p["id"]: p for p in client.get("/api/v3/plans", headers=_as("dan")).json()["plans"]}
+    assert plans["free"]["messages_per_day"] == 3 and plans["free"]["hour_share_percent"] == 0
+
+    usage = client.get("/api/v3/me/usage", headers=_as("dan")).json()
+    assert usage["windows"]["day"]["messages"]["allowed"] == 3
+    assert usage["windows"]["hour"]["messages"]["allowed"] == 0
+    assert set(usage["windows"]) >= {"hour", "day", "month"}
+
+    body = client.delete("/api/v3/admin/plans/free/limits", headers=_as("sa")).json()
+    assert next(r for r in body["plans"] if r["plan"] == "free")["source"] == "catalogue"
+
+    import asyncio
+
+    recorded = asyncio.run(container.audit.query(action="plan.limits"))
+    assert [e.detail["to"] for e in reversed(recorded)] == [_LIMITS, None]
+
+
+@pytest.mark.parametrize("plan,payload", [
+    ("nope", _LIMITS),
+    ("free", {**_LIMITS, "hour_share_percent": 101}),
+    ("free", {**_LIMITS, "messages_per_day": -1}),
+    ("free", {k: v for k, v in _LIMITS.items() if k != "messages_per_day"}),
+    ("free", {**_LIMITS, "extra": 1}),
+])
+def test_bad_plan_limits_are_refused(client, plan, payload) -> None:
+    response = client.put(f"/api/v3/admin/plans/{plan}/limits", headers=_as("sa"), json=payload)
+    assert response.status_code in (400, 422), response.text

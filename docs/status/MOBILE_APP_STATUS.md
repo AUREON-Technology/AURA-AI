@@ -367,6 +367,8 @@ uses the classic API's daily quota.
 
 ## Summary
 
+**Update 2026-12-20, context meter and daily/hourly limits (branch `context-meter-daily-limits`, draft PR; plan [`context-meter-daily-limits_plan.md`](../plans/context-meter-daily-limits_plan.md); BUILT, TESTED locally, not CI-run, not on a phone).** A ring in the chat's top bar shows how full the last reply's context was; tapping it opens a breakdown with "Start a new chat"; from 80% a warning above the message box adds what the draft would add. The account Usage card shows This hour and Today with refill times; a 402 for an hour or a day says which and when it refills. EN and AR. Nothing shows from an older server.
+
 Every mobile feature is built and most of the core plumbing is tested, but nothing is proven. No
 real-device report exists for Android or iOS, and the UX transformation status lists Phase 12
 "Mobile UX" as not started.

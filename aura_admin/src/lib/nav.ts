@@ -74,6 +74,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/people/held", label: "customers.heldLink", superAdminOnly: true },
       { href: "/people/payments", label: "nav.payments", superAdminOnly: true },
       { href: "/people/pricing", label: "nav.pricing", superAdminOnly: true },
+      // 2026-12-20: each plan's daily, hourly and monthly limits.
+      { href: "/people/plan-limits", label: "nav.planLimits", superAdminOnly: true },
     ],
   },
   {

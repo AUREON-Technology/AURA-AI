@@ -10737,4 +10737,153 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatTurnPrivateToolsSkipped =>
       'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.';
+
+  @override
+  String chatContextMeterTooltip(int percent) {
+    return 'Context $percent% full';
+  }
+
+  @override
+  String get chatContextTitle => 'Context window';
+
+  @override
+  String chatContextUsedOf(String used, String budget, int percent) {
+    return '$used of $budget tokens used · $percent%';
+  }
+
+  @override
+  String get chatContextPartInstructions => 'Instructions';
+
+  @override
+  String get chatContextPartFiles => 'Files in this chat';
+
+  @override
+  String get chatContextPartKnowledge => 'Knowledge';
+
+  @override
+  String get chatContextPartMemory => 'Memory';
+
+  @override
+  String get chatContextPartTools => 'Tool results';
+
+  @override
+  String get chatContextPartConversation => 'Conversation';
+
+  @override
+  String get chatContextPartSummary => 'Summary of earlier messages';
+
+  @override
+  String chatContextHistoryKept(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The last $count messages are in full.',
+      one: 'The last message is in full.',
+      zero: 'No earlier messages are in full.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatContextHistorySummarized => 'Earlier ones are in a summary.';
+
+  @override
+  String chatContextHistoryLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count older messages were left out.',
+      one: '1 older message was left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatContextWindowNote(String window, String reserve) {
+    return 'The model has a $window window, and $reserve stays free for the reply.';
+  }
+
+  @override
+  String chatContextMeasured(String model) {
+    return 'Measured on the last reply · $model';
+  }
+
+  @override
+  String get chatContextClose => 'Close';
+
+  @override
+  String get chatContextNewChat => 'Start a new chat';
+
+  @override
+  String get chatContextNewChatShort => 'New chat';
+
+  @override
+  String chatContextWarningTitle(int percent) {
+    return 'This chat\'s context is $percent% full';
+  }
+
+  @override
+  String get chatContextWarningBody =>
+      'Earlier messages are summarized or left out to make room. A new chat starts empty.';
+
+  @override
+  String chatContextDraftAdds(String tokens) {
+    return 'Your draft adds about $tokens tokens.';
+  }
+
+  @override
+  String get usageWindowHour => 'This hour';
+
+  @override
+  String get usageWindowDay => 'Today';
+
+  @override
+  String get usageWindowMonth => 'This month';
+
+  @override
+  String usageWindowRefills(String time) {
+    return 'Refills at $time';
+  }
+
+  @override
+  String usageHourShareNote(int hour, int day) {
+    return 'One hour can use up to $hour of today\'s $day messages. What an hour leaves unused stays in today\'s total.';
+  }
+
+  @override
+  String failurePlanLimitAtTime(String time) {
+    return 'at $time';
+  }
+
+  @override
+  String get failureMessagesHourTitle => 'You\'ve used this hour\'s messages';
+
+  @override
+  String failureMessagesHourMessage(String when) {
+    return 'Your plan lets one hour use part of the day\'s messages. More come back $when, and the rest of today\'s messages are still there.';
+  }
+
+  @override
+  String get failureMessagesDayTitle => 'You\'ve used today\'s messages';
+
+  @override
+  String failureMessagesDayMessage(String when) {
+    return 'This workspace has sent all the messages its plan gives for today. They come back $when. Upgrade the plan to raise the limit.';
+  }
+
+  @override
+  String get failureTokensHourTitle => 'You\'ve used this hour\'s tokens';
+
+  @override
+  String failureTokensHourMessage(String when) {
+    return 'Your plan lets one hour use part of the day\'s tokens. More come back $when.';
+  }
+
+  @override
+  String get failureTokensDayTitle => 'You\'ve used today\'s tokens';
+
+  @override
+  String failureTokensDayMessage(String when) {
+    return 'You have used all the tokens this plan gives each member for today. They come back $when. Upgrade the plan to raise the limit.';
+  }
 }

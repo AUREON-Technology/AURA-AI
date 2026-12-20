@@ -17,6 +17,7 @@ import 'chat_view_model.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/chat_sidebar.dart';
+import 'widgets/context_meter.dart';
 import 'widgets/empty_state_chat.dart';
 import 'widgets/engineer_desktop_bar.dart';
 import 'widgets/message_bubble.dart';
@@ -323,6 +324,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     const AuraReadableWidth(child: OverLimitChatBanner()),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
+                    // 2026-12-20: once the context is nearly full, say so and offer a new chat.
+                    if (!isHome)
+                      AuraReadableWidth(
+                        child: ContextMeterWarning(conversationId: activeSessionId, controller: _messageController),
+                      ),
                     AuraReadableWidth(
                       child: ChatComposer(
                         controller: _messageController,
