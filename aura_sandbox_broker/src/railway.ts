@@ -15,11 +15,13 @@ const SIZE = { cpu: 2, memoryGB: 2 };
 /** A safety net for a crashed caller; Railway destroys an idle sandbox after this. */
 const IDLE_MINUTES = 120;
 /** The Docker sandbox's tools, plus what the fence needs. The image's own python and node live
- * under /root, out of the agent user's reach, so the system packages are installed. */
+ * under /root, out of the agent user's reach, so the system packages are installed. ffmpeg,
+ * Pillow and the Noto fonts are for files and short videos a chat makes (ADR-084). */
 const PACKAGES = [
   "curl", "ca-certificates", "openssl", "iproute2", "procps", "util-linux",
   "git", "python3", "python3-pip", "python3-venv", "python3-pytest", "python3-coverage",
   "nodejs", "npm", "build-essential",
+  "ffmpeg", "python3-pil", "fonts-noto-core",
 ];
 
 export function createRailwayProvider(config: Config, sdk: Sdk = Sandbox): SandboxProvider {

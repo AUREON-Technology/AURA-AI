@@ -629,3 +629,41 @@ def purge_idempotency_keys_task() -> dict:
     except Exception as e:
         logger.error("Idempotency purge task failed: %s", e, exc_info=True)
         return {"status": "error", "error": type(e).__name__}
+
+
+@celery_app.task(name="tasks.render_generated_file_task", queue="render")
+def render_generated_file_task(request: dict) -> dict:
+    """ADR-084: render one made file for the gateway (``AURA_GENERATED_MEDIA_RENDER_MODE=queue``).
+
+    Plain JSON in and out; runs nothing from the content. Served by the ``aura-render`` worker
+    (``-Q render -c 1``), so a large render never shares memory with the realtime queue."""
+
+    async def run() -> dict:
+        from aura_core.adapters.queued_renderer import render_request
+
+        container = await _ensure_worker_container()
+        return await render_request(container.inline_file_renderer(), request)
+
+    try:
+        return _run_async(run())
+    except Exception as e:
+        logger.error("Render task failed: %s", type(e).__name__)
+        return {"error": type(e).__name__, "kind": "render_error"}
+
+
+@celery_app.task(name="tasks.purge_expired_generated_files_task", queue="realtime")
+def purge_expired_generated_files_task() -> dict:
+    """ADR-084: delete made files whose plan keeps them for a limited time (Free: 30 days)."""
+    logger.info("Celery task: Purging expired generated files...")
+
+    async def run() -> dict:
+        container = await _ensure_worker_container()
+        batch = container.settings.generated_media.purge_batch
+        deleted = await container.generated_documents.purge_expired(container.clock.now(), limit=batch)
+        return {"status": "ok", "deleted": deleted}
+
+    try:
+        return _run_async(run())
+    except Exception as e:
+        logger.error("Generated file purge failed: %s", e, exc_info=True)
+        return {"status": "error", "error": type(e).__name__}

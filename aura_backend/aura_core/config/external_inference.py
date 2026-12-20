@@ -31,6 +31,8 @@ __all__ = [
     "REMOTE_INFERENCE_HOSTS",
     "HOSTED_OPEN_WEIGHT_HOSTS",
     "WORKERS_AI_API_ROOT",
+    "IMAGE_MODEL",
+    "IMAGE_SAFETY_MODEL",
     "OPEN_WEIGHT_MODEL_PATTERNS",
     "is_external_inference_host",
     "is_remote_inference_host",
@@ -475,6 +477,21 @@ EXTRACTION_API_HOST = "api.cloudflare.com"
 
 #: The one model the extraction adapter will call.
 EXTRACTION_MODEL = "@cf/cloudflare/clairic"
+
+# --------------------------------------------------------------------------------------
+# ADR-084: the image-generation exception
+# --------------------------------------------------------------------------------------
+#
+# ``create_image`` makes pictures with FLUX.1 schnell (open weights, Apache 2.0) on the same Workers AI
+# host, and checks each prompt with Llama Guard 3 (open weights) first. Like ADR-038 it is never a
+# ``ProviderConfig`` slot: the host and both models are pinned here, exactly one module
+# (``aura_core/adapters/cloudflare_images.py``) may name them, and the runtime half is the
+# ``AURA_ALLOW_IMAGE_INFERENCE`` flag in settings. Only the prompt the person approved leaves.
+
+#: The image model. Not configurable.
+IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+#: The model that checks an image prompt before it is sent. Not configurable.
+IMAGE_SAFETY_MODEL = "@cf/meta/llama-guard-3-8b"
 
 _CLOUDFLARE_ACCOUNT_ID_RE = re.compile(r"[0-9a-f]{32}")
 

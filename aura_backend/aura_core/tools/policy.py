@@ -163,6 +163,17 @@ class ToolPolicy:
         if not decision.allowed:
             return decision
 
+        if spec.confirm_when is not None and not confirmed and not decision.requires_confirmation:
+            # ADR-084: the tool's own rule for when a call needs the person's yes (a prompt leaving
+            # AURA after the turn read private content). A rule that fails holds the call.
+            try:
+                hold = bool(spec.confirm_when(arguments or {}, context))
+            except Exception:  # noqa: BLE001
+                hold = True
+            if hold:
+                return ToolPolicyDecision.confirm(
+                    "prompt_leaves_aura_with_private_content", **dict(decision.audit_fields))
+
         stricter: tuple[str, dict[str, Any]] | None = None
         if verdict is not None and not confirmed:  # a "confirm" verdict (deny returned above)
             stricter = (verdict.reason, {"rule": verdict.rule_id, "rule_detail": verdict.detail})

@@ -200,6 +200,12 @@ class ToolSpec:
     listed. Each name must be one of the tool's parameters. Only read for ``side_effecting`` tools.
     """
 
+    confirm_when: Any = None
+    """ADR-084: an optional ``Callable[[Mapping[str, Any], ToolContext], bool]``. When it answers true
+    for a call, the call is held for the person's confirmation like a side effect, even though the
+    tool is not side-effecting (``create_image``: the prompt leaves AURA after a turn that read private
+    content). Typed ``Any`` for the same layering reason as ``preview``. A failing check holds."""
+
     preview: Any = None
     """D6 (``docs/architecture/015-desktop-ide.md``): an optional
     ``Callable[[Mapping[str, Any], ToolContext], Awaitable[str | None]]`` called by

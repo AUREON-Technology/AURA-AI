@@ -139,6 +139,9 @@ TASK_ANNOTATIONS: dict[str, dict] = {
     "tasks.memory_consolidate_task": dict(_LEARNING_LIMITS),
     "tasks.finetune_job_task": {**_TRAINING_LIMITS, **_NO_LATE_ACK},
     "tasks.drain_finetune_queue_task": {**_TRAINING_LIMITS, **_NO_LATE_ACK},
+    # ADR-084: a render the gateway waits about a minute for; a redelivery after the wait is wasted
+    # work, and an oversized input that kills the child must not kill the next one too.
+    "tasks.render_generated_file_task": {"soft_time_limit": 120, "time_limit": 150, **_NO_LATE_ACK},
 }
 
 # Must exceed the longest hard limit of any acks_late task, or Redis hands a still-running task
@@ -227,6 +230,12 @@ _beat_schedule = {
     # KAN-230: sync tombstones older than the device-offline window (AURA_SYNC_TOMBSTONE_MAX_AGE_DAYS,
     # 90 days; 0 keeps them). Daily, off the hour, after the audit purge. Moves the purge watermark
     # that makes a long-offline device resync instead of keeping a row deleted elsewhere.
+    # ADR-084: made files past their plan's retention (Free keeps them 30 days). Daily, off the hour.
+    "purge-expired-generated-files": {
+        "task": "tasks.purge_expired_generated_files_task",
+        "schedule": crontab(minute=10, hour=4),
+        "options": {"queue": "realtime"},
+    },
     "purge-sync-tombstones": {
         "task": "tasks.purge_sync_tombstones_task",
         "schedule": crontab(minute=40, hour=3),
@@ -275,7 +284,9 @@ if _truthy(os.environ.get("AURA_MODEL_MONITOR_ENABLED"), default=False):
 
 #: Every queue a compose worker consumes. An entry must name one of these: one that names none lands
 #: on Celery's default ``celery`` queue, which nothing consumes (audit FSA-043).
-KNOWN_QUEUES = frozenset({"realtime", "ingestion", "learning", "training"})
+#: ``render`` (ADR-084): made files, served by the ``aura-render`` worker once it exists; nothing in the
+#: beat schedule goes there.
+KNOWN_QUEUES = frozenset({"realtime", "ingestion", "learning", "training", "render"})
 
 
 def filter_schedule_by_queues(schedule: Mapping[str, dict], raw: str | None) -> dict[str, dict]:

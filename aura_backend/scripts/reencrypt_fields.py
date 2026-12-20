@@ -314,8 +314,9 @@ async def _reencrypt_generated_documents(
             return report
         while True:
             rows = await conn.fetch(
-                "SELECT id, owner_id, title, content FROM aura_generated_documents "
-                "WHERE id > $1 AND (left(title, $2) <> $3 OR substring(content from 1 for $2) <> $4) "
+                "SELECT id, owner_id, title, content, preview FROM aura_generated_documents "
+                "WHERE id > $1 AND (left(title, $2) <> $3 OR substring(content from 1 for $2) <> $4 "
+                "OR (preview IS NOT NULL AND substring(preview from 1 for $2) <> $4)) "
                 "ORDER BY id LIMIT $5",
                 last, len(current), current, current_bytes, limit,
             )
@@ -326,11 +327,18 @@ async def _reencrypt_generated_documents(
                 for row in rows:
                     report.examined += 1
                     stored_title, stored_content = row["title"], bytes(row["content"])
+                    stored_preview = bytes(row["preview"]) if row["preview"] is not None else None
                     try:
                         title = cipher.decrypt(
                             stored_title, context=encryption_context(row["owner_id"], row["id"], "title"))
                         content = cipher.decrypt_bytes(
                             stored_content, context=encryption_context(row["owner_id"], row["id"], "content"))
+                        # ADR-084: the thumbnail is sealed like the file.
+                        preview = (
+                            cipher.decrypt_bytes(
+                                stored_preview, context=encryption_context(row["owner_id"], row["id"], "preview"))
+                            if stored_preview is not None else None
+                        )
                     except (AuraError, ValueError):
                         report.failed_ids.append(f"{row['owner_id']}/{row['id']}")
                         continue
@@ -343,12 +351,17 @@ async def _reencrypt_generated_documents(
                     if dry_run:
                         continue
                     status = await conn.execute(
-                        "UPDATE aura_generated_documents SET title = $1, content = $2 "
-                        "WHERE id = $3 AND owner_id = $4 AND title = $5 AND content = $6",
+                        "UPDATE aura_generated_documents SET title = $1, content = $2, preview = $7 "
+                        "WHERE id = $3 AND owner_id = $4 AND title = $5 AND content = $6 "
+                        "AND preview IS NOT DISTINCT FROM $8",
                         cipher.encrypt(title, context=encryption_context(row["owner_id"], row["id"], "title")),
                         cipher.encrypt_bytes(
                             content, context=encryption_context(row["owner_id"], row["id"], "content")),
                         row["id"], row["owner_id"], stored_title, stored_content,
+                        cipher.encrypt_bytes(
+                            preview, context=encryption_context(row["owner_id"], row["id"], "preview"))
+                        if preview is not None else None,
+                        stored_preview,
                     )
                     if status.endswith(" 1"):
                         report.written += 1
