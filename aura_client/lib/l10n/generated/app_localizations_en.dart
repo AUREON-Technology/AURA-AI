@@ -10939,4 +10939,276 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatCreateImagePrefix => 'Create an image of ';
+
+  @override
+  String get chatAttachFile => 'Attach file';
+
+  @override
+  String get chatAttachFileHint => 'Stays in this chat for every answer';
+
+  @override
+  String get chatFilesTitle => 'Files in this chat';
+
+  @override
+  String chatFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatFilesOfMax(int count, int max) {
+    return '$count of $max';
+  }
+
+  @override
+  String chatFilesRoom(int percent) {
+    return 'Files use $percent% of the room set aside for them in each answer.';
+  }
+
+  @override
+  String get chatFileModeWhole => 'Read whole';
+
+  @override
+  String get chatFileModeParts => 'Read in parts: too long to read whole';
+
+  @override
+  String get chatFileModeLeftOut =>
+      'Doesn\'t fit right now: remove another file to make room';
+
+  @override
+  String get chatFileAlsoKnowledge => 'Also save to Knowledge';
+
+  @override
+  String get chatFileSavedToKnowledge => 'Saved to Knowledge';
+
+  @override
+  String get chatFilesPrivacyNote =>
+      'Files stay until you remove them or delete this chat. Only models allowed to see private content read them.';
+
+  @override
+  String chatFileRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String chatFileRemoveFailed(String name) {
+    return 'Couldn\'t remove $name. Try again.';
+  }
+
+  @override
+  String chatFileKnowledgeFailed(String name) {
+    return 'Couldn\'t save $name to Knowledge. Try again.';
+  }
+
+  @override
+  String chatFileReading(String name) {
+    return '$name · reading…';
+  }
+
+  @override
+  String chatFileTooLarge(String name, int size) {
+    return '$name is over $size MB. Split it or send a smaller copy.';
+  }
+
+  @override
+  String get chatFilesFull =>
+      'This chat holds as many files as it can. Remove one to add another.';
+
+  @override
+  String get chatFilesStorageFull =>
+      'Your plan\'s storage is full. Remove files or documents to add more.';
+
+  @override
+  String chatFileUnreadable(String name) {
+    return 'No text could be read from $name. Attach PDF, Word, Excel, CSV, slides, text, code or an image with text.';
+  }
+
+  @override
+  String chatFileAttachFailed(String name) {
+    return 'Couldn\'t attach $name. Try again.';
+  }
+
+  @override
+  String chatTurnFilesRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files in this chat',
+      one: 'Read the file in this chat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatTurnFilesReadSomeInParts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files in this chat, some in parts',
+      one: 'Read part of the file in this chat: it\'s too long to read whole',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatTurnFilesNoRoom =>
+      'This chat\'s files didn\'t fit in this answer. Remove one to make room.';
+
+  @override
+  String get chatTurnFilesSkipped =>
+      'Your files weren\'t read this time: no model allowed to see private content is free right now. Ask again in a few minutes.';
+
+  @override
+  String chatContextMeterTooltip(int percent) {
+    return 'Context $percent% full';
+  }
+
+  @override
+  String get chatContextTitle => 'Context window';
+
+  @override
+  String chatContextUsedOf(String used, String budget, int percent) {
+    return '$used of $budget tokens used · $percent%';
+  }
+
+  @override
+  String get chatContextPartInstructions => 'Instructions';
+
+  @override
+  String get chatContextPartFiles => 'Files in this chat';
+
+  @override
+  String get chatContextPartKnowledge => 'Knowledge';
+
+  @override
+  String get chatContextPartMemory => 'Memory';
+
+  @override
+  String get chatContextPartTools => 'Tool results';
+
+  @override
+  String get chatContextPartConversation => 'Conversation';
+
+  @override
+  String get chatContextPartSummary => 'Summary of earlier messages';
+
+  @override
+  String chatContextHistoryKept(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The last $count messages are in full.',
+      one: 'The last message is in full.',
+      zero: 'No earlier messages are in full.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatContextHistorySummarized => 'Earlier ones are in a summary.';
+
+  @override
+  String chatContextHistoryLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count older messages were left out.',
+      one: '1 older message was left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatContextWindowNote(String window, String reserve) {
+    return 'The model has a $window window, and $reserve stays free for the reply.';
+  }
+
+  @override
+  String chatContextMeasured(String model) {
+    return 'Measured on the last reply · $model';
+  }
+
+  @override
+  String get chatContextClose => 'Close';
+
+  @override
+  String get chatContextNewChat => 'Start a new chat';
+
+  @override
+  String get chatContextNewChatShort => 'New chat';
+
+  @override
+  String chatContextWarningTitle(int percent) {
+    return 'This chat\'s context is $percent% full';
+  }
+
+  @override
+  String get chatContextWarningBody =>
+      'Earlier messages are summarized or left out to make room. A new chat starts empty.';
+
+  @override
+  String chatContextDraftAdds(String tokens) {
+    return 'Your draft adds about $tokens tokens.';
+  }
+
+  @override
+  String get usageWindowHour => 'This hour';
+
+  @override
+  String get usageWindowDay => 'Today';
+
+  @override
+  String get usageWindowMonth => 'This month';
+
+  @override
+  String usageWindowRefills(String time) {
+    return 'Refills at $time';
+  }
+
+  @override
+  String usageHourShareNote(int hour, int day) {
+    return 'One hour can use up to $hour of today\'s $day messages. What an hour leaves unused stays in today\'s total.';
+  }
+
+  @override
+  String failurePlanLimitAtTime(String time) {
+    return 'at $time';
+  }
+
+  @override
+  String get failureMessagesHourTitle => 'You\'ve used this hour\'s messages';
+
+  @override
+  String failureMessagesHourMessage(String when) {
+    return 'Your plan lets one hour use part of the day\'s messages. More come back $when, and the rest of today\'s messages are still there.';
+  }
+
+  @override
+  String get failureMessagesDayTitle => 'You\'ve used today\'s messages';
+
+  @override
+  String failureMessagesDayMessage(String when) {
+    return 'This workspace has sent all the messages its plan gives for today. They come back $when. Upgrade the plan to raise the limit.';
+  }
+
+  @override
+  String get failureTokensHourTitle => 'You\'ve used this hour\'s tokens';
+
+  @override
+  String failureTokensHourMessage(String when) {
+    return 'Your plan lets one hour use part of the day\'s tokens. More come back $when.';
+  }
+
+  @override
+  String get failureTokensDayTitle => 'You\'ve used today\'s tokens';
+
+  @override
+  String failureTokensDayMessage(String when) {
+    return 'You have used all the tokens this plan gives each member for today. They come back $when. Upgrade the plan to raise the limit.';
+  }
 }

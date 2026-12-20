@@ -84,6 +84,7 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_engineer_consents", ERASE_STEP, "engineer_consent"),
     _t("aura_sandbox_usage", ERASE_STEP, "sandbox_usage"),
     _t("aura_custom_agents", ERASE_STEP, "custom_agents"),
+    _t("aura_chat_files", ERASE_STEP, "chat_files"),
     _t("aura_notifications", ERASE_STEP, "notifications"),
     _t("aura_notification_settings", ERASE_STEP, "notification_settings"),
     _t("aura_user_model_settings", ERASE_STEP, "model_settings"),
@@ -144,6 +145,7 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_billing_contacts", ERASE_RETAINED, "team billing contact; set_by is an opaque subject"),
     _t("aura_workspace_entitlements", ERASE_RETAINED, _OPERATOR),
     _t("aura_plan_tool_caps", ERASE_RETAINED, _OPERATOR),
+    _t("aura_plan_limits", ERASE_RETAINED, _OPERATOR),
     _t("aura_corpus_revisions", ERASE_RETAINED,
        "one integer revision counter per owner key, read by workers to refresh their lexical "
        "shards; it holds no content, and erasing documents advances it so every worker drops the index"),
@@ -177,6 +179,9 @@ _EXPORT: dict[str, tuple[str, str]] = {
     "aura_engineer_consents": (_S, "consents"),
     "aura_sandbox_usage": (_X, "usage figures: GET /me/usage"),
     "aura_custom_agents": (_S, "custom_agents"),
+    "aura_chat_files": (_X, "text read from files the person attached to a chat; the person keeps "
+                        "the files themselves, and the chat's messages are exported from the "
+                        "app"),
     "aura_notifications": (_S, "notifications"),
     "aura_notification_settings": (_S, "notification_settings"),
     "aura_user_model_settings": (_S, "model_settings"),
@@ -215,7 +220,7 @@ _EXPORT.update({
         "aura_connectors", "aura_prompt_pins", "aura_approvals", "aura_control_changes",
         "aura_control_step_up", "aura_price_versions", "aura_sales", "aura_service_keys",
         "aura_store_bindings", "aura_workspace_discounts", "aura_billing_contacts",
-        "aura_workspace_entitlements", "aura_plan_tool_caps", "aura_corpus_revisions",
+        "aura_workspace_entitlements", "aura_plan_tool_caps", "aura_plan_limits", "aura_corpus_revisions",
     )
 })
 

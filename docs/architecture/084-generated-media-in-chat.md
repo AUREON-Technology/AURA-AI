@@ -18,7 +18,7 @@ and short videos. The cheapest safe way differs per kind, and some cost money pe
 1. **One library, many kinds.** `aura_generated_documents` keeps every made file, sealed with
    FieldCipher as before, with a `kind` (`document`, `sheet`, `text`, `chart`, `image`, `video`),
    size and length fields, an `ai_generated` mark, an optional sealed PNG preview (≤512 KB) and an
-   optional `expires_at`. Migration 0062. Reports and safety refusals go to
+   optional `expires_at`. Migration 0064. Reports and safety refusals go to
    `aura_generated_file_reports` (reason sealed).
 2. **Built-in renderers first.** `make_file` (PDF, Word, Excel, CSV, Markdown) and `make_chart`
    (bar, line, pie PNG) render with the standard library, fpdf2 and Pillow: no new dependency, no

@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.generated_documents.GeneratedDocumentStore` (ADR-074).
 
-Table owned by Alembic revisions 0051 and 0062 (ADR-084 columns and the reports table); no DDL here,
+Table owned by Alembic revisions 0051 and 0064 (ADR-084 columns and the reports table); no DDL here,
 and no other module names the tables.
 
 ``title`` and ``content`` are sealed with ``FieldCipher`` (ADR-073's envelope) and bound to

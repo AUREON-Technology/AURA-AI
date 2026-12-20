@@ -186,10 +186,13 @@ _beat_schedule = {
         "options": {"queue": "learning"},
     },
     # Phase E1: drains frequently -- this interval *is* a durable trigger's delivery latency.
+    # `expires` drops a tick no process picked up within 50 s: the next one is due in 60 anyway,
+    # and without it a stalled run let ticks pile up in Redis and then start all at once (Dec 20,
+    # sixteen at 14:48 UTC). tasks.drain_event_outbox_task also skips while another drain runs.
     "drain-event-outbox": {
         "task": "tasks.drain_event_outbox_task",
         "schedule": 60.0,
-        "options": {"queue": "realtime"},
+        "options": {"queue": "realtime", "expires": 50},
     },
     # Phase E2: each user's briefing at 06:00 *their* time (audit F-17). Hourly, on the hour,
     # because time zones are; the task itself picks who is due and never sends one twice a day.

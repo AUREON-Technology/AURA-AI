@@ -187,18 +187,41 @@ class AuraFailure {
     return l10n.failurePlanLimitOnDate(localizedDate(DateFormat.MMMMd, l10n.localeName, resets));
   }
 
+  /// When an hour's or a day's allowance comes back: "at 3:00 PM", in local time (2026-12-20).
+  static String _atTime(Object? resetsAt) {
+    final l10n = currentL10n;
+    final resets = DateTime.tryParse('$resetsAt')?.toLocal();
+    if (resets == null) return l10n.failurePlanLimitNextMonth;
+    return l10n.failurePlanLimitAtTime(localizedDate(DateFormat.jm, l10n.localeName, resets));
+  }
+
   static int _count(Object? value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 
   static AuraFailure _planLimit(Map<String, dynamic> details, String? detail) {
     final l10n = currentL10n;
     AuraFailure limit(String title, String message) =>
         AuraFailure(kind: AuraFailureKind.planLimit, title: title, message: message, canRetry: false, detail: detail);
+    // 2026-12-20: a messages or tokens limit names its window; an older server names none (the month).
+    final window = details['window'];
+    final resetsAt = details['resets_at'];
     switch (details['limit']) {
       case 'messages':
-        return limit(l10n.failureMessagesTitle, l10n.failureMessagesMessage(_whenBack(details['resets_at'])));
+        if (window == 'hour') {
+          return limit(l10n.failureMessagesHourTitle, l10n.failureMessagesHourMessage(_atTime(resetsAt)));
+        }
+        if (window == 'day') {
+          return limit(l10n.failureMessagesDayTitle, l10n.failureMessagesDayMessage(_atTime(resetsAt)));
+        }
+        return limit(l10n.failureMessagesTitle, l10n.failureMessagesMessage(_whenBack(resetsAt)));
       case 'tokens':
         // Per member, not the workspace's: a teammate may still have theirs.
-        return limit(l10n.failureTokensTitle, l10n.failureTokensMessage(_whenBack(details['resets_at'])));
+        if (window == 'hour') {
+          return limit(l10n.failureTokensHourTitle, l10n.failureTokensHourMessage(_atTime(resetsAt)));
+        }
+        if (window == 'day') {
+          return limit(l10n.failureTokensDayTitle, l10n.failureTokensDayMessage(_atTime(resetsAt)));
+        }
+        return limit(l10n.failureTokensTitle, l10n.failureTokensMessage(_whenBack(resetsAt)));
       case 'engineer':
         return limit(l10n.failureEngineerTitle, l10n.failureEngineerMessage);
       case 'storage':

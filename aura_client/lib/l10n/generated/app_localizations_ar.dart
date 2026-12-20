@@ -10943,4 +10943,285 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatCreateImagePrefix => 'اعمل صورة لـ ';
+
+  @override
+  String get chatAttachFile => 'إرفاق ملف';
+
+  @override
+  String get chatAttachFileHint => 'بيفضل في المحادثة دي لكل الردود';
+
+  @override
+  String get chatFilesTitle => 'الملفات في المحادثة دي';
+
+  @override
+  String chatFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatFilesOfMax(int count, int max) {
+    return '$count من $max';
+  }
+
+  @override
+  String chatFilesRoom(int percent) {
+    return 'الملفات واخدة $percent% من المساحة المخصصة ليها في كل رد.';
+  }
+
+  @override
+  String get chatFileModeWhole => 'بيتقرا كامل';
+
+  @override
+  String get chatFileModeParts => 'بيتقرا أجزاء منه: طويل على إنه يتقرا كامل';
+
+  @override
+  String get chatFileModeLeftOut =>
+      'مش داخل دلوقتي: شيل ملف تاني عشان يبقى فيه مكان';
+
+  @override
+  String get chatFileAlsoKnowledge => 'احفظه في المعرفة كمان';
+
+  @override
+  String get chatFileSavedToKnowledge => 'اتحفظ في المعرفة';
+
+  @override
+  String get chatFilesPrivacyNote =>
+      'الملفات بتفضل لحد ما تشيلها أو تمسح المحادثة دي. الموديلات المسموح لها تشوف المحتوى الخاص بس هي اللي بتقراها.';
+
+  @override
+  String chatFileRemove(String name) {
+    return 'شيل $name';
+  }
+
+  @override
+  String chatFileRemoveFailed(String name) {
+    return 'مقدرتش أشيل $name. جرب تاني.';
+  }
+
+  @override
+  String chatFileKnowledgeFailed(String name) {
+    return 'مقدرتش أحفظ $name في المعرفة. جرب تاني.';
+  }
+
+  @override
+  String chatFileReading(String name) {
+    return '$name · بقرا الملف…';
+  }
+
+  @override
+  String chatFileTooLarge(String name, int size) {
+    return '$name أكبر من $size ميجا. قسمه أو ابعت نسخة أصغر.';
+  }
+
+  @override
+  String get chatFilesFull =>
+      'المحادثة دي فيها أقصى عدد ملفات. شيل واحد عشان تضيف غيره.';
+
+  @override
+  String get chatFilesStorageFull =>
+      'مساحة التخزين في باقتك خلصت. شيل ملفات أو مستندات عشان تضيف تاني.';
+
+  @override
+  String chatFileUnreadable(String name) {
+    return 'مقدرتش أقرا نص من $name. ارفق PDF أو Word أو Excel أو CSV أو عرض تقديمي أو نص أو كود أو صورة فيها كلام.';
+  }
+
+  @override
+  String chatFileAttachFailed(String name) {
+    return 'مقدرتش أرفق $name. جرب تاني.';
+  }
+
+  @override
+  String chatTurnFilesRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف في المحادثة',
+      many: 'قريت $count ملف في المحادثة',
+      few: 'قريت $count ملفات في المحادثة',
+      two: 'قريت الملفين اللي في المحادثة',
+      one: 'قريت الملف اللي في المحادثة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatTurnFilesReadSomeInParts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف في المحادثة، وبعضهم أجزاء بس',
+      many: 'قريت $count ملف في المحادثة، وبعضهم أجزاء بس',
+      few: 'قريت $count ملفات في المحادثة، وبعضهم أجزاء بس',
+      two: 'قريت الملفين اللي في المحادثة، وواحد منهم أجزاء بس',
+      one: 'قريت جزء من الملف اللي في المحادثة لأنه طويل',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatTurnFilesNoRoom =>
+      'ملفات المحادثة مدخلتش في الرد ده. شيل واحد عشان يبقى فيه مكان.';
+
+  @override
+  String get chatTurnFilesSkipped =>
+      'ملفاتك متقرتش المرة دي: مفيش موديل مسموح له يشوف المحتوى الخاص فاضي دلوقتي. اسأل تاني كمان كام دقيقة.';
+
+  @override
+  String chatContextMeterTooltip(int percent) {
+    return 'السياق ممتلئ بنسبة $percent%';
+  }
+
+  @override
+  String get chatContextTitle => 'نافذة السياق';
+
+  @override
+  String chatContextUsedOf(String used, String budget, int percent) {
+    return 'مستخدم $used من $budget توكنز · $percent%';
+  }
+
+  @override
+  String get chatContextPartInstructions => 'التعليمات';
+
+  @override
+  String get chatContextPartFiles => 'الملفات في هذه المحادثة';
+
+  @override
+  String get chatContextPartKnowledge => 'المعرفة';
+
+  @override
+  String get chatContextPartMemory => 'الذاكرة';
+
+  @override
+  String get chatContextPartTools => 'نتائج الأدوات';
+
+  @override
+  String get chatContextPartConversation => 'المحادثة';
+
+  @override
+  String get chatContextPartSummary => 'ملخص الرسائل السابقة';
+
+  @override
+  String chatContextHistoryKept(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'آخر $count رسائل كاملة.',
+      one: 'آخر رسالة كاملة.',
+      zero: 'لا توجد رسائل سابقة كاملة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatContextHistorySummarized => 'والرسائل الأقدم داخل ملخص.';
+
+  @override
+  String chatContextHistoryLeftOut(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'حُذفت $count رسائل أقدم.',
+      one: 'حُذفت رسالة أقدم واحدة.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatContextWindowNote(String window, String reserve) {
+    return 'نافذة النموذج $window، ويبقى $reserve متاحًا للرد.';
+  }
+
+  @override
+  String chatContextMeasured(String model) {
+    return 'مقيس عند آخر رد · $model';
+  }
+
+  @override
+  String get chatContextClose => 'إغلاق';
+
+  @override
+  String get chatContextNewChat => 'بدء محادثة جديدة';
+
+  @override
+  String get chatContextNewChatShort => 'محادثة جديدة';
+
+  @override
+  String chatContextWarningTitle(int percent) {
+    return 'سياق هذه المحادثة ممتلئ بنسبة $percent%';
+  }
+
+  @override
+  String get chatContextWarningBody =>
+      'يتم تلخيص الرسائل السابقة أو حذفها لإفساح المجال. المحادثة الجديدة تبدأ فارغة.';
+
+  @override
+  String chatContextDraftAdds(String tokens) {
+    return 'مسودتك تضيف حوالي $tokens توكنز.';
+  }
+
+  @override
+  String get usageWindowHour => 'هذه الساعة';
+
+  @override
+  String get usageWindowDay => 'اليوم';
+
+  @override
+  String get usageWindowMonth => 'هذا الشهر';
+
+  @override
+  String usageWindowRefills(String time) {
+    return 'يتجدد الساعة $time';
+  }
+
+  @override
+  String usageHourShareNote(int hour, int day) {
+    return 'يمكن لساعة واحدة استخدام حتى $hour من رسائل اليوم البالغة $day. ما لا يُستخدم في الساعة يبقى ضمن رصيد اليوم.';
+  }
+
+  @override
+  String failurePlanLimitAtTime(String time) {
+    return 'الساعة $time';
+  }
+
+  @override
+  String get failureMessagesHourTitle => 'خلّصت رسايل الساعة دي';
+
+  @override
+  String failureMessagesHourMessage(String when) {
+    return 'باقتك بتسمح للساعة الواحدة بجزء من رسايل اليوم. هترجع رسايل تانية $when، وباقي رسايل النهارده لسه موجودة.';
+  }
+
+  @override
+  String get failureMessagesDayTitle => 'خلّصت رسايل النهارده';
+
+  @override
+  String failureMessagesDayMessage(String when) {
+    return 'مساحة الشغل دي بعتت كل الرسايل اللي باقتها بتديها لليوم. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String get failureTokensHourTitle => 'خلّصت توكنز الساعة دي';
+
+  @override
+  String failureTokensHourMessage(String when) {
+    return 'باقتك بتسمح للساعة الواحدة بجزء من توكنز اليوم. هترجع توكنز تانية $when.';
+  }
+
+  @override
+  String get failureTokensDayTitle => 'خلّصت توكنز النهارده';
+
+  @override
+  String failureTokensDayMessage(String when) {
+    return 'استخدمت كل التوكنز اللي الباقة بتديها لكل عضو في اليوم. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+  }
 }

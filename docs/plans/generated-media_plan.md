@@ -97,7 +97,7 @@ A limit refusal is the existing `402 plan_limit` shape with `limit` = `files`, `
 
 - ADR-084, amending ADR-074 (more media types, previews, expiry) and ADR-080 (short videos fit the
   Postgres quota; bucket revisit at ~20 GB).
-- Migration 0062: `aura_generated_documents` gains `kind`, `preview` (sealed), `width`, `height`,
+- Migration 0064: `aura_generated_documents` gains `kind`, `preview` (sealed), `width`, `height`,
   `duration_ms`, `ai_generated`, `expires_at`; media-type check widened; `aura_generated_file_reports`.
   Additive; downgrade restores 0061's schema.
 - Domain: media types, kinds, magic-byte checks per type, per-plan storage limits and expiry.

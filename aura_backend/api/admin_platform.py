@@ -592,6 +592,10 @@ async def _erase_core(
     if custom_agents is not None:
         # The instructions a person wrote into their own agents are theirs (migration 0036).
         await step("custom_agents", lambda: custom_agents.delete_for_owner(owner_id))
+    chat_files = getattr(container, "chat_files", None)
+    if chat_files is not None:
+        # Text read from files the person attached to their chats (migration 0062, ADR-082).
+        await step("chat_files", lambda: chat_files.delete_for_owner(owner))
     notification_store = getattr(container, "notification_store", None)
     if notification_store is not None:
         await step("notifications", lambda: notification_store.delete_for_owner(owner_id))

@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import os
+import socket
+import uuid
 from celery.signals import task_success, worker_process_shutdown, worker_shutdown
 from datetime import datetime, timezone
 from celery_app import celery_app
@@ -301,7 +303,8 @@ async def _ensure_worker_container():
     if _worker_container is None:
         _worker_container = build_container(_worker_settings())
     if not _worker_started:
-        await _worker_container.startup()
+        # No eager BM25 copy of the whole corpus per pool process (container.startup's docstring).
+        await _worker_container.startup(eager_lexical_index=False)
         _worker_started = True
     return _worker_container
 
@@ -478,10 +481,23 @@ async def _run_outbox_drain() -> dict:
     from aura_core.learning.jobs import run_outbox_drain
     from aura_core.triggers import decode_durable_event
 
+    from aura_core.learning.jobs import run_outbox_drain_exclusive
+    from celery_app import TASK_TIME_LIMIT_S
+
     container = await _ensure_worker_container()
-    return await run_outbox_drain(
-        container.event_outbox, decode_durable_event,
-        lambda event: container.triggers.handle(event, context=container.trigger_context),
+
+    async def drain() -> dict:
+        return await run_outbox_drain(
+            container.event_outbox, decode_durable_event,
+            lambda event: container.triggers.handle(event, context=container.trigger_context),
+        )
+
+    # One drain at a time across every pool process. The lock outlives the hard time limit, so a
+    # killed run frees it by expiry (run_outbox_drain_exclusive's docstring).
+    return await run_outbox_drain_exclusive(
+        container.cache_backend, drain,
+        owner=f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex}",
+        ttl_s=TASK_TIME_LIMIT_S + 30,
     )
 
 

@@ -310,6 +310,56 @@ void main() {
       expect(find.text('2026-11'), findsOneWidget);
     });
 
+    testWidgets('shows this hour and today with their refill times and how an hour shares the day',
+        (tester) async {
+      final account = _FakeAccount()
+        ..usageValue = AccountUsage.fromJson({
+          'metered': true,
+          'period': '2026-12',
+          'plan': {'id': 'free'},
+          'messages': {'used': 41, 'allowed': 150},
+          'tokens': {'available': false},
+          'windows': {
+            'hour': {
+              'period': '2026-12-20T14',
+              'resets_at': DateTime(2026, 12, 20, 15).toUtc().toIso8601String(),
+              'messages': {'used': 3, 'allowed': 4},
+              'tokens': {'used': 11200, 'allowed': 16000},
+            },
+            'day': {
+              'period': '2026-12-20',
+              'resets_at': DateTime(2026, 12, 21, 2).toUtc().toIso8601String(),
+              'messages': {'used': 6, 'allowed': 10},
+              'tokens': {'used': 24000, 'allowed': 40000},
+            },
+            'month': {
+              'period': '2026-12',
+              'resets_at': '2027-01-01T00:00:00+00:00',
+              'messages': {'used': 41, 'allowed': 150},
+              'tokens': {'used': 380000, 'allowed': 600000},
+            },
+            'hour_share_percent': 40,
+          },
+        }, {'messages': []});
+      await _pump(tester, const AccountUsageCard(), account: account);
+      expect(find.byKey(const Key('usage-window-hour')), findsOneWidget);
+      expect(find.byKey(const Key('usage-window-day')), findsOneWidget);
+      expect(find.text('This hour'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Messages: 3 of 4'), findsOneWidget);
+      expect(find.text('Messages: 6 of 10'), findsOneWidget);
+      expect(find.text('Tokens: 11,200 of 16,000'), findsOneWidget);
+      expect(find.text('Refills at 3:00 PM'), findsOneWidget);
+      expect(find.byKey(const Key('usage-hour-share-note')), findsOneWidget);
+      expect(find.text('This month'), findsOneWidget);
+    });
+
+    testWidgets('an older server sends no windows and the card is as before', (tester) async {
+      await _pump(tester, const AccountUsageCard(), account: _FakeAccount());
+      expect(find.byKey(const Key('usage-window-hour')), findsNothing);
+      expect(find.text('This month'), findsNothing);
+    });
+
     testWidgets('an unmetered account is told it has no limits', (tester) async {
       final account = _FakeAccount()
         ..usageValue = AccountUsage.fromJson(

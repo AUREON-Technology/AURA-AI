@@ -580,6 +580,8 @@ function connectorApproval() {
 
 const state = {
   toolCaps: {},
+  planLimits: {},
+  planLimitWrites: [],
   toolCapWrites: [],
   control: { platforms: {}, changes: [], nonces: {}, grants: {}, stepUps: 0, receivedTokens: [], vaultReady: true, railway: freshRailway(), space: freshSpace(), cf: freshCloudflare(), grafana: freshGrafana(), qdrant: freshQdrant() },
   operators: [
@@ -2951,6 +2953,57 @@ const server = http.createServer(async (request, response) => {
     });
     return;
   }
+  // 2026-12-20: each plan's daily, hourly and monthly limits.
+  const PLAN_LIMIT_CATALOGUE = {
+    free: { messages_per_day: 10, hour_share_percent: 40, tokens_per_user_per_day: 40000, messages_per_month: 150, tokens_per_user_per_month: 600000 },
+    pro: { messages_per_day: 80, hour_share_percent: 30, tokens_per_user_per_day: 200000, messages_per_month: 1500, tokens_per_user_per_month: 3000000 },
+    team: { messages_per_day: 80, hour_share_percent: 30, tokens_per_user_per_day: 200000, messages_per_month: 1500, tokens_per_user_per_month: 3000000 },
+  };
+  const limitsView = () => ({
+    day_tz: "UTC",
+    plans: Object.entries(PLAN_LIMIT_CATALOGUE).map(([plan, catalogue]) => {
+      const set = state.planLimits[plan];
+      return {
+        plan, messages_pooled_per_seat: plan === "team",
+        limits: set ? set.limits : catalogue, catalogue,
+        source: set ? "console" : "catalogue",
+        updated_at: set ? "2026-12-20T18:00:00+00:00" : null, updated_by: set ? set.by : null,
+      };
+    }),
+  });
+  if (method === "GET" && path === "/api/v3/admin/plans/limits") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    json(response, 200, limitsView());
+    return;
+  }
+  const planLimitMatch = path.match(/^\/api\/v3\/admin\/plans\/([^/]+)\/limits$/);
+  if ((method === "PUT" || method === "DELETE") && planLimitMatch) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const plan = decodeURIComponent(planLimitMatch[1]);
+    if (!(plan in PLAN_LIMIT_CATALOGUE)) {
+      json(response, 400, { error: "validation_error", message: `unknown plan '${plan}'` });
+      return;
+    }
+    if (method === "DELETE") {
+      delete state.planLimits[plan];
+      state.planLimitWrites.push({ plan, value: null });
+      json(response, 200, limitsView());
+      return;
+    }
+    const body = await readBody(request);
+    const keys = Object.keys(PLAN_LIMIT_CATALOGUE.free);
+    const bad = keys.some((k) => !Number.isInteger(body[k]) || body[k] < 0) || body.hour_share_percent > 100
+      || Object.keys(body).some((k) => !keys.includes(k));
+    if (bad) {
+      json(response, 422, { detail: [{ loc: ["body"], msg: "invalid limits" }] });
+      return;
+    }
+    state.planLimits[plan] = { limits: body, by: who.email };
+    state.planLimitWrites.push({ plan, value: body, key: request.headers["idempotency-key"] || null });
+    json(response, 200, limitsView());
+    return;
+  }
+
   if (method === "GET" && path === "/api/v3/admin/plans/tool-caps") {
     if (!coreGate(response, who, "SuperAdmin")) return;
     json(response, 200, capView());

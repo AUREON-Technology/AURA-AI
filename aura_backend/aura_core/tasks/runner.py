@@ -104,6 +104,12 @@ REFUSED_IF_SET_FIELDS: dict[str, str] = {
     "delegation_depth": "a delegated child would resume at depth 0 and could delegate again",
     "host_device_id": "the turn would resume without its desktop device and run somewhere else",
     "images": "images are not accepted on the task route; they would be dropped",
+    "chat_files": "a chat's files are loaded for the chat it runs in (ADR-082); the task route has none",
+    "chat_files_report": "the report of a chat's files goes with the chat's files (ADR-082)",
+    "chat_files_prompt_tokens": "the room for a chat's files goes with the chat's files (ADR-082)",
+    "chat_files_skipped": "set by the kernel when it leaves a chat's files out; never by a producer",
+    "keep_image_descriptions": "image descriptions are kept for a chat's turns only (ADR-082)",
+    "image_names": "names of the images a chat turn carries; images are refused on the task route",
     "response_schema": "a structured-output request is not accepted on the task route",
     "pinned_model": "the person's pinned model would be dropped and another one would answer",
     "confirm_model_override": "the person's confirmation to send content above a model's ceiling "

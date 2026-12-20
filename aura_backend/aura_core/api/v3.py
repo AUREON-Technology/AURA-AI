@@ -40,6 +40,7 @@ from ..domain.connectors import CONNECTOR_ID_PATTERN, Credential
 from ..domain.agent_runs import AgentRunStatus
 from ..domain.custom_agents import is_custom_agent_id
 from ..domain.identifiers import AgentRunId, CorrelationId, SessionId, TurnId, UserId
+from .chat_files import chat_files_capability, release_chat_files, turn_chat_files
 from ..domain.cloud_sandbox import (
     CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER,
     CLOUD_CONSENT_NOTICE_KEY,
@@ -296,6 +297,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: ``media_type`` is the client's claim and is not trusted: the normalizer sniffs bytes.
         media_type: str = Field(default="", max_length=64)
         data_base64: str = Field(min_length=4)
+        #: ADR-082: the file name the image came with, so its kept description can be named in
+        #: the chat's files. Optional: an unnamed image is "Image 1", "Image 2", ...
+        name: str | None = Field(default=None, max_length=200)
 
     class ChatRequest(BaseModel):
         message: str = Field(min_length=1, max_length=32_000)
@@ -391,6 +395,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: given to the answer as DATA evidence (never USER text); never stored. The count and
         #: size limits are `AURA_VISION_*` settings, checked before anything is decoded.
         images: list[ImageAttachment] = Field(default_factory=list, max_length=8)
+        #: ADR-082: offer this chat's attached files (``/chats/{session_id}/files``) to the turn.
+        #: ``false`` answers without them. Ignored without ``session_id`` or with the feature off.
+        use_chat_files: bool = True
 
     class PlanFeedbackRequest(BaseModel):
         """ADR-047 (row 51): free-text feedback on a plan held by ``plan_mode: review``."""
@@ -773,6 +780,21 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         if len({e.id for e in caller_context}) != len(caller_context):
             raise ValidationError("context ids must be unique within a turn")
         images = await normalize_images(payload.images, caller) if payload.images else ()
+        # ADR-082: the chat's files, fitted into this turn's room for them. Loaded here, like a
+        # task's attachments, so the kernel only ever sees bounded DATA entries.
+        chat_session = None
+        if payload.session_id and payload.use_chat_files:
+            try:
+                chat_session = SessionId(payload.session_id)
+            except ValueError:
+                chat_session = None  # refused below with the usual session_id error
+        chat_entries, chat_report, chat_room = await turn_chat_files(
+            container, caller, chat_session, message,
+        )
+        keep_descriptions = bool(
+            images and payload.session_id and not caller.is_service
+            and container.settings.chat_files.enabled and container.settings.chat_files.keep_image_descriptions
+        )
         # A custom agent is named by its id, which is only ever looked up under the caller's own
         # ownership: another person's id and a missing one both read as 404. The turn then runs
         # on its base persona (`agent`), narrowed by the custom agent (`custom_agent`).
@@ -892,6 +914,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             response_schema=payload.response_schema,
             connector_tokens=connector_tokens or None,
             images=images,
+            chat_files=chat_entries,
+            chat_files_report=chat_report,
+            chat_files_prompt_tokens=chat_room if chat_entries else 0,
+            keep_image_descriptions=keep_descriptions,
+            image_names=tuple(i.name or "" for i in payload.images),
             # The app's display language (X-Client-Language), the fallback for a message with no
             # clear language of its own (prompts/language.py). A service key has no app.
             preferred_language=None if caller.is_service else _client_language(request),
@@ -1101,6 +1128,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 **({"skill_proposal": result.skill_proposal} if result.skill_proposal is not None else {}),
                 # ADR-079: present only on a turn that asked for agent="auto".
                 **({"route": result.route} if result.route is not None else {}),
+                **({"context": result.context} if result.context is not None else {}),
                 **({"vision": result.vision,
                     "images_used": [{k: v for k, v in i.describe().items() if k != "bytes"}
                                     for i in turn.images]} if turn.images else {}),
@@ -1143,6 +1171,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "agent_tasks": {"max_attachment_bytes": settings.agent_tasks.attachment_max_bytes},
             # What a chat can make here (ADR-084); the app hides "Create image" when images is false.
             "generated_media": _generated_media_capabilities(),
+            # ADR-082: files kept in a chat's context (``/chats/{session_id}/files``).
+            "chat_files": chat_files_capability(settings),
             # What a client may offer for choosing how a chat is answered (``GET /models``).
             "models": {
                 "routing_policies": [p.value for p in RoutingPolicy],
@@ -1340,8 +1370,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     # -- knowledge (api/knowledge.py) ----------------------------------------------------
 
     from .knowledge import register_knowledge_ops
+    from .chat_files import register_chat_file_ops
 
     register_knowledge_ops(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+        notify_plan_limit=notify_plan_limit,
+    )
+    # -- chat files (api/chat_files.py, ADR-082) ------------------------------------------
+    register_chat_file_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
         notify_plan_limit=notify_plan_limit,
@@ -1653,7 +1690,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         except ValueError as exc:
             raise ValidationError("session id is not a valid identifier") from exc
         await container.episodic.clear(session, caller.user_id)
-        return JSONResponse(content={"deleted": True})
+        # ADR-082: the chat's attached files go with its transcript.
+        files_removed = 0
+        if not caller.is_service:
+            try:
+                files_removed = await release_chat_files(container, caller.user_id.value, session.value)
+            except Exception:  # noqa: BLE001 -- the transcript is gone; report what was kept
+                logger.warning("session deleted but its chat files could not be removed", exc_info=True)
+        return JSONResponse(content={"deleted": True, "files_removed": files_removed})
 
     @router.get("/sessions/{session_id}/checkpoint")
     async def get_session_checkpoint(

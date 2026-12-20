@@ -476,6 +476,13 @@ async def delete_chat(
             await episodic.clear(SessionId(key), UserId(str(uid)))
         except Exception:  # the rows are already tombstoned; a stale transcript is not a failed delete
             logger.warning("chat deleted but its server transcript could not be cleared", exc_info=True)
+        try:
+            # ADR-082: the files attached to the chat, and the plan storage they held.
+            from aura_core.api.chat_files import release_chat_files
+
+            await release_chat_files(container, str(uid), key)
+        except Exception:  # the rows are already tombstoned; leftover files are logged, not a failure
+            logger.warning("chat deleted but its attached files could not be removed", exc_info=True)
     logger.info("chat deleted", extra={"messages": deleted.rowcount})
     return {"deleted": True, "messages_deleted": deleted.rowcount}
 

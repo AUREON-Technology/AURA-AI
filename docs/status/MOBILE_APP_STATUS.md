@@ -367,6 +367,8 @@ uses the classic API's daily quota.
 
 ## Summary
 
+**Update 2026-12-20, context meter and daily/hourly limits (branch `context-meter-daily-limits`, draft PR; plan [`context-meter-daily-limits_plan.md`](../plans/context-meter-daily-limits_plan.md); BUILT, TESTED locally, not CI-run, not on a phone).** A ring in the chat's top bar shows how full the last reply's context was; tapping it opens a breakdown with "Start a new chat"; from 80% a warning above the message box adds what the draft would add. The account Usage card shows This hour and Today with refill times; a 402 for an hour or a day says which and when it refills. EN and AR. Nothing shows from an older server.
+
 Every mobile feature is built and most of the core plumbing is tested, but nothing is proven. No
 real-device report exists for Android or iOS, and the UX transformation status lists Phase 12
 "Mobile UX" as not started.
@@ -477,6 +479,8 @@ Railway.
 cleanly, but its CI runs died during the old runner outage, and it has not been re-run since.
 
 ## Changed since 2026-10-15
+
+- 2026-12-20, `claude/chat-files-in-context` (draft PR): the chat's + menu offers "Attach file" when the server keeps chat files (ADR-082); a files button in the chat header opens "Files in this chat" (how each file is read, remove, also save to Knowledge); a line under each answer says which files were read. English and Arabic. `test/chat/chat_files_test.dart`; not tried on a phone.
 
 - `5153394`: sign-out revokes the refresh token and wipes the Drift user tables, the outbox and
   the cursor. It is the only `aura_client` commit in that window.

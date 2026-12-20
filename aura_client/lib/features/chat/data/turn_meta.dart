@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMode, chatFileModeFrom;
 import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
 import 'package:aura_client/features/generated_files/data/generated_file.dart';
+import 'package:aura_client/features/chat/data/context_snapshot.dart';
 
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
 class TurnMeta {
@@ -69,6 +71,9 @@ class TurnMeta {
   // answered and any helpers it asked. Null for a turn that named its persona, or from an older
   // backend.
   final TurnRoute? route;
+  // How full this turn's context was (2026-12-20), for the chat's context meter. Null from an older
+  // backend.
+  final ContextSnapshot? contextSnapshot;
   // Client-side only: on the reply that carries on a held turn after the person approved its calls,
   // the agent that led the held turn -- so the reply is labelled with it ("<agent> · after your
   // approval") rather than the generic name the resend was asked under.
@@ -80,6 +85,9 @@ class TurnMeta {
   // images and videos. The bytes stay on the server; the reply draws a card for each. Empty from a
   // turn that made none, or from an older backend.
   final List<GeneratedFile> files;
+  // How each of the chat's attached files reached this answer (`done.chat_files`, ADR-082).
+  // Empty when the chat has none, or from an older backend.
+  final List<TurnChatFile> chatFiles;
 
   const TurnMeta({
     this.turnId,
@@ -112,9 +120,11 @@ class TurnMeta {
     this.skillProposal,
     this.skillProposalResolved = false,
     this.route,
+    this.contextSnapshot,
     this.continuesAgent,
     this.continuedBelow = false,
     this.files = const [],
+    this.chatFiles = const [],
   });
 
   /// The files to draw under the answer: the done frame's list, or -- while the turn still runs,
@@ -165,6 +175,7 @@ class TurnMeta {
     SkillProposal? skillProposal,
     bool? skillProposalResolved,
     TurnRoute? route,
+    ContextSnapshot? contextSnapshot,
     String? continuesAgent,
     bool? continuedBelow,
     List<GeneratedFile>? files,
@@ -200,9 +211,11 @@ class TurnMeta {
       skillProposal: skillProposal ?? this.skillProposal,
       skillProposalResolved: skillProposalResolved ?? this.skillProposalResolved,
       route: route ?? this.route,
+      contextSnapshot: contextSnapshot ?? this.contextSnapshot,
       continuesAgent: continuesAgent ?? this.continuesAgent,
       continuedBelow: continuedBelow ?? this.continuedBelow,
       files: files ?? this.files,
+      chatFiles: chatFiles,
     );
   }
 
@@ -236,9 +249,11 @@ class TurnMeta {
         if (skillProposal != null) 'skill_proposal': skillProposal!.toJson(),
         if (skillProposalResolved) 'skill_proposal_resolved': true,
         if (route != null) 'route': route!.toJson(),
+        if (contextSnapshot != null) 'context': contextSnapshot!.toJson(),
         'continues_agent': ?continuesAgent,
         if (continuedBelow) 'continued_below': true,
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
+        if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -310,9 +325,16 @@ class TurnMeta {
           : null,
       skillProposalResolved: json['skill_proposal_resolved'] == true,
       route: TurnRoute.tryParse(json['route']),
+      contextSnapshot: ContextSnapshot.tryParse(json['context']),
       continuesAgent: json['continues_agent']?.toString(),
       continuedBelow: json['continued_below'] == true,
       files: GeneratedFile.listFrom(json['files']),
+      chatFiles: json['chat_files'] is List
+          ? (json['chat_files'] as List)
+              .whereType<Map>()
+              .map((f) => TurnChatFile.fromJson(Map<String, dynamic>.from(f)))
+              .toList()
+          : const [],
     );
   }
 
@@ -346,6 +368,27 @@ class TurnMeta {
     if (raw is List) return raw.isNotEmpty;
     return false;
   }
+}
+
+/// One attached file's part in an answer (`done.chat_files[]`, ADR-082).
+class TurnChatFile {
+  final String name;
+  final ChatFileMode mode;
+
+  const TurnChatFile({required this.name, required this.mode});
+
+  factory TurnChatFile.fromJson(Map<String, dynamic> json) =>
+      TurnChatFile(name: json['name']?.toString() ?? '', mode: chatFileModeFrom(json['mode']));
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'mode': switch (mode) {
+          ChatFileMode.whole => 'whole',
+          ChatFileMode.parts => 'parts',
+          ChatFileMode.leftOut => 'left_out',
+          ChatFileMode.unknown => 'unknown',
+        },
+      };
 }
 
 /// Who the server picked for an automatic turn (`route`, `RouteDecision.as_dict`, ADR-079).

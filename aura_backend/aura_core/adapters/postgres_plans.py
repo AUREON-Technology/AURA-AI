@@ -10,10 +10,13 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Any
 
-from ..domain.plans import Entitlement, PlanToolCap, TokenLimitOverride
+from ..domain.plans import Entitlement, PlanLimitOverride, PlanToolCap, TokenLimitOverride
 from .postgres_store import PostgresPool
 
-__all__ = ["PostgresEntitlementStore", "PostgresPlanToolCapStore", "PostgresTokenLimitStore", "PostgresUsageMeter"]
+__all__ = [
+    "PostgresEntitlementStore", "PostgresPlanLimitStore", "PostgresPlanToolCapStore",
+    "PostgresTokenLimitStore", "PostgresUsageMeter",
+]
 
 
 class PostgresTokenLimitStore:
@@ -90,6 +93,54 @@ class PostgresPlanToolCapStore:
         async with pool.acquire() as conn:
             status = await conn.execute(
                 "DELETE FROM aura_plan_tool_caps WHERE plan_id = $1 AND tool = $2", plan_id, tool)
+        return status.endswith(" 1")
+
+
+class PostgresPlanLimitStore:
+    """``aura_plan_limits`` (Alembic 0062): each plan's daily, hourly and monthly limits set in the console."""
+
+    _COLUMNS = (
+        "plan_id, messages_per_day, hour_share_percent, tokens_per_user_per_day, "
+        "messages_per_month, tokens_per_user_per_month, updated_at, updated_by"
+    )
+
+    def __init__(self, url: str, *, pool: PostgresPool | None = None) -> None:
+        self._pool = pool or PostgresPool(url)
+
+    async def list_all(self) -> list[PlanLimitOverride]:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(f"SELECT {self._COLUMNS} FROM aura_plan_limits ORDER BY plan_id")
+        out = []
+        for row in rows:
+            at = row["updated_at"]
+            out.append(PlanLimitOverride(
+                plan_id=row["plan_id"], messages_per_day=int(row["messages_per_day"]),
+                hour_share_percent=int(row["hour_share_percent"]),
+                tokens_per_user_per_day=int(row["tokens_per_user_per_day"]),
+                messages_per_month=int(row["messages_per_month"]),
+                tokens_per_user_per_month=int(row["tokens_per_user_per_month"]),
+                updated_at=at if at.tzinfo else at.replace(tzinfo=timezone.utc), updated_by=row["updated_by"]))
+        return out
+
+    async def put(self, o: PlanLimitOverride) -> None:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                f"INSERT INTO aura_plan_limits ({self._COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+                "ON CONFLICT (plan_id) DO UPDATE SET messages_per_day = EXCLUDED.messages_per_day, "
+                "hour_share_percent = EXCLUDED.hour_share_percent, "
+                "tokens_per_user_per_day = EXCLUDED.tokens_per_user_per_day, "
+                "messages_per_month = EXCLUDED.messages_per_month, "
+                "tokens_per_user_per_month = EXCLUDED.tokens_per_user_per_month, "
+                "updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by",
+                o.plan_id, o.messages_per_day, o.hour_share_percent, o.tokens_per_user_per_day,
+                o.messages_per_month, o.tokens_per_user_per_month, o.updated_at, o.updated_by)
+
+    async def delete(self, plan_id: str) -> bool:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            status = await conn.execute("DELETE FROM aura_plan_limits WHERE plan_id = $1", plan_id)
         return status.endswith(" 1")
 
 

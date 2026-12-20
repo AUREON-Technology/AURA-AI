@@ -206,6 +206,7 @@ class Container:
         # Module readiness D-03 (WP1): who agreed to the Engineer sending code to Anthropic.
         self.engineer_consent = self._build_engineer_consent_store()
         self.custom_agents = self._build_custom_agent_store()
+        self.chat_files = self._build_chat_file_store()
         # ADR-076: the skills a person approved and the ones found online waiting for approval.
         self.skills_store = self._build_skills_store()
         # Durable, content-free record of held tool calls and how each was decided
@@ -849,6 +850,7 @@ class Container:
                 custom_agents=self.custom_agents,
                 approval_holds=self.approval_holds,
                 vision=self.vision,
+                chat_files=self.chat_files,
                 lesson_sink=self.lesson_sink,
                 autonomy=self.autonomy,
                 usage_ledger=self.usage_ledger,
@@ -1747,6 +1749,22 @@ class Container:
 
         return InMemoryCustomAgentStore()
 
+    def _build_chat_file_store(self) -> Any:
+        """Files attached to one chat (ADR-082). Postgres with the other per-user stores, so a
+        file attached on one request is there for every later turn, on any gateway worker."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_chat_files import PostgresChatFileStore
+
+            return PostgresChatFileStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.chat_files import InMemoryChatFileStore
+
+        return InMemoryChatFileStore()
+
     def _build_skills_store(self) -> Any:
         """Approved skills and pending proposals (ADR-076), with the other per-user stores."""
         backend = self.settings.infrastructure.memory_backend
@@ -2211,6 +2229,7 @@ class Container:
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_plans import (
                 PostgresEntitlementStore,
+                PostgresPlanLimitStore,
                 PostgresPlanToolCapStore,
                 PostgresTokenLimitStore,
                 PostgresUsageMeter,
@@ -2221,9 +2240,11 @@ class Container:
             meter: Any = PostgresUsageMeter(url, pool=self._postgres_pool())
             token_limits: Any = PostgresTokenLimitStore(url, pool=self._postgres_pool())
             tool_caps: Any = PostgresPlanToolCapStore(url, pool=self._postgres_pool())
+            plan_limits: Any = PostgresPlanLimitStore(url, pool=self._postgres_pool())
         else:
             from .adapters.plans import (
                 InMemoryEntitlementStore,
+                InMemoryPlanLimitStore,
                 InMemoryPlanToolCapStore,
                 InMemoryTokenLimitStore,
                 InMemoryUsageMeter,
@@ -2232,10 +2253,12 @@ class Container:
             entitlements, meter = InMemoryEntitlementStore(), InMemoryUsageMeter()
             token_limits = InMemoryTokenLimitStore()
             tool_caps = InMemoryPlanToolCapStore()
+            plan_limits = InMemoryPlanLimitStore()
         return PlanService(
             entitlements=entitlements, meter=meter, tenancy=self.tenancy, clock=self.clock,
             audit=self.audit, catalogue=load_catalogue(self.settings.tenancy.plan_catalogue_json),
-            token_limits=token_limits, tool_caps=tool_caps,
+            token_limits=token_limits, tool_caps=tool_caps, plan_limits=plan_limits,
+            day_tz=self.settings.tenancy.limits_day_tz,
         )
 
     def _build_billing(self) -> Any:
@@ -3519,12 +3542,19 @@ class Container:
 
     # -- lifecycle ---------------------------------------------------------------------
 
-    async def startup(self) -> None:
+    async def startup(self, *, eager_lexical_index: bool = True) -> None:
         """Prepare runtime state that needs I/O.
 
         Separate from ``__init__`` because it awaits: the index must exist before the first
         query, and the in-process lexical index is empty after a restart, which would silently
         degrade hybrid retrieval to dense-only.
+
+        ``eager_lexical_index=False`` is for Celery pool processes (``tasks._ensure_worker_container``).
+        The rebuild copies every chunk in the document store into this process's BM25 index, and
+        each prefork child holding its own copy is what filled aura-worker's 2 GB on 2026-12-20.
+        Background jobs rarely search, and a search does not need the eager copy: each shard it
+        reads is brought up to date on first use (``KnowledgeEngine._converge_lexical``), so a
+        worker holds only the shards its jobs actually touch.
         """
         # Re-arms shutdown(): a container started again after one (a test client re-entering
         # its lifespan, an evaluation run) reconnects lazily, and those clients must close too.
@@ -3532,7 +3562,7 @@ class Container:
         if self.task_queue is not None:
             await self.task_queue.start()
         await self.index_manager.ensure_ready()
-        if self.settings.knowledge.hybrid_enabled:
+        if self.settings.knowledge.hybrid_enabled and eager_lexical_index:
             await self.knowledge.rebuild_lexical_index()
         if self.workspace_manager is not None:
             # Durable workspaces outlive this process, so its in-memory view of them starts
@@ -4094,7 +4124,9 @@ class _TaskReservations:
     def dump(reservation: Any) -> dict[str, Any] | None:
         try:
             return {"workspace_id": reservation.workspace_id, "metric": reservation.metric,
-                    "period": reservation.period, "amount": int(reservation.amount)}
+                    "period": reservation.period, "amount": int(reservation.amount),
+                    # The hour and day it was also counted in (2026-12-20); older records have none.
+                    "extra_periods": list(getattr(reservation, "extra_periods", ()) or ())}
         except AttributeError:
             return None
 
@@ -4103,7 +4135,8 @@ class _TaskReservations:
         from .plans.service import Reservation
 
         return Reservation(str(record["workspace_id"]), str(record["metric"]),
-                           str(record["period"]), int(record["amount"]))
+                           str(record["period"]), int(record["amount"]),
+                           extra_periods=tuple(str(p) for p in (record.get("extra_periods") or ())))
 
     async def release(self, reservation: Any) -> None:
         plans = getattr(self._container, "plans", None)

@@ -34,7 +34,7 @@ Beat only schedules; workers consume. All three use the gateway's repository, ro
 | Service | Start command | Notes |
 |---|---|---|
 | `aura-beat` | `celery -A celery_app beat --loglevel=info --schedule=/var/lib/aura/celerybeat-schedule` | **exactly one replica**: two Beats send every task twice. The schedule file is under `/var/lib/aura`, not `/app` as in compose: the image runs as the `aura` user, which cannot write `/app` (compose runs these as root). |
-| `aura-worker` | `celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200` | same as compose's `worker-realtime` |
+| `aura-worker` | `celery -A tasks worker -Q realtime -c 2 --loglevel=info --max-tasks-per-child=200` | same as compose's `worker-realtime` |
 | `aura-learning-worker` | `celery -A tasks worker -Q learning -c 2 --loglevel=info --max-tasks-per-child=50` | `learning` only. Compose's `worker-ingestion` also takes `ingestion`, but `ingest_pdf_task` reads a file the gateway staged on its own disk, which another Railway service cannot see. |
 
 Variables: every gateway variable as a `${{AURA-AI.NAME}}` reference (not a copy, so a rotated

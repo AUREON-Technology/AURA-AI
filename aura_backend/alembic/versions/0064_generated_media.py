@@ -1,7 +1,7 @@
 """generated media: more file types, previews and expiry for made files; file reports (ADR-084)
 
-Revision ID: 0062
-Revises: 0061
+Revision ID: 0064
+Revises: 0063
 Create Date: 2026-12-20
 
 ``aura_generated_documents`` (0051) now holds every file a chat turn makes: documents, sheets,
@@ -18,7 +18,7 @@ Markdown, charts, images and short videos. New columns:
 super admin. ``reason`` is sealed by ``FieldCipher``. Read and written only by
 ``aura_core/adapters/postgres_generated_documents.py``.
 
-Additive. Downgrade drops the new table and columns, which restores 0061's schema exactly; it deletes
+Additive. Downgrade drops the new table and columns, which restores 0063's schema exactly; it deletes
 previews, reports and expiry, so the destructive-downgrade guard applies.
 """
 from typing import Sequence, Union
@@ -27,8 +27,8 @@ from alembic import op
 
 from infrastructure.db.migration_safety import create_index_concurrently, drop_index_concurrently
 
-revision: str = "0062"
-down_revision: Union[str, None] = "0061"
+revision: str = "0064"
+down_revision: Union[str, None] = "0063"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

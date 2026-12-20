@@ -9,6 +9,8 @@ on the user's real files and terminal, ADR-011). Evidence scale and refresh step
 
 ## Summary
 
+**Update 2026-12-20, context meter (branch `context-meter-daily-limits`, draft PR; BUILT, TESTED locally, not CI-run).** The chat's top bar shows the context meter beside the settings button; the same sheet and 80% warning as the phone. See [MOBILE_APP_STATUS.md](MOBILE_APP_STATUS.md).
+
 **Update 2026-12-16 (chat design polish, branch `claude/chat-design-polish`, draft PR; not run on a desktop).** The desktop chat gets the same polish as the phone (see MOBILE_APP_STATUS.md): one button on the right of the box, the model and repository under the title in a started chat (in place of the live router status line), compact steps, the Latest button, changed lines inside file steps and the Files changed card. The IDE's Agent panel shares the box, so it gets the one button too.
 
 **Update 2026-12-16 (chat box and step messages, branch `claude/chat-box-steps`, draft PR; not run on a desktop).** The desktop chat gets the same box and step messages as the phone (see MOBILE_APP_STATUS.md). The IDE's Agent panel has no chat header, so its settings row (Sources & tools, Model, Repository) stays above the box after the chat starts.
