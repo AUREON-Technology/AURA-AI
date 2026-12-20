@@ -10737,4 +10737,206 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatTurnPrivateToolsSkipped =>
       'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.';
+
+  @override
+  String get generatedFileOpen => 'Open';
+
+  @override
+  String get generatedFileDownload => 'Download';
+
+  @override
+  String get generatedFileMore => 'More options';
+
+  @override
+  String get generatedFileAiMade => 'AI-made';
+
+  @override
+  String generatedFilePages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String generatedFileDownloadFailed(String name) {
+    return 'Couldn\'t download $name. Try again.';
+  }
+
+  @override
+  String generatedFileOpenFailed(String name) {
+    return 'Couldn\'t open $name. Try again.';
+  }
+
+  @override
+  String generatedFileNoApp(String name) {
+    return 'Nothing on this device opens $name. Use Download instead.';
+  }
+
+  @override
+  String get generatedFileGone => 'This file was deleted or has expired.';
+
+  @override
+  String generatedFileSaved(String name) {
+    return 'Saved $name';
+  }
+
+  @override
+  String get generatedFilePlayVideo => 'Play video';
+
+  @override
+  String get generatedFileVideoFailed =>
+      'Couldn\'t play this video. Use Download instead.';
+
+  @override
+  String get generatedFileCsvEmpty => 'This sheet is empty.';
+
+  @override
+  String generatedFileCsvFirstRows(int count) {
+    return 'Showing the first $count rows. Download the file to see all of it.';
+  }
+
+  @override
+  String get generatedFileClose => 'Close';
+
+  @override
+  String get generatedImageMakeAnother => 'Make another';
+
+  @override
+  String generatedImageMakeAnotherPrompt(String name) {
+    return 'Make another version of $name';
+  }
+
+  @override
+  String get generatedImageReport => 'Report image';
+
+  @override
+  String get generatedImageDelete => 'Delete image';
+
+  @override
+  String get generatedFileReport => 'Report';
+
+  @override
+  String get generatedFileDelete => 'Delete';
+
+  @override
+  String generatedFileReportTitle(String name) {
+    return 'Report $name';
+  }
+
+  @override
+  String get generatedFileReportBody =>
+      'Tell us what\'s wrong with it, if you like. We read every report.';
+
+  @override
+  String get generatedFileReportHint => 'Reason (optional)';
+
+  @override
+  String get generatedFileReportSend => 'Send report';
+
+  @override
+  String get generatedFileReportSent => 'Thanks. We\'ll look at it.';
+
+  @override
+  String get generatedFileReportFailed =>
+      'Couldn\'t send the report. Try again.';
+
+  @override
+  String get generatedFileCancel => 'Cancel';
+
+  @override
+  String generatedFileDeleteTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String get generatedFileDeleteBody =>
+      'It goes from this chat and from My files. This can\'t be undone.';
+
+  @override
+  String generatedFileDeleted(String name) {
+    return 'Deleted $name';
+  }
+
+  @override
+  String generatedFileDeleteFailed(String name) {
+    return 'Couldn\'t delete $name. Try again.';
+  }
+
+  @override
+  String get myFilesTitle => 'My files';
+
+  @override
+  String myFilesStorage(String used, String allowed) {
+    return '$used of $allowed used';
+  }
+
+  @override
+  String myFilesStorageUsed(String used) {
+    return '$used used';
+  }
+
+  @override
+  String myFilesMonth(int files, int images, int videos) {
+    return 'This month: $files files, $images images, $videos videos made';
+  }
+
+  @override
+  String myFilesRetention(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Files are removed after $days days on your plan.',
+      one: 'Files are removed after 1 day on your plan.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get myFilesFilterAll => 'All';
+
+  @override
+  String get myFilesFilterImages => 'Images';
+
+  @override
+  String get myFilesFilterVideos => 'Videos';
+
+  @override
+  String get myFilesFilterDocuments => 'Documents';
+
+  @override
+  String get myFilesFilterSheets => 'Sheets';
+
+  @override
+  String get myFilesEmptyTitle => 'No files yet';
+
+  @override
+  String get myFilesEmptyMessage =>
+      'Documents, sheets, charts, images and videos AURA makes for you in chat show up here.';
+
+  @override
+  String get myFilesEmptyFiltered => 'No files of this kind yet.';
+
+  @override
+  String get myFilesLoadFailed => 'Couldn\'t load your files.';
+
+  @override
+  String get myFilesRetry => 'Try again';
+
+  @override
+  String get myFilesLoadMore => 'Load more';
+
+  @override
+  String myFilesRowActions(String name) {
+    return 'Actions for $name';
+  }
+
+  @override
+  String get chatCreateImage => 'Create image';
+
+  @override
+  String get chatCreateImagePrefix => 'Create an image of ';
 }

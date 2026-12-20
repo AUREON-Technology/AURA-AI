@@ -112,6 +112,9 @@ dependencies:
   # imports it.
   window_manager: ^0.5.2
   firebase_messaging: ^16.7.1
+  # Made videos in chat (ADR-084): played inline on Android, iOS and the web. The desktop builds
+  # have no video_player backend, so there a video is saved and opened in the system player.
+  video_player: ^2.10.0
 
 dev_dependencies:
   flutter_launcher_icons: ^0.13.1

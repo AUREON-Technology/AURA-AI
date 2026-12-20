@@ -10740,4 +10740,207 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatTurnPrivateToolsSkipped =>
       'الإجابة دي مقرتش ملفاتك ولا استخدمت أدوات، لأن مفيش موديل على السيرفر ده مسموح له يشوف المحتوى الخاص لسه.';
+
+  @override
+  String get generatedFileOpen => 'افتح';
+
+  @override
+  String get generatedFileDownload => 'نزّل';
+
+  @override
+  String get generatedFileMore => 'خيارات تانية';
+
+  @override
+  String get generatedFileAiMade => 'معمولة بالذكاء الاصطناعي';
+
+  @override
+  String generatedFilePages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count صفحات',
+      two: 'صفحتين',
+      one: 'صفحة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String generatedFileDownloadFailed(String name) {
+    return 'معرفناش ننزّل $name. جرّب تاني.';
+  }
+
+  @override
+  String generatedFileOpenFailed(String name) {
+    return 'معرفناش نفتح $name. جرّب تاني.';
+  }
+
+  @override
+  String generatedFileNoApp(String name) {
+    return 'مفيش حاجة على الجهاز ده بتفتح $name. استخدم تنزيل بدالها.';
+  }
+
+  @override
+  String get generatedFileGone => 'الملف ده اتمسح أو انتهت مدته.';
+
+  @override
+  String generatedFileSaved(String name) {
+    return 'اتحفظ $name';
+  }
+
+  @override
+  String get generatedFilePlayVideo => 'شغّل الفيديو';
+
+  @override
+  String get generatedFileVideoFailed =>
+      'معرفناش نشغّل الفيديو ده. استخدم تنزيل بدالها.';
+
+  @override
+  String get generatedFileCsvEmpty => 'الشيت ده فاضي.';
+
+  @override
+  String generatedFileCsvFirstRows(int count) {
+    return 'بنعرض أول $count صف. نزّل الملف علشان تشوفه كله.';
+  }
+
+  @override
+  String get generatedFileClose => 'قفل';
+
+  @override
+  String get generatedImageMakeAnother => 'اعمل واحدة تانية';
+
+  @override
+  String generatedImageMakeAnotherPrompt(String name) {
+    return 'اعمل نسخة تانية من $name';
+  }
+
+  @override
+  String get generatedImageReport => 'بلّغ عن الصورة';
+
+  @override
+  String get generatedImageDelete => 'امسح الصورة';
+
+  @override
+  String get generatedFileReport => 'بلّغ';
+
+  @override
+  String get generatedFileDelete => 'امسح';
+
+  @override
+  String generatedFileReportTitle(String name) {
+    return 'بلّغ عن $name';
+  }
+
+  @override
+  String get generatedFileReportBody =>
+      'قولنا إيه المشكلة فيه لو حابب. بنقرا كل بلاغ.';
+
+  @override
+  String get generatedFileReportHint => 'السبب (اختياري)';
+
+  @override
+  String get generatedFileReportSend => 'ابعت البلاغ';
+
+  @override
+  String get generatedFileReportSent => 'شكرًا. هنبص عليه.';
+
+  @override
+  String get generatedFileReportFailed => 'معرفناش نبعت البلاغ. جرّب تاني.';
+
+  @override
+  String get generatedFileCancel => 'إلغاء';
+
+  @override
+  String generatedFileDeleteTitle(String name) {
+    return 'تمسح $name؟';
+  }
+
+  @override
+  String get generatedFileDeleteBody =>
+      'هيتشال من الشات ده ومن ملفاتي. مش هتقدر ترجّعه.';
+
+  @override
+  String generatedFileDeleted(String name) {
+    return 'اتمسح $name';
+  }
+
+  @override
+  String generatedFileDeleteFailed(String name) {
+    return 'معرفناش نمسح $name. جرّب تاني.';
+  }
+
+  @override
+  String get myFilesTitle => 'ملفاتي';
+
+  @override
+  String myFilesStorage(String used, String allowed) {
+    return 'مستخدم $used من $allowed';
+  }
+
+  @override
+  String myFilesStorageUsed(String used) {
+    return 'مستخدم $used';
+  }
+
+  @override
+  String myFilesMonth(int files, int images, int videos) {
+    return 'الشهر ده: اتعمل $files ملف، $images صورة، $videos فيديو';
+  }
+
+  @override
+  String myFilesRetention(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'الملفات بتتمسح بعد $days يوم على خطتك.',
+      two: 'الملفات بتتمسح بعد يومين على خطتك.',
+      one: 'الملفات بتتمسح بعد يوم واحد على خطتك.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get myFilesFilterAll => 'الكل';
+
+  @override
+  String get myFilesFilterImages => 'الصور';
+
+  @override
+  String get myFilesFilterVideos => 'الفيديوهات';
+
+  @override
+  String get myFilesFilterDocuments => 'المستندات';
+
+  @override
+  String get myFilesFilterSheets => 'الشيتات';
+
+  @override
+  String get myFilesEmptyTitle => 'مفيش ملفات لسه';
+
+  @override
+  String get myFilesEmptyMessage =>
+      'المستندات والشيتات والرسوم البيانية والصور والفيديوهات اللي AURA بيعملها لك في الشات بتظهر هنا.';
+
+  @override
+  String get myFilesEmptyFiltered => 'مفيش ملفات من النوع ده لسه.';
+
+  @override
+  String get myFilesLoadFailed => 'معرفناش نحمّل ملفاتك.';
+
+  @override
+  String get myFilesRetry => 'جرّب تاني';
+
+  @override
+  String get myFilesLoadMore => 'حمّل المزيد';
+
+  @override
+  String myFilesRowActions(String name) {
+    return 'إجراءات $name';
+  }
+
+  @override
+  String get chatCreateImage => 'اعمل صورة';
+
+  @override
+  String get chatCreateImagePrefix => 'اعمل صورة لـ ';
 }

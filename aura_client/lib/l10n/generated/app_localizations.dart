@@ -18099,6 +18099,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.'**
   String get chatTurnPrivateToolsSkipped;
+
+  /// Generated file card: button that opens the file
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get generatedFileOpen;
+
+  /// Generated file card: button that saves the file to the device
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get generatedFileDownload;
+
+  /// Generated file card: tooltip of the menu with Report and Delete
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get generatedFileMore;
+
+  /// Badge on an image the image model made
+  ///
+  /// In en, this message translates to:
+  /// **'AI-made'**
+  String get generatedFileAiMade;
+
+  /// Generated file card: how many pages a document has
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}}'**
+  String generatedFilePages(int count);
+
+  /// Snackbar: a made file could not be downloaded
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t download {name}. Try again.'**
+  String generatedFileDownloadFailed(String name);
+
+  /// Snackbar: a made file could not be opened
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open {name}. Try again.'**
+  String generatedFileOpenFailed(String name);
+
+  /// Snackbar: no app on the device could open the downloaded file
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing on this device opens {name}. Use Download instead.'**
+  String generatedFileNoApp(String name);
+
+  /// Generated file card and snackbar: the file is no longer on the server
+  ///
+  /// In en, this message translates to:
+  /// **'This file was deleted or has expired.'**
+  String get generatedFileGone;
+
+  /// Snackbar after a made file was saved
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {name}'**
+  String generatedFileSaved(String name);
+
+  /// Video card: play button label for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Play video'**
+  String get generatedFilePlayVideo;
+
+  /// Video card: the video could not be played in the app
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t play this video. Use Download instead.'**
+  String get generatedFileVideoFailed;
+
+  /// CSV preview sheet: the file has no rows
+  ///
+  /// In en, this message translates to:
+  /// **'This sheet is empty.'**
+  String get generatedFileCsvEmpty;
+
+  /// CSV preview sheet: only the first rows are shown
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {count} rows. Download the file to see all of it.'**
+  String generatedFileCsvFirstRows(int count);
+
+  /// Preview sheet and image view: close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get generatedFileClose;
+
+  /// Image view: asks AURA for another version of this image
+  ///
+  /// In en, this message translates to:
+  /// **'Make another'**
+  String get generatedImageMakeAnother;
+
+  /// The chat message sent by Make another
+  ///
+  /// In en, this message translates to:
+  /// **'Make another version of {name}'**
+  String generatedImageMakeAnotherPrompt(String name);
+
+  /// Image view and card menu: report a made image
+  ///
+  /// In en, this message translates to:
+  /// **'Report image'**
+  String get generatedImageReport;
+
+  /// Image view and card menu: delete a made image
+  ///
+  /// In en, this message translates to:
+  /// **'Delete image'**
+  String get generatedImageDelete;
+
+  /// Generated file card menu: report a made file
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get generatedFileReport;
+
+  /// Generated file card menu: delete a made file
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get generatedFileDelete;
+
+  /// Report dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Report {name}'**
+  String generatedFileReportTitle(String name);
+
+  /// Report dialog text
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us what\'s wrong with it, if you like. We read every report.'**
+  String get generatedFileReportBody;
+
+  /// Report dialog: hint of the reason field
+  ///
+  /// In en, this message translates to:
+  /// **'Reason (optional)'**
+  String get generatedFileReportHint;
+
+  /// Report dialog: confirm button
+  ///
+  /// In en, this message translates to:
+  /// **'Send report'**
+  String get generatedFileReportSend;
+
+  /// Snackbar after a report was sent
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks. We\'ll look at it.'**
+  String get generatedFileReportSent;
+
+  /// Snackbar: the report could not be sent
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send the report. Try again.'**
+  String get generatedFileReportFailed;
+
+  /// Report and delete dialogs: cancel button
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get generatedFileCancel;
+
+  /// Delete dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String generatedFileDeleteTitle(String name);
+
+  /// Delete dialog text
+  ///
+  /// In en, this message translates to:
+  /// **'It goes from this chat and from My files. This can\'t be undone.'**
+  String get generatedFileDeleteBody;
+
+  /// Snackbar after a made file was deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {name}'**
+  String generatedFileDeleted(String name);
+
+  /// Snackbar: a made file could not be deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete {name}. Try again.'**
+  String generatedFileDeleteFailed(String name);
+
+  /// Library tab and page: every file AURA made for the person
+  ///
+  /// In en, this message translates to:
+  /// **'My files'**
+  String get myFilesTitle;
+
+  /// My files: storage bar label, sizes like '312 MB' and '1 GB'
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {allowed} used'**
+  String myFilesStorage(String used, String allowed);
+
+  /// My files: storage label when the server sends no allowance
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used'**
+  String myFilesStorageUsed(String used);
+
+  /// My files: what was made this month
+  ///
+  /// In en, this message translates to:
+  /// **'This month: {files} files, {images} images, {videos} videos made'**
+  String myFilesMonth(int files, int images, int videos);
+
+  /// My files: how long the person's plan keeps files
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{Files are removed after 1 day on your plan.} other{Files are removed after {days} days on your plan.}}'**
+  String myFilesRetention(int days);
+
+  /// My files filter chip
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get myFilesFilterAll;
+
+  /// My files filter chip: images and charts
+  ///
+  /// In en, this message translates to:
+  /// **'Images'**
+  String get myFilesFilterImages;
+
+  /// My files filter chip
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get myFilesFilterVideos;
+
+  /// My files filter chip: documents and text files
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get myFilesFilterDocuments;
+
+  /// My files filter chip: spreadsheets and CSV
+  ///
+  /// In en, this message translates to:
+  /// **'Sheets'**
+  String get myFilesFilterSheets;
+
+  /// My files: empty state title
+  ///
+  /// In en, this message translates to:
+  /// **'No files yet'**
+  String get myFilesEmptyTitle;
+
+  /// My files: empty state text
+  ///
+  /// In en, this message translates to:
+  /// **'Documents, sheets, charts, images and videos AURA makes for you in chat show up here.'**
+  String get myFilesEmptyMessage;
+
+  /// My files: a filter shows nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No files of this kind yet.'**
+  String get myFilesEmptyFiltered;
+
+  /// My files: the list could not be loaded
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your files.'**
+  String get myFilesLoadFailed;
+
+  /// My files: retry button
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get myFilesRetry;
+
+  /// My files: loads the next page
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get myFilesLoadMore;
+
+  /// My files: tooltip of a row's menu
+  ///
+  /// In en, this message translates to:
+  /// **'Actions for {name}'**
+  String myFilesRowActions(String name);
+
+  /// Chat + menu: starts a message asking for an image
+  ///
+  /// In en, this message translates to:
+  /// **'Create image'**
+  String get chatCreateImage;
+
+  /// Text the + menu's Create image puts in the message box (ends with a space; the person finishes it)
+  ///
+  /// In en, this message translates to:
+  /// **'Create an image of '**
+  String get chatCreateImagePrefix;
 }
 
 class _AppLocalizationsDelegate
