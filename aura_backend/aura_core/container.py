@@ -2932,22 +2932,59 @@ class Container:
         )
 
     def _build_image_generator(self) -> Any:
-        """ADR-084: ``None`` unless ``AURA_ALLOW_IMAGE_INFERENCE`` is on and configured."""
+        """ADR-084: ``None`` unless ``AURA_ALLOW_IMAGE_INFERENCE`` is on. The Cloudflare account and token
+        come from the Railway variables when both are set, else from the Cloudflare account connected
+        in the console (read from its vault on each call). With neither, a picture attempt says so."""
         images = self.settings.image_generation
+        self.image_credential_source = None
         if not images.enabled:
             return None
-        if images.problems():
-            # Left off rather than refusing to start: the rest of AURA works without pictures, and
-            # generated_media_status() shows the console what is missing.
-            logger.warning("image making is switched on but not configured, so it stays off",
-                           extra={"problems": images.problems()})
-            return None
-        from .adapters.cloudflare_images import CloudflareImageGenerator
+        options = {"clock": self.clock, "timeout_s": images.timeout_s, "steps": images.steps,
+                   "daily_cap": images.daily_image_cap}
+        if not images.problems():
+            from .adapters.cloudflare_images import CloudflareImageGenerator
 
-        return CloudflareImageGenerator(
-            account_id=images.account_id, api_key=images.api_key, clock=self.clock,
-            timeout_s=images.timeout_s, steps=images.steps, daily_cap=images.daily_image_cap,
-        )
+            self.image_credential_source = "variables"
+            return CloudflareImageGenerator(account_id=images.account_id, api_key=images.api_key, **options)
+        # The console (built after the tools) is looked up on each call, not here.
+        from .adapters.cloudflare_images import ConsoleCredentialImageGenerator
+
+        self.image_credential_source = "console"
+        return ConsoleCredentialImageGenerator(credentials=self._console_cloudflare_credentials, **options)
+
+    async def _console_cloudflare_credentials(self) -> tuple[str, str]:
+        """``(account id, token)`` of the Cloudflare account connected in the console. The token is
+        revealed only here, for the request about to be made, and never logged."""
+        from .domain.control import Platform
+        from .domain.errors import ToolExecutionError
+
+        store = getattr(self, "control_store", None)
+        credential = await store.get_credential(Platform.CLOUDFLARE) if store is not None else None
+        if credential is None or not credential.target:
+            raise ToolExecutionError(
+                "pictures need a Cloudflare account: connect Cloudflare in the console's Settings",
+                tool="create_image", retryable=False,
+            )
+        token = await self.control.token(Platform.CLOUDFLARE)
+        return credential.target, token.reveal()
+
+    async def images_ready(self) -> tuple[bool, str | None]:
+        """Whether a picture can be made right now, and why not (for the app and the console)."""
+        if getattr(self, "image_generator", None) is None:
+            status = self.generated_media_status()["images"]
+            return False, status["reason"]
+        if self.image_credential_source != "console":
+            return True, None
+        from .domain.control import Platform
+
+        try:
+            store = getattr(self, "control_store", None)
+            credential = await store.get_credential(Platform.CLOUDFLARE) if store is not None else None
+        except Exception:  # noqa: BLE001 -- a store hiccup reads as not ready, never as an error page
+            return False, "the console's Cloudflare connection could not be read"
+        if credential is None or not credential.target:
+            return False, "connect Cloudflare (account id and token) in the console's Settings"
+        return True, None
 
     def _build_sandbox_media(self) -> Any:
         """ADR-084: code-made files and videos, only with ``AURA_GENERATED_MEDIA_SANDBOX_ENABLED`` and a
@@ -3013,7 +3050,7 @@ class Container:
         if not images.enabled:
             image_reason = "AURA_ALLOW_IMAGE_INFERENCE is off; it needs the Cloudflare account id and token"
         elif images.problems():
-            image_reason = images.problems()[0]
+            image_reason = "connect Cloudflare (account id and token) in the console's Settings"
         sandbox_on = getattr(self, "sandbox_media", None) is not None
         return {
             "files": switch(media.files_enabled, "AURA_GENERATED_MEDIA_FILES_ENABLED is off"),
@@ -3022,6 +3059,8 @@ class Container:
             "videos": switch(sandbox_on, sandbox_reason),
             "ai_video": "not_built",
             "render_mode": media.render_mode,
+            # Where pictures take their Cloudflare account from: "variables", "console" or None.
+            "image_credentials": getattr(self, "image_credential_source", None),
         }
 
     def _build_sandbox_runner(self) -> Any:

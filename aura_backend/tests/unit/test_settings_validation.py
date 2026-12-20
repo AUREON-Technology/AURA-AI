@@ -624,13 +624,12 @@ class TestImageSwitchNeverStopsStartup:
             problems = exc.details["problems"]
         assert not [p for p in problems if "IMAGE" in p or "generated" in p.lower()], problems
 
-    def test_the_same_switch_in_development_starts_and_leaves_pictures_off(self, env) -> None:
+    async def test_the_same_switch_in_development_starts_and_waits_for_the_console(self, env) -> None:
         from aura_core.container import Container
 
         env.setenv("AURA_ALLOW_IMAGE_INFERENCE", "true")
         settings = AuraSettings.from_env()
         settings.validate()
         container = Container(settings)
-        assert container.image_generator is None
-        status = container.generated_media_status()["images"]
-        assert status["on"] is False and "AURA_IMAGE_CLOUDFLARE_ACCOUNT_ID" in status["reason"]
+        ready, why = await container.images_ready()
+        assert ready is False and "console" in why

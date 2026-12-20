@@ -35,7 +35,7 @@ from ..domain.generated_documents import PNG_MEDIA_TYPE
 from ..domain.media import ImageRequest, RenderedFile, SafetyVerdict
 from ..ports.runtime import Clock
 
-__all__ = ["CloudflareImageGenerator", "mark_ai_made"]
+__all__ = ["CloudflareImageGenerator", "ConsoleCredentialImageGenerator", "mark_ai_made"]
 
 _MAX_RESPONSE_BYTES = 12_000_000
 _MAX_ERROR_CODES = 5
@@ -215,3 +215,50 @@ class CloudflareImageGenerator:
         except Exception:  # noqa: BLE001 -- Pillow's errors vary; the bytes were not an image
             raise ToolExecutionError("the image service returned an unreadable image", tool="create_image") from None
         return RenderedFile(data, PNG_MEDIA_TYPE, width=request.width, height=request.height, preview=preview)
+
+
+class ConsoleCredentialImageGenerator:
+    """Pictures with the Cloudflare account the console has connected (Settings -> Cloudflare).
+
+    ``credentials()`` returns ``(account_id, token)`` from the console's vault on each call, so a
+    token rotated or removed in the console takes effect without a redeploy, and the token is never
+    a setting, a variable or a log field. The inner :class:`CloudflareImageGenerator` is rebuilt only
+    when the account or the token changes; the token is compared by digest, never kept beside it.
+    """
+
+    def __init__(self, *, credentials: Any, clock: Clock, timeout_s: float = 60.0, steps: int = 4,
+                 daily_cap: int = 2000, transport: Any = None) -> None:
+        self._credentials = credentials
+        self._clock = clock
+        self._options = {"timeout_s": timeout_s, "steps": steps, "daily_cap": daily_cap, "transport": transport}
+        self._inner: CloudflareImageGenerator | None = None
+        self._fingerprint = ""
+
+    def __repr__(self) -> str:
+        return f"ConsoleCredentialImageGenerator(model={IMAGE_MODEL!r})"
+
+    async def _generator(self) -> CloudflareImageGenerator:
+        import hashlib
+
+        account_id, token = await self._credentials()
+        fingerprint = hashlib.sha256(f"{account_id}\x00{token}".encode()).hexdigest()
+        if self._inner is None or fingerprint != self._fingerprint:
+            old = self._inner
+            fresh = CloudflareImageGenerator(account_id=account_id, api_key=token, clock=self._clock,
+                                             **self._options)
+            if old is not None:
+                # Today's count carries over, so a rotated token does not reset the daily cap.
+                fresh._day, fresh._count = old._day, old._count
+                await old.close()
+            self._inner, self._fingerprint = fresh, fingerprint
+        return self._inner
+
+    async def check_prompt(self, prompt: str) -> SafetyVerdict:
+        return await (await self._generator()).check_prompt(prompt)
+
+    async def generate(self, request: ImageRequest) -> RenderedFile:
+        return await (await self._generator()).generate(request)
+
+    async def close(self) -> None:
+        if self._inner is not None:
+            await self._inner.close()
