@@ -85,19 +85,29 @@ _ARABIC = re.compile(
 # forced search overrides a planner that chose to answer, so a bare "today", "now", "site", "link",
 # "another" ("اخر") or "heat" ("حراره": "explain heat vs temperature") must not be enough.
 _STRONG_ENGLISH = re.compile(
-    r"\b(?:search(?:es|ed|ing)?|look(?:ing)?\s+(?:it\s+)?up|google\s+(?:it|for|this)|browse|"
-    r"online|on\s+the\s+(?:web|internet|net)|internet|"
+    r"\b(?:search(?:es|ed|ing)?\s+(?:for|the\s+web|the\s+internet|online|google)|"
+    r"(?:search|look)\s+(?:it\s+)?(?:up\s+)?online|look(?:ing)?\s+(?:it\s+)?up|"
+    r"google\s+(?:it|for|this)|browse\s+(?:the\s+)?(?:web|internet|site)|"
+    r"on\s+the\s+(?:web|internet|net)|"
     r"open\s+(?:the\s+)?(?:link|site|page|url)|"
-    r"latest|news|headlines?|exchange\s+rates?|(?:stock|share|gold|oil|fuel|silver|bitcoin)\s+prices?|"
-    r"(?:current|today'?s)\s+(?:price|rate)s?|price\s+of|"
+    r"latest\s+(?:news|headlines?|prices?|rates?|scores?|results?|updates?\s+on)|news|headlines?|"
+    r"exchange\s+rates?|(?:stock|share|gold|oil|fuel|silver|bitcoin)\s+prices?|"
+    r"(?:current|today'?s|live)\s+(?:price|rate)s?|"
+    r"price\s+of\s+(?:gold|silver|oil|fuel|petrol|gas|bitcoin|btc|ethereum|the\s+dollar|the\s+euro|"
+    r"(?:a|an|one)\s+(?:[\w-]+\s+)?(?:gram|ounce|barrel|share)\b)|"
     r"weather|forecast|scores?\s+(?:of|for|in)|who\s+won)\b",
     re.IGNORECASE | re.DOTALL,
 )
+# Not a bare "دور" ("role" in standard Arabic), "بحث" ("a research paper"), "خبر" (grammar's
+# "predicate") or "صرف" (morphology): each is common in study and work questions. The dialect
+# imperative "دور على/عن" and "دورلي", the search verbs, and "سعر الصرف" still count.
 _STRONG_ARABIC = re.compile(
     _AR_PREFIX
     + r"(?:"
-    r"ابحث|بحث|تبحث|يبحث|دور|دورلي|فتش|جوجل|قوقل|تصفح|اونلاين|انترنت|"
-    r"احدث|اخبار|خبر|سعر|اسعار|صرف|بورصه|طقس|نتيجه\s+مباراه|درجه\s+الحراره\s+(?:في|ب)"
+    r"ابحث|تبحث|يبحث|نبحث|ابحثلي|دورلي|دور\s+(?:علي|عن)|فتش|جوجل|قوقل|تصفح|اونلاين|"
+    r"(?:في|علي|من)\s+(?:ال)?(?:انترنت|نت|ويب)|"
+    r"احدث\s+(?:ال)?(?:اخبار|اسعار|سعر)|اخبار|سعر|اسعار|بورصه|طقس|نتيجه\s+مباراه|"
+    r"درجه\s+الحراره\s+(?:في|ب)"
     r")(?=$|[^\w])",
 )
 

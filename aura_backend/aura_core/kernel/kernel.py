@@ -161,6 +161,9 @@ logger = get_logger("kernel")
 _ENGINEER_AGENT_CAPABILITY = "engineer_agent"
 #: What an Admin or SuperAdmin role carries (``security/role_capabilities.py``).
 _ADMIN_CAPABILITY = "admin.act"
+#: Fold history the prompt left out only once this many messages (two exchanges) were left out:
+#: each fold is a summariser call, and a tight prompt cap would otherwise pay one every turn.
+_FOLD_MIN_OMITTED = 4
 _URL_RE = re.compile(r"https?://\S+")
 #: One line of a replanned goal's "Progress so far" block (`PlanningEngine.replan`).
 _FAILED_LINE = re.compile(r"^Failed: (.{1,200}?) \(([a-z_]{1,48})\)\s*$", re.M)
@@ -1107,6 +1110,7 @@ class AIKernel:
             helper_tried=late_helper or (route is not None and route.web_assist),
             research_requested=bool(request.research_query) or late_helper,
             web_step_failed=self._failed_web_step(outcome),
+            web_registered=self._web_tool_registered(),
         ))
         self._count_unsupported(execution_notes[-1:])
 
@@ -1612,6 +1616,7 @@ class AIKernel:
                     helper_tried=late_helper or (route is not None and route.web_assist),
                     research_requested=bool(request.research_query) or late_helper,
                     web_step_failed=self._failed_web_step(outcome),
+                    web_registered=self._web_tool_registered(),
                 ))
                 self._count_unsupported(execution_notes[-1:])
 
@@ -3219,7 +3224,7 @@ class AIKernel:
     def _web_grounding_notes(
         message: str, tool_names: set[str], tool_results: Sequence[tuple[str, str]],
         caller_context: Sequence[Any], *, helper_tried: bool = False, research_requested: bool = False,
-        web_step_failed: bool = False,
+        web_step_failed: bool = False, web_registered: bool = True,
     ) -> list[str]:
         """Say what the web evidence of this turn is, when the message needs the web.
 
@@ -3230,8 +3235,12 @@ class AIKernel:
         the kernel's own account, not tool output (ADR-006): no web evidence reached the turn at
         all, or a search ran and came back empty. Nothing is said when evidence is present, when
         the message is not a web request, or when a helper agent brought it.
+
+        ``web_registered`` is whether the deployment registers a web tool at all. Without one no turn
+        could ever search, so telling the model it "could not retrieve" anything only adds a
+        disclaimer to every question that merely reads like a web request.
         """
-        if not (research_requested or has_strong_web_intent(message)):
+        if not web_registered or not (research_requested or has_strong_web_intent(message)):
             return []
         searched = [text for label, text in tool_results if label in ("web_search", "fetch_url", "research_topic")]
         helped = any(str(getattr(c, "id", "")).startswith("agent.helper.") for c in caller_context)
@@ -5480,8 +5489,12 @@ class AIKernel:
 
     @staticmethod
     def _shown_messages(assembled: Any) -> int | None:
-        """How many stored messages the prompt showed, when it had to leave some out; else ``None``."""
-        if not getattr(assembled, "omitted_messages", 0):
+        """How many stored messages the prompt showed, when it left out enough to fold; else ``None``.
+
+        Folding is a summariser call, so it waits until at least :data:`_FOLD_MIN_OMITTED` messages
+        (two exchanges) were left out. A tight prompt cap would otherwise cost one summary per turn.
+        """
+        if getattr(assembled, "omitted_messages", 0) < _FOLD_MIN_OMITTED:
             return None
         history = (getattr(assembled, "snapshot", None) or {}).get("history") or {}
         kept = history.get("kept")
