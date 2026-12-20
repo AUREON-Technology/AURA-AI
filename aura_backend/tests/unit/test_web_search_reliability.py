@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from aura_core.domain.planning import Goal, StepKind, StepStatus
+from aura_core.domain.planning import StepKind, StepStatus
 from aura_core.execution import ExecutionEngine
 from aura_core.kernel.kernel import AIKernel
 from aura_core.planning import PlanningEngine

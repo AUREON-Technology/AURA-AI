@@ -139,7 +139,7 @@ from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
-from ..tools.web_intent import has_strong_web_intent, has_web_intent
+from ..tools.web_intent import has_strong_web_intent
 from .active_turns import ActiveTurns
 from ..planning.engine import follow_up_goal
 from .claims import claims_completed_action, unbacked_action_note

@@ -23,7 +23,6 @@ from aura_core.agents.registry import build_default_agent_registry
 from aura_core.agents.routing import AgentRouter, route_candidates
 from aura_core.context import ContextEngine, ContextRequest
 from aura_core.domain.identifiers import SessionId, UserId
-from aura_core.domain.planning import StepKind
 from aura_core.domain.web_intent import has_web_intent
 from aura_core.execution import ExecutionEngine
 from aura_core.llm import InMemoryCache
