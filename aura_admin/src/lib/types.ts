@@ -67,6 +67,48 @@ export type PlanToolCaps = {
   operator_default: Record<string, number>;
 };
 
+/** One switch on Generated media: off says why (GET /admin/generated-media, ADR-084). */
+export type GeneratedMediaSwitch = { on: boolean; reason: string | null };
+
+/** A plan's monthly allowance for made files; null means no limit. */
+export type GeneratedMediaPlan = {
+  files: number | null;
+  images: number | null;
+  videos: number | null;
+  storage_bytes: number | null;
+  /** Days a made file is kept; null keeps it until the person deletes it. */
+  retention_days: number | null;
+};
+
+export type GeneratedMediaReport = {
+  id: string;
+  file_id: string | null;
+  kind: "report" | "refusal";
+  reason: string;
+  created_at: string;
+};
+
+/** GET /api/v3/admin/generated-media (Super Admin), docs/plans/generated-media_plan.md. */
+export type GeneratedMediaOverview = {
+  switches: {
+    files: GeneratedMediaSwitch;
+    images: GeneratedMediaSwitch;
+    code_files: GeneratedMediaSwitch;
+    videos: GeneratedMediaSwitch;
+    ai_video: "not_built";
+  };
+  plans: Record<string, GeneratedMediaPlan>;
+  month: {
+    period: string;
+    files: number;
+    images: number;
+    videos: number;
+    image_cost_usd: number;
+    stored_bytes: number;
+  };
+  reports: GeneratedMediaReport[];
+};
+
 export type AdminStatus = {
   health: { healthy: boolean; environment?: string; index?: string | null };
   providers: ProviderRow[];
