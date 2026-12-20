@@ -36,7 +36,9 @@ from ..observability.logging import get_logger
 from ..tools.coding import matching_repository_tool
 from ..domain.text import fold_arabic
 from ..tools.personal_os import matching_personal_os_tool, matching_record_tool
-from ..tools.web_intent import WEB_TOOLS_BY_PREFERENCE, has_web_intent, matching_web_tool
+from ..tools.web_intent import (
+    EARLIER_MARK, WEB_TOOLS_BY_PREFERENCE, has_web_intent, matching_web_tool, with_earlier_question,
+)
 
 __all__ = ["PlanningEngine", "is_follow_up", "follow_up_goal"]
 
@@ -73,9 +75,7 @@ def is_follow_up(message: str, previous_reply: str | None) -> bool:
 
 #: A web request this short ("ابحث عن سعره") leans on the turn before it for what "it" is.
 _WEB_REFERENT_MAX_CHARS = 120
-_WEB_REFERENT_USER_CHARS = 300
-_WEB_REFERENT_REPLY_CHARS = 400
-_EARLIER_MARK = "(Earlier in this conversation"
+_EARLIER_MARK = EARLIER_MARK
 
 
 def follow_up_goal(
@@ -96,10 +96,7 @@ def follow_up_goal(
         # its own subject, and every other message keeps its exact text.
         text = (message or "").strip()
         if previous_user and len(text) <= _WEB_REFERENT_MAX_CHARS and has_web_intent(text):
-            asked = " ".join(previous_user.split())[:_WEB_REFERENT_USER_CHARS]
-            answered = " ".join((previous_reply or "").split())[:_WEB_REFERENT_REPLY_CHARS]
-            tail = f"; the assistant answered: {answered}" if answered else ""
-            return f"{text}\n\n{_EARLIER_MARK} the person asked: {asked}{tail})"
+            return with_earlier_question(text, previous_user, previous_reply)
         return message
     referent = (previous_reply or "").strip()[-_REFERENT_MAX_CHARS:]
     return f"{message.strip()}\n\n(This answers the assistant's previous message: {referent})"

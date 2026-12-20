@@ -32,6 +32,7 @@ from ..domain.custom_agents import CustomAgent, custom_spec_id
 from ..domain.llm import CompletionRequest, SamplingParams
 from ..domain.messages import Conversation, Message
 from ..llm.router import generation_purpose
+from ..domain.web_intent import has_web_intent, with_earlier_question
 from .registry import AgentRegistry
 
 __all__ = [
@@ -52,6 +53,11 @@ AUTO_AGENT = "auto"
 ROUTE_MODES = ("model", "words", "off")
 DEFAULT_AGENT = "orchestrator"
 
+_WEB_TOOLS = frozenset({"web_search", "fetch_url"})
+#: The persona that holds the web tools, and how long its helper turn may run. Shorter than the
+#: router's general helper deadline: a search and one generation, and the lead is waiting.
+WEB_HELPER_AGENT = "research_agent"
+WEB_HELPER_DEADLINE_S = 60.0
 _MAX_PROMPT_CHARS = 2000
 _MAX_SUBTASK_CHARS = 300
 _MAX_DESCRIPTION_CHARS = 200
@@ -114,12 +120,18 @@ class RouteCandidate:
     #: The built-in persona this candidate runs on (its own id for a built-in).
     base_id: str
     custom_agent: CustomAgent | None = None
+    #: Whether the persona is *granted* a web tool (``web_search`` / ``fetch_url``, or every tool).
+    #: A grant, not availability: whether the deployment registers one is ``web_available``.
+    web: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class RouteHelper:
     agent: RouteCandidate
     subtask: str
+    #: How long this helper may run before the lead answers without it; ``None`` is the router's
+    #: ``helper_deadline_s``.
+    deadline_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +142,8 @@ class RouteDecision:
     method: str = "model"
     #: What became of each helper, filled in by the kernel: ``agent id -> done|failed|timeout``.
     outcomes: dict[str, str] = field(default_factory=dict)
+    #: A research helper was added because the message needs the web and the lead has no web tool.
+    web_assist: bool = False
 
     @property
     def team(self) -> bool:
@@ -144,7 +158,10 @@ class RouteDecision:
                 "id": helper.agent.id, "name": helper.agent.name, "role": "helper",
                 "status": self.outcomes.get(helper.agent.id, "pending"), "task": helper.subtask,
             })
-        return {"method": self.method, "lead": self.lead.id, "agents": agents}
+        route: dict[str, Any] = {"method": self.method, "lead": self.lead.id, "agents": agents}
+        if self.web_assist:
+            route["web_assist"] = True
+        return route
 
 
 def route_candidates(
@@ -166,9 +183,13 @@ def route_candidates(
             continue
         if registry.resolve(spec.id, capabilities=capabilities).id != spec.id:
             continue
-        built_in[spec.id] = RouteCandidate(spec.id, spec.name, spec.routing_hint, spec.id)
+        built_in[spec.id] = RouteCandidate(
+            spec.id, spec.name, spec.routing_hint, spec.id, web=_grants_web(spec),
+        )
     if DEFAULT_AGENT not in built_in:
-        built_in[DEFAULT_AGENT] = RouteCandidate(DEFAULT_AGENT, "Orchestrator", "", DEFAULT_AGENT)
+        built_in[DEFAULT_AGENT] = RouteCandidate(
+            DEFAULT_AGENT, "Orchestrator", "", DEFAULT_AGENT, web=True,
+        )
     customs = [
         RouteCandidate(
             id=custom_spec_id(agent.id),
@@ -178,11 +199,18 @@ def route_candidates(
             ],
             base_id=agent.base_agent_id,
             custom_agent=agent,
+            web=built_in[agent.base_agent_id].web,
         )
         for agent in custom_agents
         if agent.base_agent_id in built_in
     ]
     return (*built_in.values(), *customs)
+
+
+def _grants_web(spec: Any) -> bool:
+    """Whether a persona's grant names a web tool; ``allowed_tools=None`` grants every tool."""
+    allowed = getattr(spec, "allowed_tools", None)
+    return allowed is None or bool(set(allowed) & _WEB_TOOLS)
 
 
 def _words(text: str) -> list[str]:
@@ -264,8 +292,65 @@ class AgentRouter:
         candidates: Sequence[RouteCandidate],
         *,
         previous: str | None = None,
+        web_available: bool = False,
+        previous_user: str | None = None,
     ) -> RouteDecision:
-        """Who leads this turn and who helps, and how that was decided. Never raises."""
+        """Who leads this turn and who helps, and how that was decided. Never raises.
+
+        ``web_available`` says the deployment registers a web tool. With it, a message that asks
+        for something only the web can answer never ends up with a lead that cannot search and no
+        helper that can: a research helper is added (:meth:`_with_web_help`).
+        ``previous_user`` is the person's question before this message, for a follow-up like "and
+        its price in EGP" whose subject lives there.
+        """
+        decision = await self._choose(message, candidates, previous=previous)
+        return self._with_web_help(
+            decision, message, candidates, web_available=web_available, previous_user=previous_user,
+        )
+
+    def _with_web_help(
+        self,
+        decision: RouteDecision,
+        message: str,
+        candidates: Sequence[RouteCandidate],
+        *,
+        web_available: bool,
+        previous_user: str | None,
+    ) -> RouteDecision:
+        """``decision`` plus a research helper when the lead cannot search and the message needs it.
+
+        Found in a live chat (2026-12-20): "price of a 21-carat gram" stayed with the Finance
+        Advisor -- a short follow-up keeps the previous agent without asking the model -- and that
+        persona holds no web tool, so it answered "I have no current data". The first message of
+        the same chat had been routed with a research helper and was answered from the web. This
+        applies that same shape to every turn, instead of leaving it to the routing model, and
+        without widening any persona's tool grant.
+        """
+        if not web_available or decision.method in ("off", "fallback"):
+            return decision
+        if decision.lead.web or any(h.agent.web for h in decision.helpers):
+            return decision
+        if not has_web_intent(message):
+            return decision
+        if len(decision.helpers) >= self.max_agents - 1:
+            return decision
+        helper_agent = next((c for c in candidates if c.id == WEB_HELPER_AGENT and c.web), None)
+        if helper_agent is None:
+            return decision
+        subtask = with_earlier_question(message.strip()[:_MAX_SUBTASK_CHARS], previous_user)
+        helper = RouteHelper(agent=helper_agent, subtask=subtask, deadline_s=WEB_HELPER_DEADLINE_S)
+        return RouteDecision(
+            lead=decision.lead, helpers=(*decision.helpers, helper), method=decision.method,
+            web_assist=True,
+        )
+
+    async def _choose(
+        self,
+        message: str,
+        candidates: Sequence[RouteCandidate],
+        *,
+        previous: str | None = None,
+    ) -> RouteDecision:
         default = _find(candidates, DEFAULT_AGENT) or RouteCandidate(
             DEFAULT_AGENT, "Orchestrator", "", DEFAULT_AGENT
         )

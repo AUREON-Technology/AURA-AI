@@ -139,6 +139,7 @@ from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
+from ..tools.web_intent import has_web_intent
 from .active_turns import ActiveTurns
 from ..planning.engine import follow_up_goal
 from .claims import claims_completed_action, unbacked_action_note
@@ -2098,6 +2099,35 @@ class AIKernel:
             and resume is None and request.delegation_depth == 0
         )
 
+    def _web_tool_registered(self) -> bool:
+        """Whether this deployment registers ``web_search`` or ``fetch_url`` at all."""
+        tools = self._deps.tools
+        if tools is None:
+            return False
+        try:
+            names = set(tools.names())
+        except Exception:  # noqa: BLE001 - a registry that cannot list itself offers nothing
+            return False
+        return bool(names & {"web_search", "fetch_url"})
+
+    async def _previous_user_for_route(self, request: TurnRequest) -> str | None:
+        """The person's last message in this session, read for routing (history is loaded later).
+
+        Only asked for a web request, which is the one case that needs it: "and its price in EGP"
+        has its subject in the message before. A failed read costs the follow-up its subject,
+        never the turn.
+        """
+        episodic = self._deps.episodic
+        if episodic is None or request.session_id is None:
+            return None
+        try:
+            await self._await_session_post_turn(request)
+            conversation, _ = await episodic.history(request.session_id, request.user_id)
+        except Exception:  # noqa: BLE001
+            logger.debug("route: previous message unavailable", exc_info=True)
+            return None
+        return self._previous_user(conversation.messages)
+
     async def _route(
         self, request: TurnRequest, message: str, resume: Any
     ) -> tuple[TurnRequest, RouteDecision | None]:
@@ -2113,8 +2143,14 @@ class AIKernel:
             capabilities=request.capabilities,
             custom_agents=request.route_custom_agents,
         )
+        web_available = self._web_tool_registered()
+        previous_user = (
+            await self._previous_user_for_route(request)
+            if web_available and has_web_intent(message) else None
+        )
         decision = await self._deps.agent_router.choose(
-            message, candidates, previous=request.previous_agent
+            message, candidates, previous=request.previous_agent,
+            web_available=web_available, previous_user=previous_user,
         )
         if self._metrics is not None:
             counter = getattr(self._metrics, "agent_routes", None)
@@ -2136,7 +2172,10 @@ class AIKernel:
         Status is ``done``, ``failed`` or ``timeout``; a helper that does not finish costs the
         lead its evidence, never the turn."""
         child = helper_request(request, helper, read_only_tools=self.read_only_tool_names())
-        deadline = float(getattr(self._deps.agent_router, "helper_deadline_s", 120.0) or 120.0)
+        deadline = float(
+            helper.deadline_s
+            or getattr(self._deps.agent_router, "helper_deadline_s", 120.0) or 120.0
+        )
         started = time.perf_counter()
         try:
             result = await asyncio.wait_for(self.run(child), timeout=deadline)
