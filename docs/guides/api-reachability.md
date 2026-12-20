@@ -35,7 +35,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/connectors/{connector_id}/health` | — | — | — | none | to wire: Console Project Factory is Track AP phase AP9 |
 | GET | `/api/v3/admin/control/changes` | — | `aura_admin/app/(console)/history/page.tsx:108` | — | called |  |
 | GET | `/api/v3/admin/control/cloudflare` | — | `aura_admin/app/(console)/ai/workers-ai/page.tsx:27`, `aura_admin/app/(console)/platform/cloudflare/page.tsx:30` | — | called |  |
-| GET | `/api/v3/admin/control/cloudflare/models` | — | `aura_admin/src/components/cloudflare/models-section.tsx:72` | — | called |  |
+| GET | `/api/v3/admin/control/cloudflare/models` | — | `aura_admin/src/components/cloudflare/models-section.tsx:78` | — | called |  |
 | POST | `/api/v3/admin/control/cloudflare/providers` | — | `aura_admin/src/components/cloudflare/provider-dialog.tsx:188` | — | called |  |
 | POST | `/api/v3/admin/control/cloudflare/providers/validate` | — | `aura_admin/src/components/cloudflare/provider-dialog.tsx:170`, `aura_admin/src/components/cloudflare/remove-provider.tsx:24` | — | called |  |
 | POST | `/api/v3/admin/control/cloudflare/providers/{name}/remove` | — | `aura_admin/src/components/cloudflare/remove-provider.tsx:62` | — | called |  |
