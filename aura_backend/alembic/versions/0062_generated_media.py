@@ -25,6 +25,8 @@ from typing import Sequence, Union
 
 from alembic import op
 
+from infrastructure.db.migration_safety import create_index_concurrently, drop_index_concurrently
+
 revision: str = "0062"
 down_revision: Union[str, None] = "0061"
 branch_labels: Union[str, Sequence[str], None] = None
@@ -40,11 +42,7 @@ UPGRADE_STATEMENTS = (
     "ALTER TABLE aura_generated_documents ADD COLUMN IF NOT EXISTS preview BYTEA",
     """
     ALTER TABLE aura_generated_documents ADD CONSTRAINT aura_generated_documents_kind
-        CHECK (kind IN ('document', 'sheet', 'text', 'chart', 'image', 'video'))
-    """,
-    """
-    CREATE INDEX IF NOT EXISTS aura_generated_documents_by_expiry
-        ON aura_generated_documents (expires_at) WHERE expires_at IS NOT NULL
+        CHECK (kind IN ('document', 'sheet', 'text', 'chart', 'image', 'video')) NOT VALID
     """,
     """
     CREATE TABLE IF NOT EXISTS aura_generated_file_reports (
@@ -64,7 +62,6 @@ UPGRADE_STATEMENTS = (
 )
 DOWNGRADE_STATEMENTS = (
     "DROP TABLE IF EXISTS aura_generated_file_reports",
-    "DROP INDEX IF EXISTS aura_generated_documents_by_expiry",
     "ALTER TABLE aura_generated_documents DROP CONSTRAINT IF EXISTS aura_generated_documents_kind",
     "ALTER TABLE aura_generated_documents DROP COLUMN IF EXISTS preview",
     "ALTER TABLE aura_generated_documents DROP COLUMN IF EXISTS expires_at",
@@ -79,8 +76,13 @@ DOWNGRADE_STATEMENTS = (
 def upgrade() -> None:
     for statement in UPGRADE_STATEMENTS:
         op.execute(statement)
+    # Outside the transaction, so the previous release keeps writing while it builds. Existing rows
+    # are all PDFs ('document'), which is why the CHECK above is added NOT VALID: no table scan.
+    create_index_concurrently("aura_generated_documents_by_expiry", "aura_generated_documents",
+                              ("expires_at",), where="expires_at IS NOT NULL")
 
 
 def downgrade() -> None:
+    drop_index_concurrently("aura_generated_documents_by_expiry")
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)

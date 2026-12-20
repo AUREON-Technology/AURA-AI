@@ -22,15 +22,16 @@ def _clean_env(monkeypatch):
 
 
 def test_the_defaults_are_the_figures_the_owner_approved() -> None:
-    """10 MB per document, 100 documents, 200 MB per person (approved 2026-12-10)."""
+    """10 MB per document, 200 MB per person (approved 2026-12-10); 1,000 documents since ADR-084,
+    where the plan's storage is the real limit."""
     settings = load_settings(refresh=True, validate=False).generated_documents
     assert (settings.max_document_bytes, settings.max_documents, settings.max_total_bytes) == (
-        10_000_000, 100, 200_000_000)
+        10_000_000, 1000, 200_000_000)
 
 
 def test_limits_are_what_the_store_is_given() -> None:
     limits = load_settings(refresh=True, validate=False).generated_documents.limits()
-    assert limits == DocumentLimits(max_document_bytes=10_000_000, max_documents=100, max_total_bytes=200_000_000)
+    assert limits == DocumentLimits(max_document_bytes=10_000_000, max_documents=1000, max_total_bytes=200_000_000)
 
 
 def test_each_limit_can_be_changed_by_environment(monkeypatch) -> None:

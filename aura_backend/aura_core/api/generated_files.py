@@ -69,6 +69,91 @@ def register_generated_file_ops(
 ) -> None:
     from pydantic import BaseModel, ConfigDict, Field
 
+    class FileRef(BaseModel):
+        id: str
+        name: str
+        kind: str
+        media_type: str
+        size_bytes: int
+        page_count: int | None = None
+        width: int | None = None
+        height: int | None = None
+        duration_s: float | None = None
+        language: str
+        ai_generated: bool
+        has_preview: bool
+        created_at: str
+        expires_at: str | None = None
+
+    class KindCount(BaseModel):
+        used: int
+        allowed: int | None = None
+
+    class MonthCounts(BaseModel):
+        files: KindCount
+        images: KindCount
+        videos: KindCount
+
+    class FileUsage(BaseModel):
+        used_bytes: int
+        files: int
+        allowed_bytes: int | None = None
+        retention_days: int | None = None
+        month: MonthCounts | None = None
+
+    class FileList(BaseModel):
+        files: list[FileRef]
+        next_cursor: str | None = None
+        usage: FileUsage
+
+    class ReportReceipt(BaseModel):
+        report_id: str
+
+    class MediaSwitch(BaseModel):
+        on: bool
+        reason: str | None = None
+
+    class MediaSwitches(BaseModel):
+        files: MediaSwitch
+        images: MediaSwitch
+        code_files: MediaSwitch
+        videos: MediaSwitch
+        ai_video: str
+
+    class PlanMedia(BaseModel):
+        files: int | None = None
+        images: int | None = None
+        videos: int | None = None
+        storage_bytes: int | None = None
+        retention_days: int | None = None
+
+    class MediaMonth(BaseModel):
+        period: str
+        files: int
+        images: int
+        videos: int
+        image_cost_usd: float
+        stored_bytes: int
+
+    class MediaReport(BaseModel):
+        id: str
+        file_id: str | None = None
+        kind: str
+        reason: str
+        created_at: str
+
+    class GeneratedMediaOverview(BaseModel):
+        switches: MediaSwitches
+        render_mode: str
+        plans: dict[str, PlanMedia]
+        month: MediaMonth
+        reports: list[MediaReport]
+
+    binary = {200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+                    "description": "The file's bytes, with its own media type."}}
+    png = {200: {"content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+                 "description": "A PNG of at most 512 px."}}
+
     def store() -> Any:
         found = getattr(container, "generated_documents", None)
         if found is None:
@@ -89,7 +174,7 @@ def register_generated_file_ops(
                     month=figures["month"])
         return body
 
-    @router.get("/files")
+    @router.get("/files", response_model=FileList)
     async def list_files(limit: int = 30, before: str | None = None, kind: str | None = None,
                          caller=Depends(principal)) -> JSONResponse:
         limit = max(1, min(int(limit), 100))
@@ -110,7 +195,7 @@ def register_generated_file_ops(
             "usage": await usage_for(caller),
         })
 
-    @router.get("/files/{file_id}")
+    @router.get("/files/{file_id}", response_class=Response, responses=binary)
     async def download_file(file_id: str, caller=Depends(principal)):
         found = await store().read(str(caller.user_id), file_id)
         if found is None:
@@ -122,7 +207,7 @@ def register_generated_file_ops(
             "X-Content-Type-Options": "nosniff",
         })
 
-    @router.get("/files/{file_id}/preview")
+    @router.get("/files/{file_id}/preview", response_class=Response, responses=png)
     async def file_preview(file_id: str, caller=Depends(principal)):
         data = await store().read_preview(str(caller.user_id), file_id)
         if not data:
@@ -143,7 +228,7 @@ def register_generated_file_ops(
 
         reason: str = Field(default="", max_length=500)
 
-    @router.post("/files/{file_id}/report", status_code=202)
+    @router.post("/files/{file_id}/report", status_code=202, response_model=ReportReceipt)
     async def report_file(file_id: str, payload: ReportRequest, caller=Depends(principal)) -> JSONResponse:
         owner = str(caller.user_id)
         doc = await store().get(owner, file_id)
@@ -158,7 +243,7 @@ def register_generated_file_ops(
         ))
         return JSONResponse(status_code=202, content={"report_id": report_id})
 
-    @router.get("/admin/generated-media")
+    @router.get("/admin/generated-media", response_model=GeneratedMediaOverview)
     async def generated_media_admin(caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
         status = container.generated_media_status()

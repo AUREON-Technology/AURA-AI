@@ -114,6 +114,9 @@ class TestGitHubBranches:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    **{(method, path): "TestMadeFiles::test_bob_cannot_list_read_preview_delete_or_report_alices_file"
+       for method, path in (("GET", "/api/v3/files/{file_id}"), ("GET", "/api/v3/files/{file_id}/preview"),
+                            ("DELETE", "/api/v3/files/{file_id}"), ("POST", "/api/v3/files/{file_id}/report"))},
     ("GET", "/api/v3/agents/{agent_ref}/tool-preapprovals"):
         "TestToolPreapprovals::test_bob_cannot_list_grant_or_revoke_on_alices_agent",
     ("PUT", "/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}"):
@@ -1636,3 +1639,31 @@ class TestCloudSessions:
         sid = self._alice(client)
         bob = client.post("/api/v3/cloud/sessions", headers=AUTH_B, json={"repo": "acme/secret-app"})
         assert bob.status_code == 201 and bob.json()["session_id"] != sid and bob.json()["title"] == ""
+
+
+class TestMadeFiles:
+    """ADR-084: a file a chat made is its maker's alone; another person's id answers 404."""
+
+    def test_bob_cannot_list_read_preview_delete_or_report_alices_file(self, client, container) -> None:
+        from aura_core.domain.generated_documents import DocumentLimits, GeneratedDocument, new_document_id
+
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+        doc = GeneratedDocument(
+            id=new_document_id(), owner_id=ALICE, title="PELICAN-7731 chart", media_type="image/png",
+            language="en", page_count=1, size_bytes=len(png), source_kind="chat", source_id="turn-1",
+            created_at=container.clock.now(), kind="chart",
+        )
+        asyncio.run(container.generated_documents.put(doc, png, DocumentLimits(), preview=png))
+        base = f"/api/v3/files/{doc.id}"
+
+        assert client.get("/api/v3/files", headers=AUTH_B).json()["files"] == []
+        for response in (
+            client.get(base, headers=AUTH_B),
+            client.get(f"{base}/preview", headers=AUTH_B),
+            client.post(f"{base}/report", json={"reason": "x"}, headers=AUTH_B),
+            client.delete(base, headers=AUTH_B),
+        ):
+            assert response.status_code == 404, response.text
+            assert "PELICAN" not in response.text
+        assert client.get(base, headers=AUTH_A).content == png, "Alice still has her file"
+        assert asyncio.run(container.generated_documents.list_reports()) == []
