@@ -32,7 +32,7 @@ from ..domain.custom_agents import CustomAgent, custom_spec_id
 from ..domain.llm import CompletionRequest, SamplingParams
 from ..domain.messages import Conversation, Message
 from ..llm.router import generation_purpose
-from ..domain.web_intent import has_web_intent, with_earlier_question
+from ..domain.web_intent import has_strong_web_intent, with_earlier_question
 from .registry import AgentRegistry
 
 __all__ = [
@@ -330,7 +330,7 @@ class AgentRouter:
             return decision
         if decision.lead.web or any(h.agent.web for h in decision.helpers):
             return decision
-        if not has_web_intent(message):
+        if not has_strong_web_intent(message):
             return decision
         if len(decision.helpers) >= self.max_agents - 1:
             return decision

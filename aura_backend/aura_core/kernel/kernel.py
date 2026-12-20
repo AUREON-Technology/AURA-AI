@@ -139,7 +139,7 @@ from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
-from ..tools.web_intent import has_web_intent
+from ..tools.web_intent import has_strong_web_intent, has_web_intent
 from .active_turns import ActiveTurns
 from ..planning.engine import follow_up_goal
 from .claims import claims_completed_action, unbacked_action_note
@@ -2173,7 +2173,7 @@ class AIKernel:
         web_available = self._web_tool_registered()
         previous_user = (
             await self._previous_user_for_route(request)
-            if web_available and has_web_intent(message) else None
+            if web_available and has_strong_web_intent(message) else None
         )
         decision = await self._deps.agent_router.choose(
             message, candidates, previous=request.previous_agent,
@@ -2970,7 +2970,7 @@ class AIKernel:
         all, or a search ran and came back empty. Nothing is said when evidence is present, when
         the message is not a web request, or when a helper agent brought it.
         """
-        if not has_web_intent(message):
+        if not has_strong_web_intent(message):
             return []
         searched = [text for label, text in tool_results if label in ("web_search", "fetch_url", "research_topic")]
         helped = any(str(getattr(c, "id", "")).startswith("agent.helper.") for c in caller_context)

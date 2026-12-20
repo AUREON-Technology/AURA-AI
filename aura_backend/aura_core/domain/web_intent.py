@@ -34,6 +34,7 @@ from .text import fold_arabic
 
 __all__ = [
     "EARLIER_MARK",
+    "has_strong_web_intent",
     "WEB_TOOLS_BY_PREFERENCE",
     "has_web_intent",
     "matching_web_tool",
@@ -73,9 +74,47 @@ _ARABIC = re.compile(
     r"انترنت|نت|اونلاين|موقع|مواقع|رابط|لينك|صفحه|"
     # changes from day to day
     r"احدث|اخر|اخبار|خبر|سعر|اسعار|صرف|بورصه|اليوم|الان|دلوقتي|حاليا|حالي|الحالي|"
-    r"طقس|الطقس|حراره|نتيجه\s+مباراه"
+    r"طقس|الطقس|درجه\s+الحراره\s+(?:في|ب)|نتيجه\s+مباراه"
     r")(?=$|[^\w])",
 )
+
+
+# The narrower reading, for what *forces* a search or a helper: an explicit ask to search or open
+# something, a link, or a request for data that changes day to day. The wide reading above only
+# decides whether the planner gets to run, where a false positive costs one planning generation. A
+# forced search overrides a planner that chose to answer, so a bare "today", "now", "site", "link",
+# "another" ("اخر") or "heat" ("حراره": "explain heat vs temperature") must not be enough.
+_STRONG_ENGLISH = re.compile(
+    r"\b(?:search(?:es|ed|ing)?|look(?:ing)?\s+(?:it\s+)?up|google\s+(?:it|for|this)|browse|"
+    r"online|on\s+the\s+(?:web|internet|net)|internet|"
+    r"open\s+(?:the\s+)?(?:link|site|page|url)|"
+    r"latest|news|headlines?|exchange\s+rates?|(?:stock|share|gold|oil|fuel|silver|bitcoin)\s+prices?|"
+    r"(?:current|today'?s)\s+(?:price|rate)s?|price\s+of|"
+    r"weather|forecast|scores?\s+(?:of|for|in)|who\s+won)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_STRONG_ARABIC = re.compile(
+    _AR_PREFIX
+    + r"(?:"
+    r"ابحث|بحث|تبحث|يبحث|دور|دورلي|فتش|جوجل|قوقل|تصفح|اونلاين|انترنت|"
+    r"احدث|اخبار|خبر|سعر|اسعار|صرف|بورصه|طقس|نتيجه\s+مباراه|درجه\s+الحراره\s+(?:في|ب)"
+    r")(?=$|[^\w])",
+)
+
+
+def has_strong_web_intent(message: str) -> bool:
+    """Whether ``message`` plainly asks to search, opens a link, or asks for data that changes daily.
+
+    A subset of :func:`has_web_intent`. Used where acting on a false positive is expensive -- a
+    search the planner chose not to run, a helper agent's whole turn -- not where it only lets the
+    planner look at the message.
+    """
+    text = (message or "").strip()
+    if not text:
+        return False
+    if _ADDRESS.search(text) or _STRONG_ENGLISH.search(text):
+        return True
+    return bool(_STRONG_ARABIC.search(fold_arabic(text)))
 
 
 def has_web_intent(message: str) -> bool:

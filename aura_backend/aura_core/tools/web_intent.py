@@ -10,6 +10,7 @@ from __future__ import annotations
 from ..domain.web_intent import (
     EARLIER_MARK,
     WEB_TOOLS_BY_PREFERENCE,
+    has_strong_web_intent,
     has_web_intent,
     matching_web_tool,
     with_earlier_question,
@@ -18,6 +19,7 @@ from ..domain.web_intent import (
 __all__ = [
     "EARLIER_MARK",
     "WEB_TOOLS_BY_PREFERENCE",
+    "has_strong_web_intent",
     "has_web_intent",
     "matching_web_tool",
     "with_earlier_question",

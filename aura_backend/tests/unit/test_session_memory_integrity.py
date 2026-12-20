@@ -84,8 +84,9 @@ class TestAnchors:
 
     def test_split_and_render_round_trip(self) -> None:
         text = render_summary("prose", ["user: a 11", "assistant: b 22"])
-        assert text.startswith("prose") and ANCHOR_HEADER in text
-        assert split_anchors(text) == ("prose", ["user: a 11", "assistant: b 22"])
+        assert text.startswith(ANCHOR_HEADER) and text.endswith("prose"), "anchors lead the prose"
+        prose, anchors = split_anchors(text)
+        assert prose == "prose" and sorted(anchors) == ["assistant: b 22", "user: a 11"]
         assert render_summary("prose", []) == "prose"
         assert split_anchors("old summary") == ("old summary", [])
 

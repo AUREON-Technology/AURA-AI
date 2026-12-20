@@ -37,7 +37,8 @@ from ..tools.coding import matching_repository_tool
 from ..domain.text import fold_arabic
 from ..tools.personal_os import matching_personal_os_tool, matching_record_tool
 from ..tools.web_intent import (
-    EARLIER_MARK, WEB_TOOLS_BY_PREFERENCE, has_web_intent, matching_web_tool, with_earlier_question,
+    EARLIER_MARK, WEB_TOOLS_BY_PREFERENCE, has_strong_web_intent, has_web_intent, matching_web_tool,
+    with_earlier_question,
 )
 
 __all__ = ["PlanningEngine", "is_follow_up", "follow_up_goal"]
@@ -929,6 +930,8 @@ def _web_search_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
 
     Empty when the message names an address (``fetch_url`` is the better tool and the model is left
     to choose), when ``web_search`` is not offered, or when the message asks for nothing web-shaped.
+    Only for a *strong* request (an explicit search, a link, or data that changes daily): the planner
+    chose to answer, and for "tell me about heat" or "something else today" it was right.
     The query is the message plus the question it leans on, so "search for its price" is not sent
     to the search engine with no subject.
     """
@@ -936,7 +939,7 @@ def _web_search_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
     message = head.strip()
     if "web_search" not in tool_names or not message or re.search(r"https?://|www\.", message, re.I):
         return []
-    if not matching_web_tool(message, ["web_search"]):
+    if not has_strong_web_intent(message):
         return []
     query = message
     if rest.startswith(_EARLIER_MARK):

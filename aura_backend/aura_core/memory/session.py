@@ -30,7 +30,7 @@ from ..domain.identifiers import SessionId, UserId
 from ..domain.messages import Conversation, Message, Role
 from ..observability.logging import get_logger
 from ..ports.storage import Cache
-from .anchors import merge_anchors, render_summary
+from .anchors import FALLBACK_SUMMARY_MARKER, merge_anchors, render_summary
 from .checkpoint import SessionCheckpoint, extract_checkpoint, parse_checkpoint_json
 
 __all__ = [
@@ -699,9 +699,8 @@ class EpisodicMemory:
             logger.debug("summary metric failed", exc_info=True)
 
 
-#: Leads every summary that is raw transcript rather than a model's summary (KAN-101). The
-#: docstring above always promised this mark; the text never carried it.
-FALLBACK_SUMMARY_MARKER = "[unsummarised transcript excerpt]"
+# ``FALLBACK_SUMMARY_MARKER`` (``memory/anchors.py``) leads every summary that is raw transcript
+# rather than a model's summary (KAN-101); imported above so ``memory.session`` still exports it.
 _FALLBACK_SUMMARY_MAX_CHARS = 4000
 
 
