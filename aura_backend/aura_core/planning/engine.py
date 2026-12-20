@@ -71,7 +71,16 @@ def is_follow_up(message: str, previous_reply: str | None) -> bool:
     return bool(_AFFIRMATION.search(text)) and bool(_OFFER.search(fold_arabic(previous_reply)))
 
 
-def follow_up_goal(message: str, previous_reply: str | None) -> str:
+#: A web request this short ("ابحث عن سعره") leans on the turn before it for what "it" is.
+_WEB_REFERENT_MAX_CHARS = 120
+_WEB_REFERENT_USER_CHARS = 300
+_WEB_REFERENT_REPLY_CHARS = 400
+_EARLIER_MARK = "(Earlier in this conversation"
+
+
+def follow_up_goal(
+    message: str, previous_reply: str | None, previous_user: str | None = None
+) -> str:
     """The planner's input for ``message``: the message, plus the reply it answers if it is a
     follow-up.
 
@@ -81,6 +90,16 @@ def follow_up_goal(message: str, previous_reply: str | None) -> str:
     quoted something hostile still cannot run a side-effecting tool unconfirmed.
     """
     if not is_follow_up(message, previous_reply):
+        # "search for its price in EGP": the planner sees only the goal, so a short web request
+        # with a pronoun had no referent and planned a plain answer (2026-12-20, live chat). The
+        # question before it is the referent. Only for a short web request: a long one states
+        # its own subject, and every other message keeps its exact text.
+        text = (message or "").strip()
+        if previous_user and len(text) <= _WEB_REFERENT_MAX_CHARS and has_web_intent(text):
+            asked = " ".join(previous_user.split())[:_WEB_REFERENT_USER_CHARS]
+            answered = " ".join((previous_reply or "").split())[:_WEB_REFERENT_REPLY_CHARS]
+            tail = f"; the assistant answered: {answered}" if answered else ""
+            return f"{text}\n\n{_EARLIER_MARK} the person asked: {asked}{tail})"
         return message
     referent = (previous_reply or "").strip()[-_REFERENT_MAX_CHARS:]
     return f"{message.strip()}\n\n(This answers the assistant's previous message: {referent})"
@@ -601,6 +620,17 @@ class PlanningEngine:
             steps = []
             fallback_reason = "planner_error"
 
+        # The planner was gated in because the message asks for something only the web can answer
+        # (`matching_web_tool`), yet it planned no tool -- it answered directly, produced nothing
+        # usable, or failed outright. The turn then said "I have no current data" with web_search
+        # offered and unused (2026-12-20: gold price, dollar rate, "ابحث عن السعر"). Search is the
+        # whole point of the gate, so plan it ourselves rather than trust the model to.
+        if not any(step.kind is StepKind.TOOL for step in steps):
+            searched = _web_search_steps(goal, {t.get("name") for t in available_tools})
+            if searched:
+                steps = searched
+                fallback_reason = None
+
         if not steps:
             steps = [
                 PlanStep(
@@ -884,6 +914,38 @@ class PlanningEngine:
     @staticmethod
     def goal_from_message(message: str, *, criteria: Sequence[str] = ()) -> Goal:
         return Goal(description=message.strip(), success_criteria=tuple(criteria))
+
+
+def _web_search_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
+    """``web_search`` then a respond step, for a web request the planner left without a tool.
+
+    Empty when the message names an address (``fetch_url`` is the better tool and the model is left
+    to choose), when ``web_search`` is not offered, or when the message asks for nothing web-shaped.
+    The query is the message plus the question it leans on, so "search for its price" is not sent
+    to the search engine with no subject.
+    """
+    head, _, rest = goal.description.partition("\n\n")
+    message = head.strip()
+    if "web_search" not in tool_names or not message or re.search(r"https?://|www\.", message, re.I):
+        return []
+    if not matching_web_tool(message, ["web_search"]):
+        return []
+    query = message
+    if rest.startswith(_EARLIER_MARK):
+        asked = rest.split("the person asked:", 1)[-1].split("; the assistant answered:", 1)[0]
+        query = f"{message} {asked.strip().rstrip(')')}"
+    query = " ".join(query.split())[:300]
+    return [
+        PlanStep(
+            id=StepId("s1"), kind=StepKind.TOOL, tool="web_search",
+            arguments={"query": query}, description=f"Search the web: {query}",
+            priority=goal.priority,
+        ),
+        PlanStep(
+            id=StepId("s2"), kind=StepKind.RESPOND, depends_on=(StepId("s1"),),
+            description=message, priority=goal.priority,
+        ),
+    ]
 
 
 def _goal_text(goal: Goal) -> str:

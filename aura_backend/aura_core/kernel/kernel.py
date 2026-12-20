@@ -961,7 +961,9 @@ class AIKernel:
         plan_decision = self._plan_decision(
             request, tool_declarations, resumed=resume is not None, previous_reply=previous_reply
         )
-        planner_message = self._planner_message(message, previous_reply, resume)
+        planner_message = self._planner_message(
+            message, previous_reply, resume, self._previous_user(history)
+        )
         held: _ReviewHold | None = None
         if resume is not None or plan_decision.plan:
             stage_start = time.perf_counter()
@@ -1419,7 +1421,9 @@ class AIKernel:
                     request, tool_declarations, resumed=resume is not None,
                     previous_reply=previous_reply,
                 )
-                planner_message = self._planner_message(message, previous_reply, resume)
+                planner_message = self._planner_message(
+                    message, previous_reply, resume, self._previous_user(history)
+                )
                 held: _ReviewHold | None = None
                 if resume is not None or plan_decision.plan:
                     stage_start = time.perf_counter()
@@ -3107,14 +3111,24 @@ class AIKernel:
         return None
 
     @staticmethod
-    def _planner_message(message: str, previous_reply: str | None, resume: Any) -> str:
+    def _previous_user(history: Any) -> str | None:
+        """The person's last message in this session's history, or ``None``."""
+        for message in reversed(tuple(history or ())):
+            if getattr(message, "role", None) is Role.USER:
+                return message.content
+        return None
+
+    @staticmethod
+    def _planner_message(
+        message: str, previous_reply: str | None, resume: Any, previous_user: str | None = None
+    ) -> str:
         """What the planner plans from: the message, plus its referent for a follow-up (A2).
 
         A resumed confirmation runs its stored plan, so it is given the message unchanged.
         """
         if resume is not None:
             return message
-        return follow_up_goal(message, previous_reply)
+        return follow_up_goal(message, previous_reply, previous_user)
 
     @staticmethod
     def _note_user_statements(request: TurnRequest, message: str, history: Any) -> None:
