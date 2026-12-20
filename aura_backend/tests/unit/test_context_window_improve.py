@@ -415,33 +415,29 @@ def _coverage(assembled, history: Conversation, summary: str) -> dict[int, str]:
 
 
 class TestNoHistoryHole:
-    """KAN-100: the prompt keeps 4 messages, the session keeps up to 20 unsummarised, and the
-    summary starts after 20 -- so messages 5..20 back were in neither, silently."""
+    """KAN-100, closed for real on 2026-12-20: the marker only *said* messages were missing. A user
+    asked for a gold price, eight messages later asked to convert it, and the model had no price.
+    The summary must now cover whatever the prompt window no longer shows."""
 
     def _assemble(self, history: Conversation, summary: str, **overrides: Any):
         engine = ContextEngine(history_turns=MemorySettings().prompt_history_messages)
         return engine.assemble(_request(history=history, history_summary=summary, **overrides))
 
-    async def test_eight_exchanges_with_defaults_are_each_accounted_for(self) -> None:
-        history, summary = await _session_after(8)
+    async def test_the_first_exchange_still_reaches_the_model_after_eight_more(self) -> None:
+        history, summary = await _session_after(9)
         assembled = self._assemble(history, summary)
 
         how = _coverage(assembled, history, summary)
-        assert len(how) == 8
-        assert "LOST" not in how.values(), how
-        assert how[7] == how[6] == "verbatim"
-        assert assembled.omitted_messages == 12
-        assert assembled.prompt_tokens <= 400
+        assert len(how) == 9
+        assert how[0] == "summarised", how
+        assert set(how.values()) <= {"verbatim", "summarised"}, how
+        assert assembled.omitted_messages == 0
 
-    async def test_after_the_first_summary_every_exchange_is_still_accounted_for(self) -> None:
-        history, summary = await _session_after(12)
-        assert summary  # 24 messages > 20: the first fold happened
-        assembled = self._assemble(history, summary, max_prompt_tokens=0)
-
-        how = _coverage(assembled, history, summary)
-        assert len(how) == 12
-        assert "LOST" not in how.values(), how
-        assert "summarised" in how.values() and "marked" in how.values()
+    async def test_every_length_leaves_nothing_marked_or_lost(self) -> None:
+        for exchanges in range(1, 15):
+            history, summary = await _session_after(exchanges)
+            how = _coverage(self._assemble(history, summary), history, summary)
+            assert set(how.values()) <= {"verbatim", "summarised"}, (exchanges, how)
 
     async def test_messages_the_cap_drops_are_marked_too(self) -> None:
         history, summary = await _session_after(8)
@@ -449,12 +445,18 @@ class TestNoHistoryHole:
 
         how = _coverage(assembled, history, summary)
         assert "LOST" not in how.values(), how
-        assert assembled.omitted_messages > 12
 
-    async def test_the_session_returns_every_unsummarised_message(self) -> None:
-        history, summary = await _session_after(10)
-        assert not summary
-        assert len(history) == 20
+    async def test_the_session_never_holds_more_than_the_prompt_shows(self) -> None:
+        history, _ = await _session_after(10)
+        assert len(history) <= MemorySettings().prompt_history_messages
+
+    def test_env_cannot_reopen_the_gap(self, monkeypatch) -> None:
+        monkeypatch.setenv("AURA_MEMORY_PROMPT_HISTORY_MESSAGES", "6")
+        monkeypatch.setenv("AURA_MEMORY_SUMMARISE_AFTER", "20")
+        monkeypatch.setenv("AURA_MEMORY_EPISODIC_WINDOW", "12")
+        memory = MemorySettings.from_env()
+        assert memory.summarise_after_turns <= memory.prompt_history_messages == 6
+        assert memory.episodic_window < memory.summarise_after_turns
 
     def test_no_marker_when_nothing_is_missing(self) -> None:
         assembled = self._assemble(_history(1), "")

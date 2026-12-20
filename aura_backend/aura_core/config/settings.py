@@ -1233,14 +1233,19 @@ class MemorySettings:
     recall_limit: int = 3
     recall_min_score: float = 0.25
     token_budget: int = 80
-    episodic_window: int = 12
-    summarise_after_turns: int = 20
+    #: Messages kept verbatim in the session after a fold. Must stay below ``prompt_history_messages``.
+    episodic_window: int = 4
+    #: Fold older messages into the summary once the session holds more than this many. It must not
+    #: exceed ``prompt_history_messages``: a message the prompt window no longer shows but no summary
+    #: covers yet is invisible to the model (a user asked for a gold price, and eight messages later
+    #: the model "had no gold price" -- 2026-12-20). ``from_env`` enforces the ceiling.
+    summarise_after_turns: int = 8
     extraction_min_confidence: float = 0.7
     consolidation_enabled: bool = True
     duplicate_threshold: float = 0.94
     max_records_per_user: int = 20_000
     #: Verbatim messages injected into the model. Stored session history is unchanged.
-    prompt_history_messages: int = 4
+    prompt_history_messages: int = 8
     #: Write a structured session checkpoint (decisions / completed / blockers / next steps) in the
     #: background every N persisted turns of a session (``EpisodicMemory.append``). ``0`` -- the
     #: default -- never does it automatically; ``save_session_checkpoint`` and the checkpoint API
@@ -1249,18 +1254,25 @@ class MemorySettings:
 
     @classmethod
     def from_env(cls) -> "MemorySettings":
+        prompt_history = _int("MEMORY_PROMPT_HISTORY_MESSAGES", 8, minimum=0, maximum=64)
+        summarise_after = _int("MEMORY_SUMMARISE_AFTER", 8, minimum=2)
+        window = _int("MEMORY_EPISODIC_WINDOW", 4, minimum=0, maximum=200)
+        if prompt_history > 0:
+            # No gap between what the prompt shows and what the summary covers.
+            summarise_after = max(2, min(summarise_after, prompt_history))
+            window = min(window, max(0, summarise_after - 1))
         return cls(
             enabled=_bool("MEMORY_ENABLED", True),
             recall_limit=_int("MEMORY_RECALL_LIMIT", 3, minimum=1, maximum=100),
             recall_min_score=_float("MEMORY_RECALL_MIN_SCORE", 0.25, minimum=0.0, maximum=1.0),
             token_budget=_int("MEMORY_TOKEN_BUDGET", 80, minimum=0),
-            episodic_window=_int("MEMORY_EPISODIC_WINDOW", 12, minimum=0, maximum=200),
-            summarise_after_turns=_int("MEMORY_SUMMARISE_AFTER", 20, minimum=2),
+            episodic_window=window,
+            summarise_after_turns=summarise_after,
             extraction_min_confidence=_float("MEMORY_EXTRACTION_MIN_CONFIDENCE", 0.7, minimum=0.0, maximum=1.0),
             consolidation_enabled=_bool("MEMORY_CONSOLIDATION_ENABLED", True),
             duplicate_threshold=_float("MEMORY_DUPLICATE_THRESHOLD", 0.94, minimum=0.5, maximum=1.0),
             max_records_per_user=_int("MEMORY_MAX_RECORDS_PER_USER", 20_000, minimum=100),
-            prompt_history_messages=_int("MEMORY_PROMPT_HISTORY_MESSAGES", 4, minimum=0, maximum=64),
+            prompt_history_messages=prompt_history,
             auto_checkpoint_every_turns=_int(
                 "MEMORY_AUTO_CHECKPOINT_EVERY_TURNS", 0, minimum=0, maximum=1000
             ),
