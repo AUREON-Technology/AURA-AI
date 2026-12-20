@@ -1060,6 +1060,7 @@ class AIKernel:
 
         execution_notes.extend(self._web_grounding_notes(
             message, {str(d.get("name", "")) for d in tool_declarations}, tool_results, caller_context,
+            helper_tried=route is not None and route.web_assist,
         ))
 
         # 7. Assemble context --------------------------------------------------------
@@ -1550,7 +1551,7 @@ class AIKernel:
 
                 execution_notes.extend(self._web_grounding_notes(
                     message, {str(d.get("name", "")) for d in tool_declarations}, tool_results,
-                    caller_context,
+                    caller_context, helper_tried=route is not None and route.web_assist,
                 ))
 
                 stage_start = time.perf_counter()
@@ -2958,7 +2959,7 @@ class AIKernel:
     @staticmethod
     def _web_grounding_notes(
         message: str, tool_names: set[str], tool_results: Sequence[tuple[str, str]],
-        caller_context: Sequence[Any],
+        caller_context: Sequence[Any], *, helper_tried: bool = False,
     ) -> list[str]:
         """Say what the web evidence of this turn is, when the message needs the web.
 
@@ -2990,10 +2991,12 @@ class AIKernel:
                 ]
             return []
         offered = bool(tool_names & {"web_search", "fetch_url", "research_topic"})
-        reason = (
-            "The web tools were available but no search result reached this answer"
-            if offered else "No web tool is available for this turn"
-        )
+        if helper_tried:
+            reason = "A research helper was asked to look it up and brought nothing back"
+        elif offered:
+            reason = "The web tools were available but no search result reached this answer"
+        else:
+            reason = "No web tool is available for this turn"
         return [
             f"Execution note (from the system, not from a tool). This request needs current "
             f"information from the web. {reason}. Do not state a current price, rate, score or "
@@ -5362,10 +5365,12 @@ def _helper_step_frame(
         "type": "step", "step_id": f"agent.{index}", "kind": "agent",
         "agent": {"id": helper.agent.id, "name": helper.agent.name, "role": "helper"},
     }
-    detail = {"agent": helper.agent.id, "name": helper.agent.name, "task": helper.subtask}
+    # The first paragraph only: a web helper's task carries the earlier question after it.
+    task = helper.subtask.split("\n\n", 1)[0]
+    detail = {"agent": helper.agent.id, "name": helper.agent.name, "task": task}
     if status is None:
         return {**frame, "status": "running",
-                "description": f"{helper.agent.name}: {helper.subtask}",
+                "description": f"{helper.agent.name}: {task}",
                 "detail": detail, "elapsed_ms": 0.0}
     if status == "done":
         outcome, description = "succeeded", f"{helper.agent.name} finished"

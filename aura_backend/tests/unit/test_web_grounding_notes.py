@@ -32,6 +32,10 @@ class TestNoWebEvidence:
         (note,) = _NOTE("كم سعر الدولار اليوم", {"calculator"}, [], ())
         assert "No web tool is available" in note
 
+    def test_a_helper_that_brought_nothing_is_named(self) -> None:
+        (note,) = _NOTE("كم سعر الدولار اليوم", {"calculator"}, [], (), helper_tried=True)
+        assert "research helper was asked" in note and "No web tool is available" not in note
+
     def test_a_question_that_needs_no_web_gets_no_note(self) -> None:
         assert _NOTE("الاونصة كم جرام", _WEB, [], ()) == []
         assert _NOTE("what is 12 * 7", _WEB, [], ()) == []
