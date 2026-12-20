@@ -18099,6 +18099,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.'**
   String get chatTurnPrivateToolsSkipped;
+
+  /// Chat top bar: the context meter's label; how full the last reply's context was
+  ///
+  /// In en, this message translates to:
+  /// **'Context {percent}% full'**
+  String chatContextMeterTooltip(int percent);
+
+  /// Context sheet: title
+  ///
+  /// In en, this message translates to:
+  /// **'Context window'**
+  String get chatContextTitle;
+
+  /// Context sheet: how much of the prompt budget the last reply used; used and budget are short counts like 26.2k
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {budget} tokens used · {percent}%'**
+  String chatContextUsedOf(String used, String budget, int percent);
+
+  /// Context sheet: part of the context, the assistant's instructions
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions'**
+  String get chatContextPartInstructions;
+
+  /// Context sheet: part of the context, files attached to this chat
+  ///
+  /// In en, this message translates to:
+  /// **'Files in this chat'**
+  String get chatContextPartFiles;
+
+  /// Context sheet: part of the context, retrieved knowledge
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge'**
+  String get chatContextPartKnowledge;
+
+  /// Context sheet: part of the context, remembered facts
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get chatContextPartMemory;
+
+  /// Context sheet: part of the context, tool output
+  ///
+  /// In en, this message translates to:
+  /// **'Tool results'**
+  String get chatContextPartTools;
+
+  /// Context sheet: part of the context, the messages kept in full and the new one
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation'**
+  String get chatContextPartConversation;
+
+  /// Context sheet: part of the context, the summary of older messages
+  ///
+  /// In en, this message translates to:
+  /// **'Summary of earlier messages'**
+  String get chatContextPartSummary;
+
+  /// Context sheet: how many recent messages the model saw word for word
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No earlier messages are in full.} =1{The last message is in full.} other{The last {count} messages are in full.}}'**
+  String chatContextHistoryKept(int count);
+
+  /// Context sheet: older messages were summarized
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier ones are in a summary.'**
+  String get chatContextHistorySummarized;
+
+  /// Context sheet: messages in neither the prompt nor the summary
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 older message was left out.} other{{count} older messages were left out.}}'**
+  String chatContextHistoryLeftOut(int count);
+
+  /// Context sheet: the model's whole window and the room kept for the answer; short counts like 32k
+  ///
+  /// In en, this message translates to:
+  /// **'The model has a {window} window, and {reserve} stays free for the reply.'**
+  String chatContextWindowNote(String window, String reserve);
+
+  /// Context sheet: where the figures come from and which model answered
+  ///
+  /// In en, this message translates to:
+  /// **'Measured on the last reply · {model}'**
+  String chatContextMeasured(String model);
+
+  /// Context sheet: close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get chatContextClose;
+
+  /// Context sheet: button that starts a new chat with an empty context
+  ///
+  /// In en, this message translates to:
+  /// **'Start a new chat'**
+  String get chatContextNewChat;
+
+  /// Context warning above the message box: button that starts a new chat
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatContextNewChatShort;
+
+  /// Context warning above the message box: title
+  ///
+  /// In en, this message translates to:
+  /// **'This chat\'s context is {percent}% full'**
+  String chatContextWarningTitle(int percent);
+
+  /// Context warning above the message box: what being full means
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages are summarized or left out to make room. A new chat starts empty.'**
+  String get chatContextWarningBody;
+
+  /// Context warning: a rough count of what the typed message adds; tokens is a short count like 1.2k
+  ///
+  /// In en, this message translates to:
+  /// **'Your draft adds about {tokens} tokens.'**
+  String chatContextDraftAdds(String tokens);
+
+  /// Account usage: the current clock hour's allowance
+  ///
+  /// In en, this message translates to:
+  /// **'This hour'**
+  String get usageWindowHour;
+
+  /// Account usage: today's allowance
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get usageWindowDay;
+
+  /// Account usage: this month's allowance
+  ///
+  /// In en, this message translates to:
+  /// **'This month'**
+  String get usageWindowMonth;
+
+  /// Account usage: when an hour's or a day's allowance comes back; time is a local clock time
+  ///
+  /// In en, this message translates to:
+  /// **'Refills at {time}'**
+  String usageWindowRefills(String time);
+
+  /// Account usage: how the hourly limit relates to the day
+  ///
+  /// In en, this message translates to:
+  /// **'One hour can use up to {hour} of today\'s {day} messages. What an hour leaves unused stays in today\'s total.'**
+  String usageHourShareNote(int hour, int day);
+
+  /// When used messages/tokens come back within the day: 'They come back at 3:00 PM.'
+  ///
+  /// In en, this message translates to:
+  /// **'at {time}'**
+  String failurePlanLimitAtTime(String time);
+
+  /// 402 plan_limit, messages, hourly window
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used this hour\'s messages'**
+  String get failureMessagesHourTitle;
+
+  /// 402 plan_limit, messages, hourly window; {when} is failurePlanLimitAtTime
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan lets one hour use part of the day\'s messages. More come back {when}, and the rest of today\'s messages are still there.'**
+  String failureMessagesHourMessage(String when);
+
+  /// 402 plan_limit, messages, daily window
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used today\'s messages'**
+  String get failureMessagesDayTitle;
+
+  /// 402 plan_limit, messages, daily window
+  ///
+  /// In en, this message translates to:
+  /// **'This workspace has sent all the messages its plan gives for today. They come back {when}. Upgrade the plan to raise the limit.'**
+  String failureMessagesDayMessage(String when);
+
+  /// 402 plan_limit, tokens, hourly window (per member)
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used this hour\'s tokens'**
+  String get failureTokensHourTitle;
+
+  /// 402 plan_limit, tokens, hourly window
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan lets one hour use part of the day\'s tokens. More come back {when}.'**
+  String failureTokensHourMessage(String when);
+
+  /// 402 plan_limit, tokens, daily window (per member)
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used today\'s tokens'**
+  String get failureTokensDayTitle;
+
+  /// 402 plan_limit, tokens, daily window
+  ///
+  /// In en, this message translates to:
+  /// **'You have used all the tokens this plan gives each member for today. They come back {when}. Upgrade the plan to raise the limit.'**
+  String failureTokensDayMessage(String when);
 }
 
 class _AppLocalizationsDelegate

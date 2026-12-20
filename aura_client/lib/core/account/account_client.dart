@@ -160,6 +160,43 @@ class ModelSettingsView {
   bool get anyLocalModel => models.any((m) => m.local);
 }
 
+/// One of `GET /me/usage`'s `windows` (2026-12-20): this hour, today or this month. An allowed of 0
+/// means that window has no limit.
+class UsageWindow {
+  const UsageWindow({
+    required this.name,
+    required this.messagesUsed,
+    required this.messagesAllowed,
+    this.tokensUsed,
+    this.tokensAllowed,
+    this.resetsAt,
+  });
+
+  /// `hour`, `day` or `month`.
+  final String name;
+  final int messagesUsed;
+  final int messagesAllowed;
+  final int? tokensUsed;
+  final int? tokensAllowed;
+  final DateTime? resetsAt;
+
+  static List<UsageWindow> listFrom(Object? raw) {
+    if (raw is! Map) return const [];
+    return [
+      for (final name in const ['hour', 'day', 'month'])
+        if (raw[name] case final Map w)
+          UsageWindow(
+            name: name,
+            messagesUsed: _int(_map(w['messages'])['used']) ?? 0,
+            messagesAllowed: _int(_map(w['messages'])['allowed']) ?? 0,
+            tokensUsed: w['tokens'] is Map ? _int(_map(w['tokens'])['used']) : null,
+            tokensAllowed: w['tokens'] is Map ? _int(_map(w['tokens'])['allowed']) : null,
+            resetsAt: DateTime.tryParse(w['resets_at']?.toString() ?? ''),
+          ),
+    ];
+  }
+}
+
 /// `GET /me/usage` and `GET /me/usage/history`, reduced to what the page shows.
 class AccountUsage {
   const AccountUsage({
@@ -177,7 +214,15 @@ class AccountUsage {
     this.planTokensUsed,
     this.planTokensAllowed,
     this.history = const [],
+    this.windows = const [],
+    this.hourSharePercent = 0,
   });
+
+  /// This hour, today and this month (2026-12-20); empty from an older server.
+  final List<UsageWindow> windows;
+
+  /// The most of a day one clock hour may use, in percent; 0: no hourly limit.
+  final int hourSharePercent;
 
   /// False for an operator role or a deployment without plans: there is no allowance to show.
   final bool metered;
@@ -219,6 +264,8 @@ class AccountUsage {
       totalTokens: _int(tokens['total_tokens']),
       planTokensUsed: _int(_map(usage['plan_tokens'])['used']),
       planTokensAllowed: _int(_map(usage['plan_tokens'])['allowed']),
+      windows: UsageWindow.listFrom(usage['windows']),
+      hourSharePercent: _int(_map(usage['windows'])['hour_share_percent']) ?? 0,
       history: [
         for (final m in months is List ? months : const [])
           if (m is Map && m['period'] != null)

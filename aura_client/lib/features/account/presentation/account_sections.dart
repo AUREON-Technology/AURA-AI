@@ -580,6 +580,63 @@ class _ModelPreferencesSectionState extends ConsumerState<ModelPreferencesSectio
 
 String _tokens(int value) => NumberFormat.decimalPattern().format(value);
 
+/// One window of the plan's allowance (this hour or today): its messages and the person's tokens,
+/// each with a bar, and when it refills.
+class _UsageWindowBlock extends StatelessWidget {
+  const _UsageWindowBlock({required this.window});
+
+  final UsageWindow window;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final w = window;
+    Widget meter(int used, int allowed) => Padding(
+          padding: const EdgeInsets.only(top: AuraSpacing.xs),
+          child: LinearProgressIndicator(
+            value: (used / allowed).clamp(0.0, 1.0),
+            color: used >= allowed ? palette.danger : (used * 100 >= allowed * 80 ? palette.warning : null),
+          ),
+        );
+    return Padding(
+      key: Key('usage-window-${w.name}'),
+      padding: const EdgeInsets.only(top: AuraSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  w.name == 'hour' ? l10n.usageWindowHour : l10n.usageWindowDay,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (w.resetsAt != null)
+                Text(
+                  l10n.usageWindowRefills(TimeOfDay.fromDateTime(w.resetsAt!.toLocal()).format(context)),
+                  style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                ),
+            ],
+          ),
+          if (w.messagesAllowed > 0) ...[
+            const SizedBox(height: AuraSpacing.xs),
+            Text(l10n.usageMessages(w.messagesUsed, w.messagesAllowed), style: style),
+            meter(w.messagesUsed, w.messagesAllowed),
+          ],
+          if ((w.tokensAllowed ?? 0) > 0 && w.tokensUsed != null) ...[
+            const SizedBox(height: AuraSpacing.sm),
+            Text(l10n.usagePlanTokens(_tokens(w.tokensUsed!), _tokens(w.tokensAllowed!)), style: style),
+            meter(w.tokensUsed!, w.tokensAllowed!),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 String _bytes(int b) {
   if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(1)} GB';
   if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
@@ -609,6 +666,8 @@ class AccountUsageCard extends ConsumerWidget {
           final small = TextStyle(fontSize: 12, color: palette.textSecondary);
           final used = u.messagesUsed;
           final allowed = u.messagesAllowed;
+          final hour = u.windows.where((w) => w.name == 'hour').firstOrNull;
+          final day = u.windows.where((w) => w.name == 'day').firstOrNull;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -616,6 +675,23 @@ class AccountUsageCard extends ConsumerWidget {
               const SizedBox(height: AuraSpacing.sm),
               if (!u.metered) Text(l10n.usageNotMetered, style: style),
               if (u.metered && u.planId != null) Text(l10n.usagePlan(u.planId!), style: style),
+              // 2026-12-20: this hour and today, each with its refill time. The month follows below.
+              for (final w in u.windows)
+                if (w.name != 'month' && (w.messagesAllowed > 0 || (w.tokensAllowed ?? 0) > 0))
+                  _UsageWindowBlock(window: w),
+              if ((hour?.messagesAllowed ?? 0) > 0 && (day?.messagesAllowed ?? 0) > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: AuraSpacing.sm),
+                  child: Text(
+                    l10n.usageHourShareNote(hour!.messagesAllowed, day!.messagesAllowed),
+                    key: const Key('usage-hour-share-note'),
+                    style: small,
+                  ),
+                ),
+              if (u.windows.isNotEmpty) ...[
+                const SizedBox(height: AuraSpacing.md),
+                Text(l10n.usageWindowMonth, style: Theme.of(context).textTheme.titleSmall),
+              ],
               if (used != null && allowed != null && allowed > 0) ...[
                 const SizedBox(height: AuraSpacing.xs),
                 Text(l10n.usageMessages(used, allowed), style: style),
