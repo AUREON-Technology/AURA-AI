@@ -53,7 +53,7 @@ create **four services from the same repo**, each with `aura_backend/` as its Ro
 | Service | Start Command | Healthcheck |
 | --- | --- | --- |
 | `gateway` (web) | *(default image CMD — no override)* | `/health/live` (service settings; see below) |
-| `worker-realtime` | `celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200` | none (not a web service) |
+| `worker-realtime` | `celery -A tasks worker -Q realtime -c 2 --loglevel=info --max-tasks-per-child=200` | none (not a web service) |
 | `worker-ingestion` | `celery -A tasks worker -Q ingestion,learning -c 2 --loglevel=info --max-tasks-per-child=50` | none |
 | `beat` | `celery -A celery_app beat --loglevel=info` | none |
 

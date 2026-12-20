@@ -3398,12 +3398,19 @@ class Container:
 
     # -- lifecycle ---------------------------------------------------------------------
 
-    async def startup(self) -> None:
+    async def startup(self, *, eager_lexical_index: bool = True) -> None:
         """Prepare runtime state that needs I/O.
 
         Separate from ``__init__`` because it awaits: the index must exist before the first
         query, and the in-process lexical index is empty after a restart, which would silently
         degrade hybrid retrieval to dense-only.
+
+        ``eager_lexical_index=False`` is for Celery pool processes (``tasks._ensure_worker_container``).
+        The rebuild copies every chunk in the document store into this process's BM25 index, and
+        each prefork child holding its own copy is what filled aura-worker's 2 GB on 2026-12-20.
+        Background jobs rarely search, and a search does not need the eager copy: each shard it
+        reads is brought up to date on first use (``KnowledgeEngine._converge_lexical``), so a
+        worker holds only the shards its jobs actually touch.
         """
         # Re-arms shutdown(): a container started again after one (a test client re-entering
         # its lifespan, an evaluation run) reconnects lazily, and those clients must close too.
@@ -3411,7 +3418,7 @@ class Container:
         if self.task_queue is not None:
             await self.task_queue.start()
         await self.index_manager.ensure_ready()
-        if self.settings.knowledge.hybrid_enabled:
+        if self.settings.knowledge.hybrid_enabled and eager_lexical_index:
             await self.knowledge.rebuild_lexical_index()
         if self.workspace_manager is not None:
             # Durable workspaces outlive this process, so its in-memory view of them starts

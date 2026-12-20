@@ -1145,7 +1145,7 @@ services:
     <<: *restart
     logging: *logging
     # Separate queues so a multi-minute ingestion backlog cannot delay a user-facing task.
-    command: celery -A tasks worker -Q realtime -c 4 --loglevel=info --max-tasks-per-child=200
+    command: celery -A tasks worker -Q realtime -c 2 --loglevel=info --max-tasks-per-child=200
     # SIGTERM is Celery's warm shutdown: stop consuming, let running tasks finish. 120 s lets a
     # realtime task through one full provider call; anything still running then is SIGKILLed,
     # and because tasks are acks_late (celery_app.py) its message is redelivered rather than
