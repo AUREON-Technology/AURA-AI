@@ -206,6 +206,7 @@ class Container:
         # Module readiness D-03 (WP1): who agreed to the Engineer sending code to Anthropic.
         self.engineer_consent = self._build_engineer_consent_store()
         self.custom_agents = self._build_custom_agent_store()
+        self.chat_files = self._build_chat_file_store()
         # ADR-076: the skills a person approved and the ones found online waiting for approval.
         self.skills_store = self._build_skills_store()
         # Durable, content-free record of held tool calls and how each was decided
@@ -849,6 +850,7 @@ class Container:
                 custom_agents=self.custom_agents,
                 approval_holds=self.approval_holds,
                 vision=self.vision,
+                chat_files=self.chat_files,
                 lesson_sink=self.lesson_sink,
                 autonomy=self.autonomy,
                 usage_ledger=self.usage_ledger,
@@ -1746,6 +1748,22 @@ class Container:
         from .adapters.custom_agents import InMemoryCustomAgentStore
 
         return InMemoryCustomAgentStore()
+
+    def _build_chat_file_store(self) -> Any:
+        """Files attached to one chat (ADR-082). Postgres with the other per-user stores, so a
+        file attached on one request is there for every later turn, on any gateway worker."""
+        backend = self.settings.infrastructure.memory_backend
+        if backend == "postgres":
+            from .adapters.postgres_chat_files import PostgresChatFileStore
+
+            return PostgresChatFileStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool()
+            )
+        if backend != "memory":
+            raise ConfigurationError(f"unknown memory backend {backend!r}")
+        from .adapters.chat_files import InMemoryChatFileStore
+
+        return InMemoryChatFileStore()
 
     def _build_skills_store(self) -> Any:
         """Approved skills and pending proposals (ADR-076), with the other per-user stores."""

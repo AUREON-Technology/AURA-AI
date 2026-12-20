@@ -478,6 +478,8 @@ cleanly, but its CI runs died during the old runner outage, and it has not been 
 
 ## Changed since 2026-10-15
 
+- 2026-12-20, `claude/chat-files-in-context` (draft PR): the chat's + menu offers "Attach file" when the server keeps chat files (ADR-082); a files button in the chat header opens "Files in this chat" (how each file is read, remove, also save to Knowledge); a line under each answer says which files were read. English and Arabic. `test/chat/chat_files_test.dart`; not tried on a phone.
+
 - `5153394`: sign-out revokes the refresh token and wipes the Drift user tables, the outbox and
   the cursor. It is the only `aura_client` commit in that window.
 - Backend changes that matter to mobile: `2d42388` (role re-resolved on refresh) and `19244e6`

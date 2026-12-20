@@ -70,6 +70,7 @@ __all__ = [
     "LearningSettings",
     "VoiceSettings",
     "VisionSettings",
+    "ChatFilesSettings",
     "McpServerConfig",
     "McpSettings",
     "OpenToolsSettings",
@@ -3272,6 +3273,38 @@ class VisionSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ChatFilesSettings:
+    """Files attached to one chat and kept in its context (ADR-082). Off unless an operator turns
+    it on; while off, ``GET /capabilities`` says so and the app keeps today's Knowledge upload.
+
+    ``prompt_tokens`` is the room every turn of a chat with files sets aside for them, added to
+    ``AURA_LLM_MAX_PROMPT_TOKENS`` for that turn and still bounded by the provider's window.
+    ``max_files_free`` applies on the Free plan (plan id ``free``), ``max_files`` everywhere else.
+    The text each file yields counts against the plan's storage, as a Knowledge document does.
+    """
+
+    enabled: bool = False
+    max_file_bytes: int = 10 * 1024 * 1024
+    max_files: int = 10
+    max_files_free: int = 3
+    prompt_tokens: int = 6000
+    keep_image_descriptions: bool = True
+
+    @classmethod
+    def from_env(cls) -> "ChatFilesSettings":
+        return cls(
+            enabled=_bool("CHAT_FILES_ENABLED", False),
+            max_file_bytes=_int(
+                "CHAT_FILES_MAX_FILE_BYTES", 10 * 1024 * 1024, minimum=64 * 1024, maximum=25 * 1024 * 1024,
+            ),
+            max_files=_int("CHAT_FILES_MAX_FILES", 10, minimum=1, maximum=50),
+            max_files_free=_int("CHAT_FILES_MAX_FILES_FREE", 3, minimum=1, maximum=50),
+            prompt_tokens=_int("CHAT_FILES_PROMPT_TOKENS", 6000, minimum=500, maximum=200_000),
+            keep_image_descriptions=_bool("CHAT_FILES_KEEP_IMAGE_DESCRIPTIONS", True),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class TenancySettings:
     """Workspaces (SaaS phase 1, ADR-034).
 
@@ -3759,6 +3792,7 @@ class AuraSettings:
     learning: LearningSettings = field(default_factory=LearningSettings)
     voice: VoiceSettings = field(default_factory=VoiceSettings)
     vision: VisionSettings = field(default_factory=VisionSettings)
+    chat_files: ChatFilesSettings = field(default_factory=ChatFilesSettings)
     mcp: McpSettings = field(default_factory=McpSettings)
     open_tools: OpenToolsSettings = field(default_factory=OpenToolsSettings)
     generated_documents: GeneratedDocumentsSettings = field(default_factory=GeneratedDocumentsSettings)
@@ -3815,6 +3849,7 @@ class AuraSettings:
             learning=LearningSettings.from_env(),
             voice=VoiceSettings.from_env(),
             vision=VisionSettings.from_env(),
+            chat_files=ChatFilesSettings.from_env(),
             mcp=McpSettings.from_env(),
             open_tools=OpenToolsSettings.from_env(),
             generated_documents=GeneratedDocumentsSettings.from_env(),
