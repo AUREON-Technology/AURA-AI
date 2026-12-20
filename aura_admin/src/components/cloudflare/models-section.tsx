@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 
 import { Alert } from "@/components/ui/alert";
@@ -57,10 +57,16 @@ export function ModelsSection({
   const [catalog, setCatalog] = useState<CloudflareCatalog | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  // Typing asks Cloudflare once the person pauses, not on every key.
+  // Typing asks Cloudflare once the person pauses, not on every key. The page goes back to 1 only
+  // when the search really changed: the timer also fires once after mount with the text unchanged,
+  // and resetting then undid a "Next" clicked in the first 300 ms.
+  const appliedSearch = useRef("");
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setSearch(searchText.trim());
+      const next = searchText.trim();
+      if (next === appliedSearch.current) return;
+      appliedSearch.current = next;
+      setSearch(next);
       setPage(1);
     }, 300);
     return () => window.clearTimeout(timer);
