@@ -1462,7 +1462,6 @@ class AIKernel:
                     message, previous_reply, resume, self._previous_user(history)
                 )
                 held: _ReviewHold | None = None
-                plan_frame_open = False
                 if resume is not None or plan_decision.plan:
                     stage_start = time.perf_counter()
                     try:
@@ -1471,11 +1470,6 @@ class AIKernel:
                                 request, planner_message, tool_declarations, tainted, turn_id, correlation
                             )
                         if held is None or not (held.held or held.plan is None):
-                            # The planner call comes before the plan's first step, so until now
-                            # the person saw nothing for as long as it took (up to its timeout).
-                            if resume is None:
-                                plan_frame_open = True
-                                yield _planning_step_frame("running")
                             with generation_purpose("planner"):
                                 async for item in self._iter_execution(
                                     request, planner_message, tool_declarations, tainted,
@@ -1490,20 +1484,10 @@ class AIKernel:
                                         yield item.as_frame()
                                     elif isinstance(item, ExecutionOutcome):
                                         outcome = item
-                            if plan_frame_open:
-                                plan_frame_open = False
-                                yield _planning_step_frame(
-                                    "succeeded", (time.perf_counter() - stage_start) * 1000.0
-                                )
                     except Exception:
                         logger.warning(
                             "planning or execution failed; answering directly", exc_info=True
                         )
-                        if plan_frame_open:
-                            plan_frame_open = False
-                            yield _planning_step_frame(
-                                "failed", (time.perf_counter() - stage_start) * 1000.0
-                            )
                         outcome = None
                         planning_failed = True
                         execution_notes.append(PLANNING_FAILED_NOTE)
@@ -5325,21 +5309,6 @@ def _skill_step_frame(decision: SkillDecision | None, elapsed_ms: float) -> dict
         status, description = "skipped", "No skill matched this request"
     return {**frame, "status": status, "description": description, "detail": detail,
             "elapsed_ms": round(elapsed_ms, 2)}
-
-
-def _planning_step_frame(status: str, elapsed_ms: float = 0.0) -> dict[str, Any]:
-    """The live step for the planner call itself: running, then done or failed (it falls back to a
-    direct answer, said in the frame)."""
-    descriptions = {
-        "running": "Planning the answer",
-        "succeeded": "Planned the answer",
-        "failed": "Planning failed; answering directly",
-    }
-    return {
-        "type": "step", "step_id": "plan", "kind": "plan", "status": status,
-        "description": descriptions.get(status, "Planning the answer"), "detail": "",
-        "elapsed_ms": round(elapsed_ms, 2),
-    }
 
 
 def _route_step_frame(decision: RouteDecision | None, elapsed_ms: float) -> dict[str, Any]:
