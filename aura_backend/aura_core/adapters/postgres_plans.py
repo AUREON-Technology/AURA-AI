@@ -10,10 +10,10 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Any
 
-from ..domain.plans import Entitlement, TokenLimitOverride
+from ..domain.plans import Entitlement, PlanToolCap, TokenLimitOverride
 from .postgres_store import PostgresPool
 
-__all__ = ["PostgresEntitlementStore", "PostgresTokenLimitStore", "PostgresUsageMeter"]
+__all__ = ["PostgresEntitlementStore", "PostgresPlanToolCapStore", "PostgresTokenLimitStore", "PostgresUsageMeter"]
 
 
 class PostgresTokenLimitStore:
@@ -53,6 +53,43 @@ class PostgresTokenLimitStore:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             status = await conn.execute("DELETE FROM aura_user_token_limits WHERE user_id = $1", user_id)
+        return status.endswith(" 1")
+
+
+class PostgresPlanToolCapStore:
+    """``aura_plan_tool_caps`` (Alembic 0061): daily per-person tool caps set per plan in the console."""
+
+    def __init__(self, url: str, *, pool: PostgresPool | None = None) -> None:
+        self._pool = pool or PostgresPool(url)
+
+    async def list_all(self) -> list[PlanToolCap]:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT plan_id, tool, calls, updated_at, updated_by FROM aura_plan_tool_caps "
+                "ORDER BY plan_id, tool")
+        out = []
+        for row in rows:
+            at = row["updated_at"]
+            out.append(PlanToolCap(
+                plan_id=row["plan_id"], tool=row["tool"], calls=int(row["calls"]),
+                updated_at=at if at.tzinfo else at.replace(tzinfo=timezone.utc), updated_by=row["updated_by"]))
+        return out
+
+    async def put(self, cap: PlanToolCap) -> None:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO aura_plan_tool_caps (plan_id, tool, calls, updated_at, updated_by) "
+                "VALUES ($1, $2, $3, $4, $5) ON CONFLICT (plan_id, tool) DO UPDATE SET "
+                "calls = EXCLUDED.calls, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by",
+                cap.plan_id, cap.tool, cap.calls, cap.updated_at, cap.updated_by)
+
+    async def delete(self, plan_id: str, tool: str) -> bool:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            status = await conn.execute(
+                "DELETE FROM aura_plan_tool_caps WHERE plan_id = $1 AND tool = $2", plan_id, tool)
         return status.endswith(" 1")
 
 

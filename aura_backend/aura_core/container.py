@@ -2211,6 +2211,7 @@ class Container:
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_plans import (
                 PostgresEntitlementStore,
+                PostgresPlanToolCapStore,
                 PostgresTokenLimitStore,
                 PostgresUsageMeter,
             )
@@ -2219,15 +2220,22 @@ class Container:
             entitlements: Any = PostgresEntitlementStore(url, pool=self._postgres_pool())
             meter: Any = PostgresUsageMeter(url, pool=self._postgres_pool())
             token_limits: Any = PostgresTokenLimitStore(url, pool=self._postgres_pool())
+            tool_caps: Any = PostgresPlanToolCapStore(url, pool=self._postgres_pool())
         else:
-            from .adapters.plans import InMemoryEntitlementStore, InMemoryTokenLimitStore, InMemoryUsageMeter
+            from .adapters.plans import (
+                InMemoryEntitlementStore,
+                InMemoryPlanToolCapStore,
+                InMemoryTokenLimitStore,
+                InMemoryUsageMeter,
+            )
 
             entitlements, meter = InMemoryEntitlementStore(), InMemoryUsageMeter()
             token_limits = InMemoryTokenLimitStore()
+            tool_caps = InMemoryPlanToolCapStore()
         return PlanService(
             entitlements=entitlements, meter=meter, tenancy=self.tenancy, clock=self.clock,
             audit=self.audit, catalogue=load_catalogue(self.settings.tenancy.plan_catalogue_json),
-            token_limits=token_limits,
+            token_limits=token_limits, tool_caps=tool_caps,
         )
 
     def _build_billing(self) -> Any:
@@ -2347,9 +2355,13 @@ class Container:
         return InMemoryToolPreapprovalStore()
 
     def _plan_capped_tools(self) -> frozenset[str]:
-        """Tools some plan in the catalogue gives a daily cap (WP-TL-08). Empty with the built-in catalogue."""
-        return frozenset(
-            name for plan in self.plans.catalogue.values() for name, calls in plan.tool_daily_calls if calls >= 1)
+        """Tools a plan may cap: the console's fixed set plus any tool a catalogue entry names. The set is
+        fixed (not read from the store) so every worker asks the plan about the same tools, and a cap set on
+        one worker holds on all of them."""
+        from .domain.plans import PLAN_CAPPABLE_TOOLS
+
+        named = {name for plan in self.plans.catalogue.values() for name, calls in plan.tool_daily_calls if calls >= 1}
+        return frozenset(PLAN_CAPPABLE_TOOLS) | named
 
     async def _plan_daily_cap(self, context: Any, tool: str) -> int | None:
         """The daily cap the caller's plan sets for ``tool``. A team-scoped run (``knowledge_owner`` is
@@ -2361,14 +2373,14 @@ class Container:
         else:
             workspace_id = (await self.tenancy.ensure_personal(str(context.user_id.value))).id
         plan, _seats = await self.plans.entitlement(workspace_id)
-        return plan.tool_daily_cap(tool)
+        return await self.plans.effective_tool_cap(plan, tool)
 
     def _build_tool_usage(self) -> Any:
         """The counter behind ``AURA_TOOLS_DAILY_CAPS`` (FR-TL-02): Postgres where the deployment has
         one, so the count is shared by every worker and survives a restart (a cache entry could be
-        evicted and hand back a spent allowance), else in memory. ``None`` with no cap configured."""
-        if not self.settings.tools.daily_caps and not self._plan_capped_tools():
-            return None
+        evicted and hand back a spent allowance), else in memory."""
+        # Always built: a SuperAdmin can give a plan a cap in the console at any time, and the counter has to
+        # exist the moment they do. Nothing connects until a capped call is first counted.
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_tool_usage import PostgresToolUsageCounter
 

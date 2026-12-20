@@ -72,6 +72,7 @@ GET /api/v3/admin/memory/index  query=-  body=-  ok=200=MemoryIndexStatus
 GET /api/v3/admin/model-monitor  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/models  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/operations/{operation_id}  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/plans/tool-caps  query=-  body=-  ok=200=ToolCapsView
 GET /api/v3/admin/pricing  query=-  body=-  ok=200=PricingView
 GET /api/v3/admin/refresh/latest  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/scorecard  query=hours  body=-  ok=200=untyped
@@ -319,6 +320,7 @@ POST /api/v3/workspaces/{workspace_id}/billing/store-token  query=-  body=-  ok=
 POST /api/v3/workspaces/{workspace_id}/invites  query=-  body=InviteRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=ShareRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/transfer  query=-  body=TransferRequest  ok=200=untyped
+PUT /api/v3/admin/plans/{plan_id}/tool-caps/{tool}  query=-  body=ToolCapRequest  ok=200=ToolCapsView
 PUT /api/v3/admin/pricing/plans/{plan_id}  query=-  body=PriceRequest  ok=200=PricingView
 PUT /api/v3/admin/pricing/vat  query=-  body=VatRequest  ok=200=PricingView
 PUT /api/v3/admin/sources/{source_id}/provenance  query=-  body=SourceProvenanceRequest  ok=200=untyped

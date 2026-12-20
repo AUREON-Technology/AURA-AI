@@ -51,6 +51,22 @@ export type ToolGroup = {
   enabled: boolean;
 };
 
+/** GET|PUT /admin/plans/tool-caps: a plan's per-person daily cap for one tool (WP-TL-08). */
+export type PlanToolCapRow = {
+  plan: string;
+  tool: string;
+  /** The figure in force; 0 means no cap on this plan; null means none set. */
+  calls: number | null;
+  source: "console" | "catalogue" | "none";
+  catalogue_calls: number | null;
+};
+
+export type PlanToolCaps = {
+  tools: string[];
+  caps: PlanToolCapRow[];
+  operator_default: Record<string, number>;
+};
+
 export type AdminStatus = {
   health: { healthy: boolean; environment?: string; index?: string | null };
   providers: ProviderRow[];

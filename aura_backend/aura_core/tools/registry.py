@@ -571,7 +571,8 @@ class ToolRegistry:
                                extra={"tool": name}, exc_info=True)
                 plan_cap = None
             if plan_cap is not None:
-                cap = plan_cap
+                # 0 from a plan (console or catalogue) is "no cap on this plan": it lifts the operator-wide one.
+                cap = plan_cap if plan_cap >= 1 else None
         if cap is not None and self._usage is not None:
             now = self._clock()
             try:

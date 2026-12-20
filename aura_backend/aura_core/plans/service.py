@@ -25,10 +25,12 @@ from typing import Any, Awaitable, Callable, Mapping
 from ..domain.errors import ValidationError
 from ..domain.plans import (
     DEFAULT_PLAN,
+    PLAN_CAPPABLE_TOOLS,
     STORAGE_PERIOD,
     Entitlement,
     PlanLimitError,
     PlanLimits,
+    PlanToolCap,
     TokenLimitOverride,
     monthly_message_limit,
     period_for,
@@ -68,6 +70,74 @@ class PlanService:
     catalogue: Mapping[str, PlanLimits]
     #: Per-person monthly token limits a SuperAdmin set in the console; ``None``: plans only.
     token_limits: Any = None
+    #: Daily tool caps a SuperAdmin set per plan in the console (WP-TL-08); ``None``: the catalogue only.
+    tool_caps: Any = None
+    #: How long a worker keeps the caps it read. A change made on another worker reaches this one within
+    #: this many seconds; the worker that took the change drops its copy at once.
+    tool_caps_ttl_s: float = 15.0
+    _cap_cache: tuple[float, dict[tuple[str, str], int]] | None = field(default=None, init=False, repr=False)
+
+    async def _console_caps(self) -> dict[tuple[str, str], int]:
+        if self.tool_caps is None:
+            return {}
+        now = self.clock.now().timestamp()
+        if self._cap_cache is not None and now - self._cap_cache[0] < self.tool_caps_ttl_s:
+            return self._cap_cache[1]
+        rows = await self.tool_caps.list_all()
+        caps = {(row.plan_id, row.tool): row.calls for row in rows}
+        self._cap_cache = (now, caps)
+        return caps
+
+    async def effective_tool_cap(self, plan: PlanLimits, tool: str) -> int | None:
+        """The per-person daily cap for ``tool`` on ``plan``: the console's figure if one is set (0 there
+        means "no cap on this plan" and is returned as ``0``, which lifts the operator-wide cap too), else
+        the catalogue's, else ``None`` (the operator-wide cap, if any, applies)."""
+        console = (await self._console_caps()).get((plan.id, tool))
+        if console is not None:
+            return console
+        return plan.tool_daily_cap(tool)
+
+    async def tool_cap_table(self) -> list[dict]:
+        """For the console: every plan x cappable tool with the figure in force and where it came from."""
+        console = await self._console_caps()
+        rows = []
+        for plan in self.catalogue.values():
+            for tool in PLAN_CAPPABLE_TOOLS:
+                catalogue = plan.tool_daily_cap(tool)
+                set_here = console.get((plan.id, tool))
+                rows.append({
+                    "plan": plan.id, "tool": tool,
+                    "calls": set_here if set_here is not None else catalogue,
+                    "source": "console" if set_here is not None else "catalogue" if catalogue is not None else "none",
+                    "catalogue_calls": catalogue,
+                })
+        return rows
+
+    async def set_tool_cap(self, actor: str, plan_id: str, tool: str, calls: int | None) -> PlanToolCap | None:
+        """A SuperAdmin setting a plan's per-person daily cap for one tool (0: no cap on this plan), or
+        ``None`` to go back to the catalogue's figure. Audited (``plan.tool_cap``); effective on this worker
+        at once and on the others within ``tool_caps_ttl_s``."""
+        if self.tool_caps is None:
+            raise ValidationError("per-plan tool caps are not stored on this deployment")
+        if plan_id not in self.catalogue:
+            raise ValidationError(f"unknown plan {plan_id!r}")
+        if tool not in PLAN_CAPPABLE_TOOLS:
+            raise ValidationError(f"a plan can cap only: {', '.join(PLAN_CAPPABLE_TOOLS)}")
+        before = (await self._console_caps()).get((plan_id, tool))
+        if calls is None:
+            await self.tool_caps.delete(plan_id, tool)
+            cap = None
+        else:
+            if isinstance(calls, bool) or not isinstance(calls, int) or not 0 <= calls <= 1_000_000:
+                raise ValidationError("calls must be an integer from 0 (no cap) to 1,000,000")
+            cap = PlanToolCap(plan_id, tool, calls, self.clock.now(), actor)
+            await self.tool_caps.put(cap)
+        self._cap_cache = None
+        await self.audit.record(AuditEvent(
+            action="plan.tool_cap", actor=actor, outcome="ok", resource=f"plan:{plan_id}:{tool}",
+            at=self.clock.now(), detail={"from": before, "to": calls},
+        ))
+        return cap
 
     async def entitlement(self, workspace_id: str) -> tuple[PlanLimits, int]:
         row = await self.entitlements.get(workspace_id)

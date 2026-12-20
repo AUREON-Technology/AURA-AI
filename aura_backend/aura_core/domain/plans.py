@@ -24,6 +24,8 @@ __all__ = [
     "PlanLimits",
     "Entitlement",
     "TokenLimitOverride",
+    "PlanToolCap",
+    "PLAN_CAPPABLE_TOOLS",
     "DEFAULT_CATALOGUE",
     "DEFAULT_PLAN",
     "STORAGE_PERIOD",
@@ -77,6 +79,25 @@ class TokenLimitOverride:
 
     user_id: str
     tokens_per_month: int
+    updated_at: datetime
+    updated_by: str
+
+
+#: Tools whose per-person daily calls a plan may cap from the console (WP-TL-08). Fixed, not read from the
+#: registry, so every worker asks the plan about exactly these tools and a cap set on one worker holds on
+#: all of them. These are the two that spend the operator's search quota and outbound bandwidth.
+PLAN_CAPPABLE_TOOLS: tuple[str, ...] = ("fetch_url", "web_search")
+
+
+@dataclass(frozen=True, slots=True)
+class PlanToolCap:
+    """A SuperAdmin's daily per-person cap for one tool on one plan, set in the console. It wins over the
+    catalogue's ``tool_daily_calls`` and the operator-wide ``AURA_TOOLS_DAILY_CAPS``; ``calls == 0`` means
+    no cap on that plan (it lifts the other two). Deleting the row returns to the catalogue."""
+
+    plan_id: str
+    tool: str
+    calls: int
     updated_at: datetime
     updated_by: str
 

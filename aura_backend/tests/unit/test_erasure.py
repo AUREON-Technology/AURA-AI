@@ -373,8 +373,10 @@ async def test_tool_usage_counts_go_with_the_account_and_only_that_account(conta
     assert await usage.used(BOB.value, "web_search", "2026-12-12") == 1
 
 
-async def test_no_tool_usage_step_runs_without_a_counter(container) -> None:
-    assert container.tool_usage is None
+async def test_no_tool_usage_step_runs_without_a_counter(container, monkeypatch) -> None:
+    # The container always builds one now (a plan cap can appear at runtime); a deployment without it
+    # must still erase cleanly.
+    monkeypatch.setattr(container, "tool_usage", None, raising=False)
 
     counts, failed = await _erase_core(container, ALICE.value, set())
 

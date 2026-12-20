@@ -579,6 +579,8 @@ function connectorApproval() {
 }
 
 const state = {
+  toolCaps: {},
+  toolCapWrites: [],
   control: { platforms: {}, changes: [], nonces: {}, grants: {}, stepUps: 0, receivedTokens: [], vaultReady: true, railway: freshRailway(), space: freshSpace(), cf: freshCloudflare(), grafana: freshGrafana(), qdrant: freshQdrant() },
   operators: [
     {
@@ -2906,6 +2908,44 @@ const server = http.createServer(async (request, response) => {
   if (method === "GET" && userPlansMatch) {
     if (!coreGate(response, who, "SuperAdmin")) return;
     json(response, 200, userPlans(decodeURIComponent(userPlansMatch[1])));
+    return;
+  }
+
+  // aura_core/api/admin_plans.py: per-plan daily tool caps (WP-TL-08).
+  const capView = () => ({
+    tools: ["fetch_url", "web_search"],
+    caps: ["free", "pro", "team"].flatMap((plan) =>
+      ["fetch_url", "web_search"].map((tool) => {
+        const set = state.toolCaps[`${plan}:${tool}`];
+        return {
+          plan, tool,
+          calls: set !== undefined ? set : null,
+          source: set !== undefined ? "console" : "none",
+          catalogue_calls: null,
+        };
+      }),
+    ),
+    operator_default: { web_search: 50 },
+  });
+  if (method === "GET" && path === "/api/v3/admin/plans/tool-caps") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    json(response, 200, capView());
+    return;
+  }
+  const capMatch = path.match(/^\/api\/v3\/admin\/plans\/([^/]+)\/tool-caps\/([^/]+)$/);
+  if (method === "PUT" && capMatch) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const value = body.calls;
+    if (value !== null && (!Number.isInteger(value) || value < 0 || value > 1000000)) {
+      json(response, 422, { detail: [{ loc: ["body", "calls"], msg: "must be between 0 and 1000000" }] });
+      return;
+    }
+    const key = `${decodeURIComponent(capMatch[1])}:${decodeURIComponent(capMatch[2])}`;
+    if (value === null) delete state.toolCaps[key];
+    else state.toolCaps[key] = value;
+    state.toolCapWrites.push({ key, value });
+    json(response, 200, capView());
     return;
   }
 

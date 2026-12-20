@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { PlanToolCapsPanel } from "@/components/tools/plan-tool-caps";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -101,6 +102,7 @@ export default function ToolsPage() {
         </TableBody>
       </Table>
       <p className="mt-4 text-[13px] text-muted">{t("tools.policyNote")}</p>
+      <PlanToolCapsPanel />
     </>
   );
 }
