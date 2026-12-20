@@ -2934,7 +2934,13 @@ class Container:
     def _build_image_generator(self) -> Any:
         """ADR-084: ``None`` unless ``AURA_ALLOW_IMAGE_INFERENCE`` is on and configured."""
         images = self.settings.image_generation
-        if not images.enabled or images.problems():
+        if not images.enabled:
+            return None
+        if images.problems():
+            # Left off rather than refusing to start: the rest of AURA works without pictures, and
+            # generated_media_status() shows the console what is missing.
+            logger.warning("image making is switched on but not configured, so it stays off",
+                           extra={"problems": images.problems()})
             return None
         from .adapters.cloudflare_images import CloudflareImageGenerator
 

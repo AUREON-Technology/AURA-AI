@@ -4337,7 +4337,9 @@ class AuraSettings:
 
         problems.extend(self.extraction.problems())
         problems.extend(self.generated_media.problems())
-        problems.extend(self.image_generation.problems())
+        # Not ``image_generation.problems()``: a picture switch turned on before its Cloudflare id
+        # and token are set must not stop the whole service from starting (it did, 2026-12-20).
+        # The container leaves pictures off and the console's Generated media page says why.
 
         if problems:
             raise ConfigurationError(
