@@ -26,6 +26,7 @@ from aura_core.tools.open.skills_rules_workflows_loader import SkillsRulesWorkfl
 from aura_core.tools.open.source_content_explainer import SourceContentExplainer
 from aura_core.tools.open.structured_data_parser import StructuredDataParser
 from tests.unit.test_document_extraction import _pdf
+from tests.platform_marks import needs_posix, needs_symlinks
 
 MARKER = "LAST_PAGE_MARKER_QX7"
 PAGES = 44
@@ -179,6 +180,7 @@ class TestArchiveExtractor:
         assert res["extracted"] is True and res["is_pdf"] is True
         assert (tmp_path / "out.pdf").read_bytes() == pdf_bytes
 
+    @needs_symlinks
     def test_create_archive_skips_symlinks_and_itself(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
@@ -246,6 +248,7 @@ class TestBinaryFileInspector:
                 assert "error" in fn(bad) or fn(bad).get("exists") is False  # type: ignore[arg-type]
         assert BinaryFileInspector.extract_printable_strings(None) == []  # type: ignore[arg-type]
 
+    @needs_posix
     def test_unreadable_file_does_not_raise(self, tmp_path):
         import os
 
@@ -537,6 +540,7 @@ class TestProjectConventionsLoader:
         assert set(res["errors"]) == {"../secret.txt", str(tmp_path / "secret.txt")}
         assert ProjectConventionsLoader.discover_convention_files(str(ws), extra_patterns=["../secret.txt"]) == []
 
+    @needs_symlinks
     def test_symlink_out_of_workspace_is_not_read(self, tmp_path):
         ws = tmp_path / "ws"
         ws.mkdir()
@@ -620,6 +624,7 @@ class TestSkillsRulesWorkflowsLoader:
         assert SkillsRulesWorkflowsLoader.validate_skill_file(str(d / "handbook.pdf"))["input"]["pages"] == PAGES
         assert SkillsRulesWorkflowsLoader.validate_skill_structure(pdf_bytes)["input"]["pages"] == PAGES
 
+    @needs_symlinks
     def test_truncation_flag_and_symlink_loop(self, tmp_path):
         d = tmp_path / "skills"
         d.mkdir()

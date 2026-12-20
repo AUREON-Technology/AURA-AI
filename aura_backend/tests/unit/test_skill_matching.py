@@ -22,6 +22,7 @@ from aura_core.domain.identifiers import UserId
 from aura_core.domain.skills import Skill, SkillProposal, new_skill_id
 from aura_core.skills import SkillMatcher, SkillService, load_library
 from aura_core.skills.service import read_project_skills
+from tests.platform_marks import needs_symlinks
 
 ALICE = UserId("alice")
 BOB = UserId("bob")
@@ -279,6 +280,7 @@ class TestService:
         decision = await service.decide(ALICE, "fill these pdf forms")
         assert decision.skill is None and decision.searched and decision.proposal is None
 
+    @needs_symlinks
     async def test_project_skills_are_read_from_the_workspace_and_only_for_engineer_turns(self, tmp_path) -> None:
         folder = tmp_path / ".aura" / "skills" / "release-notes"
         folder.mkdir(parents=True)

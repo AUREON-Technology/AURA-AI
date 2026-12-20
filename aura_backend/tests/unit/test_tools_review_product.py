@@ -36,6 +36,7 @@ from aura_core.tools.personal_os import personal_os_tools
 from aura_core.tools.planning import find_calendar_slots, prioritize_tasks
 from aura_core.tools.records import build_personal_os_crud_tools
 from tests.unit.test_document_extraction import _pdf
+from tests.platform_marks import needs_symlinks
 
 
 def _ctx(user: str = "test-user") -> ToolContext:
@@ -240,6 +241,7 @@ class TestReadFilePdf:
         assert not result.ok and "not a valid PDF" in result.content
         assert str(tmp_path) not in result.content
 
+    @needs_symlinks
     async def test_a_pdf_symlink_out_of_the_workspace_is_refused(self, registry, tmp_path, ctx) -> None:
         outside = tmp_path.parent / "outside.pdf"
         outside.write_bytes(_pdf([{"text": ["secret"]}]))
@@ -278,6 +280,7 @@ class TestReadFilePdf:
 
 
 class TestListFiles:
+    @needs_symlinks
     async def test_pdfs_are_flagged_and_broken_entries_do_not_fail_the_listing(self, tmp_path, ctx) -> None:
         (tmp_path / "a.pdf").write_bytes(_pdf([{"text": ["x"]}]))
         (tmp_path / "broken").symlink_to(tmp_path / "missing")

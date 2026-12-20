@@ -61,6 +61,7 @@ from aura_core.learning.approval import ApprovalService, InMemoryApprovalStore
 from aura_core.ports.runtime import ToolContext
 from aura_core.tools.policy import ToolPolicy
 from aura_core.tools.registry import ToolRegistry
+from tests.platform_marks import needs_symlinks
 
 BACKEND = Path(__file__).resolve().parents[2]
 PILOTS = BACKEND / "tests" / "fixtures" / "pilots"
@@ -155,6 +156,7 @@ class TestDocumentDiscovery:
         assert {a.attributes["format"] for a in documents.values()} == {"markdown", "text", "html", "pdf"}
         assert "25 days" not in json.dumps([a.attributes for a in report.artifacts], default=str)
 
+    @needs_symlinks
     async def test_office_formats_and_symlinks_are_reported_not_read(self, root, tmp_path_factory) -> None:
         exports = root / "hr-exports"
         (exports / "handbook.doc").write_bytes(b"\xd0\xcf\x11\xe0 not really a legacy doc")
