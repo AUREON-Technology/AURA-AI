@@ -2929,6 +2929,30 @@ const server = http.createServer(async (request, response) => {
     ),
     operator_default: { web_search: 50 },
   });
+  // Generated media (ADR-084, docs/plans/generated-media_plan.md): Super Admin only.
+  if (method === "GET" && path === "/api/v3/admin/generated-media") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    json(response, 200, {
+      switches: {
+        files: { on: true, reason: null },
+        images: { on: false, reason: "Image making is off: AURA_ALLOW_IMAGE_INFERENCE is not true." },
+        code_files: { on: false, reason: "The cloud sandbox is off (AURA_GENERATED_MEDIA_SANDBOX_ENABLED)." },
+        videos: { on: false, reason: "The cloud sandbox is off (AURA_GENERATED_MEDIA_SANDBOX_ENABLED)." },
+        ai_video: "not_built",
+      },
+      plans: {
+        free: { files: 20, images: 10, videos: 2, storage_bytes: 104857600, retention_days: 30 },
+        pro: { files: 300, images: 200, videos: 30, storage_bytes: 2147483648, retention_days: null },
+        team: { files: null, images: 500, videos: 60, storage_bytes: 5368709120, retention_days: null },
+      },
+      month: { period: "2026-12", files: 1234, images: 87, videos: 5, image_cost_usd: 0.42, stored_bytes: 1572864 },
+      reports: [
+        { id: "rep-1", file_id: "file-9f2c", kind: "report", reason: "The chart shows the wrong totals.", created_at: "2026-12-18T09:30:00Z" },
+        { id: "rep-2", file_id: null, kind: "refusal", reason: "The image request failed the safety check.", created_at: "2026-12-19T14:05:00Z" },
+      ],
+    });
+    return;
+  }
   // 2026-12-20: each plan's daily, hourly and monthly limits.
   const PLAN_LIMIT_CATALOGUE = {
     free: { messages_per_day: 10, hour_share_percent: 40, tokens_per_user_per_day: 40000, messages_per_month: 150, tokens_per_user_per_month: 600000 },

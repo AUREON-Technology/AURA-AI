@@ -96,6 +96,10 @@ CONDITIONAL_TOOLS: dict[str, str] = {
     "create_finance_record": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list finance_record",
     "propose_health_log": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list health_record",
     "create_health_record": "AURA_PERSONAL_OS_HIDDEN_KINDS does not list health_record",
+    # Made files (ADR-084)
+    "create_image": "AURA_ALLOW_IMAGE_INFERENCE=true with the Cloudflare account id and token",
+    "make_files_with_code": "AURA_GENERATED_MEDIA_SANDBOX_ENABLED=true and a server-side sandbox",
+    "make_video": "AURA_GENERATED_MEDIA_SANDBOX_ENABLED=true and a server-side sandbox",
 }
 
 #: A persona whose ``risk_ceiling`` is not simply the highest sensitivity among the tools it is
@@ -248,7 +252,12 @@ _READ_TOOLS = frozenset({"current_datetime", "search_knowledge", "recall_memory"
 # otherwise read-only on purpose; the tool writes only to the caller's own "My documents" library,
 # which the person sees and can empty, so it is not `side_effecting` and is not what their
 # read-only rule is about. The orchestrator holds it through `allowed_tools=None`.
-_DOCUMENT_TOOLS = frozenset({"create_pdf"})
+# ADR-084 adds the other made-file tools on the same footing: each writes only to the caller's
+# own My files, and each registers only where this deployment can serve it (pictures and the
+# sandbox ones are off until the owner turns them on).
+_DOCUMENT_TOOLS = frozenset({
+    "create_pdf", "make_file", "make_chart", "create_image", "make_files_with_code", "make_video",
+})
 
 # `remember_fact` writes a durable memory record (tools/builtin.py) -- a side effect, not a read.
 # It used to sit in _READ_TOOLS, which handed it to every persona including the deliberately

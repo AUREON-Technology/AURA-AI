@@ -25,7 +25,7 @@ const appShortcutDestinations = [AppDestination.chats, AppDestination.code, AppD
 const _planRoots = ['/planner', '/tasks', '/goals', '/projects'];
 
 /// The pages Library gathers under its tabs, by their own addresses.
-const _libraryRoots = ['/library', '/knowledge', '/memory', '/skills', '/custom-agents', '/tools'];
+const _libraryRoots = ['/library', '/knowledge', '/memory', '/skills', '/custom-agents', '/tools', '/files'];
 
 /// The pages the Inbox opens that belong to it.
 const _inboxRoots = ['/inbox', '/approvals'];

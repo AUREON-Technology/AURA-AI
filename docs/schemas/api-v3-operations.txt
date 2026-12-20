@@ -16,6 +16,7 @@ DELETE /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/engineering/cloud-consent  query=-  body=-  ok=200=untyped
 DELETE /api/v3/engineering/consent  query=-  body=-  ok=200=untyped
 DELETE /api/v3/engineering/workspaces/{workspace_id}  query=-  body=-  ok=200=untyped
+DELETE /api/v3/files/{file_id}  query=-  body=-  ok=204=empty
 DELETE /api/v3/knowledge/documents  query=confirm  body=-  ok=200=untyped
 DELETE /api/v3/knowledge/documents/{document_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/knowledge/documents/{document_id}/cag-pin  query=-  body=-  ok=200=untyped
@@ -64,6 +65,7 @@ GET /api/v3/admin/control/vector/collections/{collection}/snapshots  query=-  bo
 GET /api/v3/admin/customers  query=after,limit  body=-  ok=200=untyped
 GET /api/v3/admin/customers/{workspace_id}/payments  query=before,limit  body=-  ok=200=PaymentHistory
 GET /api/v3/admin/engineer/activity  query=hours,limit  body=-  ok=200=untyped
+GET /api/v3/admin/generated-media  query=-  body=-  ok=200=GeneratedMediaOverview
 GET /api/v3/admin/indexes  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/learning/datasets/{digest}  query=format  body=-  ok=200=untyped
 GET /api/v3/admin/learning/jobs  query=-  body=-  ok=200=untyped
@@ -125,6 +127,9 @@ GET /api/v3/engineering/runs/{run_id}/file  query=-  body=-  ok=200=untyped
 GET /api/v3/engineering/workspaces  query=-  body=-  ok=200=untyped
 GET /api/v3/engineering/workspaces/{workspace_id}/stats  query=-  body=-  ok=200=untyped
 GET /api/v3/feedback  query=limit,turn_id  body=-  ok=200=untyped
+GET /api/v3/files  query=before,kind,limit  body=-  ok=200=FileList
+GET /api/v3/files/{file_id}  query=-  body=-  ok=200=string
+GET /api/v3/files/{file_id}/preview  query=-  body=-  ok=200=string
 GET /api/v3/host/folders  query=-  body=-  ok=200=untyped
 GET /api/v3/host/status  query=-  body=-  ok=200=untyped
 GET /api/v3/integrations/github/repos  query=-  body=-  ok=200=untyped
@@ -294,6 +299,7 @@ POST /api/v3/engineering/workspaces/{workspace_id}/restart  query=-  body=-  ok=
 POST /api/v3/engineering/workspaces/{workspace_id}/start  query=-  body=-  ok=200=untyped
 POST /api/v3/engineering/workspaces/{workspace_id}/stop  query=-  body=-  ok=200=untyped
 POST /api/v3/feedback  query=-  body=FeedbackRequest  ok=200=untyped
+POST /api/v3/files/{file_id}/report  query=-  body=ReportRequest  ok=202=ReportReceipt
 POST /api/v3/host/folders/git-init  query=-  body=GitInitRequest  ok=200=untyped
 POST /api/v3/knowledge/documents  query=-  body=IngestRequest  ok=200=untyped
 POST /api/v3/knowledge/documents/upload  query=-  body=Body_upload_document_api_v3_knowledge_documents_upload_post  ok=200=untyped

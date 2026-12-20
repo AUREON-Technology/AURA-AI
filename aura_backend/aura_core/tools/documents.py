@@ -95,6 +95,7 @@ def build_document_tools(
     limits: DocumentLimits,
     max_content_chars: int = 200_000,
     render_limits: RenderLimits | None = None,
+    on_made: Any = None,
 ) -> list[Tool]:
     render_limits = render_limits or RenderLimits()
     seen: OrderedDict[tuple[str, str], str] = OrderedDict()
@@ -195,6 +196,9 @@ def build_document_tools(
             seen[key] = stored.id
             while len(seen) > _SEEN_MAX:
                 seen.popitem(last=False)
+        if on_made is not None:
+            # ADR-084: the app draws a card for it in this reply.
+            on_made(stored.as_ref())
         logger.info(
             "pdf created",
             extra={"id": stored.id, "pages": stored.page_count, "bytes": stored.size_bytes,
@@ -204,7 +208,7 @@ def build_document_tools(
             f'Created the PDF "{stored.title}" (id {stored.id}, {stored.page_count} '
             f'page{"" if stored.page_count == 1 else "s"}, {_size(stored.size_bytes)}, '
             f'{_LANGUAGE_NAME.get(stored.language, stored.language)}). '
-            "It is in the person's My documents library."
+            "The person sees it as a card in the chat and in My files."
         )
         if rendered.unsupported_chars:
             sentence += (

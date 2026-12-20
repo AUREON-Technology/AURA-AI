@@ -6,6 +6,7 @@ library;
 import 'package:aura_client/core/routing/router.dart' show hubTabRedirect;
 import 'package:aura_client/features/agents/presentation/custom_agents_page.dart';
 import 'package:aura_client/features/goals/presentation/goals_page.dart';
+import 'package:aura_client/features/generated_files/presentation/my_files_page.dart';
 import 'package:aura_client/features/hubs/presentation/hub_tabs_page.dart';
 import 'package:aura_client/features/hubs/presentation/library_hub_page.dart';
 import 'package:aura_client/features/hubs/presentation/plan_hub_page.dart';
@@ -99,6 +100,7 @@ void main() {
     test('open the hub tab that holds them, on every build but the desktop app', () {
       expect(hubTabRedirect(LibraryHubPage.path, 'memory', desktop: false), '/library?tab=memory');
       expect(hubTabRedirect(LibraryHubPage.path, 'agents', desktop: false), '/library?tab=agents');
+      expect(hubTabRedirect(LibraryHubPage.path, 'files', desktop: false), '/library?tab=files');
       expect(hubTabRedirect(PlannerHubPage.path, 'goals', desktop: false), '/planner?tab=goals');
       // The desktop app keeps its own pages (it has no Plan or Library).
       expect(hubTabRedirect(LibraryHubPage.path, 'tools', desktop: true), isNull);
@@ -106,7 +108,7 @@ void main() {
 
     test('the tab ids, in order', () {
       expect(PlannerHubPage.tabIds, ['tasks', 'goals', 'projects']);
-      expect(LibraryHubPage.tabIds, ['memory', 'knowledge', 'skills', 'agents', 'tools']);
+      expect(LibraryHubPage.tabIds, ['memory', 'knowledge', 'skills', 'agents', 'tools', 'files']);
     });
   });
 
@@ -125,6 +127,7 @@ void main() {
           ('skills', SkillsPage),
           ('agents', CustomAgentsPage),
           ('tools', ToolsPage),
+          ('files', MyFilesPage),
         ]) {
           // Five tabs scroll on a phone.
           await tester.ensureVisible(find.byKey(ValueKey('hub-tab-$id')));

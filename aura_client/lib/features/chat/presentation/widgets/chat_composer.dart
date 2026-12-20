@@ -131,6 +131,18 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     super.dispose();
   }
 
+  /// The + menu's "Create image": starts the message with "Create an image of " for the person to
+  /// finish, keeping anything already typed after it. Sending it is still the person's own act.
+  void _startImageRequest() {
+    final prefix = context.l10n.chatCreateImagePrefix;
+    final typed = widget.controller.text.trim();
+    final text = typed.startsWith(prefix.trim()) ? widget.controller.text : '$prefix$typed';
+    widget.controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
   void _forgetHistory() {
     _history = null;
     _historyIndex = -1;
@@ -469,7 +481,12 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                 // the only control before the field is the + menu: images and documents.
                 _CompactOnPhone(
                   compact: widget.isMobile,
-                  child: ChatAddMenu(conversationId: id, enabled: !locked, documentKey: _documentButton),
+                  child: ChatAddMenu(
+                    conversationId: id,
+                    enabled: !locked,
+                    documentKey: _documentButton,
+                    onCreateImage: _startImageRequest,
+                  ),
                 ),
                 Expanded(
                   // Arabic typed into an English app reads right-to-left, and English or code typed

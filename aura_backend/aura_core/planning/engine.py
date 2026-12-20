@@ -36,6 +36,7 @@ from ..observability.logging import get_logger
 from ..tools.coding import matching_repository_tool
 from ..domain.text import fold_arabic
 from ..tools.personal_os import matching_personal_os_tool, matching_record_tool
+from ..tools.media_intent import matching_media_tool
 from ..tools.web_intent import (
     EARLIER_MARK, WEB_TOOLS_BY_PREFERENCE, has_strong_web_intent, has_web_intent, matching_web_tool,
     with_earlier_question,
@@ -398,6 +399,8 @@ def select_tool_lines(
     # of them, so the web tools could be cut from a full tool block on exactly the turn that
     # was planned to reach them (``matching_web_tool``). Such a goal ranks them first.
     web_goal = has_web_intent(goal_text)
+    # The made-file tool the goal asks for, so a full tool block never drops it (ADR-084).
+    media_tool = matching_media_tool(goal_text, [str(t.get("name", "")) for t in tools])
     scored: list[tuple[int, int, Mapping[str, Any]]] = []
     for index, tool in enumerate(tools):
         name = str(tool.get("name", ""))
@@ -408,6 +411,8 @@ def select_tool_lines(
             score += 100
         if web_goal and name in WEB_TOOLS_BY_PREFERENCE:
             score += 50 - WEB_TOOLS_BY_PREFERENCE.index(name)
+        if media_tool is not None and name == media_tool:
+            score += 60
         scored.append((-score, index, tool))
     scored.sort(key=lambda item: (item[0], item[1]))
     lines: list[str] = []
@@ -502,6 +507,11 @@ class PlanningEngine:
         # fetch_url can answer it. Skipping planning there produced "I have no current data"
         # and "I cannot access the internet" with both tools offered (2026-12-14).
         if matching_web_tool(text, available_tools):
+            return True
+        # And for made files, charts, pictures and videos (ADR-084): "generate an image of ..."
+        # reached the model alone and it said it cannot make images, with create_image offered
+        # (2026-12-20, first live picture test).
+        if matching_media_tool(text, available_tools):
             return True
         if len(text) < 40:
             return False
@@ -663,6 +673,13 @@ class PlanningEngine:
                 self._count_web_fallback(fallback_reason or "no_tool_plan")
                 steps = searched
                 fallback_reason = None
+            else:
+                # Same for a picture (ADR-084): the gate let the planner in because the message asks
+                # for one, and a plan with no create_image step answers "I can't make images".
+                drawn = _create_image_steps(goal, {t.get("name") for t in available_tools})
+                if drawn:
+                    steps = drawn
+                    fallback_reason = None
 
         if not steps:
             steps = [
@@ -1000,6 +1017,29 @@ def _web_search_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
         PlanStep(
             id=StepId("s1"), kind=StepKind.TOOL, tool="web_search",
             arguments={"query": query}, description=f"Search the web: {query}",
+            priority=goal.priority,
+        ),
+        PlanStep(
+            id=StepId("s2"), kind=StepKind.RESPOND, depends_on=(StepId("s1"),),
+            description=message, priority=goal.priority,
+        ),
+    ]
+
+
+def _create_image_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
+    """``create_image`` with the message as its prompt, then a respond step, for a picture request
+    the planner left without a tool. Empty unless the message asks for a picture and the tool is
+    offered. The safety check and the private-content confirmation still run on the call."""
+    message = goal.description.partition("\n\n")[0].strip()
+    if "create_image" not in tool_names or not message:
+        return []
+    if matching_media_tool(message, ["create_image"]) != "create_image":
+        return []
+    prompt = " ".join(message.split())[:1000]
+    return [
+        PlanStep(
+            id=StepId("s1"), kind=StepKind.TOOL, tool="create_image",
+            arguments={"prompt": prompt}, description="Make the picture",
             priority=goal.priority,
         ),
         PlanStep(

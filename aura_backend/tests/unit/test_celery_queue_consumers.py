@@ -26,6 +26,10 @@ DELIBERATELY_UNCONSUMED: dict[str, str] = {
         "the legacy learning path that enqueues it is slated for removal or a 410 (audit FSA-043, "
         "Phase 3); until then the task must not start running un-curated datasets past ADR-008"
     ),
+    "tasks.render_generated_file_task": (
+        "ADR-084: files and charts render inside the web process by default; the render queue is used "
+        "only when the owner adds a render worker and sets AURA_GENERATED_MEDIA_RENDER_MODE=queue"
+    ),
 }
 
 _TASK = re.compile(r'@celery_app\.task\(\s*name="([^"]+)"(?P<rest>[^)]*)\)')

@@ -28,6 +28,7 @@ from typing import Any, Awaitable, Callable, Mapping
 from ..domain.errors import ValidationError
 from ..domain.plans import (
     DEFAULT_PLAN,
+    GENERATED_KINDS,
     PLAN_CAPPABLE_TOOLS,
     PLAN_LIMIT_FIELDS,
     STORAGE_PERIOD,
@@ -37,6 +38,7 @@ from ..domain.plans import (
     PlanLimits,
     PlanToolCap,
     TokenLimitOverride,
+    generated_metric,
     daily_message_limit,
     day_period,
     day_resets_at,
@@ -498,6 +500,44 @@ class PlanService:
                 "the Engineer agent is not part of this workspace's plan", limit="engineer",
                 plan=plan.id, used=0, allowed=0,
             )
+
+    async def generated_workspace(self, user_id: str, workspace_id: str | None = None) -> str:
+        """The workspace whose plan governs what ``user_id`` makes (ADR-084): the turn's workspace
+        when the caller knows it, else the person's personal workspace."""
+        if workspace_id:
+            return workspace_id
+        return (await self.tenancy.ensure_personal(str(user_id))).id
+
+    async def admit_generated(self, workspace_id: str, user_id: str, kind: str) -> Reservation:
+        """Count one made ``kind`` (``files``, ``images``, ``videos``) for ``user_id`` this month, or
+        raise PlanLimitError (402) with ``limit`` = kind. Give it back with :meth:`release` when the
+        file was not made."""
+        await self.require_within_limits(workspace_id)
+        plan, _ = await self.entitlement(workspace_id)
+        period = period_for(self.clock.now())
+        allowed = plan.generated_allowance(kind)
+        metric = generated_metric(kind, user_id)
+        admitted, used = await self.meter.try_consume(workspace_id, metric, period, 1, allowed)
+        if not admitted:
+            raise PlanLimitError(
+                f"you have made this month's {kind} on your plan" if allowed else
+                f"your plan does not include making {kind}",
+                limit=kind, plan=plan.id, used=used, allowed=allowed,
+                resets_at=period_resets_at(period) if allowed else None,
+            )
+        return Reservation(workspace_id, metric, period, 1)
+
+    async def generated_usage(self, workspace_id: str, user_id: str) -> dict:
+        """This month's made counts for one person against the plan, and the plan's storage rules."""
+        plan, _ = await self.entitlement(workspace_id)
+        period = period_for(self.clock.now())
+        month = {}
+        for kind in GENERATED_KINDS:
+            month[kind] = {"used": await self.meter.get(workspace_id, generated_metric(kind, user_id), period),
+                           "allowed": plan.generated_allowance(kind)}
+        return {"plan": plan.id, "period": period, "month": month,
+                "allowed_bytes": plan.generated_storage_bytes,
+                "retention_days": plan.generated_retention_days or None}
 
     async def admit_storage(self, workspace_id: str, nbytes: int) -> None:
         if nbytes <= 0:

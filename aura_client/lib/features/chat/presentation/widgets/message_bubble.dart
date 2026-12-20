@@ -43,6 +43,9 @@ import 'turn_status_row.dart';
 import 'user_facing_citations.dart';
 import 'voice_playback_button.dart';
 import 'package:aura_client/features/workspaces/presentation/plan_limit_card.dart';
+import 'package:aura_client/features/generated_files/data/generated_file.dart';
+import 'package:aura_client/features/generated_files/presentation/generated_file_card.dart';
+import '../chat_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class MessageBubble extends ConsumerWidget {
@@ -106,6 +109,16 @@ class MessageBubble extends ConsumerWidget {
   bool _isLatestTurn(WidgetRef ref) {
     final latest = ref.watch(latestAssistantMessageIdProvider(message.conversationId)).value;
     return latest == null || latest == message.id;
+  }
+
+  /// The image view's Make another: a new message in this chat asking for another version.
+  void _makeAnother(BuildContext context, WidgetRef ref, GeneratedFile file) {
+    unawaited(
+      ref.read(chatViewModelProvider.notifier).sendMessage(
+            context.l10n.generatedImageMakeAnotherPrompt(file.name),
+            conversationId: message.conversationId,
+          ),
+    );
   }
 
   /// Resends this bubble's own turn -- not "the last message" (F2 / INT-108). The repository
@@ -463,6 +476,12 @@ class MessageBubble extends ConsumerWidget {
                     ],
                     // What the Engineer changed, once its answer is in: each file, and every change.
                     if (stepMessages && !isStreaming) FilesChangedCard(steps: turnMeta.steps),
+                    // The files this turn made (ADR-084), one card each, as soon as a step reports one.
+                    if (turnMeta.displayFiles.isNotEmpty)
+                      GeneratedFilesList(
+                        files: turnMeta.displayFiles,
+                        onMakeAnother: (file) => _makeAnother(context, ref, file),
+                      ),
                     if (turnMeta.steps.isNotEmpty && !stepMessages) ...[
                       const SizedBox(height: AuraSpacing.sm),
                       StepLogPanel(

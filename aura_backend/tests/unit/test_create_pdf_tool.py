@@ -50,7 +50,7 @@ async def test_it_files_a_pdf_for_the_caller_and_says_where_it_went(rig: Rig) ->
     (doc,) = await rig.store.list("u1", 10)
     assert doc.title == "خطة المشروع" and doc.media_type == "application/pdf"
     assert doc.language == "ar" and doc.page_count == 1 and doc.size_bytes > 1000
-    assert doc.id in said and "1 page," in said and "Arabic" in said and "My documents" in said
+    assert doc.id in said and "1 page," in said and "Arabic" in said and "My files" in said
     _, data = await rig.store.read("u1", doc.id)
     assert data.startswith(b"%PDF-")
 

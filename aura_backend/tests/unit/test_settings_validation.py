@@ -604,3 +604,32 @@ class TestPerUserToolSlotsDefault:
         tools = AuraSettings.from_env().tools
         assert PRODUCTION_USER_MAX_PARALLEL == 2 and tools.max_parallel == 4
         assert tools.user_max_parallel <= tools.max_parallel
+
+
+class TestImageSwitchNeverStopsStartup:
+    """2026-12-20: production failed every health check after PR #590 because
+    AURA_ALLOW_IMAGE_INFERENCE was on before its Cloudflare id and token were set. A half-set
+    picture switch leaves pictures off; it never keeps the service from starting."""
+
+    def test_a_production_like_config_with_the_switch_on_and_nothing_else_passes_the_image_check(self, env) -> None:
+        env.setenv("AURA_ENVIRONMENT", "production")
+        env.setenv("AURA_ALLOW_IMAGE_INFERENCE", "true")
+        env.setenv("AURA_GENERATED_MEDIA_SANDBOX_ENABLED", "true")
+        settings = AuraSettings.from_env()
+        assert settings.image_generation.enabled and settings.image_generation.problems()
+        try:
+            settings.validate()
+            problems: list[str] = []
+        except ConfigurationError as exc:
+            problems = exc.details["problems"]
+        assert not [p for p in problems if "IMAGE" in p or "generated" in p.lower()], problems
+
+    async def test_the_same_switch_in_development_starts_and_waits_for_the_console(self, env) -> None:
+        from aura_core.container import Container
+
+        env.setenv("AURA_ALLOW_IMAGE_INFERENCE", "true")
+        settings = AuraSettings.from_env()
+        settings.validate()
+        container = Container(settings)
+        ready, why = await container.images_ready()
+        assert ready is False and "console" in why

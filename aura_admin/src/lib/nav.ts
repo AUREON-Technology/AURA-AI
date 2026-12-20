@@ -57,6 +57,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/ai/workers-ai", label: "nav.workersAi", superAdminOnly: true },
       { href: "/ai/prompts", label: "nav.prompts" },
       { href: "/ai/tools", label: "nav.tools" },
+      // Made files, images and videos (ADR-084): GET /admin/generated-media needs Super Admin.
+      { href: "/ai/generated-media", label: "nav.generatedMedia", superAdminOnly: true },
       { href: "/ai/learning", label: "nav.learning" },
     ],
   },

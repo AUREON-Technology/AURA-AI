@@ -592,6 +592,7 @@ def _all_tools() -> dict[str, ToolSpec]:
     from aura_core.tools.documents import build_document_tools
     from aura_core.tools.drift import build_drift_tools
     from aura_core.tools.extract import build_extract_tools
+    from aura_core.tools.generated_media import build_generated_media_tools
     from aura_core.tools.research import build_research_tools
 
     tools += (
@@ -600,6 +601,9 @@ def _all_tools() -> dict[str, ToolSpec]:
         + build_extract_tools(extractor=object(), audit=object(), clock=object())
         # ADR-074: `create_pdf`, which the Container registers itself (it needs the document store).
         + build_document_tools(store=object(), renderer=object(), clock=object(), limits=object())
+        # ADR-084: the made-file tools, every one switched on.
+        + build_generated_media_tools(store=object(), clock=object(), limits=object(), renderer=object(),
+                                      images=object(), sandbox=object())
     )
     return {t.spec.name: t.spec for t in tools}
 

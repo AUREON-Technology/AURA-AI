@@ -148,7 +148,7 @@ from ..planning.evidence import (
     EvidenceDecision, EvidenceInput, has_freshness_cue, looks_self_contained, results_support_query,
 )
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
-from .turn_scope import current_turn_lookups, turn_lookup_scope
+from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
 
@@ -1555,7 +1555,13 @@ class AIKernel:
                                     caller_context=caller_context,
                                 ):
                                     if isinstance(item, StepEvent):
-                                        yield {"type": "step", **item.as_dict()}
+                                        step_frame = {"type": "step", **item.as_dict()}
+                                        if item.outcome not in (None, "running"):
+                                            # ADR-084: the files this step made, for their cards.
+                                            made = take_unshown_generated_files()
+                                            if made:
+                                                step_frame["files"] = made
+                                        yield step_frame
                                     elif isinstance(item, LoopEvent):
                                         # ADR-039: `budget`, `context_pressure`, `critic`, `stuck`.
                                         yield item.as_frame()
@@ -1955,6 +1961,8 @@ class AIKernel:
                         "engine_generations": budget.engine_generations_used,
                         "cost_usd": round(budget.cost_used_usd, 6),
                     },
+                    # ADR-084: every file this turn made (``FileRef``s), for the app's cards.
+                    "files": list(lookups.generated_files) if lookups is not None else [],
                 }
             except AuraError as exc:
                 self._error_result(

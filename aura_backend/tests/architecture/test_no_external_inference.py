@@ -915,6 +915,8 @@ class TestExtractionIsGatedNotSilent:
     """
 
     ADAPTER = "aura_core/adapters/cloudflare_clairic.py"
+    #: ADR-084: the image adapter is the one other module that may call Workers AI.
+    IMAGE_ADAPTER = "aura_core/adapters/cloudflare_images.py"
 
     def test_exactly_one_module_names_the_run_path(self) -> None:
         naming = sorted(
@@ -924,8 +926,8 @@ class TestExtractionIsGatedNotSilent:
             and _rel(p) not in SELF_EXEMPT
             and "/ai/run" in p.read_text(encoding="utf-8")
         )
-        assert naming == [self.ADAPTER], (
-            "Only the sanctioned adapter may name Workers AI's /ai/run path (ADR-038). "
+        assert naming == sorted([self.ADAPTER, self.IMAGE_ADAPTER]), (
+            "Only the sanctioned adapters may name Workers AI's /ai/run path (ADR-038, ADR-084). "
             f"Found: {naming}"
         )
 
@@ -972,3 +974,35 @@ class TestExtractionIsGatedNotSilent:
                 base_url="https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1",
             )
         assert "open-weight" in str(excinfo.value)
+
+
+class TestImagesAreGatedNotSilent:
+    """ADR-084: pictures come from one pinned Cloudflare model, only when the owner turned them on."""
+
+    ADAPTER = "aura_core/adapters/cloudflare_images.py"
+
+    def test_the_adapter_imports_the_http_client_lazily(self) -> None:
+        tree = ast.parse((BACKEND / self.ADAPTER).read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                assert "httpx" not in _dotted_imports(ast.Module(body=[node], type_ignores=[]))
+
+    def test_the_models_are_pinned(self) -> None:
+        from aura_core.config.external_inference import IMAGE_MODEL, IMAGE_SAFETY_MODEL
+
+        assert IMAGE_MODEL == "@cf/black-forest-labs/flux-1-schnell"
+        assert IMAGE_SAFETY_MODEL == "@cf/meta/llama-guard-3-8b"
+
+    def test_images_are_off_unless_the_owner_turns_them_on(self, monkeypatch) -> None:
+        from aura_core.config.settings import ImageGenerationSettings
+
+        monkeypatch.delenv("AURA_ALLOW_IMAGE_INFERENCE", raising=False)
+        assert ImageGenerationSettings.from_env().enabled is False
+
+    def test_no_image_tool_without_the_switch(self) -> None:
+        from aura_core.config.settings import load_settings
+        from aura_core.container import Container
+
+        container = Container(load_settings(refresh=True, validate=False))
+        assert container.image_generator is None
+        assert container.generated_media_status()["images"]["on"] is False
