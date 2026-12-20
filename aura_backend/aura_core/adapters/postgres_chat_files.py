@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.chat_files.ChatFileStore` (ADR-082).
 
-Reads and writes ``aura_chat_files``, which Alembic revision 0062 creates; the adapter issues no
+Reads and writes ``aura_chat_files``, which Alembic revision 0063 creates; the adapter issues no
 DDL (one schema authority, CB-20). Shares the container's ``PostgresPool``.
 
 Every statement carries the owner and the chat. The per-chat limit is checked inside the insert's

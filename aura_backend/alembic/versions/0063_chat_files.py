@@ -1,7 +1,7 @@
 """files attached to one chat, kept in its context (ADR-082)
 
-Revision ID: 0062
-Revises: 0061
+Revision ID: 0063
+Revises: 0062
 Create Date: 2026-12-20
 
 ``aura_chat_files``: one row per file a person attached to a chat. Only the text the reader got
@@ -11,15 +11,15 @@ owner's rows (``chat_files`` step). ``storage_workspace`` is the plan workspace
 whose storage meter the text was counted against, so a delete frees the same meter. Written and read only by
 ``aura_core/adapters/postgres_chat_files.py``.
 
-Downgrade drops the table, which restores 0061's schema exactly. It deletes every chat file, so
+Downgrade drops the table, which restores 0062's schema exactly. It deletes every chat file, so
 the destructive-downgrade guard applies.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0062"
-down_revision: Union[str, None] = "0061"
+revision: str = "0063"
+down_revision: Union[str, None] = "0062"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

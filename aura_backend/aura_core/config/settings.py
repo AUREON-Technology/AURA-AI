@@ -3316,12 +3316,16 @@ class TenancySettings:
     #: ``AURA_PLAN_CATALOGUE``: JSON replacing the built-in placeholder plans
     #: (``aura_core/domain/plans.py``, SaaS P1-C). Empty keeps the defaults.
     plan_catalogue_json: str = ""
+    #: ``AURA_LIMITS_DAY_TZ``: the IANA time zone a plan's daily (and hourly) limits refill in.
+    #: ``UTC`` by default, the same day the web tools' caps use; an unknown name falls back to UTC.
+    limits_day_tz: str = "UTC"
 
     @classmethod
     def from_env(cls) -> "TenancySettings":
         return cls(
             default_team_seats=_int("TEAM_DEFAULT_SEATS", 5, minimum=2, maximum=1000),
             plan_catalogue_json=(_env("PLAN_CATALOGUE", "") or "").strip(),
+            limits_day_tz=(_env("LIMITS_DAY_TZ", "UTC") or "UTC").strip(),
         )
 
 

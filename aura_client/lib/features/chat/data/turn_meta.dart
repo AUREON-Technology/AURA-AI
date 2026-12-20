@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMode, chatFileModeFrom;
 import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
+import 'package:aura_client/features/chat/data/context_snapshot.dart';
 
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
 class TurnMeta {
@@ -69,6 +70,9 @@ class TurnMeta {
   // answered and any helpers it asked. Null for a turn that named its persona, or from an older
   // backend.
   final TurnRoute? route;
+  // How full this turn's context was (2026-12-20), for the chat's context meter. Null from an older
+  // backend.
+  final ContextSnapshot? contextSnapshot;
   // Client-side only: on the reply that carries on a held turn after the person approved its calls,
   // the agent that led the held turn -- so the reply is labelled with it ("<agent> · after your
   // approval") rather than the generic name the resend was asked under.
@@ -111,6 +115,7 @@ class TurnMeta {
     this.skillProposal,
     this.skillProposalResolved = false,
     this.route,
+    this.contextSnapshot,
     this.continuesAgent,
     this.continuedBelow = false,
     this.chatFiles = const [],
@@ -152,6 +157,7 @@ class TurnMeta {
     SkillProposal? skillProposal,
     bool? skillProposalResolved,
     TurnRoute? route,
+    ContextSnapshot? contextSnapshot,
     String? continuesAgent,
     bool? continuedBelow,
   }) {
@@ -186,6 +192,7 @@ class TurnMeta {
       skillProposal: skillProposal ?? this.skillProposal,
       skillProposalResolved: skillProposalResolved ?? this.skillProposalResolved,
       route: route ?? this.route,
+      contextSnapshot: contextSnapshot ?? this.contextSnapshot,
       continuesAgent: continuesAgent ?? this.continuesAgent,
       continuedBelow: continuedBelow ?? this.continuedBelow,
       chatFiles: chatFiles,
@@ -222,6 +229,7 @@ class TurnMeta {
         if (skillProposal != null) 'skill_proposal': skillProposal!.toJson(),
         if (skillProposalResolved) 'skill_proposal_resolved': true,
         if (route != null) 'route': route!.toJson(),
+        if (contextSnapshot != null) 'context': contextSnapshot!.toJson(),
         'continues_agent': ?continuesAgent,
         if (continuedBelow) 'continued_below': true,
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
@@ -296,6 +304,7 @@ class TurnMeta {
           : null,
       skillProposalResolved: json['skill_proposal_resolved'] == true,
       route: TurnRoute.tryParse(json['route']),
+      contextSnapshot: ContextSnapshot.tryParse(json['context']),
       continuesAgent: json['continues_agent']?.toString(),
       continuedBelow: json['continued_below'] == true,
       chatFiles: json['chat_files'] is List

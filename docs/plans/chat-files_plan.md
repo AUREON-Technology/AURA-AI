@@ -14,7 +14,7 @@ ADR: `docs/architecture/082-chat-files-in-context.md`.
 
 ## Backend (`aura_backend`)
 - `domain/chat_files.py` (record, fitting), `ports/chat_files.py`, in-memory and Postgres adapters,
-  migration `0062_chat_files` (additive; downgrade drops the table).
+  migration `0063_chat_files` (additive; downgrade drops the table).
 - `api/chat_files.py`: `POST/GET /chats/{session_id}/files`, `DELETE /chats/{session_id}/files/{id}`,
   `POST /chats/{session_id}/files/{id}/knowledge`; `GET /capabilities` gains `chat_files`.
 - `/chat`, `/chat/stream`: optional `use_chat_files` (default true), `images[].name`; `done` gains
@@ -30,7 +30,7 @@ ADR: `docs/architecture/082-chat-files-in-context.md`.
   top bar; under the answer "Read N files" / left-out notices. English and Arabic strings.
 
 ## Rollout
-1. Merge (owner). Migration 0062 runs on deploy.
+1. Merge (owner). Migration 0063 runs on deploy.
 2. Railway AURA-AI: `AURA_CHAT_FILES_ENABLED=true`; a prompt cap that fits files
    (`AURA_LLM_MAX_PROMPT_TOKENS` about 3000); a provider allowed private content.
 3. Phone and web test (checklist in the PR).

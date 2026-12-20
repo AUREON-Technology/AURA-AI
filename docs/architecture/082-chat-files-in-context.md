@@ -16,7 +16,7 @@ a chat to be read by that chat, on every turn, the way they attach files in othe
 
 ## Decision
 
-A chat has its own files (`aura_chat_files`, migration 0062). Only the text the reader gets out of
+A chat has its own files (`aura_chat_files`, migration 0063). Only the text the reader gets out of
 a file is kept (ADR-080); the reader is `tasks/intake.read_attachment`, with OCR for images, the
 same one project attachments use.
 

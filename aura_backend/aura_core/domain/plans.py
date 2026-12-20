@@ -7,13 +7,21 @@ catalogue with JSON of the same shape, no code change.
 
 Usage is counted per workspace per UTC calendar month (``YYYY-MM``) until billing (Plan D) moves
 the period to each subscription's own renewal date. Storage is a running total, not monthly.
+
+Daily and hourly windows (owner decision 2026-12-20, ``docs/plans/context-meter-daily-limits_plan.md``):
+a plan may also give a daily allowance of messages and of tokens, refilled at midnight in
+``AURA_LIMITS_DAY_TZ`` (UTC by default), and let any one clock hour use at most
+``hour_share_percent`` of that day. The month stays as an outer ceiling. The same counters hold all
+three, told apart by their period text: ``2026-12`` (month), ``2026-12-20`` (day) and
+``2026-12-20T14`` (hour).
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+import math
+from datetime import datetime, timedelta, timezone, tzinfo
 from types import MappingProxyType
 from typing import Any, Mapping
 
@@ -24,6 +32,8 @@ __all__ = [
     "PlanLimits",
     "Entitlement",
     "TokenLimitOverride",
+    "PlanLimitOverride",
+    "PLAN_LIMIT_FIELDS",
     "PlanToolCap",
     "PLAN_CAPPABLE_TOOLS",
     "DEFAULT_CATALOGUE",
@@ -35,6 +45,13 @@ __all__ = [
     "token_metric",
     "period_for",
     "period_resets_at",
+    "day_period",
+    "hour_period",
+    "day_resets_at",
+    "hour_resets_at",
+    "hour_allowance",
+    "daily_message_limit",
+    "limits_tz",
 ]
 
 DEFAULT_PLAN = "free"
@@ -64,6 +81,13 @@ class PlanLimits:
     #: A tool not named here falls back to the operator-wide ``AURA_TOOLS_DAILY_CAPS``; empty (the
     #: default, and what every built-in plan has until the owner sets figures) names no plan cap.
     tool_daily_calls: tuple[tuple[str, int], ...] = ()
+    #: Messages a workspace may send per day (pooled per seat like the month on Team). 0: no daily limit.
+    messages_per_day: int = 0
+    #: Model tokens each member may use per day in a workspace on this plan. 0: no daily limit.
+    tokens_per_user_per_day: int = 0
+    #: The most of a day's allowance one clock hour may use, in percent (1-99). 0 or 100: no hourly
+    #: limit. What an hour leaves unused stays in the day's total.
+    hour_share_percent: int = 0
 
     def tool_daily_cap(self, tool: str) -> int | None:
         for name, calls in self.tool_daily_calls:
@@ -87,6 +111,32 @@ class TokenLimitOverride:
 #: registry, so every worker asks the plan about exactly these tools and a cap set on one worker holds on
 #: all of them. These are the two that spend the operator's search quota and outbound bandwidth.
 PLAN_CAPPABLE_TOOLS: tuple[str, ...] = ("fetch_url", "web_search")
+
+
+#: The figures a SuperAdmin may set per plan in the console (``PlanLimitOverride``), in the order the
+#: console shows them. Each is a non-negative integer; 0 means "no limit" for that window.
+PLAN_LIMIT_FIELDS: tuple[str, ...] = (
+    "messages_per_day", "hour_share_percent", "tokens_per_user_per_day",
+    "messages_per_month", "tokens_per_user_per_month",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PlanLimitOverride:
+    """A SuperAdmin's limits for one plan, set in the console. Every field in ``PLAN_LIMIT_FIELDS``
+    replaces the catalogue's figure for that plan; deleting the row returns to the catalogue."""
+
+    plan_id: str
+    messages_per_day: int
+    hour_share_percent: int
+    tokens_per_user_per_day: int
+    messages_per_month: int
+    tokens_per_user_per_month: int
+    updated_at: datetime
+    updated_by: str
+
+    def figures(self) -> dict[str, int]:
+        return {name: int(getattr(self, name)) for name in PLAN_LIMIT_FIELDS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,13 +166,22 @@ class Entitlement:
 _BOTH = frozenset({WorkspaceKind.PERSONAL, WorkspaceKind.TEAM})
 
 DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
-    # Token allowances are placeholders sized from the message limits (a turn is ~1-3k tokens).
-    # Every plan includes the Engineer, so every customer can use the desktop IDE (owner decision
-    # 2026-12-15, docs/plans/desktop-ide-all-plans_plan.md). Free still has its own message and
-    # token limits. ``AURA_PLAN_CATALOGUE`` can still turn it off for a plan.
-    "free": PlanLimits("free", 50, False, True, 25 * _MIB, 1, 3, _BOTH, 200_000),
-    "pro": PlanLimits("pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 3_000_000),
-    "team": PlanLimits("team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000),
+    # Placeholders until the owner sets prices and limits (spec §8.1); the console's Plan limits page
+    # or ``AURA_PLAN_CATALOGUE`` replace them. Every plan includes the Engineer, so every customer can
+    # use the desktop IDE (owner decision 2026-12-15, docs/plans/desktop-ide-all-plans_plan.md).
+    # The day is the main allowance and the month a ceiling (owner decision 2026-12-20).
+    "free": PlanLimits(
+        "free", 150, False, True, 25 * _MIB, 1, 3, _BOTH, 600_000,
+        messages_per_day=10, tokens_per_user_per_day=40_000, hour_share_percent=40,
+    ),
+    "pro": PlanLimits(
+        "pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 3_000_000,
+        messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
+    ),
+    "team": PlanLimits(
+        "team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000,
+        messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
+    ),
 })
 
 
@@ -135,12 +194,17 @@ class PlanLimitError(AuraError):
 
     def __init__(
         self, message: str, *, limit: str, plan: str, used: int, allowed: int,
-        resets_at: datetime | None = None,
+        resets_at: datetime | None = None, window: str | None = None,
     ) -> None:
-        super().__init__(message, details={
+        details: dict[str, Any] = {
             "limit": limit, "plan": plan, "used": used, "allowed": allowed,
             "resets_at": resets_at.isoformat() if resets_at else None,
-        })
+        }
+        # ``hour``, ``day`` or ``month`` for a messages or tokens limit (2026-12-20). Older apps
+        # ignore it and still read ``resets_at``, which is always that window's own refill time.
+        if window is not None:
+            details["window"] = window
+        super().__init__(message, details=details)
 
 
 def token_metric(user_id: str) -> str:
@@ -150,6 +214,58 @@ def token_metric(user_id: str) -> str:
 
 def monthly_message_limit(plan: PlanLimits, seats: int) -> int:
     return plan.messages_per_month * max(seats, 1) if plan.messages_pooled_per_seat else plan.messages_per_month
+
+
+def daily_message_limit(plan: PlanLimits, seats: int) -> int:
+    return plan.messages_per_day * max(seats, 1) if plan.messages_pooled_per_seat else plan.messages_per_day
+
+
+def hour_allowance(day_allowed: int, share_percent: int) -> int:
+    """The most one clock hour may use of a day's ``day_allowed``: 0 (no hourly limit) when there is
+    no daily limit or the share is 0 or 100, else ``share_percent`` of the day rounded up, at least 1."""
+    if day_allowed <= 0 or share_percent <= 0 or share_percent >= 100:
+        return 0
+    return max(1, math.ceil(day_allowed * share_percent / 100))
+
+
+def limits_tz(name: str) -> tzinfo:
+    """The time zone days and hours refill in, from ``AURA_LIMITS_DAY_TZ``. UTC when unset or unknown:
+    a typo must not stop the gateway admitting anyone."""
+    if not name or name.strip().upper() == "UTC":
+        return timezone.utc
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(name.strip())
+    except Exception:  # noqa: BLE001 -- unknown zone or no tz database: fall back, never fail a turn
+        return timezone.utc
+
+
+def _local(at: datetime, tz: tzinfo) -> datetime:
+    at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return at.astimezone(tz)
+
+
+def day_period(at: datetime, tz: tzinfo = timezone.utc) -> str:
+    local = _local(at, tz)
+    return f"{local.year:04d}-{local.month:02d}-{local.day:02d}"
+
+
+def hour_period(at: datetime, tz: tzinfo = timezone.utc) -> str:
+    local = _local(at, tz)
+    return f"{local.year:04d}-{local.month:02d}-{local.day:02d}T{local.hour:02d}"
+
+
+def day_resets_at(at: datetime, tz: tzinfo = timezone.utc) -> datetime:
+    local = _local(at, tz)
+    start = datetime(local.year, local.month, local.day, tzinfo=tz)
+    return (start + timedelta(days=1)).astimezone(timezone.utc)
+
+
+def hour_resets_at(at: datetime, tz: tzinfo = timezone.utc) -> datetime:
+    local = _local(at, tz)
+    start = local.replace(minute=0, second=0, microsecond=0)
+    return (start + timedelta(hours=1)).astimezone(timezone.utc)
 
 
 def period_for(at: datetime) -> str:
@@ -167,6 +283,13 @@ def _non_negative_int(raw: Any, field: str, plan_id: str) -> int:
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
         raise ConfigurationError(f"plan {plan_id!r}: {field} must be a non-negative integer")
     return raw
+
+
+def _share(raw: Any, plan_id: str) -> int:
+    value = _non_negative_int(raw, "hour_share_percent", plan_id)
+    if value > 100:
+        raise ConfigurationError(f"plan {plan_id!r}: hour_share_percent must be 0 to 100")
+    return value
 
 
 def _tool_daily_calls(raw: Any, plan_id: str) -> tuple[tuple[str, int], ...]:
@@ -220,5 +343,11 @@ def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
                 spec.get("tokens_per_user_per_month", 0), "tokens_per_user_per_month", plan_id,
             ),
             tool_daily_calls=_tool_daily_calls(spec.get("tool_daily_calls"), plan_id),
+            # Optional (2026-12-20): a catalogue that names none has no daily or hourly limits.
+            messages_per_day=_non_negative_int(spec.get("messages_per_day", 0), "messages_per_day", plan_id),
+            tokens_per_user_per_day=_non_negative_int(
+                spec.get("tokens_per_user_per_day", 0), "tokens_per_user_per_day", plan_id,
+            ),
+            hour_share_percent=_share(spec.get("hour_share_percent", 0), plan_id),
         )
     return MappingProxyType(plans)

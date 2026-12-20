@@ -1128,6 +1128,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 **({"skill_proposal": result.skill_proposal} if result.skill_proposal is not None else {}),
                 # ADR-079: present only on a turn that asked for agent="auto".
                 **({"route": result.route} if result.route is not None else {}),
+                **({"context": result.context} if result.context is not None else {}),
                 **({"vision": result.vision,
                     "images_used": [{k: v for k, v in i.describe().items() if k != "bytes"}
                                     for i in turn.images]} if turn.images else {}),

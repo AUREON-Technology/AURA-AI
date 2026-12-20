@@ -61,7 +61,7 @@ test("a Super Admin's sections show all their tabs, and the active one is marked
   await sidebar(page).getByRole("link", { name: "People and billing" }).click();
   await expect(page).toHaveURL(/\/people$/);
   const people = page.getByRole("navigation", { name: "People and billing tabs" });
-  await expect(people.getByRole("link")).toHaveText(["People", "Workspaces", "Held payments", "Payments", "Pricing"]);
+  await expect(people.getByRole("link")).toHaveText(["People", "Workspaces", "Held payments", "Payments", "Pricing", "Plan limits"]);
   await expect(people.getByRole("link", { name: "People", exact: true })).toHaveAttribute("aria-current", "page");
   await people.getByRole("link", { name: "Pricing" }).click();
   await expect(page).toHaveURL(/\/people\/pricing$/);

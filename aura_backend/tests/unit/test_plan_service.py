@@ -19,6 +19,14 @@ from aura_core.plans import PlanService
 from aura_core.tenancy import TenancyService
 
 MEMBER = WorkspaceRole.MEMBER
+#: The month-only plans these tests were written for (before 2026-12-20's daily and hourly limits,
+#: which ``test_plan_windows.py`` covers): the built-in plans with no day or hour window.
+MONTHLY = {
+    "free": replace(DEFAULT_CATALOGUE["free"], messages_per_month=50, tokens_per_user_per_month=200_000,
+                    messages_per_day=0, tokens_per_user_per_day=0, hour_share_percent=0),
+    **{k: replace(DEFAULT_CATALOGUE[k], messages_per_day=0, tokens_per_user_per_day=0, hour_share_percent=0)
+       for k in ("pro", "team")},
+}
 
 
 @pytest.fixture
@@ -31,7 +39,7 @@ def services(clock, audit):
     tenancy = TenancyService(store=InMemoryTenancyStore(), clock=clock, audit=audit,
                              settings=TenancySettings(default_team_seats=5))
     plans = PlanService(entitlements=InMemoryEntitlementStore(), meter=InMemoryUsageMeter(),
-                        tenancy=tenancy, clock=clock, audit=audit, catalogue=DEFAULT_CATALOGUE)
+                        tenancy=tenancy, clock=clock, audit=audit, catalogue=MONTHLY)
     tenancy.seat_limit = plans.seat_limit
     return tenancy, plans
 
@@ -167,7 +175,7 @@ async def test_operator_and_service_unmetered(services) -> None:
 async def test_tokens_refused_once_the_member_reached_the_plan_allowance(services, clock) -> None:
     tenancy, plans = services
     ws = await _personal(tenancy)
-    allowed = DEFAULT_CATALOGUE["free"].tokens_per_user_per_month
+    allowed = MONTHLY["free"].tokens_per_user_per_month
     period = await plans.admit_tokens(ws, "u1")
     await plans.record_tokens(ws, "u1", period, allowed - 1)
     await plans.admit_tokens(ws, "u1")  # one token short: still admitted
@@ -183,12 +191,12 @@ async def test_tokens_are_per_member_never_pooled(services) -> None:
     tenancy, plans = services
     team = await tenancy.create_team("owner", "Co")
     period = await plans.admit_tokens(team.id, "owner")
-    await plans.record_tokens(team.id, "owner", period, DEFAULT_CATALOGUE["free"].tokens_per_user_per_month)
+    await plans.record_tokens(team.id, "owner", period, MONTHLY["free"].tokens_per_user_per_month)
     with pytest.raises(PlanLimitError):
         await plans.admit_tokens(team.id, "owner")
     await plans.admit_tokens(team.id, "teammate")  # a teammate's share is untouched
     assert await plans.member_tokens(team.id, ["owner", "teammate"]) == {
-        "owner": DEFAULT_CATALOGUE["free"].tokens_per_user_per_month, "teammate": 0,
+        "owner": MONTHLY["free"].tokens_per_user_per_month, "teammate": 0,
     }
 
 
@@ -198,7 +206,7 @@ async def test_a_plan_without_a_token_limit_admits_and_still_counts(services) ->
 
     tenancy, plans = services
     plans.catalogue = MappingProxyType(
-        {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], tokens_per_user_per_month=0)}
+        {**MONTHLY, "free": replace(MONTHLY["free"], tokens_per_user_per_month=0)}
     )
     ws = await _personal(tenancy)
     period = await plans.admit_tokens(ws, "u1")
@@ -212,7 +220,7 @@ async def test_tokens_reset_with_the_month(services, clock) -> None:
     tenancy, plans = services
     ws = await _personal(tenancy)
     period = await plans.admit_tokens(ws, "u1")
-    await plans.record_tokens(ws, "u1", period, DEFAULT_CATALOGUE["free"].tokens_per_user_per_month)
+    await plans.record_tokens(ws, "u1", period, MONTHLY["free"].tokens_per_user_per_month)
     with pytest.raises(PlanLimitError):
         await plans.admit_tokens(ws, "u1")
     clock.advance(32 * 24 * 3600)
@@ -225,10 +233,10 @@ async def test_a_persons_token_limit_overrides_the_plan_everywhere(clock, audit)
     tenancy = TenancyService(store=InMemoryTenancyStore(), clock=clock, audit=audit,
                              settings=TenancySettings(default_team_seats=5))
     plans = PlanService(entitlements=InMemoryEntitlementStore(), meter=InMemoryUsageMeter(),
-                        tenancy=tenancy, clock=clock, audit=audit, catalogue=DEFAULT_CATALOGUE,
+                        tenancy=tenancy, clock=clock, audit=audit, catalogue=MONTHLY,
                         token_limits=InMemoryTokenLimitStore())
     ws = (await tenancy.ensure_personal("u1")).id
-    assert await plans.token_allowance(ws, "u1") == (DEFAULT_CATALOGUE["free"].tokens_per_user_per_month, "plan")
+    assert await plans.token_allowance(ws, "u1") == (MONTHLY["free"].tokens_per_user_per_month, "plan")
 
     await plans.set_token_limit("sa@example.com", "u1", 10)
     assert await plans.token_allowance(ws, "u1") == (10, "override")

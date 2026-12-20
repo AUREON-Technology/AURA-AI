@@ -190,6 +190,13 @@ class TestFollowUp:
             assert client.get(f"{TASKS}/{first['id']}", headers=AUTH_A).json()["task"]["handoff"] is None
 
     def test_a_long_conversation_keeps_its_newest_part(self, container) -> None:
+        # Seven messages in a row: more than Free's hourly share (2026-12-20), which this test is not about.
+        from types import MappingProxyType
+
+        container.plans.catalogue = MappingProxyType({
+            k: replace(v, messages_per_day=0, tokens_per_user_per_day=0, hour_share_percent=0)
+            for k, v in container.plans.catalogue.items()
+        })
         with TestClient(_app(container)) as client:
             first = _finished(container, client, reply="old " * 2000)
             task = first

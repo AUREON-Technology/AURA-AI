@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import asyncio
 
-from ..domain.plans import Entitlement, PlanToolCap, TokenLimitOverride
+from ..domain.plans import Entitlement, PlanLimitOverride, PlanToolCap, TokenLimitOverride
 
-__all__ = ["InMemoryEntitlementStore", "InMemoryPlanToolCapStore", "InMemoryTokenLimitStore", "InMemoryUsageMeter"]
+__all__ = [
+    "InMemoryEntitlementStore", "InMemoryPlanLimitStore", "InMemoryPlanToolCapStore",
+    "InMemoryTokenLimitStore", "InMemoryUsageMeter",
+]
 
 
 class InMemoryTokenLimitStore:
@@ -36,6 +39,20 @@ class InMemoryPlanToolCapStore:
 
     async def delete(self, plan_id: str, tool: str) -> bool:
         return self._rows.pop((plan_id, tool), None) is not None
+
+
+class InMemoryPlanLimitStore:
+    def __init__(self) -> None:
+        self._rows: dict[str, PlanLimitOverride] = {}
+
+    async def list_all(self) -> list[PlanLimitOverride]:
+        return sorted(self._rows.values(), key=lambda o: o.plan_id)
+
+    async def put(self, override: PlanLimitOverride) -> None:
+        self._rows[override.plan_id] = override
+
+    async def delete(self, plan_id: str) -> bool:
+        return self._rows.pop(plan_id, None) is not None
 
 
 class InMemoryEntitlementStore:

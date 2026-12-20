@@ -48,7 +48,67 @@ __all__ = [
     "DEFAULT_HISTORY_TURNS",
     "DEFAULT_KNOWLEDGE_CHUNK_MAX_CHARS",
     "DEFAULT_MAX_KNOWLEDGE_ITEMS",
+    "context_snapshot",
+    "CONTEXT_PARTS",
 ]
+
+#: The parts the chat's context meter shows, in order (2026-12-20). ``files`` is what the person
+#: attached to this chat (shared with the attachments-in-context plan); ``summary`` is the summary of
+#: earlier messages; ``conversation`` is the messages kept in full plus the new one.
+CONTEXT_PARTS = ("instructions", "files", "knowledge", "memory", "tools", "conversation", "summary")
+_PART_OF_SECTION = {
+    ContextSection.INSTRUCTIONS: "instructions",
+    ContextSection.CAG: "instructions",
+    ContextSection.MEMORY: "memory",
+    ContextSection.KNOWLEDGE: "knowledge",
+    ContextSection.TOOL_OUTPUT: "tools",
+    ContextSection.SCRATCHPAD: "tools",
+    ContextSection.HISTORY: "conversation",
+}
+
+
+def _is_file(item: ContextItem) -> bool:
+    """A file the person attached to the chat: marked ``kind: file`` or with an ``attachment``/``file:``
+    provenance. Any other knowledge item is retrieved knowledge."""
+    if str((item.metadata or {}).get("kind") or "") == "file":
+        return True
+    return str(item.provenance or "").startswith(("attachment", "file:"))
+
+
+def context_snapshot(
+    bundle: ContextBundle, *, used: int, budget: int, window: int, reply_reserve: int,
+    conversation_tokens: int, kept_messages: int, omitted_messages: int, summarized: bool,
+) -> dict[str, Any]:
+    """What the chat's context meter shows for one turn: token counts only, never content.
+
+    ``used`` is the whole prompt; ``budget`` the most the prompt may take (the model's window less
+    the reply's room and a safety margin, or the operator's prompt cap if smaller). ``parts`` add up
+    to about ``used`` (fence rules and markers are counted under instructions)."""
+    parts = dict.fromkeys(CONTEXT_PARTS, 0)
+    for item in bundle.items:
+        if item.item_id == "history_summary":
+            parts["summary"] += item.tokens
+        elif item.section is ContextSection.KNOWLEDGE and _is_file(item):
+            parts["files"] += item.tokens
+        else:
+            parts[_PART_OF_SECTION.get(item.section, "instructions")] += item.tokens
+    parts["conversation"] += max(conversation_tokens, 0)
+    counted = sum(parts.values())
+    if used > counted:
+        parts["instructions"] += used - counted
+    return {
+        "used": int(used),
+        "budget": int(max(budget, 1)),
+        "window": int(window),
+        "reply_reserve": int(max(reply_reserve, 0)),
+        "percent": min(100, round(100 * used / max(budget, 1))),
+        "parts": {k: int(v) for k, v in parts.items()},
+        "history": {
+            "kept": int(kept_messages),
+            "summarized": bool(summarized),
+            "left_out": int(omitted_messages),
+        },
+    }
 
 logger = get_logger("context")
 
@@ -127,6 +187,9 @@ class AssembledContext:
     #: Tools whose output was produced but is not in the prompt; each has a pinned scratchpad
     #: note telling the model so (KAN-102). The kernel reports ``tool_output_dropped``.
     dropped_tools: tuple[str, ...] = ()
+    #: How full the context is, for the chat's context meter (2026-12-20): see :func:`context_snapshot`.
+    #: ``None`` for a hand-built value.
+    snapshot: dict[str, Any] | None = None
 
     @property
     def utilisation(self) -> float:
@@ -696,7 +759,19 @@ class ContextEngine:
                        "budget": bundle.budget_total},
             )
 
+        snapshot = context_snapshot(
+            bundle,
+            used=prompt_tokens,
+            budget=limit,
+            window=request.context_window,
+            reply_reserve=max_output_tokens,
+            conversation_tokens=sum(cost for _, cost in fitted.kept) + user_cost,
+            kept_messages=len(fitted.kept),
+            omitted_messages=omitted,
+            summarized=shape.had_summary and fitted.keep_block,
+        )
         return AssembledContext(
+            snapshot=snapshot,
             bundle=bundle,
             conversation=conversation,
             system_text=system_text,

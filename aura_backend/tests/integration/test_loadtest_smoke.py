@@ -52,6 +52,15 @@ def _config(**kw) -> RunConfig:
 
 
 async def _run(container, cfg: RunConfig) -> dict:
+    # The scenarios send more messages in a minute than Free's hourly share allows (2026-12-20); this
+    # smoke test is about the scenarios, so the plans keep only their monthly limits here.
+    from dataclasses import replace
+    from types import MappingProxyType
+
+    container.plans.catalogue = MappingProxyType({
+        k: replace(v, messages_per_day=0, tokens_per_user_per_day=0, hour_share_percent=0)
+        for k, v in container.plans.catalogue.items()
+    })
     async with inprocess_target(container) as target:
         container.stt_engine = _FixedTranscriptSTT()
         container.tts_engine = _TinyWavTTS()
