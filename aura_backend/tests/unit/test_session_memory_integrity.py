@@ -262,3 +262,11 @@ class TestEnvironmentOverrides:
         monkeypatch.setenv("AURA_MEMORY_PROMPT_HISTORY_MESSAGES", "0")
         monkeypatch.setenv("AURA_MEMORY_SUMMARISE_AFTER", "30")
         assert MemorySettings.from_env().summarise_after_turns == 30
+
+
+def test_a_small_cut_does_not_fold() -> None:
+    # Each fold is a summariser call; one or two messages over a tight cap wait for more.
+    small = SimpleNamespace(omitted_messages=2, snapshot={"history": {"kept": 6}})
+    large = SimpleNamespace(omitted_messages=4, snapshot={"history": {"kept": 6}})
+    assert AIKernel._shown_messages(small) is None
+    assert AIKernel._shown_messages(large) == 6

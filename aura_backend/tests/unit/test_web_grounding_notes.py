@@ -69,3 +69,8 @@ def test_a_failed_step_note_names_why() -> None:
     plan = Plan(id=PlanId.new(), goal=Goal(description="usd"), steps=(failed,), max_steps=4)
     (note,) = AIKernel._step_notes(SimpleNamespace(plan=plan))
     assert "[failed: timeout]" in note
+
+
+def test_a_deployment_with_no_web_tool_adds_no_note() -> None:
+    # Nothing could ever search, so a disclaimer on every price-shaped question only adds noise.
+    assert _NOTE("كم سعر الدولار اليوم", {"calculator"}, [], (), web_registered=False) == []
