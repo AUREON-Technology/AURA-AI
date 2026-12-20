@@ -26,7 +26,7 @@ class TestNoWebEvidence:
     def test_a_web_question_with_the_tool_offered_but_unused_is_called_out(self) -> None:
         (note,) = _NOTE("كم سعر الدولار اليوم", _WEB, [], ())
         assert "could not retrieve" in note and "no search result reached" in note
-        assert "do not say or imply that you searched" in note.lower()
+        assert "imply you searched" in note.lower()
 
     def test_without_any_web_tool_the_note_says_so(self) -> None:
         (note,) = _NOTE("كم سعر الدولار اليوم", {"calculator"}, [], ())

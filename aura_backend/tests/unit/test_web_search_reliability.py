@@ -45,10 +45,10 @@ class _Router:
         return SimpleNamespace(text=self.body, usage=None)
 
 
-def _results(n: int) -> dict:
+def _results(n: int, content: str | None = None) -> dict:
     return {"results": [
-        {"title": f"Gold {i}", "url": f"https://prices.example/{i}", "content": f"21k: {3000 + i} EGP",
-         "engine": "duckduckgo"} for i in range(n)
+        {"title": f"Gold {i}", "url": f"https://prices.example/{i}",
+         "content": content or f"21k: {3000 + i} EGP", "engine": "duckduckgo"} for i in range(n)
     ]}
 
 
@@ -155,7 +155,7 @@ class TestSearchFailures:
         assert "returned no results" in note
 
     async def test_a_search_that_worked_makes_no_excuse(self, tool_context, metrics, events, audit) -> None:
-        search = _Search(lambda r: httpx.Response(200, json=_results(3)))
+        search = _Search(lambda r: httpx.Response(200, json=_results(3, "سعر الدولار اليوم 54.10 جنيه")))
         _, outcome = await _run(
             _RESPOND_ONLY, "كم سعر الدولار اليوم", search, tool_context, metrics, events, audit,
         )

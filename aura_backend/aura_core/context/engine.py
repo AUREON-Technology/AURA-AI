@@ -119,6 +119,8 @@ DEFAULT_HISTORY_TURNS = 4
 DEFAULT_KNOWLEDGE_CHUNK_MAX_CHARS = 280
 DEFAULT_MAX_KNOWLEDGE_ITEMS = 2
 _CLIP_MARKER = " […truncated]"
+_SYSTEM_NOTE_PREFIX = "Execution note (from the system"
+_SYSTEM_NOTE_PRIORITY = 60
 #: The smallest answer a turn may be left room for before its prompt counts as overflowing
 #: the window (KAN-99).
 _MIN_OUTPUT_TOKENS = 64
@@ -546,7 +548,10 @@ class ContextEngine:
                 section=ContextSection.SCRATCHPAD,
                 channel=TrustChannel.SYSTEM,
                 relevance=0.9,
-                priority=25,
+                # The kernel's own account of what it could not do ("the search failed", "no web result
+                # reached this answer") is what keeps the model from inventing it. Packed at the
+                # default, a tight prompt cap dropped it before a knowledge chunk or a tool output.
+                priority=_SYSTEM_NOTE_PRIORITY if note.startswith(_SYSTEM_NOTE_PREFIX) else 25,
                 tokens=self._tokenizer.count(note),
                 provenance="working_memory",
                 item_id=f"scratch:{index}",

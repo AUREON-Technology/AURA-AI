@@ -797,6 +797,27 @@ class Metrics:
             ("tool", "outcome"),
         )
 
+        # ADR (evidence assessment): ``decision`` research | none, ``reason`` the kind
+        # (freshness | insufficient_evidence | verification | none), ``source`` model | keyword |
+        # skipped | fallback. ``skipped``/``fallback`` rows carry the cause in ``detail`` (bounded
+        # set: fast_mode, self_contained, no_path, already_researching, disabled, timeout, invalid,
+        # error, ...), so a miss is never invisible.
+        self.evidence_assessments_total = self._counter(
+            "evidence_assessments_total", "Pre-answer evidence assessments by outcome.",
+            ("decision", "reason", "source", "detail"),
+        )
+        self.evidence_assessment_ms = self._histogram(
+            "evidence_assessment_ms", "Time of the one evidence-assessment call (ms)."
+        )
+        # Results existed but none said anything about the question (lexical check).
+        self.research_unsupported_total = self._counter(
+            "research_unsupported_total", "Searches whose results did not address the query."
+        )
+        # An answer that declined for lack of information although no research was attempted.
+        self.unverified_abstentions_total = self._counter(
+            "unverified_abstentions_total", "Answers that said they lack information with no research tried."
+        )
+
         # -- session memory ------------------------------------------------------------
         # ``outcome``: ok | failed (the summariser raised) | empty (it returned nothing). Anything
         # but ok means a transcript excerpt stood in for the model's summary.

@@ -225,6 +225,119 @@ same `folded` count, same taint flag), so a stale concurrent fold cannot overwri
 
 No message text is logged by the new lines (counts and reasons only).
 
+### 4.7 Autonomous research: the pre-answer evidence assessment
+
+**The requirement (owner, 2026-12-20):** AURA decides for itself whether it can answer reliably, researches
+when it cannot, does not wait for the word "search", says so plainly when research fails, and does not search
+what it already knows. **What #591 had before this section:** research only for keyword requests
+(`has_strong_web_intent`) — a no-keyword question such as "who is the CEO of Twitter" never reached the planner
+(`needs_plan` False) and was answered from model memory. Probed with the real code, not assumed.
+
+**Why it must be a step before the answer.** A model's own tool calls execute nothing (ADR-006), so a model cannot
+notice mid-answer that it should look something up. The decision has to be made first.
+
+```
+message ──► skips (no model call)          ──► keyword request?  ──► research (no assessment call)
+            resumed · helper sub-turn · agent-loop persona · already researching
+            · self-contained (greeting, sum, translate, "write…") · fast mode without a freshness cue
+                                              │ no
+                                              ▼
+                 EvidenceAssessor — ONE structured call, 8 s limit, never raises
+                 reads: last messages · summary + anchors · memory · retrieved docs · session idle time
+                                              │
+                    freshness? · evidence sufficient? · conversation sufficient?   (three booleans)
+                                              │
+        needs_research = not conversation_sufficient and (freshness or not evidence_sufficient or verification)
+                                              │
+              ┌───────────────────────────────┴───────────────────────────────┐
+     lead has web_search                                       lead has no web tool
+     → request.research_query                                  → research helper (read-only, one hop,
+     → plan runs; engine adds the search                         never wider than the parent's grant)
+       if the planner scheduled none
+```
+
+**The three dimensions are separate booleans and the decision is computed in code** (`derive_decision`), so a
+confident-sounding model cannot talk its way out of research:
+
+| Dimension | Meaning | Deterministic guard on top of the model's answer |
+|---|---|---|
+| freshness | could it have changed since training? | — |
+| evidence sufficiency | does the evidence *shown* support an answer? Memory of training data is not evidence | a fresh fact with **no** evidence at all cannot be "sufficient" (`no_evidence`) |
+| conversation sufficiency | already stated in the chat, summary/anchors, memory, retrieval? | idle longer than `AURA_REASONING_EVIDENCE_CONVERSATION_MAX_AGE_S` (2 h) → not trusted for a fresh fact (`conversation_stale`) |
+
+Structured output uses the repository's convention (`EVIDENCE_SCHEMA` in the `domain/output_schema.py` subset,
+checked by `parse_structured`, a JSON-mode hint only when some provider supports it — the same rule as `/chat`
+`response_schema`). Fields: three booleans, `kind` (`freshness` / `insufficient_evidence` / `verification` /
+`none`), `reason`, `query`. Malformed output, a timeout or an error fall back to *no research requested*, i.e. the
+behaviour before this section, and are counted.
+
+**Research path without direct web tools.** If the lead persona has no `web_search`, the assessment still counts:
+the kernel runs the research agent as a helper through the same `_run_helper` boundary as a routed helper
+(read-only tools, no further delegation, same user / budget / taint, 60 s deadline) and hands its answer to the lead
+as fenced evidence. No persona grant changes. If neither a direct tool nor a helper is possible, nothing is searched
+and the grounding note says no web tool was available.
+
+**`plan_mode=fast` — exact behaviour** (tested in `TestFastModeKeepsVerificationForTimeSensitiveQuestions`):
+
+| Message in fast mode | Assessment call | Planner call | Search |
+|---|---|---|---|
+| strong request ("كم سعر الدولار اليوم", "search…", a link) | none | **none** | **yes** (was: never) |
+| has a freshness cue ("who is the current CEO…", "هل فاز…") | one | **none** | yes if the assessment says so |
+| anything else ("tell me a story") | none | none | no |
+| `plan: false` (legacy flag) | same as fast | | |
+
+Fast mode removes the *planner* from a research turn: the plan is the search and the answer, built in
+`PlanningEngine.plan(skip_model=True)`. `auto`/`plan` modes run the planner as usual; `review` still holds the plan
+for approval.
+
+**Bounded execution**
+
+* One assessment per turn: it is called from exactly one place in `run` and one in `stream`; a turn takes one of
+  them. A helper sub-turn (`delegation_depth > 0`), a resumed approval and an agent-loop persona never assess.
+  Research never triggers another assessment. Tested: `test_run_and_stream_each_assess_exactly_once`,
+  `test_a_failing_search_is_bounded_and_reported_and_not_reassessed`.
+* One research pass: the engine adds a search only when the plan holds **no** web step
+  (`web_search` / `fetch_url` / `research_topic`); a planner's own search is never doubled.
+* Timeout: `asyncio.wait_for(..., timeout + 1 s)` plus the router's own `timeout_s`; `CancelledError` is re-raised,
+  never swallowed (a cancelled turn leaves nothing running).
+* Search retries are the existing bounded ones (`max_attempts` 2, transient failures only).
+
+**The query leaves the building, so it is treated as untrusted** (`safe_query`). The model that proposes it has read
+private memory and untrusted documents. A word survives only if the person said it, or if it appears nowhere in
+the memory / documents / summary / replies the assessor read; links and e-mail addresses go unless the person typed
+them; a tainted turn searches the message itself; the kernel also runs `redact_secrets`. A poisoned document
+therefore cannot ask for a secret to be searched.
+
+**Answers that must not pretend** (`_web_grounding_notes`, system channel, ADR-006):
+no web evidence reached the turn · a helper brought nothing · the search returned nothing · **results exist but none
+addresses the question** (`results_support_query`, lexical and lenient — it catches "about something else", it does not
+fact-check). A failed step already has its own note, which now also names its error kind; the grounding note is not
+repeated for it. These notes are packed at priority 60 (was 25 like any scratchpad note) so a tight prompt cap
+drops a knowledge chunk before it drops the honesty note.
+
+**Measuring what it cannot guarantee.** `unverified_abstentions_total` counts final answers that say they lack
+information when nothing was researched (`answer_abstains`). It never changes an answer or retries; it tells you how
+often the assessor misses, so it can be tuned with data.
+
+### بالعربي — الفكرة بالتبسيط
+
+قبل كده AURA كان بيدور على النت لو الرسالة فيها كلمة زي «سعر» أو «ابحث». لو سألته «مين رئيس وزراء اليابان؟»
+كان بيجاوب من ذاكرة الموديل، ممكن تكون قديمة. الموديل نفسه مايقدرش يقرر وهو بيجاوب إنه محتاج يدوّر (ADR-006)،
+فالقرار لازم يتاخد **قبل** الإجابة.
+
+بقى فيه خطوة صغيرة قبل كل إجابة، سؤال واحد للموديل بالـ JSON: (1) هل المعلومة ممكن تكون اتغيرت؟ (2) هل عندنا
+دليل فعلاً — مش «أنا متأكد» — يدعم الإجابة؟ (3) هل المطلوب موجود أصلاً في المحادثة أو الذاكرة؟ والقرار النهائي
+**بيتحسب بكود** مش بيتاخد من كلام الموديل: لو المعلومة ممكن تتغير ومفيش أي دليل قدامنا، بندوّر حتى لو الموديل
+قال «أنا عارف». ولو المحادثة كانت ساكنة أكتر من ساعتين، الأرقام القديمة اللي فيها ماتتحسبش دليل.
+
+اللي مش محتاج بحث (تحية، عملية حسابية، ترجمة، «اكتب لي…») بيتخطى الخطوة من غير ولا استدعاء موديل. وفي
+الـ fast mode: المطلوب الواضح (سعر، خبر، رابط) بيدوّر من غير ما يستدعي الـ planner خالص، والكلام العادي يفضل
+سريع. ولو الشخصية مفيهاش بحث (زي Finance) بنشغّل الـ Research Agent كمساعد بنفس حدود الصلاحيات، من غير ما نوسّع
+صلاحيات أي شخصية.
+
+والأمان: جملة البحث بتخرج على النت، فبنعتبرها بيانات مش موثوقة: كلمة جاية من الذاكرة الخاصة أو من مستند
+مشبوه بتتشال، ومحدش يقدر يخلّي النظام يبحث عن سر.
+
 ## 5. Files changed
 
 `aura_core/domain/web_intent.py` (moved from `tools/`, now also `has_strong_web_intent`,

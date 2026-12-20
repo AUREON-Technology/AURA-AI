@@ -547,8 +547,13 @@ class PlanningEngine:
         agentic: bool = False,
         total_steps: int | None = None,
         authoring: bool = False,
+        skip_model: bool = False,
     ) -> Plan:
         """Decompose a goal into a step DAG.
+
+        ``skip_model`` is for a goal that carries ``research`` and a turn that asked for the fast
+        path (``plan_mode=fast``): the plan is the one search and the answer, built here with no
+        planner call, so a fast turn that needs the web pays for the search and nothing else.
 
         A malformed or empty model response falls back to a single ``RESPOND`` step rather than
         raising: failing the user's turn because the planner produced bad JSON would be a worse
@@ -562,6 +567,15 @@ class PlanningEngine:
         budget = min(_HARD_MAX_STEPS, max(limit, total_steps or self._max_steps))
         generation_tokens = 0
         fallback_reason: str | None = None
+
+        if skip_model and goal.research:
+            direct = _web_search_steps(goal, {t.get("name") for t in available_tools})
+            if direct:
+                self._count_web_fallback("fast_research")
+                return Plan(
+                    id=PlanId.new(), goal=goal, steps=tuple(direct[:limit]), max_steps=budget,
+                    authoring=authoring, generation_tokens=0, fallback_reason=None,
+                )
 
         rendered = self._render_prompt(
             _goal_text(goal), available_tools, limit,
@@ -623,20 +637,30 @@ class PlanningEngine:
         # usable, or failed outright. The turn then said "I have no current data" with web_search
         # offered and unused (2026-12-20: gold price, dollar rate, "ابحث عن السعر"). Search is the
         # whole point of the gate, so plan it ourselves rather than trust the model to.
-        if not any(step.kind is StepKind.TOOL for step in steps):
-            searched = _web_search_steps(goal, {t.get("name") for t in available_tools})
+        names = {t.get("name") for t in available_tools}
+        has_web_step = any(
+            step.kind is StepKind.TOOL and step.tool in WEB_TOOLS_BY_PREFERENCE for step in steps
+        )
+        if goal.research and not has_web_step:
+            # The evidence assessment decided this goal needs research. The planner's plan may hold
+            # other tools (a calculation, a note) but no web step, or none at all: add the search
+            # without touching what it planned, and never when it already scheduled one.
+            searched = _web_search_steps(goal, names)
+            if searched:
+                self._count_web_fallback(fallback_reason or "assessed_research")
+                if any(step.kind is StepKind.TOOL for step in steps):
+                    steps = [replace(searched[0], id=StepId("r1")), *steps]
+                else:
+                    steps = searched
+                fallback_reason = None
+        elif not any(step.kind is StepKind.TOOL for step in steps):
+            searched = _web_search_steps(goal, names)
             if searched:
                 logger.info(
                     "planner left a web request toolless; planned the search",
                     extra={"reason": fallback_reason or "no_tool_plan"},
                 )
-                if self._metrics is not None:
-                    try:
-                        self._metrics.planner_web_fallback_total.labels(
-                            reason=fallback_reason or "no_tool_plan"
-                        ).inc()
-                    except Exception:  # noqa: BLE001 - a metric never fails a plan
-                        logger.debug("planner fallback metric failed", exc_info=True)
+                self._count_web_fallback(fallback_reason or "no_tool_plan")
                 steps = searched
                 fallback_reason = None
 
@@ -663,6 +687,14 @@ class PlanningEngine:
             extra={"steps": len(plan.steps), "ms": round((time.perf_counter() - started) * 1000, 1)},
         )
         return plan
+
+    def _count_web_fallback(self, reason: str) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.planner_web_fallback_total.labels(reason=reason).inc()
+        except Exception:  # noqa: BLE001 - a metric never fails a plan
+            logger.debug("planner fallback metric failed", exc_info=True)
 
     def _parse_steps(
         self, text: str, *, available_tools: set[str | None], authoring: bool = False,
@@ -921,8 +953,12 @@ class PlanningEngine:
         )
 
     @staticmethod
-    def goal_from_message(message: str, *, criteria: Sequence[str] = ()) -> Goal:
-        return Goal(description=message.strip(), success_criteria=tuple(criteria))
+    def goal_from_message(
+        message: str, *, criteria: Sequence[str] = (), research: str | None = None
+    ) -> Goal:
+        return Goal(
+            description=message.strip(), success_criteria=tuple(criteria), research=research or None,
+        )
 
 
 def _web_search_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
@@ -937,9 +973,23 @@ def _web_search_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
     """
     head, _, rest = goal.description.partition("\n\n")
     message = head.strip()
-    if "web_search" not in tool_names or not message or re.search(r"https?://|www\.", message, re.I):
+    if "web_search" not in tool_names or not message:
         return []
-    if not has_strong_web_intent(message):
+    if goal.research:
+        # The query an evidence assessment wrote (already made safe to send); no keyword check.
+        query = " ".join(goal.research.split())[:300]
+        return [
+            PlanStep(
+                id=StepId("s1"), kind=StepKind.TOOL, tool="web_search",
+                arguments={"query": query}, description=f"Search the web: {query}",
+                priority=goal.priority,
+            ),
+            PlanStep(
+                id=StepId("s2"), kind=StepKind.RESPOND, depends_on=(StepId("s1"),),
+                description=message, priority=goal.priority,
+            ),
+        ]
+    if re.search(r"https?://|www\.", message, re.I) or not has_strong_web_intent(message):
         return []
     query = message
     if rest.startswith(_EARLIER_MARK):

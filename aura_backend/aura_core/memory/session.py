@@ -198,6 +198,9 @@ class SessionHistory:
     conversation: Conversation
     summary: str = ""
     summary_tainted: bool = False
+    #: Epoch seconds of the session's last write; ``0.0`` when unknown. How old the conversation's own
+    #: facts are (evidence assessment: a figure quoted before a long idle gap is not trusted).
+    updated_at: float = 0.0
 
     @property
     def tainted(self) -> bool:
@@ -627,6 +630,7 @@ class EpisodicMemory:
             # What the prompt reads: the prose, then the anchors under their header.
             summary=render_summary(state.summary, state.anchors),
             summary_tainted=state.summary_tainted,
+            updated_at=state.updated_at,
         )
 
     async def clear(self, session_id: SessionId, owner_id: UserId) -> None:

@@ -111,3 +111,28 @@ _NOTE = {
 def unbacked_action_note(language: str | None) -> str:
     """The fixed correction appended to an answer whose action claim nothing backs."""
     return _NOTE["ar" if language == "ar" else "en"]
+
+
+# -- an answer that declines for lack of information (measurement only) ------------------------
+
+_ABSTAIN_EN = re.compile(
+    r"\b(?:i\s+(?:do\s+not|don't|dont|cannot|can't|can not)\s+have\s+(?:any\s+)?(?:current|up[- ]to[- ]date|real[- ]time|live|recent|access|information|data)|"
+    r"i\s+(?:cannot|can't|can not|am\s+unable\s+to)\s+(?:access|browse|look\s+up|provide\s+(?:the\s+)?(?:current|latest|real[- ]time))|"
+    r"as\s+of\s+my\s+(?:last|latest)\s+(?:update|knowledge)|my\s+knowledge\s+cut-?off)\b",
+    re.IGNORECASE,
+)
+_ABSTAIN_AR = re.compile(
+    r"(?:لا\s+(?:املك|أملك|تتوفر|يتوفر|توجد|اقدر|أقدر)|ليس\s+لد[يى]|لا\s+لد[يى]|"
+    r"غير\s+قادر)[^.\n]{0,40}(?:معلومات|بيانات|الوصول|الاطلاع|حديثه|محدثه|لحظي)"
+)
+
+
+def answer_abstains(answer: str) -> bool:
+    """Whether ``answer`` says it lacks current information or cannot look it up.
+
+    Used to *measure* how often a turn declined with no research attempted
+    (``unverified_abstentions_total``); it never changes an answer or starts a retry. Precision over
+    recall: a miss only under-counts.
+    """
+    text = answer or ""
+    return bool(_ABSTAIN_EN.search(text) or _ABSTAIN_AR.search(fold_arabic(text)))
