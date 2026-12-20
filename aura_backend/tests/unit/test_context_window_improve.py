@@ -390,8 +390,12 @@ async def _session_after(exchanges: int) -> tuple[Conversation, str]:
     return await episodic.history(sid, uid)
 
 
-def _coverage(assembled, history: Conversation, summary: str) -> dict[int, str]:
-    """How each exchange reaches the model: verbatim, summarised, or marked as not shown."""
+def _coverage(assembled, history: Conversation, summary: str, exchanges: int | None = None) -> dict[int, str]:
+    """How each exchange reaches the model: verbatim, summarised, or marked as not shown.
+
+    ``summary`` is what the prompt reads: the model's prose and the verbatim anchors beside it. A
+    figure that survives only as an anchor still counts as reaching the model.
+    """
     verbatim = {m.content for m in assembled.conversation if m.role is not Role.SYSTEM}
     history_message = next(
         (m.content for m in list(assembled.conversation)[1:] if m.role is Role.SYSTEM), ""
@@ -401,7 +405,8 @@ def _coverage(assembled, history: Conversation, summary: str) -> dict[int, str]:
     unsummarised = [m.content for m in history]
     covered_by_marker = set(unsummarised[:marked])
     how: dict[int, str] = {}
-    for i in range(len(unsummarised) // 2 + summary.count("question ")):
+    total = exchanges if exchanges is not None else len(unsummarised) // 2 + summary.count("question ")
+    for i in range(total):
         q, a = f"question {i:02d}?", f"answer {i:02d}."
         if q in verbatim and a in verbatim:
             how[i] = "verbatim"
@@ -427,7 +432,7 @@ class TestNoHistoryHole:
         history, summary = await _session_after(9)
         assembled = self._assemble(history, summary)
 
-        how = _coverage(assembled, history, summary)
+        how = _coverage(assembled, history, summary, exchanges=9)
         assert len(how) == 9
         assert how[0] == "summarised", how
         assert set(how.values()) <= {"verbatim", "summarised"}, how
@@ -436,14 +441,14 @@ class TestNoHistoryHole:
     async def test_every_length_leaves_nothing_marked_or_lost(self) -> None:
         for exchanges in range(1, 15):
             history, summary = await _session_after(exchanges)
-            how = _coverage(self._assemble(history, summary), history, summary)
+            how = _coverage(self._assemble(history, summary), history, summary, exchanges)
             assert set(how.values()) <= {"verbatim", "summarised"}, (exchanges, how)
 
     async def test_messages_the_cap_drops_are_marked_too(self) -> None:
         history, summary = await _session_after(8)
         assembled = self._assemble(history, summary, max_prompt_tokens=120)
 
-        how = _coverage(assembled, history, summary)
+        how = _coverage(assembled, history, summary, exchanges=8)
         assert "LOST" not in how.values(), how
 
     async def test_the_session_never_holds_more_than_the_prompt_shows(self) -> None:

@@ -752,6 +752,17 @@ class ContextEngine:
         )
         duration_ms = (time.perf_counter() - started) * 1000.0
 
+        if self._metrics is not None and (omitted or summary_dropped):
+            try:
+                self._metrics.context_omitted_messages_total.inc(omitted)
+            except Exception:  # noqa: BLE001 - a metric never fails a turn
+                logger.debug("omitted-messages metric failed", exc_info=True)
+            logger.info(
+                "history left out of the prompt",
+                extra={"omitted_messages": omitted, "summary_dropped": summary_dropped,
+                       "budget": limit},
+            )
+
         if self._metrics is not None and bundle.dropped:
             logger.info(
                 "context items dropped for budget",

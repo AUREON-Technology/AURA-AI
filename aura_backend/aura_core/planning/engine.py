@@ -625,6 +625,17 @@ class PlanningEngine:
         if not any(step.kind is StepKind.TOOL for step in steps):
             searched = _web_search_steps(goal, {t.get("name") for t in available_tools})
             if searched:
+                logger.info(
+                    "planner left a web request toolless; planned the search",
+                    extra={"reason": fallback_reason or "no_tool_plan"},
+                )
+                if self._metrics is not None:
+                    try:
+                        self._metrics.planner_web_fallback_total.labels(
+                            reason=fallback_reason or "no_tool_plan"
+                        ).inc()
+                    except Exception:  # noqa: BLE001 - a metric never fails a plan
+                        logger.debug("planner fallback metric failed", exc_info=True)
                 steps = searched
                 fallback_reason = None
 

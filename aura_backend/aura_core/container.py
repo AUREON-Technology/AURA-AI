@@ -516,6 +516,7 @@ class Container:
             checkpointer=build_session_checkpointer(self.router),
             # Off (0) unless AURA_MEMORY_AUTO_CHECKPOINT_EVERY_TURNS: each one is a model call.
             auto_checkpoint_every=settings.memory.auto_checkpoint_every_turns,
+            metrics=self.metrics,
         )
 
         # The ten retrieval strategies, and a facade presenting the selected one with the

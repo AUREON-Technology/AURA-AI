@@ -1058,6 +1058,10 @@ class AIKernel:
             plan_steps = len(held.summary)
             execution_notes.append(PLAN_REVIEW_NOTE)
 
+        execution_notes.extend(self._web_grounding_notes(
+            message, {str(d.get("name", "")) for d in tool_declarations}, tool_results, caller_context,
+        ))
+
         # 7. Assemble context --------------------------------------------------------
         stage_start = time.perf_counter()
         system_prompt = await self._render_system_prompt(request, tool_declarations)
@@ -1167,7 +1171,8 @@ class AIKernel:
         # 10. Persist session state --------------------------------------------------
         # Awaited here: `run` returns one complete result, so nothing is gained by deferring it.
         await self._persist_exchange(
-            request, answer, tainted=tainted or tools_tainted, answered=not empty_unanswered
+            request, answer, tainted=tainted or tools_tainted, answered=not empty_unanswered,
+            shown_messages=self._shown_messages(assembled),
         )
 
         self._dispatch_lessons(
@@ -1456,6 +1461,7 @@ class AIKernel:
                     message, previous_reply, resume, self._previous_user(history)
                 )
                 held: _ReviewHold | None = None
+                plan_frame_open = False
                 if resume is not None or plan_decision.plan:
                     stage_start = time.perf_counter()
                     try:
@@ -1464,6 +1470,11 @@ class AIKernel:
                                 request, planner_message, tool_declarations, tainted, turn_id, correlation
                             )
                         if held is None or not (held.held or held.plan is None):
+                            # The planner call comes before the plan's first step, so until now
+                            # the person saw nothing for as long as it took (up to its timeout).
+                            if resume is None:
+                                plan_frame_open = True
+                                yield _planning_step_frame("running")
                             with generation_purpose("planner"):
                                 async for item in self._iter_execution(
                                     request, planner_message, tool_declarations, tainted,
@@ -1478,10 +1489,20 @@ class AIKernel:
                                         yield item.as_frame()
                                     elif isinstance(item, ExecutionOutcome):
                                         outcome = item
+                            if plan_frame_open:
+                                plan_frame_open = False
+                                yield _planning_step_frame(
+                                    "succeeded", (time.perf_counter() - stage_start) * 1000.0
+                                )
                     except Exception:
                         logger.warning(
                             "planning or execution failed; answering directly", exc_info=True
                         )
+                        if plan_frame_open:
+                            plan_frame_open = False
+                            yield _planning_step_frame(
+                                "failed", (time.perf_counter() - stage_start) * 1000.0
+                            )
                         outcome = None
                         planning_failed = True
                         execution_notes.append(PLANNING_FAILED_NOTE)
@@ -1526,6 +1547,11 @@ class AIKernel:
                 actions = actions_from_tool_results(tool_results)
                 if actions:
                     yield {"type": "actions", "actions": actions}
+
+                execution_notes.extend(self._web_grounding_notes(
+                    message, {str(d.get("name", "")) for d in tool_declarations}, tool_results,
+                    caller_context,
+                ))
 
                 stage_start = time.perf_counter()
                 assembled = deps.context.assemble(
@@ -1793,6 +1819,7 @@ class AIKernel:
                         request, answer, scope if mark_after_done else None, telemetry,
                         tainted=tainted or bool(getattr(outcome, "tainted", False)),
                         answered=not empty_unanswered,
+                        shown_messages=self._shown_messages(assembled),
                     ),
                 )
                 degraded_reasons = list(telemetry.degraded_reasons)
@@ -2162,6 +2189,11 @@ class AIKernel:
                     ).inc()
                 except Exception:  # noqa: BLE001 - a metric never fails a turn
                     logger.debug("agent route metric failed", exc_info=True)
+        if decision.web_assist and self._metrics is not None:
+            try:
+                self._metrics.agent_web_assist_total.labels(agent=decision.lead.base_id).inc()
+            except Exception:  # noqa: BLE001 - a metric never fails a turn
+                logger.debug("web assist metric failed", exc_info=True)
         lead = decision.lead
         return replace(request, agent=lead.base_id, custom_agent=lead.custom_agent), decision
 
@@ -2924,6 +2956,53 @@ class AIKernel:
         timings["planning"] = total - tools - replan
 
     @staticmethod
+    def _web_grounding_notes(
+        message: str, tool_names: set[str], tool_results: Sequence[tuple[str, str]],
+        caller_context: Sequence[Any],
+    ) -> list[str]:
+        """Say what the web evidence of this turn is, when the message needs the web.
+
+        A model given no search result cannot tell "the search found nothing" from "no search ran",
+        and answers a price question from memory in either case (2026-12-20: the final turn of a
+        gold-price chat computed a gram price from an invented "example" ounce price although the
+        real one was earlier in the chat). Two shapes, both on the SYSTEM channel because they are
+        the kernel's own account, not tool output (ADR-006): no web evidence reached the turn at
+        all, or a search ran and came back empty. Nothing is said when evidence is present, when
+        the message is not a web request, or when a helper agent brought it.
+        """
+        if not has_web_intent(message):
+            return []
+        searched = [text for label, text in tool_results if label in ("web_search", "fetch_url", "research_topic")]
+        helped = any(str(getattr(c, "id", "")).startswith("agent.helper.") for c in caller_context)
+        if searched or helped:
+            def _empty(text: str) -> bool:
+                try:
+                    body = json.loads(text)
+                except (TypeError, ValueError):
+                    return False
+                return isinstance(body, dict) and body.get("count") == 0 and "results" in body
+
+            if searched and all(_empty(t) for t in searched):
+                return [
+                    "Execution note (from the system, not from a tool). The web search ran and "
+                    "returned no results. Say that no source was found; do not state a current "
+                    "price, rate or news item from memory as if it were retrieved."
+                ]
+            return []
+        offered = bool(tool_names & {"web_search", "fetch_url", "research_topic"})
+        reason = (
+            "The web tools were available but no search result reached this answer"
+            if offered else "No web tool is available for this turn"
+        )
+        return [
+            f"Execution note (from the system, not from a tool). This request needs current "
+            f"information from the web. {reason}. Do not state a current price, rate, score or "
+            "news item as fact, and do not say or imply that you searched. Say plainly that you "
+            "could not retrieve it, and separate anything you offer from general knowledge or "
+            "from figures earlier in this conversation, naming which it is."
+        ]
+
+    @staticmethod
     def _execution_notes(outcome: Any) -> list[str]:
         """The step notes (below) plus the agent loop's own (ADR-039)."""
         return AIKernel._step_notes(outcome) + AIKernel._loop_notes(outcome)
@@ -2993,7 +3072,10 @@ class AIKernel:
             "no output, so you have NOT seen their results:"
         ]
         for step in (*unexecuted, *failed):
-            lines.append(f"- {step.description} [{step.status}]")
+            reason = getattr(step, "error_kind", None)
+            lines.append(
+                f"- {step.description} [{step.status}{': ' + str(reason) if reason else ''}]"
+            )
         lines.append(
             "Do not state or imply that you read, ran, or saw anything these steps would have "
             "produced, and do not substitute typical or expected content for it. Say plainly "
@@ -5022,7 +5104,8 @@ class AIKernel:
     # -- after the answer (KAN-110) -------------------------------------------------------
 
     async def _persist_exchange(
-        self, request: TurnRequest, answer: str, *, tainted: bool = False, answered: bool = True
+        self, request: TurnRequest, answer: str, *, tainted: bool = False, answered: bool = True,
+        shown_messages: int | None = None,
     ) -> None:
         """Append the exchange to session history. Never raises.
 
@@ -5041,10 +5124,31 @@ class AIKernel:
                 assistant_message=self._persistable(answer) if answered else None,
                 tainted=tainted,
             )
+            await self._fold_unshown_history(request, shown_messages)
         except Exception:
             # Losing session persistence degrades the next turn; failing this one would be
             # a worse trade.
             logger.warning("failed to persist session state")
+
+    async def _fold_unshown_history(self, request: TurnRequest, shown_messages: int | None) -> None:
+        """Summarise whatever this turn's prompt had to leave out, so the next turn can see it.
+
+        The session summarises on a message count; a prompt is bounded by tokens. When the token
+        budget could show only ``shown_messages`` of the stored history, the older ones were in
+        neither the prompt nor a summary -- the model was told only "N earlier messages are not
+        shown". Folding everything but the last ``shown_messages + 2`` (this turn's exchange) into
+        the summary closes that gap from the turn after. A turn that left nothing out does nothing.
+        """
+        episodic = self._deps.episodic
+        if shown_messages is None or episodic is None or request.session_id is None:
+            return
+        compact = getattr(episodic, "compact", None)
+        if compact is None:
+            return
+        try:
+            await compact(request.session_id, request.user_id, keep_last=max(2, shown_messages + 2))
+        except Exception:  # noqa: BLE001 - upkeep never fails a turn
+            logger.warning("folding history the prompt left out failed", exc_info=True)
 
     async def _finish_streamed_turn(
         self,
@@ -5055,6 +5159,7 @@ class AIKernel:
         *,
         tainted: bool = False,
         answered: bool = True,
+        shown_messages: int | None = None,
     ) -> None:
         """What a streamed turn still owes once its ``done`` frame is out.
 
@@ -5068,7 +5173,18 @@ class AIKernel:
             if clean_scope is not None:
                 await self._remember_session_classification(request, clean_scope)
             await self._persist_telemetry(telemetry, request)
-            await self._persist_exchange(request, answer, tainted=tainted, answered=answered)
+            await self._persist_exchange(
+                request, answer, tainted=tainted, answered=answered, shown_messages=shown_messages,
+            )
+
+    @staticmethod
+    def _shown_messages(assembled: Any) -> int | None:
+        """How many stored messages the prompt showed, when it had to leave some out; else ``None``."""
+        if not getattr(assembled, "omitted_messages", 0):
+            return None
+        history = (getattr(assembled, "snapshot", None) or {}).get("history") or {}
+        kept = history.get("kept")
+        return int(kept) if isinstance(kept, int) else None
 
     @staticmethod
     def _post_turn_key(request: TurnRequest) -> str | None:
@@ -5206,6 +5322,21 @@ def _skill_step_frame(decision: SkillDecision | None, elapsed_ms: float) -> dict
         status, description = "skipped", "No skill matched this request"
     return {**frame, "status": status, "description": description, "detail": detail,
             "elapsed_ms": round(elapsed_ms, 2)}
+
+
+def _planning_step_frame(status: str, elapsed_ms: float = 0.0) -> dict[str, Any]:
+    """The live step for the planner call itself: running, then done or failed (it falls back to a
+    direct answer, said in the frame)."""
+    descriptions = {
+        "running": "Planning the answer",
+        "succeeded": "Planned the answer",
+        "failed": "Planning failed; answering directly",
+    }
+    return {
+        "type": "step", "step_id": "plan", "kind": "plan", "status": status,
+        "description": descriptions.get(status, "Planning the answer"), "detail": "",
+        "elapsed_ms": round(elapsed_ms, 2),
+    }
 
 
 def _route_step_frame(decision: RouteDecision | None, elapsed_ms: float) -> dict[str, Any]:
