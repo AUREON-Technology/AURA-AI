@@ -91,6 +91,7 @@ client ──► POST /chat (agent="auto", previous_agent=<last lead>)
 | **S3** | The wide keyword gate treats "heat" (`الحرارة`) as a web request. Once a fallback forces a search, that false positive would cost a search on "explain heat vs temperature". | `domain/web_intent.py::_ARABIC` | Found by replaying the chat: turn 9 searched. |
 | **C1** | A summariser that returns nothing **deletes** what it was given: `folded` goes up, `summary` becomes `""`. | `memory/session.py::append`, `_summarise` | Ran it: `summary=''`, `folded=4`. |
 | **C2** | A provider failure after a good summary cuts that summary out: the fallback keeps only the newest 4000 characters. | `memory/session.py::_fallback_summary` | Ran it: after repeated failures the gold figure was gone, length exactly 4000. |
+| **A1** | Research was triggered by **keywords only**. Probed with the real code: "who is the CEO of Twitter", "من هو رئيس وزراء اليابان؟", "what is the newest iPhone", "هل فاز الأهلي؟" → planner not run, answered from model memory. Under `plan_mode=fast` even a keyword request never searched. Nothing recognised an answer like «ليس لديّ بيانات محدثة». | `planning/engine.py::needs_plan`, `planning/modes.py::_by_mode`, `kernel.py` | Ran `needs_plan` / `has_web_intent` on 8 messages; ran `decide_plan` for `fast`. Fixed by §4.7. |
 | **C3** | PR #585 closed the **message-count** gap. The **token** gap remained: when the budget cannot show N stored messages, they are in neither the prompt nor a summary — only a "N messages not shown" line. | `context/engine.py::_compress_history` | Read, plus the replayed chat at a tight cap. |
 
 ### Plausible, needs production evidence
@@ -340,6 +341,8 @@ often the assessor misses, so it can be tuned with data.
 
 ## 5. Files changed
 
+`aura_core/planning/evidence.py` (new: the assessment) · `aura_core/domain/planning.py` (`Goal.research`) ·
+`aura_core/kernel/claims.py` (`answer_abstains`) · `aura_core/prompts/library.py` (`task.evidence_assessment`) ·
 `aura_core/domain/web_intent.py` (moved from `tools/`, now also `has_strong_web_intent`,
 `with_earlier_question`) · `aura_core/tools/web_intent.py` (re-export) · `aura_core/agents/routing.py` ·
 `aura_core/planning/engine.py` · `aura_core/kernel/kernel.py` · `aura_core/memory/anchors.py` (new) ·
@@ -375,6 +378,25 @@ New: `test_web_assist_routing.py`, `test_web_grounding_notes.py`, `test_web_sear
 | Token-budget truncation | `TestTheTokenBudget` |
 | Environment overrides | `TestEnvironmentOverrides`, `test_env_cannot_reopen_the_gap` |
 | End-to-end gold chat | `test_gold_conversation_scenario.py` |
+
+Evidence assessment (`test_evidence_assessment.py`):
+
+| Required case | Test |
+|---|---|
+| Persona without direct web tools, research helper available | `TestAPersonaWithoutWebToolsCanStillResearch` (helper searches once; lead does not; never wider than the parent's grant; no helper and no tool → no search) |
+| Time-sensitive question under `plan_mode=fast` | `TestFastModeKeepsVerificationForTimeSensitiveQuestions` (assessed, researched, **zero planner calls**) |
+| Ordinary conversation under fast mode keeps the fast path | `test_ordinary_conversation_stays_on_the_fast_path`, `test_the_legacy_plan_false_flag_is_the_fast_path_too` |
+| Model confident, evidence stale or insufficient | `test_a_confident_model_with_no_evidence_is_overridden`, `test_the_same_follow_up_after_a_long_idle_gap_searches`, `TestTheDecisionIsComputedNotTrusted` |
+| Follow-up answerable from the anchors | `test_a_follow_up_answerable_from_the_anchors_does_not_search` (and the assessor was shown the anchors) |
+| Follow-up that needs new external information | `test_a_follow_up_that_needs_new_external_information_searches` |
+| Results exist but do not support the claim | `test_results_that_do_not_address_the_question_are_called_out`, `TestResultsMustAddressTheQuery` |
+| Cancellation and timeout | `test_a_slow_router_is_cut_off_at_the_timeout`, `test_cancellation_is_not_swallowed`, `test_a_cancelled_turn_leaves_nothing_running`, `test_a_slow_assessor_is_bounded_by_its_own_timeout` |
+| Not assessed twice across stream / non-stream | `TestAssessedOncePerTurnOnEveryPath` (one call per turn on each path; the helper sub-turn adds none) |
+| No duplicate search | `test_the_planner_already_scheduled_a_search_so_none_is_added` |
+| Assessment failure keeps existing behaviour | `TestAssessmentFailureChangesNothing` (raise, timeout, invalid) |
+| Research failure is communicated, bounded, not re-assessed | `test_a_failing_search_is_bounded_and_reported_and_not_reassessed`, `test_an_empty_search_says_no_source_was_found` |
+| A planted word cannot be searched | `TestTheQueryLeavesTheBuilding` |
+| Counted with its cause | `TestMetrics`, `TestSkipsAreCountedAndExact` |
 
 **What the scenario test does not prove:** no real model runs. It proves routing, planning, the search call,
 memory, and what the final prompt contains. How a real model words an answer is untested.
@@ -422,6 +444,21 @@ locally missed the e2e contract; the sweep above now covers the rest.
 8. **The client was not changed.** The `web_assist` flag in `route` relies on the client ignoring unknown route
    keys, and the web helper's step on it rendering like any other helper step (not run on a device).
 9. **No indicator while the planner runs** (see §4.4).
+10. **The assessment is only as good as the model that makes it.** The rule on top is deterministic, the three
+    answers are not. A weak model can miss freshness (a missed search) or over-claim it (an unnecessary one). The
+    skip rules keep the cost to one small call on ambiguous questions; `evidence_assessments_total` and
+    `unverified_abstentions_total` are how you find out.
+11. **Evidence age is only known for an idle session.** Within one continuous conversation a price quoted three
+    hours ago still counts as "in the conversation" — messages carry no timestamps. The idle-gap rule covers the
+    returning user, not the long session. Stamping anchors is the fix, not done.
+12. **The helper path adds a model turn** (≤ 60 s) and runs *before* the lead; with a slow provider that is the
+    most likely remaining source of a long wait. Not parallelised (ADR-079).
+13. **Honesty notes under a very small cap.** They now outrank knowledge and history in packing (priority 60), but
+    at the 400-token default the persona prompt and fences can leave no room for any note. Verified with a
+    4000-token cap in tests, observed truncated at 400 in a probe. P3 (the real cap) decides how much this matters.
+14. **`results_support_query` is lexical.** It catches results about something else; a result about the right
+    thing with the wrong number passes.
+15. **Agent-loop personas (the Engineer) are not assessed:** they plan every turn with tools anyway.
 
 ## 8. How to run the tests
 
@@ -449,7 +486,18 @@ python -m pytest tests/architecture/test_engine_boundaries.py -q
    `session_summaries_total{outcome="failed"|"empty"}` should stay near zero; `tool_calls_total{tool="web_search"}`
    attempts per turn ≤ 2; `context_omitted_messages_total` flat on short chats.
 6. **Latency:** p95 of `tool_duration_seconds{tool="web_search"}` and of turns with `web_assist` (this settles P2).
-7. **Failure drill (staging only):** stop SearXNG, ask for the dollar rate → the answer must say it could not
+7. **Evidence assessment** (set `AURA_REASONING_EVIDENCE_ASSESSMENT=true`, the default, on a model provider):
+   ask "who is the current CEO of Twitter" in a fresh chat with no search word → expect a `web_search` step and
+   `evidence_assessments_total{decision="research",source="model"}`; ask "what is the capital of France" →
+   `decision="none"`, no search; ask "hi" → `source="skipped",detail="self_contained"`.
+8. **Fast mode:** repeat with `plan_mode=fast`: the CEO question still searches (check `plans_created_total` does not
+   move for it), "tell me a story" does not and shows `detail="fast_mode"`.
+9. **Helper path:** pin the Finance Advisor, ask the CEO question → a `route`-less helper step ("Research Agent")
+   and one `web_search`.
+10. **Rates:** `evidence_assessments_total{source="fallback"}` should stay small (`detail` = timeout / invalid /
+    error); a high rate means the assessor's model or timeout (`AURA_REASONING_EVIDENCE_ASSESSMENT_TIMEOUT_S`) needs
+    attention. `unverified_abstentions_total` should fall after deploy.
+11. **Failure drill (staging only):** stop SearXNG, ask for the dollar rate → the answer must say it could not
    retrieve it, and must not give a number.
 
 ## 10. Decisions that are yours
