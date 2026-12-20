@@ -98,9 +98,9 @@ client ──► POST /chat (agent="auto", previous_agent=<last lead>)
 | ID | Question | What would settle it |
 |---|---|---|
 | **P1** | Which agent led each turn of the real chat? Turn 1's citation `agent.helper.0` says it was routed with a helper; turn 2 being `sticky` to a lead without web tools is the inference. | The turn's `route` field (`aura.route` telemetry, `done` frame). |
-| **P2** | Why the chat "hung". Candidates: helpers run **one after another before the lead** (each up to 120 s); the planner call (up to `AURA_LLM_TIMEOUT_S`); up to two attempts at 15 s on a failing search; and — until now — no frame at all while the planner ran. | Planner and helper latency in logs; `tool_calls_total`/`tool_duration_seconds` for `web_search`. |
+| **P2** | Why the chat "hung". Candidates: helpers run **one after another before the lead** (each up to 120 s); the planner call (up to `AURA_LLM_TIMEOUT_S`); up to two attempts at 15 s on a failing search; and no frame at all while the planner runs (§4.4). | Planner and helper latency in logs; `tool_calls_total`/`tool_duration_seconds` for `web_search`. |
 | **P3** | The real `AURA_LLM_MAX_PROMPT_TOKENS` on Railway. It is set; its value is not readable from here. At the 400-token default no real memory fits. | Railway variables (value). |
-| **P4** | SearXNG health: URL correct, `json` format enabled, engines responsive. A deployment shows `SUCCESS` (2026-12-17); that is all that was seen. | One real `GET <AURA_WEB_SEARCH_URL>/search?q=test&format=json`. |
+| **P4** | SearXNG health. Static config is right (`deploy/searxng/settings.yml`: `json` enabled, limiter off, private network, `use_default_settings`), and a deployment shows `SUCCESS` (2026-12-17). Unknown: whether it answers, and whether its default public engines (Google, Bing, DuckDuckGo…) return results from a datacenter address or answer CAPTCHA — `web_search` already reports `unresponsive_engines` in its result, so this is visible in one real call. | One real `GET <AURA_WEB_SEARCH_URL>/search?q=gold+price&format=json` from inside the network; read `count` and `unresponsive_engines`. |
 
 ### Checked and found sound
 
@@ -164,11 +164,27 @@ returned nothing*, or (existing) *a planned step failed*, now with its error kin
 says: do not state a price as fact, do not say you searched, separate general knowledge from retrieved
 figures.
 
-### 4.4 Execution feedback
+### 4.4 Execution feedback — what was done, and what was tried and removed
 
-Streaming now emits a `plan` step frame (`running` → `succeeded`/`failed`) around the planner call. Before, the
-first frame after routing came *after* the planner, so a slow planner looked like a freeze. Plan steps (including
-`web_search` with its query) already streamed. The client renders unknown step kinds from `description`.
+Already streamed before this work: a `route` frame ("Finance Advisor answers, with help from Research Agent"),
+one frame per helper (running → done / failed / timed out), and one frame per plan step, including
+`web_search` with its query. The new web helper therefore shows up as a visible, labelled step; its label is
+the first paragraph of its task only.
+
+**Tried and removed:** a `plan` frame around the planner call. CI rejected it: `tests/e2e` pins the stream's step
+frames to the plan's own steps, and a strict xfail probes for any extra frame. Emitting it only when the planner
+is slow means iterating the planner in a separate task, which loses the contextvars that carry the data
+classification (`current_data_scope`) — not acceptable for a UX nicety.
+
+**So the gap remains:** while the planner runs (up to `AURA_LLM_TIMEOUT_S`), the client sees nothing new. The safe
+fix is a client-side "thinking" indicator that starts after the route frame and ends at the first step or token.
+That is a client change and was not made.
+
+### بالعربي — ليه الـ hang كان بيحس؟
+
+بين ما الـ router يختار الشخصية وبين أول خطوة في الخطة، في استدعاء موديل (الـ planner) ممكن ياخد وقت. في الفترة
+دي مفيش أي frame بيوصل للمستخدم، فبيحس إن حاجة هنجت. حاولت أضيف frame للتخطيط لكن اتكسر عقد موثّق في
+الـ tests، ومحتاج تغيير في الـ client. فسبتها كحد معروف وكتبت الحل الصح (مؤشر في الـ client).
 
 ### 4.5 Context integrity
 
@@ -272,8 +288,11 @@ RESULTS_PLACEHOLDER
    current facts ("who is the minister now") is left to the planner.
 6. **Helpers are sequential and stateless.** The web helper sees only its task text. Parallel helpers would cut
    latency but change a documented design (ADR-079); not done.
-7. **Two existing client behaviours untouched:** the client keeps sending `previous_agent`; stickiness itself is unchanged for
-   non-web messages.
+7. **Stickiness is unchanged for non-web messages.** The client still sends `previous_agent` and a short
+   follow-up still keeps the previous persona; only web requests get a helper.
+8. **The client was not changed.** The `web_assist` flag in `route` relies on the client ignoring unknown route
+   keys, and the web helper's step on it rendering like any other helper step (not run on a device).
+9. **No indicator while the planner runs** (see §4.4).
 
 ## 8. How to run the tests
 
