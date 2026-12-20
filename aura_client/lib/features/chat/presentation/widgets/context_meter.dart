@@ -61,6 +61,7 @@ class ContextMeterButton extends ConsumerWidget {
     final percent = snapshot.percent;
     final color = contextMeterColor(palette, percent);
     final label = context.l10n.chatContextMeterTooltip(percent);
+    final percentText = '$percent%';
     return Semantics(
       button: true,
       label: label,
@@ -80,7 +81,7 @@ class ContextMeterButton extends ConsumerWidget {
                 children: [
                   ContextRing(percent: percent, color: color, track: palette.surfaceVariant, size: 24),
                   const SizedBox(width: AuraSpacing.xs),
-                  Text('$percent%', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+                  Text(percentText, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
                 ],
               ),
             ),
