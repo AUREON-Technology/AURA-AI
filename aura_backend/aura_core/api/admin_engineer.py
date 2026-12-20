@@ -24,12 +24,22 @@ from typing import Any, Callable
 
 from ..observability.logging import get_logger
 
-__all__ = ["register_engineer_activity_ops"]
+__all__ = ["REASON_NO_OPERATOR_READ", "REASON_STORE_UNAVAILABLE", "register_engineer_activity_ops"]
 
 logger = get_logger("api.admin_engineer")
 
 #: How many of the newest runs the totals count; the page lists at most this many.
 _MAX_ROWS = 500
+
+#: Stable reason codes for "the run history could not be read" (UX-025, WP-UX-12). The console maps
+#: a code to its own localized sentence; the English ``reason`` stays beside it as a fallback for
+#: one release so an older console keeps working. Add a code, never rename one.
+REASON_NO_OPERATOR_READ = "no_operator_read"
+REASON_STORE_UNAVAILABLE = "store_unavailable"
+_REASON_TEXT = {
+    REASON_NO_OPERATOR_READ: "this deployment's run store has no operator read",
+    REASON_STORE_UNAVAILABLE: "the run store is unavailable",
+}
 
 
 def register_engineer_activity_ops(
@@ -68,8 +78,8 @@ def register_engineer_activity_ops(
         return JSONResponse(content=body, headers={"Cache-Control": "no-store"})
 
 
-def _no_runs(reason: str) -> dict[str, Any]:
-    return {"available": False, "reason": reason, "total": 0, "truncated": False, "people": 0,
+def _no_runs(code: str) -> dict[str, Any]:
+    return {"available": False, "reason_code": code, "reason": _REASON_TEXT[code], "total": 0, "truncated": False, "people": 0,
             "by_status": {}, "by_tool": {}, "recent": []}
 
 
@@ -77,17 +87,18 @@ async def _runs(container: Any, *, since: datetime, limit: int) -> dict[str, Any
     store = getattr(container, "engineer_runs", None)
     read = getattr(store, "list_recent_across_users", None)
     if read is None:
-        return _no_runs("this deployment's run store has no operator read")
+        return _no_runs(REASON_NO_OPERATOR_READ)
     try:
         # One row past the cap tells whether the window holds more than the totals count.
         rows = list(await read(since=since, limit=_MAX_ROWS + 1))
     except Exception:  # noqa: BLE001 -- the page says what it could not read; it does not 500
         logger.warning("engineer activity: run store unavailable", exc_info=True)
-        return _no_runs("the run store is unavailable")
+        return _no_runs(REASON_STORE_UNAVAILABLE)
     truncated = len(rows) > _MAX_ROWS
     rows = rows[:_MAX_ROWS]
     return {
         "available": True,
+        "reason_code": None,
         "reason": None,
         "total": len(rows),
         "truncated": truncated,

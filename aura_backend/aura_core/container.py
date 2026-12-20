@@ -2337,7 +2337,7 @@ class Container:
         return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
 
     def _build_tool_preapprovals(self) -> Any:
-        """Postgres where the deployment has one (migration 0059), else in memory."""
+        """Postgres where the deployment has one (migration 0060), else in memory."""
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_tool_preapprovals import PostgresToolPreapprovalStore
 
@@ -2477,7 +2477,20 @@ class Container:
         return PushNotifier(
             store, sender, include_detail=push.include_detail,
             settings=self.notification_settings, wall_clock=lambda: self.clock.now(),
+            session_resolver=self._push_session_kind,
         )
+
+    async def _push_session_kind(self, user_id: str, session_id: str) -> tuple[str, str]:
+        """Which kind of session holds a call, for the approval push's route (UX-002): a cloud session
+        (``cloud``), a phone-linked IDE session (``ide`` with its link id) or neither (``local``)."""
+        cloud = getattr(self, "cloud_sessions", None)
+        if cloud is not None and await cloud.get(user_id, session_id) is not None:
+            return "cloud", ""
+        remote = getattr(self, "remote_control", None)
+        found = await remote.get_session(user_id, session_id) if remote is not None else None
+        if found is not None:
+            return "ide", found.link_id
+        return "local", ""
 
     def _build_prompt_pins(self) -> Any:
         """Prompt-version pins (INT-004). Postgres-backed with the other stores, so a pin reaches

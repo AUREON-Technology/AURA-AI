@@ -3990,6 +3990,11 @@ class AuraSettings:
                     "AURA_TOOLS_FILES_ROOT is one directory shared by every user: set "
                     "AURA_TOOLS_FILES_PER_USER=true (each user gets their own directory), or set "
                     "AURA_TOOLS_FILES_SHARED_ACKNOWLEDGED=true if sharing it is intended")
+            # UX-032 / R8: the headline of a held action would show on a lock screen.
+            if self.push.include_detail:
+                problems.append(
+                    "AURA_PUSH_INCLUDE_DETAIL must be false in staging/production: a push shows on a lock "
+                    "screen, so its text stays generic")
             # SEC-05: a single debug flag currently turns every endpoint into an
             # unauthenticated one operating as a fixed mock user.
             if self.debug:

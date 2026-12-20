@@ -16,7 +16,11 @@ from ..domain.push import MAX_TOKEN_CHARS, PLATFORMS, PushDevice, PushMessage
 from ..observability.logging import get_logger
 from ..ports.push import PushDeviceStore, PushSender
 
-__all__ = ["PushNotifier"]
+__all__ = ["PushNotifier", "SESSION_KINDS"]
+
+#: Where an approval push should open (FR-UX-01): the phone's own chat, a phone-linked IDE session, a
+#: cloud session, or the paused run of an unattended agent. The client's ``routeForPush`` keys on it.
+SESSION_KINDS = ("local", "ide", "cloud", "agent_run")
 
 logger = get_logger("push")
 
@@ -30,6 +34,7 @@ class PushNotifier:
         self, store: PushDeviceStore, sender: PushSender | None, *, include_detail: bool = False,
         clock: Callable[[], float] = time.monotonic, metrics: Any = None,
         settings: Any = None, wall_clock: Callable[[], datetime] | None = None,
+        session_resolver: Any = None,
     ) -> None:
         self._store = store
         self._sender = sender
@@ -42,6 +47,10 @@ class PushNotifier:
         #: every push is allowed -- the behaviour before settings were consulted.
         self._settings = settings
         self._wall = wall_clock or (lambda: datetime.now(timezone.utc))
+        #: ``async (user_id, session_id) -> (session_kind, link_id)``: which kind of session a held call
+        #: belongs to, so the tap opens the page that shows the approval (UX-002). Without one every
+        #: approval push says ``local``, as before.
+        self._resolve_session = session_resolver
 
     @property
     def delivering(self) -> bool:
@@ -85,10 +94,26 @@ class PushNotifier:
             logger.warning("could not read notification settings; allowing the push", exc_info=False)
             return True
 
+    async def _session_of(self, user_id: str, session_id: str) -> tuple[str, str]:
+        """``(session_kind, link_id)`` for a session; ``("local", "")`` when it cannot be told."""
+        if self._resolve_session is not None and session_id:
+            try:
+                kind, link = await self._resolve_session(user_id, session_id)
+                if kind in SESSION_KINDS:
+                    return kind, link or ""
+            except Exception:  # noqa: BLE001 -- a push is a nudge; a lookup failure must not lose it
+                logger.warning("could not tell the session kind; sending a local approval push", exc_info=False)
+        return "local", ""
+
     async def notify_approval_needed(self, user_id: str, *, headline: str = "", turn_id: str = "",
-                                     session_id: str = "", task_id: str = "") -> int:
+                                     session_id: str = "", task_id: str = "", session_kind: str = "",
+                                     link_id: str = "", run_id: str = "", agent_id: str = "") -> int:
         """Push "something is waiting for you" to the user's devices; how many accepted it. Never
-        raises: a push is a nicety and must not break the turn that triggered it."""
+        raises: a push is a nicety and must not break the turn that triggered it.
+
+        ``session_kind`` (``local``, ``ide``, ``cloud``, ``agent_run``) and ``link_id`` tell the phone which
+        page shows the approval card. Left empty they are worked out from ``session_id``; an unattended
+        agent run (R9c) passes ``session_kind="agent_run"`` with its ``run_id`` and ``agent_id``."""
         if self._sender is None:
             return 0
         if not await self._allowed(user_id, NotificationKind.APPROVAL_PENDING):
@@ -102,11 +127,35 @@ class PushNotifier:
             for key in sorted(self._last, key=self._last.get)[:2500]:
                 self._last.pop(key, None)
         body = " ".join(headline.split())[:100] if (self._detail and headline.strip()) else "A step is waiting for your approval."
-        data = {"type": "approval_needed", "turn_id": turn_id, "session_id": session_id}
+        if session_kind not in SESSION_KINDS:
+            session_kind, link_id = await self._session_of(user_id, session_id)
+        data = {"type": "approval_needed", "turn_id": turn_id, "session_id": session_id, "session_kind": session_kind}
+        if link_id:
+            data["link_id"] = link_id
+        if run_id:  # an unattended run waiting for a person (R9c): the tap opens that paused run
+            data["run_id"] = run_id
+        if agent_id:
+            data["agent_id"] = agent_id
         if task_id:  # a held task: the tap opens that task, not a chat session (WP-06, INT-001)
             data["task_id"] = task_id
         message = PushMessage(title="AURA needs you", body=body, collapse_key="approval", data=data)
         return await self._deliver(user_id, message)
+
+    async def notify_agent_paused(self, user_id: str, *, agent_id: str) -> int:
+        """Push that an agent paused itself after repeated failures (R9b) -- generic words, ids only,
+        so the tap opens that agent's page. Never raises."""
+        if self._sender is None:
+            return 0
+        try:
+            if not await self._allowed(user_id, NotificationKind.RUN_FAILED):
+                return 0
+            message = PushMessage(
+                title="AURA", body="An agent was paused after repeated failures.",
+                collapse_key=f"agent-{agent_id}", data={"type": "agent_paused", "agent_id": agent_id},
+            )
+            return await self._deliver(user_id, message)
+        except Exception:  # noqa: BLE001
+            return 0
 
     async def notify_task_update(self, user_id: str, *, kind: str, task_id: str) -> int:
         """Push that a project needs a look (``plan_ready``) or is done (``task_finished``), in

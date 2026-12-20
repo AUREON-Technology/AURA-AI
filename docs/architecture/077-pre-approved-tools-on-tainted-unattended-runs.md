@@ -169,7 +169,7 @@ Accepted the same day; ownership: WP-TL-03 owns pre-approvals (WP-AG-09 is folde
 **Built and tested** (`test_tool_preapprovals_policy.py`, `_scope.py`, `_routes.py`, `_domain.py`, the store cases on a real Postgres, and an
 end-to-end audit test on a real Postgres):
 
-- the record and the section 5 rule as code (`preapproval_refusal`), the store (migration 0059), owner-only routes, erasure and export;
+- the record and the section 5 rule as code (`preapproval_refusal`), the store (migration 0060), owner-only routes, erasure and export;
 - `ToolContext.unattended`, a constructor argument only a runner can pass (a request has no such field; a truthy string is not `True`;
   a delegated child starts held), and `ToolContext.taint_sources`, recorded where a tool or a guard taints the run;
 - the branch: `ToolRegistry` asks the store **live** (so a revoke is effective on the next call) only for a call that is

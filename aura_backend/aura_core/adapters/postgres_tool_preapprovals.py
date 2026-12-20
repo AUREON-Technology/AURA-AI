@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.tool_preapprovals.ToolPreapprovalStore` (WP-TL-03, DATA-TL-02).
 
-Table owned by Alembic revision 0059; no DDL here, and no other module names the table.
+Table owned by Alembic revision 0060; no DDL here, and no other module names the table.
 
 At most one *active* row per (owner, agent, tool) is enforced by a partial unique index, so two concurrent
 grants cannot both insert; the loser reads the winner's row. The per-agent limit is checked under a

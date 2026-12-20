@@ -639,7 +639,7 @@ async def _erase_core(
         await step("tool_usage", lambda: tool_usage.delete_all_for_owner(owner))
     tool_preapprovals = getattr(container, "tool_preapprovals", None)
     if tool_preapprovals is not None:
-        # WP-TL-03 (migration 0059): the person's standing tool approvals, revoked ones included. The
+        # WP-TL-03 (migration 0060): the person's standing tool approvals, revoked ones included. The
         # table keys on a plain text owner with no FK to users, so the account-row cascade never reaches it.
         await step("tool_preapprovals", lambda: tool_preapprovals.delete_all_for_owner(owner))
     feedback =getattr(container, "feedback", None)

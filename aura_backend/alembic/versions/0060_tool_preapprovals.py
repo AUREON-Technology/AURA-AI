@@ -1,7 +1,7 @@
 """per-agent tool pre-approvals (WP-TL-03, ADR-077)
 
-Revision ID: 0059
-Revises: 0058
+Revision ID: 0060
+Revises: 0059
 Create Date: 2026-12-17
 
 ``aura_tool_preapprovals``: one row per standing approval of one named tool for one agent, by the person who
@@ -14,15 +14,15 @@ index allows only one *active* row per (owner, agent, tool), and approving again
 ``owner_id`` is the person's id with no foreign key (people are not rows in this database); account erasure
 deletes by owner. ``agent_ref`` is a built-in persona id or the id of one of the owner's own agents.
 
-Downgrade drops the table, which restores 0058's schema exactly. It deletes the approvals, so the
+Downgrade drops the table, which restores 0059's schema exactly. It deletes the approvals, so the
 destructive-downgrade guard applies.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0059"
-down_revision: Union[str, None] = "0058"
+revision: str = "0060"
+down_revision: Union[str, None] = "0059"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

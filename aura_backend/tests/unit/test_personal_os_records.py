@@ -444,3 +444,47 @@ class TestKernelWiring:
             user, kind=RecordKind.FINANCE_RECORD
         )
         assert len(records) == 1 and records[0].fields["amount"] == 100
+
+
+class TestTaskProject:
+    """A task may belong to a project (KAN-328). The in-memory store has no project table, so ownership
+    is pinned against Postgres (``tests/load/test_synced_personal_os_postgres.py``); here the tool surface
+    and the store's filter."""
+
+    PROJECT = "7d9f3a0e-2b1c-4c55-9b0a-3c1f6d2e8a11"
+
+    async def _tool(self, store, name: str):
+        return {t.spec.name: t for t in build_personal_os_crud_tools(store)}[name]
+
+    def _ctx(self) -> ToolContext:
+        return ToolContext(user_id=UserId("test-user"), correlation_id="c", deadline_s=30.0, metadata={})
+
+    async def test_create_list_filter_and_unlink(self, store) -> None:
+        ctx = self._ctx()
+        create, listing = await self._tool(store, "create_task"), await self._tool(store, "list_tasks")
+        update = await self._tool(store, "update_task")
+        made = await create.execute({"title": "linked", "project_id": self.PROJECT.upper()}, ctx)
+        await create.execute({"title": "loose"}, ctx)
+        task_id = made.rstrip(".").split()[-1]
+        stored = await store.get(PersonalOsRecordId(task_id), owner_id=ctx.user_id)
+        assert stored.fields["project_id"] == self.PROJECT, "stored as a canonical lower-case UUID"
+        shown = await listing.execute({"project_id": self.PROJECT}, ctx)
+        assert "linked" in shown and "loose" not in shown
+        everything = await listing.execute({}, ctx)
+        assert "linked" in everything and "loose" in everything
+        await update.execute({"record_id": task_id, "project_id": ""}, ctx)
+        assert "No tasks" in await listing.execute({"project_id": self.PROJECT}, ctx)
+
+    async def test_a_project_id_that_is_not_a_uuid_is_the_models_mistake(self, store) -> None:
+        from aura_core.domain.errors import ToolExecutionError
+
+        create, listing = await self._tool(store, "create_task"), await self._tool(store, "list_tasks")
+        with pytest.raises(ToolExecutionError):
+            await create.execute({"title": "x", "project_id": "my project"}, self._ctx())
+        with pytest.raises(ToolExecutionError):
+            await listing.execute({"project_id": "my project"}, self._ctx())
+
+    async def test_other_record_kinds_have_no_project_argument(self, store) -> None:
+        tools = {t.spec.name: t for t in build_personal_os_crud_tools(store)}
+        for name in ("create_calendar_event", "list_calendar_events", "create_finance_record"):
+            assert "project_id" not in {p.name for p in tools[name].spec.parameters}, name

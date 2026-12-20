@@ -1,5 +1,5 @@
 """Push notifications (ADR-060)."""
 
-from .notifier import PushNotifier
+from .notifier import SESSION_KINDS, PushNotifier
 
-__all__ = ["PushNotifier"]
+__all__ = ["SESSION_KINDS", "PushNotifier"]

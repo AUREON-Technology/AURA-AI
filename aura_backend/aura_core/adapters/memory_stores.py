@@ -602,10 +602,12 @@ class InMemoryPersonalOsStore:
 
     async def list_for_owner(
         self, owner_id: UserId, *, kind: RecordKind | None = None, limit: int = 100,
+        project_id: str | None = None,
     ) -> list[PersonalOsRecord]:
         matches = [
             r for r in self._records.values()
             if r.owner_id == owner_id and (kind is None or r.kind == kind)
+            and (not project_id or (r.kind is RecordKind.TASK and r.fields.get("project_id") == project_id))
         ]
         matches.sort(key=lambda r: r.created_at, reverse=True)
         return matches[:limit]
