@@ -22,7 +22,7 @@ from typing import Any, Callable
 from ..domain.caller_context import CallerContext, safe_context_source
 from ..domain.chat_files import ChatFile, ChatFileLimit, chars_for_tokens, fit_chat_files
 from ..domain.errors import (
-    AuthorizationError, DependencyUnavailableError, NotFoundError, PayloadTooLargeError, ValidationError,
+    AuthorizationError, FeatureDisabledError, NotFoundError, PayloadTooLargeError, ValidationError,
 )
 from ..domain.identifiers import SessionId
 from ..domain.plans import PlanLimitError
@@ -117,9 +117,7 @@ def register_chat_file_ops(
 
     def store() -> Any:
         if not settings.chat_files.enabled or getattr(container, "chat_files", None) is None:
-            raise DependencyUnavailableError(
-                "chat files are not turned on on this deployment", dependency="chat_files",
-            )
+            raise FeatureDisabledError("chat files are not turned on on this deployment", feature="chat_files")
         return container.chat_files
 
     def chat_key(caller: Any, session_id: str) -> str:

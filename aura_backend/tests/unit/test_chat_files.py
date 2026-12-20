@@ -116,6 +116,8 @@ class TestRoutes:
             refused = client.get("/api/v3/chats/chat-1/files")
         assert caps["chat_files"]["enabled"] is False
         assert refused.status_code == 503
+        assert refused.json()["error"] == "feature_disabled"
+        assert refused.json()["details"]["feature"] == "chat_files"
 
     def test_attach_list_and_remove(self, enabled) -> None:
         with _client(enabled) as client:
