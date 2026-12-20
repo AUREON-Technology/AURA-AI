@@ -271,7 +271,23 @@ Existing tests changed (intent unchanged, coupling to a format removed):
 * `test_context_budget.py`: pins the new defaults (8 / 8 / 4).
 * `test_context_window_improve.py::TestNoHistoryHole`: rewritten for the new invariant.
 
-RESULTS_PLACEHOLDER
+### Results (executed, 2026-12-20)
+
+The sandbox's Python drifts from `requirements.lock`, so these results do not stand for the locked
+environment; CI is the authority.
+
+| Run | Result |
+|---|---|
+| The 10 test files this work adds or changes (routing, grounding, search reliability, memory integrity, gold scenario, fallback, context window/budget, summary taint, web intent) | **170 passed, 0 failed** |
+| `tests/architecture` (minus `test_v3_only_surface.py`) | 528 passed, 2 failed (`test_api_reachability`) — **the same 2 fail on clean `origin/main`** in this sandbox |
+| Whole `tests/unit`, new code vs clean `origin/main`, same sandbox | 223 failing/erroring on **both**; the two sets are identical (nothing new failing, nothing fixed). They are environmental (missing infrastructure such as Redis/Docker/Postgres). |
+| `tests/` outside `unit`, `architecture`, `load`, `benchmarks` | 5 failing on **both**, identical sets |
+| `pyflakes` on every changed file | no finding in code this work added; pre-existing ones in `container.py` and `kernel.py` untouched |
+| CI on the PR | first run found **2 `tests/e2e` failures I had not run locally** (the removed `plan` frame, §4.4); fixed; result of the next run is on the PR |
+| Not run | `tests/load` (needs real Postgres/Qdrant/Redis), the legacy `unittest` tree (CI gates it), the Flutter client, a type checker (none is configured for the backend), any real model or real SearXNG |
+
+Lesson recorded: CI runs `pytest tests`, not `tests/unit`. Running only `tests/unit` and `tests/architecture`
+locally missed the e2e contract; the sweep above now covers the rest.
 
 ## 7. Known limitations and remaining risks
 
