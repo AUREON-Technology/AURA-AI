@@ -19,6 +19,14 @@ from aura_core.plans import PlanService
 from aura_core.tenancy import TenancyService
 
 MEMBER = WorkspaceRole.MEMBER
+#: The month-only plans these tests were written for (before 2026-12-20's daily and hourly limits,
+#: which ``test_plan_windows.py`` covers): the built-in plans with no day or hour window.
+MONTHLY = {
+    "free": replace(DEFAULT_CATALOGUE["free"], messages_per_month=50, tokens_per_user_per_month=200_000,
+                    messages_per_day=0, tokens_per_user_per_day=0, hour_share_percent=0),
+    **{k: replace(DEFAULT_CATALOGUE[k], messages_per_day=0, tokens_per_user_per_day=0, hour_share_percent=0)
+       for k in ("pro", "team")},
+}
 
 
 @pytest.fixture
@@ -31,7 +39,7 @@ def services(clock, audit):
     tenancy = TenancyService(store=InMemoryTenancyStore(), clock=clock, audit=audit,
                              settings=TenancySettings(default_team_seats=5))
     plans = PlanService(entitlements=InMemoryEntitlementStore(), meter=InMemoryUsageMeter(),
-                        tenancy=tenancy, clock=clock, audit=audit, catalogue=DEFAULT_CATALOGUE)
+                        tenancy=tenancy, clock=clock, audit=audit, catalogue=MONTHLY)
     tenancy.seat_limit = plans.seat_limit
     return tenancy, plans
 

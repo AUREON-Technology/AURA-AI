@@ -435,6 +435,9 @@ class TurnResult:
     #: How an ``"auto"`` turn was routed (ADR-079): ``{method, lead, agents: [{id, name, role,
     #: status, task?}]}``; ``None`` for a turn that named its agent.
     route: Mapping[str, Any] | None = None
+    #: How full this turn's context was (2026-12-20), for the chat's context meter:
+    #: ``{used, budget, window, reply_reserve, percent, parts, history, provider, model}``. Counts only.
+    context: Mapping[str, Any] | None = None
 
     @property
     def degraded(self) -> bool:
@@ -1200,6 +1203,7 @@ class AIKernel:
             # are packing bookkeeping, and a caller validating citations (AR-5) must only ever
             # see documents and the context ids it sent.
             citations=self._resolve_citations(assembled, retrieval, user_facing=True),
+            context=_context_meter(assembled, telemetry.provider, telemetry.model),
             tool_calls=tuple(t.name for t in tool_telemetry),
             confidence=confidence,
             needs_confirmation=tuple(dict.fromkeys(needs_confirmation)),
@@ -1814,6 +1818,8 @@ class AIKernel:
                     "skill_proposal": _proposal_summary(skill_decision),
                     # ADR-079: who led this turn, who helped, and how that was decided.
                     "route": route.as_dict() if route is not None else None,
+                    # 2026-12-20: how full this turn's context was, for the chat's context meter.
+                    "context": _context_meter(assembled, telemetry.provider, telemetry.model),
                     "usage": {
                         **budget.usage.as_dict(),
                         "engine_generations": budget.engine_generations_used,
@@ -4989,6 +4995,14 @@ def _skill_context_entries(skill: Skill) -> tuple[CallerContext, ...]:
         except Exception:  # noqa: BLE001 - a chunk that cannot be fenced is left out, not sent bare
             logger.info("a skill chunk could not be made context; skipped", exc_info=True)
     return tuple(entries)
+
+
+def _context_meter(assembled: Any, provider: str | None, model: str | None) -> dict[str, Any] | None:
+    """The assembled context's snapshot plus who answered, or ``None`` when there is none."""
+    snapshot = getattr(assembled, "snapshot", None)
+    if not snapshot:
+        return None
+    return {**snapshot, "provider": provider, "model": model}
 
 
 def _skill_summary(decision: SkillDecision | None) -> dict[str, Any] | None:

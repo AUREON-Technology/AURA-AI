@@ -15,6 +15,12 @@ and, for the daily per-person tool caps of each plan (WP-TL-08):
 
     GET /admin/plans/tool-caps                         every plan x cappable tool, the figure and its source
     PUT /admin/plans/{plan_id}/tool-caps/{tool}        set it (0: no cap on this plan; null: back to the catalogue)
+
+and each plan's daily, hourly and monthly limits (2026-12-20, the console's Plan limits page):
+
+    GET    /admin/plans/limits              every plan's limits in force, the catalogue's and their source
+    PUT    /admin/plans/{plan_id}/limits    set all five figures (0: no limit for that window)
+    DELETE /admin/plans/{plan_id}/limits    back to the catalogue's figures
 """
 
 # No `from __future__ import annotations`: the request model is defined inside the register
@@ -137,6 +143,40 @@ def register_plan_ops(
         (``console``, ``catalogue`` or ``none``)."""
         require_super_admin(caller)
         return await tool_cap_view()
+
+    class PlanLimitsRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        messages_per_day: int = Field(ge=0, le=10_000_000)
+        #: The most of a day one clock hour may use; 0 or 100 means no hourly limit.
+        hour_share_percent: int = Field(ge=0, le=100)
+        tokens_per_user_per_day: int = Field(ge=0, le=1_000_000_000_000)
+        messages_per_month: int = Field(ge=0, le=10_000_000)
+        tokens_per_user_per_month: int = Field(ge=0, le=1_000_000_000_000)
+
+    async def limits_view() -> dict:
+        return {"plans": await container.plans.limit_table(), "day_tz": container.plans.day_tz}
+
+    @router.get("/admin/plans/limits")
+    async def list_plan_limits(caller=Depends(principal)) -> JSONResponse:
+        """Every plan's daily, hourly and monthly limits in force, the catalogue's figures and where the
+        figures come from (``console`` or ``catalogue``), plus the zone days refill in."""
+        require_super_admin(caller)
+        return JSONResponse(content=await limits_view())
+
+    @router.put("/admin/plans/{plan_id}/limits", dependencies=idempotent)
+    async def set_plan_limits(plan_id: str, payload: PlanLimitsRequest, caller=Depends(principal)) -> JSONResponse:
+        """Set a plan's limits, effective on the next message (other gateway workers within seconds). Audited."""
+        require_super_admin(caller)
+        await container.plans.set_plan_limits(caller.email or str(caller.user_id), plan_id, payload.model_dump())
+        return JSONResponse(content=await limits_view())
+
+    @router.delete("/admin/plans/{plan_id}/limits", dependencies=idempotent)
+    async def reset_plan_limits(plan_id: str, caller=Depends(principal)) -> JSONResponse:
+        """Return a plan to the catalogue's limits. Audited."""
+        require_super_admin(caller)
+        await container.plans.set_plan_limits(caller.email or str(caller.user_id), plan_id, None)
+        return JSONResponse(content=await limits_view())
 
     @router.put("/admin/plans/{plan_id}/tool-caps/{tool}", dependencies=idempotent, response_model=ToolCapsView)
     async def set_tool_cap(plan_id: str, tool: str, payload: ToolCapRequest, caller=Depends(principal)) -> dict:

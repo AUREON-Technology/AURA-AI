@@ -106,6 +106,7 @@ def register_usage_ops(
         body: dict[str, Any] = {
             "period": period, "resets_at": period_resets_at(period).isoformat(), "metered": metered(caller),
             "workspace": None, "plan": None, "messages": None, "storage": None, "plan_tokens": None,
+            "windows": None,
             "subscription": None, "billing_enabled": False,
         }
         if body["metered"]:
@@ -123,6 +124,9 @@ def register_usage_ops(
             mine = await container.plans.member_tokens(workspace.id, [user])
             allowed, source = await container.plans.token_allowance(workspace.id, user)
             body["plan_tokens"] = {"used": mine.get(user, 0), "allowed": allowed, "source": source}
+            # 2026-12-20: this hour, today and this month, each with messages, the caller's tokens and
+            # when it refills. Older apps ignore it.
+            body["windows"] = await container.plans.windows(workspace.id, user)
             billing = getattr(container, "billing", None)
             body["billing_enabled"] = bool(billing is not None and billing.settings.enabled)
             if body["billing_enabled"]:
@@ -173,7 +177,7 @@ def register_usage_ops(
 
     async def plan_catalogue() -> list[dict[str, Any]]:
         plans = getattr(container, "plans", None)
-        catalogue = plans.catalogue if plans is not None else {}
+        catalogue = {p.id: p for p in await plans.effective_catalogue()} if plans is not None else {}
         # WP-17 (FR-040): the price before checkout, VAT included, per seat for per-seat plans --
         # only while billing is on. ``sale_percent`` is a running sale; it reduces web and desktop
         # (Fawry) payments only, so store builds must not show it (D-BILL-24, E-6).
@@ -201,6 +205,9 @@ def register_usage_ops(
                 "engineer": p.engineer,
                 "storage_bytes": p.storage_bytes,
                 "tokens_per_user_per_month": p.tokens_per_user_per_month,
+                "messages_per_day": p.messages_per_day,
+                "tokens_per_user_per_day": p.tokens_per_user_per_day,
+                "hour_share_percent": p.hour_share_percent,
                 "tool_daily_calls": dict(p.tool_daily_calls),
                 "min_seats": p.min_seats,
                 "max_seats": p.max_seats,
