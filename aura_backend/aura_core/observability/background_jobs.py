@@ -28,6 +28,7 @@ from ..ports.runtime import Clock
 from ..ports.storage import Cache
 
 __all__ = [
+    "ALREADY_RUNNING",
     "BEAT_LOCK_KEY",
     "BEAT_MANIFEST_KEY",
     "LAST_SUCCESS_KEY_PREFIX",
@@ -54,6 +55,10 @@ RECORD_TTL_S = 30 * 86400
 
 #: The ``status`` values the tasks in ``tasks.py`` return when they swallowed an exception.
 _FAILED_STATUSES = frozenset({"error", "failed", "failure"})
+#: The ``reason`` of a run that stood aside because another run of the same job holds its lock
+#: (the outbox drain). It did no work, so it must not refresh the job's freshness: a drain stuck
+#: for ten minutes would otherwise look healthy because the ticks behind it kept "succeeding".
+ALREADY_RUNNING = "already_running"
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +77,8 @@ def outcome_succeeded(result: object) -> bool:
     that trusted Celery's word would never go stale on a job that fails every time."""
     if isinstance(result, dict):
         status = result.get("status")
+        if result.get("reason") == ALREADY_RUNNING:
+            return False
         return not (isinstance(status, str) and status.strip().lower() in _FAILED_STATUSES)
     return True
 

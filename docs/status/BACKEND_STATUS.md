@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-16** (chat repository choice and running step details; see the 2026-12-16 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-20** (aura-worker memory fix; see the 2026-12-20 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-20, aura-worker memory (branch `anas/worker-memory`, draft PR; BUILT, TESTED locally (new tests, tests/architecture and the Celery/beat/knowledge unit files; full unit suite not run here), not CI-run, not deployed; no migration).** On 2026-12-20 aura-worker (`-Q realtime -c 4`, 2 GB) ran out of memory and Railway marked it CRASHED at 17:14 UTC. Cause: each prefork child's `container.startup()` copied every chunk into its own BM25 index, and a drain that stalled in a new child's startup let beat ticks pile up and start together (16 at 14:48 UTC). Now: Celery workers call `startup(eager_lexical_index=False)` (shards load on first search), the outbox drain holds a shared-cache lock (`run_outbox_drain_exclusive`; a skipped tick returns `reason: already_running` and does not refresh the job's freshness), the drain's beat entry expires after 50 s, and the realtime worker runs `-c 2` (Railway setting changed live on 2026-12-20 17:58 UTC; `services.json` and compose updated with it).
 
 **Update 2026-12-16, chat repository choice and running step details (branch `claude/chat-box-steps`, draft PR; plan [`chat-composer-redesign_plan.md`](../plans/chat-composer-redesign_plan.md); BUILT, TESTED locally (torch not installed in the test environment), not CI-run, not deployed; no migration).** `POST /api/v3/chat` and `/chat/stream` take an optional `repo` (`owner/name`, the same pattern as delivery). It reaches the turn as `chat_repo`, survives a task's resume, passes to delegated children, and is the repository the GitHub tools use when a call names none (an explicit `repo` and the turn's delivery still win). The Engineer's plan gets one line naming it when there is no delivery. A step's `running` frame now carries `command` (run_command) or `path` (write_file, edit_file, write_files) so the chat can say what is running; templated values are left out. Additive: an older client sends no `repo` and sees one or two more fields.
 

@@ -77,7 +77,7 @@ The gateway runs `AURA_WORKERS` uvicorn processes (default 4 in `docker-compose.
 `CMD` and therefore Railway; 2 in `docker-compose.dev.yml`; the bootstrap script suggests 2 on a
 16 GB host and 4 from 24 GB). Background delegation (`delegate_to_agent background=true`) runs as an
 asyncio task *inside the gateway process* that started it, so it uses that process's share. The Celery
-workers (`worker-realtime -c 4`, `worker-ingestion -c 2`) build their own registries, and what they run
+workers (`worker-realtime -c 2`, `worker-ingestion -c 2`) build their own registries, and what they run
 is scheduled jobs (insights, briefings, ingestion, consolidation), not a user's chat turns; whether any
 of those calls user-facing tools was not traced and is not counted below.
 
