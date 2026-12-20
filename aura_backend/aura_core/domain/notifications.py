@@ -56,6 +56,9 @@ class NotificationKind:
     #: A phone-linked IDE code session ended. params: session_id, link_id.
     SESSION_FINISHED = "session_finished"
     SESSION_FAILED = "session_failed"
+    #: The person's membership of a team ended (removed, left, or the team was deleted) and their
+    #: pending tasks that read the team were cancelled (FR-AG-04). params: workspace_id, tasks_cancelled.
+    MEMBERSHIP_ENDED = "membership_ended"
 
 
 #: Every kind a notification may have; the settings route accepts only these.
@@ -64,7 +67,7 @@ KINDS = (
     NotificationKind.RENEWAL_DUE, NotificationKind.PAYMENT_PAST_DUE, NotificationKind.PRICE_CHANGE,
     NotificationKind.USAGE_LIMIT_REACHED,
     NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED, NotificationKind.CHAT_REPLY,
-    NotificationKind.SESSION_FINISHED, NotificationKind.SESSION_FAILED,
+    NotificationKind.SESSION_FINISHED, NotificationKind.SESSION_FAILED, NotificationKind.MEMBERSHIP_ENDED,
 )
 #: A notification's parameters are identifiers and short values; this is a generous ceiling.
 MAX_PARAMS_BYTES = 2048

@@ -1011,7 +1011,7 @@ def register_agent_task_ops(
                     attempts=task.attempts + 1, result=None, error=None, cancel_requested=False,
                 )
                 await queue.requeue(queued, turn_to_spec(turn), reservation=reservation,
-                                    release=release_turn)
+                                    release=release_turn, expected_status=task.status)
             except BaseException:
                 await release_turn(reservation)
                 raise
@@ -1097,7 +1097,7 @@ def register_agent_task_ops(
                     attempts=task.attempts + 1, result=None, error=None, cancel_requested=False,
                 )
                 await queue.requeue(queued, turn_to_spec(turn), reservation=reservation,
-                                    release=release_turn)
+                                    release=release_turn, expected_status=task.status)
             except BaseException:
                 await release_turn(reservation)
                 raise
