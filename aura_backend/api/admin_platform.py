@@ -637,6 +637,11 @@ async def _erase_core(
         # FR-TL-02 (migration 0056): the person's per-tool daily call counts, keyed on the plain user
         # id. ``None`` when no daily cap is configured, since no counter is built then.
         await step("tool_usage", lambda: tool_usage.delete_all_for_owner(owner))
+    tool_preapprovals = getattr(container, "tool_preapprovals", None)
+    if tool_preapprovals is not None:
+        # WP-TL-03 (migration 0060): the person's standing tool approvals, revoked ones included. The
+        # table keys on a plain text owner with no FK to users, so the account-row cascade never reaches it.
+        await step("tool_preapprovals", lambda: tool_preapprovals.delete_all_for_owner(owner))
     feedback =getattr(container, "feedback", None)
     if feedback is not None and hasattr(feedback, "deidentify_owner"):
         # D-3 / ST-003: keep the rating and its date, drop the person's words and every link to them.

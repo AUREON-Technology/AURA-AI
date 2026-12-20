@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from ..domain.plans import Entitlement, TokenLimitOverride
+from ..domain.plans import Entitlement, PlanToolCap, TokenLimitOverride
 
-__all__ = ["EntitlementStore", "TokenLimitStore", "UsageMeter"]
+__all__ = ["EntitlementStore", "PlanToolCapStore", "TokenLimitStore", "UsageMeter"]
 
 
 class TokenLimitStore(Protocol):
@@ -18,6 +18,18 @@ class TokenLimitStore(Protocol):
         """Insert or replace."""
 
     async def delete(self, user_id: str) -> bool:
+        """Whether a row was removed."""
+
+
+class PlanToolCapStore(Protocol):
+    """Daily tool caps an operator set per plan (WP-TL-08). No row: the catalogue's figure applies."""
+
+    async def list_all(self) -> list[PlanToolCap]: ...
+
+    async def put(self, cap: PlanToolCap) -> None:
+        """Insert or replace the cap for (plan, tool)."""
+
+    async def delete(self, plan_id: str, tool: str) -> bool:
         """Whether a row was removed."""
 
 

@@ -31,11 +31,49 @@ export type PromptRow = {
   description?: string;
 };
 
+/** One registered tool as /admin/status lists it (ToolRegistry.describe). Newer fields are optional. */
+export type ToolRow = {
+  name: string;
+  description?: string;
+  category?: string;
+  sensitivity?: string;
+  side_effecting?: boolean;
+  requires_confirmation?: boolean;
+  required_capability?: string | null;
+  timeout_s?: number;
+  version?: string;
+};
+
+export type ToolGroup = {
+  condition: string;
+  registered: string[];
+  unregistered: string[];
+  enabled: boolean;
+};
+
+/** GET|PUT /admin/plans/tool-caps: a plan's per-person daily cap for one tool (WP-TL-08). */
+export type PlanToolCapRow = {
+  plan: string;
+  tool: string;
+  /** The figure in force; 0 means no cap on this plan; null means none set. */
+  calls: number | null;
+  source: "console" | "catalogue" | "none";
+  catalogue_calls: number | null;
+};
+
+export type PlanToolCaps = {
+  tools: string[];
+  caps: PlanToolCapRow[];
+  operator_default: Record<string, number>;
+};
+
 export type AdminStatus = {
   health: { healthy: boolean; environment?: string; index?: string | null };
   providers: ProviderRow[];
   prompts: PromptRow[];
-  tools: { name: string; description?: string }[];
+  tools: ToolRow[];
+  /** Opt-in tool groups: which are registered here and why the rest are not (names only, no values). */
+  tool_groups?: ToolGroup[];
   settings: Record<string, unknown>;
   learning: Record<string, unknown>;
   refresh: Record<string, unknown> | null;
@@ -483,6 +521,7 @@ export type PlanSummary = {
   messages_per_month: number;
   /** 0: the plan sets no token limit. */
   tokens_per_user_per_month: number;
+  tool_daily_calls?: Record<string, number>;
 };
 
 export type UserWorkspacePlan = {

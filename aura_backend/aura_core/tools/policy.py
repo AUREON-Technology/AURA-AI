@@ -51,7 +51,11 @@ from ..domain.tools import (
 from ..ports.runtime import ToolContext
 from .policy_rules import PolicyRuleSet, load_policy_rules
 
-__all__ = ["ToolPolicy", "AUTONOMY_PROFILES", "DEFAULT_AUTONOMY"]
+#: The decision reason when a pre-approval is what let a tainted side effect through (ADR-077). The registry
+#: reads it to write the extra audit row of DATA-TL-01.
+PREAPPROVED_ON_TAINTED_RUN = "preapproved_on_tainted_run"
+
+__all__ = ["ToolPolicy", "AUTONOMY_PROFILES", "DEFAULT_AUTONOMY", "PREAPPROVED_ON_TAINTED_RUN"]
 
 #: The per-user review profiles, loosest last. ``standard`` is today's behaviour.
 AUTONOMY_PROFILES = ("strict", "standard", "autonomous")
@@ -106,9 +110,17 @@ class ToolPolicy:
         confirmed: bool = False,
         host_routed: bool = False,
         arguments: Mapping[str, Any] | None = None,
+        preapproved: bool = False,
     ) -> ToolPolicyDecision:
         """``arguments`` are the call's validated arguments, for the declarative rules; a caller
         that omits them gets confirmation from any rule that needs one (never a silent pass).
+
+        ``preapproved`` is the registry's finding that the agent's owner approved *this named tool for this
+        agent* and that approval is in force (ADR-077). It lifts exactly one rule: the hold on a side effect
+        in a tainted context. It counts only on an **unattended** run (``context.unattended``, which only a
+        runner sets), so on any interactive turn it is ignored whatever the caller passes. Every other
+        rule still applies after it: the capability and grant checks before it, and the declarative rules,
+        the autonomy profile, a tool's own confirmation and the confidential-side-effect rule after it.
 
         ``host_routed`` says this call will run on the user's own machine through a paired
         ``aura_hostd`` rather than in the server-side sandbox -- the routing
@@ -146,7 +158,7 @@ class ToolPolicy:
 
         decision = self._evaluate_base(
             spec, context=context, capabilities=capabilities, confirmed=confirmed,
-            host_routed=host_routed,
+            host_routed=host_routed, preapproved=preapproved,
         )
         if not decision.allowed:
             return decision
@@ -170,6 +182,7 @@ class ToolPolicy:
         capabilities: Sequence[str],
         confirmed: bool,
         host_routed: bool,
+        preapproved: bool = False,
     ) -> ToolPolicyDecision:
         """The four rules in the module docstring -- unchanged by rules or profiles."""
         audit = {
@@ -262,7 +275,11 @@ class ToolPolicy:
                 return ToolPolicyDecision.confirm("tool_requires_confirmation", **audit)
             return ToolPolicyDecision.allow("workspace_local_side_effect", **audit)
 
-        if context.tainted and spec.side_effecting and self._block_when_tainted:
+        # ADR-077 (R9c-taint): a pre-approved tool on an unattended run is not held for being tainted.
+        # Both halves are checked here as well as by the registry, so a caller that passes
+        # ``preapproved`` for an interactive turn changes nothing.
+        waives_taint = bool(preapproved and context.unattended is True and spec.side_effecting)
+        if context.tainted and spec.side_effecting and self._block_when_tainted and not waives_taint:
             return ToolPolicyDecision.confirm(
                 "side_effect_in_tainted_context", **audit
             )
@@ -276,6 +293,9 @@ class ToolPolicy:
             and spec.sensitivity >= ToolSensitivity.CONFIDENTIAL
         ):
             return ToolPolicyDecision.confirm("confidential_side_effect", **audit)
+
+        if waives_taint and context.tainted and self._block_when_tainted:
+            return ToolPolicyDecision.allow(PREAPPROVED_ON_TAINTED_RUN, **audit)
 
         return ToolPolicyDecision.allow("policy_ok", **audit)
 

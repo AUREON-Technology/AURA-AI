@@ -102,6 +102,7 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_user_skills", ERASE_STEP, "skills"),
     _t("aura_skill_proposals", ERASE_STEP, "skills"),
     _t("aura_tool_usage", ERASE_STEP, "tool_usage"),
+    _t("aura_tool_preapprovals", ERASE_STEP, "tool_preapprovals"),
     _t("aura_feedback", ERASE_STEP, "feedback_deidentified"),
     _t("aura_idempotency_keys", ERASE_STEP, "idempotency_keys"),
     _t("aura_turn_telemetry", ERASE_STEP, "telemetry_owner_turns"),
@@ -141,6 +142,7 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_workspace_discounts", ERASE_RETAINED, _OPERATOR),
     _t("aura_billing_contacts", ERASE_RETAINED, "team billing contact; set_by is an opaque subject"),
     _t("aura_workspace_entitlements", ERASE_RETAINED, _OPERATOR),
+    _t("aura_plan_tool_caps", ERASE_RETAINED, _OPERATOR),
     _t("aura_corpus_revisions", ERASE_RETAINED,
        "one integer revision counter per owner key, read by workers to refresh their lexical "
        "shards; it holds no content, and erasing documents advances it so every worker drops the index"),
@@ -186,6 +188,7 @@ _EXPORT: dict[str, tuple[str, str]] = {
     "aura_generated_documents": (_S, "generated_documents"),
     "aura_user_skills": (_S, "skills"),
     "aura_skill_proposals": (_S, "skill_proposals"),
+    "aura_tool_preapprovals": (_S, "tool_preapprovals"),
     "aura_tool_usage": (_X, "per-day call counters, no content: usage is GET /me/usage"),
     "aura_feedback": (_S, "feedback"),
     "aura_idempotency_keys": (_X, "replay cache for retried requests; holds copies of responses that are in other sections, and expires"),
@@ -210,7 +213,7 @@ _EXPORT.update({
         "aura_connectors", "aura_prompt_pins", "aura_approvals", "aura_control_changes",
         "aura_control_step_up", "aura_price_versions", "aura_sales", "aura_service_keys",
         "aura_store_bindings", "aura_workspace_discounts", "aura_billing_contacts",
-        "aura_workspace_entitlements", "aura_corpus_revisions",
+        "aura_workspace_entitlements", "aura_plan_tool_caps", "aura_corpus_revisions",
     )
 })
 

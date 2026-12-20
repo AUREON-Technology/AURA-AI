@@ -40,6 +40,8 @@ from ..domain.llm import DataClassification
 from ..domain.messages import ToolCall, ToolResult
 from ..domain.output_schema import output_errors
 from ..domain.side_effects import mark_side_effect, settle_side_effect
+from ..domain.custom_agents import CUSTOM_SPEC_PREFIX
+from ..domain.tool_preapprovals import preapproval_refusal
 from ..domain.tool_usage import DAILY_CAP_KIND, next_reset, usage_day
 from ..domain.tools import (
     NESTED_DISPATCH_TAG,
@@ -54,7 +56,7 @@ from ..observability.logging import get_logger
 from ..ports.coding import TOOL_CALL_CONFIRMED
 from ..ports.runtime import Tool, ToolContext
 from .journal import ToolCallJournal, audit_to_record
-from .policy import ToolPolicy
+from .policy import PREAPPROVED_ON_TAINTED_RUN, ToolPolicy
 from .schema import validate_arguments
 
 #: The daemon waits up to five minutes for a human to approve a host-routed call
@@ -80,6 +82,12 @@ logger = get_logger("tools")
 _AUDIT_BATCH: contextvars.ContextVar[list[Any] | None] = contextvars.ContextVar(
     "aura_tool_audit_batch", default=None
 )
+
+
+def _note_taint(context: ToolContext, source: str) -> None:
+    """Remember where this run's taint came from (DATA-TL-01), once per source."""
+    if source not in context.taint_sources:
+        context.taint_sources.append(source)
 
 
 class ToolExecutionReport:
@@ -200,8 +208,20 @@ class ToolRegistry:
         usage: Any = None,
         daily_caps: Mapping[str, int] | None = None,
         clock: Callable[[], datetime] | None = None,
+        preapprovals: Any = None,
+        plan_daily_cap: Callable[[ToolContext, str], Awaitable[int | None]] | None = None,
+        plan_capped_tools: Iterable[str] = (),
     ) -> None:
         self._tools: dict[str, Tool] = {}
+        # WP-TL-08: ``await plan_daily_cap(context, tool)`` -> the caller's plan cap for ``tool`` or ``None``.
+        # Asked only for the tools in ``plan_capped_tools`` (some plan names them), so an uncapped tool
+        # costs no plan lookup. The plan's figure wins over the operator-wide one; a lookup that fails
+        # falls back to that operator-wide figure (the same fail-open choice as a counter outage).
+        self._plan_daily_cap = plan_daily_cap
+        self._plan_capped_tools = frozenset(plan_capped_tools)
+        # ADR-077: a ``ToolPreapprovalStore``. Asked only for an unattended, tainted, side-effecting call
+        # (see ``_honoured_preapproval``), so an interactive turn never reaches it. ``None`` honours nothing.
+        self._preapprovals = preapprovals
         # FR-TL-02: a daily per-person allowance for the tools named in ``daily_caps`` (name -> calls),
         # counted in ``usage`` (a ``ToolUsageCounter``) on the UTC day ``clock`` gives. Both must be
         # given for a cap to apply; with neither, nothing is counted and nothing changes. The check is
@@ -479,9 +499,10 @@ class ToolRegistry:
             and await self._host_routed(context)
         )
         host_routed = on_desktop and not confirmed
+        preapproval = await self._honoured_preapproval(spec, context)
         decision: ToolPolicyDecision = self._policy.evaluate(
             spec, context=context, capabilities=capabilities, confirmed=confirmed,
-            host_routed=host_routed, arguments=arguments,
+            host_routed=host_routed, arguments=arguments, preapproved=preapproval is not None,
         )
         if not decision.allowed:
             self._observe(name, outcome="denied", denied_reason=decision.reason)
@@ -496,6 +517,18 @@ class ToolRegistry:
                 allowed=False,
                 policy_reason=decision.reason,
             )
+        if decision.reason == PREAPPROVED_ON_TAINTED_RUN and preapproval is not None:
+            # DATA-TL-01: in addition to the normal `tool.<name>` rows, say which approval let a tainted call
+            # through, for which agent and run, and what tainted the run. Never the arguments.
+            await self._audit_call(
+                name, context, "honoured", arguments_digest, decision.reason, decision=decision,
+                action=f"tool.{name}.preapproved",
+                extra={
+                    "preapproval_id": preapproval.id, "agent": context.agent_id, "approved_by": preapproval.approved_by,
+                    "run_id": (context.metadata or {}).get("run_id") or (context.metadata or {}).get("task_id"),
+                    "tainted": True,
+                    "taint_source": list(context.taint_sources) or ["context"],
+                })
         if decision.requires_confirmation and not confirmed:
             self._observe(name, outcome="needs_confirmation")
             # A held call is an attempt like a refused one: "a tainted turn tried to write and was
@@ -530,18 +563,29 @@ class ToolRegistry:
         # refused or held used nothing) and before the tool runs. Counting and deciding are one step
         # in the counter, so two racing calls cannot both take the last unit.
         cap = self._daily_caps.get(name)
+        if self._plan_daily_cap is not None and name in self._plan_capped_tools:
+            try:
+                plan_cap = await self._plan_daily_cap(context, name)
+            except Exception:  # noqa: BLE001
+                logger.warning("plan daily cap lookup failed; using the operator-wide cap",
+                               extra={"tool": name}, exc_info=True)
+                plan_cap = None
+            if plan_cap is not None:
+                # 0 from a plan (console or catalogue) is "no cap on this plan": it lifts the operator-wide one.
+                cap = plan_cap if plan_cap >= 1 else None
         if cap is not None and self._usage is not None:
             now = self._clock()
             try:
                 admitted, _used = await self._usage.admit(
                     context.user_id.value, name, usage_day(now), cap)
             except Exception:  # noqa: BLE001
-                # A counter outage must not take a tool away from everyone. Fail open, loudly: the
-                # call runs uncounted. (Unattended runs are meant to fail closed; none exist yet, and
-                # the ToolContext carries no such flag to branch on.)
-                logger.warning("tool usage counter unavailable; admitting the call uncounted",
+                # A counter outage must not take a tool away from everyone in an interactive turn:
+                # fail open, loudly (the call runs uncounted). An unattended run has nobody to see a
+                # runaway, so it fails closed (WP-TL-08 recommendation): the call is refused as a cap.
+                unattended = context.unattended is True
+                logger.warning("tool usage counter unavailable; %s the call", "refusing" if unattended else "admitting uncounted",
                                extra={"tool": name}, exc_info=True)
-                admitted = True
+                admitted = not unattended
             if not admitted:
                 self._observe(name, outcome="daily_cap")
                 await self._audit_call(name, context, "denied", arguments_digest, DAILY_CAP_KIND)
@@ -613,6 +657,7 @@ class ToolRegistry:
                 # as a success. Taint here too, or a later side-effecting call would skip its
                 # confirmation after a tool that "only failed".
                 context.tainted = True
+                _note_taint(context, f"tool:{name}")
             message = await self._guard_failure_text(name, exc.message, context)
             return finish(ok=False, content=f"The '{name}' tool failed: {message}",
                           error_kind=exc.kind, policy_reason=decision.reason)
@@ -726,6 +771,7 @@ class ToolRegistry:
                 reasons = ", ".join(verdict.report.reasons()) or "safety guard"
                 if getattr(verdict, "tainted", False):
                     context.tainted = True  # suspected injection: later side effects need confirmation
+                    _note_taint(context, f"output_guard:{name}")
                 duration = (time.perf_counter() - started) * 1000.0
                 self._observe(name, outcome="output_withheld", duration_ms=duration)
                 await self._audit_done(name, context, spec, "error", arguments_digest,
@@ -776,6 +822,7 @@ class ToolRegistry:
             # finished, so the check always observes it
             # (tests/security/test_concurrent_taint.py).
             context.tainted = True
+            _note_taint(context, f"tool:{name}")
 
         duration = (time.perf_counter() - started) * 1000.0
         self._observe(name, outcome="ok", duration_ms=duration)
@@ -802,6 +849,7 @@ class ToolRegistry:
             return "(error text withheld: it could not be checked)"
         if getattr(verdict, "tainted", False):
             context.tainted = True
+            _note_taint(context, f"output_guard:{name}")
         if not verdict.allowed:
             reasons = ", ".join(verdict.report.reasons()) or "safety guard"
             return f"(error text withheld by a safety guard: {reasons})"
@@ -921,11 +969,38 @@ class ToolRegistry:
         await self._audit_call(name, context, outcome, digest, reason, decision=decision,
                                target=target, effect=effect, batchable=True)
 
+    async def _honoured_preapproval(self, spec: ToolSpec, context: ToolContext) -> Any:
+        """The owner's pre-approval that applies to this call, or ``None``. ADR-077, SEC-TL-06.
+
+        Every condition is checked here, live, so a revoke is effective on the next call; any doubt
+        (no store, a failed lookup, a team run, no agent) is a refusal, never a pass:
+
+        * the run is unattended (``context.unattended``: only a runner sets it) **and** tainted **and** the
+          tool changes something; otherwise there is nothing to waive and the store is not asked;
+        * the tool is one that may be pre-approved at all (section 5), checked again now, so a row stored
+          before the rule changed (or by hand) is not honoured;
+        * an approval is in force for exactly this person, this agent and this tool.
+        """
+        if (self._preapprovals is None or context.unattended is not True or not context.tainted
+                or not spec.side_effecting or context.team_scoped or not context.agent_id):
+            return None
+        if preapproval_refusal(spec) is not None:
+            return None
+        agent_ref = context.agent_id
+        if agent_ref.startswith(CUSTOM_SPEC_PREFIX):
+            agent_ref = agent_ref[len(CUSTOM_SPEC_PREFIX):]
+        try:
+            return await self._preapprovals.active(context.user_id.value, agent_ref, spec.name)
+        except Exception:  # noqa: BLE001
+            logger.warning("tool pre-approval lookup failed; the call is held", extra={"tool": spec.name},
+                           exc_info=True)
+            return None
+
     async def _audit_call(
         self, name: str, context: ToolContext, outcome: str, digest: str, reason: str,
         decision: ToolPolicyDecision | None = None, *,
         target: Mapping[str, str] | None = None, effect: str | None = None,
-        batchable: bool = False,
+        batchable: bool = False, action: str | None = None, extra: Mapping[str, Any] | None = None,
     ) -> None:
         """Audit every attempt.
 
@@ -948,6 +1023,8 @@ class ToolRegistry:
             detail["target"] = dict(target)
         if effect is not None:
             detail["effect"] = effect
+        if extra:
+            detail.update(extra)
         if decision is not None:
             # Which declarative rule fired and under which review profile (ADR-041); the rule's
             # id and the profile name are operator-authored, never argument values.
@@ -955,7 +1032,7 @@ class ToolRegistry:
                 if key in decision.audit_fields:
                     detail[key] = decision.audit_fields[key]
         event = AuditEvent(
-            action=f"tool.{name}",
+            action=action or f"tool.{name}",
             actor=context.user_id.value,
             resource=name,
             outcome=outcome,

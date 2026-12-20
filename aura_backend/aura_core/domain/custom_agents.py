@@ -69,7 +69,9 @@ RISK_NAMES = ("PUBLIC", "PERSONAL", "CONFIDENTIAL", "SYSTEM")
 _TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.:\-]{0,79}$")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 #: The id prefix a custom agent's resolved spec carries, so it can never equal a built-in id.
-_SPEC_PREFIX = "custom:"
+#: The prefix of the ``AgentSpec.id`` a custom agent resolves to (``custom_spec_id``).
+CUSTOM_SPEC_PREFIX = "custom:"
+_SPEC_PREFIX = CUSTOM_SPEC_PREFIX
 
 
 class CustomAgentError(ValueError):

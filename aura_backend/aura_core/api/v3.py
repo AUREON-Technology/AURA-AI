@@ -3380,6 +3380,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
     )
 
+    from .tool_preapprovals import register_tool_preapproval_routes
+
+    register_tool_preapproval_routes(
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+    )
+
     from .approvals import register_approval_ops
 
     register_approval_ops(

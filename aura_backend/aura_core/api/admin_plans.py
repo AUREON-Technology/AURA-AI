@@ -10,6 +10,11 @@ and then uses the routes below with their account subject:
 
     GET /admin/users/{user_id}/plans        their workspaces, each one's plan and their tokens there
     PUT /admin/users/{user_id}/token-limit  their monthly tokens in every workspace (null: the plan's)
+
+and, for the daily per-person tool caps of each plan (WP-TL-08):
+
+    GET /admin/plans/tool-caps                         every plan x cappable tool, the figure and its source
+    PUT /admin/plans/{plan_id}/tool-caps/{tool}        set it (0: no cap on this plan; null: back to the catalogue)
 """
 
 # No `from __future__ import annotations`: the request model is defined inside the register
@@ -55,6 +60,7 @@ def register_plan_ops(
             "min_seats": p.min_seats, "max_seats": p.max_seats, "engineer": p.engineer,
             "messages_per_month": p.messages_per_month,
             "tokens_per_user_per_month": p.tokens_per_user_per_month,
+            "tool_daily_calls": dict(p.tool_daily_calls),
         }
 
     async def user_view(user_id: str) -> dict:
@@ -95,3 +101,48 @@ def register_plan_ops(
         require_super_admin(caller)
         await container.plans.set_token_limit(caller.email or str(caller.user_id), user_id, payload.tokens_per_month)
         return JSONResponse(content=await user_view(user_id))
+
+    class ToolCapRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        #: Calls per person per UTC day on this plan; 0 means no cap on this plan; null returns to the catalogue.
+        calls: int | None = Field(default=None, ge=0, le=1_000_000)
+
+    class ToolCapRow(BaseModel):
+        plan: str
+        tool: str
+        #: The figure in force: the console's, else the catalogue's, else null. 0 means no cap on this plan.
+        calls: int | None
+        source: str
+        catalogue_calls: int | None
+
+    class ToolCapsView(BaseModel):
+        tools: list[str]
+        caps: list[ToolCapRow]
+        operator_default: dict[str, int]
+
+    async def tool_cap_view() -> dict:
+        from ..domain.plans import PLAN_CAPPABLE_TOOLS
+
+        return {
+            "tools": list(PLAN_CAPPABLE_TOOLS),
+            "caps": await container.plans.tool_cap_table(),
+            # What applies to a tool no plan figure covers: the operator-wide default (read-only here).
+            "operator_default": dict(container.settings.tools.daily_caps),
+        }
+
+    @router.get("/admin/plans/tool-caps", response_model=ToolCapsView)
+    async def list_tool_caps(caller=Depends(principal)) -> dict:
+        """Every plan x cappable tool with the daily per-person figure in force and where it came from
+        (``console``, ``catalogue`` or ``none``)."""
+        require_super_admin(caller)
+        return await tool_cap_view()
+
+    @router.put("/admin/plans/{plan_id}/tool-caps/{tool}", dependencies=idempotent, response_model=ToolCapsView)
+    async def set_tool_cap(plan_id: str, tool: str, payload: ToolCapRequest, caller=Depends(principal)) -> dict:
+        """Set a plan's per-person daily cap for one tool, effective on the next call (other gateway workers
+        within seconds). 0 means no cap on that plan; null returns to the catalogue's figure. Audited."""
+        require_super_admin(caller)
+        await container.plans.set_tool_cap(caller.email or str(caller.user_id), plan_id, tool, payload.calls)
+        return await tool_cap_view()
+

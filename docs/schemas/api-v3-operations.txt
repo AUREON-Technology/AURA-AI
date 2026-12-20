@@ -9,6 +9,7 @@ DELETE /api/v3/admin/prompts/{template_id}/pin  query=-  body=-  ok=200=untyped
 DELETE /api/v3/admin/sources/{source_id}  query=documents  body=-  ok=200=untyped
 DELETE /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=-  ok=200=PricingView
 DELETE /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
+DELETE /api/v3/agents/{agent_ref}/tool-preapprovals/{tool}  query=-  body=-  ok=200=object
 DELETE /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/engineering/cloud-consent  query=-  body=-  ok=200=untyped
 DELETE /api/v3/engineering/consent  query=-  body=-  ok=200=untyped
@@ -71,6 +72,7 @@ GET /api/v3/admin/memory/index  query=-  body=-  ok=200=MemoryIndexStatus
 GET /api/v3/admin/model-monitor  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/models  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/operations/{operation_id}  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/plans/tool-caps  query=-  body=-  ok=200=ToolCapsView
 GET /api/v3/admin/pricing  query=-  body=-  ok=200=PricingView
 GET /api/v3/admin/refresh/latest  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/scorecard  query=hours  body=-  ok=200=untyped
@@ -97,6 +99,7 @@ GET /api/v3/agents/tasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks/{task_id}/artifact  query=-  body=-  ok=200=object
 GET /api/v3/agents/tasks/{task_id}/thread  query=-  body=-  ok=200=TaskThreadResponse
 GET /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
+GET /api/v3/agents/{agent_ref}/tool-preapprovals  query=-  body=-  ok=200=object
 GET /api/v3/approvals  query=cursor,limit,since,status,tool,until  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}  query=-  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}/preview  query=-  body=-  ok=200=object
@@ -317,6 +320,7 @@ POST /api/v3/workspaces/{workspace_id}/billing/store-token  query=-  body=-  ok=
 POST /api/v3/workspaces/{workspace_id}/invites  query=-  body=InviteRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=ShareRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/transfer  query=-  body=TransferRequest  ok=200=untyped
+PUT /api/v3/admin/plans/{plan_id}/tool-caps/{tool}  query=-  body=ToolCapRequest  ok=200=ToolCapsView
 PUT /api/v3/admin/pricing/plans/{plan_id}  query=-  body=PriceRequest  ok=200=PricingView
 PUT /api/v3/admin/pricing/vat  query=-  body=VatRequest  ok=200=PricingView
 PUT /api/v3/admin/sources/{source_id}/provenance  query=-  body=SourceProvenanceRequest  ok=200=untyped
@@ -324,6 +328,7 @@ PUT /api/v3/admin/users/{user_id}/token-limit  query=-  body=TokenLimitRequest  
 PUT /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=DiscountRequest  ok=200=PricingView
 PUT /api/v3/admin/workspaces/{workspace_id}/plan  query=-  body=SetPlanRequest  ok=200=untyped
 PUT /api/v3/agents/{agent_id}/config  query=-  body=ConfigureAgent  ok=200=object
+PUT /api/v3/agents/{agent_ref}/tool-preapprovals/{tool}  query=-  body=-  ok=200=object
 PUT /api/v3/engineering/policy  query=-  body=AutonomyRequest  ok=200=untyped
 PUT /api/v3/me/model-settings  query=-  body=ModelSettingsRequest  ok=200=object
 PUT /api/v3/me/notification-settings  query=-  body=SettingsRequest  ok=200=object

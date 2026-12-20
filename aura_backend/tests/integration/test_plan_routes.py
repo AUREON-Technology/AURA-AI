@@ -159,3 +159,45 @@ def test_superadmin_upgrades_a_persons_personal_workspace(client) -> None:
     row = next(w for w in after if w["kind"] == "personal")
     assert row["plan"] == "pro" and row["plan_source"] == "manual"
     assert row["tokens_allowed"] == 3_000_000
+
+
+def test_only_a_superadmin_reads_or_sets_plan_tool_caps(client) -> None:
+    for who in ("admin", "bea"):
+        assert client.get("/api/v3/admin/plans/tool-caps", headers=_as(who)).status_code == 403
+        refused = client.put("/api/v3/admin/plans/free/tool-caps/web_search", headers=_as(who), json={"calls": 5})
+        assert refused.status_code == 403
+
+
+def test_a_superadmin_sets_lifts_and_clears_a_plan_tool_cap(client, container) -> None:
+    listed = client.get("/api/v3/admin/plans/tool-caps", headers=_as("sa")).json()
+    assert listed["tools"] == ["fetch_url", "web_search"]
+    row = next(r for r in listed["caps"] if r["plan"] == "free" and r["tool"] == "web_search")
+    assert row["calls"] is None and row["source"] == "none"
+
+    body = client.put("/api/v3/admin/plans/free/tool-caps/web_search", headers=_as("sa"), json={"calls": 20}).json()
+    row = next(r for r in body["caps"] if r["plan"] == "free" and r["tool"] == "web_search")
+    assert (row["calls"], row["source"]) == (20, "console")
+
+    body = client.put("/api/v3/admin/plans/free/tool-caps/web_search", headers=_as("sa"), json={"calls": 0}).json()
+    row = next(r for r in body["caps"] if r["plan"] == "free" and r["tool"] == "web_search")
+    assert (row["calls"], row["source"]) == (0, "console")
+
+    body = client.put("/api/v3/admin/plans/free/tool-caps/web_search", headers=_as("sa"), json={"calls": None}).json()
+    row = next(r for r in body["caps"] if r["plan"] == "free" and r["tool"] == "web_search")
+    assert (row["calls"], row["source"]) == (None, "none")
+
+    import asyncio
+
+    recorded = asyncio.run(container.audit.query(action="plan.tool_cap"))
+    assert [e.detail["to"] for e in reversed(recorded)] == [20, 0, None]
+
+
+@pytest.mark.parametrize("path,payload", [
+    ("/api/v3/admin/plans/nope/tool-caps/web_search", {"calls": 1}),
+    ("/api/v3/admin/plans/free/tool-caps/create_task", {"calls": 1}),
+    ("/api/v3/admin/plans/free/tool-caps/web_search", {"calls": -1}),
+    ("/api/v3/admin/plans/free/tool-caps/web_search", {"calls": "many"}),
+    ("/api/v3/admin/plans/free/tool-caps/web_search", {"calls": 1, "extra": 1}),
+])
+def test_a_bad_plan_tool_cap_request_is_refused(client, path, payload) -> None:
+    assert client.put(path, headers=_as("sa"), json=payload).status_code == 422

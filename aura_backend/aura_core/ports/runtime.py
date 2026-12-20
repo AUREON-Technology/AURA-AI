@@ -58,7 +58,7 @@ class ToolContext:
         "user_id", "correlation_id", "deadline_s", "tainted", "credentials", "metadata",
         "agent_id", "allowed_tools", "allowed_tool_prefixes", "max_sensitivity", "memory_scope",
         "capabilities", "delegation_depth", "knowledge_owner", "session_id", "autonomy", "cancel_event",
-        "withheld_capabilities", "journal", "search_result_urls",
+        "withheld_capabilities", "journal", "unattended", "taint_sources", "search_result_urls",
     )
 
     def __init__(
@@ -82,6 +82,7 @@ class ToolContext:
         autonomy: str = "standard",
         cancel_event: Any = None,
         withheld_capabilities: frozenset[str] = frozenset(),
+        unattended: bool = False,
     ) -> None:
         self.user_id = user_id
         # The conversation this turn belongs to (``None`` for a turn without one). Carried for the
@@ -123,6 +124,16 @@ class ToolContext:
         #: has one: the registry buffers per-call audit rows and events there instead of awaiting
         #: a write for each (KAN-14, problem 7). ``None`` for every other caller.
         self.journal: Any = None
+        #: This run was started by a schedule or a trigger and nobody is there to confirm a side effect
+        #: (ADR-077). It is the one input the pre-approval branch of ``ToolPolicy`` needs, so it is a
+        #: constructor argument only a runner passes: no request field, header, metadata key or model
+        #: output reaches it, and a delegated child context does not inherit it (a child starts held).
+        self.unattended: bool = unattended is True
+        #: Where this run's taint came from, in order: ``tool:<name>`` for a tool whose output was
+        #: untrusted, ``output_guard:<name>`` for a suspected injection. Empty while the run is tainted
+        #: only by what it started with (quarantined or third-party context). Recorded in the audit row
+        #: of a pre-approved call on a tainted run (DATA-TL-01).
+        self.taint_sources: list[str] = []
         #: Every URL ``web_search`` returned in this turn (``tools/websearch.py``). When
         #: ``fetch_url`` may read any public host (``AURA_TOOLS_HTTP_ALLOWED_HOSTS=*``), a turn that
         #: has read outside content may only open these, so injected text cannot steer a fetch to an

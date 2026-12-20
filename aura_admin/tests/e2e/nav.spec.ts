@@ -45,7 +45,7 @@ test("an Admin has every section but Platform, and only the tabs they may open",
   await sidebar(page).getByRole("link", { name: "AI stack" }).click();
   await expect(page).toHaveURL(/\/ai\/providers$/);
   const ai = page.getByRole("navigation", { name: "AI stack tabs" });
-  await expect(ai.getByRole("link")).toHaveText(["Providers", "Models", "Prompts", "Learning"]);
+  await expect(ai.getByRole("link")).toHaveText(["Providers", "Models", "Prompts", "Tools", "Learning"]);
   await expect(ai.getByRole("link", { name: "Providers" })).toHaveAttribute("aria-current", "page");
 });
 

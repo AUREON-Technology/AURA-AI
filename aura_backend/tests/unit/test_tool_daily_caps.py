@@ -163,13 +163,16 @@ class TestSetting:
         monkeypatch.delenv("AURA_TOOLS_DAILY_CAPS", raising=False)
         assert AuraSettings.from_env().tools.daily_caps == ()
 
-    def test_the_container_builds_a_counter_only_when_a_cap_is_set(self, monkeypatch) -> None:
+    def test_the_container_always_builds_a_counter_because_a_plan_cap_can_appear_at_runtime(self, monkeypatch) -> None:
         from aura_core.config.settings import load_settings
         from aura_core.container import Container
 
         monkeypatch.delenv("AURA_TOOLS_DAILY_CAPS", raising=False)
         try:
-            assert Container(load_settings(refresh=True, validate=False)).tool_usage is None
+            # WP-TL-08: a SuperAdmin can set a plan cap in the console at any time, so the counter is built
+            # even with no cap configured (nothing connects until a capped call is counted).
+            assert isinstance(Container(load_settings(refresh=True, validate=False)).tool_usage,
+                              InMemoryToolUsageCounter)
             monkeypatch.setenv("AURA_TOOLS_DAILY_CAPS", "web_search=5")
             container = Container(load_settings(refresh=True, validate=False))
             assert isinstance(container.tool_usage, InMemoryToolUsageCounter)
