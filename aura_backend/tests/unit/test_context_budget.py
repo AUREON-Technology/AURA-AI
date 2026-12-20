@@ -117,8 +117,9 @@ class TestCpuPrefillBudget:
         assert KnowledgeSettings().prompt_chunk_max_chars == DEFAULT_KNOWLEDGE_CHUNK_MAX_CHARS == 280
         assert MemorySettings().recall_limit == 3
         assert MemorySettings().token_budget == 80
-        assert MemorySettings().prompt_history_messages == 4
-        assert MemorySettings().episodic_window == 12
+        assert MemorySettings().prompt_history_messages == 8
+        assert MemorySettings().episodic_window == 4
+        assert MemorySettings().summarise_after_turns == 8
 
     def test_typical_rag_turn_stays_within_400_tokens(self) -> None:
         assembled = ContextEngine().assemble(_typical_request())
