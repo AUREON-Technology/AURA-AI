@@ -4,6 +4,8 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import 'chat_files_widgets.dart' show chatFilesNote;
+
 class TurnStatusRow extends StatelessWidget {
   final TurnMeta meta;
   final bool hasCitations;
@@ -25,6 +27,8 @@ class TurnStatusRow extends StatelessWidget {
     if (reasons.contains('tool_output_dropped')) return l10n.chatTurnToolOutputTrimmed;
     // Tools left out says more than documents left out (the Coding Agent could not read the repository).
     if (reasons.contains('private_tools_skipped')) return l10n.chatTurnPrivateToolsSkipped;
+    // ADR-082: the chat's own files are what the person attached for this very question.
+    if (reasons.contains('chat_files_skipped')) return l10n.chatTurnFilesSkipped;
     if (reasons.contains('private_context_skipped')) return l10n.chatTurnPrivateContextSkipped;
     if (reasons.contains('knowledge_unavailable')) return l10n.chatTurnKnowledgeUnavailable;
     return null;
@@ -86,6 +90,13 @@ class TurnStatusRow extends StatelessWidget {
               acceptance.unmet,
               acceptance.unverified,
             ),
+          ),
+        if (chatFilesNote(l10n, meta) case final note?)
+          _Note(
+            key: const Key('turn-chat-files'),
+            icon: Icons.attach_file,
+            color: palette.textSecondary,
+            text: note,
           ),
         if (meta.showLowConfidence)
           _Note(

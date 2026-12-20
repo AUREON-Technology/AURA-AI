@@ -68,7 +68,7 @@ void main() {
       expect(body['workspace_root'], '/home/me/projects/aura');
     });
 
-    test('images go as base64 with the name-implied type', () {
+    test('images go as base64 with the name-implied type, and their name (ADR-082)', () {
       final body = chatStreamBody(
         message: 'what is this?',
         sessionId: 's',
@@ -76,8 +76,8 @@ void main() {
         images: [_image('shot.PNG'), _image('photo.jpeg')],
       );
       expect(body['images'], [
-        {'media_type': 'image/png', 'data_base64': base64Encode(_png)},
-        {'media_type': 'image/jpeg', 'data_base64': base64Encode(_png)},
+        {'media_type': 'image/png', 'data_base64': base64Encode(_png), 'name': 'shot.PNG'},
+        {'media_type': 'image/jpeg', 'data_base64': base64Encode(_png), 'name': 'photo.jpeg'},
       ]);
       expect(jsonEncode(body), isA<String>());
     });

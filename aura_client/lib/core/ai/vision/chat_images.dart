@@ -31,6 +31,9 @@ class ChatImageAttachment {
   Map<String, dynamic> toWire() => {
         'media_type': mediaType,
         'data_base64': base64Encode(bytes),
+        // ADR-082: names the description the server may keep as a file of the chat. An older
+        // gateway ignores it.
+        if (name.isNotEmpty) 'name': name.length > 200 ? name.substring(0, 200) : name,
       };
 }
 

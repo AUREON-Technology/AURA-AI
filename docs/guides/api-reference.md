@@ -397,6 +397,24 @@ All owner-scoped (another person's id answers 404); a service key gets 403.
 
 Writes are limited to 30 a minute per person and accept `Idempotency-Key`.
 
+## Chat files (ADR-082)
+
+Files attached to one chat, kept in its context. Off unless `AURA_CHAT_FILES_ENABLED=true`
+(`GET /capabilities` → `chat_files.enabled`); while off these routes answer 503
+`dependency_unavailable`. `session_id` is the chat's key, as on `/chat`.
+
+| Route | What it does |
+|---|---|
+| `POST /api/v3/chats/{session_id}/files` | Multipart `file`. 201 `{file, files, room, max_files}`. 413 past `max_file_bytes`; 422 `chat_file_unreadable`; 402 `plan_limit` with `limit: chat_files` (chat full) or `limit: storage` |
+| `GET /api/v3/chats/{session_id}/files` | `{files, room: {used_share, budget_chars}, max_files}`; each file has `mode`: `whole`, `parts` or `left_out` |
+| `DELETE /api/v3/chats/{session_id}/files/{file_id}` | Removes the file and gives its storage back. 404 for a file this chat does not have |
+| `POST /api/v3/chats/{session_id}/files/{file_id}/knowledge` | Also saves the text to Knowledge (idempotent) |
+
+`/chat` and `/chat/stream` take `use_chat_files` (default `true`) and `images[].name`. The
+stream's `done` frame carries `chat_files: [{id, name, mode, chars_used}]`, and
+`degraded_reasons` gains `chat_files_skipped` when no provider may take the files. Deleting a
+chat or a session deletes its files.
+
 ## Knowledge
 
 ### `POST /api/v3/knowledge/documents`

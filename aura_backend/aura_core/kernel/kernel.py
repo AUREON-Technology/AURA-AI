@@ -28,6 +28,7 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Sequence
@@ -328,6 +329,22 @@ class TurnRequest:
     #: ``caller_context`` -- DATA, guarded, fenced and tainting -- before anything else runs.
     #: Non-empty makes the turn SENSITIVE. Never persisted.
     images: tuple[ImageInput, ...] = ()
+    #: Files the person attached to this chat (ADR-082), already fitted into the chat's room for
+    #: files by the API layer (``domain/chat_files.py``). Joined to ``caller_context`` -- DATA,
+    #: guarded, fenced and tainting -- when a provider may take SENSITIVE content; left out with
+    #: the ``chat_files_skipped`` reason otherwise (ADR-082 decision 5). Never written to history.
+    chat_files: tuple[CallerContext, ...] = ()
+    #: One ``{id, name, mode, chars_used}`` per attached file, for the ``done`` frame.
+    chat_files_report: tuple[Mapping[str, Any], ...] = ()
+    #: The room set aside for ``chat_files``, added to the prompt cap for this turn.
+    chat_files_prompt_tokens: int = 0
+    #: Set by the kernel when it left the chat's files out (no provider may take them).
+    chat_files_skipped: bool = False
+    #: Keep what the vision model said about this turn's images as a chat file, so a later turn
+    #: of the chat can refer to them (ADR-082 decision 3). The images themselves are never kept.
+    keep_image_descriptions: bool = False
+    #: The names the images came with, in order, for the kept descriptions. May be shorter.
+    image_names: tuple[str, ...] = ()
     #: Structured output (AR-6): the answer must be JSON matching this schema (the subset in
     #: ``domain/output_schema.py``), repaired at most once, or the turn fails ``output_invalid``.
     response_schema: Mapping[str, Any] | None = None
@@ -547,6 +564,9 @@ class KernelDependencies:
     #: The per-turn skill decision (``skills/service.py``, ADR-076). `None` (``AURA_SKILL_MATCH=off``)
     #: is today's turn exactly: no skill step, no skill text.
     skills: Any = None
+    #: `ChatFileStore` (`ports/chat_files.py`, ADR-082): where a turn's image descriptions are kept
+    #: as chat files when ``TurnRequest.keep_image_descriptions`` asks for it. `None` keeps nothing.
+    chat_files: Any = None
 
 
 #: Told to the model when planning or tool execution failed (CB-14). Without it the model saw
@@ -802,6 +822,8 @@ class AIKernel:
     async def _run_untracked(self, request: TurnRequest, turn_id: TurnId) -> TurnResult:
         correlation = request.correlation_id or CorrelationId.new()
 
+        # ADR-082: before the data scope opens, so its baseline counts the chat's files.
+        request = self._admit_chat_files(request)
         with LogContext(
             correlation_id=correlation.value,
             route=request.route,
@@ -887,6 +909,7 @@ class AIKernel:
 
         # 1b. Images become DATA evidence before anything reads the turn (ADR-031) ----
         request, perception = await self._perceive_images(request, message)
+        await self._keep_image_descriptions(request, perception)
 
         # 1b'. Which agent answers, and which help first (ADR-079) ---------------------
         request, route = await self._route(request, message, resume)
@@ -1279,6 +1302,8 @@ class AIKernel:
         """
         correlation = request.correlation_id or CorrelationId.new()
         started = time.perf_counter()
+        # ADR-082: before the data scope opens, so its baseline counts the chat's files.
+        request = self._admit_chat_files(request)
         # The stream is the client's only chat path, so it carries the same lifecycle as
         # ``run``: in-flight gauge, TurnStarted, a TurnBudget, and a recorded TurnTelemetry
         # (F-24). Before this, admin quality dashboards saw none of the real users' turns.
@@ -1330,6 +1355,7 @@ class AIKernel:
                         "detail": {"images": len(request.images)}, "elapsed_ms": 0.0,
                     }
                     request, perception = await self._perceive_images(request, message)
+                    await self._keep_image_descriptions(request, perception)
                     yield {
                         "type": "step", "step_id": "vision", "kind": "vision",
                         **_vision_step_outcome(perception),
@@ -1778,6 +1804,8 @@ class AIKernel:
                     degraded_reasons.append("private_context_skipped")
                 if lookups is not None and lookups.skipped_private_tools:
                     degraded_reasons.append("private_tools_skipped")
+                if request.chat_files_skipped:
+                    degraded_reasons.append("chat_files_skipped")
                 yield {
                     "type": "done",
                     "tainted": tainted,
@@ -1813,6 +1841,9 @@ class AIKernel:
                     # (audit C4).
                     "tools": [{"name": t.name, "ok": t.ok} for t in tool_telemetry],
                     "vision": perception.as_dict() if perception is not None else None,
+                    # ADR-082: how each of the chat's files reached this answer (whole, parts,
+                    # left out); empty when the chat has none.
+                    "chat_files": self._chat_files_summary(request),
                     # ADR-076: the skill this turn used, and one found online awaiting approval.
                     "skill": _skill_summary(skill_decision),
                     "skill_proposal": _proposal_summary(skill_decision),
@@ -2172,6 +2203,98 @@ class AIKernel:
             )
         perception = await vision.perceive(request.images, message)
         return replace(request, caller_context=request.caller_context + perception.entries), perception
+
+    def _admit_chat_files(self, request: TurnRequest) -> TurnRequest:
+        """Join the chat's files to the turn's caller evidence, or leave them out (ADR-082).
+
+        Called first thing in :meth:`run` and :meth:`stream`, before the turn's data scope opens,
+        so the baseline classification already counts the files as caller evidence (SENSITIVE)
+        and nothing routed before the context step can reach a provider below that.
+
+        A chat file is private content: the turn that carries it is SENSITIVE, like any caller
+        evidence. When no provider may take SENSITIVE content but one could answer without the
+        files, they are left out and the ``done`` frame says ``chat_files_skipped`` (decision 5)
+        -- the router is never asked to send them anywhere it may not. ``False`` from the probe
+        means "not known": the files go in and the router decides as for any caller evidence.
+        """
+        if not request.chat_files:
+            return request
+        if self._sensitive_unservable(request):
+            logger.info("chat files left out: no provider may take this chat's files")
+            if self._metrics is not None:
+                self._metrics.turn_degraded_total.labels(reason="chat_files_skipped").inc()
+            return replace(request, chat_files=(), chat_files_prompt_tokens=0, chat_files_skipped=True)
+        return replace(
+            request, caller_context=(*request.caller_context, *request.chat_files), chat_files=(),
+        )
+
+    def _sensitive_unservable(self, request: TurnRequest) -> bool:
+        """Whether no provider could take this turn at SENSITIVE while one could without the
+        chat's files. Asked of the router's own :meth:`plan`, so health, breakers and quotas
+        count as they will for the turn; ``False`` whenever the answer is not known."""
+        if not self._restricts_data():
+            return False
+        plan = getattr(self._deps.router, "plan", None)
+        if plan is None:
+            return False
+        probe = CompletionRequest(
+            conversation=Conversation.of([Message.user(request.message)]),
+            sampling=SamplingParams(
+                temperature=request.temperature, max_output_tokens=request.max_output_tokens
+            ),
+            policy=request.routing_policy,
+            require_local=request.require_local,
+            tools=(),
+            data_classification=DataClassification.SENSITIVE,
+        )
+        try:
+            if plan(probe).candidates:
+                return False
+            level, _ = self._baseline_classification(replace(request, chat_files=()))
+            return bool(plan(replace(probe, data_classification=level)).candidates)
+        except Exception:
+            logger.debug("chat files serviceability probe failed; keeping them", exc_info=True)
+            return False
+
+    @staticmethod
+    def _chat_files_summary(request: TurnRequest) -> list[dict[str, Any]]:
+        skipped = request.chat_files_skipped
+        return [
+            {**dict(entry), "mode": "left_out", "chars_used": 0} if skipped else dict(entry)
+            for entry in request.chat_files_report
+        ]
+
+    async def _keep_image_descriptions(self, request: TurnRequest, perception: Any) -> None:
+        """Keep what the vision model said about this turn's images as chat files (ADR-082,
+        decision 3), so the next turn can refer to them. The images themselves are never kept,
+        and a failure here never fails the turn."""
+        store = self._deps.chat_files
+        if (perception is None or store is None or not request.keep_image_descriptions
+                or request.session_id is None):
+            return
+        settings = getattr(getattr(self._deps.settings, "chat_files", None), "max_files", 10)
+        try:
+            from ..domain.chat_files import ChatFile, ChatFileLimit
+
+            for index, entry in enumerate(getattr(perception, "entries", ()) or ()):
+                text = entry.content() if hasattr(entry, "content") else str(entry)
+                if not text.strip():
+                    continue
+                names = request.image_names
+                name = names[index] if index < len(names) and names[index] else f"Image {index + 1}"
+                record = ChatFile(
+                    id=str(uuid.uuid4()), owner_id=request.user_id.value,
+                    session_id=request.session_id.value, name=f"{name} (description)", kind="image",
+                    bytes=len(text.encode("utf-8")), status="read", text=text,
+                    notes=("what the vision model saw; the picture itself is not kept",),
+                )
+                try:
+                    await store.add(record, limit=int(settings))
+                except ChatFileLimit:
+                    logger.info("image description not kept: the chat has no room for more files")
+                    return
+        except Exception:  # noqa: BLE001 -- keeping a description must never fail the turn
+            logger.warning("could not keep the image description as a chat file", exc_info=True)
 
     def _safety_setting(self, name: str) -> bool:
         return bool(getattr(getattr(self._deps.settings, "safety", None), name, False))
@@ -4412,7 +4535,11 @@ class AIKernel:
             min(declared[name], ceiling) if declared.get(name) else ceiling
             for name in self._turn_providers(request)
         ]
-        return min(caps) if caps else ceiling
+        cap = min(caps) if caps else ceiling
+        # ADR-082: a chat's files have their own room on top of the cap; the provider's window
+        # still bounds the whole prompt (``ContextEngine._prompt_limit``).
+        extra = int(request.chat_files_prompt_tokens) if request is not None else 0
+        return cap + max(0, extra)
 
     def _turn_generation_budget_s(self, request: TurnRequest) -> float | None:
         """The generation budget for this turn (PP-06), or ``None`` for no budget.

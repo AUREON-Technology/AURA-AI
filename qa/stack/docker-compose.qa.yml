@@ -31,6 +31,10 @@ x-app-env: &app-env
   AURA_PROVIDER_ECHO_IS_LOCAL: "true"
   AURA_PROVIDER_ECHO_CONTEXT_WINDOW: "32768"
   AURA_PROVIDER_ECHO_MODALITIES: text,image
+  # Chat files (ADR-082) are off by default and answer 503 feature_disabled, which the contract
+  # fuzzer counts as a server error (ST901). On here, so the four /chats/{id}/files routes are
+  # fuzzed for real against Postgres instead of only ever answering "not turned on".
+  AURA_CHAT_FILES_ENABLED: "true"
 
 x-app: &app
   image: ${AURA_QA_BACKEND_IMAGE:-aura-qa-gateway:local}

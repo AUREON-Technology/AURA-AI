@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMode, chatFileModeFrom;
 import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
 import 'package:aura_client/features/chat/data/context_snapshot.dart';
 
@@ -79,6 +80,9 @@ class TurnMeta {
   // Client-side only: on the held turn's own reply, set once the person approved its calls and the
   // server carried the turn on in a new reply below. The plan was not left unfinished.
   final bool continuedBelow;
+  // How each of the chat's attached files reached this answer (`done.chat_files`, ADR-082).
+  // Empty when the chat has none, or from an older backend.
+  final List<TurnChatFile> chatFiles;
 
   const TurnMeta({
     this.turnId,
@@ -114,6 +118,7 @@ class TurnMeta {
     this.contextSnapshot,
     this.continuesAgent,
     this.continuedBelow = false,
+    this.chatFiles = const [],
   });
 
   /// Whether the reply should still offer the found skill for approval.
@@ -190,6 +195,7 @@ class TurnMeta {
       contextSnapshot: contextSnapshot ?? this.contextSnapshot,
       continuesAgent: continuesAgent ?? this.continuesAgent,
       continuedBelow: continuedBelow ?? this.continuedBelow,
+      chatFiles: chatFiles,
     );
   }
 
@@ -226,6 +232,7 @@ class TurnMeta {
         if (contextSnapshot != null) 'context': contextSnapshot!.toJson(),
         'continues_agent': ?continuesAgent,
         if (continuedBelow) 'continued_below': true,
+        if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -300,6 +307,12 @@ class TurnMeta {
       contextSnapshot: ContextSnapshot.tryParse(json['context']),
       continuesAgent: json['continues_agent']?.toString(),
       continuedBelow: json['continued_below'] == true,
+      chatFiles: json['chat_files'] is List
+          ? (json['chat_files'] as List)
+              .whereType<Map>()
+              .map((f) => TurnChatFile.fromJson(Map<String, dynamic>.from(f)))
+              .toList()
+          : const [],
     );
   }
 
@@ -333,6 +346,27 @@ class TurnMeta {
     if (raw is List) return raw.isNotEmpty;
     return false;
   }
+}
+
+/// One attached file's part in an answer (`done.chat_files[]`, ADR-082).
+class TurnChatFile {
+  final String name;
+  final ChatFileMode mode;
+
+  const TurnChatFile({required this.name, required this.mode});
+
+  factory TurnChatFile.fromJson(Map<String, dynamic> json) =>
+      TurnChatFile(name: json['name']?.toString() ?? '', mode: chatFileModeFrom(json['mode']));
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'mode': switch (mode) {
+          ChatFileMode.whole => 'whole',
+          ChatFileMode.parts => 'parts',
+          ChatFileMode.leftOut => 'left_out',
+          ChatFileMode.unknown => 'unknown',
+        },
+      };
 }
 
 /// Who the server picked for an automatic turn (`route`, `RouteDecision.as_dict`, ADR-079).

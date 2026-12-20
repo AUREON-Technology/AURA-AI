@@ -10739,6 +10739,129 @@ class AppLocalizationsEn extends AppLocalizations {
       'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.';
 
   @override
+  String get chatAttachFile => 'Attach file';
+
+  @override
+  String get chatAttachFileHint => 'Stays in this chat for every answer';
+
+  @override
+  String get chatFilesTitle => 'Files in this chat';
+
+  @override
+  String chatFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatFilesOfMax(int count, int max) {
+    return '$count of $max';
+  }
+
+  @override
+  String chatFilesRoom(int percent) {
+    return 'Files use $percent% of the room set aside for them in each answer.';
+  }
+
+  @override
+  String get chatFileModeWhole => 'Read whole';
+
+  @override
+  String get chatFileModeParts => 'Read in parts: too long to read whole';
+
+  @override
+  String get chatFileModeLeftOut =>
+      'Doesn\'t fit right now: remove another file to make room';
+
+  @override
+  String get chatFileAlsoKnowledge => 'Also save to Knowledge';
+
+  @override
+  String get chatFileSavedToKnowledge => 'Saved to Knowledge';
+
+  @override
+  String get chatFilesPrivacyNote =>
+      'Files stay until you remove them or delete this chat. Only models allowed to see private content read them.';
+
+  @override
+  String chatFileRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String chatFileRemoveFailed(String name) {
+    return 'Couldn\'t remove $name. Try again.';
+  }
+
+  @override
+  String chatFileKnowledgeFailed(String name) {
+    return 'Couldn\'t save $name to Knowledge. Try again.';
+  }
+
+  @override
+  String chatFileReading(String name) {
+    return '$name · reading…';
+  }
+
+  @override
+  String chatFileTooLarge(String name, int size) {
+    return '$name is over $size MB. Split it or send a smaller copy.';
+  }
+
+  @override
+  String get chatFilesFull =>
+      'This chat holds as many files as it can. Remove one to add another.';
+
+  @override
+  String get chatFilesStorageFull =>
+      'Your plan\'s storage is full. Remove files or documents to add more.';
+
+  @override
+  String chatFileUnreadable(String name) {
+    return 'No text could be read from $name. Attach PDF, Word, Excel, CSV, slides, text, code or an image with text.';
+  }
+
+  @override
+  String chatFileAttachFailed(String name) {
+    return 'Couldn\'t attach $name. Try again.';
+  }
+
+  @override
+  String chatTurnFilesRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files in this chat',
+      one: 'Read the file in this chat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatTurnFilesReadSomeInParts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files in this chat, some in parts',
+      one: 'Read part of the file in this chat: it\'s too long to read whole',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatTurnFilesNoRoom =>
+      'This chat\'s files didn\'t fit in this answer. Remove one to make room.';
+
+  @override
+  String get chatTurnFilesSkipped =>
+      'Your files weren\'t read this time: no model allowed to see private content is free right now. Ask again in a few minutes.';
+
+  @override
   String chatContextMeterTooltip(int percent) {
     return 'Context $percent% full';
   }

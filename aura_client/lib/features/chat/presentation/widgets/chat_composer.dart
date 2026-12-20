@@ -18,6 +18,7 @@ import '../chat_view_model.dart';
 import 'enter_to_send.dart';
 import 'chat_add_menu.dart';
 import 'chat_document_upload.dart';
+import 'chat_files_widgets.dart';
 import 'chat_image_attachments.dart';
 import 'chat_model_chip.dart';
 import 'chat_plan_sheet.dart';
@@ -456,6 +457,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
             ChatSettingsRow(conversationId: id, enabled: !locked),
             const SizedBox(height: AuraSpacing.sm),
           ],
+          ChatFilesUploadingStrip(conversationId: id),
           PendingImagesStrip(conversationId: id, enabled: !locked),
           if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
           _PillFrame(
@@ -621,6 +623,7 @@ extension on _ChatComposerState {
             );
           },
         ),
+        ChatFilesUploadingStrip(conversationId: id),
         PendingImagesStrip(conversationId: id, enabled: !locked),
         if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
       ],

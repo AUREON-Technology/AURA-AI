@@ -182,6 +182,14 @@ COVERED = {
         "TestMemory::test_bob_cannot_approve_alices_pending_lesson",
     ("POST", "/api/v3/memory/lessons/{memory_id}/reject"):
         "TestMemory::test_bob_cannot_reject_alices_pending_lesson",
+    ("POST", "/api/v3/chats/{session_id}/files"):
+        "TestChatFiles::test_bob_attaching_to_the_same_chat_key_never_reaches_alices_files",
+    ("GET", "/api/v3/chats/{session_id}/files"):
+        "TestChatFiles::test_bob_cannot_list_alices_chat_files",
+    ("DELETE", "/api/v3/chats/{session_id}/files/{file_id}"):
+        "TestChatFiles::test_bob_cannot_remove_alices_chat_file",
+    ("POST", "/api/v3/chats/{session_id}/files/{file_id}/knowledge"):
+        "TestChatFiles::test_bob_cannot_copy_alices_chat_file_to_his_knowledge",
     ("DELETE", "/api/v3/sessions/{session_id}"):
         "TestConversations::test_bob_cannot_delete_alices_conversation_by_session_id",
     ("GET", "/api/v3/sessions/{session_id}/checkpoint"):
@@ -1636,3 +1644,40 @@ class TestCloudSessions:
         sid = self._alice(client)
         bob = client.post("/api/v3/cloud/sessions", headers=AUTH_B, json={"repo": "acme/secret-app"})
         assert bob.status_code == 201 and bob.json()["session_id"] != sid and bob.json()["title"] == ""
+
+
+# --------------------------------------------------------------------------------------
+# Chat files (ADR-082)
+# --------------------------------------------------------------------------------------
+
+
+class TestChatFiles:
+    @staticmethod
+    def _alice_file(container, client) -> str:
+        object.__setattr__(container.settings.chat_files, "enabled", True)
+        made = client.post("/api/v3/chats/shared-key/files", headers=AUTH_A,
+                           files={"file": ("alice.txt", ALICE_TEXT.encode(), "text/plain")})
+        assert made.status_code == 201, made.text
+        return made.json()["file"]["id"]
+
+    def test_bob_cannot_list_alices_chat_files(self, container, client) -> None:
+        self._alice_file(container, client)
+        assert client.get("/api/v3/chats/shared-key/files", headers=AUTH_B).json()["files"] == []
+
+    def test_bob_cannot_remove_alices_chat_file(self, container, client) -> None:
+        file_id = self._alice_file(container, client)
+        assert client.delete(f"/api/v3/chats/shared-key/files/{file_id}", headers=AUTH_B).status_code == 404
+        assert [f["id"] for f in client.get("/api/v3/chats/shared-key/files", headers=AUTH_A).json()["files"]] == [file_id]
+
+    def test_bob_cannot_copy_alices_chat_file_to_his_knowledge(self, container, client) -> None:
+        file_id = self._alice_file(container, client)
+        response = client.post(f"/api/v3/chats/shared-key/files/{file_id}/knowledge", headers=AUTH_B)
+        assert response.status_code == 404
+        assert client.get("/api/v3/knowledge/documents", headers=AUTH_B).json()["documents"] == []
+
+    def test_bob_attaching_to_the_same_chat_key_never_reaches_alices_files(self, container, client) -> None:
+        file_id = self._alice_file(container, client)
+        mine = client.post("/api/v3/chats/shared-key/files", headers=AUTH_B,
+                           files={"file": ("bob.txt", b"Bob's own words.", "text/plain")}).json()
+        assert [f["name"] for f in mine["files"]] == ["bob.txt"]
+        assert file_id not in {f["id"] for f in mine["files"]}
