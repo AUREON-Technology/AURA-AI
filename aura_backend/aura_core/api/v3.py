@@ -1136,6 +1136,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             headers={"X-Correlation-Id": result.telemetry.correlation_id.value},
         )
 
+    def _generated_media_capabilities() -> dict:
+        status = container.generated_media_status() if hasattr(container, "generated_media_status") else {}
+        on = {k: bool((status.get(k) or {}).get("on")) for k in ("files", "images", "code_files", "videos")}
+        return {**on, "max_file_bytes": settings.generated_documents.max_document_bytes}
+
     @router.get("/capabilities")
     async def capabilities(caller: Principal = Depends(principal)) -> JSONResponse:
         """What optional features this deployment can serve right now, for any signed-in
@@ -1164,6 +1169,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             },
             "knowledge": {"max_upload_bytes": settings.knowledge.max_document_bytes},
             "agent_tasks": {"max_attachment_bytes": settings.agent_tasks.attachment_max_bytes},
+            # What a chat can make here (ADR-084); the app hides "Create image" when images is false.
+            "generated_media": _generated_media_capabilities(),
             # ADR-082: files kept in a chat's context (``/chats/{session_id}/files``).
             "chat_files": chat_files_capability(settings),
             # What a client may offer for choosing how a chat is answered (``GET /models``).
@@ -3290,6 +3297,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Request=Request,
         Response=Response,
         idempotent=idempotent,
+    )
+
+    from .generated_files import register_generated_file_ops
+
+    # ADR-084: files, charts, images and videos a chat made, and the console's page for them.
+    register_generated_file_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Response=Response,
     )
 
     from .admin_plans import register_plan_ops

@@ -30,6 +30,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         curl \
         nodejs \
         npm \
+        ffmpeg \
+        fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Security scanners for the `scan_security` tool (ADR-050), pinned like everything else here: Semgrep and
@@ -44,7 +46,10 @@ ARG COVERAGE_VERSION=7.17.2
 ARG GITLEAKS_VERSION=8.28.0
 ARG GITLEAKS_SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
 ARG SEMGREP_RULES_COMMIT=a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2
-RUN pip install --no-cache-dir "pytest==${PYTEST_VERSION}" "coverage==${COVERAGE_VERSION}" \
+# Files and short videos a chat makes (ADR-084): ffmpeg (above) encodes, Pillow draws, Noto shapes
+# Arabic. Pillow goes into the image's own Python, which is the one that runs the code.
+ARG PILLOW_VERSION=13.0.0
+RUN pip install --no-cache-dir "pytest==${PYTEST_VERSION}" "coverage==${COVERAGE_VERSION}" "pillow==${PILLOW_VERSION}" \
     && python -m venv /opt/aura/scanners \
     && /opt/aura/scanners/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "bandit==${BANDIT_VERSION}" \
     && curl -fsSL -o /tmp/gitleaks.tgz \

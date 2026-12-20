@@ -45,6 +45,7 @@ void main() {
       '/skills': AppDestination.library,
       '/custom-agents': AppDestination.library,
       '/tools': AppDestination.library,
+      '/files': AppDestination.library,
       '/settings': AppDestination.settings,
       '/settings/connections': AppDestination.settings,
       '/profile': AppDestination.settings,

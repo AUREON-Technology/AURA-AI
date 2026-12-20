@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMode, chatFileModeFrom;
 import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
+import 'package:aura_client/features/generated_files/data/generated_file.dart';
 import 'package:aura_client/features/chat/data/context_snapshot.dart';
 
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
@@ -80,6 +81,10 @@ class TurnMeta {
   // Client-side only: on the held turn's own reply, set once the person approved its calls and the
   // server carried the turn on in a new reply below. The plan was not left unfinished.
   final bool continuedBelow;
+  // Every file this turn made (`done.files`, ADR-084), in order: documents, sheets, charts,
+  // images and videos. The bytes stay on the server; the reply draws a card for each. Empty from a
+  // turn that made none, or from an older backend.
+  final List<GeneratedFile> files;
   // How each of the chat's attached files reached this answer (`done.chat_files`, ADR-082).
   // Empty when the chat has none, or from an older backend.
   final List<TurnChatFile> chatFiles;
@@ -118,8 +123,21 @@ class TurnMeta {
     this.contextSnapshot,
     this.continuesAgent,
     this.continuedBelow = false,
+    this.files = const [],
     this.chatFiles = const [],
   });
+
+  /// The files to draw under the answer: the done frame's list, or -- while the turn still runs,
+  /// or when it was cut off before `done` -- the files its finished steps reported so far.
+  List<GeneratedFile> get displayFiles {
+    if (files.isNotEmpty) return files;
+    final seen = <String>{};
+    return [
+      for (final step in steps)
+        for (final file in step.files)
+          if (seen.add(file.id)) file,
+    ];
+  }
 
   /// Whether the reply should still offer the found skill for approval.
   bool get offersSkillProposal => skillProposal != null && !skillProposalResolved;
@@ -160,6 +178,7 @@ class TurnMeta {
     ContextSnapshot? contextSnapshot,
     String? continuesAgent,
     bool? continuedBelow,
+    List<GeneratedFile>? files,
   }) {
     return TurnMeta(
       turnId: turnId ?? this.turnId,
@@ -195,6 +214,7 @@ class TurnMeta {
       contextSnapshot: contextSnapshot ?? this.contextSnapshot,
       continuesAgent: continuesAgent ?? this.continuesAgent,
       continuedBelow: continuedBelow ?? this.continuedBelow,
+      files: files ?? this.files,
       chatFiles: chatFiles,
     );
   }
@@ -232,6 +252,7 @@ class TurnMeta {
         if (contextSnapshot != null) 'context': contextSnapshot!.toJson(),
         'continues_agent': ?continuesAgent,
         if (continuedBelow) 'continued_below': true,
+        if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
       };
 
@@ -307,6 +328,7 @@ class TurnMeta {
       contextSnapshot: ContextSnapshot.tryParse(json['context']),
       continuesAgent: json['continues_agent']?.toString(),
       continuedBelow: json['continued_below'] == true,
+      files: GeneratedFile.listFrom(json['files']),
       chatFiles: json['chat_files'] is List
           ? (json['chat_files'] as List)
               .whereType<Map>()
@@ -553,6 +575,10 @@ class TurnStep {
   /// The chat's "Open the change" button shows it.
   final String? diff;
 
+  /// The files a finished file-making step made (`files`, ADR-084): `create_pdf`, `make_file`,
+  /// `make_chart`, `create_image`, `make_files_with_code`, `make_video`.
+  final List<GeneratedFile> files;
+
   const TurnStep({
     this.stepId,
     this.kind,
@@ -568,6 +594,7 @@ class TurnStep {
     this.added,
     this.removed,
     this.diff,
+    this.files = const [],
   });
 
   /// The same step with another status.
@@ -586,6 +613,7 @@ class TurnStep {
         added: added,
         removed: removed,
         diff: diff,
+        files: files,
       );
 
   /// This frame of the step, filled in from [earlier] where this one says nothing: a step's
@@ -605,6 +633,7 @@ class TurnStep {
         added: added ?? earlier.added,
         removed: removed ?? earlier.removed,
         diff: diff ?? earlier.diff,
+        files: files.isNotEmpty ? files : earlier.files,
       );
 
   Map<String, dynamic> toJson() => {
@@ -622,6 +651,7 @@ class TurnStep {
         'added': ?added,
         'removed': ?removed,
         'diff': ?diff,
+        if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
       };
 
   /// The command of a live frame's `command` block; a stored step keeps it under `command`.
@@ -683,6 +713,7 @@ class TurnStep {
       added: (json['added'] as num?)?.toInt(),
       removed: (json['removed'] as num?)?.toInt(),
       diff: _diffOf(json),
+      files: GeneratedFile.listFrom(json['files']),
     );
   }
 }

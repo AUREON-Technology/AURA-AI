@@ -45,6 +45,8 @@ __all__ = [
     "token_metric",
     "period_for",
     "period_resets_at",
+    "GENERATED_KINDS",
+    "generated_metric",
     "day_period",
     "hour_period",
     "day_resets_at",
@@ -81,6 +83,19 @@ class PlanLimits:
     #: A tool not named here falls back to the operator-wide ``AURA_TOOLS_DAILY_CAPS``; empty (the
     #: default, and what every built-in plan has until the owner sets figures) names no plan cap.
     tool_daily_calls: tuple[tuple[str, int], ...] = ()
+    #: ADR-084: what each person may make a month. 0 turns that kind off for the plan. A catalogue
+    #: that does not name them gets the Free placeholders (owner decision 2026-12-20).
+    files_per_month: int = 20
+    images_per_month: int = 10
+    videos_per_month: int = 0
+    #: How much made files one person keeps, and for how many days (0: until they delete them).
+    generated_storage_bytes: int = 50 * _MIB
+    generated_retention_days: int = 30
+
+    def generated_allowance(self, kind: str) -> int:
+        """Per person per month for ``files``, ``images`` or ``videos``."""
+        return {"files": self.files_per_month, "images": self.images_per_month,
+                "videos": self.videos_per_month}[kind]
     #: Messages a workspace may send per day (pooled per seat like the month on Team). 0: no daily limit.
     messages_per_day: int = 0
     #: Model tokens each member may use per day in a workspace on this plan. 0: no daily limit.
@@ -166,6 +181,12 @@ class Entitlement:
 _BOTH = frozenset({WorkspaceKind.PERSONAL, WorkspaceKind.TEAM})
 
 DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
+    # Token allowances are placeholders sized from the message limits (a turn is ~1-3k tokens).
+    # Every plan includes the Engineer, so every customer can use the desktop IDE (owner decision
+    # 2026-12-15, docs/plans/desktop-ide-all-plans_plan.md). Free still has its own message and
+    # token limits. ``AURA_PLAN_CATALOGUE`` can still turn it off for a plan.
+    # Made files, images and videos per person a month, their storage and retention: the owner's
+    # placeholders of 2026-12-20 (ADR-084).
     # Placeholders until the owner sets prices and limits (spec §8.1); the console's Plan limits page
     # or ``AURA_PLAN_CATALOGUE`` replace them. Every plan includes the Engineer, so every customer can
     # use the desktop IDE (owner decision 2026-12-15, docs/plans/desktop-ide-all-plans_plan.md).
@@ -173,14 +194,22 @@ DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
     "free": PlanLimits(
         "free", 150, False, True, 25 * _MIB, 1, 3, _BOTH, 600_000,
         messages_per_day=10, tokens_per_user_per_day=40_000, hour_share_percent=40,
+        # Made files, images and videos per person a month, their storage and retention: the
+        # owner's placeholders of 2026-12-20 (ADR-084).
+        files_per_month=20, images_per_month=10, videos_per_month=0,
+        generated_storage_bytes=50 * _MIB, generated_retention_days=30,
     ),
     "pro": PlanLimits(
         "pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 3_000_000,
         messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
+        files_per_month=300, images_per_month=200, videos_per_month=20,
+        generated_storage_bytes=1 * _GIB, generated_retention_days=0,
     ),
     "team": PlanLimits(
         "team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000,
         messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
+        files_per_month=300, images_per_month=200, videos_per_month=20,
+        generated_storage_bytes=2 * _GIB, generated_retention_days=0,
     ),
 })
 
@@ -210,6 +239,15 @@ class PlanLimitError(AuraError):
 def token_metric(user_id: str) -> str:
     """The usage-counter metric that holds one member's tokens in a workspace for a month."""
     return f"tokens:{user_id}"
+
+
+#: The kinds of made things a plan counts per person a month (ADR-084).
+GENERATED_KINDS = ("files", "images", "videos")
+
+
+def generated_metric(kind: str, user_id: str) -> str:
+    """The usage-counter metric that holds how many ``kind`` one person made in a month."""
+    return f"made_{kind}:{user_id}"
 
 
 def monthly_message_limit(plan: PlanLimits, seats: int) -> int:
@@ -343,6 +381,13 @@ def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
                 spec.get("tokens_per_user_per_month", 0), "tokens_per_user_per_month", plan_id,
             ),
             tool_daily_calls=_tool_daily_calls(spec.get("tool_daily_calls"), plan_id),
+            files_per_month=_non_negative_int(spec.get("files_per_month", 20), "files_per_month", plan_id),
+            images_per_month=_non_negative_int(spec.get("images_per_month", 10), "images_per_month", plan_id),
+            videos_per_month=_non_negative_int(spec.get("videos_per_month", 0), "videos_per_month", plan_id),
+            generated_storage_bytes=_non_negative_int(
+                spec.get("generated_storage_bytes", 50 * _MIB), "generated_storage_bytes", plan_id),
+            generated_retention_days=_non_negative_int(
+                spec.get("generated_retention_days", 30), "generated_retention_days", plan_id),
             # Optional (2026-12-20): a catalogue that names none has no daily or hourly limits.
             messages_per_day=_non_negative_int(spec.get("messages_per_day", 0), "messages_per_day", plan_id),
             tokens_per_user_per_day=_non_negative_int(

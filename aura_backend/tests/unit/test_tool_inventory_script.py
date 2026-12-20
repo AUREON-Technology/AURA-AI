@@ -38,6 +38,7 @@ NEEDS_MORE_THAN_A_FLAG = {
     "list_workspaces": "a durable workspace manager",
     "destroy_workspace": "a durable workspace manager",
     "query_telemetry": "a Loki, Prometheus or Tempo URL (AURA_OPS_*_URL)",
+    "create_image": "a Cloudflare account id and token (AURA_IMAGE_*, ADR-084)",
 }
 # Registered with every flag on, yet granted to no restricted persona: reachable only by the
 # unrestricted orchestrator-style grant. Listed so a new one is noticed, not because it is wrong.
@@ -58,6 +59,7 @@ def test_every_persona_grant_names_a_real_tool_when_everything_is_switched_on(mo
         "AURA_OPS_DEPLOY_WORKFLOWS": "deploy.yml",
         "AURA_OPEN_EXEC_TOOLS_ENABLED": "true",
         "AURA_PERSONAL_OS_HIDDEN_KINDS": "none",
+        "AURA_GENERATED_MEDIA_SANDBOX_ENABLED": "true",
     }.items():
         monkeypatch.setenv(key, value)
     # The open-exec tools register only with a server-side sandbox (KAN-201); stand one in.

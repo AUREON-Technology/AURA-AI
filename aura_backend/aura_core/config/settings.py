@@ -2400,6 +2400,106 @@ class ExtractionSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class GeneratedMediaSettings:
+    """Files, charts, images and videos a chat turn makes (ADR-084).
+
+    ``files_enabled`` turns on ``make_file`` and ``make_chart`` (built-in renderers, no outside
+    service). ``render_mode`` is ``inline`` (render in the process that runs the turn, one at a time)
+    or ``queue`` (send each render to the Celery queue ``render``, served by the ``aura-render``
+    worker; only once that service exists). ``sandbox_enabled`` turns on ``make_files_with_code`` and
+    ``make_video``, which also need a working sandbox and a plan that includes them.
+
+    Images are :class:`ImageGenerationSettings`, a separate consent flag, because the prompt leaves
+    our infrastructure.
+    """
+
+    files_enabled: bool = True
+    render_mode: str = "inline"
+    render_timeout_s: float = 60.0
+    sandbox_enabled: bool = False
+    #: The longest a made video may run, and the most files one code run may hand back.
+    max_video_seconds: int = 30
+    max_code_files: int = 8
+    sandbox_timeout_s: float = 300.0
+    #: How many expired files the purge task deletes per run.
+    purge_batch: int = 500
+
+    @classmethod
+    def from_env(cls) -> "GeneratedMediaSettings":
+        mode = (_env("GENERATED_MEDIA_RENDER_MODE", "inline") or "inline").strip().lower()
+        return cls(
+            files_enabled=_bool("GENERATED_MEDIA_FILES_ENABLED", True),
+            render_mode=mode,
+            render_timeout_s=_float("GENERATED_MEDIA_RENDER_TIMEOUT_S", 60.0, minimum=5.0, maximum=600.0),
+            sandbox_enabled=_bool("GENERATED_MEDIA_SANDBOX_ENABLED", False),
+            max_video_seconds=_int("GENERATED_MEDIA_MAX_VIDEO_SECONDS", 30, minimum=1, maximum=120),
+            max_code_files=_int("GENERATED_MEDIA_MAX_CODE_FILES", 8, minimum=1, maximum=32),
+            sandbox_timeout_s=_float("GENERATED_MEDIA_SANDBOX_TIMEOUT_S", 300.0, minimum=10.0, maximum=900.0),
+            purge_batch=_int("GENERATED_MEDIA_PURGE_BATCH", 500, minimum=1, maximum=10_000),
+        )
+
+    def problems(self) -> list[str]:
+        if self.render_mode not in {"inline", "queue"}:
+            return ["AURA_GENERATED_MEDIA_RENDER_MODE must be inline or queue"]
+        return []
+
+
+@dataclass(frozen=True, slots=True)
+class ImageGenerationSettings:
+    """The ``create_image`` tool (ADR-084): FLUX.1 schnell on Cloudflare Workers AI, with Llama Guard
+    checking each prompt first.
+
+    ``enabled`` is ``AURA_ALLOW_IMAGE_INFERENCE``, the only switch: the prompt leaves our
+    infrastructure when it is on, so it is a consent flag. Off by default; off means the adapter is
+    never built and the tool is never registered. The host and both models are fixed in
+    ``config/external_inference.py``; there is no endpoint or model setting. ``api_key_env`` names the
+    variable that holds the token; the secret is never a field (same rule as
+    :class:`ExtractionSettings`). ``daily_image_cap`` is per process, a ceiling on spend whatever the
+    plans allow.
+    """
+
+    enabled: bool = False
+    account_id: str = ""
+    api_key_env: str = ""
+    timeout_s: float = 60.0
+    daily_image_cap: int = 2000
+    steps: int = 4
+
+    @property
+    def api_key(self) -> str:
+        return os.environ.get(self.api_key_env, "") if self.api_key_env else ""
+
+    @classmethod
+    def from_env(cls) -> "ImageGenerationSettings":
+        return cls(
+            enabled=_bool("ALLOW_IMAGE_INFERENCE", False),
+            account_id=(_env("IMAGE_CLOUDFLARE_ACCOUNT_ID", "") or "").strip(),
+            api_key_env=(_env("IMAGE_API_KEY_ENV", "") or "").strip(),
+            timeout_s=_float("IMAGE_TIMEOUT_S", 60.0, minimum=5.0, maximum=300.0),
+            daily_image_cap=_int("IMAGE_DAILY_CAP", 2000, minimum=1, maximum=1_000_000),
+            steps=_int("IMAGE_STEPS", 4, minimum=1, maximum=8),
+        )
+
+    def problems(self) -> list[str]:
+        if not self.enabled:
+            return []
+        found: list[str] = []
+        if not is_cloudflare_account_id(self.account_id):
+            found.append(
+                "AURA_ALLOW_IMAGE_INFERENCE needs AURA_IMAGE_CLOUDFLARE_ACCOUNT_ID: the 32-character "
+                "hexadecimal Cloudflare account id"
+            )
+        if not self.api_key_env:
+            found.append(
+                "AURA_ALLOW_IMAGE_INFERENCE needs AURA_IMAGE_API_KEY_ENV: the name of the variable that "
+                "holds the Cloudflare token (the token itself is never configured here)"
+            )
+        elif not self.api_key.strip():
+            found.append(f"{self.api_key_env}, named by AURA_IMAGE_API_KEY_ENV, is unset or empty")
+        return found
+
+
+@dataclass(frozen=True, slots=True)
 class AdvisorySettings:
     """The local copy of public vulnerability advisories (OSV) that ``scan_code_security`` reads.
 
@@ -3820,6 +3920,8 @@ class AuraSettings:
     email: EmailSettings = field(default_factory=EmailSettings)
     control: ControlSettings = field(default_factory=ControlSettings)
     extraction: ExtractionSettings = field(default_factory=ExtractionSettings)
+    generated_media: GeneratedMediaSettings = field(default_factory=GeneratedMediaSettings)
+    image_generation: ImageGenerationSettings = field(default_factory=ImageGenerationSettings)
     server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
     approval_hold: ApprovalHoldSettings = field(default_factory=ApprovalHoldSettings)
 
@@ -3877,6 +3979,8 @@ class AuraSettings:
             email=EmailSettings.from_env(),
             control=ControlSettings.from_env(),
             extraction=ExtractionSettings.from_env(),
+            generated_media=GeneratedMediaSettings.from_env(),
+            image_generation=ImageGenerationSettings.from_env(),
             server_run_turns=ServerRunTurnSettings.from_env(),
             approval_hold=ApprovalHoldSettings.from_env(),
         )
@@ -4232,6 +4336,8 @@ class AuraSettings:
             problems.append("tracing_enabled requires AURA_OTLP_ENDPOINT")
 
         problems.extend(self.extraction.problems())
+        problems.extend(self.generated_media.problems())
+        problems.extend(self.image_generation.problems())
 
         if problems:
             raise ConfigurationError(

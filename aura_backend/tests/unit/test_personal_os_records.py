@@ -371,6 +371,8 @@ class TestKernelWiring:
             "clone_repository",
             "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
             "workspace_snapshot", "list_workspace_snapshots", "workspace_restore",
+            # ADR-084: pictures need the Cloudflare token, the sandbox ones the sandbox; both off here.
+            "create_image", "make_files_with_code", "make_video",
             # Persistent workspaces (ADR-013) additionally need a workspace manager, which this
             # default container has no sandbox runner to build one from.
             "open_workspace", "list_workspaces", "destroy_workspace", "undo_file_change",

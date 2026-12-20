@@ -22,7 +22,7 @@ from typing import Any, Iterator
 
 from ..llm.turn_embeddings import embedding_memo_scope
 
-__all__ = ["TurnLookups", "current_turn_lookups", "turn_lookup_scope"]
+__all__ = ["TurnLookups", "current_turn_lookups", "record_generated_file", "take_unshown_generated_files", "turn_lookup_scope"]
 
 
 @dataclass(slots=True)
@@ -56,6 +56,28 @@ class TurnLookups:
     #: ensures delegation cannot reset the root turn's ``TOOLS_MAX_CALLS_PER_TURN`` cap.
     parent_tool_gate: Any = None
     tool_gate: Any = None
+    #: ADR-084: the ``FileRef`` of every file this turn made, in order, for the ``done`` frame and the
+    #: steps' frames. A delegated sub-turn appends to its parent's list, so the person sees them all.
+    generated_files: list[dict[str, Any]] = field(default_factory=list)
+    #: How many of ``generated_files`` have already been put on a step frame.
+    generated_files_shown: int = 0
+
+
+def record_generated_file(ref: dict[str, Any]) -> None:
+    """Note a file the running turn made (no-op outside a turn)."""
+    lookups = _CURRENT.get()
+    if lookups is not None:
+        lookups.generated_files.append(dict(ref))
+
+
+def take_unshown_generated_files() -> list[dict[str, Any]]:
+    """The files made since the last step frame took them, for that step's frame."""
+    lookups = _CURRENT.get()
+    if lookups is None:
+        return []
+    fresh = lookups.generated_files[lookups.generated_files_shown:]
+    lookups.generated_files_shown = len(lookups.generated_files)
+    return list(fresh)
 
 
 _CURRENT: ContextVar[TurnLookups | None] = ContextVar("aura_turn_lookups", default=None)
@@ -80,6 +102,9 @@ def turn_lookup_scope() -> Iterator[TurnLookups]:
             (parent.tool_gate or parent.parent_tool_gate) if parent is not None else None
         ),
     )
+    if parent is not None:
+        # One list for the whole turn: a delegated helper's file is still this turn's file.
+        lookups.generated_files = parent.generated_files
     token = _CURRENT.set(lookups)
     try:
         with embedding_memo_scope():

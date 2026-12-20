@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
+import 'package:aura_client/features/generated_files/data/generated_files_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'chat_document_upload.dart';
@@ -23,6 +24,7 @@ class ChatAddMenu extends ConsumerWidget {
     this.pickImages,
     this.pickDocuments,
     this.uploadDocument,
+    this.onCreateImage,
     this.pickChatFiles,
   });
 
@@ -37,6 +39,9 @@ class ChatAddMenu extends ConsumerWidget {
   final Future<List<PlatformFile>> Function()? pickDocuments;
   final Future<DocumentUploadOutcome> Function(String title, List<int> bytes, String filename)? uploadDocument;
 
+  /// "Create image": starts a message asking for an image. Offered only while the server can make
+  /// images (`generated_media.images`), and only where the composer gives this.
+  final VoidCallback? onCreateImage;
   /// Seam for tests: the files "Attach file" attaches to this chat (ADR-082).
   final Future<List<PlatformFile>> Function()? pickChatFiles;
 
@@ -49,6 +54,8 @@ class ChatAddMenu extends ConsumerWidget {
     final imagesFull =
         imagesOffered && ref.watch(pendingChatImagesProvider(conversationId)).length >= capabilities.maxImages;
     final checkFailed = check.hasError && !check.isLoading;
+    final makesImages =
+        onCreateImage != null && (ref.watch(generatedMediaCapabilitiesProvider).value?.images ?? false);
     // ADR-082: a server that keeps files in the chat gets "Attach file" first; one that does not
     // keeps today's menu, where a document goes to Knowledge.
     final chatFiles = ref.watch(chatFilesCapabilitiesProvider).value ?? ChatFilesCapabilities.off;
@@ -98,6 +105,13 @@ class ChatAddMenu extends ConsumerWidget {
               leadingIcon: const Icon(Icons.image_not_supported_outlined),
               onPressed: enabled ? () => ref.invalidate(visionCapabilitiesProvider) : null,
               child: Text(l10n.chatImageCapabilityCheckFailed),
+            ),
+          if (makesImages)
+            MenuItemButton(
+              key: const ValueKey('chat-add-create-image'),
+              leadingIcon: const Icon(Icons.auto_awesome_outlined),
+              onPressed: enabled ? onCreateImage : null,
+              child: Text(l10n.chatCreateImage),
             ),
           MenuItemButton(
             key: const ValueKey('chat-add-document'),

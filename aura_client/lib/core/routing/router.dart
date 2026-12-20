@@ -54,6 +54,7 @@ import '../../features/onboarding/presentation/onboarding_page.dart';
 import '../../features/projects/presentation/projects_page.dart';
 import '../../features/goals/presentation/goals_page.dart';
 import '../../features/hubs/presentation/library_hub_page.dart';
+import '../../features/generated_files/presentation/my_files_page.dart';
 import '../../features/hubs/presentation/plan_hub_page.dart';
 import '../../features/inbox/data/inbox_items.dart';
 import '../../features/inbox/presentation/inbox_page.dart';
@@ -1060,6 +1061,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/skills',
             redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'skills'),
             builder: (context, state) => const SkillsPage(),
+          ),
+          // The files AURA made (ADR-084): Library's My files tab; a page of its own on the desktop app.
+          GoRoute(
+            path: MyFilesPage.path,
+            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'files'),
+            builder: (context, state) => const MyFilesPage(),
           ),
           // Code's home: Sessions, Projects and Activity (`?tab=`).
           EngineerRoute(

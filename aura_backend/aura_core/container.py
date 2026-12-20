@@ -2816,8 +2816,12 @@ class Container:
                     limits=self.settings.generated_documents.limits(),
                     max_content_chars=pdf.max_content_chars,
                     render_limits=RenderLimits(max_pages=pdf.max_pages, timeout_s=pdf.render_timeout_s),
+                    on_made=self._record_generated_file,
                 )
             )
+        media_tools = self._build_generated_media_tools()
+        if media_tools:
+            registry.register_all(media_tools)
         if self.structured_extractor is not None:
             # ADR-038. Built here, not in ``default_tools``: it needs the audit sink and the clock,
             # and like every other opt-in resource it exists only when its adapter does.
@@ -2896,6 +2900,123 @@ class Container:
             clock=self.clock,
             timeout_s=extraction.timeout_s,
         )
+
+    @staticmethod
+    def _record_generated_file(ref: dict) -> None:
+        """ADR-084: hand a made file's ``FileRef`` to the running turn for its cards."""
+        from .kernel.turn_scope import record_generated_file
+
+        record_generated_file(ref)
+
+    def _build_file_renderer(self) -> Any:
+        """The renderer behind ``make_file``/``make_chart``: in this process (``inline``, one render at a
+        time) or on the ``render`` Celery queue (``queue``, once the ``aura-render`` service exists)."""
+        media = self.settings.generated_media
+        if media.render_mode == "queue":
+            from .adapters.queued_renderer import QueuedFileRenderer
+
+            return QueuedFileRenderer(
+                broker_url=self.settings.infrastructure.redis_url, timeout_s=media.render_timeout_s)
+        return self.inline_file_renderer()
+
+    def inline_file_renderer(self) -> Any:
+        from .adapters.media_renderers import BuiltinFileRenderer
+        from .adapters.pdf_renderer import FpdfDocumentRenderer
+        from .domain.documents import RenderLimits
+
+        pdf = self.settings.pdf
+        return BuiltinFileRenderer(
+            pdf=FpdfDocumentRenderer(),
+            pdf_limits=RenderLimits(max_pages=pdf.max_pages, timeout_s=pdf.render_timeout_s),
+            max_markdown_chars=pdf.max_content_chars,
+        )
+
+    def _build_image_generator(self) -> Any:
+        """ADR-084: ``None`` unless ``AURA_ALLOW_IMAGE_INFERENCE`` is on and configured."""
+        images = self.settings.image_generation
+        if not images.enabled or images.problems():
+            return None
+        from .adapters.cloudflare_images import CloudflareImageGenerator
+
+        return CloudflareImageGenerator(
+            account_id=images.account_id, api_key=images.api_key, clock=self.clock,
+            timeout_s=images.timeout_s, steps=images.steps, daily_cap=images.daily_image_cap,
+        )
+
+    def _build_sandbox_media(self) -> Any:
+        """ADR-084: code-made files and videos, only with ``AURA_GENERATED_MEDIA_SANDBOX_ENABLED`` and a
+        server-side sandbox. Each run passes the cloud gate (consent, hours, capacity) first."""
+        media = self.settings.generated_media
+        runner = self.server_sandbox_runner
+        if not media.sandbox_enabled or runner is None:
+            return None
+        from .adapters.sandbox_media import ServerSandboxMediaRunner
+        from .domain.identifiers import UserId
+        from .ports.cloud_gate import CloudSubject
+
+        async def admit(user_id: str) -> None:
+            await self.cloud_gate.require_for_server_sandbox(
+                CloudSubject(UserId(user_id), by_role=False, plan_engineer=True))
+
+        return ServerSandboxMediaRunner(
+            runner=runner, admit=admit, enabled=True, max_files=media.max_code_files,
+            max_file_bytes=self.settings.generated_documents.max_document_bytes,
+        )
+
+    def _build_generated_media_tools(self) -> list:
+        """ADR-084: ``make_file`` and ``make_chart`` (unless turned off), ``create_image`` when the image
+        service is on, the sandbox tools when the sandbox is."""
+        from .tools.generated_media import GeneratedAllowance, build_generated_media_tools
+
+        media = self.settings.generated_media
+        if self.plans is not None:
+            from .plans.generated_allowance import PlanGeneratedAllowance
+
+            allowance: Any = PlanGeneratedAllowance(self.plans)
+        else:
+            allowance = GeneratedAllowance()
+        self.image_generator = self._build_image_generator()
+        self.sandbox_media = self._build_sandbox_media()
+        return build_generated_media_tools(
+            store=self.generated_documents,
+            clock=self.clock,
+            limits=self.settings.generated_documents.limits(),
+            renderer=self._build_file_renderer() if media.files_enabled else None,
+            images=self.image_generator,
+            sandbox=self.sandbox_media,
+            allowance=allowance,
+            on_made=self._record_generated_file,
+            max_video_seconds=media.max_video_seconds,
+            sandbox_timeout_s=media.sandbox_timeout_s,
+        )
+
+    def generated_media_status(self) -> dict:
+        """What chats can make here and why not, for ``/capabilities`` and the console (ADR-084)."""
+        media = self.settings.generated_media
+        images = self.settings.image_generation
+
+        def switch(on: bool, reason: str | None) -> dict:
+            return {"on": on, "reason": None if on else reason}
+
+        sandbox_reason = None
+        if not media.sandbox_enabled:
+            sandbox_reason = "AURA_GENERATED_MEDIA_SANDBOX_ENABLED is off"
+        elif self.server_sandbox_runner is None:
+            sandbox_reason = "the cloud sandbox is not turned on (AURA_SANDBOX_ENABLED and the broker settings)"
+        image_reason = None
+        if not images.enabled:
+            image_reason = "AURA_ALLOW_IMAGE_INFERENCE is off; it needs the Cloudflare account id and token"
+        elif images.problems():
+            image_reason = images.problems()[0]
+        sandbox_on = getattr(self, "sandbox_media", None) is not None
+        return {
+            "files": switch(media.files_enabled, "AURA_GENERATED_MEDIA_FILES_ENABLED is off"),
+            "images": switch(getattr(self, "image_generator", None) is not None, image_reason),
+            "code_files": switch(sandbox_on, sandbox_reason),
+            "videos": switch(sandbox_on, sandbox_reason),
+            "ai_video": "not_built",
+            "render_mode": media.render_mode,
+        }
 
     def _build_sandbox_runner(self) -> Any:
         """Always a `CompositeSandboxRunner` (`adapters/host_agent.py`) wrapping the desktop
