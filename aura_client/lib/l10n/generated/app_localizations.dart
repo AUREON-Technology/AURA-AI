@@ -18099,6 +18099,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This answer didn\'t read your files or use tools, because no model on this server is allowed to see private content yet.'**
   String get chatTurnPrivateToolsSkipped;
+
+  /// Chat + menu and the files sheet: attach a file that stays in this chat for every answer (ADR-082)
+  ///
+  /// In en, this message translates to:
+  /// **'Attach file'**
+  String get chatAttachFile;
+
+  /// Chat + menu: the line under Attach file
+  ///
+  /// In en, this message translates to:
+  /// **'Stays in this chat for every answer'**
+  String get chatAttachFileHint;
+
+  /// Title of the sheet listing the files attached to this chat
+  ///
+  /// In en, this message translates to:
+  /// **'Files in this chat'**
+  String get chatFilesTitle;
+
+  /// Chat header button: how many files the chat holds
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String chatFilesCount(int count);
+
+  /// Files sheet: files held out of the most the chat may hold
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {max}'**
+  String chatFilesOfMax(int count, int max);
+
+  /// Files sheet: how full the chat's room for files is
+  ///
+  /// In en, this message translates to:
+  /// **'Files use {percent}% of the room set aside for them in each answer.'**
+  String chatFilesRoom(int percent);
+
+  /// Files sheet: this file goes into every answer whole
+  ///
+  /// In en, this message translates to:
+  /// **'Read whole'**
+  String get chatFileModeWhole;
+
+  /// Files sheet: this file goes in as its opening and the parts that match the question
+  ///
+  /// In en, this message translates to:
+  /// **'Read in parts: too long to read whole'**
+  String get chatFileModeParts;
+
+  /// Files sheet: the chat's room for files is full and this file does not fit
+  ///
+  /// In en, this message translates to:
+  /// **'Doesn\'t fit right now: remove another file to make room'**
+  String get chatFileModeLeftOut;
+
+  /// Files sheet: switch that copies the file to Knowledge for all chats
+  ///
+  /// In en, this message translates to:
+  /// **'Also save to Knowledge'**
+  String get chatFileAlsoKnowledge;
+
+  /// Files sheet: the file has been copied to Knowledge
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Knowledge'**
+  String get chatFileSavedToKnowledge;
+
+  /// Files sheet: retention and privacy note
+  ///
+  /// In en, this message translates to:
+  /// **'Files stay until you remove them or delete this chat. Only models allowed to see private content read them.'**
+  String get chatFilesPrivacyNote;
+
+  /// Files sheet: tooltip of the remove button
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String chatFileRemove(String name);
+
+  /// Files sheet: removing a file failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t remove {name}. Try again.'**
+  String chatFileRemoveFailed(String name);
+
+  /// Files sheet: saving a file to Knowledge failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save {name} to Knowledge. Try again.'**
+  String chatFileKnowledgeFailed(String name);
+
+  /// Chip above the message box while a file is being read
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · reading…'**
+  String chatFileReading(String name);
+
+  /// Attaching a file that is too large
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is over {size} MB. Split it or send a smaller copy.'**
+  String chatFileTooLarge(String name, int size);
+
+  /// Attaching a file to a chat that is full
+  ///
+  /// In en, this message translates to:
+  /// **'This chat holds as many files as it can. Remove one to add another.'**
+  String get chatFilesFull;
+
+  /// Attaching a file when the plan's storage is full
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan\'s storage is full. Remove files or documents to add more.'**
+  String get chatFilesStorageFull;
+
+  /// Attaching a file no text could be read from
+  ///
+  /// In en, this message translates to:
+  /// **'No text could be read from {name}. Attach PDF, Word, Excel, CSV, slides, text, code or an image with text.'**
+  String chatFileUnreadable(String name);
+
+  /// Attaching a file failed for another reason
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t attach {name}. Try again.'**
+  String chatFileAttachFailed(String name);
+
+  /// Under an answer: the chat's files were read
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Read the file in this chat} other{Read {count} files in this chat}}'**
+  String chatTurnFilesRead(int count);
+
+  /// Under an answer: the chat's files were read, some only in parts
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Read part of the file in this chat: it\'s too long to read whole} other{Read {count} files in this chat, some in parts}}'**
+  String chatTurnFilesReadSomeInParts(int count);
+
+  /// Under an answer: no file fitted the room
+  ///
+  /// In en, this message translates to:
+  /// **'This chat\'s files didn\'t fit in this answer. Remove one to make room.'**
+  String get chatTurnFilesNoRoom;
+
+  /// Under an answer: the chat's files were left out because no private-content model was available
+  ///
+  /// In en, this message translates to:
+  /// **'Your files weren\'t read this time: no model allowed to see private content is free right now. Ask again in a few minutes.'**
+  String get chatTurnFilesSkipped;
 }
 
 class _AppLocalizationsDelegate

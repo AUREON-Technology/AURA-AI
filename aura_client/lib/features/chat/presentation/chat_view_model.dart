@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -192,6 +193,8 @@ class ChatViewModel extends Notifier<ChatUiState> {
             desktopTaskIsolation: desktopTaskIsolation,
             remoteLinkId: remoteLinkId,
           );
+      // ADR-082: the server may have kept what it saw in the images as a file of this chat.
+      if (images.isNotEmpty) await ref.read(chatFilesProvider(sessionId).notifier).refresh();
       return true;
     } finally {
       _doneSending(sessionId);

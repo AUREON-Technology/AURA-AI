@@ -10740,4 +10740,136 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatTurnPrivateToolsSkipped =>
       'الإجابة دي مقرتش ملفاتك ولا استخدمت أدوات، لأن مفيش موديل على السيرفر ده مسموح له يشوف المحتوى الخاص لسه.';
+
+  @override
+  String get chatAttachFile => 'إرفاق ملف';
+
+  @override
+  String get chatAttachFileHint => 'بيفضل في المحادثة دي لكل الردود';
+
+  @override
+  String get chatFilesTitle => 'الملفات في المحادثة دي';
+
+  @override
+  String chatFilesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatFilesOfMax(int count, int max) {
+    return '$count من $max';
+  }
+
+  @override
+  String chatFilesRoom(int percent) {
+    return 'الملفات واخدة $percent% من المساحة المخصصة ليها في كل رد.';
+  }
+
+  @override
+  String get chatFileModeWhole => 'بيتقرا كامل';
+
+  @override
+  String get chatFileModeParts => 'بيتقرا أجزاء منه: طويل على إنه يتقرا كامل';
+
+  @override
+  String get chatFileModeLeftOut =>
+      'مش داخل دلوقتي: شيل ملف تاني عشان يبقى فيه مكان';
+
+  @override
+  String get chatFileAlsoKnowledge => 'احفظه في المعرفة كمان';
+
+  @override
+  String get chatFileSavedToKnowledge => 'اتحفظ في المعرفة';
+
+  @override
+  String get chatFilesPrivacyNote =>
+      'الملفات بتفضل لحد ما تشيلها أو تمسح المحادثة دي. الموديلات المسموح لها تشوف المحتوى الخاص بس هي اللي بتقراها.';
+
+  @override
+  String chatFileRemove(String name) {
+    return 'شيل $name';
+  }
+
+  @override
+  String chatFileRemoveFailed(String name) {
+    return 'مقدرتش أشيل $name. جرب تاني.';
+  }
+
+  @override
+  String chatFileKnowledgeFailed(String name) {
+    return 'مقدرتش أحفظ $name في المعرفة. جرب تاني.';
+  }
+
+  @override
+  String chatFileReading(String name) {
+    return '$name · بقرا الملف…';
+  }
+
+  @override
+  String chatFileTooLarge(String name, int size) {
+    return '$name أكبر من $size ميجا. قسمه أو ابعت نسخة أصغر.';
+  }
+
+  @override
+  String get chatFilesFull =>
+      'المحادثة دي فيها أقصى عدد ملفات. شيل واحد عشان تضيف غيره.';
+
+  @override
+  String get chatFilesStorageFull =>
+      'مساحة التخزين في باقتك خلصت. شيل ملفات أو مستندات عشان تضيف تاني.';
+
+  @override
+  String chatFileUnreadable(String name) {
+    return 'مقدرتش أقرا نص من $name. ارفق PDF أو Word أو Excel أو CSV أو عرض تقديمي أو نص أو كود أو صورة فيها كلام.';
+  }
+
+  @override
+  String chatFileAttachFailed(String name) {
+    return 'مقدرتش أرفق $name. جرب تاني.';
+  }
+
+  @override
+  String chatTurnFilesRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف في المحادثة',
+      many: 'قريت $count ملف في المحادثة',
+      few: 'قريت $count ملفات في المحادثة',
+      two: 'قريت الملفين اللي في المحادثة',
+      one: 'قريت الملف اللي في المحادثة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatTurnFilesReadSomeInParts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف في المحادثة، وبعضهم أجزاء بس',
+      many: 'قريت $count ملف في المحادثة، وبعضهم أجزاء بس',
+      few: 'قريت $count ملفات في المحادثة، وبعضهم أجزاء بس',
+      two: 'قريت الملفين اللي في المحادثة، وواحد منهم أجزاء بس',
+      one: 'قريت جزء من الملف اللي في المحادثة لأنه طويل',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatTurnFilesNoRoom =>
+      'ملفات المحادثة مدخلتش في الرد ده. شيل واحد عشان يبقى فيه مكان.';
+
+  @override
+  String get chatTurnFilesSkipped =>
+      'ملفاتك متقرتش المرة دي: مفيش موديل مسموح له يشوف المحتوى الخاص فاضي دلوقتي. اسأل تاني كمان كام دقيقة.';
 }

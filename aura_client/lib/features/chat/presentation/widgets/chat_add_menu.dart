@@ -6,10 +6,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'chat_document_upload.dart';
+import 'chat_files_widgets.dart';
 import 'chat_image_attachments.dart';
 
 class ChatAddMenu extends ConsumerWidget {
@@ -21,6 +23,7 @@ class ChatAddMenu extends ConsumerWidget {
     this.pickImages,
     this.pickDocuments,
     this.uploadDocument,
+    this.pickChatFiles,
   });
 
   final String conversationId;
@@ -34,6 +37,9 @@ class ChatAddMenu extends ConsumerWidget {
   final Future<List<PlatformFile>> Function()? pickDocuments;
   final Future<DocumentUploadOutcome> Function(String title, List<int> bytes, String filename)? uploadDocument;
 
+  /// Seam for tests: the files "Attach file" attaches to this chat (ADR-082).
+  final Future<List<PlatformFile>> Function()? pickChatFiles;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -43,6 +49,10 @@ class ChatAddMenu extends ConsumerWidget {
     final imagesFull =
         imagesOffered && ref.watch(pendingChatImagesProvider(conversationId)).length >= capabilities.maxImages;
     final checkFailed = check.hasError && !check.isLoading;
+    // ADR-082: a server that keeps files in the chat gets "Attach file" first; one that does not
+    // keeps today's menu, where a document goes to Knowledge.
+    final chatFiles = ref.watch(chatFilesCapabilitiesProvider).value ?? ChatFilesCapabilities.off;
+    final chatFull = chatFiles.enabled && (ref.watch(chatFilesProvider(conversationId)).value?.isFull ?? false);
 
     return AttachDocumentButton(
       key: documentKey,
@@ -51,6 +61,22 @@ class ChatAddMenu extends ConsumerWidget {
       upload: uploadDocument,
       buttonBuilder: (context, attachDocument) => MenuAnchor(
         menuChildren: [
+          if (chatFiles.enabled)
+            MenuItemButton(
+              key: const ValueKey('chat-add-file'),
+              leadingIcon: const Icon(Icons.attach_file),
+              onPressed: !enabled || chatFull
+                  ? null
+                  : () => attachChatFiles(context, ref, conversationId, pickFiles: pickChatFiles),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(chatFull ? l10n.chatFilesFull : l10n.chatAttachFile),
+                  Text(l10n.chatAttachFileHint, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
           if (imagesOffered)
             MenuItemButton(
               key: const ValueKey('chat-add-image'),

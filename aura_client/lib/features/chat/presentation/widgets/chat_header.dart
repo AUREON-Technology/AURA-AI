@@ -13,6 +13,7 @@ import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 
 import 'chat_header_action_button.dart';
+import 'chat_files_widgets.dart';
 import 'chat_header_overflow_menu.dart';
 import 'chat_settings_sheet.dart';
 import 'chat_sync_indicator.dart';
@@ -89,6 +90,8 @@ class ChatHeader extends ConsumerWidget {
             ),
           // On a phone the second line of the title opens the same settings, and Share sits in the
           // more-menu, so the model's name has room.
+          // ADR-082: the chat's files, and the sheet to see or remove them. Nothing without any.
+          if (settingsConversationId case final id?) ChatFilesButton(conversationId: id),
           if (!isMobile)
             if (settingsConversationId case final id?) ChatSettingsButton(conversationId: id),
           if (isMobile) ...[
