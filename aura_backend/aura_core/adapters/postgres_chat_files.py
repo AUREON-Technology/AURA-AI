@@ -91,7 +91,7 @@ class PostgresChatFileStore:
         pool = await self._conn()
         async with pool.acquire() as conn:
             async with conn.transaction():
-                await conn.execute(_LOCK, f"chat-files\x00{file.owner_id}\x00{file.session_id}")
+                await conn.execute(_LOCK, f"chat-files:{file.owner_id}:{file.session_id}")
                 if await conn.fetchval(_COUNT, file.owner_id, file.session_id) >= limit:
                     raise ChatFileLimit(limit)
                 row = await conn.fetchrow(

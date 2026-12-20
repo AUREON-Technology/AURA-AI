@@ -188,7 +188,8 @@ def register_chat_file_ops(
         ocr = getattr(container, "ocr_engine", None)
         if read.status == "unreadable" and ocr is not None and is_image(data):
             read = await ocr_image_attachment(name, data, ocr)
-        text = read.text or ""
+        # Postgres text cannot hold NUL; a reader that let one through must not fail the upload.
+        text = (read.text or "").replace("\x00", "")
         if not text.strip():
             raise ValidationError(
                 "no text could be read from this file",
