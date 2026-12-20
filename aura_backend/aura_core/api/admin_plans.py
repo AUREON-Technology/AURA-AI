@@ -154,29 +154,51 @@ def register_plan_ops(
         messages_per_month: int = Field(ge=0, le=10_000_000)
         tokens_per_user_per_month: int = Field(ge=0, le=1_000_000_000_000)
 
+    class PlanLimitFigures(BaseModel):
+        messages_per_day: int
+        hour_share_percent: int
+        tokens_per_user_per_day: int
+        messages_per_month: int
+        tokens_per_user_per_month: int
+
+    class PlanLimitRow(BaseModel):
+        plan: str
+        messages_pooled_per_seat: bool
+        #: The figures in force: the console's if set, else the catalogue's.
+        limits: PlanLimitFigures
+        catalogue: PlanLimitFigures
+        source: str
+        updated_at: str | None
+        updated_by: str | None
+
+    class PlanLimitsView(BaseModel):
+        plans: list[PlanLimitRow]
+        #: The zone days refill in (``AURA_LIMITS_DAY_TZ``).
+        day_tz: str
+
     async def limits_view() -> dict:
         return {"plans": await container.plans.limit_table(), "day_tz": container.plans.day_tz}
 
-    @router.get("/admin/plans/limits")
-    async def list_plan_limits(caller=Depends(principal)) -> JSONResponse:
+    @router.get("/admin/plans/limits", response_model=PlanLimitsView)
+    async def list_plan_limits(caller=Depends(principal)) -> dict:
         """Every plan's daily, hourly and monthly limits in force, the catalogue's figures and where the
         figures come from (``console`` or ``catalogue``), plus the zone days refill in."""
         require_super_admin(caller)
-        return JSONResponse(content=await limits_view())
+        return await limits_view()
 
-    @router.put("/admin/plans/{plan_id}/limits", dependencies=idempotent)
-    async def set_plan_limits(plan_id: str, payload: PlanLimitsRequest, caller=Depends(principal)) -> JSONResponse:
+    @router.put("/admin/plans/{plan_id}/limits", dependencies=idempotent, response_model=PlanLimitsView)
+    async def set_plan_limits(plan_id: str, payload: PlanLimitsRequest, caller=Depends(principal)) -> dict:
         """Set a plan's limits, effective on the next message (other gateway workers within seconds). Audited."""
         require_super_admin(caller)
         await container.plans.set_plan_limits(caller.email or str(caller.user_id), plan_id, payload.model_dump())
-        return JSONResponse(content=await limits_view())
+        return await limits_view()
 
-    @router.delete("/admin/plans/{plan_id}/limits", dependencies=idempotent)
-    async def reset_plan_limits(plan_id: str, caller=Depends(principal)) -> JSONResponse:
+    @router.delete("/admin/plans/{plan_id}/limits", dependencies=idempotent, response_model=PlanLimitsView)
+    async def reset_plan_limits(plan_id: str, caller=Depends(principal)) -> dict:
         """Return a plan to the catalogue's limits. Audited."""
         require_super_admin(caller)
         await container.plans.set_plan_limits(caller.email or str(caller.user_id), plan_id, None)
-        return JSONResponse(content=await limits_view())
+        return await limits_view()
 
     @router.put("/admin/plans/{plan_id}/tool-caps/{tool}", dependencies=idempotent, response_model=ToolCapsView)
     async def set_tool_cap(plan_id: str, tool: str, payload: ToolCapRequest, caller=Depends(principal)) -> dict:
