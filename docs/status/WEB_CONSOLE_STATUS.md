@@ -53,6 +53,8 @@ same checks were clean and Playwright gave 95 passed, 32 of them in `control-cen
 
 ## Summary
 
+**Update 2026-12-20, Plan limits page (branch `context-meter-daily-limits`, draft PR; plan [`context-meter-daily-limits_plan.md`](../plans/context-meter-daily-limits_plan.md); BUILT; typecheck, lint and build pass locally; the Playwright spec `plan-limits.spec.ts` was not run here (no browser download), not deployed).** People and billing > Plan limits (Super Admin): each plan's messages and tokens per day, the share one hour may use, and the month ceiling, with a preview, "Use catalogue" to go back. EN and AR.
+
 **Update 2026-12-13 (launch-gap fixes for the console and the public site `aura_web`, branch
 `claude/console-site-launch-gaps`; written for the docs PR that merges after it; evidence is in that
 PR, nothing re-run for this note, not seen live).** DS-1 a darker brand gradient so white text
