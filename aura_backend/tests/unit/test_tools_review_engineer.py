@@ -57,6 +57,7 @@ from aura_core.tools.policy import ToolPolicy
 from aura_core.tools.registry import ToolRegistry
 from aura_core.tools.workspaces import WorkspaceCapacityError, WorkspaceManager
 from tests.unit.test_document_extraction import _pdf
+from tests.platform_marks import needs_posix, needs_symlinks
 
 _ALICE = UserId("alice")
 LAST_MARKER = "ZZ-LAST-PAGE-MARKER-7431"
@@ -1346,6 +1347,7 @@ def _heads(origin: Path) -> list[str]:
 
 
 class TestHostGitIsNotAnExecutionOrExfiltrationPath:
+    @needs_posix
     async def test_a_hook_the_workspace_wrote_is_not_run_by_the_gateway(self, tmp_path) -> None:
         git = HostGitService(timeout_s=60.0)
         origin, work = await _local_remote(tmp_path, git)
@@ -1359,6 +1361,7 @@ class TestHostGitIsNotAnExecutionOrExfiltrationPath:
         assert _heads(origin) == ["refs/heads/feat"]
         assert not marker.exists(), "a hook from the workspace executed in the gateway"
 
+    @needs_posix
     async def test_a_hook_cannot_see_the_token_either(self, tmp_path) -> None:
         git = HostGitService(timeout_s=60.0)
         origin, work = await _local_remote(tmp_path, git)
@@ -1447,6 +1450,7 @@ class TestHostGitIsNotAnExecutionOrExfiltrationPath:
 
         assert dest.is_dir()
 
+    @needs_symlinks
     async def test_a_dot_git_symlink_or_file_is_not_a_repository(self, tmp_path) -> None:
         git = HostGitService(timeout_s=60.0)
         real = tmp_path / "real"

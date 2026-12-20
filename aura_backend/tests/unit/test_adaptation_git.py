@@ -36,6 +36,7 @@ from aura_core.domain.connectors import ConnectorDescriptor, ConnectorKind, Heal
 from aura_core.domain.discovery import ArtifactKind, DiscoveryBudget
 from aura_core.domain.errors import DependencyUnavailableError
 from aura_core.domain.untrusted import UntrustedText
+from tests.platform_marks import needs_symlinks
 
 BACKEND = Path(__file__).resolve().parents[2]
 PILOTS = BACKEND / "tests" / "fixtures" / "pilots"
@@ -230,6 +231,7 @@ class TestPythonReaders:
 
 
 class TestScanBoundaries:
+    @needs_symlinks
     def test_tests_dependencies_and_symlinks_are_not_read(self, tmp_path, tmp_path_factory) -> None:
         repo = tmp_path / "repo"
         shutil.copytree(PILOTS / "hr" / "repo", repo)

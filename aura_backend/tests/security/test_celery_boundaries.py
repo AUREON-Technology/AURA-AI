@@ -30,6 +30,7 @@ import pytest
 
 import tasks
 from services import drive as drive_mod
+from tests.platform_marks import needs_symlinks
 
 
 @pytest.fixture
@@ -75,6 +76,7 @@ class TestIngestPdfTask:
         assert ingested == [], "bob's task ingested alice's staged document"
         assert alice_file.exists(), "bob's task deleted alice's staged document"
 
+    @needs_symlinks
     def test_a_symlink_out_of_the_volume_is_not_followed(
         self, volume, ingested, monkeypatch, tmp_path
     ) -> None:
