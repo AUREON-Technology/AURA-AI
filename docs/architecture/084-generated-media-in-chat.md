@@ -29,8 +29,11 @@ and short videos. The cheapest safe way differs per kind, and some cost money pe
    and `AURA_GENERATED_MEDIA_SANDBOX_ENABLED=true`, and only on plans that include it (Pro, Team).
 4. **Images: FLUX.1 schnell on Cloudflare Workers AI, off by default.** Pinned like ADR-038:
    `IMAGE_MODEL` and `IMAGE_SAFETY_MODEL` (Llama Guard 3) in `config/external_inference.py`, called
-   only from `adapters/cloudflare_images.py`, only when `AURA_ALLOW_IMAGE_INFERENCE=true` with the
-   account id and token set. Only the prompt leaves AURA. Every prompt is checked first; a refusal
+   only from `adapters/cloudflare_images.py`, only when `AURA_ALLOW_IMAGE_INFERENCE=true`. The account
+   id and token come from `AURA_IMAGE_CLOUDFLARE_ACCOUNT_ID` and the variable `AURA_IMAGE_API_KEY_ENV`
+   names when both are set, else from the Cloudflare account connected in the console (read from its
+   vault on each call, never logged). A switch that is on with neither never stops startup: pictures
+   wait, and the app hides "Create image" until one is there. Only the prompt leaves AURA. Every prompt is checked first; a refusal
    makes nothing and is recorded without the prompt. Every image carries an "AI-made by AURA" PNG
    text chunk and the app shows a badge.
 5. **Private content needs a yes.** When the turn has read Knowledge, memory, goals, attached files
