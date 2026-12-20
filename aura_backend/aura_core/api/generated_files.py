@@ -145,6 +145,7 @@ def register_generated_file_ops(
     class GeneratedMediaOverview(BaseModel):
         switches: MediaSwitches
         render_mode: str
+        image_credentials: str | None = None
         plans: dict[str, PlanMedia]
         month: MediaMonth
         reports: list[MediaReport]
@@ -248,6 +249,8 @@ def register_generated_file_ops(
         require_super_admin(caller)
         status = container.generated_media_status()
         switches = {k: status[k] for k in ("files", "images", "code_files", "videos", "ai_video")}
+        ready, why = await container.images_ready()
+        switches["images"] = {"on": ready, "reason": None if ready else why}
         plans: dict = {}
         catalogue = getattr(getattr(container, "plans", None), "catalogue", None)
         for plan in (catalogue.values() if catalogue is not None else ()):
@@ -264,6 +267,7 @@ def register_generated_file_ops(
         return JSONResponse(content={
             "switches": switches,
             "render_mode": status["render_mode"],
+            "image_credentials": status.get("image_credentials"),
             "plans": plans,
             "month": {
                 "period": period_for(now),
