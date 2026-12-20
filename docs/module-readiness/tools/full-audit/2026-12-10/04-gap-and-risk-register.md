@@ -41,7 +41,7 @@ reading code only.
 | TL-011 | **P1** (new) | No per-agent tool pre-approval and no ADR for the R9c-taint exception | BRANCH BUILT AND TESTED, dormant (2026-12-17; ADR-077 accepted); live only once the unattended runner sets `unattended` | R9, R9c, R9c-taint |
 | TL-012 | P2 (new) | No per-plan daily caps on `web_search` / `fetch_url` | MECHANISM BUILT, per-plan figures not set (2026-12-13) | R15 |
 | TL-013 | P2 (new) | No tool scoping for team-owned agents and their unattended runs | OPEN, blocked on team-owned agents (WP-AG-10); criterion 1 already enforced and pinned (2026-12-17) | R13a, D-4 |
-| TL-014 | P3 (new) | ADR number 061 is used by two different ADRs | CLOSED, not renumbered: R10 decided both keep their number; `00-overview.md` disambiguates and a test blocks new pairs (2026-12-17) | none needed |
+| TL-014 | P3 (new) | ADR number 061 is used by two different ADRs | CLOSED, not renumbered: R10 decided both keep their number (owner confirmed again 2026-12-20, also for 073 and 074); `00-overview.md` disambiguates and a test blocks new pairs (2026-12-17) | none needed |
 
 Counts: P0 0 confirmed, **P1 2**, P2 9, P3 3.
 
