@@ -72,6 +72,11 @@ async def _revision(conn) -> str:
 async def test_0019_downgrade_refuses_while_data_keys_exist(head_url) -> None:
     import asyncpg
 
+    # Start below 0059: its downgrade drops an index CONCURRENTLY in an autocommit block, which commits
+    # every step run before it, so a run that starts above 0059 is not one transaction. From 0058 down
+    # to 0018 it is, and that is the run this guard is about.
+    stepped = alembic(head_url, "downgrade", "0058")
+    assert stepped.returncode == 0, stepped.stderr[-3000:]
     conn = await asyncpg.connect(head_url)
     try:
         subject = await _user(conn)
@@ -80,6 +85,7 @@ async def test_0019_downgrade_refuses_while_data_keys_exist(head_url) -> None:
             subject,
         )
         head = await _revision(conn)
+        assert head == "0058"
 
         result = alembic(head_url, "downgrade", "0018")
         assert result.returncode != 0
