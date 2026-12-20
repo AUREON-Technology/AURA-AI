@@ -16,14 +16,18 @@ from ..domain.lessons import ENGINEER_SCOPE, LESSON_SOURCE, LESSON_SUBJECT, Less
 from ..domain.memory import MemoryKind, MemoryQuery
 from ..domain.outbox import OutboxEntry
 from ..domain.safety import GuardAction, GuardStage
+from ..observability.background_jobs import ALREADY_RUNNING
 from ..observability.logging import get_logger
 from ..safety.guards import SecretGuard
 from .lessons import LessonCandidate, extract_lessons, normalise_lesson
 
 __all__ = [
     "run_knowledge_refresh", "run_memory_consolidate", "run_outbox_drain",
-    "run_engineer_lesson_extraction",
+    "run_outbox_drain_exclusive", "run_engineer_lesson_extraction", "OUTBOX_DRAIN_LOCK_KEY",
 ]
+
+#: The shared-cache key that lets one outbox drain run at a time across every worker process.
+OUTBOX_DRAIN_LOCK_KEY = "aura:lock:outbox-drain"
 
 #: How long an unreviewed lesson stays in the pending scope before consolidation expires it.
 PENDING_LESSON_TTL = timedelta(days=30)
@@ -112,6 +116,45 @@ async def run_outbox_drain(
         "status": "success", "claimed": len(entries), "processed": processed,
         "failed": failed, "dead_lettered": dead_lettered,
     }
+
+
+async def run_outbox_drain_exclusive(
+    cache: Any,
+    drain: Callable[[], Awaitable[dict[str, Any]]],
+    *,
+    owner: str,
+    ttl_s: int,
+    key: str = OUTBOX_DRAIN_LOCK_KEY,
+) -> dict[str, Any]:
+    """Run ``drain`` only if no other outbox drain holds the lock; otherwise skip this run.
+
+    Beat sends a drain every 60 s. When one run stalled (Dec 20: a run in a newly started pool
+    process held its slot for eleven minutes), every later tick queued behind it, and once the
+    slot freed they all started together -- sixteen drains at once, each in its own process, on a
+    worker whose memory was already near its limit. A skipped tick loses nothing: the outbox is
+    durable and the next tick claims whatever this one would have.
+
+    ``ttl_s`` must outlast the task's hard time limit, so a run killed mid-drain (SIGKILL, OOM)
+    frees the lock by expiry and never blocks drains for longer than one stalled run. If the cache
+    cannot answer, the drain runs unlocked: ``claim_batch`` already keeps two drains from taking
+    the same entry, so the lock only bounds concurrency and must not stop delivery.
+    """
+    token = owner.encode("utf-8")
+    try:
+        acquired = await cache.compare_and_set(key, None, token, ttl_s=ttl_s)
+    except Exception as exc:
+        logger.warning("outbox drain lock unavailable; draining without it", extra={"error": type(exc).__name__})
+        return await drain()
+    if not acquired:
+        return {"status": "skipped", "reason": ALREADY_RUNNING}
+    try:
+        return await drain()
+    finally:
+        try:
+            if await cache.get(key) == token:
+                await cache.delete(key)
+        except Exception:  # the TTL frees it anyway
+            logger.warning("could not release the outbox drain lock; it expires on its own", exc_info=True)
 
 
 async def run_engineer_lesson_extraction(

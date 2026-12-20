@@ -39,7 +39,7 @@ built from the gateway image, never run inside the gateway process:
    enforced, not only documented: beat writes a heartbeat key to Redis (`SET NX` with a TTL,
    refreshed every tick), and a second beat that finds a live key from another instance exits
    non-zero.
-2. **`worker-realtime`.** `celery -A tasks worker -Q realtime -c 4 --max-tasks-per-child=200`.
+2. **`worker-realtime`.** `celery -A tasks worker -Q realtime -c 2 --max-tasks-per-child=200`.
    It carries the outbox, both purges, insights, briefings and the reaper.
 3. **`worker-ingestion`.** `-Q ingestion,learning -c 2`. This is a **separate, later step**, taken
    once (2) is proven, because it needs Qdrant and an embedding provider and is the heavier of
