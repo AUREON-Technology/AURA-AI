@@ -4,7 +4,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-import 'chat_files_widgets.dart' show chatFilesNote;
+import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMode;
 
 class TurnStatusRow extends StatelessWidget {
   final TurnMeta meta;
@@ -43,7 +43,9 @@ class TurnStatusRow extends StatelessWidget {
       children: [
         // First, because it is the only note here that bears on what the
         // answer is allowed to *do* rather than on how good it is.
-        if (meta.tainted)
+        // Only when something was really held for the person's OK; otherwise it is a fact about the
+        // turn, in "About this answer" (2026-12-20: it stood under every answer that read a file).
+        if (meta.tainted && meta.needsConfirmation)
           _Note(
             icon: Icons.gpp_maybe_outlined,
             color: palette.warning,
@@ -91,12 +93,13 @@ class TurnStatusRow extends StatelessWidget {
               acceptance.unverified,
             ),
           ),
-        if (chatFilesNote(l10n, meta) case final note?)
+        // A file that reached the answer is in "About this answer"; one that could not is a warning.
+        if (_filesWithNoRoom(meta))
           _Note(
             key: const Key('turn-chat-files'),
             icon: Icons.attach_file,
-            color: palette.textSecondary,
-            text: note,
+            color: palette.warning,
+            text: l10n.chatTurnFilesNoRoom,
           ),
         if (meta.showLowConfidence)
           _Note(
@@ -116,21 +119,184 @@ class TurnStatusRow extends StatelessWidget {
             color: palette.textSecondary,
             text: l10n.chatTurnLibraryEmpty,
           )
-        else if (meta.degraded)
-          _Note(
-            icon: Icons.cloud_queue,
-            color: palette.textSecondary,
-            text: l10n.chatTurnReducedMode,
-          )
-        else if (!hasCitations)
+        else if (!meta.degraded && !hasCitations && meta.chatFiles.isEmpty)
           _Note(
             icon: Icons.link_off,
             color: palette.textSecondary,
             text: meta.searchedButEmpty ? l10n.chatTurnLibraryEmpty : l10n.chatTurnUngrounded,
           ),
+        if (aboutLines(l10n, meta) case final lines when lines.isNotEmpty)
+          _AboutRow(lines: lines),
       ],
     );
   }
+
+  static bool _filesWithNoRoom(TurnMeta meta) =>
+      meta.chatFiles.isNotEmpty &&
+      !meta.degradedReasons.contains('chat_files_skipped') &&
+      meta.chatFiles.every((f) => f.mode == ChatFileMode.leftOut);
+
+  /// Reasons whose own line above already says what happened.
+  static const _explained = {
+    'unbacked_action_claim', 'planning_failed', 'tool_failure', 'empty_generation_fallback',
+    'tool_output_dropped', 'private_tools_skipped', 'chat_files_skipped', 'private_context_skipped',
+    'knowledge_unavailable', 'empty_retrieval', 'tainted_context', 'provider_fallback', 'low_confidence',
+  };
+
+  /// The facts about a turn that are worth knowing but are not warnings (2026-12-20): which of
+  /// the chat's files it read, that a backup model answered, that actions wait for the person's
+  /// OK, and a reduced mode with no named reason. One row under the answer opens them.
+  static List<AboutLine> aboutLines(AppLocalizations l10n, TurnMeta meta) {
+    final lines = <AboutLine>[];
+    final read = meta.degradedReasons.contains('chat_files_skipped')
+        ? const <TurnChatFile>[]
+        : meta.chatFiles.where((f) => f.mode != ChatFileMode.leftOut).toList();
+    if (read.isNotEmpty) {
+      lines.add(AboutLine(
+        icon: Icons.attach_file,
+        short: l10n.chatAboutReadFilesShort(read.length),
+        title: l10n.chatAboutReadFilesTitle(read.length),
+        text: read.map((f) => f.mode == ChatFileMode.parts ? l10n.chatAboutFileInParts(f.name) : f.name).join(', '),
+      ));
+    }
+    if (meta.degradedReasons.contains('provider_fallback')) {
+      lines.add(AboutLine(
+        icon: Icons.cloud_queue,
+        short: l10n.chatAboutBackupShort,
+        title: l10n.chatAboutBackupTitle,
+        text: l10n.chatAboutBackupText,
+      ));
+    }
+    if (meta.tainted && !meta.needsConfirmation) {
+      lines.add(AboutLine(
+        icon: Icons.gpp_maybe_outlined,
+        short: l10n.chatAboutActionsShort,
+        title: l10n.chatAboutActionsTitle,
+        text: l10n.chatTurnQuarantined,
+      ));
+    }
+    final unexplained = meta.degraded &&
+        degradedNote(l10n, meta.degradedReasons) == null &&
+        !meta.searchedButEmpty &&
+        meta.degradedReasons.every((r) => !_explained.contains(r));
+    if (unexplained) {
+      lines.add(AboutLine(
+        icon: Icons.cloud_queue,
+        short: l10n.chatAboutReducedShort,
+        title: l10n.chatAboutReducedShort,
+        text: l10n.chatTurnReducedMode,
+      ));
+    }
+    return lines;
+  }
+}
+
+/// One fact in "About this answer": a few words for the row, a title and a sentence for the sheet.
+class AboutLine {
+  const AboutLine({required this.icon, required this.short, required this.title, required this.text});
+  final IconData icon;
+  final String short;
+  final String title;
+  final String text;
+}
+
+class _AboutRow extends StatelessWidget {
+  const _AboutRow({required this.lines});
+
+  final List<AboutLine> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final summary = lines.map((l) => l.short).join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(top: AuraSpacing.sm),
+      child: Semantics(
+        button: true,
+        label: '${context.l10n.chatAboutTitle}: $summary',
+        excludeSemantics: true,
+        child: InkWell(
+          key: const Key('turn-about'),
+          borderRadius: BorderRadius.circular(AuraRadius.sm),
+          onTap: () => showAboutAnswer(context, lines),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: AuraSpacing.xs + 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AuraRadius.sm),
+              border: Border.all(color: palette.border),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, size: 16, color: palette.textSecondary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    summary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
+                  ),
+                ),
+                Icon(
+                  Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left : Icons.chevron_right,
+                  size: 18,
+                  color: palette.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sheet "About this answer" opens: each fact with a title and one sentence.
+Future<void> showAboutAnswer(BuildContext context, List<AboutLine> lines) {
+  final palette = AuraPalette.of(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        key: const Key('turn-about-sheet'),
+        padding: const EdgeInsets.fromLTRB(AuraSpacing.lg, 0, AuraSpacing.lg, AuraSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              sheet.l10n.chatAboutTitle,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: palette.textPrimary),
+            ),
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.only(top: AuraSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(line.icon, size: 20, color: palette.textSecondary),
+                    const SizedBox(width: AuraSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(line.title,
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: palette.textPrimary)),
+                          const SizedBox(height: 2),
+                          Text(line.text, style: TextStyle(fontSize: 13, height: 1.4, color: palette.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _Note extends StatelessWidget {

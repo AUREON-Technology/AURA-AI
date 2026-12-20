@@ -7,6 +7,7 @@ import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/citation_chip.dart';
+import 'package:aura_client/features/chat/presentation/widgets/answer_sources_view.dart';
 import 'package:aura_client/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:aura_client/features/chat/presentation/widgets/tool_call_chip.dart';
 import 'package:aura_client/features/chat/presentation/widgets/persona_badge.dart';
@@ -135,13 +136,17 @@ void main() {
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
     });
 
-    testWidgets('degraded only shows a short reduced-mode line', (tester) async {
+    testWidgets('degraded with no named reason is one About this answer row (2026-12-20)', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true),
         hasCitations: true,
       )));
-      expect(find.text(_l10n.chatTurnReducedMode), findsOneWidget);
+      expect(find.byKey(const Key('turn-about')), findsOneWidget);
+      expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
       expect(find.text(_l10n.chatTurnLibraryEmpty), findsNothing);
+      await tester.tap(find.byKey(const Key('turn-about')));
+      await tester.pumpAndSettle();
+      expect(find.text(_l10n.chatTurnReducedMode), findsOneWidget);
     });
   });
 
@@ -194,7 +199,7 @@ void main() {
         // The card is below the hint, so the hint says "below" (G-14a).
         expect(find.text('Confirm the action below to continue.'), findsOneWidget);
         expect(find.byType(ToolCallChips), findsOneWidget);
-        expect(find.byType(CitationChips), findsOneWidget);
+        expect(find.byType(AnswerSourcesView), findsOneWidget);
       },
     );
 

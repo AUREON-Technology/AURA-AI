@@ -56,6 +56,7 @@ from ..domain.errors import (
 )
 from ..domain.events import TurnCompleted, TurnFailed, TurnStarted
 from ..domain.caller_context import CallerContext, split_context_text
+from ..domain.answer_sources import AnswerSource, answer_sources, rewrite_source_tags
 from ..domain.skills import Skill, SkillDecision
 from ..domain.images import ImageInput
 from ..domain.connectors import Credential, connector_token_key
@@ -398,6 +399,8 @@ class TurnResult:
     citations: tuple[str, ...] = ()
     tool_calls: tuple[str, ...] = ()
     confidence: float | None = None
+    #: The same citations as one readable card per file or document (2026-12-20), cited first.
+    sources: tuple[AnswerSource, ...] = ()
     needs_confirmation: tuple[str, ...] = ()
     #: One entry per confirm-required tool call this turn, `{"call_id", "tool", "arguments",
     #: "diff_preview", "approval_id"}`. `approval_id` is what a caller sends back (in
@@ -1219,13 +1222,16 @@ class AIKernel:
         )
         await self._record(telemetry, request)
 
+        # User-facing, as the stream path already was: `memory:`/`tool:`/`goal:` provenances
+        # are packing bookkeeping, and a caller validating citations (AR-5) must only ever
+        # see documents and the context ids it sent.
+        user_citations = self._resolve_citations(assembled, retrieval, user_facing=True)
+        sources = self._answer_sources(request, user_citations, retrieval, answer)
         return TurnResult(
-            text=answer,
+            text=rewrite_source_tags(answer, sources),
             telemetry=telemetry,
-            # User-facing, as the stream path already was: `memory:`/`tool:`/`goal:` provenances
-            # are packing bookkeeping, and a caller validating citations (AR-5) must only ever
-            # see documents and the context ids it sent.
-            citations=self._resolve_citations(assembled, retrieval, user_facing=True),
+            citations=user_citations,
+            sources=sources,
             context=_context_meter(assembled, telemetry.provider, telemetry.model),
             tool_calls=tuple(t.name for t in tool_telemetry),
             confidence=confidence,
@@ -1850,6 +1856,12 @@ class AIKernel:
                     # ADR-082: how each of the chat's files reached this answer (whole, parts,
                     # left out); empty when the chat has none.
                     "chat_files": self._chat_files_summary(request),
+                    # 2026-12-20: the citations as one readable card per file or document, cited
+                    # first; `refs` lets the app turn a copied source label in the text into [n].
+                    "sources": [
+                        src.as_dict()
+                        for src in self._answer_sources(request, visible_citations, retrieval, answer)
+                    ],
                     # ADR-076: the skill this turn used, and one found online awaiting approval.
                     "skill": _skill_summary(skill_decision),
                     "skill_proposal": _proposal_summary(skill_decision),
@@ -2263,6 +2275,21 @@ class AIKernel:
         except Exception:
             logger.debug("chat files serviceability probe failed; keeping them", exc_info=True)
             return False
+
+    @staticmethod
+    def _answer_sources(
+        request: TurnRequest, citations: Sequence[str], retrieval: RetrievalResult | None, answer: str,
+    ) -> tuple[AnswerSource, ...]:
+        try:
+            return answer_sources(
+                list(citations),
+                chunks=retrieval.chunks if retrieval is not None else (),
+                chat_files=request.chat_files_report,
+                answer=answer or "",
+            )
+        except Exception:  # noqa: BLE001 -- the cards are presentation; never fail a turn for them
+            logger.warning("answer sources could not be built", exc_info=True)
+            return ()
 
     @staticmethod
     def _chat_files_summary(request: TurnRequest) -> list[dict[str, Any]]:

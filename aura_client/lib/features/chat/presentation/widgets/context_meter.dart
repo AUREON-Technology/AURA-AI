@@ -49,9 +49,13 @@ final _snapshotProvider = Provider.autoDispose.family<ContextSnapshot?, String>(
 /// The ring in the chat's top bar: how full the last reply's context was. Tap for the breakdown.
 /// Shows nothing until a reply from a server that reports its context.
 class ContextMeterButton extends ConsumerWidget {
-  const ContextMeterButton({super.key, required this.conversationId});
+  const ContextMeterButton({super.key, required this.conversationId, this.compact = false});
 
   final String conversationId;
+
+  /// The ring alone, for a phone's top bar, where the chat's title needs the room (2026-12-20);
+  /// the percent is in the tooltip, the screen reader's label and the sheet.
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,9 +83,11 @@ class ContextMeterButton extends ConsumerWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ContextRing(percent: percent, color: color, track: palette.surfaceVariant, size: 24),
-                  const SizedBox(width: AuraSpacing.xs),
-                  Text(percentText, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+                  ContextRing(percent: percent, color: color, track: palette.surfaceVariant, size: compact ? 22 : 24),
+                  if (!compact) ...[
+                    const SizedBox(width: AuraSpacing.xs),
+                    Text(percentText, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+                  ],
                 ],
               ),
             ),

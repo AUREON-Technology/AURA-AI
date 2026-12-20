@@ -4,6 +4,7 @@ import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMod
 import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
 import 'package:aura_client/features/generated_files/data/generated_file.dart';
 import 'package:aura_client/features/chat/data/context_snapshot.dart';
+import 'package:aura_client/features/chat/data/answer_sources.dart';
 
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
 class TurnMeta {
@@ -88,6 +89,9 @@ class TurnMeta {
   // How each of the chat's attached files reached this answer (`done.chat_files`, ADR-082).
   // Empty when the chat has none, or from an older backend.
   final List<TurnChatFile> chatFiles;
+  // The answer's sources as readable cards (`done.sources`, 2026-12-20). Empty from an older
+  // backend; the bubble then builds them from the citations (answer_sources.dart).
+  final List<TurnSource> sources;
 
   const TurnMeta({
     this.turnId,
@@ -125,6 +129,7 @@ class TurnMeta {
     this.continuedBelow = false,
     this.files = const [],
     this.chatFiles = const [],
+    this.sources = const [],
   });
 
   /// The files to draw under the answer: the done frame's list, or -- while the turn still runs,
@@ -216,6 +221,7 @@ class TurnMeta {
       continuedBelow: continuedBelow ?? this.continuedBelow,
       files: files ?? this.files,
       chatFiles: chatFiles,
+      sources: sources,
     );
   }
 
@@ -254,6 +260,7 @@ class TurnMeta {
         if (continuedBelow) 'continued_below': true,
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
+        if (sources.isNotEmpty) 'sources': [for (final s in sources) s.toJson()],
       };
 
   String encode() => jsonEncode(toJson());
@@ -335,6 +342,7 @@ class TurnMeta {
               .map((f) => TurnChatFile.fromJson(Map<String, dynamic>.from(f)))
               .toList()
           : const [],
+      sources: TurnSource.listFrom(json['sources']),
     );
   }
 

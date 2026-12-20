@@ -200,6 +200,10 @@ class TestTurnEndToEnd:
         done = next(f for f in frames if f.get("type") == "done")
         assert [f["name"] for f in done["chat_files"]] == ["lease.txt"]
         assert done["chat_files"][0]["mode"] == MODE_WHOLE
+        # The file is one readable source card, not its header and text ids (2026-12-20).
+        files = [src for src in done["sources"] if src["kind"] == "chat_file"]
+        assert [src["title"] for src in files] == ["lease.txt"]
+        assert all(ref.startswith("chat-file-") for ref in files[0]["refs"])
 
     async def test_history_never_holds_the_file_text(self, enabled) -> None:
         with _client(enabled) as client:
@@ -275,3 +279,15 @@ class TestTurn:
         kept = await enabled.chat_files.list_for_session("ana", "chat-1")
         assert [f.name for f in kept] == ["meter.jpg (description)"]
         assert "0412" in kept[0].text
+
+
+class TestAnswerSources:
+    def test_the_chat_answer_lists_the_file_as_one_source(self, enabled) -> None:
+        with _client(enabled) as client:
+            client.post("/api/v3/chats/chat-10/files",
+                        files={"file": ("lease.txt", b"notice is two months.", "text/plain")})
+            body = client.post("/api/v3/chat", json={"message": "what is the notice?",
+                                                       "session_id": "chat-10", "use_tools": False}).json()
+        files = [src for src in body["sources"] if src["kind"] == "chat_file"]
+        assert [src["title"] for src in files] == ["lease.txt"]
+        assert "【source=" not in body["message"]
