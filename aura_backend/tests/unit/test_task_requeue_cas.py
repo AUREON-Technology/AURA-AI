@@ -17,6 +17,17 @@ from aura_core.tasks import AgentTask, AgentTaskQueue, TaskStateMovedError, Task
 from tests.unit.test_agent_task_queue import Harness
 
 
+@pytest.fixture
+async def harness():
+    """A harness whose queues are stopped afterwards: ``requeue`` starts the queue's loop and
+    heartbeat, and a task left parked on the runner's gate would outlive the test."""
+    h = Harness()
+    h.extra: list[AgentTaskQueue] = []
+    yield h
+    for queue in (h.queue, *h.extra):
+        await queue.stop()
+
+
 def _failed(h: Harness) -> AgentTask:
     now = h.clock.now()
     return AgentTask(id=str(uuid.uuid4()), owner="u", goal="again", persona="orchestrator",
@@ -25,7 +36,9 @@ def _failed(h: Harness) -> AgentTask:
 
 
 def _second_queue(h: Harness) -> AgentTaskQueue:
-    return AgentTaskQueue(store=h.store, runner=h._run, settings=h.settings, clock=h.clock)
+    queue = AgentTaskQueue(store=h.store, runner=h._run, settings=h.settings, clock=h.clock)
+    h.extra.append(queue)
+    return queue
 
 
 def _again(task: AgentTask) -> AgentTask:
@@ -33,8 +46,8 @@ def _again(task: AgentTask) -> AgentTask:
 
 
 @pytest.mark.asyncio
-async def test_two_concurrent_retries_queue_the_task_once_and_the_other_gets_409() -> None:
-    h = Harness()
+async def test_two_concurrent_retries_queue_the_task_once_and_the_other_gets_409(harness: Harness) -> None:
+    h = harness
     other = _second_queue(h)
     task = _failed(h)
     await h.store.create(task, {"message": "again"})
@@ -50,8 +63,8 @@ async def test_two_concurrent_retries_queue_the_task_once_and_the_other_gets_409
 
 
 @pytest.mark.asyncio
-async def test_a_cancel_that_lands_first_is_not_overwritten() -> None:
-    h = Harness()
+async def test_a_cancel_that_lands_first_is_not_overwritten(harness: Harness) -> None:
+    h = harness
     task = _failed(h)
     await h.store.create(task, {"message": "again"})
     stale_read = await h.store.get("u", task.id)  # the route read the task as failed...
@@ -64,8 +77,8 @@ async def test_a_cancel_that_lands_first_is_not_overwritten() -> None:
 
 
 @pytest.mark.asyncio
-async def test_without_an_expectation_requeue_behaves_as_before() -> None:
-    h = Harness()
+async def test_without_an_expectation_requeue_behaves_as_before(harness: Harness) -> None:
+    h = harness
     task = _failed(h)
     await h.store.create(task, {"message": "again"})
     await h.queue.requeue(_again(task), {"message": "again"})
