@@ -122,7 +122,10 @@ async def run_migrations_online() -> None:
             await connection.run_sync(do_run_migrations)
 
     try:
-        # The whole run is one transaction, so a lock timeout rolls it back and a retry starts clean.
+        # The whole run is one transaction, so a lock timeout rolls it back and a retry starts clean --
+        # except a revision that builds an index concurrently (0059, 0064): its autocommit block commits
+        # what ran before it. Those steps are idempotent, and an index the timeout left INVALID is
+        # dropped and rebuilt on the retry (migration_safety.create_index_concurrently).
         await retry_on_lock_timeout(upgrade_once)
     finally:
         await connectable.dispose()

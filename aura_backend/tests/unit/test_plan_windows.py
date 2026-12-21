@@ -231,3 +231,67 @@ async def test_days_follow_the_configured_zone(audit) -> None:
     assert windows["day"]["period"] == "2026-12-20"
     assert windows["day"]["resets_at"] == "2026-12-20T22:00:00+00:00"
     assert windows["hour"]["period"] == "2026-12-20T23"
+
+
+async def test_console_zeros_mean_no_limit_even_for_both_message_fields(clock, audit) -> None:
+    """Review of #588 (2026-12-21): the console says 0 is "no limit"; setting both message fields
+    to 0 there must not block every message on the plan."""
+    tenancy, plans = _services(clock, audit)
+    ws = (await tenancy.ensure_personal("u1")).id
+    zeros = {"messages_per_day": 0, "hour_share_percent": 0, "tokens_per_user_per_day": 0,
+             "messages_per_month": 0, "tokens_per_user_per_month": 0}
+    await plans.set_plan_limits("op", "free", zeros)
+    for _ in range(25):
+        await plans.admit_message(ws)
+    windows = await plans.windows(ws)
+    assert windows["day"]["messages"] == {"used": 25, "allowed": 0}
+
+
+async def test_a_catalogue_with_no_messages_still_admits_none(clock, audit) -> None:
+    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_month=0,
+                                                       messages_per_day=0)}
+    tenancy, plans = _services(clock, audit, catalogue=catalogue)
+    ws = (await tenancy.ensure_personal("u1")).id
+    with pytest.raises(PlanLimitError):
+        await plans.admit_message(ws)
+
+
+async def test_a_full_day_is_named_over_a_full_hour(clock, audit) -> None:
+    """When the message that fills the day also fills the hour, the refusal names the day: the
+    hour refilling would not let the person send again."""
+    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_day=2,
+                                                       hour_share_percent=50)}
+    tenancy, plans = _services(clock, audit, catalogue=catalogue)
+    ws = (await tenancy.ensure_personal("u1")).id
+    await plans.admit_message(ws)
+    _move(clock, START + timedelta(hours=1))
+    await plans.admit_message(ws)  # fills both the day and this hour
+    with pytest.raises(PlanLimitError) as refused:
+        await plans.admit_message(ws)
+    assert refused.value.details["window"] == "day"
+
+
+async def test_background_helpers_count_against_the_month_only(clock, audit) -> None:
+    tenancy, plans = _services(clock, audit)
+    ws = (await tenancy.ensure_personal("u1")).id
+    await plans.admit_message(ws)
+    _on_tokens, admit_child = plans.charge_hooks(ws, "u1", "2026-12")
+    for _ in range(5):  # more helpers than Free's 4 an hour
+        await admit_child()
+    windows = await plans.windows(ws)
+    assert windows["hour"]["messages"]["used"] == 1 and windows["day"]["messages"]["used"] == 1
+    assert windows["month"]["messages"]["used"] == 6
+
+
+async def test_old_hour_and_day_counters_are_purged_months_kept(clock, audit) -> None:
+    tenancy, plans = _services(clock, audit)
+    ws = (await tenancy.ensure_personal("u1")).id
+    await plans.admit_message(ws)
+    await plans.record_tokens(ws, "u1", "2026-12", 100)
+    _move(clock, START + timedelta(days=45))
+    deleted = await plans.purge_old_windows()
+    assert deleted == 4  # messages and tokens, one hour and one day each
+    _move(clock, START)
+    windows = await plans.windows(ws, "u1")
+    assert windows["hour"]["messages"]["used"] == 0 and windows["day"]["tokens"]["used"] == 0
+    assert windows["month"]["messages"]["used"] == 1 and windows["month"]["tokens"]["used"] == 100

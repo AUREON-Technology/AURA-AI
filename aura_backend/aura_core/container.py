@@ -2465,7 +2465,7 @@ class Container:
                 pool=self._postgres_pool(), cipher=self._field_cipher())
         from .adapters.generated_documents import InMemoryGeneratedDocumentStore
 
-        return InMemoryGeneratedDocumentStore()
+        return InMemoryGeneratedDocumentStore(clock=self.clock)
 
     def _build_email(self) -> tuple[Any, Any]:
         """Customer email (SaaS P1-F1). With email off, a sender that only logs, and no
@@ -3040,8 +3040,13 @@ class Container:
         from .ports.cloud_gate import CloudSubject
 
         async def admit(user_id: str) -> None:
+            # The person's real Engineer entitlement (review of #590, 2026-12-21), so the cloud
+            # gate's plan check applies here as on every other server-sandbox run. The tool has
+            # already checked that the plan includes code-made files.
+            plans = getattr(self, "plans", None)
+            entitled = True if plans is None else await plans.engineer_entitled(user_id)
             await self.cloud_gate.require_for_server_sandbox(
-                CloudSubject(UserId(user_id), by_role=False, plan_engineer=True))
+                CloudSubject(UserId(user_id), by_role=False, plan_engineer=entitled))
 
         return ServerSandboxMediaRunner(
             runner=runner, admit=admit, enabled=True, max_files=media.max_code_files,

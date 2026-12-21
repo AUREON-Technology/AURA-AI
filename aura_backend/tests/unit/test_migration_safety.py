@@ -180,3 +180,37 @@ def test_the_convention_catches_an_unsafe_revision(tmp_path: Path) -> None:
     sql = _upgrade_sql(unsafe)
     assert re.search(_UNSAFE[0][0], sql, re.IGNORECASE)
     assert re.search(r"CREATE\s+INDEX\s+(?!CONCURRENTLY)\w+\s+ON\s+big", sql, re.IGNORECASE)
+
+
+def test_an_interrupted_concurrent_index_is_rebuilt_not_skipped(monkeypatch) -> None:
+    """Review of 0059 (2026-12-21): a build cut off by a timeout leaves an INVALID index that
+    ``IF NOT EXISTS`` would skip on the retry; it is dropped concurrently first."""
+    import contextlib
+
+    from infrastructure.db import migration_safety
+
+    ran: list[str] = []
+
+    class _Context:
+        as_sql = False
+
+        @contextlib.contextmanager
+        def autocommit_block(self):
+            yield
+
+    class _Op:
+        def get_context(self):
+            return _Context()
+
+        def execute(self, sql):
+            ran.append(sql)
+
+    import alembic
+
+    monkeypatch.setattr(alembic, "op", _Op(), raising=False)
+    monkeypatch.setattr(migration_safety, "_index_is_invalid", lambda name: name == "ix_broken")
+    migration_safety.create_index_concurrently("ix_broken", "tasks", ["user_id"])
+    migration_safety.create_index_concurrently("ix_fine", "tasks", ["user_id"])
+    assert ran[0] == "DROP INDEX CONCURRENTLY IF EXISTS ix_broken"
+    assert ran[1].startswith("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_broken")
+    assert ran[2].startswith("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_fine") and len(ran) == 3

@@ -79,7 +79,7 @@ from ..domain.llm import (
 from ..domain.memory import MemoryHit, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
-from ..domain.text import restates
+from ..domain.text import fold_arabic, restates
 from ..domain.delivery import chat_repo_note, delivery_note
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
@@ -355,6 +355,13 @@ class TurnRequest:
     keep_image_descriptions: bool = False
     #: The names the images came with, in order, for the kept descriptions. May be shorter.
     image_names: tuple[str, ...] = ()
+    #: How many files this chat may hold on the caller's plan, for the kept descriptions
+    #: (``max_files_free`` on Free). 0: ``AURA_CHAT_FILES_MAX_FILES``.
+    image_description_limit: int = 0
+    #: ``(workspace_id, admit, free)``: the metered workspace and two async callables taking a byte
+    #: count that charge and give back its storage for a kept description, as an attached file is
+    #: charged (review of #589, 2026-12-21). ``None``: unmetered.
+    image_description_storage: Any = None
     #: Structured output (AR-6): the answer must be JSON matching this schema (the subset in
     #: ``domain/output_schema.py``), repaired at most once, or the turn fails ``output_invalid``.
     response_schema: Mapping[str, Any] | None = None
@@ -814,6 +821,15 @@ def _vision_step_outcome(perception: Any) -> dict[str, str]:
 
 _NOTE_HEAD = "Execution note (from the system, not from a tool)."
 _UNSUPPORTED_MARK = "none of them appears to be about what was asked"
+#: A short follow-up that leans on the question before it: "its price", "search for that",
+#: "سعره", "عنها", "ده". Arabic is matched after ``fold_arabic``.
+_REFERS_BACK = re.compile(
+    r"\b(?:it|its|it'?s|this|that|these|those|them|they|their|same|him|her|his)\b|"
+    r"(?:^|[^\w])(?:سعره|سعرها|اسعاره|اسعارها|اخباره|اخبارها|عنه|عنها|عنهم|فيه|فيها|منه|منها|"
+    r"ده|دي|دا|دول|هذا|هذه|هذي|ذلك|تلك|نفسه|نفسها)(?=$|[^\w])",
+    re.IGNORECASE,
+)
+
 _WEB_LABELS = frozenset({"web_search", "fetch_url", "research_topic"})
 
 
@@ -2410,9 +2426,11 @@ class AIKernel:
     @staticmethod
     def _strong_query(message: str, previous_user: str | None) -> str:
         """The query for a strong web request: the message, with the question before it when the
-        message is short enough to lean on it ("search for its price in EGP")."""
+        message is short and points back at it ("search for its price in EGP"). Only then: a short
+        message that does not refer back ("today's news?") goes alone, so an unrelated private
+        message before it never reaches the search engine (review of #591, 2026-12-21)."""
         text = message.strip()
-        if previous_user and len(text.split()) <= 8:
+        if previous_user and len(text.split()) <= 8 and _REFERS_BACK.search(fold_arabic(text)):
             text = f"{text} {' '.join(previous_user.split())[:160]}"
         return " ".join(text.split())[:300]
 
@@ -2676,9 +2694,12 @@ class AIKernel:
         if (perception is None or store is None or not request.keep_image_descriptions
                 or request.session_id is None):
             return
-        settings = getattr(getattr(self._deps.settings, "chat_files", None), "max_files", 10)
+        settings = request.image_description_limit or getattr(
+            getattr(self._deps.settings, "chat_files", None), "max_files", 10)
+        storage = request.image_description_storage
         try:
             from ..domain.chat_files import ChatFile, ChatFileLimit
+            from ..domain.plans import PlanLimitError
 
             for index, entry in enumerate(getattr(perception, "entries", ()) or ()):
                 text = entry.content() if hasattr(entry, "content") else str(entry)
@@ -2691,12 +2712,27 @@ class AIKernel:
                     session_id=request.session_id.value, name=f"{name} (description)", kind="image",
                     bytes=len(text.encode("utf-8")), status="read", text=text,
                     notes=("what the vision model saw; the picture itself is not kept",),
+                    storage_workspace=storage[0] if storage is not None else None,
                 )
+                charged = 0
+                if storage is not None:
+                    try:
+                        await storage[1](record.stored_bytes)
+                    except PlanLimitError:
+                        logger.info("image description not kept: the plan's storage is full")
+                        return
+                    charged = record.stored_bytes
                 try:
                     await store.add(record, limit=int(settings))
                 except ChatFileLimit:
+                    if charged:
+                        await storage[2](charged)
                     logger.info("image description not kept: the chat has no room for more files")
                     return
+                except BaseException:
+                    if charged:
+                        await storage[2](charged)
+                    raise
         except Exception:  # noqa: BLE001 -- keeping a description must never fail the turn
             logger.warning("could not keep the image description as a chat file", exc_info=True)
 

@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence
 
-__all__ = ["AnswerSource", "SOURCE_TAG", "answer_sources", "rewrite_source_tags"]
+__all__ = ["AnswerSource", "SOURCE_TAG", "answer_sources", "is_internal_ref", "rewrite_source_tags"]
 
 #: A source label copied into an answer: ``【source=x】``, ``[source=x]``, ``[source: x]``,
 #: ``(source="x")``, ``[src=x]``. The value stops at the closing bracket, a quote or whitespace.
@@ -183,9 +183,25 @@ def _cited_keys(answer: str, drafts: Mapping[str, _Draft]) -> list[str]:
     return seen
 
 
+#: An internal id that reads as nothing to a person: a chat file part, a document version, a
+#: chunk number, or a long opaque id (uuid or hash).
+_INTERNAL_REF = re.compile(
+    r"^(?:chat-file-.+|.+@v\S+|chunk[-_ ]?\d+|[0-9a-f]{8}-[0-9a-f-]{20,}|[0-9a-f]{16,}|[a-z]+[-_][0-9a-f-]{8,})$", re.IGNORECASE,
+)
+
+
+def is_internal_ref(tag_text: str, ref: str) -> bool:
+    """Whether a copied label that matched no source is AURA's own id (dropped) rather than a
+    note the answer means, such as ``(source: WHO)`` (kept as written; review of #593,
+    2026-12-21). The ``【...】`` brackets are only ever AURA's own."""
+    return "【" in tag_text or bool(_INTERNAL_REF.match(ref))
+
+
 def rewrite_source_tags(answer: str, sources: Sequence[AnswerSource]) -> str:
-    """``answer`` with each copied source label replaced by ``[n]``, or dropped when it names
-    nothing that was read. The same marker twice in a row is kept once."""
+    """``answer`` with each copied source label replaced by ``[n]``, or dropped when it is an
+    internal id that names nothing that was read. A label that is neither, such as
+    ``(source: WHO)``, is the answer's own words and stays. The same marker twice in a row is
+    kept once."""
     if not answer or not SOURCE_TAG.search(answer):
         return answer
 
@@ -195,6 +211,6 @@ def rewrite_source_tags(answer: str, sources: Sequence[AnswerSource]) -> str:
             draft = _Draft(key="", kind=source.kind, title=source.title, refs=list(source.refs))
             if _matches(ref, draft):
                 return f" [{source.n}]"
-        return ""
+        return "" if is_internal_ref(tag.group(0), ref) else tag.group(0)
 
     return re.sub(r"( \[\d+\])\1+", r"\1", SOURCE_TAG.sub(number, answer))

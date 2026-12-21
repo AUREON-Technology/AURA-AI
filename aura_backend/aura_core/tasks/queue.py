@@ -279,6 +279,14 @@ class AgentTaskQueue:
         await self.start()
         self._admit(task.owner)
         await self._admit_shared(task)
+        if expected_status is not None and self.owns(task.id):
+            # A second approve or retry reaching this process while the first is queued or running
+            # (review of #595, 2026-12-21): refused before it can replace the first one's entry.
+            # No await between this check and ``_enter``, so two calls cannot both pass it.
+            raise TaskStateMovedError(
+                "the task changed while it was being queued; reload it and try again",
+                details={"expected": expected_status, "status": "queued"},
+            )
         entry = self._enter(task, reservation, release)
         try:
             version = None
@@ -289,18 +297,24 @@ class AgentTaskQueue:
                         "the task changed while it was being queued; reload it and try again",
                         details={"expected": expected_status, "status": current.status if current else None},
                     )
-            await self._store.set_spec(task.owner, task.id, spec)
             queued = task.with_(orphaned=False)
             if expected_status is None:
+                await self._store.set_spec(task.owner, task.id, spec)
                 await self._store.save(queued)
-            elif not await self._store.save_if(queued, version):
-                raise TaskStateMovedError(
-                    "the task changed while it was being queued; reload it and try again",
-                    details={"expected": expected_status},
-                )
+            else:
+                if not await self._store.save_if(queued, version):
+                    raise TaskStateMovedError(
+                        "the task changed while it was being queued; reload it and try again",
+                        details={"expected": expected_status},
+                    )
+                # Only the request that won the compare-and-set writes its spec, so a losing
+                # approve cannot leave its approvals on the task.
+                await self._store.set_spec(task.owner, task.id, spec)
             await self._keep_reservation(task, reservation)
         except BaseException:
-            self._pending.pop(task.id, None)
+            # Only this call's own entry: another call's entry for the same task stays queued.
+            if self._pending.get(task.id) is entry:
+                self._pending.pop(task.id, None)
             raise
         entry.ready = True
         self._wake.set()

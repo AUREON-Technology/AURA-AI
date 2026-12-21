@@ -42,5 +42,5 @@ class PlanGeneratedAllowance(GeneratedAllowance):
     async def allows(self, context: Any, feature: str) -> bool:
         plan, _seats = await self._plans.entitlement(await self._workspace(context))
         if feature == "sandbox":
-            return plan.videos_per_month > 0
+            return plan.allows_code_files()
         return True

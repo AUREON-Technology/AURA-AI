@@ -22,6 +22,7 @@ customers, and service keys have their own budget (ADR-029).
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 import logging
 from typing import Any, Awaitable, Callable, Mapping
 
@@ -317,16 +318,25 @@ class PlanService:
             "or deletes documents", limit="over_storage", plan=plan.id, used=used, allowed=allowed,
         )
 
-    async def admit_message(self, workspace_id: str) -> Reservation:
+    async def admit_message(self, workspace_id: str, *, month_only: bool = False) -> Reservation:
         """Reserve one message in this hour, this day and this month together. If any is full, the
-        others are given back and the refusal names that window and when it refills."""
+        others are given back and the refusal names that window and when it refills.
+
+        ``month_only``: a background helper a turn starts counts against the month alone, not the
+        hour or the day, so one message that starts helpers does not use up a small hourly limit
+        (review of #588, 2026-12-21). Windows are tried month, then day, then hour, so a refusal
+        names the window that refills last."""
         plan, seats = await self.entitlement(workspace_id)
         windows = self._message_windows(plan, seats)
-        # A month of 0 meant "no messages at all" before daily limits; with a daily limit it means
-        # "no monthly ceiling". Every other window of 0 is not limited.
-        no_messages = windows[-1][2] == 0 and windows[1][2] == 0
+        # A catalogue month of 0 meant "no messages at all" before daily limits; with a daily limit
+        # it means "no monthly ceiling". Limits a SuperAdmin set in the console always read 0 as
+        # "no limit", as the console page says. Every other window of 0 is not limited.
+        from_console = plan.id in await self._console_limits()
+        no_messages = not from_console and windows[-1][2] == 0 and windows[1][2] == 0
+        if month_only:
+            windows = windows[-1:]
         taken: list[str] = []
-        for window, period, allowed, resets_at in windows:
+        for window, period, allowed, resets_at in reversed(windows):
             limit = allowed if allowed > 0 else (0 if (window == "month" and no_messages) else UNLIMITED)
             admitted, used = await self.meter.try_consume(workspace_id, MESSAGES, period, 1, limit)
             if not admitted:
@@ -346,10 +356,11 @@ class PlanService:
     async def admit_tokens(self, workspace_id: str, user_id: str) -> str:
         """Refuse a turn when ``user_id`` has used this plan's monthly tokens in this workspace.
         Returns the month the turn's tokens are counted in (the hour and day are taken from the clock
-        when they are recorded). Checked hour, then day, then month; a window with no limit admits."""
+        when they are recorded). Checked month, then day, then hour; a window with no limit admits."""
         plan, _seats = await self.entitlement(workspace_id)
         windows = await self._token_windows(workspace_id, user_id, plan)
-        for window, period, allowed, resets_at in windows:
+        # Month, day, then hour: when several are full the refusal names the one that refills last.
+        for window, period, allowed, resets_at in reversed(windows):
             if allowed <= 0:
                 continue
             used = await self.meter.get(workspace_id, token_metric(user_id), period)
@@ -424,6 +435,17 @@ class PlanService:
         out["hour_share_percent"] = plan.hour_share_percent
         return out
 
+    async def purge_old_windows(self, *, hours_kept: int = 48, days_kept: int = 40) -> int:
+        """Delete hour counters older than ``hours_kept`` and day counters older than ``days_kept``
+        (review of #588, 2026-12-21: about 25 rows a day per workspace and per person, never
+        removed). Run daily; a meter without the method has nothing to purge."""
+        purge = getattr(self.meter, "purge_short_windows", None)
+        if purge is None:
+            return 0
+        now, tz = self.clock.now(), self._tz()
+        return await purge(hour_period(now - timedelta(hours=hours_kept), tz),
+                           day_period(now - timedelta(days=days_kept), tz))
+
     async def member_tokens(self, workspace_id: str, user_ids: list[str]) -> dict[str, int]:
         """This month's tokens for each of ``user_ids`` in this workspace."""
         period = period_for(self.clock.now())
@@ -450,7 +472,7 @@ class PlanService:
             try:
                 await self.require_within_limits(workspace_id)
                 await self.admit_tokens(workspace_id, user_id)
-                child = await self.admit_message(workspace_id)
+                child = await self.admit_message(workspace_id, month_only=True)
             except PlanLimitError as exc:
                 if on_limit is not None:
                     await on_limit(exc)

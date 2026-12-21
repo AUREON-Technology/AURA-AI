@@ -54,6 +54,13 @@ void main() {
       expect(rewriteSourceTags(plain, _serverSources), plain);
     });
 
+    test('a plain source note the answer means is kept, only ids are dropped', () {
+      for (final text in ['Rates rose 5% (source: WHO).', 'Prices fell (Source: reuters.com).']) {
+        expect(rewriteSourceTags(text, _serverSources), text);
+      }
+      expect(rewriteSourceTags('Fact [source=chunk-12].', _serverSources), 'Fact.');
+    });
+
     test('older answers get one card per file and per document, no ids as titles', () {
       final sources = legacySources(_citations, answer: _answer);
       expect(sources.where((s) => s.isChatFile), hasLength(1));

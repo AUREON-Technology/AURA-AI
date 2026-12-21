@@ -53,7 +53,7 @@ from ..domain.media import (
     parse_sheets,
     parse_video,
 )
-from ..domain.tools import ToolCategory, ToolSensitivity
+from ..domain.tools import PUBLIC_WEB_OUTPUT_TAG, ToolCategory, ToolSensitivity
 from ..llm.sensitivity import current_data_scope
 from ..observability.logging import get_logger
 from ..ports.generated_documents import FileReport, GeneratedDocumentStore
@@ -80,10 +80,13 @@ MAKE_VIDEO = "make_video"
 #: Every tool whose finished step may carry ``files`` (``create_pdf`` included, ADR-074).
 FILE_TOOLS = frozenset({MAKE_FILE, MAKE_CHART, MAKE_DIAGRAM, CREATE_IMAGE, MAKE_FILES_WITH_CODE, MAKE_VIDEO, "create_pdf"})
 
-#: Why a turn counts as having read the person's private content (``llm/sensitivity`` reasons).
-#: Chat history alone does not: the person wrote it in this chat. Knowledge, memory, goals,
-#: attached files and private tool output do.
-_PRIVATE_REASONS = frozenset({"memory", "documents", "pinned_documents", "goals", "chat_files", "tool_output"})
+#: Reasons (``llm/sensitivity``) that may raise a turn without it having read the person's
+#: private content. Every other reason on a SENSITIVE turn holds the image prompt: Knowledge,
+#: memory, goals, attached chat files (recorded as ``caller_evidence``), earlier private turns of
+#: the chat (``session_history``), a picture the person sent (``image_input``), a delegated
+#: parent's scope, a workspace checkout and private tool output. Listing what may pass, not what
+#: must stop, keeps a new reason from slipping through (review of #589/#590, 2026-12-21).
+_NON_PRIVATE_REASONS = frozenset({PUBLIC_WEB_OUTPUT_TAG})
 
 #: What a sandbox code run may hand back, by extension.
 _SANDBOX_TYPES = {
@@ -101,7 +104,10 @@ def prompt_uses_private_content(_arguments: Mapping[str, Any] = None, _context: 
         return False
     if scope.level.rank < DataClassification.SENSITIVE.rank:
         return False
-    return bool(_PRIVATE_REASONS.intersection(scope.reasons))
+    reasons = set(scope.reasons)
+    # A SENSITIVE scope with no recorded reason is held too: the turn is private for a reason
+    # this check cannot see, and asking costs one tap.
+    return not reasons or bool(reasons - _NON_PRIVATE_REASONS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,21 +482,26 @@ def build_generated_media_tools(
                 raise
             made: list[str] = []
             skipped: list[str] = []
-            first = True
+            first = True  # the up-front ``files`` admission is still unused
             for output in outputs:
                 ext = output.name.rsplit(".", 1)[-1].lower() if "." in output.name else ""
                 media_type = _SANDBOX_TYPES.get(ext)
                 if media_type is None:
                     skipped.append(output.name)
                     continue
-                this = admission if first else None
+                # A video made by code counts against the plan's videos, as make_video does (review
+                # of #590, 2026-12-21). Pictures drawn by code stay files: the images allowance is
+                # for AI pictures, which cost a call to the image model; code pictures do not.
+                wanted = "videos" if media_type == MP4_MEDIA_TYPE else "files"
+                this = admission if (first and wanted == "files") else None
                 if this is None:
                     try:
-                        this = await admit(MAKE_FILES_WITH_CODE, context, "files")
+                        this = await admit(MAKE_FILES_WITH_CODE, context, wanted)
                     except ToolExecutionError:
                         skipped.append(output.name)
                         continue
-                first = False
+                else:
+                    first = False
                 preview = None
                 if renderer is not None and media_type in (PNG_MEDIA_TYPE, JPEG_MEDIA_TYPE, WEBP_MEDIA_TYPE):
                     preview = await renderer.thumbnail(output.data, media_type)

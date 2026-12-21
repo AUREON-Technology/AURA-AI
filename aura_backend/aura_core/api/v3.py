@@ -792,9 +792,31 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             container, caller, chat_session, message,
         )
         keep_descriptions = bool(
-            images and payload.session_id and not caller.is_service
+            images and payload.session_id and payload.use_chat_files and not caller.is_service
             and container.settings.chat_files.enabled and container.settings.chat_files.keep_image_descriptions
         )
+        # A kept description is a chat file like an attached one: the same per-plan count (3 on
+        # Free) and the same storage meter (review of #589, 2026-12-21).
+        description_limit, description_storage = 0, None
+        if keep_descriptions and plans is not None:
+            files_cfg = container.settings.chat_files
+            description_workspace = await plans.metered_workspace(caller)
+            if description_workspace is not None:
+                try:
+                    description_plan, _seats = await plans.entitlement(description_workspace)
+                    description_limit = (files_cfg.max_files_free if description_plan.id == "free"
+                                         else files_cfg.max_files)
+                except Exception:  # noqa: BLE001 -- a failed plan lookup is not "unlimited"
+                    logger.warning("image descriptions: plan lookup failed; using the Free limit", exc_info=True)
+                    description_limit = files_cfg.max_files_free
+
+                async def _admit_description(nbytes: int, _ws: str = description_workspace) -> None:
+                    await plans.admit_storage(_ws, nbytes)
+
+                async def _free_description(nbytes: int, _ws: str = description_workspace) -> None:
+                    await plans.free_storage(_ws, nbytes)
+
+                description_storage = (description_workspace, _admit_description, _free_description)
         # A custom agent is named by its id, which is only ever looked up under the caller's own
         # ownership: another person's id and a missing one both read as 404. The turn then runs
         # on its base persona (`agent`), narrowed by the custom agent (`custom_agent`).
@@ -919,6 +941,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             chat_files_prompt_tokens=chat_room if chat_entries else 0,
             keep_image_descriptions=keep_descriptions,
             image_names=tuple(i.name or "" for i in payload.images),
+            image_description_limit=description_limit,
+            image_description_storage=description_storage,
             # The app's display language (X-Client-Language), the fallback for a message with no
             # clear language of its own (prompts/language.py). A service key has no app.
             preferred_language=None if caller.is_service else _client_language(request),

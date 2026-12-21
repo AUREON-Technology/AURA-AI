@@ -91,6 +91,13 @@ class PlanLimits:
     #: How much made files one person keeps, and for how many days (0: until they delete them).
     generated_storage_bytes: int = 50 * _MIB
     generated_retention_days: int = 30
+    #: Whether people on this plan may make files by running code in the server sandbox
+    #: (``make_files_with_code``). ``None``: a catalogue that does not say -- then a plan with videos
+    #: has it, as before (review of #590, 2026-12-21: the gate is its own flag, not the videos figure).
+    code_files: bool | None = None
+
+    def allows_code_files(self) -> bool:
+        return self.code_files if self.code_files is not None else self.videos_per_month > 0
 
     def generated_allowance(self, kind: str) -> int:
         """Per person per month for ``files``, ``images`` or ``videos``."""
@@ -197,19 +204,19 @@ DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
         # Made files, images and videos per person a month, their storage and retention: the
         # owner's placeholders of 2026-12-20 (ADR-084).
         files_per_month=20, images_per_month=10, videos_per_month=0,
-        generated_storage_bytes=50 * _MIB, generated_retention_days=30,
+        generated_storage_bytes=50 * _MIB, generated_retention_days=30, code_files=False,
     ),
     "pro": PlanLimits(
         "pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 3_000_000,
         messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
         files_per_month=300, images_per_month=200, videos_per_month=20,
-        generated_storage_bytes=1 * _GIB, generated_retention_days=0,
+        generated_storage_bytes=1 * _GIB, generated_retention_days=0, code_files=True,
     ),
     "team": PlanLimits(
         "team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000,
         messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
         files_per_month=300, images_per_month=200, videos_per_month=20,
-        generated_storage_bytes=2 * _GIB, generated_retention_days=0,
+        generated_storage_bytes=2 * _GIB, generated_retention_days=0, code_files=True,
     ),
 })
 
@@ -323,6 +330,12 @@ def _non_negative_int(raw: Any, field: str, plan_id: str) -> int:
     return raw
 
 
+def _optional_bool(raw: Any, field: str, plan_id: str) -> bool | None:
+    if raw is None or isinstance(raw, bool):
+        return raw
+    raise ConfigurationError(f"plan {plan_id!r}: {field} must be true or false")
+
+
 def _share(raw: Any, plan_id: str) -> int:
     value = _non_negative_int(raw, "hour_share_percent", plan_id)
     if value > 100:
@@ -388,6 +401,7 @@ def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
                 spec.get("generated_storage_bytes", 50 * _MIB), "generated_storage_bytes", plan_id),
             generated_retention_days=_non_negative_int(
                 spec.get("generated_retention_days", 30), "generated_retention_days", plan_id),
+            code_files=_optional_bool(spec.get("code_files"), "code_files", plan_id),
             # Optional (2026-12-20): a catalogue that names none has no daily or hourly limits.
             messages_per_day=_non_negative_int(spec.get("messages_per_day", 0), "messages_per_day", plan_id),
             tokens_per_user_per_day=_non_negative_int(

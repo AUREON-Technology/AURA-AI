@@ -7,6 +7,7 @@ adapter (both call ``domain.generated_documents``), and the contract test runs a
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from ..domain.errors import ConflictError
 from ..domain.generated_documents import (
@@ -24,13 +25,20 @@ __all__ = ["InMemoryGeneratedDocumentStore"]
 
 
 class InMemoryGeneratedDocumentStore:
-    def __init__(self) -> None:
+    def __init__(self, clock: Any = None) -> None:
+        #: With a clock, expired files read as gone, as in Postgres, before the daily purge removes them.
+        self._clock = clock
         self._rows: dict[str, tuple[GeneratedDocument, bytes]] = {}
         self._previews: dict[str, bytes] = {}
         self._reports: list[FileReport] = []
 
+    def _live(self, doc: GeneratedDocument) -> bool:
+        if doc.expires_at is None or self._clock is None:
+            return True
+        return doc.expires_at > self._clock.now()
+
     def _mine(self, owner_id: str) -> list[GeneratedDocument]:
-        return [doc for doc, _ in self._rows.values() if doc.owner_id == owner_id]
+        return [doc for doc, _ in self._rows.values() if doc.owner_id == owner_id and self._live(doc)]
 
     async def put(
         self, document: GeneratedDocument, data: bytes, limits: DocumentLimits, preview: bytes | None = None,
@@ -55,11 +63,11 @@ class InMemoryGeneratedDocumentStore:
 
     async def get(self, owner_id: str, document_id: str) -> GeneratedDocument | None:
         row = self._rows.get(document_id)
-        return row[0] if row is not None and row[0].owner_id == owner_id else None
+        return row[0] if row is not None and row[0].owner_id == owner_id and self._live(row[0]) else None
 
     async def read(self, owner_id: str, document_id: str) -> tuple[GeneratedDocument, bytes] | None:
         row = self._rows.get(document_id)
-        return row if row is not None and row[0].owner_id == owner_id else None
+        return row if row is not None and row[0].owner_id == owner_id and self._live(row[0]) else None
 
     async def list(
         self, owner_id: str, limit: int, before: DocumentCursor | None = None,
@@ -73,7 +81,8 @@ class InMemoryGeneratedDocumentStore:
         return rows[: max(0, limit)]
 
     async def delete(self, owner_id: str, document_id: str) -> bool:
-        if await self.get(owner_id, document_id) is None:
+        row = self._rows.get(document_id)
+        if row is None or row[0].owner_id != owner_id:
             return False
         del self._rows[document_id]
         self._previews.pop(document_id, None)
@@ -84,7 +93,7 @@ class InMemoryGeneratedDocumentStore:
         return OwnerUsage(documents=len(mine), total_bytes=sum(d.size_bytes for d in mine))
 
     async def delete_all_for_owner(self, owner_id: str) -> int:
-        doomed = [doc.id for doc in self._mine(owner_id)]
+        doomed = [doc.id for doc, _ in self._rows.values() if doc.owner_id == owner_id]
         for document_id in doomed:
             del self._rows[document_id]
             self._previews.pop(document_id, None)

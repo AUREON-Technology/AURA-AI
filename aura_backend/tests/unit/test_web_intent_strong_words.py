@@ -22,6 +22,12 @@ from aura_core.domain.web_intent import has_strong_web_intent, has_web_intent
     "What's the latest version of my resume you wrote?",
     "Explain how internet routing works",
     "Explain the price of a function call in Python",
+    # Review of #591 (2026-12-21): a bare "news" or "price" in a private message must not send it,
+    # and the message before it, to the search engine.
+    "any news?",
+    "I have good news about my test results",
+    "عندي اخبار حلوه",
+    "كم سعر الكورس اللي اشتركت فيه؟",
 ])
 def test_everyday_words_do_not_force_the_web(message: str) -> None:
     assert not has_strong_web_intent(message)
@@ -36,6 +42,9 @@ def test_everyday_words_do_not_force_the_web(message: str) -> None:
     "آخر الأخبار",
     "ابحث في الانترنت",
     "search for the latest news",
+    "today's news",
+    "اخبار النهارده",
+    "سعر الذهب عيار 21",
     "what's the gold price",
     "price of a 21-carat gram",
     "look it up online",

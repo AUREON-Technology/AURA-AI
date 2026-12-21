@@ -94,6 +94,8 @@ REFUSED_SAMPLES = {
     "chat_files_skipped": True,
     "keep_image_descriptions": True,
     "image_names": ("meter.jpg",),
+    "image_description_limit": 3,
+    "image_description_storage": ("ws-1", None, None),
     "response_schema": {"type": "object"},
     "pinned_model": "some-model",
     "confirm_model_override": True,
