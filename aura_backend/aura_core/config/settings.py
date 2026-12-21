@@ -1546,6 +1546,16 @@ class ReasoningSettings:
     #: ``""`` -- the default -- is today's behaviour, unchanged; ``auto``, ``plan``, ``fast`` or
     #: ``review`` make that mode the deployment default.
     default_plan_mode: str = ""
+    #: Whether a question is assessed *before* it is answered for whether it needs external research
+    #: (``planning/evidence.py``): freshness, evidence sufficiency, and what the conversation already
+    #: holds. One small structured model call per turn that is not obviously self-contained; a strong
+    #: web request skips it. Off: web research happens only for keyword requests, as before.
+    evidence_assessment_enabled: bool = True
+    #: Hard limit on that one call. Past it the turn goes on exactly as if assessment were off.
+    evidence_assessment_timeout_s: float = 8.0
+    #: A session idle longer than this does not count as evidence for a fact that can change (a price
+    #: quoted yesterday is not today's price).
+    evidence_conversation_max_age_s: float = 7200.0
 
     @classmethod
     def from_env(cls) -> "ReasoningSettings":
@@ -1595,6 +1605,13 @@ class ReasoningSettings:
             ),
             structured_handoff_enabled=_bool("REASONING_STRUCTURED_HANDOFF", False),
             default_plan_mode=(_env("REASONING_DEFAULT_PLAN_MODE", "") or "").strip().lower(),
+            evidence_assessment_enabled=_bool("REASONING_EVIDENCE_ASSESSMENT", True),
+            evidence_assessment_timeout_s=_float(
+                "REASONING_EVIDENCE_ASSESSMENT_TIMEOUT_S", 8.0, minimum=1.0, maximum=60.0
+            ),
+            evidence_conversation_max_age_s=_float(
+                "REASONING_EVIDENCE_CONVERSATION_MAX_AGE_S", 7200.0, minimum=60.0, maximum=30 * 86400.0
+            ),
         )
 
 

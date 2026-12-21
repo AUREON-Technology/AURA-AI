@@ -199,6 +199,8 @@ ROUTER_CALLERS: dict[str, str] = {
     "memory/checkpoint.py": "summarises a long session into a checkpoint",
     "memory/session.py": "compresses session history to fit the budget",
     "planning/engine.py": "the planner the kernel calls (CLAUDE.md's worked example of token sizing)",
+    "planning/evidence.py": "the pre-answer evidence assessment the kernel calls once per turn: one structured, "
+                            "bounded call that answers three booleans and never answers the question",
     "rag/expansion.py": "query expansion before retrieval",
     "reasoning/engine.py": "the reasoning strategies (CoT, ToT, reflect, verify) the kernel selects",
     "skills/matcher.py": "ADR-076: picks a skill for the turn the kernel is running, one number from names and descriptions",

@@ -104,3 +104,28 @@ class TestAWebRequestAlwaysSearches:
         goal = _engine(_Router(_RESPOND_ONLY)).goal_from_message("كم سعر الدولار اليوم")
         plan = await _engine(_Router(_RESPOND_ONLY)).plan(goal, available_tools=_TOOLS[1:])
         assert not [s for s in plan.steps if s.kind is StepKind.TOOL]
+
+
+class TestOnlyAStrongRequestForcesASearch:
+    """The planning gate is wide on purpose; forcing a search over the planner's own answer is not."""
+
+    @pytest.mark.parametrize("message", [
+        "اشرح الفرق بين الحرارة ودرجة الحرارة",
+        "اكتب لي رسالة اليوم",
+        "ايه اللي حصل في مكان اخر",
+        "موقع الرياض على الخريطة",
+        "what time is it now",
+    ])
+    async def test_a_message_that_only_looks_web_shaped_keeps_the_planners_answer(self, message: str) -> None:
+        goal = _engine(_Router(_RESPOND_ONLY)).goal_from_message(message)
+        plan = await _engine(_Router(_RESPOND_ONLY)).plan(goal, available_tools=_TOOLS)
+        assert not [s for s in plan.steps if s.kind is StepKind.TOOL]
+
+    @pytest.mark.parametrize("message", [
+        "درجة الحرارة في القاهرة", "كم سعر الدولار اليوم", "ابحث عن السعر", "latest AI news",
+        "search for flights to Rome",
+    ])
+    async def test_an_explicit_or_daily_changing_request_does_search(self, message: str) -> None:
+        goal = _engine(_Router(_RESPOND_ONLY)).goal_from_message(message)
+        plan = await _engine(_Router(_RESPOND_ONLY)).plan(goal, available_tools=_TOOLS)
+        assert [s.tool for s in plan.steps if s.kind is StepKind.TOOL] == ["web_search"]

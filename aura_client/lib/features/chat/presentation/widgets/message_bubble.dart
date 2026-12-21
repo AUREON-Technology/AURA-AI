@@ -26,8 +26,8 @@ import '../../data/chat_connection_error.dart';
 import '../../data/chat_repository.dart';
 import '../../data/turn_meta.dart';
 import 'chat_image_attachments.dart';
+import 'answer_sources_view.dart';
 import 'answer_table.dart';
-import 'citation_chip.dart';
 import 'empty_answer_retry_card.dart';
 import 'engineer_confirmation_card.dart';
 import 'feedback_sheet.dart';
@@ -43,6 +43,7 @@ import '../../data/tool_catalog_repository.dart';
 import 'tool_call_chip.dart';
 import 'turn_status_row.dart';
 import 'user_facing_citations.dart';
+import '../../data/answer_sources.dart';
 import 'voice_playback_button.dart';
 import 'package:aura_client/features/workspaces/presentation/plan_limit_card.dart';
 import 'package:aura_client/features/generated_files/data/generated_file.dart';
@@ -94,6 +95,11 @@ class MessageBubble extends ConsumerWidget {
     if (content == kChatFeatureUnavailableText) return l10n.chatFeatureUnavailableNotice;
     return localizedEngineerRefusal(content, l10n) ?? content;
   }
+
+  /// The answer as shown and copied: its fixed notices in the screen's language, and any source
+  /// label the model copied from its prompt (`【source=...】`) as the `[n]` of the card it names.
+  static String _answerText(BuildContext context, String content, List<TurnSource> sources) =>
+      rewriteSourceTags(_displayContent(context, content), sources);
 
   List<Map<String, dynamic>> _decodeToolCalls() {
     final raw = message.toolCallsJson;
@@ -295,6 +301,11 @@ class MessageBubble extends ConsumerWidget {
         : _decodeToolCalls();
     final agentId = message.agentId;
     final turnMeta = TurnMeta.decode(message.turnMetaJson);
+    // One readable card per file or document (2026-12-20): the server's `sources`, or the same
+    // built from the citations of an answer saved before it sent them.
+    final sources = isUser
+        ? const <TurnSource>[]
+        : (turnMeta.sources.isNotEmpty ? turnMeta.sources : legacySources(citations, answer: message.content));
     // A reply's steps show as one message each above the answer (not in the Code screens' rows).
     final stepMessages = !isUser && !engineerLayout && turnMeta.steps.isNotEmpty;
     // The tool chips say the same as the tool steps, so they go once the steps carry the tools.
@@ -447,7 +458,11 @@ class MessageBubble extends ConsumerWidget {
                       Directionality(
                         textDirection: directionOfText(message.content) ?? Directionality.of(context),
                         child: _MarkdownWithLtrCode(
-                          data: _displayContent(context, message.content),
+                          data: linkSourceMarkers(_answerText(context, message.content, sources), sources),
+                          onSource: (n) {
+                            final source = sources.where((s) => s.n == n).firstOrNull;
+                            if (source != null) showAnswerSource(context, source, turnMeta.chatFiles);
+                          },
                           styleSheet: MarkdownStyleSheet(
                             p: TextStyle(
                               color: palette.textPrimary,
@@ -525,9 +540,9 @@ class MessageBubble extends ConsumerWidget {
                             : null,
                       ),
                     ],
-                    if (citations.isNotEmpty) ...[
+                    if (sources.isNotEmpty) ...[
                       const SizedBox(height: AuraSpacing.sm),
-                      CitationChips(citations: citations),
+                      AnswerSourcesView(sources: sources, chatFiles: turnMeta.chatFiles),
                     ],
                     if (!isStreaming)
                       TurnStatusRow(meta: turnMeta, hasCitations: citations.isNotEmpty),
@@ -557,7 +572,7 @@ class MessageBubble extends ConsumerWidget {
                             visualDensity: VisualDensity.compact,
                             icon: Icon(Icons.content_copy_outlined, size: 18, color: palette.textSecondary),
                             onPressed: () async {
-                              final text = _displayContent(context, message.content);
+                              final text = _answerText(context, message.content, sources);
                               final copied = context.l10n.commonCopied;
                               await Clipboard.setData(ClipboardData(text: text));
                               if (context.mounted) {
@@ -673,17 +688,29 @@ class _AwaitingConfirmationHint extends StatelessWidget {
 /// Markdown whose closed fenced code blocks are laid out left-to-right whatever the message's
 /// direction: in a right-to-left paragraph a line like `foo();` would show its trailing
 /// punctuation on the wrong side (docs/plans/arabic-language_plan.md, stage 2). Prose between
-/// the blocks renders through [MarkdownBody] as before; an unclosed fence (mid-stream) stays in
-/// the prose until it closes.
+/// the blocks renders through [MarkdownBody] as before; an unclosed fence (mid-stream) is a code
+/// block to the end. Tables get [AnswerTable], which stacks rows on a phone.
 class _MarkdownWithLtrCode extends StatelessWidget {
-  const _MarkdownWithLtrCode({required this.data, required this.styleSheet});
+  const _MarkdownWithLtrCode({required this.data, required this.styleSheet, this.onSource});
 
   final String data;
   final MarkdownStyleSheet styleSheet;
 
+  /// A tapped `[n]` source marker (`aura-source:n`, answer_sources.dart).
+  final void Function(int n)? onSource;
+
+  void _tapLink(BuildContext context, String text, String? href) {
+    if (href != null && href.startsWith('aura-source:')) {
+      final n = int.tryParse(href.substring('aura-source:'.length));
+      if (n != null) onSource?.call(n);
+      return;
+    }
+    openGatedMarkdownLink(context, text, href);
+  }
+
   @override
   Widget build(BuildContext context) {
-    void tap(String text, String? href, String _) => openGatedMarkdownLink(context, text, href);
+    void tap(String text, String? href, String _) => _tapLink(context, text, href);
     final segments = splitAnswer(data);
     if (segments.length == 1 && segments.single is ProseSegment) {
       return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: tap);

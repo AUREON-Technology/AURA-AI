@@ -11230,4 +11230,106 @@ class AppLocalizationsAr extends AppLocalizations {
   String failureTokensDayMessage(String when) {
     return 'استخدمت كل التوكنز اللي الباقة بتديها لكل عضو في اليوم. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
   }
+
+  @override
+  String get chatSourcesTitle => 'المصادر';
+
+  @override
+  String chatSourcesMoreUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مصدر تاني اتقرا ومااتستخدمش',
+      many: '$count مصدر تاني اتقرا ومااتستخدمش',
+      few: '$count مصادر تانية اتقرت ومااتستخدمتش',
+      two: 'مصدرين تانيين اتقروا ومااتستخدموش',
+      one: 'مصدر تاني اتقرا ومااتستخدمش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatSourcesHideUnused => 'إخفاء المصادر اللي مااتستخدمتش';
+
+  @override
+  String get chatSourceAttachedFile => 'ملف مرفق';
+
+  @override
+  String get chatSourceAttachedToChat => 'مرفق في المحادثة دي';
+
+  @override
+  String get chatSourceReadWhole => 'اتقرا كله';
+
+  @override
+  String get chatSourceReadParts => 'اتقرا أجزاء';
+
+  @override
+  String get chatSourceDocument => 'مستند';
+
+  @override
+  String get chatSourceKnowledge => 'المعرفة بتاعتك';
+
+  @override
+  String get chatSourcePublicLibrary => 'المكتبة العامة';
+
+  @override
+  String get chatSourceWeb => 'صفحة ويب';
+
+  @override
+  String get chatSourceFromRequest => 'اتبعت مع الطلب';
+
+  @override
+  String get chatAboutTitle => 'عن الإجابة دي';
+
+  @override
+  String chatAboutReadFilesShort(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف',
+      many: 'قريت $count ملف',
+      few: 'قريت $count ملفات',
+      two: 'قريت ملفين',
+      one: 'قريت ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutReadFilesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف من المحادثة',
+      many: 'قريت $count ملف من المحادثة',
+      few: 'قريت $count ملفات من المحادثة',
+      two: 'قريت ملفين من المحادثة',
+      one: 'قريت ملف واحد من المحادثة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutFileInParts(String name) {
+    return '$name (أجزاء منه)';
+  }
+
+  @override
+  String get chatAboutBackupShort => 'نموذج احتياطي';
+
+  @override
+  String get chatAboutBackupTitle => 'جاوب نموذج احتياطي';
+
+  @override
+  String get chatAboutBackupText =>
+      'النموذج المعتاد ماردش، فـ AURA استخدم نموذج تاني.';
+
+  @override
+  String get chatAboutActionsShort => 'الإجراءات مستنية موافقتك';
+
+  @override
+  String get chatAboutActionsTitle => 'الإجراءات مستنية موافقتك';
+
+  @override
+  String get chatAboutReducedShort => 'وضع محدود';
 }

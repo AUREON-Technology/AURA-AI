@@ -128,7 +128,10 @@ class TestRun:
         assert "propose_task" in later.needs_confirmation
         # The summary really was in what the model saw, in one of this turn's generations.
         shown = ["\n".join(m.content for m in call.conversation) for call in echo.calls[before:]]
-        assert any("Earlier in this conversation: summary of" in text for text in shown)
+        # (The verbatim anchors lead the prose, so the prose no longer touches the heading.)
+        assert any(
+            "Earlier in this conversation:" in text and "summary of" in text for text in shown
+        )
 
     async def test_with_no_tainted_turn_the_later_turn_is_clean(self, container) -> None:
         await container.startup()
