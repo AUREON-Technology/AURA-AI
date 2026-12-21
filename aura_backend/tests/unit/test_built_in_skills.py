@@ -58,7 +58,7 @@ class TestTheLibrary:
     def test_the_finance_skills_never_ask_for_the_web(self) -> None:
         by_id = {s.id: s for s in load_library()}
         for skill_id in ("monthly-budget", "spending-review"):
-            body = by_id[skill_id].body.lower()
+            body = " ".join(by_id[skill_id].body.lower().split())
             assert "do not look anything up online" in body and "approval" in body
 
     def test_only_a_library_skill_may_name_agents_a_group_or_arabic_text(self) -> None:
