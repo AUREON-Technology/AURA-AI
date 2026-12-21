@@ -542,11 +542,22 @@ def data_access(record: Any, twin: Any) -> list[dict[str, Any]]:
         entry = row(entity.source_id, str(entity.properties.get("schema")), str(entity.properties.get("identifier")))
         column = str(attribute.properties.get("identifier") or attribute.locator)
         entry["secret" if dropped.reason == "secret_column" else "personal"].add(column)
+    # Personal columns this version shows because its compile allowed them for that table: the
+    # review lists them as allowed, so a later recompile can keep (or withdraw) the allowance.
+    from ..adaptation.exposure import Exposure, ExposurePolicy
+    policy = ExposurePolicy(())
+    allowed: dict[str, set[str]] = {}
+    if twin is not None:
+        for element in twin.of_kind(ElementKind.ATTRIBUTE):
+            if element.parent and policy.exposure(element) is Exposure.PERSONAL:
+                name = str(element.properties.get("identifier") or element.locator)
+                allowed.setdefault(element.parent, set()).add(name)
     out = []
     for key in sorted(tables):
         entry = tables[key]
+        personal_shown = sorted(entry["shown"] & allowed.get(entry["entity"] or "", set()))
         out.append({**entry, "shown": sorted(entry["shown"]), "secret": sorted(entry["secret"]),
-                    "personal": sorted(entry["personal"])})
+                    "personal": sorted(entry["personal"]), "personal_shown": personal_shown})
     return out
 
 

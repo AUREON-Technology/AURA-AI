@@ -114,6 +114,32 @@ class TestCompilerHidesColumns:
         assert ExposurePolicy([secret.parent]).hidden_reason(secret) == "secret_column"
 
 
+class TestReviewDataAccess:
+    """GET /admin/blueprints/{version} ``data_access``: what the review screen lists per table."""
+
+    def _employees(self, allow: bool):
+        from aura_core.api.admin_adaptation import data_access
+
+        _, twin = _compiled("hr")
+        employees = next(e.id for e in twin.of_kind(ElementKind.ENTITY)
+                         if e.properties.get("identifier") == "employees")
+        compiled, twin = _compiled("hr", allow_personal=[employees] if allow else [])
+        rows = data_access(compiled, twin)
+        return next(r for r in rows if r["table"] == "employees"), employees
+
+    def test_hidden_personal_columns_are_listed_and_none_shown(self) -> None:
+        row, employees = self._employees(allow=False)
+        assert row["entity"] == employees
+        assert {"email", "salary"} <= set(row["personal"])
+        assert row["personal_shown"] == []
+        assert not {"email", "salary"} & set(row["shown"])
+
+    def test_allowed_personal_columns_are_listed_as_allowed(self) -> None:
+        row, _ = self._employees(allow=True)
+        assert row["personal"] == []
+        assert {"email", "salary"} <= set(row["personal_shown"])
+
+
 class TestApiReplyTrimmed:
     SCHEMA = {"type": "array", "items": {"type": "object", "properties": {"id": {}, "order_id": {}}}}
 

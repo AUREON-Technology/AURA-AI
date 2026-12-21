@@ -1,4 +1,4 @@
-import { Boxes, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, Factory, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 
 import type { MessageKey } from "@/lib/i18n";
 
@@ -63,6 +63,20 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   { href: "/knowledge", label: "nav.knowledge", icon: Library, paths: ["/knowledge", "/knowledge/"] },
+  {
+    // Track AP, adaptation upgrade tier 3: every /admin/connectors, /admin/blueprints and
+    // /admin/adaptation route needs Super Admin.
+    href: "/adaptation",
+    label: "nav.projectFactory",
+    icon: Factory,
+    superAdminOnly: true,
+    paths: ["/adaptation", "/adaptation/"],
+    tabs: [
+      { href: "/adaptation", label: "nav.factorySources", exact: true },
+      { href: "/adaptation/blueprints", label: "nav.factoryBlueprints" },
+      { href: "/adaptation/drift", label: "nav.factoryDrift" },
+    ],
+  },
   {
     href: "/people",
     label: "nav.peopleBilling",
