@@ -2210,6 +2210,11 @@ class AdaptationSettings:
     #: Directory under which ``git`` connectors may read repository checkouts (AP10), on the same
     #: terms: each connector's endpoint is a sub-directory; empty disables the ``git`` kind.
     git_root: str = ""
+    #: Seconds between scheduled drift checks (tier 4): a snapshot, compared with the twin the live
+    #: blueprint was compiled from. 0 turns the schedule off; a check can still be started by hand.
+    drift_interval_s: float = 0.0
+    #: A running background job whose heartbeat is older than this reads back as interrupted.
+    job_stale_s: float = 300.0
 
     @classmethod
     def from_env(cls) -> "AdaptationSettings":
@@ -2225,7 +2230,16 @@ class AdaptationSettings:
             labeler_timeout_s=max(5.0, _float("ADAPTATION_LABELER_TIMEOUT_S", 180.0)),
             files_root=(_env("ADAPTATION_FILES_ROOT", "") or "").strip(),
             git_root=(_env("ADAPTATION_GIT_ROOT", "") or "").strip(),
+            drift_interval_s=_drift_interval(_float("ADAPTATION_DRIFT_INTERVAL_S", 0.0)),
+            job_stale_s=max(60.0, _float("ADAPTATION_JOB_STALE_S", 300.0)),
         )
+
+
+def _drift_interval(value: float) -> float:
+    """0 (off), or at least 15 minutes: each check reads every connector's catalog."""
+    if value <= 0:
+        return 0.0
+    return max(900.0, value)
 
 
 @dataclass(frozen=True, slots=True)

@@ -58,6 +58,7 @@ test("every sidebar section and tab links to a page that exists", () => {
     "nav.health",
     "nav.aiStack",
     "nav.knowledge",
+    "nav.projectFactory",
     "nav.peopleBilling",
     "nav.approvals",
     "nav.history",

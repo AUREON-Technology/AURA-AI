@@ -59,6 +59,10 @@ NETWORK_TAG = "network"
 #: refuses it, whoever asked: a teammate reads the answer (ADR-034 §5). Writes are not tagged;
 #: they land on the person and answer with an id.
 PERSONAL_DATA_TAG = "personal_data"
+#: Tools a deployed blueprint generated (adaptation, ADR-024). They belong to that blueprint's own
+#: agents: an agent with an unrestricted grant (``allowed_tools=None``, the Orchestrator) is
+#: neither offered nor allowed them, so their row caps, plan limits and prompts cannot be skipped.
+BLUEPRINT_TOOL_TAG = "blueprint"
 
 #: Marks a tool whose output is untrusted only *sometimes* -- a ``list_*`` over records the app
 #: synced from a third party (AG-033). The tool taints the turn itself when what it returns has

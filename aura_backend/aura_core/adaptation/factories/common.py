@@ -85,10 +85,17 @@ def is_textual(attribute: AusmElement) -> bool:
 
 @dataclass
 class TwinView:
-    """Indexes over one twin, shared by the factories."""
+    """Indexes over one twin, shared by the factories.
+
+    ``exposure``: an :class:`~aura_core.adaptation.exposure.ExposurePolicy`. With one, the
+    attributes it hides (secret columns, personal columns the approver did not allow) are left out
+    of :meth:`attributes` -- so no factory can project, filter on or search them -- and listed by
+    :meth:`hidden`. Without one (the gate's oracle view) every attribute is visible.
+    """
 
     twin: ProjectTwin
     kinds: dict[str, ConnectorKind]
+    exposure: Any = None
 
     def __post_init__(self) -> None:
         self.by_id = {e.id: e for e in self.twin.elements}
@@ -108,8 +115,20 @@ class TwinView:
         return value if isinstance(value, str) else element.locator
 
     def attributes(self, entity_id: str) -> list[AusmElement]:
-        found = [e for e in self.children.get(entity_id, []) if e.kind is ElementKind.ATTRIBUTE]
+        found = [e for e in self.children.get(entity_id, []) if e.kind is ElementKind.ATTRIBUTE
+                 and (self.exposure is None or self.exposure.hidden_reason(e) is None)]
         return sorted(found, key=lambda e: (e.properties.get("position") or 0, e.id))
+
+    def hidden(self) -> list[tuple[AusmElement, str]]:
+        """Every attribute the exposure policy hides, with its reason code, in id order."""
+        if self.exposure is None:
+            return []
+        out = []
+        for element in sorted(self.twin.of_kind(ElementKind.ATTRIBUTE), key=lambda e: e.id):
+            reason = self.exposure.hidden_reason(element)
+            if reason is not None:
+                out.append((element, reason))
+        return out
 
     def primary_key(self, entity_id: str) -> list[AusmElement]:
         return [a for a in self.attributes(entity_id) if a.properties.get("primary_key")]

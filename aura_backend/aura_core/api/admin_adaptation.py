@@ -59,6 +59,88 @@ def register_adaptation_ops(
 ) -> None:
     from pydantic import BaseModel, Field
 
+    # --------------------------------------------------------------- reply shapes (adaptation upgrade)
+    # Documented response models for the routes the adaptation upgrade added, so the v3 contract
+    # declares them (tests/unit/test_api_contract_snapshot.py). The routes still answer JSONResponse.
+
+
+    class AdaptationJobView(BaseModel):
+        id: str
+        project_id: str
+        kind: str
+        state: str
+        requested_by: str
+        created_at: str | None
+        updated_at: str | None
+        finished_at: str | None
+        params: dict[str, Any]
+        progress: dict[str, Any]
+        result: dict[str, Any] | None
+        error: str | None
+        cancel_requested: bool
+
+
+    class AdaptationJobReply(BaseModel):
+        job: AdaptationJobView
+
+
+    class AdaptationJobsReply(BaseModel):
+        jobs: list[AdaptationJobView]
+
+
+    class DriftCounts(BaseModel):
+        interval_s: float
+        open: int
+        paused_tools: int
+
+
+    class AdaptationOverviewReply(BaseModel):
+        active: dict[str, Any] | None
+        latest_twin: dict[str, Any] | None
+        drift: DriftCounts
+        jobs: list[AdaptationJobView]
+
+
+    class DriftSummaryView(BaseModel):
+        id: str
+        state: str
+        found_at: str | None
+        from_twin: int
+        to_twin: int
+        active_version: int
+        changes: dict[str, int]
+        paused_tools: int
+        review_tools: int
+        documents: int
+        compiled_version: int | None
+
+
+    class DriftFindingView(DriftSummaryView):
+        project_id: str
+        change_list: list[dict[str, Any]]
+        affected_tools: list[dict[str, Any]]
+        document_list: list[dict[str, Any]]
+        decided_by: str | None
+        decided_at: str | None
+
+
+    class DriftListReply(BaseModel):
+        findings: list[DriftSummaryView]
+
+
+    class DriftFindingReply(BaseModel):
+        finding: DriftFindingView
+
+
+    class DriftCompileReply(BaseModel):
+        finding: DriftFindingView
+        summary: dict[str, Any]
+
+
+    class ApprovalReply(BaseModel):
+        approval: dict[str, Any]
+
+
     class ActivateRequest(BaseModel):
         approval_id: str = Field(min_length=1, max_length=128)
 
@@ -74,6 +156,9 @@ def register_adaptation_ops(
 
     class RollbackRequest(BaseModel):
         version: int | None = Field(default=None, ge=1)
+        #: The version the caller saw live. A retried or repeated rollback whose expectation no
+        #: longer holds is refused instead of moving the pointer again.
+        expected_active_version: int | None = Field(default=None, ge=1)
 
     class SnapshotRequest(DiscoverRequest):
         connector_ids: list[str] | None = Field(default=None, max_length=32)
@@ -140,6 +225,14 @@ def register_adaptation_ops(
         before anyone approves it."""
         require_super_admin(caller)
         return JSONResponse(content={"health": _health_payload(await registry().health(connector_id))})
+
+    @router.post("/admin/connectors/{connector_id}/request-approval", status_code=201, response_model=ApprovalReply)
+    async def request_connector_approval(connector_id: str, caller=Depends(principal)) -> JSONResponse:
+        """A new registration approval for a connector that is not active, for example after it
+        was turned off: the approval that first activated it cannot bring it back."""
+        require_super_admin(caller)
+        approval = await registry().request_approval(connector_id, by=actor(caller))
+        return JSONResponse(status_code=201, content={"approval": approval.as_dict()})
 
     @router.post("/admin/connectors/{connector_id}/activate", dependencies=list(idempotent))
     async def activate_connector(
@@ -236,10 +329,15 @@ def register_adaptation_ops(
 
         Optional body ``{"role_bindings": {"<AURA role>": ["<twin ROLE id>", ...]}}`` (AP10):
         which AURA roles act as which discovered source roles. Bound into the blueprint, so the
-        approval covers it; without it every generated agent is open to all ``project_data``."""
+        approval covers it; without it every generated agent is open to all ``project_data``.
+
+        ``"allow_personal": ["<twin ENTITY id>", ...]``: entities whose personal columns
+        (contact, money, location) the tools may show. Secret columns are never shown; every
+        hidden column is listed in the version's ``dropped`` items."""
         require_super_admin(caller)
-        bindings = await _role_bindings_body(request)
-        record = await compiler().compile(version, by=actor(caller), role_bindings=bindings)
+        bindings, allow_personal = await _compile_body(request)
+        record = await compiler().compile(version, by=actor(caller), role_bindings=bindings,
+                                          allow_personal=allow_personal)
         return JSONResponse(status_code=201, content={"summary": record.summary()})
 
     # Registered before "/admin/blueprints/{version}", which would otherwise match "active".
@@ -267,7 +365,9 @@ def register_adaptation_ops(
         record = await service.get(container.twins.project_id, version)
         if record is None:
             raise HTTPException(status_code=404, detail="blueprint version not found")
-        return JSONResponse(content={"summary": record.summary(), "record": to_data(record)})
+        found = await twins().get(record.blueprint.project.twin_version)
+        access = data_access(record, found[1] if found else None)
+        return JSONResponse(content={"summary": record.summary(), "record": to_data(record), "data_access": access})
 
     def deployment() -> Any:
         service = getattr(container, "blueprint_deployment", None)
@@ -325,7 +425,9 @@ def register_adaptation_ops(
     async def rollback_blueprint(caller=Depends(principal), payload: RollbackRequest | None = None) -> JSONResponse:
         """Return to the previous (or a named) superseded version under its own approval."""
         require_super_admin(caller)
-        pointer = await deployment().rollback(by=actor(caller), version=(payload or RollbackRequest()).version)
+        body = payload or RollbackRequest()
+        pointer = await deployment().rollback(by=actor(caller), version=body.version,
+                                              expected_active_version=body.expected_active_version)
         return JSONResponse(content={"active": _pointer(pointer)})
 
     @router.get("/admin/twin/diff")
@@ -349,6 +451,201 @@ def register_adaptation_ops(
         require_super_admin(caller)
         return JSONResponse(content={"deleted": await registry().remove(connector_id, by=actor(caller))})
 
+    # -- background jobs and the drift watch (adaptation upgrade, tiers 2 and 4) ---------------
+
+    class JobRequest(DiscoverRequest):
+        kind: str = Field(pattern="^(snapshot|evaluate|drift_check)$")
+        connector_ids: list[str] | None = Field(default=None, max_length=32)
+        version: int | None = Field(default=None, ge=1)
+
+    def jobs() -> Any:
+        service = getattr(container, "adaptation_jobs", None)
+        if service is None:
+            registry()  # the same 503 as every other route here
+        return service
+
+    def drift() -> Any:
+        service = getattr(container, "drift_watch", None)
+        if service is None:
+            registry()
+        return service
+
+    @router.post("/admin/adaptation/jobs", status_code=202, response_model=AdaptationJobReply)
+    async def start_adaptation_job(payload: JobRequest, caller=Depends(principal)) -> JSONResponse:
+        """Start a snapshot, a gate run (``version``) or a drift check in the background. Answers
+        202 with the job at once; poll ``GET /admin/adaptation/jobs/{id}`` for progress. A second
+        job of the same kind while one runs is refused (409)."""
+        from ..domain.adaptation_ops import JobKind
+
+        require_super_admin(caller)
+        kind = JobKind(payload.kind)
+        if kind is JobKind.EVALUATE:
+            if payload.version is None:
+                raise ValidationError("an evaluate job names the blueprint version")
+            params: dict[str, Any] = {"version": payload.version}
+        elif kind is JobKind.SNAPSHOT:
+            params = payload.model_dump(exclude={"kind", "version"})
+            if params.get("connector_ids") is None:
+                params.pop("connector_ids", None)
+        else:
+            params = {}
+        job = await jobs().start(kind, by=actor(caller), params=params)
+        return JSONResponse(status_code=202, content={"job": job.as_dict()})
+
+    @router.get("/admin/adaptation/jobs", response_model=AdaptationJobsReply)
+    async def list_adaptation_jobs(
+        caller=Depends(principal), kind: str | None = Query(default=None),
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> JSONResponse:
+        from ..domain.adaptation_ops import JobKind
+
+        require_super_admin(caller)
+        try:
+            kind_enum = JobKind(kind) if kind else None
+        except ValueError as exc:
+            raise ValidationError("unknown job kind", details={"kind": kind}) from exc
+        return JSONResponse(content={"jobs": [j.as_dict() for j in await jobs().list(kind=kind_enum, limit=limit)]})
+
+    @router.get("/admin/adaptation/jobs/{job_id}", response_model=AdaptationJobReply)
+    async def get_adaptation_job(job_id: str, caller=Depends(principal)) -> JSONResponse:
+        require_super_admin(caller)
+        job = await jobs().get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="job not found")
+        return JSONResponse(content={"job": job.as_dict()})
+
+    @router.post("/admin/adaptation/jobs/{job_id}/cancel", response_model=AdaptationJobReply)
+    async def cancel_adaptation_job(job_id: str, caller=Depends(principal)) -> JSONResponse:
+        require_super_admin(caller)
+        return JSONResponse(content={"job": (await jobs().cancel(job_id, by=actor(caller))).as_dict()})
+
+    @router.get("/admin/adaptation/overview", response_model=AdaptationOverviewReply)
+    async def adaptation_overview(caller=Depends(principal)) -> JSONResponse:
+        """What the Project Factory's first screen shows: the live blueprint, the latest twin, the
+        drift schedule, open drift findings and the jobs running now."""
+        from ..domain.adaptation_ops import DriftState
+
+        require_super_admin(caller)
+        twin_versions = await twins().versions(limit=1)
+        deployment_service = getattr(container, "blueprint_deployment", None)
+        pointer = await deployment_service.active() if deployment_service is not None else None
+        watch = getattr(container, "drift_watch", None)
+        open_findings = await watch.findings(state=DriftState.OPEN, limit=50) if watch is not None else []
+        runner = getattr(container, "adaptation_jobs", None)
+        recent = await runner.list(limit=10) if runner is not None else []
+        settings = getattr(container, "settings", None)
+        interval = settings.adaptation.drift_interval_s if settings is not None else 0.0
+        return JSONResponse(content={
+            "active": _pointer(pointer),
+            "latest_twin": to_data(twin_versions[0]) if twin_versions else None,
+            "drift": {"interval_s": interval, "open": len(open_findings),
+                      "paused_tools": sum(len(f.paused_tools) for f in open_findings)},
+            "jobs": [j.as_dict() for j in recent],
+        })
+
+    @router.get("/admin/adaptation/drift", response_model=DriftListReply)
+    async def list_drift_findings(
+        caller=Depends(principal), state: str | None = Query(default=None),
+        limit: int = Query(default=50, ge=1, le=200),
+    ) -> JSONResponse:
+        from ..domain.adaptation_ops import DriftState
+
+        require_super_admin(caller)
+        try:
+            state_enum = DriftState(state) if state else None
+        except ValueError as exc:
+            raise ValidationError("unknown drift state", details={"state": state}) from exc
+        found = await drift().findings(state=state_enum, limit=limit)
+        return JSONResponse(content={"findings": [f.summary() for f in found]})
+
+    @router.get("/admin/adaptation/drift/{finding_id}", response_model=DriftFindingReply)
+    async def get_drift_finding(finding_id: str, caller=Depends(principal)) -> JSONResponse:
+        """One finding in full: every change, the tools it touches and changed documents. Names in
+        it are the connected system's own identifiers: render them as text."""
+        require_super_admin(caller)
+        return JSONResponse(content={"finding": (await drift().get(finding_id)).as_dict()})
+
+    @router.post("/admin/adaptation/drift/{finding_id}/dismiss", response_model=DriftFindingReply)
+    async def dismiss_drift_finding(finding_id: str, caller=Depends(principal)) -> JSONResponse:
+        """Keep the live version as is until the next check; paused tools resume."""
+        require_super_admin(caller)
+        return JSONResponse(content={"finding": (await drift().dismiss(finding_id, by=actor(caller))).as_dict()})
+
+    @router.post("/admin/adaptation/drift/{finding_id}/compile", status_code=201, response_model=DriftCompileReply)
+    async def compile_from_drift(finding_id: str, request: Request, caller=Depends(principal)) -> JSONResponse:
+        """Compile a new ``proposed`` blueprint from the finding's twin (body as for compile). It
+        still needs evaluation, approval and deployment; nothing goes live from here. An empty
+        body keeps the live version's role bindings and allowed personal columns."""
+        require_super_admin(caller)
+        if (await request.body()).strip():
+            bindings, allow_personal = await _compile_body(request)
+            finding, record = await drift().compile(finding_id, by=actor(caller), role_bindings=bindings,
+                                                    allow_personal=allow_personal)
+        else:
+            finding, record = await drift().compile(finding_id, by=actor(caller))
+        return JSONResponse(status_code=201, content={"finding": finding.as_dict(), "summary": record.summary()})
+
+
+def data_access(record: Any, twin: Any) -> list[dict[str, Any]]:
+    """Per table a blueprint reads: the columns its tools show and the ones it hides, and why.
+
+    What the review screen's "Data this blueprint can read" table shows. Names are the connected
+    system's own identifiers (render them as text)."""
+    from ..domain.ausm import ElementKind
+
+    tables: dict[tuple[str, str, str], dict[str, Any]] = {}
+    entity_of: dict[tuple[str, str, str], str] = {}
+    by_id: dict[str, Any] = {}
+    if twin is not None:
+        by_id = {e.id: e for e in twin.elements}
+        for element in twin.of_kind(ElementKind.ENTITY):
+            schema = element.properties.get("schema")
+            name = element.properties.get("identifier")
+            if isinstance(name, str):
+                entity_of[(element.source_id, str(schema), name)] = element.id
+
+    def row(connector: str, schema: str, table: str) -> dict[str, Any]:
+        key = (connector, schema, table)
+        if key not in tables:
+            tables[key] = {"connector": connector, "schema": schema, "table": table,
+                           "entity": entity_of.get(key), "shown": set(), "secret": set(), "personal": set()}
+        return tables[key]
+
+    for template in record.blueprint.templates:
+        sql = template.sql
+        if sql is None:
+            continue
+        entry = row(template.connector, sql.schema, sql.table)
+        entry["shown"].update(c.name for c in sql.columns)
+        entry["shown"].update(a.column for a in sql.aggregates if a.column)
+    for dropped in record.dropped:
+        if dropped.kind != "column":
+            continue
+        attribute = by_id.get(dropped.key)
+        entity = by_id.get(attribute.parent) if attribute is not None and attribute.parent else None
+        if attribute is None or entity is None:
+            continue
+        entry = row(entity.source_id, str(entity.properties.get("schema")), str(entity.properties.get("identifier")))
+        column = str(attribute.properties.get("identifier") or attribute.locator)
+        entry["secret" if dropped.reason == "secret_column" else "personal"].add(column)
+    # Personal columns this version shows because its compile allowed them for that table: the
+    # review lists them as allowed, so a later recompile can keep (or withdraw) the allowance.
+    from ..adaptation.exposure import Exposure, ExposurePolicy
+    policy = ExposurePolicy(())
+    allowed: dict[str, set[str]] = {}
+    if twin is not None:
+        for element in twin.of_kind(ElementKind.ATTRIBUTE):
+            if element.parent and policy.exposure(element) is Exposure.PERSONAL:
+                name = str(element.properties.get("identifier") or element.locator)
+                allowed.setdefault(element.parent, set()).add(name)
+    out = []
+    for key in sorted(tables):
+        entry = tables[key]
+        personal_shown = sorted(entry["shown"] & allowed.get(entry["entity"] or "", set()))
+        out.append({**entry, "shown": sorted(entry["shown"]), "secret": sorted(entry["secret"]),
+                    "personal": sorted(entry["personal"]), "personal_shown": personal_shown})
+    return out
+
 
 async def _json_object(request: Any) -> dict[str, Any]:
     try:
@@ -363,22 +660,26 @@ async def _json_object(request: Any) -> dict[str, Any]:
     return body
 
 
-async def _role_bindings_body(request: Any) -> dict[str, list[str]] | None:
+async def _compile_body(request: Any) -> tuple[dict[str, list[str]] | None, list[str]]:
+    """``(role_bindings, allow_personal)`` from the optional compile body."""
     raw = await request.body()
     if not raw.strip():
-        return None
+        return None, []
     try:
         body = json.loads(raw)
     except ValueError as exc:
         raise ValidationError("request body must be a JSON object") from exc
-    if not isinstance(body, dict) or set(body) - {"role_bindings"}:
-        raise ValidationError("the compile body takes only role_bindings")
+    if not isinstance(body, dict) or set(body) - {"role_bindings", "allow_personal"}:
+        raise ValidationError("the compile body takes only role_bindings and allow_personal")
     bindings = body.get("role_bindings") or {}
     if not isinstance(bindings, dict) or not all(
             isinstance(k, str) and isinstance(v, list) and all(isinstance(r, str) for r in v)
             for k, v in bindings.items()):
         raise ValidationError("role_bindings maps an AURA role to a list of discovered role ids")
-    return bindings or None
+    allow = body.get("allow_personal") or []
+    if not isinstance(allow, list) or len(allow) > 500 or not all(isinstance(e, str) and len(e) <= 512 for e in allow):
+        raise ValidationError("allow_personal is a list of entity ids")
+    return (bindings or None), sorted(set(allow))
 
 
 def _take_secret(body: dict[str, Any]) -> Credential | None:

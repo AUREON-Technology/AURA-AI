@@ -151,6 +151,12 @@ class ConnectorRegistry:
             record = await self.get(connector_id)
             if record.state is ConnectorState.ACTIVE:
                 raise ConflictError(f"connector {connector_id!r} is already active")
+            if record.activated_at is not None and (record.approval_id is None or approval_id != record.approval_id):
+                # Approvals are not consumed by the store, so a disabled connector could come back
+                # on the approval that first activated it. Disabling clears it; turning the
+                # connector back on needs the new approval request_approval opened.
+                raise ConflictError("that approval was already used to activate this connector; "
+                                    "request a new approval", details={"approval": approval_id})
             approval = await self._approvals.require(approval_id, expected_digest=record.descriptor.digest)
             if approval.kind is not ApprovalKind.CONNECTOR_REGISTRATION or approval.payload.get(
                 "connector_id"
@@ -189,11 +195,30 @@ class ConnectorRegistry:
                            {"approval": approval.id, "findings": list(health.findings)})
         return activated
 
+    async def request_approval(self, connector_id: str, *, by: str) -> ApprovalRequest:
+        """A fresh registration approval for a connector that is not active (after a disable)."""
+        async with self._lock(connector_id):
+            record = await self.get(connector_id)
+            if record.state is ConnectorState.ACTIVE:
+                raise ConflictError(f"connector {connector_id!r} is already active")
+            descriptor = record.descriptor
+            approval = await self._approvals.request(
+                kind=ApprovalKind.CONNECTOR_REGISTRATION,
+                summary=f"Reconnect {descriptor.kind} source {descriptor.id!r} ({descriptor.display_name})",
+                artefact_digest=descriptor.digest,
+                payload=_approval_payload(descriptor),
+                ttl=REGISTRATION_APPROVAL_TTL,
+                requested_by=by,
+            )
+            await self._store.put(replace(record, approval_id=approval.id))
+        await self._record("adaptation.connector.request_approval", by, record, "pending", {"approval": approval.id})
+        return approval
+
     async def disable(self, connector_id: str, *, by: str) -> ConnectorRecord:
         """Take a connector out of service. Bringing it back needs a fresh approval."""
         async with self._lock(connector_id):
             record = await self.get(connector_id)
-            disabled = replace(record, state=ConnectorState.DISABLED)
+            disabled = replace(record, state=ConnectorState.DISABLED, approval_id=None)
             await self._store.put(disabled)
         await self._record("adaptation.connector.disable", by, disabled, "ok", {})
         return disabled

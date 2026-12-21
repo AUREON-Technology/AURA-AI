@@ -38,6 +38,7 @@ from aura_core.domain.errors import (
     ConflictError,
     DependencyUnavailableError,
     NotFoundError,
+    ToolExecutionError,
     ValidationError,
 )
 from aura_core.domain.identifiers import ToolCallId, UserId
@@ -120,7 +121,7 @@ class FakeConnector:
 
 
 def _context(*capabilities: str) -> ToolContext:
-    return ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=10.0, capabilities=capabilities)
+    return ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=10.0, capabilities=capabilities, allowed_tools=frozenset(), allowed_tool_prefixes=frozenset({"bp"}))
 
 
 @pytest.fixture
@@ -235,6 +236,17 @@ class TestGeneratedTools:
         world.materializer.retire(1)
         assert world.materializer.names_of(1) == []
 
+    async def test_an_unrestricted_agent_cannot_run_a_generated_tool(self, world) -> None:
+        """The Orchestrator (``allowed_tools=None``) is neither offered nor allowed the tools a
+        blueprint generated: they belong to that blueprint's own agents."""
+        name = world.materializer.register(_blueprint(1))[0]
+        tool = world.tools.get(name)
+        unrestricted = ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=10.0,
+                                   capabilities=("project_data",))
+        with pytest.raises(ToolExecutionError, match="project's own agents"):
+            await tool.execute({}, unrestricted)
+        assert world.connector.reads == []
+
     def test_registration_is_all_or_nothing(self, world) -> None:
         bp = _blueprint(1)
         clash = world.materializer.build(bp)[5]
@@ -325,6 +337,38 @@ class TestLifecycle:
         actions = [e.action for e in await audit.query(limit=50) if e.action.startswith("adaptation.blueprint")]
         for action in ("evaluate", "request_approval", "approve", "deploy", "rollback"):
             assert f"adaptation.blueprint.{action}" in actions
+
+    async def test_a_second_unnamed_rollback_does_not_bring_back_the_bad_version(self, world) -> None:
+        await _approved(world, 1)
+        await world.deployment.deploy(1, by="sa@example.com")
+        await _approved(world, 2)
+        await world.deployment.deploy(2, by="sa@example.com")
+        await world.deployment.rollback(by="sa@example.com")
+        with pytest.raises(ConflictError, match="already the result of a rollback"):
+            await world.deployment.rollback(by="sa@example.com")
+        assert (await world.deployment.active()).version == 1
+        # Going forward again is a named, deliberate step.
+        assert (await world.deployment.rollback(by="sa@example.com", version=2)).version == 2
+
+    async def test_a_rollback_with_a_stale_expectation_is_refused(self, world) -> None:
+        await _approved(world, 1)
+        await world.deployment.deploy(1, by="sa@example.com")
+        await _approved(world, 2)
+        await world.deployment.deploy(2, by="sa@example.com")
+        with pytest.raises(ConflictError, match="changed"):
+            await world.deployment.rollback(by="sa@example.com", expected_active_version=1)
+        pointer = await world.deployment.rollback(by="sa@example.com", expected_active_version=2)
+        assert pointer.version == 1
+
+    async def test_a_worker_that_was_behind_retires_the_version_it_had_loaded(self, world) -> None:
+        await _approved(world, 1)
+        await world.deployment.deploy(1, by="sa@example.com")
+        await _approved(world, 2)
+        await _approved(world, 3)
+        # Another worker deploys v2; this one still serves v1 and never synced.
+        await world.store.activate("p0", 2, by="other@example.com", at=world.deployment._now())
+        await world.deployment.deploy(3, by="sa@example.com")
+        assert world.materializer.names_of(1) == [] and world.materializer.names_of(3)
 
     async def test_evaluation_needs_a_gate_and_its_twin(self, world) -> None:
         await world.store.append(_record(1))
@@ -579,7 +623,8 @@ def test_the_lifecycle_through_the_api(monkeypatch) -> None:
             assert evaluated.json()["evaluation"]["passed"] is True
             assert evaluated.json()["summary"]["state"] == "evaluated"
             report = client.get(f"/api/v3/admin/blueprints/{version}/evaluation").json()
-            assert report["summary"]["suites"]["tool_contract"]["ran"] == 23
+            # 22: the salary total is not compiled any more (salary is a personal column).
+            assert report["summary"]["suites"]["tool_contract"]["ran"] == 22
             approval = client.post(f"/api/v3/admin/blueprints/{version}/request-approval").json()["approval"]
             assert client.post(f"/api/v3/admin/approvals/{approval['id']}/decide",
                                json={"approved": True}).status_code == 200

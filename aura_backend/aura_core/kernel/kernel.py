@@ -87,7 +87,7 @@ from ..domain.identifiers import PlanId, StepId
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import (
-    PERSONAL_DATA_TAG,
+    BLUEPRINT_TOOL_TAG, PERSONAL_DATA_TAG,
     PUBLIC_WEB_OUTPUT_TAG,
     ToolSensitivity,
     intersect_tool_grants,
@@ -3681,7 +3681,12 @@ class AIKernel:
                     if not self._capability_withheld(str(d.get("name", "")), withheld)
                 )
         if allowed_tools is None:
-            return declarations
+            # An unrestricted agent is not offered a blueprint's generated tools: they belong to
+            # that blueprint's own agents (adaptation tier 1), and the tools refuse it anyway.
+            return tuple(
+                d for d in declarations
+                if BLUEPRINT_TOOL_TAG not in self._tool_tags(str(d.get("name", "")))
+            )
         # Not advertised, not requested: a tool outside the agent's grant should not appear in
         # the model's tool list, same reasoning as ToolRegistry.available()'s own capability
         # filter -- offering it only produces a call that policy.evaluate() then refuses.

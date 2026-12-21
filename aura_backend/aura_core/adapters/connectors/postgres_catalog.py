@@ -31,6 +31,7 @@ import time
 from typing import Any, Mapping, Sequence
 
 from ...domain.discovery import (
+    fit_budget,
     ArtifactKind,
     DiscoveryBudget,
     DiscoveryIssue,
@@ -411,7 +412,7 @@ def artifacts_from_catalog(
 
     truncated = bool(snapshot.get("truncated"))
     if len(artifacts) > budget.max_objects:
-        artifacts = sorted(artifacts, key=lambda a: a.locator)[: budget.max_objects]
+        artifacts = fit_budget(artifacts, budget.max_objects)
         truncated = True
         issues.append(DiscoveryIssue("budget_exhausted", "artifacts"))
     return DiscoveryReport.build(source_id, extractor, artifacts, issues=issues, truncated=truncated)

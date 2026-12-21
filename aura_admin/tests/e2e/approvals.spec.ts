@@ -14,8 +14,10 @@ async function signInAsSuperAdmin(page: Page) {
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
 }
 
+// Only this spec's row: other specs share the mock gateway and may decide appr-1 at the same time.
 async function decisions(page: Page) {
-  return (await (await page.request.get(`${gateway}/__test/approval-decisions`)).json()).decisions;
+  const all = (await (await page.request.get(`${gateway}/__test/approval-decisions`)).json()).decisions;
+  return all.filter((decision: { id: string }) => decision.id === "appr-conn");
 }
 
 test.beforeEach(async ({ request }) => {

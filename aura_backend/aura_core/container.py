@@ -346,6 +346,9 @@ class Container:
             self.agents = ActiveBlueprint(self.agents)
         self.blueprint_store = None
         self.blueprint_deployment = None
+        #: Adaptation upgrade (tiers 2 and 4): background jobs and the drift watch.
+        self.adaptation_jobs = None
+        self.drift_watch = None
         self.project_knowledge = None
         self._blueprint_sync_task = None
         self._stt_warm_task = None
@@ -789,6 +792,7 @@ class Container:
             )
             self.blueprint_compiler = self._build_compiler(use_postgres=use_postgres)
             self.blueprint_deployment = self._build_deployment()
+            self._build_adaptation_ops(use_postgres=use_postgres)
 
         # ADR-040 (row 60): lesson extraction after Engineer turns. None unless
         # AURA_AUTO_LESSONS_ENABLED (and memory on): the kernel then does nothing extra.
@@ -1213,6 +1217,8 @@ class Container:
         materializer = BlueprintToolMaterializer(
             tools=self.tools, open_connector=self.connectors.open_active,
             grace_s=adaptation.tool_grace_s, metrics=self.metrics, knowledge=project_knowledge,
+            # Late-bound: the drift watch is built after the deployment it watches.
+            paused=lambda name: self.drift_watch is not None and self.drift_watch.is_paused(name),
         )
         # The gate's candidate runs in a throwaway registry under the *serving* policy (same
         # allow/deny lists), so what it refuses is what a live turn would refuse. No metrics,
@@ -1236,6 +1242,49 @@ class Container:
         self.project_knowledge = project_knowledge
         self.register_readiness_check("blueprint", deployment.readiness)
         return deployment
+
+    def _build_adaptation_ops(self, *, use_postgres: bool) -> None:
+        """Background jobs (snapshot, evaluate, drift check) and the drift watch."""
+        from .adaptation.drift import DriftWatch
+        from .adaptation.jobs import AdaptationJobs
+        from .domain.adaptation_ops import JobKind
+        from .domain.discovery import DiscoveryBudget
+
+        if use_postgres:
+            from .adapters.postgres_adaptation import PostgresAdaptationOpsStore
+
+            store: Any = PostgresAdaptationOpsStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        else:
+            from .adapters.memory_adaptation import InMemoryAdaptationOpsStore
+
+            store = InMemoryAdaptationOpsStore()
+        project_id = self.twins.project_id
+        self.drift_watch = DriftWatch(
+            project_id=project_id, twins=self.twins, blueprints=self.blueprint_store, store=store,
+            compiler=self.blueprint_compiler, clock=self.clock, audit=self.audit, metrics=self.metrics,
+        )
+        twins, deployment, drift = self.twins, self.blueprint_deployment, self.drift_watch
+
+        async def snapshot(params: Any, by: str, progress: Any) -> dict[str, Any]:
+            budget_fields = {k: v for k, v in params.items() if k != "connector_ids"}
+            result = await twins.snapshot(by=by, budget=DiscoveryBudget(**budget_fields),
+                                          connector_ids=params.get("connector_ids"), progress=progress)
+            return {"version": result.version.version, "created": result.created, "diff": result.diff.summary()}
+
+        async def evaluate(params: Any, by: str, progress: Any) -> dict[str, Any]:
+            await progress(step="evaluate", version=params["version"])
+            record = await deployment.evaluate(int(params["version"]), by=by)
+            return {"summary": record.summary(),
+                    "evaluation": record.evaluation.summary() if record.evaluation is not None else None}
+
+        async def drift_check(params: Any, by: str, progress: Any) -> dict[str, Any]:
+            return await drift.check(by=by, progress=progress)
+
+        self.adaptation_jobs = AdaptationJobs(
+            project_id=project_id, store=store, clock=self.clock, audit=self.audit,
+            stale_after_s=self.settings.adaptation.job_stale_s,
+            handlers={JobKind.SNAPSHOT: snapshot, JobKind.EVALUATE: evaluate, JobKind.DRIFT_CHECK: drift_check},
+        )
 
     def _build_twins(self, *, use_postgres: bool) -> Any:
         """The Project Twin service (AP4), or ``None`` when Track AP is off.
@@ -3732,6 +3781,8 @@ class Container:
         if self.blueprint_deployment is not None:
             # Never raises: a blueprint that cannot load leaves the core personas serving.
             await self.blueprint_deployment.startup()
+            if self.drift_watch is not None:
+                await self.drift_watch.refresh()
             self._blueprint_sync_task = asyncio.get_running_loop().create_task(self._sync_blueprints())
         # Pins made before this process started (or by another worker) apply before the first
         # turn; a store that is not answering must not stop the gateway from serving -- the
@@ -3765,7 +3816,8 @@ class Container:
             logger.exception("speech-to-text warm-up failed; the first transcription will load the model")
 
     async def _sync_blueprints(self) -> None:
-        """Keep this worker on the store's active blueprint (a deploy swaps only its own process)."""
+        """Keep this worker on the store's active blueprint (a deploy swaps only its own process),
+        on the drift watch's paused tools, and start the scheduled drift check when it is due."""
         interval = self.settings.adaptation.sync_s
         while True:
             await asyncio.sleep(interval)
@@ -3773,6 +3825,24 @@ class Container:
                 await self.blueprint_deployment.sync()
             except Exception:  # pragma: no cover - defensive; sync() already swallows store errors
                 logger.exception("blueprint sync failed")
+            if self.drift_watch is not None:
+                await self.drift_watch.refresh()
+                await self._schedule_drift_check()
+
+    async def _schedule_drift_check(self) -> None:
+        every = self.settings.adaptation.drift_interval_s
+        if every <= 0 or self.adaptation_jobs is None:
+            return
+        from datetime import timedelta
+
+        from .domain.adaptation_ops import JobKind
+
+        try:
+            # One worker wins the claim; the others see a job created inside the interval.
+            await self.adaptation_jobs.try_start(JobKind.DRIFT_CHECK, by="drift-watch",
+                                                 not_since=self.clock.now() - timedelta(seconds=every))
+        except Exception:
+            logger.exception("scheduled drift check could not start")
 
     async def _sync_prompt_pins(self) -> None:
         """Keep this worker on the shared prompt pins (INT-004): one store read per interval, so
@@ -3925,6 +3995,9 @@ class Container:
                     pass
 
             closers.append(("blueprint sync", stop_blueprint_sync))
+        if self.adaptation_jobs is not None:
+            # Running jobs stop here and read back interrupted; nothing they did is undone.
+            closers.append(("adaptation jobs", self.adaptation_jobs.shutdown))
 
         # Each provider holds its own httpx client (openai_compatible, ollama).
         for provider in self.providers:

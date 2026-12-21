@@ -153,15 +153,42 @@ class BlueprintDeployment:
     async def deploy(self, version: int, *, by: str) -> ActivePointer:
         """Make an ``approved`` version live (see the module docstring for the order)."""
         record = await self._require(version, BlueprintState.APPROVED)
+        self._refuse_failed_evaluation(record)
         await self._recheck_approval(record)
         return await self._go_live(record, by=by, action="deploy")
 
-    async def rollback(self, *, by: str, version: int | None = None) -> ActivePointer:
-        """Return to ``version`` (default: the previously active one), which must be superseded."""
+    def _refuse_failed_evaluation(self, record: BlueprintRecord) -> None:
+        """A version whose gate run failed does not go live while the gate enforces.
+
+        Advisory mode lets a failing version reach ``approved``; switching back to ``enforce``
+        must not leave it deployable on the strength of that earlier, weaker run."""
+        report = record.evaluation
+        if (report is not None and not report.passed and self._gate is not None
+                and getattr(self._gate, "mode", None) is GateMode.ENFORCE):
+            raise ConflictError("this version failed its evaluation and the gate is enforcing; "
+                                "compile and evaluate a new version",
+                                details={"version": record.version, "blocking": list(report.blocking())})
+
+    async def rollback(self, *, by: str, version: int | None = None,
+                       expected_active_version: int | None = None) -> ActivePointer:
+        """Return to ``version`` (default: the previously active one), which must be superseded.
+
+        ``expected_active_version``: the version the caller saw live; refused if it is not. With
+        no ``version``, a pointer that is itself the result of a rollback (its previous version is
+        newer) is refused: a second, unnamed rollback would bring back the version that was just
+        rolled back for a reason. Going forward again names that version explicitly."""
         pointer = await self._store.active(self._project_id)
+        if expected_active_version is not None and (pointer is None or pointer.version != expected_active_version):
+            raise ConflictError("the live blueprint version changed; reload and try again",
+                                details={"active": pointer.version if pointer else None,
+                                         "expected": expected_active_version})
         if version is None:
             if pointer is None or pointer.previous_version is None:
                 raise ConflictError("there is no previous blueprint version to roll back to")
+            if pointer.previous_version > pointer.version:
+                raise ConflictError("the live version is already the result of a rollback; name the "
+                                    "version to go to", details={"active": pointer.version,
+                                                                 "previous": pointer.previous_version})
             version = pointer.previous_version
         record = await self._require(version, BlueprintState.SUPERSEDED)
         await self._recheck_approval(record, allow_expired=True)
@@ -260,10 +287,15 @@ class BlueprintDeployment:
             else:  # reused a retiring version's tools: put its retirement back
                 self._materializer.retire(record.version)
             raise
+        loaded = self._loaded_version
         self._swap_agents(record)
         self._set_loaded(record.version)
         if previous is not None and previous.version != record.version:
             self._materializer.retire(previous.version)
+        # A worker that had not caught up yet still holds the version it last loaded, which may
+        # not be the store's previous one: retire that too, or its tools would stay callable here.
+        if loaded is not None and loaded != record.version and (previous is None or loaded != previous.version):
+            self._materializer.retire(loaded)
         self._status = {"state": "active", "version": record.version, "digest": record.digest}
         seconds = time.perf_counter() - started
         if self._metrics is not None:

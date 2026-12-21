@@ -138,8 +138,24 @@ class TestCatalogMapping:
 
     def test_budget_truncates_honestly(self) -> None:
         report = artifacts_from_catalog("hr-db", _catalog("hr"), DiscoveryBudget(max_objects=10))
-        assert len(report.artifacts) == 10 and report.truncated
+        assert 0 < len(report.artifacts) <= 10 and report.truncated
         assert any(i.code == "budget_exhausted" for i in report.issues)
+
+    def test_budget_keeps_whole_tables_not_their_columns_alone(self) -> None:
+        """A cut keeps each table with its columns, keys and profiles, tables first. The old cut
+        kept the first N locators, and every ``column:`` sorts before ``table:``."""
+        full = artifacts_from_catalog("hr-db", _catalog("hr"), DiscoveryBudget())
+        budget = len(full.artifacts) // 2
+        report = artifacts_from_catalog("hr-db", _catalog("hr"), DiscoveryBudget(max_objects=budget))
+        kept = {a.locator for a in report.artifacts}
+        tables = [a for a in report.artifacts if a.kind in (ArtifactKind.TABLE, ArtifactKind.VIEW)]
+        assert tables, "at least one table survives the cut"
+        for artifact in report.artifacts:
+            if artifact.parent is not None and artifact.kind is not ArtifactKind.COLUMN_PROFILE:
+                assert artifact.parent in kept, f"{artifact.locator} kept without its parent"
+        for table in tables:
+            columns = {a.locator for a in full.artifacts if a.parent == table.locator}
+            assert columns <= kept, f"{table.locator} kept without all its columns"
 
     def test_capture_issues_are_carried(self) -> None:
         snapshot = {**_catalog("hr"), "issues": [{"code": "not_readable", "locator": "table:public.assets"}]}
