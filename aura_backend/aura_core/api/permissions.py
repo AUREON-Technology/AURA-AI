@@ -19,7 +19,9 @@ annotation from the enclosing function's scope.
 """
 
 from datetime import timedelta
-from typing import Any, Callable
+from typing import Any, Callable, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
 from ..domain.errors import NotFoundError, ValidationError
 from ..domain.permissions import (
@@ -40,6 +42,38 @@ from ..ports.runtime import AuditEvent
 from ..tools.permissions import RUN_LIMIT_ACTIONS, RUN_LIMIT_SECONDS
 
 __all__ = ["register_permission_routes", "ALWAYS_ASKS"]
+
+#: A chat id or agent ref on a rule: what the stores can hold (no NUL, no line breaks, bounded).
+_MAX_REF = 200
+
+
+class DefaultModeBody(BaseModel):
+    """``PUT /permissions/default-mode``. A body that is not this shape is a 422, never a server error."""
+
+    model_config = ConfigDict(extra="ignore")
+    mode: StrictStr = Field(max_length=16, description="ask, plan, edits or auto")
+
+
+class RuleBody(BaseModel):
+    """``POST /permissions/rules``. Types and lengths are checked here; the meaning (effect, scope, kind,
+    pattern breadth, plan) by the route, so the refusals stay the ones the Settings page shows."""
+
+    model_config = ConfigDict(extra="ignore")
+    effect: StrictStr = Field(max_length=16, description="allow, ask or deny")
+    tool: StrictStr = Field(max_length=120, description="a kind (command, edit, clone, push) or a tool's name")
+    scope: StrictStr = Field(max_length=16, description="chat or always")
+    pattern: Optional[StrictStr] = Field(default=None, max_length=1_000)
+    session_id: Optional[StrictStr] = Field(default=None, max_length=_MAX_REF)
+    agent: Optional[StrictStr] = Field(default=None, max_length=_MAX_REF)
+
+
+def _clean_ref(value: Optional[str], field: str) -> Optional[str]:
+    if value is None:
+        return None
+    if any(ch in value for ch in "\x00\r\n"):
+        raise ValidationError(f"{field} is one line of text", details={"field": field})
+    return value
+
 
 #: The always-asks list the apps show (owner design 2026-12-21). Keys match ``tools.permissions.lock_reason``.
 ALWAYS_ASKS = ("private_content", "money", "delete", "outside", "deploy", "remote_device", "secret", "operator_rule")
@@ -130,11 +164,10 @@ def register_permission_routes(
         })
 
     @router.put("/permissions/default-mode", dependencies=idempotent)
-    async def put_default_mode(request: Request, caller: Any = Depends(principal)) -> Any:
+    async def put_default_mode(request: Request, body: DefaultModeBody, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "write")
         owner = person(caller)
-        body = await request.json()
-        mode = body.get("mode") if isinstance(body, dict) else None
+        mode = body.mode
         if mode not in PERMISSION_MODES:
             raise ValidationError("mode must be ask, plan, edits or auto", details={"field": "mode"})
         if mode == "auto" and not await paid(caller):
@@ -144,15 +177,12 @@ def register_permission_routes(
         return JSONResponse(content={"default_mode": mode})
 
     @router.post("/permissions/rules", dependencies=idempotent)
-    async def add_rule(request: Request, caller: Any = Depends(principal)) -> Any:
+    async def add_rule(request: Request, body: RuleBody, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "write")
         owner = person(caller)
-        body = await request.json()
-        if not isinstance(body, dict):
-            raise ValidationError("send a JSON object")
-        effect, tool, scope = body.get("effect"), body.get("tool"), body.get("scope")
-        pattern = body.get("pattern")
-        session_id, agent = body.get("session_id"), body.get("agent")
+        effect, tool, scope, pattern = body.effect, body.tool, body.scope, body.pattern
+        session_id = _clean_ref(body.session_id, "session_id")
+        agent = _clean_ref(body.agent, "agent")
         if effect not in EFFECTS:
             raise ValidationError("effect must be allow, ask or deny", details={"field": "effect"})
         if scope not in SCOPES:

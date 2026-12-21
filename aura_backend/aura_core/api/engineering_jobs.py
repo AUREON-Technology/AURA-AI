@@ -12,9 +12,12 @@ anything but the job's "last read" time.
 
 from typing import Any, Callable
 
+from fastapi import Query
+
 from ..domain.errors import NotFoundError, ToolExecutionError, ValidationError
 from ..domain.identifiers import SessionId, ToolCallId
 from ..domain.messages import ToolCall
+from ..tools.background_commands import JOB_ID_PATTERN, MAX_OUTPUT_OFFSET
 
 __all__ = ["register_engineering_job_routes"]
 
@@ -45,10 +48,21 @@ def register_engineering_job_routes(
         if not report.allowed:
             raise NotFoundError("background commands are not available here", details={"reason": report.policy_reason})
         if not result.ok:
+            # A job this workspace does not have is the person's 404, and arguments the tool refused are
+            # theirs to fix; only the workspace itself failing is a 502.
+            if result.error_kind == "not_found":
+                raise NotFoundError("background command not found", details={"tool": tool})
+            if result.error_kind in ("validation_error", "invalid_arguments"):
+                raise ValidationError(result.content[:300], details={"tool": tool})
             raise ToolExecutionError(result.content[:500], tool=tool)
         import json
 
         return json.loads(result.content)
+
+    def job(job_id: str) -> str:
+        if not JOB_ID_PATTERN.match(job_id):
+            raise NotFoundError("background command not found", details={"job_id": job_id[:40]})
+        return job_id
 
     @router.get("/engineering/jobs")
     async def list_jobs(request: Request, caller: Any = Depends(principal)) -> Any:
@@ -56,13 +70,14 @@ def register_engineering_job_routes(
         return JSONResponse(content=await run(caller, request, "list_background_commands", {}))
 
     @router.get("/engineering/jobs/{job_id}/output")
-    async def job_output(request: Request, job_id: str, offset: int = 0, caller: Any = Depends(principal)) -> Any:
+    async def job_output(request: Request, job_id: str, offset: int = Query(0, ge=0, le=MAX_OUTPUT_OFFSET),
+                         caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
         return JSONResponse(content=await run(caller, request, "read_background_output",
-                                              {"job_id": job_id, "offset": max(0, int(offset))}))
+                                              {"job_id": job(job_id), "offset": offset}))
 
     @router.post("/engineering/jobs/{job_id}/stop", dependencies=idempotent)
     async def stop_job(request: Request, job_id: str, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "write")
-        return JSONResponse(content=await run(caller, request, "stop_background_command", {"job_id": job_id},
+        return JSONResponse(content=await run(caller, request, "stop_background_command", {"job_id": job(job_id)},
                                               confirmed=True))

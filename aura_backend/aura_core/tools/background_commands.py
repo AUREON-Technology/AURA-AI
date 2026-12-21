@@ -26,12 +26,13 @@ import secrets
 import shlex
 from typing import Any
 
-from ..domain.errors import ToolExecutionError
+from ..domain.errors import ToolExecutionError, ToolUpstreamError
 from ..domain.tools import ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
 from .base import param, tool
 
-__all__ = ["build_background_job_tools", "BACKGROUND_JOB_TOOL_NAMES", "MAX_JOBS", "IDLE_MINUTES", "start_script"]
+__all__ = ["build_background_job_tools", "BACKGROUND_JOB_TOOL_NAMES", "MAX_JOBS", "IDLE_MINUTES", "start_script",
+           "JOB_ID_PATTERN", "MAX_OUTPUT_OFFSET"]
 
 _ENGINEER_CAPABILITY = "engineer_agent"
 MAX_JOBS = 3
@@ -39,6 +40,10 @@ IDLE_MINUTES = 30
 _READ_CHARS = 16_000
 _MAX_COMMAND = 2_000
 _JOB_ID = re.compile(r"^j[0-9a-f]{10}$")
+#: The shape of a job id, for the Jobs panel's routes to refuse any other before a workspace is reached.
+JOB_ID_PATTERN = _JOB_ID
+#: The largest output offset read_background_output takes.
+MAX_OUTPUT_OFFSET = 1_000_000_000
 _DIR = ".aura/jobs"
 BACKGROUND_JOB_TOOL_NAMES = (
     "start_background_command", "read_background_output", "list_background_commands", "stop_background_command",
@@ -148,7 +153,7 @@ def build_background_job_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]
         "whose output comes back in its own result.",
         param("job_id", "string", "The id start_background_command returned.", max_length=20),
         param("offset", "integer", "Where to start reading (default 0).", required=False, default=0, minimum=0,
-              maximum=1_000_000_000),
+              maximum=MAX_OUTPUT_OFFSET),
         side_effecting=False,
         timeout_s=30.0,
         max_result_chars=_READ_CHARS + 1_000,
@@ -162,8 +167,8 @@ def build_background_job_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]
                   f'printf "%s\\t%s\\n" "$e" "$s"; tail -c +{int(offset) + 1} {j}.log | head -c {_READ_CHARS}')
         result = await run(context, script)
         if result.exit_code == 3:
-            raise ToolExecutionError(f"there is no background command {jid} in this workspace",
-                                     tool="read_background_output")
+            raise ToolUpstreamError(f"there is no background command {jid} in this workspace",
+                                    tool="read_background_output", kind="not_found")
         head, _, body = (result.stdout or "").partition("\n")
         exit_s, _, size_s = head.partition("\t")
         size = int(size_s) if size_s.strip().isdigit() else 0
@@ -207,8 +212,8 @@ def build_background_job_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]
                   f'kill -KILL -$P 2>/dev/null; cat {j}.exit 2>/dev/null; true')
         result = await run(context, script)
         if result.exit_code == 3:
-            raise ToolExecutionError(f"there is no background command {jid} in this workspace",
-                                     tool="stop_background_command")
+            raise ToolUpstreamError(f"there is no background command {jid} in this workspace",
+                                    tool="stop_background_command", kind="not_found")
         code = (result.stdout or "").strip()
         return json.dumps({"job_id": jid, "stopped": True,
                            "exit_code": int(code) if code.lstrip("-").isdigit() else None})
