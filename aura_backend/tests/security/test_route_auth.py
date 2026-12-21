@@ -49,6 +49,9 @@ PUBLIC = {
     ("GET", "/api/v3/public/plans"): "the website's plans and prices page (web.aureon-ai.tech/plans): "
         "the plan catalogue and what a new checkout pays, nobody's data; limited per address "
         "(tests/unit/test_usage_api.py::TestPublicPlans)",
+    ("GET", "/api/v3/client/update-policy"): "each platform's minimum app build (2026-12-21): an app too old "
+        "to be served must still read it; five integers, nobody's data, cached 30 s per worker "
+        "(tests/integration/test_client_update_policy.py)",
     ("POST", "/api/v3/auth/refresh"): "authenticated by the refresh token in the body",
     ("POST", "/api/v3/auth/revoke"): "authenticated by the refresh token in the body",
     ("POST", "/api/v3/auth/desktop/pair/start"): "RFC 8628 device flow: daemon has no identity yet",

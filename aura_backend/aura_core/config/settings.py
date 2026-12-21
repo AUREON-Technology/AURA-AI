@@ -25,6 +25,7 @@ from enum import Enum
 from typing import ClassVar, Any, Mapping, Sequence
 from urllib.parse import urlsplit, urlunsplit
 
+from ..domain.client_updates import CLIENT_PLATFORMS, MAX_BUILD
 from ..domain.errors import ConfigurationError
 from ..domain.generated_documents import (
     DEFAULT_MAX_DOCUMENT_BYTES,
@@ -3436,6 +3437,23 @@ class TenancySettings:
     #: ``AURA_LIMITS_DAY_TZ``: the IANA time zone a plan's daily (and hourly) limits refill in.
     #: ``UTC`` by default, the same day the web tools' caps use; an unknown name falls back to UTC.
     limits_day_tz: str = "UTC"
+    #: ``AURA_CLIENT_MIN_BUILD_ANDROID``: the lowest installed Android app build served when the console's
+    #: App versions page has no figure for Android (the console's figure wins). 0: no minimum.
+    client_min_build_android: int = 0
+    #: ``AURA_CLIENT_MIN_BUILD_WINDOWS``: the same for the Windows desktop app. 0: no minimum.
+    client_min_build_windows: int = 0
+    #: ``AURA_CLIENT_MIN_BUILD_LINUX``: the same for the Linux desktop app. 0: no minimum.
+    client_min_build_linux: int = 0
+    #: ``AURA_CLIENT_MIN_BUILD_MACOS``: the same for the macOS app. 0: no minimum.
+    client_min_build_macos: int = 0
+    #: ``AURA_CLIENT_MIN_BUILD_IOS``: the same for the iOS app. 0: no minimum.
+    client_min_build_ios: int = 0
+
+    @property
+    def client_min_builds(self) -> dict[str, int]:
+        """``{platform: minimum}`` for every platform with an ``AURA_CLIENT_MIN_BUILD_*`` above 0."""
+        out = {platform: getattr(self, f"client_min_build_{platform}") for platform in CLIENT_PLATFORMS}
+        return {platform: value for platform, value in out.items() if value > 0}
 
     @classmethod
     def from_env(cls) -> "TenancySettings":
@@ -3443,6 +3461,11 @@ class TenancySettings:
             default_team_seats=_int("TEAM_DEFAULT_SEATS", 5, minimum=2, maximum=1000),
             plan_catalogue_json=(_env("PLAN_CATALOGUE", "") or "").strip(),
             limits_day_tz=(_env("LIMITS_DAY_TZ", "UTC") or "UTC").strip(),
+            client_min_build_android=_int("CLIENT_MIN_BUILD_ANDROID", 0, minimum=0, maximum=MAX_BUILD),
+            client_min_build_windows=_int("CLIENT_MIN_BUILD_WINDOWS", 0, minimum=0, maximum=MAX_BUILD),
+            client_min_build_linux=_int("CLIENT_MIN_BUILD_LINUX", 0, minimum=0, maximum=MAX_BUILD),
+            client_min_build_macos=_int("CLIENT_MIN_BUILD_MACOS", 0, minimum=0, maximum=MAX_BUILD),
+            client_min_build_ios=_int("CLIENT_MIN_BUILD_IOS", 0, minimum=0, maximum=MAX_BUILD),
         )
 
 
