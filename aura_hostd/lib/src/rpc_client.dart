@@ -22,6 +22,7 @@ import 'config.dart' show InvalidBackendUrlError, requireSecureBackendUrl;
 import 'containment.dart';
 import 'isolated_task_registry.dart';
 import 'task_handler.dart';
+import 'version.dart';
 
 typedef Logger = void Function(String message);
 
@@ -194,7 +195,15 @@ class HostAgentClient {
     socket.add(jsonEncode({'type': 'auth', 'token': authToken}));
     // Audit D5: say which protocol this daemon speaks and what it enforces, so the backend can
     // refuse a phone or web task to a daemon that would not hold it to `confirmed`.
-    socket.add(jsonEncode({'type': 'hello', 'protocol': protocolVersion, 'capabilities': capabilities}));
+    // `version`/`build` say which release this is (empty/0 for a source build): informational
+    // for the backend, which gates nothing on them.
+    socket.add(jsonEncode({
+      'type': 'hello',
+      'protocol': protocolVersion,
+      'capabilities': capabilities,
+      'version': kHostdVersion,
+      'build': kHostdBuild,
+    }));
     // Audit D3: the device token is good for 30 days and has no refresh token. Ask for a
     // successor over this authenticated socket in its last week, so a paired computer is not cut
     // off mid-command and does not need pairing again.

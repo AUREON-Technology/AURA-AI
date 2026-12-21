@@ -40,6 +40,7 @@ GET /api/v3/admin/blueprints  query=limit  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/active  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/{version}  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/{version}/evaluation  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/client/update-policy  query=-  body=-  ok=200=ClientUpdatePolicyView
 GET /api/v3/admin/cloud-retention  query=-  body=-  ok=200=object
 GET /api/v3/admin/connectors  query=state  body=-  ok=200=untyped
 GET /api/v3/admin/connectors/{connector_id}  query=-  body=-  ok=200=untyped
@@ -113,6 +114,7 @@ GET /api/v3/capabilities  query=-  body=-  ok=200=untyped
 GET /api/v3/chat/runs/{run_id}  query=-  body=-  ok=200=object
 GET /api/v3/chat/runs/{run_id}/events  query=after,limit,wait_s  body=-  ok=200=object
 GET /api/v3/chats/{session_id}/files  query=-  body=-  ok=200=object
+GET /api/v3/client/update-policy  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}/approvals  query=-  body=-  ok=200=object
@@ -339,6 +341,7 @@ POST /api/v3/workspaces/{workspace_id}/billing/store-token  query=-  body=-  ok=
 POST /api/v3/workspaces/{workspace_id}/invites  query=-  body=InviteRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=ShareRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/transfer  query=-  body=TransferRequest  ok=200=untyped
+PUT /api/v3/admin/client/update-policy  query=-  body=ClientUpdatePolicyRequest  ok=200=ClientUpdatePolicyView
 PUT /api/v3/admin/plans/{plan_id}/limits  query=-  body=PlanLimitsRequest  ok=200=PlanLimitsView
 PUT /api/v3/admin/plans/{plan_id}/tool-caps/{tool}  query=-  body=ToolCapRequest  ok=200=ToolCapsView
 PUT /api/v3/admin/pricing/plans/{plan_id}  query=-  body=PriceRequest  ok=200=PricingView

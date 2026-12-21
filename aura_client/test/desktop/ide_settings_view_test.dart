@@ -192,6 +192,7 @@ void main() {
         IdeSettingsCategory.commonlyUsed,
         IdeSettingsCategory.remoteControl,
         IdeSettingsCategory.account,
+        IdeSettingsCategory.updates,
       ];
       for (final c in IdeSettingsCategory.values) {
         expect(category(c), live.contains(c) ? findsOneWidget : findsNothing, reason: c.name);
@@ -212,6 +213,18 @@ void main() {
         FlutterError.onError = reportError;
       }
       expect(location(router), '/settings');
+    });
+  });
+
+  testWidgets('Updates shows this build, the channel and the daemon', (tester) async {
+    await app.withApp(tester, TargetPlatform.windows, size: const Size(1400, 2000), (router, container) async {
+      await openSettings(tester);
+      await tapAndSettle(tester, category(IdeSettingsCategory.updates));
+
+      // A test binary is a source build: it says so, and offers no channel to follow.
+      expect(inSettings(find.text(l10n.updatesSourceBuild)), findsOneWidget);
+      expect(inSettings(find.byKey(const ValueKey('updates-daemon-version'))), findsOneWidget);
+      expect(inSettings(find.text(l10n.updatesTrust)), findsOneWidget);
     });
   });
 

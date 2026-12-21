@@ -22,6 +22,12 @@
 ///   the update, and Inno Setup installs over the newer one.
 /// * **Off in development.** The packaging workflow bakes in [kAppVersion] and
 ///   [kUpdateManifestUrl]; a build from source has neither, so it never offers anything.
+/// * **Release train (schema 2).** `release-train.yml` publishes every production merge to the
+///   preview channel and `release-promote.yml` moves a build to stable. Those builds also carry
+///   their build number ([kAppBuild]) and the feed base ([kUpdateFeedBase]); the app then reads
+///   `<base>/channel-<channel>/desktop-update.json` for the channel the person picked, and compares
+///   build numbers rather than versions. The same manifest format (with `kind` `android` or
+///   `hostd`) serves the Android app and the daemon.
 library;
 
 import 'dart:convert';
@@ -31,10 +37,13 @@ import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart' as ed;
 import 'package:http/http.dart' as http;
 
+import 'package:aura_client/core/update/app_build_info.dart';
+
 import 'update_signing_key.dart';
 
-/// The version this build is, baked in by `desktop-package.yml`. Empty for a source build.
-const String kAppVersion = String.fromEnvironment('AURA_APP_VERSION');
+/// [kAppVersion], [kAppBuild] and [kUpdateFeedBase] live in `core/update/app_build_info.dart`,
+/// which this library re-exports, so the phone updater shares them.
+export 'package:aura_client/core/update/app_build_info.dart' show kAppVersion, kAppBuild, kUpdateFeedBase;
 
 /// Where this build looks for `desktop-update.json`. Empty for a source build.
 const String kUpdateManifestUrl = String.fromEnvironment('AURA_UPDATE_MANIFEST_URL');
@@ -160,7 +169,14 @@ class UpdateAsset {
 }
 
 class UpdateManifest {
-  const UpdateManifest({required this.version, required this.platforms, this.rollback = false});
+  const UpdateManifest({
+    required this.version,
+    required this.platforms,
+    this.rollback = false,
+    this.build = 0,
+    this.kind,
+    this.channel,
+  });
 
   final AppVersion version;
   final Map<String, UpdateAsset> platforms;
@@ -168,14 +184,36 @@ class UpdateManifest {
   /// Set when the owner rolled the channel back to this (older) version on purpose.
   final bool rollback;
 
+  /// The release-train build number (schema 2). 0 for a schema-1 release.
+  final int build;
+
+  /// `desktop`, `android` or `hostd` (schema 2). `null` for a schema-1 release, which is desktop.
+  final String? kind;
+
+  /// The channel this manifest was signed for (schema 2): `preview` or `stable`.
+  final String? channel;
+
   static final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 
   /// Parses `desktop-update.json`. Refuses anything the client would not act on safely: an
   /// unknown schema, a non-HTTPS asset URL, a malformed hash.
   factory UpdateManifest.fromJson(Map<String, dynamic> json) {
-    if (json['schema'] != 1) throw UpdateFormatException('unsupported manifest schema ${json['schema']}');
+    final schema = json['schema'];
+    if (schema != 1 && schema != 2) throw UpdateFormatException('unsupported manifest schema $schema');
     final version = AppVersion.tryParse('${json['version']}');
     if (version == null) throw UpdateFormatException('bad version ${json['version']}');
+    var build = 0;
+    String? kind;
+    String? channel;
+    if (schema == 2) {
+      final rawBuild = json['build'];
+      if (rawBuild is! int || rawBuild < 1) throw UpdateFormatException('bad build $rawBuild');
+      build = rawBuild;
+      kind = '${json['kind']}';
+      if (!const {'desktop', 'android', 'hostd'}.contains(kind)) throw UpdateFormatException('unknown kind $kind');
+      channel = '${json['channel']}';
+      if (!const {'preview', 'stable'}.contains(channel)) throw UpdateFormatException('unknown channel $channel');
+    }
     final rawPlatforms = json['platforms'];
     if (rawPlatforms is! Map) throw UpdateFormatException('no platforms');
     final platforms = <String, UpdateAsset>{};
@@ -194,36 +232,102 @@ class UpdateManifest {
         size: asset['size'] is int ? asset['size'] as int : null,
       );
     }
-    return UpdateManifest(version: version, platforms: platforms, rollback: json['rollback'] == true);
+    return UpdateManifest(
+      version: version,
+      platforms: platforms,
+      rollback: json['rollback'] == true,
+      build: build,
+      kind: kind,
+      channel: channel,
+    );
   }
+}
+
+/// Fetches the manifest at [manifestUrl] and its `.sig`, verifies the signature against
+/// [publicKeyBase64] over the exact bytes downloaded, and only then parses it. With [expectedKind]
+/// and [expectedChannel], a schema-2 manifest for another app or channel is refused, so a file
+/// moved between feeds is not acted on.
+Future<UpdateManifest> fetchSignedManifest(
+  http.Client client,
+  String manifestUrl,
+  String publicKeyBase64, {
+  String? expectedKind,
+  String? expectedChannel,
+}) async {
+  // Fail closed before touching the network: without a key nothing could be trusted anyway.
+  final key = _decodeBase64(publicKeyBase64);
+  if (key == null || key.length != 32) {
+    throw UpdateSignatureException('no update signing key is configured in this build');
+  }
+  final response = await client.get(Uri.parse(manifestUrl));
+  if (response.statusCode != 200) {
+    throw http.ClientException('update manifest returned ${response.statusCode}');
+  }
+  final signature = await client.get(manifestSignatureUrl(manifestUrl));
+  if (signature.statusCode != 200) {
+    throw UpdateSignatureException('no manifest signature published (${signature.statusCode})');
+  }
+  // The exact bytes as downloaded: re-encoding parsed JSON would not be what was signed.
+  final manifestBytes = response.bodyBytes;
+  await verifyManifestSignature(manifestBytes, signature.body, publicKeyBase64);
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(utf8.decode(manifestBytes));
+  } on FormatException catch (e) {
+    throw UpdateFormatException('manifest is not JSON: ${e.message}');
+  }
+  if (decoded is! Map<String, dynamic>) throw UpdateFormatException('manifest is not an object');
+  final manifest = UpdateManifest.fromJson(decoded);
+  if (expectedKind != null && manifest.kind != null && manifest.kind != expectedKind) {
+    throw UpdateFormatException('manifest is for ${manifest.kind}, not $expectedKind');
+  }
+  if (expectedChannel != null && manifest.channel != null && manifest.channel != expectedChannel) {
+    throw UpdateFormatException('manifest is for the ${manifest.channel} channel, not $expectedChannel');
+  }
+  return manifest;
 }
 
 /// An update this build should offer.
 class AvailableUpdate {
-  const AvailableUpdate({required this.version, required this.asset, required this.isRollback});
+  const AvailableUpdate({required this.version, required this.asset, required this.isRollback, this.build = 0});
 
   final AppVersion version;
+
+  /// The release-train build number, 0 for a schema-1 release.
+  final int build;
   final UpdateAsset asset;
 
   /// The channel was rolled back: this is an older version the owner wants everyone on.
   final bool isRollback;
 }
 
-/// Whether [manifest] has something for [current] on [platformKey]: a newer version, or an older
-/// one only when the manifest is a deliberate rollback. The same version is never offered.
-AvailableUpdate? decideUpdate(AppVersion current, UpdateManifest manifest, String platformKey) {
+/// Whether [manifest] has something for [current] on [platformKey]: a newer build, or an older
+/// one only when the manifest is a deliberate rollback. The same build is never offered.
+///
+/// When both sides carry a release-train build number ([currentBuild] and the manifest's), the
+/// build numbers decide: two preview builds share a version. Otherwise the versions do.
+AvailableUpdate? decideUpdate(AppVersion current, UpdateManifest manifest, String platformKey, {int currentBuild = 0}) {
   final asset = manifest.platforms[platformKey];
   if (asset == null) return null;
-  if (manifest.version > current) {
-    return AvailableUpdate(version: manifest.version, asset: asset, isRollback: false);
+  final int order;
+  if (manifest.build > 0 && currentBuild > 0) {
+    order = manifest.build.compareTo(currentBuild);
+  } else {
+    order = manifest.version.compareTo(current);
   }
-  if (manifest.rollback && manifest.version < current) {
-    return AvailableUpdate(version: manifest.version, asset: asset, isRollback: true);
+  if (order > 0) {
+    return AvailableUpdate(version: manifest.version, asset: asset, isRollback: false, build: manifest.build);
+  }
+  if (manifest.rollback && order < 0) {
+    return AvailableUpdate(version: manifest.version, asset: asset, isRollback: true, build: manifest.build);
   }
   return null;
 }
 
 typedef DetachedLauncher = Future<void> Function(String executable, List<String> arguments);
+
+/// Hands a downloaded, checked APK to Android's package installer (`AndroidApkInstaller`).
+typedef ApkInstaller = Future<void> Function(File apk);
 
 /// Inno Setup flags for an update from inside the app: progress only, no questions, close the
 /// running app and daemon (`CloseApplications=yes` in aura.iss), and relaunch afterwards (the
@@ -240,12 +344,21 @@ class DesktopUpdater {
   DesktopUpdater({
     http.Client? client,
     this.appVersion = kAppVersion,
-    this.manifestUrl = kUpdateManifestUrl,
+    this.appBuild = kAppBuild,
+    String? manifestUrl,
+    this.channel = 'stable',
+    this.kind = 'desktop',
+    ApkInstaller? apkInstaller,
+    String feedBase = kUpdateFeedBase,
     String? platformKey,
     this.signingPublicKey = kUpdateSigningPublicKeyBase64,
     Directory Function()? downloadDir,
     DetachedLauncher? launch,
-  })  : _client = client ?? http.Client(),
+  })  : manifestUrl = manifestUrl ??
+            updateFeedUrl(kind, channel, base: feedBase) ??
+            (kind == 'desktop' ? kUpdateManifestUrl : ''),
+        _apkInstaller = apkInstaller,
+        _client = client ?? http.Client(),
         _platformKey = platformKey ?? currentPlatformKey(),
         _downloadDir = downloadDir ?? (() => Directory.systemTemp),
         _launch = launch ??
@@ -254,7 +367,18 @@ class DesktopUpdater {
             });
 
   final String appVersion;
+
+  /// This build's release-train number; 0 for a source or schema-1 build.
+  final int appBuild;
   final String manifestUrl;
+
+  /// `stable` or `preview`: which channel's manifest [manifestUrl] is.
+  final String channel;
+
+  /// Which app's manifest this reads: `desktop` here, `android` for the phone app (the same
+  /// verify-download-check code serves both).
+  final String kind;
+  final ApkInstaller? _apkInstaller;
 
   /// The pinned key the manifest must be signed with (base64, raw 32-byte Ed25519).
   final String signingPublicKey;
@@ -266,38 +390,24 @@ class DesktopUpdater {
   /// Whether this build can update at all: it knows its version, where to look, and has an
   /// installer for this platform.
   bool get enabled =>
-      AppVersion.tryParse(appVersion) != null && manifestUrl.startsWith('https://') && _platformKey != null;
+      AppVersion.tryParse(appVersion) != null &&
+      manifestUrl.startsWith('https://') &&
+      _platformKey != null &&
+      _platformKey.isNotEmpty;
 
   /// Checks the channel. `null` when there is nothing to offer, or updates are off. Throws
   /// [UpdateSignatureException] when the manifest is not signed by [signingPublicKey] (or no key
   /// is configured) -- the caller logs it and offers nothing.
   Future<AvailableUpdate?> check() async {
     if (!enabled) return null;
-    // Fail closed before touching the network: without a key nothing could be trusted anyway.
-    final key = _decodeBase64(signingPublicKey);
-    if (key == null || key.length != 32) {
-      throw UpdateSignatureException('no update signing key is configured in this build');
-    }
-    final response = await _client.get(Uri.parse(manifestUrl));
-    if (response.statusCode != 200) {
-      throw http.ClientException('update manifest returned ${response.statusCode}');
-    }
-    final signature = await _client.get(manifestSignatureUrl(manifestUrl));
-    if (signature.statusCode != 200) {
-      throw UpdateSignatureException('no manifest signature published (${signature.statusCode})');
-    }
-    // The exact bytes as downloaded: re-encoding parsed JSON would not be what was signed.
-    final manifestBytes = response.bodyBytes;
-    await verifyManifestSignature(manifestBytes, signature.body, signingPublicKey);
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(utf8.decode(manifestBytes));
-    } on FormatException catch (e) {
-      throw UpdateFormatException('manifest is not JSON: ${e.message}');
-    }
-    if (decoded is! Map<String, dynamic>) throw UpdateFormatException('manifest is not an object');
-    final manifest = UpdateManifest.fromJson(decoded);
-    return decideUpdate(AppVersion.tryParse(appVersion)!, manifest, _platformKey!);
+    final manifest = await fetchSignedManifest(
+      _client,
+      manifestUrl,
+      signingPublicKey,
+      expectedKind: kind,
+      expectedChannel: channel,
+    );
+    return decideUpdate(AppVersion.tryParse(appVersion)!, manifest, _platformKey!, currentBuild: appBuild);
   }
 
   /// Downloads [update]'s asset, hashing it as it streams, and returns the file only if its
@@ -334,11 +444,20 @@ class DesktopUpdater {
 
   /// Starts the Windows installer silently and detached. The caller quits the app afterwards so
   /// the installer can replace its files; the installer relaunches it when done.
-  Future<void> install(File installer) async {
+  ///
+  /// With [relaunch] false (the person chose "When I quit") the installer is told not to reopen
+  /// the app: `/NORELAUNCH=1`, read by aura.iss's `ShouldRelaunch`.
+  Future<void> install(File installer, {bool relaunch = true}) async {
+    if (_platformKey == 'android') {
+      final apk = _apkInstaller;
+      if (apk == null) throw UnsupportedError('no Android package installer is wired');
+      await apk(installer);
+      return;
+    }
     if (_platformKey != 'windows-x64') {
       throw UnsupportedError('in-app install is Windows-only; Linux updates are a manual download');
     }
-    await _launch(installer.path, kSilentInstallerArguments);
+    await _launch(installer.path, [...kSilentInstallerArguments, if (!relaunch) '/NORELAUNCH=1']);
   }
 }
 

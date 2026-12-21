@@ -1,7 +1,7 @@
 """approve-once permission rules (ADR-085)
 
-Revision ID: 0065
-Revises: 0064
+Revision ID: 0066
+Revises: 0065
 Create Date: 2026-12-21
 
 ``aura_permission_rules``: one row per saved allow, ask or deny rule a person made on an approval card or on
@@ -14,15 +14,15 @@ and written only by ``aura_core/adapters/postgres_permission_rules.py``.
 
 ``aura_permission_settings``: the person's default mode for new chats, one row per person.
 
-Additive. Downgrade drops both tables, which restores 0064's schema exactly; it deletes the rules, so the
+Additive. Downgrade drops both tables, which restores 0065's schema exactly; it deletes the rules, so the
 destructive-downgrade guard applies.
 """
 from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0065"
-down_revision: Union[str, None] = "0064"
+revision: str = "0066"
+down_revision: Union[str, None] = "0065"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

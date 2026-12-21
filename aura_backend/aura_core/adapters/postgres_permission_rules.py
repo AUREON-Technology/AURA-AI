@@ -1,6 +1,6 @@
 """Postgres :class:`~aura_core.ports.permission_rules.PermissionRuleStore` (ADR-085).
 
-Tables owned by Alembic revision 0065; no DDL here, and no other module names them. The per-scope limit is
+Tables owned by Alembic revision 0066; no DDL here, and no other module names them. The per-scope limit is
 checked under a per-owner advisory lock inside the transaction, so two concurrent saves cannot both slip
 under it, and the duplicate check runs under the same lock.
 """

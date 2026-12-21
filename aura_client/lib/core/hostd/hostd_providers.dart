@@ -51,7 +51,15 @@ class HostdStatusSnapshot {
     this.remoteLocalApproval = false,
     this.deviceId,
     this.orphanedCommands = const [],
+    this.version,
+    this.build,
   });
+
+  /// The daemon's own version and release-train build, from `/status` (an older or source-built
+  /// daemon reports none). The desktop app compares [build] with its own: the daemon it bundles
+  /// should be the same build, and one left running from an earlier install is not.
+  final String? version;
+  final int? build;
 
   /// Commands the daemon is still running from a connection to the server that dropped (audit
   /// D7). They are left running on purpose, but nothing will read their output any more, so the
@@ -225,6 +233,8 @@ HostdStatusSnapshot parseHostdStatusBody(Map<String, dynamic> body) {
             startedAt: DateTime.tryParse('${entry['started_at']}'),
           ),
     ],
+    version: body['version'] is String && (body['version'] as String).isNotEmpty ? body['version'] as String : null,
+    build: body['build'] is int && (body['build'] as int) > 0 ? body['build'] as int : null,
     deviceId: body['device_id'] is String && (body['device_id'] as String).isNotEmpty
         ? body['device_id'] as String
         : null,

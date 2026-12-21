@@ -458,6 +458,7 @@ enum IdeSettingsCategory {
   agent,
   remoteControl,
   account,
+  updates,
   extensions,
 }
 

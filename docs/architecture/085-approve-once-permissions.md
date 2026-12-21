@@ -14,7 +14,7 @@ approvals entirely. The owner asked for Claude Code style permissions: approve o
 1. **Modes per chat** (`permission_mode` on `/chat`): `ask` (default, today), `plan` (the plan is held once in
    review mode; its steps run, including steps whose arguments are filled in from earlier output), `edits`
    (file edits run), `auto` (Pro and Team; everything but the always-asks list).
-2. **Saved rules** (`aura_permission_rules`, migration 0065): allow, ask or deny for a kind (`command`, `edit`,
+2. **Saved rules** (`aura_permission_rules`, migration 0066): allow, ask or deny for a kind (`command`, `edit`,
    `clone`, `push`) or one tool, with a pattern over the command, path, repository or branch. Scopes: once
    (today's approval id), chat (24 hours), always (per agent, 90 days, Pro and Team). Free: chat rules only,
    ten per chat. Order: deny, always-asks list, ask, read-only command, allow rule or approved plan step or

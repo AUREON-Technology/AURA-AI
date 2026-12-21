@@ -135,6 +135,28 @@ export type PlanLimitsView = {
   day_tz: string;
 };
 
+/** An installed app's platform (2026-12-21, aura_core/api/client_updates.py). The web app is never held back. */
+export type ClientPlatform = "android" | "windows" | "linux" | "macos" | "ios";
+
+export type ClientMinBuildRow = {
+  platform: ClientPlatform;
+  /** The minimum build in force; null means no minimum. */
+  min_build: number | null;
+  /** console: set on the App versions page; environment: AURA_CLIENT_MIN_BUILD_<PLATFORM>; none. */
+  source: "console" | "environment" | "none";
+  console_min_build: number | null;
+  environment_min_build: number | null;
+  updated_at: string | null;
+  updated_by: string | null;
+};
+
+/** GET/PUT /admin/client/update-policy. */
+export type ClientUpdatePolicyView = {
+  platforms: ClientMinBuildRow[];
+  /** How long another gateway worker may keep the old figures. */
+  cache_seconds: number;
+};
+
 export type AdminStatus = {
   health: { healthy: boolean; environment?: string; index?: string | null };
   providers: ProviderRow[];

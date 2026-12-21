@@ -12,6 +12,8 @@
 ///   aura_hostd untrust &lt;path&gt;
 ///   aura_hostd roots
 ///   aura_hostd run                      # start the daemon (connects and serves until killed)
+///   aura_hostd version | --version      # print the release version and build
+///   aura_hostd update [--channel stable|preview] [--check] [--rollback]   # standalone installs only
 ///
 /// `run` also starts a loopback-only local control server (`lib/src/control_server.dart`, Unit 8)
 /// so a UI on the same machine -- `aura_client`'s desktop Engineer workspace screen -- can
@@ -31,13 +33,21 @@ import 'package:aura_hostd/src/control_server.dart';
 import 'package:aura_hostd/src/debug_session_manager.dart';
 import 'package:aura_hostd/src/isolated_task_registry.dart';
 import 'package:aura_hostd/src/pairing_client.dart';
+import 'package:aura_hostd/src/self_update.dart';
 import 'package:aura_hostd/src/terminal_session_manager.dart';
+import 'package:aura_hostd/src/version.dart';
 import 'package:aura_hostd/src/workspace_store.dart';
 
 Future<void> main(List<String> args) async {
   if (args.isEmpty) {
     _printUsage();
     exit(64);
+  }
+
+  // Needs no config: answered before the config directory is touched.
+  if (args.first == '--version' || args.first == 'version') {
+    stdout.writeln(versionLine());
+    return;
   }
 
   final configDir = resolveConfigDir();
@@ -138,6 +148,22 @@ Future<void> main(List<String> args) async {
       }
       break;
 
+    case 'update':
+      // Self-update from the signed GitHub Releases feed (lib/src/self_update.dart). Refused for
+      // a daemon bundled with the desktop app (the app updates it), `dart run` and source builds.
+      String? savedChannel;
+      try {
+        savedChannel = configStore.load().updateChannel;
+      } on Object {
+        savedChannel = null;
+      }
+      final code = await runUpdateCommand(
+        args.sublist(1),
+        savedChannel: savedChannel,
+        saveChannel: configStore.saveUpdateChannel,
+      );
+      exit(code);
+
     case 'run':
       // Last line of defence (audit INT-019): an error escaping some un-awaited async path -- a
       // late send on a dropped connection, a handler that forgot a catch -- is logged instead of
@@ -231,6 +257,19 @@ Future<void> _runDaemon(ConfigStore configStore, WorkspaceStore workspaceStore) 
   stdout.writeln('$operatorSecretLinePrefix${controlServer.operatorSecret}');
 
   backend.startIfAuthenticated();
+
+  // Standalone released builds only: a daily look at the update feed that just logs what it
+  // finds. Never downloads or applies anything (that is `aura_hostd update`).
+  startBackgroundUpdateCheck(
+    channel: () {
+      try {
+        return configStore.load().updateChannel ?? kDefaultUpdateChannel;
+      } on Object {
+        return kDefaultUpdateChannel;
+      }
+    },
+    log: (line) => stdout.writeln('[aura_hostd] $line'),
+  );
   if (configStore.load().authToken == null) {
     stdout.writeln(
       'No auth token configured yet -- run `aura_hostd auth pair`, or pair from the AURA app, '
@@ -281,5 +320,10 @@ Usage:
   aura_hostd untrust <path>
   aura_hostd roots
   aura_hostd run
+  aura_hostd version | --version
+  aura_hostd update [--channel stable|preview] [--check] [--rollback]
+      Standalone installs only (a daemon bundled with the desktop app is updated by the app).
+      Exit codes: 0 up to date or applied, 10 update available (--check), 1 failed,
+      2 refused for this binary, 64 bad arguments. Restart the daemon to use a new build.
 ''');
 }

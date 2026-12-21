@@ -19605,6 +19605,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your saved sign-in on this computer has ended. It may have been signed out from another device or not used for 30 days. Sign in again — everything on this device is still here.'**
   String get loginSavedSessionRefused;
+
+  /// Status bar: an update is downloaded and checked, ready to install
+  ///
+  /// In en, this message translates to:
+  /// **'Update ready · restart'**
+  String get ideStatusUpdateReady;
+
+  /// Update dialog: install the downloaded update when the person closes AURA, without reopening it
+  ///
+  /// In en, this message translates to:
+  /// **'When I quit'**
+  String get ideUpdateWhenQuitting;
+
+  /// Snackbar after choosing When I quit
+  ///
+  /// In en, this message translates to:
+  /// **'The update installs when you quit AURA.'**
+  String get ideUpdateWillInstallOnQuit;
+
+  /// IDE settings category: app and daemon updates
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get ideSettingsUpdates;
+
+  /// Phone sheet title: an update is downloaded
+  ///
+  /// In en, this message translates to:
+  /// **'AURA {version} is ready'**
+  String appUpdateReadyTitle(String version);
+
+  /// Phone sheet body
+  ///
+  /// In en, this message translates to:
+  /// **'Build {build} is downloaded from AURA\'s GitHub releases and checked. Android asks you to confirm the install, then AURA reopens where you were.'**
+  String appUpdateReadyBody(int build);
+
+  /// Phone: button that hands the downloaded update to Android's installer
+  ///
+  /// In en, this message translates to:
+  /// **'Install update'**
+  String get appUpdateInstall;
+
+  /// Phone sheet: dismiss the update for now
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get appUpdateLater;
+
+  /// Phone sheet footnote: which channel, and that the download was verified
+  ///
+  /// In en, this message translates to:
+  /// **'{channel} channel · signature and SHA-256 checked'**
+  String appUpdateReadyMeta(String channel);
+
+  /// Snackbar: Android needs the install permission first
+  ///
+  /// In en, this message translates to:
+  /// **'Allow AURA to install apps on the page that just opened, then tap Install update again.'**
+  String get appUpdateNeedsPermission;
+
+  /// Snackbar: the downloaded update failed its SHA-256 check
+  ///
+  /// In en, this message translates to:
+  /// **'The download didn\'t match its checksum, so AURA deleted it. Try again later.'**
+  String get appUpdateChecksumFailed;
+
+  /// Snackbar: the update failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t update: {error}'**
+  String appUpdateFailed(String error);
+
+  /// Update required screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Update AURA to keep going'**
+  String get updateRequiredTitle;
+
+  /// Update required screen body
+  ///
+  /// In en, this message translates to:
+  /// **'This version (build {build}) no longer works with your server. You need build {minBuild} or newer.'**
+  String updateRequiredBody(int build, int minBuild);
+
+  /// Update required: primary button
+  ///
+  /// In en, this message translates to:
+  /// **'Download and install'**
+  String get updateRequiredDownload;
+
+  /// Update required: where there is no in-app installer, open the releases page
+  ///
+  /// In en, this message translates to:
+  /// **'Open the download page'**
+  String get updateRequiredOpenDownloads;
+
+  /// Update required: open the release notes
+  ///
+  /// In en, this message translates to:
+  /// **'What changed'**
+  String get updateRequiredWhatChanged;
+
+  /// Update required: reassurance under the buttons
+  ///
+  /// In en, this message translates to:
+  /// **'Your chats and files are safe on the server. The update comes from AURA\'s GitHub releases.'**
+  String get updateRequiredSafe;
+
+  /// Settings: updates card title
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get updatesTitle;
+
+  /// Settings › Updates: label of this app's version
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get updatesVersionLabel;
+
+  /// Settings › Updates: a build without a release number
+  ///
+  /// In en, this message translates to:
+  /// **'This build was made from source, so it doesn\'t update itself.'**
+  String get updatesSourceBuild;
+
+  /// Settings › Updates: no newer build on the channel
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get updatesUpToDate;
+
+  /// Settings › Updates: a newer build exists
+  ///
+  /// In en, this message translates to:
+  /// **'Build {build} is available'**
+  String updatesAvailable(int build);
+
+  /// Settings › Updates: downloaded and checked
+  ///
+  /// In en, this message translates to:
+  /// **'Build {build} is downloaded and ready to install'**
+  String updatesReady(int build);
+
+  /// Settings › Updates: check under way
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates…'**
+  String get updatesChecking;
+
+  /// Settings › Updates: the check failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check for updates: {error}'**
+  String updatesCheckFailed(String error);
+
+  /// Settings › Updates: check button
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get updatesCheckNow;
+
+  /// Settings › Updates: channel picker label
+  ///
+  /// In en, this message translates to:
+  /// **'Update channel'**
+  String get updatesChannelLabel;
+
+  /// Update channel: builds the owner promoted
+  ///
+  /// In en, this message translates to:
+  /// **'Stable'**
+  String get updatesChannelStable;
+
+  /// Update channel: every merge to main
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get updatesChannelPreview;
+
+  /// Settings › Updates: what the channels mean
+  ///
+  /// In en, this message translates to:
+  /// **'Preview gets every merge to main, often several a day. Stable gets the builds that are promoted.'**
+  String get updatesChannelHelp;
+
+  /// Settings › Updates: background download switch
+  ///
+  /// In en, this message translates to:
+  /// **'Download updates automatically'**
+  String get updatesAutoDownload;
+
+  /// Settings › Updates: where updates come from
+  ///
+  /// In en, this message translates to:
+  /// **'Updates come from AURA\'s GitHub releases. AURA checks each one\'s signature and SHA-256 before it installs anything.'**
+  String get updatesTrust;
+
+  /// Settings › Updates: the local daemon's version row
+  ///
+  /// In en, this message translates to:
+  /// **'Daemon'**
+  String get updatesDaemonLabel;
+
+  /// Settings › Updates: the running daemon is another build than the app
+  ///
+  /// In en, this message translates to:
+  /// **'Build {daemonBuild} is running, but this app is build {appBuild}. Restart the daemon to use the new build.'**
+  String updatesDaemonBehind(int daemonBuild, int appBuild);
+
+  /// Settings › Updates: no daemon version known
+  ///
+  /// In en, this message translates to:
+  /// **'Not running, or too old to report its build'**
+  String get updatesDaemonUnknown;
+
+  /// Settings › Updates: restart the daemon AURA started
+  ///
+  /// In en, this message translates to:
+  /// **'Restart daemon'**
+  String get updatesDaemonRestart;
 }
 
 class _AppLocalizationsDelegate

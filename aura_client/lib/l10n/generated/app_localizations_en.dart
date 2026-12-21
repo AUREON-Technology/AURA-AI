@@ -11704,4 +11704,141 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get loginSavedSessionRefused =>
       'Your saved sign-in on this computer has ended. It may have been signed out from another device or not used for 30 days. Sign in again — everything on this device is still here.';
+
+  @override
+  String get ideStatusUpdateReady => 'Update ready · restart';
+
+  @override
+  String get ideUpdateWhenQuitting => 'When I quit';
+
+  @override
+  String get ideUpdateWillInstallOnQuit =>
+      'The update installs when you quit AURA.';
+
+  @override
+  String get ideSettingsUpdates => 'Updates';
+
+  @override
+  String appUpdateReadyTitle(String version) {
+    return 'AURA $version is ready';
+  }
+
+  @override
+  String appUpdateReadyBody(int build) {
+    return 'Build $build is downloaded from AURA\'s GitHub releases and checked. Android asks you to confirm the install, then AURA reopens where you were.';
+  }
+
+  @override
+  String get appUpdateInstall => 'Install update';
+
+  @override
+  String get appUpdateLater => 'Later';
+
+  @override
+  String appUpdateReadyMeta(String channel) {
+    return '$channel channel · signature and SHA-256 checked';
+  }
+
+  @override
+  String get appUpdateNeedsPermission =>
+      'Allow AURA to install apps on the page that just opened, then tap Install update again.';
+
+  @override
+  String get appUpdateChecksumFailed =>
+      'The download didn\'t match its checksum, so AURA deleted it. Try again later.';
+
+  @override
+  String appUpdateFailed(String error) {
+    return 'Couldn\'t update: $error';
+  }
+
+  @override
+  String get updateRequiredTitle => 'Update AURA to keep going';
+
+  @override
+  String updateRequiredBody(int build, int minBuild) {
+    return 'This version (build $build) no longer works with your server. You need build $minBuild or newer.';
+  }
+
+  @override
+  String get updateRequiredDownload => 'Download and install';
+
+  @override
+  String get updateRequiredOpenDownloads => 'Open the download page';
+
+  @override
+  String get updateRequiredWhatChanged => 'What changed';
+
+  @override
+  String get updateRequiredSafe =>
+      'Your chats and files are safe on the server. The update comes from AURA\'s GitHub releases.';
+
+  @override
+  String get updatesTitle => 'Updates';
+
+  @override
+  String get updatesVersionLabel => 'Version';
+
+  @override
+  String get updatesSourceBuild =>
+      'This build was made from source, so it doesn\'t update itself.';
+
+  @override
+  String get updatesUpToDate => 'Up to date';
+
+  @override
+  String updatesAvailable(int build) {
+    return 'Build $build is available';
+  }
+
+  @override
+  String updatesReady(int build) {
+    return 'Build $build is downloaded and ready to install';
+  }
+
+  @override
+  String get updatesChecking => 'Checking for updates…';
+
+  @override
+  String updatesCheckFailed(String error) {
+    return 'Couldn\'t check for updates: $error';
+  }
+
+  @override
+  String get updatesCheckNow => 'Check for updates';
+
+  @override
+  String get updatesChannelLabel => 'Update channel';
+
+  @override
+  String get updatesChannelStable => 'Stable';
+
+  @override
+  String get updatesChannelPreview => 'Preview';
+
+  @override
+  String get updatesChannelHelp =>
+      'Preview gets every merge to main, often several a day. Stable gets the builds that are promoted.';
+
+  @override
+  String get updatesAutoDownload => 'Download updates automatically';
+
+  @override
+  String get updatesTrust =>
+      'Updates come from AURA\'s GitHub releases. AURA checks each one\'s signature and SHA-256 before it installs anything.';
+
+  @override
+  String get updatesDaemonLabel => 'Daemon';
+
+  @override
+  String updatesDaemonBehind(int daemonBuild, int appBuild) {
+    return 'Build $daemonBuild is running, but this app is build $appBuild. Restart the daemon to use the new build.';
+  }
+
+  @override
+  String get updatesDaemonUnknown =>
+      'Not running, or too old to report its build';
+
+  @override
+  String get updatesDaemonRestart => 'Restart daemon';
 }

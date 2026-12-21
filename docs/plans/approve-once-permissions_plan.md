@@ -20,7 +20,7 @@ shared in the task. Built on `claude/approve-once-permissions` from `main` at `d
 
 ## Backend
 - `domain/permissions.py` (rules, matcher, patterns, read-only commands), `tools/permissions.py` (decider, lock list,
-  `remember_rule`), `ports|adapters/*permission_rules.py`, migration `0065` (`aura_permission_rules`,
+  `remember_rule`), `ports|adapters/*permission_rules.py`, migration `0066` (`aura_permission_rules`,
   `aura_permission_settings`), `api/permissions.py`, `api/engineering_jobs.py`, `tools/background_commands.py`.
 - Registry asks the decider before policy; policy takes `permitted`; engine runs approved plan steps with
   filled-in arguments in plan mode; kernel saves `remember` rules at claim, marks locked steps on plan cards,
@@ -32,7 +32,7 @@ shared in the task. Built on `claude/approve-once-permissions` from `main` at `d
   ANSI colours, Jobs panel in the desktop IDE, EN and AR strings.
 
 ## Rollout
-Merge (deploy runs migration 0065), then update the apps. Older apps keep the one-call card.
+Merge (deploy runs migration 0066), then update the apps. Older apps keep the one-call card.
 
 ## Manual test
 1. Engineer chat, Ask first: ask it to run the tests. The card shows "Allow for this chat · npm test *". Pick it.

@@ -250,6 +250,8 @@ class Container:
         self.service_keys = self._build_service_keys()
         self.tenancy = self._build_tenancy()
         self.plans = self._build_plans()
+        # 2026-12-21: the lowest installed app build served per platform (426 below it).
+        self.client_updates = self._build_client_updates()
         self.tenancy.seat_limit = self.plans.seat_limit
         self.tenancy.plan_of = self.plans.plan_id
         self.sharing = self._build_sharing()
@@ -2310,6 +2312,25 @@ class Container:
             day_tz=self.settings.tenancy.limits_day_tz,
         )
 
+    def _build_client_updates(self) -> Any:
+        """The minimum app build per platform: the console's figures (Postgres with the other stores,
+        so every gateway worker reads the same), else ``AURA_CLIENT_MIN_BUILD_<PLATFORM>``."""
+        from .client_updates import ClientUpdatePolicyService
+
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_client_updates import PostgresClientMinBuildStore
+
+            store: Any = PostgresClientMinBuildStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        else:
+            from .adapters.client_updates import InMemoryClientMinBuildStore
+
+            store = InMemoryClientMinBuildStore()
+        return ClientUpdatePolicyService(
+            store=store, clock=self.clock, audit=self.audit,
+            env_defaults=self.settings.tenancy.client_min_builds,
+        )
+
     def _build_billing(self) -> Any:
         """Subscriptions and Fawry payments (SaaS P1-D1). Fawry only when merchant credentials are
         set; otherwise the in-memory fake (local runs and tests -- production refuses to start
@@ -2417,7 +2438,7 @@ class Container:
         return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
 
     def _build_permission_rules(self) -> Any:
-        """Postgres where the deployment has one (migration 0065), else in memory."""
+        """Postgres where the deployment has one (migration 0066), else in memory."""
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_permission_rules import PostgresPermissionRuleStore
 
