@@ -401,17 +401,10 @@ def build_default_agent_registry(
                 id="finance_advisor", name="Finance Advisor",
                 prompt_template_id=AGENT_PROMPT_IDS["finance_advisor"],
                 routing_hint="Money: budgets, expenses, income, savings, debts, prices and money decisions.",
-                # `web_search` / `fetch_url` (owner decision 2026-12-21): prices, rates and market news are
-                # this persona's own questions, and a short follow-up stays with it without asking the
-                # model, so a persona that could not look them up answered "I have no current data" for
-                # the very questions its hint names. Both are PUBLIC and read-only (the persona's own
-                # ceiling is PERSONAL); like the Research Agent they exist only where a deployment
-                # configures them (CONDITIONAL_TOOLS), and what they read taints the turn (ADR-006).
                 allowed_tools=_READ_TOOLS | _DOCUMENT_TOOLS | _MEMORY_WRITE_TOOLS | {
                     "calculator", "propose_expense", "propose_income",
                     "create_finance_record", "list_finance_records",
                     "update_finance_record", "delete_finance_record",
-                    "fetch_url", "web_search",
                 },
                 risk_ceiling=ToolSensitivity.PERSONAL, memory_scope="finance",
             ),
