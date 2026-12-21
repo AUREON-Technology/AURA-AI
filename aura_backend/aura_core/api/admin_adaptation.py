@@ -74,6 +74,9 @@ def register_adaptation_ops(
 
     class RollbackRequest(BaseModel):
         version: int | None = Field(default=None, ge=1)
+        #: The version the caller saw live. A retried or repeated rollback whose expectation no
+        #: longer holds is refused instead of moving the pointer again.
+        expected_active_version: int | None = Field(default=None, ge=1)
 
     class SnapshotRequest(DiscoverRequest):
         connector_ids: list[str] | None = Field(default=None, max_length=32)
@@ -140,6 +143,14 @@ def register_adaptation_ops(
         before anyone approves it."""
         require_super_admin(caller)
         return JSONResponse(content={"health": _health_payload(await registry().health(connector_id))})
+
+    @router.post("/admin/connectors/{connector_id}/request-approval")
+    async def request_connector_approval(connector_id: str, caller=Depends(principal)) -> JSONResponse:
+        """A new registration approval for a connector that is not active, for example after it
+        was turned off: the approval that first activated it cannot bring it back."""
+        require_super_admin(caller)
+        approval = await registry().request_approval(connector_id, by=actor(caller))
+        return JSONResponse(status_code=201, content={"approval": approval.as_dict()})
 
     @router.post("/admin/connectors/{connector_id}/activate", dependencies=list(idempotent))
     async def activate_connector(
@@ -236,10 +247,15 @@ def register_adaptation_ops(
 
         Optional body ``{"role_bindings": {"<AURA role>": ["<twin ROLE id>", ...]}}`` (AP10):
         which AURA roles act as which discovered source roles. Bound into the blueprint, so the
-        approval covers it; without it every generated agent is open to all ``project_data``."""
+        approval covers it; without it every generated agent is open to all ``project_data``.
+
+        ``"allow_personal": ["<twin ENTITY id>", ...]``: entities whose personal columns
+        (contact, money, location) the tools may show. Secret columns are never shown; every
+        hidden column is listed in the version's ``dropped`` items."""
         require_super_admin(caller)
-        bindings = await _role_bindings_body(request)
-        record = await compiler().compile(version, by=actor(caller), role_bindings=bindings)
+        bindings, allow_personal = await _compile_body(request)
+        record = await compiler().compile(version, by=actor(caller), role_bindings=bindings,
+                                          allow_personal=allow_personal)
         return JSONResponse(status_code=201, content={"summary": record.summary()})
 
     # Registered before "/admin/blueprints/{version}", which would otherwise match "active".
@@ -325,7 +341,9 @@ def register_adaptation_ops(
     async def rollback_blueprint(caller=Depends(principal), payload: RollbackRequest | None = None) -> JSONResponse:
         """Return to the previous (or a named) superseded version under its own approval."""
         require_super_admin(caller)
-        pointer = await deployment().rollback(by=actor(caller), version=(payload or RollbackRequest()).version)
+        body = payload or RollbackRequest()
+        pointer = await deployment().rollback(by=actor(caller), version=body.version,
+                                              expected_active_version=body.expected_active_version)
         return JSONResponse(content={"active": _pointer(pointer)})
 
     @router.get("/admin/twin/diff")
@@ -363,22 +381,26 @@ async def _json_object(request: Any) -> dict[str, Any]:
     return body
 
 
-async def _role_bindings_body(request: Any) -> dict[str, list[str]] | None:
+async def _compile_body(request: Any) -> tuple[dict[str, list[str]] | None, list[str]]:
+    """``(role_bindings, allow_personal)`` from the optional compile body."""
     raw = await request.body()
     if not raw.strip():
-        return None
+        return None, []
     try:
         body = json.loads(raw)
     except ValueError as exc:
         raise ValidationError("request body must be a JSON object") from exc
-    if not isinstance(body, dict) or set(body) - {"role_bindings"}:
-        raise ValidationError("the compile body takes only role_bindings")
+    if not isinstance(body, dict) or set(body) - {"role_bindings", "allow_personal"}:
+        raise ValidationError("the compile body takes only role_bindings and allow_personal")
     bindings = body.get("role_bindings") or {}
     if not isinstance(bindings, dict) or not all(
             isinstance(k, str) and isinstance(v, list) and all(isinstance(r, str) for r in v)
             for k, v in bindings.items()):
         raise ValidationError("role_bindings maps an AURA role to a list of discovered role ids")
-    return bindings or None
+    allow = body.get("allow_personal") or []
+    if not isinstance(allow, list) or len(allow) > 500 or not all(isinstance(e, str) and len(e) <= 512 for e in allow):
+        raise ValidationError("allow_personal is a list of entity ids")
+    return (bindings or None), sorted(set(allow))
 
 
 def _take_secret(body: dict[str, Any]) -> Credential | None:

@@ -33,6 +33,7 @@ from .serialization import content_digest
 from .untrusted import UntrustedText
 
 __all__ = [
+    "fit_budget",
     "ArtifactKind",
     "RawArtifact",
     "DiscoveryBudget",
@@ -240,3 +241,53 @@ class SourceDocument:
         if self.format not in DOCUMENT_FORMATS:
             raise ValidationError("unsupported document format", details={"format": self.format})
         UntrustedText(self.name)
+
+
+#: Roots kept first when a discovery is over budget: the tables, views and API objects the rest
+#: of the artifacts hang off. Kinds not listed come after, in locator order.
+_ROOT_PRIORITY = {ArtifactKind.TABLE: 0, ArtifactKind.VIEW: 0, ArtifactKind.API: 0,
+                  ArtifactKind.SCHEMA_OBJECT: 1, ArtifactKind.OPERATION: 1, ArtifactKind.DOCUMENT: 2,
+                  ArtifactKind.ENUM_TYPE: 3, ArtifactKind.ROLE: 4}
+
+
+def fit_budget(artifacts: "list[RawArtifact]", max_objects: int) -> "list[RawArtifact]":
+    """At most ``max_objects`` artifacts, keeping whole groups (adaptation tier 1).
+
+    A group is an artifact with no parent plus everything under it (a table with its columns,
+    keys and profiles). Groups are kept whole, tables and views first, in locator order, while
+    they fit; a group too large for what is left is skipped and smaller ones still get in.
+
+    The earlier cut sorted every artifact by locator and kept the first N, and ``column:`` sorts
+    before ``table:``: on a large database the tables went first and normalisation then dropped
+    every column as an orphan, leaving a twin with almost no entities.
+    """
+    if len(artifacts) <= max_objects:
+        return list(artifacts)
+    by_locator = {a.locator: a for a in artifacts}
+
+    def root_of(artifact: "RawArtifact") -> str:
+        seen = set()
+        current = artifact
+        while current.parent and current.parent in by_locator and current.locator not in seen:
+            seen.add(current.locator)
+            current = by_locator[current.parent]
+        return current.locator
+
+    groups: dict[str, list[RawArtifact]] = {}
+    for artifact in artifacts:
+        groups.setdefault(root_of(artifact), []).append(artifact)
+
+    def order(root: str) -> tuple[int, str]:
+        artifact = by_locator.get(root)
+        return (_ROOT_PRIORITY.get(artifact.kind, 5) if artifact is not None else 6, root)
+
+    kept: set[str] = set()
+    room = max_objects
+    for root in sorted(groups, key=order):
+        members = groups[root]
+        if len(members) <= room:
+            kept.update(a.locator for a in members)
+            room -= len(members)
+        if room == 0:
+            break
+    return [a for a in artifacts if a.locator in kept]

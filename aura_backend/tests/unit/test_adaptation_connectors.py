@@ -381,10 +381,15 @@ class TestActivation:
         await registry.disable("hr-db", by="sa@example.com")
         with pytest.raises(ConflictError):
             await registry.open_active("hr-db")
-        # The original approval was granted -- and is still unexpired -- so re-activation works
-        # with it; once it expires a new one is needed.
-        reactivated = await registry.activate("hr-db", approval_id=approval.id, by="sa@example.com")
+        # The approval that first activated it cannot bring it back, even while unexpired.
+        with pytest.raises(ConflictError, match="already used"):
+            await registry.activate("hr-db", approval_id=approval.id, by="sa@example.com")
+        fresh = await registry.request_approval("hr-db", by="sa@example.com")
+        await approvals.decide(fresh.id, approved=True, by="reviewer@example.com")
+        reactivated = await registry.activate("hr-db", approval_id=fresh.id, by="sa@example.com")
         assert reactivated.state is ConnectorState.ACTIVE
+        with pytest.raises(ConflictError, match="already active"):
+            await registry.request_approval("hr-db", by="sa@example.com")
 
     async def test_remove_deletes_the_credential(self, registry, ciphertexts) -> None:
         await registry.register(_descriptor(), secret=Credential(SECRET), requested_by="sa@example.com")

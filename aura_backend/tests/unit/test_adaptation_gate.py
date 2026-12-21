@@ -34,7 +34,7 @@ from aura_core.agents.registry import build_default_agent_registry
 from aura_core.domain.ausm import ProjectTwin
 from aura_core.domain.blueprint import BlueprintAgent, BlueprintState
 from aura_core.domain.compilation import BlueprintRecord
-from aura_core.domain.errors import NotFoundError, ToolExecutionError, ValidationError
+from aura_core.domain.errors import ConflictError, NotFoundError, ToolExecutionError, ValidationError
 from aura_core.domain.gate import CaseOutcome, GateCaseResult, GateMode, GateReport, GateSuiteResult, suite_result
 from aura_core.domain.serialization import from_data, to_data
 from aura_core.domain.templates import (
@@ -187,6 +187,20 @@ class TestSeededBadBlueprints:
                            for a in template.sql.aggregates)
         report = await _evaluate(clock, "ecommerce", blueprint=_with_template(bp, template.id, aggregates=aggregates))
         assert _failed(report) == {"contract.total_products_price": "value_mismatch"}
+
+    async def test_a_template_that_reads_a_secret_column_is_blocked(self, clock) -> None:
+        bp = PILOTS["hr"][0].blueprint
+        template = next(t for t in bp.templates if t.id == "lookup_employees")
+        extra = dataclasses.replace(template.sql.columns[0], name="password_hash", alias="password_hash")
+        report = await _evaluate(clock, blueprint=_with_template(bp, template.id,
+                                                                 columns=template.sql.columns + (extra,)))
+        assert "sensitive_columns" in report.blocking()
+        assert _failed(report)["sensitive.lookup_employees"] == "secret_column_read"
+
+    async def test_a_clean_blueprint_passes_the_sensitive_columns_suite(self, clock) -> None:
+        report = await _evaluate(clock)
+        suite = next(s for s in report.suites if s.name == "sensitive_columns")
+        assert suite.ok and suite.gating
 
     async def test_an_over_broad_grant_is_blocked(self, clock) -> None:
         bad = _over_broad(PILOTS["hr"][0].blueprint, "role_hr_manager", "list_assets")
@@ -377,6 +391,19 @@ class TestLifecycle:
         assert not record.evaluation.passed
         request = await deployment.request_approval(1, by="sa@example.com")
         assert "FAILED (" in request.summary and "advisory" in request.summary
+
+    async def test_an_advisory_failure_cannot_deploy_once_the_gate_enforces(self, lifecycle) -> None:
+        bad = _over_broad(PILOTS["hr"][0].blueprint, "role_hr_manager", "list_assets")
+        await lifecycle.store.append(_record(PILOTS["hr"][0], bad))
+        advisory = lifecycle.build(GateMode.ADVISORY)
+        await advisory.evaluate(1, by="sa@example.com")
+        request = await advisory.request_approval(1, by="sa@example.com")
+        await lifecycle.approvals.decide(request.id, approved=True, by="reviewer@example.com")
+        await advisory.approve(1, approval_id=request.id, by="sa@example.com")
+        enforcing = lifecycle.build(GateMode.ENFORCE)
+        with pytest.raises(ConflictError, match="failed its evaluation"):
+            await enforcing.deploy(1, by="sa@example.com")
+        assert (await lifecycle.store.get("p0", 1)).state is BlueprintState.APPROVED
 
     async def test_a_failed_version_can_be_evaluated_again(self, lifecycle) -> None:
         await lifecycle.store.append(_record(PILOTS["hr"][0]))

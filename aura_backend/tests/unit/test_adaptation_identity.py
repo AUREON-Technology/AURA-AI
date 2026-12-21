@@ -498,15 +498,16 @@ class _Body:
     (b'{"role_bindings": {"HR-Manager": ["hr-db:role:hr_manager"]}}', {"HR-Manager": ["hr-db:role:hr_manager"]}),
 ])
 async def test_the_compile_body_takes_role_bindings(raw, expected) -> None:
-    from aura_core.api.admin_adaptation import _role_bindings_body
+    from aura_core.api.admin_adaptation import _compile_body
 
-    assert await _role_bindings_body(_Body(raw)) == expected
+    assert await _compile_body(_Body(raw)) == (expected, [])
 
 
 @pytest.mark.parametrize("raw", [b"[]", b"not json", b'{"other": 1}', b'{"role_bindings": {"A": "x"}}',
-                                 b'{"role_bindings": {"A": [1]}}', b'{"role_bindings": ["A"]}'])
+                                 b'{"role_bindings": {"A": [1]}}', b'{"role_bindings": ["A"]}',
+                                 b'{"allow_personal": "x"}', b'{"allow_personal": [1]}'])
 async def test_a_bad_compile_body_is_refused(raw) -> None:
-    from aura_core.api.admin_adaptation import _role_bindings_body
+    from aura_core.api.admin_adaptation import _compile_body
 
     with pytest.raises(ValidationError):
-        await _role_bindings_body(_Body(raw))
+        await _compile_body(_Body(raw))

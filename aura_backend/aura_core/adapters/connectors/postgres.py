@@ -31,7 +31,7 @@ import datetime as dt
 import decimal
 import uuid
 from typing import Any, Mapping, Sequence
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from ...domain.connectors import CallerIdentity, ConnectorDescriptor, ConnectorHealth, Credential, HealthStatus
 from ...domain.discovery import DiscoveryBudget, DiscoveryReport
@@ -88,6 +88,11 @@ _FINDINGS = (
 )
 
 
+#: Connection-string query keys that can change which server or database the driver reaches.
+_ADDRESS_KEYS = frozenset({"host", "hostaddr", "port", "dbname", "database", "service", "servicefile",
+                           "passfile"})
+
+
 def _target(url: str) -> tuple[str, int, str] | None:
     """(host, port, database) of a postgres URL, lower-cased; ``None`` if it is not one."""
     try:
@@ -126,7 +131,13 @@ class PostgresConnector:
     def _preflight(self) -> str | None:
         """A reason code if the descriptor cannot be used at all, before any driver call."""
         target = _target(self.descriptor.endpoint)
-        if target is None or urlsplit(self.descriptor.endpoint).scheme not in _SCHEMES:
+        parts = urlsplit(self.descriptor.endpoint)
+        if target is None or parts.scheme not in _SCHEMES:
+            return "invalid_endpoint"
+        # The driver lets query parameters (``?host=…&dbname=…``) override the address the guard
+        # below compares, and an empty host means "whatever the query string says": both would
+        # let an endpoint reach AURA's own database by another spelling.
+        if not parts.hostname or _ADDRESS_KEYS & {k.lower() for k, _ in parse_qsl(parts.query, keep_blank_values=True)}:
             return "invalid_endpoint"
         if target in self._forbidden:
             return "own_database"

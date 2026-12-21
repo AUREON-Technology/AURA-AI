@@ -48,6 +48,7 @@ from typing import Any
 
 from ...domain.connectors import ConnectorDescriptor, ConnectorHealth, Credential, HealthStatus
 from ...domain.discovery import (
+    fit_budget,
     ArtifactKind,
     DiscoveryBudget,
     DiscoveryIssue,
@@ -281,7 +282,7 @@ def scan_repository(source_id: str, root: Path, budget: DiscoveryBudget) -> Disc
                 artifacts.append(artifact)
 
     if len(artifacts) > budget.max_objects:
-        artifacts = sorted(artifacts, key=lambda a: a.locator)[: budget.max_objects]
+        artifacts = fit_budget(artifacts, budget.max_objects)
         truncated = True
         issues.append(DiscoveryIssue("budget_exhausted", "artifacts"))
     return DiscoveryReport.build(source_id, GIT_EXTRACTOR, artifacts, issues=issues, truncated=truncated)

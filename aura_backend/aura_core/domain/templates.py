@@ -315,7 +315,13 @@ def render_http(template: ReadTemplate, arguments: Mapping[str, Any]) -> str:
         value = arguments.get(get.path_params[match.group(1)])
         if value is None:
             raise ValidationError("missing path parameter", details={"param": get.path_params[match.group(1)]})
-        return quote(str(value), safe="")
+        text = str(value)
+        # "." and ".." survive percent-encoding and an HTTP client folds them into the path, so a
+        # value could walk to a sibling or parent endpoint with the service credential.
+        if text in ("", ".", ".."):
+            raise ValidationError("a path parameter cannot be empty, '.' or '..'",
+                                  details={"param": get.path_params[match.group(1)]})
+        return quote(text, safe="")
 
     path = _PLACEHOLDER.sub(segment, get.path)
     query: list[tuple[str, str]] = []
