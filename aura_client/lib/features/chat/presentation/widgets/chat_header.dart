@@ -92,9 +92,9 @@ class ChatHeader extends ConsumerWidget {
           // On a phone the second line of the title opens the same settings, and Share sits in the
           // more-menu, so the model's name has room.
           // ADR-082: the chat's files, and the sheet to see or remove them. Nothing without any.
-          if (settingsConversationId case final id?) ChatFilesButton(conversationId: id),
+          if (settingsConversationId case final id?) ChatFilesButton(conversationId: id, compact: isMobile),
           // How full the last reply's context was (2026-12-20); nothing until a reply reports it.
-          if (settingsConversationId case final id?) ContextMeterButton(conversationId: id),
+          if (settingsConversationId case final id?) ContextMeterButton(conversationId: id, compact: isMobile),
           if (!isMobile)
             if (settingsConversationId case final id?) ChatSettingsButton(conversationId: id),
           if (isMobile) ...[

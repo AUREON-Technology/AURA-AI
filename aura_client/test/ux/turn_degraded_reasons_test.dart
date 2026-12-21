@@ -96,12 +96,13 @@ void main() {
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
     });
 
-    testWidgets('a provider fallback keeps the generic reduced-mode note', (tester) async {
+    testWidgets('a provider fallback is named in About this answer (2026-12-20)', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['provider_fallback']),
         hasCitations: true,
       )));
-      expect(find.text(_l10n.chatTurnReducedMode), findsOneWidget);
+      expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
+      expect(find.textContaining(_l10n.chatAboutBackupShort), findsOneWidget);
     });
 
     testWidgets('no reasons, no degradation: nothing new appears', (tester) async {

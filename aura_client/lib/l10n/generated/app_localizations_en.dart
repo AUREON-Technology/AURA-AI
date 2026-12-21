@@ -11211,4 +11211,97 @@ class AppLocalizationsEn extends AppLocalizations {
   String failureTokensDayMessage(String when) {
     return 'You have used all the tokens this plan gives each member for today. They come back $when. Upgrade the plan to raise the limit.';
   }
+
+  @override
+  String get chatSourcesTitle => 'Sources';
+
+  @override
+  String chatSourcesMoreUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more read, not used',
+      one: '1 more read, not used',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatSourcesHideUnused => 'Hide the sources not used';
+
+  @override
+  String get chatSourceAttachedFile => 'Attached file';
+
+  @override
+  String get chatSourceAttachedToChat => 'Attached to this chat';
+
+  @override
+  String get chatSourceReadWhole => 'read whole';
+
+  @override
+  String get chatSourceReadParts => 'read in parts';
+
+  @override
+  String get chatSourceDocument => 'Document';
+
+  @override
+  String get chatSourceKnowledge => 'Your knowledge';
+
+  @override
+  String get chatSourcePublicLibrary => 'Public library';
+
+  @override
+  String get chatSourceWeb => 'Web page';
+
+  @override
+  String get chatSourceFromRequest => 'Sent with the request';
+
+  @override
+  String get chatAboutTitle => 'About this answer';
+
+  @override
+  String chatAboutReadFilesShort(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files',
+      one: 'Read 1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutReadFilesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files from this chat',
+      one: 'Read 1 file from this chat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutFileInParts(String name) {
+    return '$name (in parts)';
+  }
+
+  @override
+  String get chatAboutBackupShort => 'Backup model';
+
+  @override
+  String get chatAboutBackupTitle => 'A backup model answered';
+
+  @override
+  String get chatAboutBackupText =>
+      'Your usual model didn\'t respond, so AURA used another one.';
+
+  @override
+  String get chatAboutActionsShort => 'Actions need your OK';
+
+  @override
+  String get chatAboutActionsTitle => 'Actions need your OK';
+
+  @override
+  String get chatAboutReducedShort => 'Reduced mode';
 }

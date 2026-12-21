@@ -18765,6 +18765,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You have used all the tokens this plan gives each member for today. They come back {when}. Upgrade the plan to raise the limit.'**
   String failureTokensDayMessage(String when);
+
+  /// Heading over the cards of what an answer read (2026-12-20)
+  ///
+  /// In en, this message translates to:
+  /// **'Sources'**
+  String get chatSourcesTitle;
+
+  /// Button that opens the sources the answer read but did not use
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more read, not used} other{{count} more read, not used}}'**
+  String chatSourcesMoreUnused(int count);
+
+  /// Button that folds the unused sources again
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the sources not used'**
+  String get chatSourcesHideUnused;
+
+  /// Source card: title of an attached file whose name is unknown
+  ///
+  /// In en, this message translates to:
+  /// **'Attached file'**
+  String get chatSourceAttachedFile;
+
+  /// Source card: the line under a file attached to the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Attached to this chat'**
+  String get chatSourceAttachedToChat;
+
+  /// Source card: the file went into the answer whole
+  ///
+  /// In en, this message translates to:
+  /// **'read whole'**
+  String get chatSourceReadWhole;
+
+  /// Source card: the file went in as its opening and matching parts
+  ///
+  /// In en, this message translates to:
+  /// **'read in parts'**
+  String get chatSourceReadParts;
+
+  /// Source card: title of a knowledge document with no title
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get chatSourceDocument;
+
+  /// Source card: the passage came from the person's own Knowledge
+  ///
+  /// In en, this message translates to:
+  /// **'Your knowledge'**
+  String get chatSourceKnowledge;
+
+  /// Source card: the passage came from AURA's public library
+  ///
+  /// In en, this message translates to:
+  /// **'Public library'**
+  String get chatSourcePublicLibrary;
+
+  /// Source card: the passage came from a web page
+  ///
+  /// In en, this message translates to:
+  /// **'Web page'**
+  String get chatSourceWeb;
+
+  /// Source card: text the app sent with the question
+  ///
+  /// In en, this message translates to:
+  /// **'Sent with the request'**
+  String get chatSourceFromRequest;
+
+  /// Row under an answer, and the sheet it opens, with facts about how the answer was made
+  ///
+  /// In en, this message translates to:
+  /// **'About this answer'**
+  String get chatAboutTitle;
+
+  /// About this answer row: how many of the chat's files the answer read
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Read 1 file} other{Read {count} files}}'**
+  String chatAboutReadFilesShort(int count);
+
+  /// About this answer sheet: title of the files line
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Read 1 file from this chat} other{Read {count} files from this chat}}'**
+  String chatAboutReadFilesTitle(int count);
+
+  /// About this answer sheet: a file read as its opening and matching parts
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (in parts)'**
+  String chatAboutFileInParts(String name);
+
+  /// About this answer row: a backup model answered
+  ///
+  /// In en, this message translates to:
+  /// **'Backup model'**
+  String get chatAboutBackupShort;
+
+  /// About this answer sheet: title of the backup model line
+  ///
+  /// In en, this message translates to:
+  /// **'A backup model answered'**
+  String get chatAboutBackupTitle;
+
+  /// About this answer sheet: why a backup model answered
+  ///
+  /// In en, this message translates to:
+  /// **'Your usual model didn\'t respond, so AURA used another one.'**
+  String get chatAboutBackupText;
+
+  /// About this answer row and sheet: the answer read untrusted content, so actions wait for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Actions need your OK'**
+  String get chatAboutActionsShort;
+
+  /// About this answer sheet: title of the untrusted content line
+  ///
+  /// In en, this message translates to:
+  /// **'Actions need your OK'**
+  String get chatAboutActionsTitle;
+
+  /// About this answer row and sheet: the turn ran in a reduced mode for a reason with no line of its own
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced mode'**
+  String get chatAboutReducedShort;
 }
 
 class _AppLocalizationsDelegate

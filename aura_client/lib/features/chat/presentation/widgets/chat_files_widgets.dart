@@ -87,9 +87,13 @@ class ChatFilesUploadingStrip extends ConsumerWidget {
 /// The header button: how many files the chat holds; opens [ChatFilesSheet]. Nothing when the
 /// server does not keep chat files or the chat has none.
 class ChatFilesButton extends ConsumerWidget {
-  const ChatFilesButton({super.key, required this.conversationId});
+  const ChatFilesButton({super.key, required this.conversationId, this.compact = false});
 
   final String conversationId;
+
+  /// The clip with a count badge, for a phone's top bar, where the chat's title needs the room
+  /// (2026-12-20).
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,6 +102,26 @@ class ChatFilesButton extends ConsumerWidget {
     if (count == 0) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
     final label = context.l10n.chatFilesCount(count);
+    if (compact) {
+      return Semantics(
+        button: true,
+        label: '${context.l10n.chatFilesTitle}: $label',
+        excludeSemantics: true,
+        child: IconButton(
+            key: const ValueKey('chat-files-button'),
+            tooltip: label,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+            padding: EdgeInsets.zero,
+            onPressed: () => showChatFilesSheet(context, conversationId),
+            icon: Badge(
+              label: Text(count.toString()),
+              backgroundColor: palette.brand,
+              textColor: palette.onBrand,
+              child: Icon(Icons.attach_file, size: 20, color: palette.brandOnSurfaceText),
+            ),
+          ),
+      );
+    }
     return Semantics(
       button: true,
       label: '${context.l10n.chatFilesTitle}: $label',
