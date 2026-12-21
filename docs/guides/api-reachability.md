@@ -24,7 +24,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/admin/blueprints/{version}/evaluation` | — | — | — | none | to wire: Console blueprint review and deploy are Track AP phase AP9 |
 | POST | `/api/v3/admin/blueprints/{version}/request-approval` | — | — | — | none | to wire: Console blueprint review and deploy are Track AP phase AP9 |
 | GET | `/api/v3/admin/client/update-policy` | — | `aura_admin/app/(console)/platform/app-versions/page.tsx:59` | — | called |  |
-| PUT | `/api/v3/admin/client/update-policy` | — | `aura_admin/app/(console)/platform/app-versions/page.tsx:157` | — | called |  |
+| PUT | `/api/v3/admin/client/update-policy` | — | `aura_admin/app/(console)/platform/app-versions/page.tsx:159` | — | called |  |
 | GET | `/api/v3/admin/cloud-retention` | — | `aura_admin/src/components/cloud-retention-card.tsx:52` | — | called |  |
 | POST | `/api/v3/admin/cloud-retention/run` | — | `aura_admin/src/components/cloud-retention-card.tsx:66` | — | called |  |
 | GET | `/api/v3/admin/connectors` | — | — | — | none | to wire: Console Project Factory is Track AP phase AP9 |
