@@ -1,0 +1,106 @@
+name: Release Promote
+
+# Puts one release-train build on the STABLE update channel, or rolls stable back to an earlier
+# build. Manual only, behind the reviewed `release` environment: this decides what every installed
+# app on the stable channel installs next. Guide: docs/guides/app-updates.md.
+#
+#   build=1042                 stable gets build 1042's manifests (re-signed for the stable channel)
+#   build=1037, rollback=true  the same, marked "rollback": installed newer builds go back to 1037
+#
+# Then the website installer (desktop-main-channel.yml) is redeployed from that build, so a new
+# install from https://web.aureon-ai.tech/desktop-ide/install gets the stable desktop app too.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Build number to put on the stable channel (the N in the build-N release)"
+        required: true
+      rollback:
+        description: "This is an older build: installed newer builds should go back to it"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD: ${{ github.event.inputs.build }}
+      ROLLBACK: ${{ github.event.inputs.rollback }}
+      UPDATE_PUBLIC_KEY: ${{ vars.DESKTOP_UPDATE_PUBLIC_KEY || '' }}
+      DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
+    outputs:
+      desktop: ${{ steps.manifests.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check the build
+        run: |
+          set -euo pipefail
+          if ! [[ "$BUILD" =~ ^[0-9]+$ ]]; then echo "::error::build must be a number, got '$BUILD'"; exit 1; fi
+          gh release view "build-$BUILD" --repo "${{ github.repository }}" > /dev/null
+          if [ -z "$UPDATE_PUBLIC_KEY" ]; then echo "::error::Repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set."; exit 1; fi
+          if [ -z "$DESKTOP_UPDATE_SIGNING_KEY" ]; then echo "::error::DESKTOP_UPDATE_SIGNING_KEY is not set on the release environment."; exit 1; fi
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the signing library (hash-checked)
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r deploy/ci/desktop-signing.lock
+
+      # The build's own manifests are checked against the pinned key before anything is derived
+      # from them, so a file swapped on the build release is not promoted.
+      - name: Write the stable manifests
+        id: manifests
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          gh release download "build-$BUILD" --repo "$repo" --pattern '*-update.json*' --dir in
+          mkdir -p out
+          flags=(); [ "$ROLLBACK" = "true" ] && flags+=(--rollback)
+          for m in in/*-update.json; do
+            python scripts/desktop_update_manifest.py verify --manifest "$m" --public-key "$UPDATE_PUBLIC_KEY"
+            name="$(basename "$m")"
+            python scripts/desktop_update_manifest.py promote --from "$m" --channel stable "${flags[@]}" --output "out/$name"
+            python scripts/desktop_update_manifest.py sign --manifest "out/$name"
+            python scripts/desktop_update_manifest.py verify --manifest "out/$name" --public-key "$UPDATE_PUBLIC_KEY"
+          done
+          [ -f out/desktop-update.json ] && echo "desktop=true" >> "$GITHUB_OUTPUT" || echo "desktop=false" >> "$GITHUB_OUTPUT"
+          ls -l out
+
+      # Only the kinds this build carries change; a build without an Android APK leaves the
+      # stable Android manifest as it was.
+      - name: Point the stable channel at build ${{ github.event.inputs.build }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          if ! gh release view channel-stable --repo "$repo" > /dev/null 2>&1; then
+            gh release create channel-stable --repo "$repo" --prerelease --latest=false \
+              --title "Stable update channel" \
+              --notes "Signed update manifests for AURA's stable channel. Do not delete: installed apps read these files."
+          fi
+          gh release upload channel-stable --repo "$repo" --clobber out/*.json out/*.json.sig
+          echo "Stable channel now serves build $BUILD (rollback=$ROLLBACK)."
+
+  website:
+    needs: promote
+    if: needs.promote.outputs.desktop == 'true'
+    uses: ./.github/workflows/desktop-main-channel.yml
+    with:
+      build: ${{ github.event.inputs.build }}
+    secrets: inherit
