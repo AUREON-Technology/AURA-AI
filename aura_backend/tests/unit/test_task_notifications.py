@@ -64,12 +64,52 @@ def test_finished_is_raised_once_per_task(container) -> None:
         assert [s for s in push.sent if s[1] == "task_finished"] == [("eng", "task_finished", engineer["id"])]
 
 
-def test_ordinary_tasks_raise_nothing_new(container) -> None:
+def test_every_task_that_ends_raises_task_finished_once(container) -> None:
+    """FR-AG-11 / AG-105: not only the Engineer's build. A task on any persona ends with one
+    ``task_finished`` (kind, ids and status; no prompt or result text), and a plan waiting for
+    review is still only ``plan_ready``."""
     from aura_core.llm.providers.echo import ScriptedTurn
     from tests.unit.test_agent_task_projects import _submit
 
+    push = _Push()
+    container.push_notifier = push
     container.router.get("echo").queue(ScriptedTurn(text="ok"))
     with TestClient(_app(container)) as client:
         task = _submit(client, "say hello").json()["task"]
         _wait(client, task["id"], AUTH_A, {"succeeded"})
-        assert [n for n in _inbox(client, AUTH_A) if n["kind"] in ("plan_ready", "task_finished")] == []
+        mine = [n for n in _inbox(client, AUTH_A) if n["kind"] in ("plan_ready", "task_finished")]
+        assert [(n["kind"], n["params"]) for n in mine] == [
+            ("task_finished", {"task_id": task["id"], "status": "succeeded"})]
+        assert push.sent == [("alice", "task_finished", task["id"])]
+        assert "say hello" not in str(mine) and "ok" not in str([n["params"] for n in mine])
+
+
+def test_a_custom_agent_on_research_agent_raises_task_finished(container) -> None:
+    """The acceptance case of FR-AG-11: a custom agent based on ``research_agent``."""
+    from aura_core.llm.providers.echo import ScriptedTurn
+    from tests.unit.test_agent_task_projects import _submit
+
+    container.push_notifier = _Push()
+    container.router.get("echo").queue(ScriptedTurn(text="researched"))
+    with TestClient(_app(container)) as client:
+        made = client.post("/api/v3/agents", headers=AUTH_A,
+                           json={"name": "Researcher", "base_agent": "research_agent"})
+        assert made.status_code == 201, made.text
+        task = _submit(client, "look into it", persona=made.json()["id"]).json()["task"]
+        _wait(client, task["id"], AUTH_A, {"succeeded", "failed"})
+        finished = [n for n in _inbox(client, AUTH_A) if n["kind"] == "task_finished"]
+        assert len(finished) == 1 and finished[0]["params"]["task_id"] == task["id"]
+
+
+def test_a_failed_task_raises_task_finished_with_its_status(container) -> None:
+    from aura_core.llm.providers.echo import ScriptedTurn
+    from tests.unit.test_agent_task_projects import _submit
+
+    container.push_notifier = _Push()
+    container.router.get("echo").queue(ScriptedTurn(raise_error=RuntimeError("provider down")))
+    with TestClient(_app(container)) as client:
+        task = _submit(client, "say hello").json()["task"]
+        done = _wait(client, task["id"], AUTH_A, {"failed", "succeeded"})
+        assert done["status"] == "failed", done
+        finished = [n for n in _inbox(client, AUTH_A) if n["kind"] == "task_finished"]
+        assert [n["params"] for n in finished] == [{"task_id": task["id"], "status": "failed"}]

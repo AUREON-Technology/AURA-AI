@@ -3413,9 +3413,11 @@ class Container:
             return
 
     async def _notify_task_update(self, task: Any) -> None:
-        """ADR-065: tell the person a project's plan waits for them, or its Engineer task ended --
-        in the inbox (a kind and ids; the app words it) and as a generic push. Only project tasks
-        (the analyst's plan, the Engineer's build); approval-waiting already notifies on hold."""
+        """ADR-065: tell the person a project's plan waits for them, or a task ended -- in the
+        inbox (a kind and ids; the app words it) and as a generic push. Every persona a task
+        accepts ends with one (FR-AG-11, AG-105): the Engineer, the analyst and custom agents on
+        any base, since unattended runs are invisible without it. Approval-waiting already
+        notifies on hold."""
         from .domain.notifications import NotificationKind
         from .tasks import TaskStatus
 
@@ -3424,7 +3426,7 @@ class Container:
         persona = (task.result or {}).get("resolved_base_agent") or task.persona
         if persona == "analyst" and task.status == TaskStatus.PLAN_READY:
             kind, params = NotificationKind.PLAN_READY, {"task_id": task.id}
-        elif task.persona == "engineer" and task.status in (
+        elif task.status in (
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED,
         ):
             kind, params = NotificationKind.TASK_FINISHED, {"task_id": task.id, "status": task.status}
