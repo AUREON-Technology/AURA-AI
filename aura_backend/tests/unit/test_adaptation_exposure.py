@@ -158,3 +158,43 @@ class TestOwnDatabaseGuard:
     def test_the_own_database_is_refused_and_another_is_not(self) -> None:
         assert _pg("postgresql://aura.internal:5432/aura")._preflight() == "own_database"
         assert _pg("postgresql://other.example.com/x")._preflight() is None
+
+
+# ------------------------------------------------------------------------------- tier 2: a stable twin
+
+
+def _with_stats(twin, **stats):
+    import dataclasses
+
+    elements = tuple(
+        dataclasses.replace(e, properties={**e.properties, **stats}) if e.kind is ElementKind.ATTRIBUTE else e
+        for e in twin.elements
+    )
+    return dataclasses.replace(twin, elements=elements)
+
+
+class TestStableTwin:
+    def test_statistics_do_not_change_the_structure_digest(self) -> None:
+        from aura_core.adaptation.twin import structural_diff, structure_digest
+
+        twin = GOLDENS.twin_for("hr")
+        moved = _with_stats(twin, null_ratio=0.5, distinct_ratio=0.25, sampled_rows=77)
+        assert moved.digest != twin.digest
+        assert structure_digest(moved) == structure_digest(twin)
+        diff = structural_diff(twin, moved)
+        assert not diff.added and not diff.removed and not diff.changed
+
+    def test_a_new_column_changes_the_structure(self) -> None:
+        from aura_core.adaptation.twin import structural_diff, structure_digest
+
+        base = GOLDENS.twin_for("hr")
+        changed = GOLDENS.twin_for("hr", version=2, cat=GOLDENS.CHANGES["add"](GOLDENS.catalog("hr")))
+        assert structure_digest(changed) != structure_digest(base)
+        assert structural_diff(base, changed).added
+
+    def test_renames_over_too_many_pairs_are_not_guessed(self) -> None:
+        from aura_core.adaptation import twin as twin_module
+
+        old = [object()] * 600
+        new = [object()] * 600
+        assert twin_module._pair(old, new, lambda a, b: 1.0) == []

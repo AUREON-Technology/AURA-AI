@@ -29,7 +29,7 @@ from typing import Any, Sequence
 from ..domain.ausm import AusmElement, ElementKind, ProjectTwin
 from ..domain.discovery import DiscoveryBudget, DiscoveryReport
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
-from ..domain.serialization import to_data
+from ..domain.serialization import content_digest, to_data
 from ..domain.twin import ElementChange, RenameCandidate, TwinDiff, TwinIssue, TwinVersion
 from ..observability.logging import get_logger
 from ..ports.adaptation import TwinStore
@@ -39,12 +39,49 @@ from .matching import merge_proposals
 from .normalize import Normalized, name_tokens, normalize
 from .process_mining import workflow_candidates
 
-__all__ = ["build_twin", "BuiltTwin", "diff_twins", "TwinService", "SnapshotResult", "RENAME_THRESHOLD"]
+__all__ = ["build_twin", "BuiltTwin", "diff_twins", "structural_diff", "structure_digest", "TwinService",
+           "SnapshotResult", "RENAME_THRESHOLD", "STAT_KEYS"]
 
 logger = get_logger("adaptation.twin")
 
 RENAME_THRESHOLD = 0.6
 _COMPARED_FIELDS = ("kind", "label", "description", "parent", "refs", "properties", "provenance")
+#: Column statistics a profile copies onto an attribute. They describe the data at the moment it
+#: was sampled, not the system's structure: they move on every write and the sample has no fixed
+#: order, so they are left out of :func:`structure_digest` and :func:`structural_diff`.
+STAT_KEYS = frozenset({"distinct_ratio", "null_ratio", "unique_in_sample", "sampled_rows", "pattern"})
+#: Removed x added pairs scored when looking for renames. A schema rename can remove and add
+#: thousands of elements at once; scoring every pair would not fit in memory.
+_MAX_RENAME_PAIRS = 250_000
+
+
+def _structure(element: AusmElement) -> dict[str, Any]:
+    return {
+        "id": element.id, "kind": str(element.kind), "parent": element.parent,
+        "refs": dict(sorted(element.refs.items())),
+        "properties": {k: to_data(v) for k, v in sorted(element.properties.items()) if k not in STAT_KEYS},
+    }
+
+
+def structure_digest(twin: ProjectTwin) -> str:
+    """A digest of the twin's structure only (adaptation tier 2).
+
+    ``ProjectTwin.digest`` also covers labels, provenance hashes and column statistics, so a live
+    database that only received writes produced a new twin version on every snapshot. This one
+    covers ids, kinds, parents, references and properties without statistics: it changes when the
+    connected system's structure does."""
+    return content_digest({"project_id": twin.project_id, "elements": [_structure(e) for e in twin.elements]})
+
+
+def structural_diff(old: ProjectTwin | None, new: ProjectTwin) -> TwinDiff:
+    """:func:`diff_twins` without statistics, labels or provenance: what the drift watch reports."""
+    def strip(twin: ProjectTwin | None) -> ProjectTwin | None:
+        if twin is None:
+            return None
+        return dataclasses.replace(twin, elements=tuple(
+            dataclasses.replace(e, properties={k: v for k, v in e.properties.items() if k not in STAT_KEYS})
+            for e in twin.elements))
+    return diff_twins(strip(old), strip(new), fields=("kind", "parent", "refs", "properties"))
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -67,7 +104,8 @@ def build_twin(project_id: str, version: int, reports: Sequence[DiscoveryReport]
 # ------------------------------------------------------------------------------------- diff
 
 
-def diff_twins(old: ProjectTwin | None, new: ProjectTwin) -> TwinDiff:
+def diff_twins(old: ProjectTwin | None, new: ProjectTwin, *,
+               fields: tuple[str, ...] = _COMPARED_FIELDS) -> TwinDiff:
     if old is not None and old.project_id != new.project_id:
         raise ValidationError("cannot diff twins of different projects")
     before = {e.id: e for e in old.elements} if old else {}
@@ -77,9 +115,9 @@ def diff_twins(old: ProjectTwin | None, new: ProjectTwin) -> TwinDiff:
     changed = []
     for element_id in sorted(set(before) & set(after)):
         a, b = before[element_id], after[element_id]
-        fields = tuple(f for f in _COMPARED_FIELDS if to_data(getattr(a, f)) != to_data(getattr(b, f)))
-        if fields:
-            changed.append(ElementChange(element_id, b.kind, fields))
+        differ = tuple(f for f in fields if to_data(getattr(a, f)) != to_data(getattr(b, f)))
+        if differ:
+            changed.append(ElementChange(element_id, b.kind, differ))
     renames = _renames([before[i] for i in removed], [after[i] for i in added], before, after) if old else []
     return TwinDiff(
         project_id=new.project_id,
@@ -89,11 +127,14 @@ def diff_twins(old: ProjectTwin | None, new: ProjectTwin) -> TwinDiff:
     )
 
 
-def _children(elements: dict[str, AusmElement], parent: str) -> set[str]:
-    return {
-        "_".join(name_tokens(str(e.properties.get("identifier") or e.locator)))
-        for e in elements.values() if e.kind is ElementKind.ATTRIBUTE and e.parent == parent
-    }
+def _children_index(elements: dict[str, AusmElement]) -> dict[str, set[str]]:
+    """Parent id -> the normalised names of its attributes, built once per diff (the old per-pair
+    scan cost removed x added x elements)."""
+    index: dict[str, set[str]] = {}
+    for e in elements.values():
+        if e.kind is ElementKind.ATTRIBUTE and e.parent is not None:
+            index.setdefault(e.parent, set()).add("_".join(name_tokens(str(e.properties.get("identifier") or e.locator))))
+    return index
 
 
 def _jaccard(a: set, b: set) -> float:
@@ -122,7 +163,12 @@ def _profile_similarity(a: AusmElement, b: AusmElement) -> float:
 
 
 def _pair(old: list[AusmElement], new: list[AusmElement], scorer) -> list[tuple[AusmElement, AusmElement, float]]:
-    """Greedy one-to-one matching by descending score, ties broken by ids (deterministic)."""
+    """Greedy one-to-one matching by descending score, ties broken by ids (deterministic).
+
+    Too many candidate pairs (a whole schema renamed) and no renames are proposed: the diff still
+    lists everything removed and added, and a rename guess over that many pairs would be noise."""
+    if len(old) * len(new) > _MAX_RENAME_PAIRS:
+        return []
     scored = sorted(
         ((scorer(a, b), a.id, b.id, a, b) for a in old for b in new),
         key=lambda t: (-t[0], t[1], t[2]),
@@ -143,10 +189,12 @@ def _renames(removed, added, before, after) -> list[RenameCandidate]:
     out: list[RenameCandidate] = []
     parent_map: dict[str, str] = {}
     by_kind = lambda items, kind: [e for e in items if e.kind is kind]  # noqa: E731
+    children_before, children_after = _children_index(before), _children_index(after)
 
     for a, b, score in _pair(
         by_kind(removed, ElementKind.ENTITY), by_kind(added, ElementKind.ENTITY),
-        lambda a, b: _jaccard(_children(before, a.id), _children(after, b.id)) if a.source_id == b.source_id else 0.0,
+        lambda a, b: (_jaccard(children_before.get(a.id, set()), children_after.get(b.id, set()))
+                      if a.source_id == b.source_id else 0.0),
     ):
         parent_map[a.id] = b.id
         out.append(RenameCandidate(a.id, b.id, ElementKind.ENTITY, score, "attribute_overlap"))
@@ -157,7 +205,20 @@ def _renames(removed, added, before, after) -> list[RenameCandidate]:
         same_name = a.properties.get("identifier") == b.properties.get("identifier")
         return 1.0 if same_name else _profile_similarity(a, b)
 
-    for a, b, score in _pair(by_kind(removed, ElementKind.ATTRIBUTE), by_kind(added, ElementKind.ATTRIBUTE), attribute_score):
+    # Only attributes under the same (or a renamed) parent can match, so pair them parent by parent.
+    old_attrs, new_attrs = by_kind(removed, ElementKind.ATTRIBUTE), by_kind(added, ElementKind.ATTRIBUTE)
+    new_by_parent: dict[str | None, list[AusmElement]] = {}
+    for b in new_attrs:
+        new_by_parent.setdefault(b.parent, []).append(b)
+    old_by_parent: dict[str | None, list[AusmElement]] = {}
+    for a in old_attrs:
+        old_by_parent.setdefault(a.parent, []).append(a)
+    attribute_pairs: list[tuple[AusmElement, AusmElement, float]] = []
+    for parent, olds in sorted(old_by_parent.items(), key=lambda kv: str(kv[0])):
+        targets = new_by_parent.get(parent, []) + (
+            new_by_parent.get(parent_map[parent], []) if parent in parent_map and parent_map[parent] != parent else [])
+        attribute_pairs.extend(_pair(olds, targets, attribute_score))
+    for a, b, score in sorted(attribute_pairs, key=lambda t: (t[0].id, t[1].id)):
         reason = "parent_renamed" if a.properties.get("identifier") == b.properties.get("identifier") else "profile_similarity"
         parent_map[a.id] = b.id
         out.append(RenameCandidate(a.id, b.id, ElementKind.ATTRIBUTE, score, reason))
@@ -253,7 +314,9 @@ class TwinService:
         built = build_twin(self._project_id, version, reports)
         elements, labeling, label_issues = await self._labeling.apply(built.twin.elements, previous=previous)
         twin = ProjectTwin.build(self._project_id, version, elements)
-        if previous is not None and latest is not None and twin.digest == previous.digest:
+        if previous is not None and latest is not None and (
+                twin.digest == previous.digest or structure_digest(twin) == structure_digest(previous)):
+            # Same structure: only the data (and so its sampled statistics) moved. No new version.
             return SnapshotResult(latest, diff_twins(previous, previous), created=False)
         counts: dict[str, int] = {}
         for element in twin.elements:
