@@ -219,6 +219,9 @@ class TestWhatATaskCannotKeepIsRefused:
             "connector_tokens": {"drive": object()},
             "previous_agent": "finance_advisor",
             "route_custom_agents": (object(),),
+            "permission_mode": "auto",
+            "permission_paid": False,
+            "remember": ({"approval_id": "apr.x.y", "scope": "chat", "pattern": None},),
         }[name]
         turn = dataclasses.replace(_full_turn(), **{name: sample})
         spec = turn_to_spec(turn)

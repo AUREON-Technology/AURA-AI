@@ -34,7 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping, Sequence
 
@@ -111,12 +111,18 @@ class ConfirmationGrant:
     replanned step that happens to reuse the call id, or a different call altogether.
     """
 
-    __slots__ = ("_approved", "_binding", "refused")
+    __slots__ = ("_approved", "_binding", "refused", "_plan_steps")
 
-    def __init__(self, approved: Mapping[str, tuple[str, str]], *, binding: str) -> None:
+    def __init__(self, approved: Mapping[str, tuple[str, str]], *, binding: str,
+                 plan_steps: Mapping[str, str] | None = None) -> None:
         #: call id -> (tool, digest)
         self._approved = dict(approved)
         self._binding = binding
+        #: ADR-085 "approve the plan": call id -> tool of the approved plan steps whose arguments were not
+        #: known when the person approved (``${s1.output}``). Their digest cannot match, so ``admits``
+        #: refuses them as before; :meth:`plan_permits` lets the kernel run them as part of the plan the
+        #: person approved -- once each, by the same tool -- still subject to every always-asks check.
+        self._plan_steps = dict(plan_steps or {})
         #: Call ids whose approval was presented with a *different* call; for audit and tests.
         self.refused: list[str] = []
 
@@ -131,6 +137,13 @@ class ConfirmationGrant:
                 extra={"call_id": call_id, "tool": tool, "approved_tool": entry[0]},
             )
             return False
+        return True
+
+    def plan_permits(self, call_id: str, tool: str) -> bool:
+        """Whether this call is an approved plan step whose arguments were filled in later. One-shot."""
+        if self._plan_steps.get(call_id) != tool:
+            return False
+        del self._plan_steps[call_id]
         return True
 
     @property
@@ -166,6 +179,8 @@ class ResumedTurn:
     #: That agent as the kernel reloaded it, owner-scoped, just before the claim; ``None`` for a
     #: built-in persona. Set by the kernel, never read from the stored record.
     custom_agent: Any = None
+    #: ADR-085: approval id -> call id, so "allow for this chat" can find the exact call the person saw.
+    approved_by_id: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,6 +421,8 @@ class PendingConfirmationStore:
             token, record, user_id, approved=set(nonces), via="chat",
         )
         plan = _plan_from_dict(record["plan"])
+        templated = {f"step_{s.id.value}" for s in plan.steps if "${" in json.dumps(dict(s.arguments), default=str)}
+        plan_steps = {cid: tool for cid, (tool, _digest) in approved.items() if cid in templated}
         # Every held step goes back to PENDING: the approved ones run (if, and only if, the
         # grant matches), the rest are held again and get a fresh approval id.
         plan = plan.with_steps(
@@ -418,8 +435,9 @@ class PendingConfirmationStore:
             agent=str(record.get("agent") or "orchestrator"),
             plan=plan,
             tainted=bool(record.get("tainted")),
-            grant=ConfirmationGrant(approved, binding=token),
+            grant=ConfirmationGrant(approved, binding=token, plan_steps=plan_steps),
             approved_call_ids=tuple(approved),
+            approved_by_id={f"{_ID_PREFIX}.{token}.{n}": by_nonce[n]["call_id"] for n in nonces},
             origin_turn_id=record.get("turn_id"),
             workspace_root=record.get("workspace_root") or None,
             host_device_id=record.get("host_device_id") or None,

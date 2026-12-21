@@ -301,6 +301,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: the chat's files. Optional: an unnamed image is "Image 1", "Image 2", ...
         name: str | None = Field(default=None, max_length=200)
 
+    class RememberApproval(BaseModel):
+        """ADR-085: what to remember with one approval -- a chat or always rule for the held call."""
+        approval_id: str = Field(min_length=1, max_length=200)
+        scope: Literal["chat", "always"]
+        pattern: str | None = Field(default=None, max_length=300)
+
     class ChatRequest(BaseModel):
         message: str = Field(min_length=1, max_length=32_000)
         session_id: str | None = None
@@ -364,6 +370,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: `confirmed_tools`/`confirmed_call_ids` fields confirmed by name or position; they are
         #: no longer read (an old client's field is ignored, so its call is simply held again).
         approval_ids: list[str] = Field(default_factory=list, max_length=32)
+        #: ADR-085: the chat's permission mode. ``ask`` (absent) is today's behaviour; ``plan`` approves the
+        #: plan once; ``edits`` lets file edits run; ``auto`` runs everything but the always-asks list (Pro
+        #: and Team; Free is answered as ``ask``).
+        permission_mode: Literal["ask", "plan", "edits", "auto"] | None = None
+        #: ADR-085: with ``approval_ids``, rules to save for some of the approved calls.
+        remember: list[RememberApproval] = Field(default_factory=list, max_length=32)
         max_output_tokens: int | None = Field(default=None, ge=16, le=8192)
         temperature: float | None = Field(default=None, ge=0.0, le=2.0)
         #: D8 (Desktop IDE only): ask the paired desktop daemon to isolate this task's writes into
@@ -504,6 +516,30 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             logger.warning("model override audit write failed", exc_info=True)
 
     plans = getattr(container, "plans", None)
+
+    async def permissions_paid(caller: Principal) -> bool:
+        """ADR-085 (owner pick 6): Auto and Always rules are Pro and Team. Unmetered callers and deployments
+        without plans count as paid; a plan lookup that fails counts as Free (the narrower choice)."""
+        if caller.is_service:
+            return False
+        if plans is None:
+            return True
+        try:
+            workspace = await plans.metered_workspace(caller)
+            if workspace is None:
+                return True
+            return (await plans.plan_id(workspace)) != "free"
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def default_permission_mode(caller: Principal) -> str | None:
+        store = getattr(container, "permission_rules", None)
+        if store is None or caller.is_service:
+            return None
+        try:
+            return await store.default_mode(caller.user_id.value)
+        except Exception:  # noqa: BLE001 -- no stored default: "ask", today's behaviour
+            return None
 
     async def notify_plan_limit(caller: Principal, exc: Exception) -> None:
         """Tell the person, in their inbox, that their plan's allowance is used up -- once per
@@ -897,6 +933,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # A message the phone sent runs under the phone's rules, never the desk's.
             origin = "remote"
         preferences = await standing_model_settings(caller)
+        permission_paid = await permissions_paid(caller)
+        permission_mode = payload.permission_mode or await default_permission_mode(caller)
+        if permission_mode == "auto" and not permission_paid:
+            permission_mode = "ask"  # owner pick 6: Auto is Pro and Team
         if payload.model is not None:
             if caller.is_service:
                 raise ValidationError("a service key cannot pin a model", details={"field": "model"})
@@ -924,7 +964,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             use_memory=payload.use_memory and caller.knowledge_owner == caller.user_id,
             use_tools=payload.use_tools,
             plan=payload.plan,
-            plan_mode=payload.plan_mode,
+            # ADR-085: "approve the plan" plans and holds the plan for one approval (review), unless the
+            # request names its own plan mode or is that approval coming back.
+            plan_mode=payload.plan_mode or ("review" if permission_mode == "plan" and not payload.approval_ids
+                                            else None),
+            permission_mode=permission_mode,
+            permission_paid=permission_paid,
+            remember=tuple(item.model_dump() for item in payload.remember) if payload.approval_ids else (),
             success_criteria=success_criteria,
             strategy=_parse_enum(ReasoningStrategy, payload.strategy),
             # A value the request names wins; then the person's standing preference; then the
@@ -3500,6 +3546,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_model_ops(
         router, container, principal=principal, idempotent=idempotent, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+    )
+
+    from .engineering_jobs import register_engineering_job_routes
+
+    register_engineering_job_routes(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends, JSONResponse=JSONResponse,
+        enforce_rate_limit=enforce_rate_limit, Request=Request, granted=granted, TurnRequest=TurnRequest,
+    )
+
+    from .permissions import register_permission_routes
+
+    register_permission_routes(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request, paid=permissions_paid,
     )
 
     from .tool_preapprovals import register_tool_preapproval_routes

@@ -205,6 +205,10 @@ void _showRunSheet(BuildContext context, EngineerRun run) {
       'write_file' => (Icons.note_add_outlined, l10n.engineeringToolWroteFile),
       'edit_file' => (Icons.edit_note_outlined, l10n.engineeringToolEditedFile),
       'run_command' => (Icons.terminal, l10n.engineeringToolRanCommand),
+      'start_background_command' => (Icons.play_circle_outline, l10n.chatStepStartedBackground),
+      'read_background_output' => (Icons.subject, l10n.chatStepReadBackground),
+      'list_background_commands' => (Icons.list_alt, l10n.chatStepListedBackground),
+      'stop_background_command' => (Icons.stop_circle_outlined, l10n.chatStepStoppedBackground),
       'git_commit' => (Icons.commit, l10n.engineeringToolCommitted),
       'git_checkout_branch' => (
         Icons.call_split,

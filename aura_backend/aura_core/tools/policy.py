@@ -111,6 +111,7 @@ class ToolPolicy:
         host_routed: bool = False,
         arguments: Mapping[str, Any] | None = None,
         preapproved: bool = False,
+        permitted: str | None = None,
     ) -> ToolPolicyDecision:
         """``arguments`` are the call's validated arguments, for the declarative rules; a caller
         that omits them gets confirmation from any rule that needs one (never a silent pass).
@@ -125,7 +126,13 @@ class ToolPolicy:
         ``host_routed`` says this call will run on the user's own machine through a paired
         ``aura_hostd`` rather than in the server-side sandbox -- the routing
         ``CompositeSandboxRunner`` performs. The registry works it out; it changes what
-        ``workspace_local`` can promise (see below)."""
+        ``workspace_local`` can promise (see below).
+
+        ``permitted`` is the registry's finding that the person's own permission rule, the chat's permission
+        mode or a read-only command covers this call (ADR-085, ``tools/permissions.py``), as the reason it
+        does. It stands in for the person's per-call confirmation on the base rules only: every hard refusal
+        before them still applies, and so do an operator rule that says confirm and a tool's own
+        ``confirm_when``. The always-asks list is never permitted (the decider locks it first)."""
         profile = self.effective_autonomy(context)
         if PERSONAL_DATA_TAG in spec.tags and context.team_scoped:
             # ADR-034 §5: a team turn's answer is read by teammates, so it may not read the
@@ -157,11 +164,13 @@ class ToolPolicy:
             )
 
         decision = self._evaluate_base(
-            spec, context=context, capabilities=capabilities, confirmed=confirmed,
+            spec, context=context, capabilities=capabilities, confirmed=confirmed or bool(permitted),
             host_routed=host_routed, preapproved=preapproved,
         )
         if not decision.allowed:
             return decision
+        if permitted and not confirmed and decision.reason == "user_confirmed":
+            decision = ToolPolicyDecision.allow(permitted, **{**dict(decision.audit_fields), "permitted": permitted})
 
         if spec.confirm_when is not None and not confirmed and not decision.requires_confirmation:
             # ADR-084: the tool's own rule for when a call needs the person's yes (a prompt leaving
@@ -177,7 +186,7 @@ class ToolPolicy:
         stricter: tuple[str, dict[str, Any]] | None = None
         if verdict is not None and not confirmed:  # a "confirm" verdict (deny returned above)
             stricter = (verdict.reason, {"rule": verdict.rule_id, "rule_detail": verdict.detail})
-        elif profile == "strict" and spec.side_effecting and not confirmed:
+        elif profile == "strict" and spec.side_effecting and not confirmed and not permitted:
             stricter = ("autonomy_strict_side_effect", {})
         if stricter is not None and not decision.requires_confirmation:
             return ToolPolicyDecision.confirm(
