@@ -503,7 +503,16 @@ python -m pytest tests/architecture/test_engine_boundaries.py -q
 
 ## 10. Decisions that are yours
 
-* **Give `finance_advisor` `web_search` directly** instead of (or beside) the helper: faster, one fewer model
-  turn, but widens a persona's grant (`registry.py` calls that a deliberate decision).
+* **Give `finance_advisor` `web_search` directly — tried, reverted, needs your explicit decision.** It works
+  (one fewer model turn), but CI showed it contradicts two security tests that state a deliberate boundary:
+  `test_tools_review_engine.py::test_confirmation_gated_and_network_tools_are_not_granted_to_personal_data_personas`
+  (no `untrusted_content` tool for `task_planner`, `finance_advisor`, `health_companion`, `coding_agent`) and
+  `test_web_search_tool.py::test_engineer_and_research_agent_hold_search_and_fetch` (`web_search` only for the
+  Engineer and the Research Agent). The reason is sound: a persona that holds financial records and can also write
+  them (`create_finance_record`, `propose_expense`) should not also read hostile web text. Taint makes a write after a
+  web read ask for confirmation, but the boundary is stricter than that. Passing CI needed those tests *relaxed*,
+  which is a security-policy change, so it was not done. **Today's answer is the research helper**, which is
+  stateless, read-only, sees only the search task (not the persona's data), and returns fenced evidence. To grant
+  directly instead: add the two tools in `registry.py` and change those two tests, as one deliberate decision.
 * **Raise `AURA_LLM_MAX_PROMPT_TOKENS`** for hosted providers if P3 shows it is near 400.
 * **Parallel helpers** (ADR-079 change) if sequential helpers prove to be the hang.
