@@ -185,8 +185,10 @@ async def test_generated_tools_read_a_real_pilot(migrated_url) -> None:
             if templates[tool.template].kind is not TemplateKind.SQL:
                 continue
             arguments = {p.name: (1 if p.type == "integer" else "a") for p in tool.parameters if p.required}
+            # A project's own agent: generated tools refuse a caller with no tool allowlist.
             context = ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=30.0,
-                                  capabilities=("project_data",))
+                                  capabilities=("project_data",), allowed_tools=frozenset(),
+                                  allowed_tool_prefixes=frozenset({"bp"}))
             result, report = await tools.execute(
                 ToolCall(ToolCallId(f"c{ran}"), f"bp1_{tool.name}", arguments), context,
                 capabilities=("project_data",),
