@@ -406,23 +406,24 @@ Existing tests changed (intent unchanged, coupling to a format removed):
 * `test_context_budget.py`: pins the new defaults (8 / 8 / 4).
 * `test_context_window_improve.py::TestNoHistoryHole`: rewritten for the new invariant.
 
-### Results (executed, 2026-12-20)
+### Results (executed, 2026-12-20/21)
 
-The sandbox's Python drifts from `requirements.lock`, so these results do not stand for the locked
-environment; CI is the authority.
+The sandbox's Python drifts from `requirements.lock`, so local results do not stand for the locked environment;
+**CI is the authority**, and it found two things local runs had missed (below).
 
 | Run | Result |
 |---|---|
-| The 10 test files this work adds or changes (routing, grounding, search reliability, memory integrity, gold scenario, fallback, context window/budget, summary taint, web intent) | **170 passed, 0 failed** |
-| `tests/architecture` (minus `test_v3_only_surface.py`) | 528 passed, 2 failed (`test_api_reachability`) — **the same 2 fail on clean `origin/main`** in this sandbox |
-| Whole `tests/unit`, new code vs clean `origin/main`, same sandbox | 223 failing/erroring on **both**; the two sets are identical (nothing new failing, nothing fixed). They are environmental (missing infrastructure such as Redis/Docker/Postgres). |
+| The 15 test files this work adds or touches (evidence assessment, routing, grounding, search reliability, memory integrity, gold scenario, fallback, strong words, context window/budget, summary taint, web intent, task spec, plan modes, agent routing) | **457 passed, 0 failed** (107 of them in `test_evidence_assessment.py`) |
+| `tests/architecture`, new code vs clean `origin/main` (same sandbox) | 528 passed, 2 failed — **the same 2** (`test_api_reachability`) fail on clean main |
 | `tests/` outside `unit`, `architecture`, `load`, `benchmarks` | 5 failing on **both**, identical sets |
-| `pyflakes` on every changed file | no finding in code this work added; pre-existing ones in `container.py` and `kernel.py` untouched |
-| CI on the PR | first run found **2 `tests/e2e` failures I had not run locally** (the removed `plan` frame, §4.4); fixed; result of the next run is on the PR |
+| Whole `tests/unit`, new code vs clean `origin/main`, earlier state of this branch | 223 failing/erroring on **both**, identical sets (environmental). **Not repeated** for the final head: main moved (media, ADR-084) and a full local run takes ~50 min; CI's three shards run it instead |
+| CI, first run with the evidence assessment | **1 failure**: `test_task_spec_roundtrip` (a new `TurnRequest` field must be classified). Fixed (`REBUILT_FIELDS`); a review session had made the same fix in parallel and the two were merged |
+| `tests/architecture` after adding `planning/evidence.py` | caught the new model call: it must be listed in `ROUTER_CALLERS` with a reason. Done |
 | Not run | `tests/load` (needs real Postgres/Qdrant/Redis), the legacy `unittest` tree (CI gates it), the Flutter client, a type checker (none is configured for the backend), any real model or real SearXNG |
 
-Lesson recorded: CI runs `pytest tests`, not `tests/unit`. Running only `tests/unit` and `tests/architecture`
-locally missed the e2e contract; the sweep above now covers the rest.
+Lessons recorded: CI runs `pytest tests`, not `tests/unit` (an earlier `plan` frame passed unit tests and broke
+`tests/e2e`); and every new `TurnRequest` field, model caller and Goal field meets a fitness test that only a full run
+finds.
 
 ## 7. Known limitations and remaining risks
 
