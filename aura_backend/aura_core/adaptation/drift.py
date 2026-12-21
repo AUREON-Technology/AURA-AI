@@ -216,10 +216,16 @@ class DriftWatch:
         return dismissed
 
     async def compile(self, finding_id: str, *, by: str, role_bindings: Mapping[str, Sequence[str]] | None = None,
-                      allow_personal: Sequence[str] = ()) -> tuple[DriftFinding, Any]:
+                      allow_personal: Sequence[str] | None = None) -> tuple[DriftFinding, Any]:
         """Compile a new ``proposed`` blueprint from the finding's twin. It still has to pass the
-        gate, be approved and be deployed; until then the paused tools stay paused."""
+        gate, be approved and be deployed; until then the paused tools stay paused.
+
+        With neither ``role_bindings`` nor ``allow_personal`` given, the live version's choices
+        carry over: its role bindings whose roles were rediscovered, and the tables whose personal
+        columns it showed. The approver sees the result in the new version's review."""
         finding = await self._open(finding_id)
+        if role_bindings is None and allow_personal is None:
+            role_bindings, allow_personal = await self._carried_choices(finding)
         record = await self._compiler.compile(finding.to_twin, by=by, role_bindings=role_bindings,
                                               allow_personal=allow_personal)
         compiled = dataclasses.replace(finding, state=DriftState.COMPILED, decided_by=by,
@@ -228,6 +234,33 @@ class DriftWatch:
         await self.refresh()
         await self._record("compile", by, "compiled", compiled.summary())
         return compiled, record
+
+    async def _carried_choices(self, finding: DriftFinding) -> tuple[dict[str, list[str]] | None, list[str]]:
+        from .exposure import Exposure, classify
+
+        record = await self._blueprints.get(self._project_id, finding.active_version)
+        found = await self._twins.get(finding.to_twin)
+        if record is None or found is None:
+            return None, []
+        twin = found[1]
+        roles = {e.id for e in twin.of_kind(ElementKind.ROLE)}
+        bindings: dict[str, list[str]] = {}
+        for binding in record.blueprint.security.role_bindings:
+            if binding.role in roles:
+                bindings.setdefault(binding.aura_role, []).append(binding.role)
+        entity_of = {(e.source_id, str(e.properties.get("schema")), e.properties.get("identifier")): e.id
+                     for e in twin.of_kind(ElementKind.ENTITY)}
+        allowed: set[str] = set()
+        for template in record.blueprint.templates:
+            sql = template.sql
+            if sql is None:
+                continue
+            read = [c.name for c in sql.columns] + [a.column for a in sql.aggregates if a.column]
+            if any(classify(name) is Exposure.PERSONAL for name in read):
+                entity = entity_of.get((template.connector, sql.schema, sql.table))
+                if entity is not None:
+                    allowed.add(entity)
+        return (bindings or None), sorted(allowed)
 
     async def _open(self, finding_id: str) -> DriftFinding:
         finding = await self.get(finding_id)

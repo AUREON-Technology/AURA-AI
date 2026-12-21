@@ -127,15 +127,16 @@ class Compiler:
         return SimpleNamespace(version=2, summary=lambda: {"version": 2})
 
 
-async def _live_store() -> InMemoryBlueprintStore:
+async def _live_store(compiled=None) -> InMemoryBlueprintStore:
     store = InMemoryBlueprintStore()
-    bp = HR.blueprint
+    HR_ = compiled or HR
+    bp = HR_.blueprint
     record = BlueprintRecord(
         project_id=bp.project.id, version=1, state=BlueprintState.APPROVED, digest=bp.digest,
         gate="ungated", approval_id="approval-1",
         created_at="2026-12-20T00:00:00+00:00", created_by="sa@example.com",
         plan_digest="sha256:" + "1" * 64, registry_digest="sha256:" + "2" * 64,
-        blueprint=bp, suites=HR.suites, dropped=HR.dropped,
+        blueprint=bp, suites=HR_.suites, dropped=HR_.dropped,
     )
     await store.append(record)
     await store.activate(bp.project.id, 1, by="sa@example.com", at="2026-12-20T00:00:00+00:00")
@@ -191,6 +192,31 @@ class TestWatch:
         assert compiled.state is DriftState.COMPILED and compiled.compiled_version == 2
         assert watch.compiler.calls == [(finding.to_twin, "sa@example.com", ("x",))]
         assert all(watch.drift.is_paused(name) for name in finding.paused_tools)
+
+    async def test_compiling_without_choices_keeps_the_live_versions_choices(self) -> None:
+        from aura_core.adaptation.compiler import compile_blueprint
+        from aura_core.adaptation.planner import CapabilityRegistry, plan_capabilities
+        from aura_core.domain.ausm import ElementKind
+
+        employees = next(e.id for e in BASE.of_kind(ElementKind.ENTITY) if e.properties.get("identifier") == "employees")
+        plan = plan_capabilities(BASE, CapabilityRegistry.from_directory())
+        allowing = compile_blueprint(BASE, plan, connectors=GOLDENS.connector_refs("hr"), version=1,
+                                     name="Reference hr", allow_personal=[employees])
+        twins, compiler = Twins(), Compiler()
+        drift = DriftWatch(project_id=HR.blueprint.project.id, twins=twins, blueprints=await _live_store(allowing),
+                           store=InMemoryAdaptationOpsStore(), compiler=compiler, clock=Clock())
+        twins.next = _changed("add")
+        await drift.check(by="drift-watch")
+        finding = (await drift.findings(state=DriftState.OPEN))[0]
+        await drift.compile(finding.id, by="sa@example.com")
+        assert compiler.calls == [(finding.to_twin, "sa@example.com", (employees,))]
+
+    async def test_compiling_the_default_hr_version_allows_nothing(self, watch) -> None:
+        watch.twins.next = _changed("drop")
+        await watch.drift.check(by="drift-watch")
+        finding = (await watch.drift.findings(state=DriftState.OPEN))[0]
+        await watch.drift.compile(finding.id, by="sa@example.com")
+        assert watch.compiler.calls == [(finding.to_twin, "sa@example.com", ())]
 
     async def test_a_change_that_was_undone_resolves_the_finding(self, watch) -> None:
         watch.twins.next = _changed("drop")

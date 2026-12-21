@@ -492,11 +492,15 @@ def register_adaptation_ops(
     @router.post("/admin/adaptation/drift/{finding_id}/compile")
     async def compile_from_drift(finding_id: str, request: Request, caller=Depends(principal)) -> JSONResponse:
         """Compile a new ``proposed`` blueprint from the finding's twin (body as for compile). It
-        still needs evaluation, approval and deployment; nothing goes live from here."""
+        still needs evaluation, approval and deployment; nothing goes live from here. An empty
+        body keeps the live version's role bindings and allowed personal columns."""
         require_super_admin(caller)
-        bindings, allow_personal = await _compile_body(request)
-        finding, record = await drift().compile(finding_id, by=actor(caller), role_bindings=bindings,
-                                                allow_personal=allow_personal)
+        if (await request.body()).strip():
+            bindings, allow_personal = await _compile_body(request)
+            finding, record = await drift().compile(finding_id, by=actor(caller), role_bindings=bindings,
+                                                    allow_personal=allow_personal)
+        else:
+            finding, record = await drift().compile(finding_id, by=actor(caller))
         return JSONResponse(status_code=201, content={"finding": finding.as_dict(), "summary": record.summary()})
 
 
