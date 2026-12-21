@@ -4112,6 +4112,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatStepFallback => 'خطوة';
 
   @override
+  String get chatStepWaitingForOk => 'مستنية موافقتك';
+
+  @override
+  String get chatStepApprovedBelow => 'اتوافق عليها، والنتيجة تحت';
+
+  @override
   String chatStepBlocked(String detail) {
     return 'متوقفة: $detail';
   }

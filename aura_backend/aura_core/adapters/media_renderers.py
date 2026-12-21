@@ -45,7 +45,7 @@ from ..domain.generated_documents import (
     WEBP_MEDIA_TYPE,
     XLSX_MEDIA_TYPE,
 )
-from ..domain.media import ChartSpec, RenderedFile, SheetSpec
+from ..domain.media import ChartSpec, DiagramSpec, RenderedFile, SheetSpec
 from ..ports.document_rendering import DocumentRenderError, DocumentTooLongError
 from ..text.markdown_blocks import UnsupportedElementError, detect_language, parse_markdown
 
@@ -406,6 +406,98 @@ def _nice_max(value: float) -> float:
     return 10 * base
 
 
+def _wrap(draw: Any, text: str, font: Any, width: int) -> list[str]:
+    """``text`` cut into lines no wider than ``width`` (a word longer than a line stays whole)."""
+    lines: list[str] = []
+    line = ""
+    for word in text.split():
+        trial = f"{line} {word}".strip()
+        if line and draw.textlength(trial, font=font) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    if line:
+        lines.append(line)
+    return lines or [""]
+
+
+def draw_diagram(spec: DiagramSpec, width: int = 1080) -> bytes:
+    """A workflow on white, top to bottom so it reads on a phone: a numbered box for each step (its
+    label, and its detail in smaller text), an arrow down between each two, and an arrow back up the
+    side for each loop, with its label. Every word is drawn as given, Arabic included (right to left)."""
+    from PIL import Image, ImageDraw
+
+    rtl = spec.language == "ar" or _is_rtl(spec.title)
+    title_font, label_font, detail_font, small_font = _font(46, True), _font(32, True), _font(25), _font(23)
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    loop_lanes = len(spec.loops)
+    # Room beside the boxes for the arrows back and their labels.
+    side = 70 + 46 * loop_lanes + (210 if loop_lanes else 0)
+    box_left, box_right = (60, width - side) if not rtl else (side, width - 60)
+    text_w = box_right - box_left - 48
+    title_lines = _wrap(probe, spec.title, title_font, width - 120)
+
+    boxes: list[tuple[list[str], list[str], int]] = []
+    for i, step in enumerate(spec.steps):
+        # In logical order the number comes first; drawn right to left it then sits on the right.
+        label = _wrap(probe, f"{i + 1} · {step.label}", label_font, text_w)
+        detail = _wrap(probe, step.detail, detail_font, text_w) if step.detail else []
+        boxes.append((label, detail, 36 + 42 * len(label) + 34 * len(detail)))
+    gap = 74
+    top = 60 + 58 * len(title_lines) + 30
+    height = top + sum(h for _, _, h in boxes) + gap * (len(boxes) - 1) + 60
+
+    image = Image.new("RGB", (width, height), (255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    for n, line in enumerate(title_lines):
+        _draw_text(draw, (width - 60 if rtl else 60, 50 + 58 * n), line, title_font, _INK, "ra" if rtl else "la")
+
+    blue, pale = _PALETTE[0], (239, 244, 255)
+    y = top
+    spans: list[tuple[int, int]] = []
+    for i, (label, detail, h) in enumerate(boxes):
+        draw.rounded_rectangle((box_left, y, box_right, y + h), radius=18, fill=pale, outline=blue, width=4)
+        x = box_right - 24 if rtl else box_left + 24
+        anchor = "ra" if rtl else "la"
+        ty = y + 18
+        for line in label:
+            _draw_text(draw, (x, ty), line, label_font, _INK, anchor)
+            ty += 42
+        for line in detail:
+            _draw_text(draw, (x, ty + 4), line, detail_font, _MUTED, anchor)
+            ty += 34
+        spans.append((y, y + h))
+        if i < len(boxes) - 1:
+            cx, y0, y1 = (box_left + box_right) // 2, y + h + 8, y + h + gap - 8
+            draw.line((cx, y0, cx, y1 - 14), fill=blue, width=5)
+            draw.polygon(((cx - 13, y1 - 18), (cx + 13, y1 - 18), (cx, y1)), fill=blue)
+        y += h + gap
+
+    accent = _PALETTE[1]
+    for lane, loop in enumerate(spec.loops):
+        offset = 34 + 46 * lane
+        edge = box_right if not rtl else box_left
+        lx = edge + offset if not rtl else edge - offset
+        sy = (spans[loop.source][0] + spans[loop.source][1]) // 2
+        ty_ = (spans[loop.target][0] + spans[loop.target][1]) // 2
+        draw.line(((edge, sy), (lx, sy), (lx, ty_), (edge + (14 if not rtl else -14), ty_)), fill=accent, width=4,
+                  joint="curve")
+        tip = edge
+        d = 1 if not rtl else -1
+        draw.polygon(((tip, ty_), (tip + 20 * d, ty_ - 11), (tip + 20 * d, ty_ + 11)), fill=accent)
+        if loop.label:
+            text = loop.label
+            mid = (sy + ty_) // 2
+            room = (width - lx - 24) if not rtl else (lx - 24)
+            for n, line in enumerate(_wrap(probe, text, small_font, max(120, room))[:4]):
+                _draw_text(draw, (lx + (10 if not rtl else -10), mid + 28 * n), line, small_font, accent,
+                           "la" if not rtl else "ra")
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", optimize=True)
+    return buffer.getvalue()
+
+
 def draw_chart(spec: ChartSpec, width: int = 1600, height: int = 900) -> bytes:
     """A PNG chart on white: title, axes with gridlines, a legend for several series."""
     from PIL import Image, ImageDraw
@@ -588,6 +680,15 @@ class BuiltinFileRenderer:
             data = await asyncio.to_thread(draw_chart, spec)
             preview = await asyncio.to_thread(make_thumbnail, data, PNG_MEDIA_TYPE)
         return RenderedFile(data, PNG_MEDIA_TYPE, width=1600, height=900, preview=preview, language=spec.language)
+
+    async def render_diagram(self, spec: DiagramSpec) -> RenderedFile:
+        async with self._lock:
+            data = await asyncio.to_thread(draw_diagram, spec)
+            preview = await asyncio.to_thread(make_thumbnail, data, PNG_MEDIA_TYPE)
+        width = int.from_bytes(data[16:20], "big")
+        height = int.from_bytes(data[20:24], "big")
+        return RenderedFile(data, PNG_MEDIA_TYPE, width=width, height=height, preview=preview,
+                            language=spec.language)
 
     async def thumbnail(self, data: bytes, media_type: str) -> bytes | None:
         return await asyncio.to_thread(make_thumbnail, data, media_type)

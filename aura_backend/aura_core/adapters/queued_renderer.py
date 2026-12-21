@@ -1,4 +1,4 @@
-"""``make_file``/``make_chart`` renders sent to the ``render`` Celery queue (ADR-084,
+"""``make_file``/``make_chart``/``make_diagram`` renders sent to the ``render`` Celery queue (ADR-084,
 ``AURA_GENERATED_MEDIA_RENDER_MODE=queue``).
 
 The gateway's process stays small: it sends the structured request (title, Markdown or rows, a chart
@@ -18,7 +18,7 @@ import base64
 from typing import Any, Sequence
 
 from ..domain.errors import ToolExecutionError, ValidationError
-from ..domain.media import ChartSpec, RenderedFile, SheetSpec
+from ..domain.media import ChartSpec, DiagramSpec, RenderedFile, SheetSpec
 
 __all__ = ["QueuedFileRenderer", "RENDER_TASK", "RENDER_QUEUE", "rendered_from_wire", "rendered_to_wire"]
 
@@ -98,6 +98,9 @@ class QueuedFileRenderer:
     async def render_chart(self, spec: ChartSpec) -> RenderedFile:
         return await self._call({"op": "chart", "chart": spec.as_dict()})
 
+    async def render_diagram(self, spec: DiagramSpec) -> RenderedFile:
+        return await self._call({"op": "diagram", "diagram": spec.as_dict()})
+
     async def thumbnail(self, data: bytes, media_type: str) -> bytes | None:
         # Small and bounded: done here rather than shipping image bytes through Redis.
         from .media_renderers import make_thumbnail
@@ -107,7 +110,7 @@ class QueuedFileRenderer:
 
 async def render_request(renderer: Any, request: dict[str, Any]) -> dict[str, Any]:
     """The worker side: one request through the in-process renderer, as JSON."""
-    from ..domain.media import parse_chart, parse_sheets
+    from ..domain.media import parse_chart, parse_diagram, parse_sheets
 
     try:
         op = request.get("op")
@@ -120,6 +123,9 @@ async def render_request(renderer: Any, request: dict[str, Any]) -> dict[str, An
         elif op == "chart":
             chart = request["chart"]
             rendered = await renderer.render_chart(parse_chart(chart, language=chart.get("language", "en")))
+        elif op == "diagram":
+            diagram = request["diagram"]
+            rendered = await renderer.render_diagram(parse_diagram(diagram, language=diagram.get("language", "en")))
         else:
             return {"error": "unknown render request", "kind": "validation_error"}
     except ValidationError as exc:

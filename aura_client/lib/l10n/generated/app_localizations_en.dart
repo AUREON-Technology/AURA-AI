@@ -4051,6 +4051,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatStepFallback => 'step';
 
   @override
+  String get chatStepWaitingForOk => 'Waiting for your OK';
+
+  @override
+  String get chatStepApprovedBelow => 'Approved, made below';
+
+  @override
   String chatStepBlocked(String detail) {
     return 'Blocked: $detail';
   }

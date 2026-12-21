@@ -17,6 +17,9 @@ __all__ = [
     "DOCUMENT_FORMATS",
     "ChartSpec",
     "ChartSeries",
+    "DiagramLoop",
+    "DiagramSpec",
+    "DiagramStep",
     "ImageRequest",
     "IMAGE_SHAPES",
     "RenderedFile",
@@ -25,6 +28,7 @@ __all__ = [
     "VideoScene",
     "VideoSpec",
     "parse_chart",
+    "parse_diagram",
     "parse_sheets",
     "parse_video",
 ]
@@ -47,6 +51,9 @@ MAX_CHART_POINTS = 60
 MAX_CHART_SERIES = 6
 MAX_LABEL_CHARS = 60
 MAX_PROMPT_CHARS = 1_000
+MAX_DIAGRAM_STEPS = 12
+MAX_DIAGRAM_LOOPS = 4
+MAX_DIAGRAM_DETAIL = 140
 MAX_SCENES = 12
 MAX_SCENE_TEXT = 300
 
@@ -93,6 +100,39 @@ class ChartSpec:
             "kind": self.kind, "title": self.title, "labels": list(self.labels),
             "series": [{"name": s.name, "values": list(s.values)} for s in self.series],
             "x_label": self.x_label, "y_label": self.y_label, "language": self.language,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class DiagramStep:
+    label: str
+    detail: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class DiagramLoop:
+    """An arrow back from a later step to an earlier one ("on a failure, back to planning")."""
+
+    source: int
+    target: int
+    label: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class DiagramSpec:
+    """A workflow drawn by AURA itself (``make_diagram``): steps top to bottom, an arrow between each
+    two, and arrows back where steps repeat. Every word is the model's own text, drawn exactly."""
+
+    title: str
+    steps: tuple[DiagramStep, ...]
+    loops: tuple[DiagramLoop, ...] = ()
+    language: str = "en"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "title": self.title, "language": self.language,
+            "steps": [{"label": s.label, "detail": s.detail} for s in self.steps],
+            "loops": [{"from": l.source + 1, "to": l.target + 1, "label": l.label} for l in self.loops],
         }
 
 
@@ -260,6 +300,47 @@ def parse_chart(raw: Mapping[str, Any], *, language: str = "en") -> ChartSpec:
         y_label=_text(raw.get("y_label"), "the y-axis label", MAX_LABEL_CHARS, required=False),
         language=language,
     )
+
+
+def parse_diagram(raw: Mapping[str, Any], *, language: str = "en") -> DiagramSpec:
+    """A diagram from the model's arguments: ``title``, ``steps`` (``[{"label", "detail"?}]``, or plain
+    strings) and ``loops`` (``[{"from", "to", "label"?}]``, 1-based step numbers, back to an earlier step)."""
+    if not isinstance(raw, Mapping):
+        raise ValidationError("a diagram is an object")
+    title = _text(raw.get("title"), "the diagram title", 120)
+    steps_raw = raw.get("steps")
+    if not isinstance(steps_raw, Sequence) or isinstance(steps_raw, (str, bytes)) or len(steps_raw) < 2:
+        raise ValidationError("a diagram needs at least two steps")
+    if len(steps_raw) > MAX_DIAGRAM_STEPS:
+        raise ValidationError(f"a diagram has at most {MAX_DIAGRAM_STEPS} steps")
+    steps: list[DiagramStep] = []
+    for item in steps_raw:
+        if isinstance(item, str):
+            item = {"label": item}
+        if not isinstance(item, Mapping):
+            raise ValidationError("each step is a label, or an object with a label and a detail")
+        steps.append(DiagramStep(
+            label=_text(item.get("label"), "a step label", MAX_LABEL_CHARS),
+            detail=_text(item.get("detail"), "a step detail", MAX_DIAGRAM_DETAIL, required=False),
+        ))
+    loops_raw = raw.get("loops") or ()
+    if not isinstance(loops_raw, Sequence) or isinstance(loops_raw, (str, bytes)):
+        raise ValidationError("loops must be a list")
+    if len(loops_raw) > MAX_DIAGRAM_LOOPS:
+        raise ValidationError(f"a diagram has at most {MAX_DIAGRAM_LOOPS} loops")
+    loops: list[DiagramLoop] = []
+    for item in loops_raw:
+        if not isinstance(item, Mapping):
+            raise ValidationError("each loop is an object with from and to")
+        source, target = item.get("from"), item.get("to")
+        if (isinstance(source, bool) or isinstance(target, bool) or not isinstance(source, int)
+                or not isinstance(target, int)):
+            raise ValidationError("a loop's from and to are step numbers")
+        if not (1 <= target < source <= len(steps)):
+            raise ValidationError("a loop goes from a later step back to an earlier one")
+        loops.append(DiagramLoop(source - 1, target - 1,
+                                 _text(item.get("label"), "a loop label", MAX_LABEL_CHARS, required=False)))
+    return DiagramSpec(title=title, steps=tuple(steps), loops=tuple(loops), language=language)
 
 
 def parse_video(raw_scenes: Any, *, title: str, language: str, max_seconds: int) -> VideoSpec:

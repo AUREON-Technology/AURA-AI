@@ -274,12 +274,18 @@ class TurnTelemetry:
             or self.tainted
             or self.retrieval.returned_nothing
             or self.retrieval.unavailable
-            or any(not t.ok for t in self.tools)
+            or self.tool_failed
             or self.planning_failed
             or self.tool_output_dropped
             or self.unbacked_action_claim
             or self.empty_generation_fallback
         )
+
+    @property
+    def tool_failed(self) -> bool:
+        """Whether a tool call this turn really failed. A call held for the person's OK did not run, so it
+        is waiting, not failed: counting it showed "A tool AURA used failed" under a turn that only asked."""
+        return any(not t.ok and t.outcome != "awaiting_approval" for t in self.tools)
 
     @property
     def degraded_reasons(self) -> tuple[str, ...]:
@@ -289,7 +295,7 @@ class TurnTelemetry:
             ("tainted_context", self.tainted),
             ("empty_retrieval", self.retrieval.returned_nothing),
             ("knowledge_unavailable", self.retrieval.unavailable),
-            ("tool_failure", any(not t.ok for t in self.tools)),
+            ("tool_failure", self.tool_failed),
             ("planning_failed", self.planning_failed),
             ("tool_output_dropped", self.tool_output_dropped),
             ("unbacked_action_claim", self.unbacked_action_claim),

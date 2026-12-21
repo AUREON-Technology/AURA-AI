@@ -972,7 +972,8 @@ def _create_image_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
     message = goal.description.partition("\n\n")[0].strip()
     if "create_image" not in tool_names or not message:
         return []
-    if matching_media_tool(message, ["create_image"]) != "create_image":
+    # A workflow or diagram reaches make_diagram where it is offered: never a picture in its place.
+    if matching_media_tool(message, [str(n) for n in tool_names]) != "create_image":
         return []
     prompt = " ".join(message.split())[:1000]
     return [

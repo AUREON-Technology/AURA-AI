@@ -256,7 +256,7 @@ _READ_TOOLS = frozenset({"current_datetime", "search_knowledge", "recall_memory"
 # own My files, and each registers only where this deployment can serve it (pictures and the
 # sandbox ones are off until the owner turns them on).
 _DOCUMENT_TOOLS = frozenset({
-    "create_pdf", "make_file", "make_chart", "create_image", "make_files_with_code", "make_video",
+    "create_pdf", "make_file", "make_chart", "make_diagram", "create_image", "make_files_with_code", "make_video",
 })
 
 # `remember_fact` writes a durable memory record (tools/builtin.py) -- a side effect, not a read.

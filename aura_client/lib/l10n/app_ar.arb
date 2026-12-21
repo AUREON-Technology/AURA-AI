@@ -1112,6 +1112,8 @@
   "chatActionLogHealthDetail": "تسجيل الصحة: {metrics}",
   "chatListSeparator": "، ",
   "chatStepFallback": "خطوة",
+  "chatStepWaitingForOk": "مستنية موافقتك",
+  "chatStepApprovedBelow": "اتوافق عليها، والنتيجة تحت",
   "chatStepBlocked": "متوقفة: {detail}",
   "chatLoopStuck": "AURA وقف لأنه كان بيكرر نفس الخطوات.",
   "chatLoopCritic": "المراجعة الذاتية لاحظت {count} ملاحظة أثناء التشغيل.",
