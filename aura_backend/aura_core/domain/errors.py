@@ -69,6 +69,7 @@ __all__ = [
     "TurnStoppedError",
     "CloudRefusedError",
     "CLOUD_REFUSAL_CODES",
+    "ClientUpdateRequiredError",
 ]
 
 
@@ -129,6 +130,16 @@ class ConfigurationError(AuraError):
 class ValidationError(AuraError):
     kind = "validation_error"
     http_status = 422
+
+
+class ClientUpdateRequiredError(AuraError):
+    """An installed app's build is below the minimum a SuperAdmin set for its platform (426).
+
+    Raised by the gateway's client-version check (``api/client_updates.py``) before any route runs.
+    ``details`` carries ``platform``, ``build`` and ``min_build``; the app shows its update screen."""
+
+    kind = "client_update_required"
+    http_status = 426
 
 
 class PayloadTooLargeError(AuraError):

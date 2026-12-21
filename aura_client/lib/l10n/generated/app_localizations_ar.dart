@@ -11351,4 +11351,139 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get loginSavedSessionRefused =>
       'تسجيل الدخول المحفوظ على الكمبيوتر ده انتهى. ممكن يكون اتسجّل خروجه من جهاز تاني أو متستخدمش من 30 يوم. سجّل دخول تاني — كل حاجة على الجهاز ده لسه موجودة.';
+
+  @override
+  String get ideStatusUpdateReady => 'التحديث جاهز · أعد التشغيل';
+
+  @override
+  String get ideUpdateWhenQuitting => 'لما أقفل';
+
+  @override
+  String get ideUpdateWillInstallOnQuit => 'التحديث هيتثبت لما تقفل AURA.';
+
+  @override
+  String get ideSettingsUpdates => 'التحديثات';
+
+  @override
+  String appUpdateReadyTitle(String version) {
+    return 'AURA $version جاهز';
+  }
+
+  @override
+  String appUpdateReadyBody(int build) {
+    return 'الإصدار $build اتنزل من إصدارات AURA على GitHub واتراجع. Android هيطلب منك تأكد التثبيت، وبعدها AURA هيفتح تاني مكان ما كنت.';
+  }
+
+  @override
+  String get appUpdateInstall => 'ثبّت التحديث';
+
+  @override
+  String get appUpdateLater => 'بعدين';
+
+  @override
+  String appUpdateReadyMeta(String channel) {
+    return 'قناة $channel · التوقيع وSHA-256 اتراجعوا';
+  }
+
+  @override
+  String get appUpdateNeedsPermission =>
+      'اسمح لـ AURA بتثبيت التطبيقات في الصفحة اللي اتفتحت، وبعدين دوس ثبّت التحديث تاني.';
+
+  @override
+  String get appUpdateChecksumFailed =>
+      'الملف اللي اتنزل مطابقش الـ checksum بتاعه، فـ AURA مسحه. جرّب تاني بعدين.';
+
+  @override
+  String appUpdateFailed(String error) {
+    return 'معرفناش نحدّث: $error';
+  }
+
+  @override
+  String get updateRequiredTitle => 'حدّث AURA عشان تكمل';
+
+  @override
+  String updateRequiredBody(int build, int minBuild) {
+    return 'الإصدار ده ($build) مبقاش بيشتغل مع السيرفر بتاعك. محتاج الإصدار $minBuild أو أحدث.';
+  }
+
+  @override
+  String get updateRequiredDownload => 'نزّل وثبّت';
+
+  @override
+  String get updateRequiredOpenDownloads => 'افتح صفحة التنزيل';
+
+  @override
+  String get updateRequiredWhatChanged => 'إيه اللي اتغير';
+
+  @override
+  String get updateRequiredSafe =>
+      'محادثاتك وملفاتك محفوظة على السيرفر. التحديث جاي من إصدارات AURA على GitHub.';
+
+  @override
+  String get updatesTitle => 'التحديثات';
+
+  @override
+  String get updatesVersionLabel => 'الإصدار';
+
+  @override
+  String get updatesSourceBuild =>
+      'النسخة دي متعملة من الكود المصدري، فمش بتحدّث نفسها.';
+
+  @override
+  String get updatesUpToDate => 'محدّث';
+
+  @override
+  String updatesAvailable(int build) {
+    return 'الإصدار $build متاح';
+  }
+
+  @override
+  String updatesReady(int build) {
+    return 'الإصدار $build اتنزل وجاهز يتثبت';
+  }
+
+  @override
+  String get updatesChecking => 'بندوّر على تحديثات…';
+
+  @override
+  String updatesCheckFailed(String error) {
+    return 'معرفناش ندوّر على تحديثات: $error';
+  }
+
+  @override
+  String get updatesCheckNow => 'دوّر على تحديثات';
+
+  @override
+  String get updatesChannelLabel => 'قناة التحديث';
+
+  @override
+  String get updatesChannelStable => 'المستقرة';
+
+  @override
+  String get updatesChannelPreview => 'المعاينة';
+
+  @override
+  String get updatesChannelHelp =>
+      'المعاينة بتوصلها كل دمجة في main، وغالبًا كذا مرة في اليوم. المستقرة بتوصلها الإصدارات اللي بتتعتمد.';
+
+  @override
+  String get updatesAutoDownload => 'نزّل التحديثات لوحدها';
+
+  @override
+  String get updatesTrust =>
+      'التحديثات جاية من إصدارات AURA على GitHub، وAURA بيراجع توقيع كل واحد وSHA-256 بتاعه قبل ما يثبّت أي حاجة.';
+
+  @override
+  String get updatesDaemonLabel => 'الخدمة المحلية';
+
+  @override
+  String updatesDaemonBehind(int daemonBuild, int appBuild) {
+    return 'الإصدار $daemonBuild هو اللي شغال، بس التطبيق ده إصدار $appBuild. أعد تشغيل الخدمة عشان تستخدم الإصدار الجديد.';
+  }
+
+  @override
+  String get updatesDaemonUnknown => 'مش شغالة، أو قديمة ومش بتقول إصدارها';
+
+  @override
+  String get updatesDaemonRestart => 'أعد تشغيل الخدمة';
 }

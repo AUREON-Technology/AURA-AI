@@ -103,6 +103,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/platform/vector", label: "settings.tab.vector" },
       { href: "/platform/aura", label: "settings.tab.aura" },
       { href: "/platform/keys", label: "settings.tab.keys" },
+      // 2026-12-21: the lowest installed app build each platform may use (GET/PUT /admin/client/update-policy).
+      { href: "/platform/app-versions", label: "settings.tab.appVersions" },
     ],
   },
 ];

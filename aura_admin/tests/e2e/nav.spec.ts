@@ -78,6 +78,7 @@ test("a Super Admin's sections show all their tabs, and the active one is marked
     "Vector DB",
     "AURA settings",
     "Keys",
+    "App versions",
   ]);
 });
 

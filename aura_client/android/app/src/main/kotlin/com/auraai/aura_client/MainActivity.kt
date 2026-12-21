@@ -7,5 +7,6 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         IntegrityAttestationPlugin.register(flutterEngine, this)
+        AppUpdatePlugin.register(flutterEngine, this)
     }
 }

@@ -119,6 +119,11 @@ class HostAgentSession:
         #: phone's command under desktop rules.
         self.protocol: int | None = None
         self.capabilities: frozenset[str] = frozenset()
+        #: The daemon's release version and CI build number from its ``hello`` frame (``None`` for
+        #: a source build or a daemon too old to send them). Informational only: nothing is
+        #: allowed or refused by version.
+        self.version: str | None = None
+        self.build: int | None = None
         self._require_hello = require_hello
         self._hello = asyncio.Event()
         #: The paired computer this socket is (its device token's ``device_id``); ``None`` for a
@@ -139,10 +144,12 @@ class HostAgentSession:
         except Exception:  # noqa: BLE001 -- nothing above can act on a failed courtesy frame
             logger.debug("could not send cancel frame", extra={"call_id": call_id})
 
-    def declare(self, protocol: Any, capabilities: Any) -> None:
-        """Record the daemon's ``hello`` frame (audit D5)."""
+    def declare(self, protocol: Any, capabilities: Any, version: Any = None, build: Any = None) -> None:
+        """Record the daemon's ``hello`` frame (audit D5), and its version/build when sent."""
         self.protocol = protocol if isinstance(protocol, int) and not isinstance(protocol, bool) else None
         self.capabilities = frozenset(str(c) for c in capabilities or () if isinstance(c, str))
+        self.version = version[:64] if isinstance(version, str) and version else None
+        self.build = build if isinstance(build, int) and not isinstance(build, bool) and build > 0 else None
         self._hello.set()
 
     async def _require_capability(self, capability: str, purpose: str) -> None:

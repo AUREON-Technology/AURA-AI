@@ -1,7 +1,10 @@
 name: Desktop Main Channel
 
-# Every push to main that touches the desktop app (or its daemon, or the install page) builds the
-# Windows installer and publishes it on the install page, https://web.aureon-ai.tech/desktop-ide/install,
+# Publishes a Windows installer on the install page. Since the release train (release-train.yml),
+# this no longer runs on every push to main: release-promote.yml calls it with the build that just
+# became stable, so the install page and the stable update channel offer the same build. (A push
+# trigger here also made Railway's "Wait for CI" hold every backend deploy for the Windows build.)
+# The page is https://web.aureon-ai.tech/desktop-ide/install,
 # so a person can install the newest build from the website WITHOUT any access to the repository.
 #
 #   build       (Windows runner)  Flutter Windows release + aura_hostd + Inno Setup installer, then
@@ -20,8 +23,8 @@ name: Desktop Main Channel
 # loudly instead of skipping.
 #
 # What this is NOT:
-# - It is not the update channel installed apps read. That is desktop-package.yml's signed
-#   desktop-v<version> releases, marked "latest".
+# - It is not the update channel installed apps read. That is the signed channel-stable /
+#   channel-preview releases that release-train.yml and release-promote.yml publish.
 # - It is not gated like a release: no `release` environment, because it holds no update-signing
 #   key and changes nothing an installed app trusts. A main build is exactly as trustworthy as main
 #   (which the Railway auto-deploy already ships ungated). Authenticode signing is applied when the
@@ -31,21 +34,26 @@ name: Desktop Main Channel
 # /desktop-ide/download/aura-desktop-windows-x64-setup.exe, /desktop-ide/download/AURA-Desktop-Setup.cmd
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "aura_client/**"
-      - "aura_hostd/**"
-      - "aura_web/**"
-      - "scripts/AURA-Desktop-Setup.cmd"
-      - "scripts/build-web-app.sh"
-      - ".github/workflows/desktop-main-channel.yml"
+  # Called by release-promote.yml with the build that just became stable: the website then serves
+  # that build's installer (downloaded from its build-N release, not rebuilt). Run by hand with no
+  # build to rebuild from the checked-out commit, as before.
+  workflow_call:
+    inputs:
+      build:
+        description: "release-train build number whose installer the website should serve"
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       backend_url:
         description: "Backend URL to bake into the build"
         required: false
         default: "https://api.aureon-ai.tech"
+      build:
+        description: "Serve this release-train build's installer instead of building one"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -64,7 +72,57 @@ env:
   SITE_URL: https://web.aureon-ai.tech
 
 jobs:
+  # A promoted build: fetch its installer from the build-N release instead of building again, so
+  # the website serves exactly the bytes the stable channel offers.
+  from-release:
+    if: inputs.build != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD: ${{ inputs.build }}
+    steps:
+      - name: Download the build's installer and write latest.json
+        run: |
+          set -euo pipefail
+          if ! [[ "$BUILD" =~ ^[0-9]+$ ]]; then echo "::error::build must be a number, got '$BUILD'"; exit 1; fi
+          repo="${{ github.repository }}"
+          mkdir -p dist
+          gh release download "build-$BUILD" --repo "$repo" --pattern 'aura-desktop-windows-x64-*-setup.exe' --dir in
+          src="$(find in -maxdepth 1 -name '*.exe' -print -quit)"
+          if [ -z "$src" ]; then echo "::error::build-$BUILD has no Windows installer"; exit 1; fi
+          mv "$src" "dist/${INSTALLER_BASENAME}.exe"
+          commit="$(gh release view "build-$BUILD" --repo "$repo" --json targetCommitish --jq .targetCommitish)"
+          version="$(gh release view "build-$BUILD" --repo "$repo" --json name --jq .name | sed -n 's/^AURA \([0-9.]*\) build.*/\1/p')"
+          python3 - "$commit" "$version" "$BUILD" <<'PY'
+          import datetime, hashlib, json, pathlib, sys
+          commit, version, build = sys.argv[1:4]
+          exe = pathlib.Path("dist/aura-desktop-windows-x64-setup.exe")
+          data = exe.read_bytes()
+          manifest = {
+              "schema": 1,
+              "channel": "stable",
+              "commit": commit,
+              "version": f"{version}-b{build}",
+              "pubspecVersion": version,
+              "build": int(build),
+              "builtAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "installer": {"name": exe.name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)},
+          }
+          pathlib.Path("dist/latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aura-desktop-main-windows-x64
+          path: dist/
+          retention-days: 14
+
   build:
+    if: inputs.build == ''
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -207,7 +265,8 @@ jobs:
           retention-days: 14
 
   deploy-web:
-    needs: build
+    needs: [build, from-release]
+    if: always() && (needs.build.result == 'success' || needs.from-release.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Shared with web-app-main-channel.yml's deploy job: both publish the whole web image, so two
@@ -288,19 +347,21 @@ jobs:
         run: |
           set -euo pipefail
           want_size="$(python3 -c "import json; print(json.load(open('artifacts/latest.json'))['installer']['size'])")"
+          # A promoted build carries its own commit, not this run's.
+          want_commit="$(python3 -c "import json; print(json.load(open('artifacts/latest.json'))['commit'])")"
           for attempt in $(seq 1 30); do
             live="$(curl -fsS "${SITE_URL}/desktop-ide/download/latest.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['commit'])" || true)"
-            if [ "$live" = "$GITHUB_SHA" ]; then
+            if [ "$live" = "$want_commit" ]; then
               # `|| true`: a 404 while Railway swaps containers is another attempt, not the end of
               # the check (under pipefail it ended the whole step on the first one).
               got_size="$( (curl -fsSI "${SITE_URL}/desktop-ide/download/${INSTALLER_BASENAME}.exe" || true) | tr -d '\r' | awk 'tolower($1)=="content-length:" {print $2}')"
               if [ "$got_size" = "$want_size" ]; then
-                echo "Live site serves commit ${GITHUB_SHA} (installer ${got_size} bytes)."
+                echo "Live site serves commit ${want_commit} (installer ${got_size} bytes)."
                 exit 0
               fi
               echo "attempt ${attempt}: commit matches but installer size is '${got_size}', expected ${want_size}"
             else
-              echo "attempt ${attempt}: live commit is '${live}', waiting for ${GITHUB_SHA}"
+              echo "attempt ${attempt}: live commit is '${live}', waiting for ${want_commit}"
             fi
             sleep 10
           done

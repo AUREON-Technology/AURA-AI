@@ -177,6 +177,9 @@ void main() {
     expect(body.containsKey('roots'), isFalse);
     expect(body.containsKey('backend_url'), isFalse);
     expect(jsonEncode(body), isNot(contains(workspaceRoot)));
+    // The release it is (empty/0 for this source build) is not sensitive and answers here too.
+    expect(body['version'], '');
+    expect(body['build'], 0);
   });
 
   test('GET /status with the token reports roots', () async {
@@ -184,6 +187,8 @@ void main() {
     expect(status, 200);
     expect((body['roots'] as List).length, 1);
     expect(body.containsKey('backend_url'), isTrue);
+    expect(body['version'], '');
+    expect(body['build'], 0);
   });
 
   test('GET /status reports credentials_rejected and last_close_code from the wired callbacks '

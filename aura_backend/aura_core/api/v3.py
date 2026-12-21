@@ -3356,6 +3356,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
     )
 
+    from .client_updates import register_client_update_ops
+
+    # 2026-12-21: the lowest installed app build served per platform (public read, console edit).
+    register_client_update_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+    )
+
     from .admin_pricing import register_pricing_ops
 
     # WP-17: prices, VAT, sales and workspace discounts, edited from the console (D-BILL-18..25).
@@ -3556,6 +3569,12 @@ def build_app(
 
     # Innermost of the edge layers, so its 422 still carries the security headers and is counted.
     app.add_middleware(RejectNulMiddleware)
+
+    # An installed app older than its platform's minimum build gets 426 before any route runs; the
+    # policy route, health, metrics and sign-in stay open to it (api/client_updates.py).
+    from .client_updates import ClientVersionMiddleware
+
+    app.add_middleware(ClientVersionMiddleware, policy=container.client_updates.policy)
 
     # Fail closed where the app may be the edge: a production-like deployment without a token
     # hides the endpoint (token=None answers 404 to everyone) instead of publishing it.
