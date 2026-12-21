@@ -118,6 +118,7 @@ REFUSED_IF_SET_FIELDS: dict[str, str] = {
     "image_description_storage": "goes with the kept image descriptions, a chat's turns only (ADR-082)",
     "response_schema": "a structured-output request is not accepted on the task route",
     "pinned_model": "the person's pinned model would be dropped and another one would answer",
+    "pinned_skill": "the skill the person picked for a chat would be dropped and another matched",
     "confirm_model_override": "the person's confirmation to send content above a model's ceiling "
                               "would be dropped",
     "retry_of": "a chat retry link is not a task link",
