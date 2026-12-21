@@ -116,12 +116,13 @@ jobs:
           if [ "$ALL_APPS" != "true" ] && [ -n "$prev" ]; then
             files="$(gh api "repos/$repo/compare/$prev...$SHA" --jq '[.files[].filename] | join("\n")' || echo "__all__")"
             count="$(printf '%s\n' "$files" | grep -c . || true)"
-            if [ "$files" != "__all__" ] && [ "$count" -lt 300 ] && ! printf '%s\n' "$files" | grep -Eq '^(\.github/workflows/release-train\.yml|scripts/desktop_update_manifest\.py)$'; then
-              has() { printf '%s\n' "$files" | grep -Eq "$1"; }
+            if [ "$files" != "__all__" ] && [ "$count" -lt 300 ] && ! grep -Eq '^(\.github/workflows/release-train\.yml|scripts/desktop_update_manifest\.py)$' <<<"$files"; then
+              has() { grep -Eq "$1" <<<"$files"; }
               has '^(aura_client/|aura_hostd/)' && desktop=true || desktop=false
               has '^aura_hostd/' && hostd=true || hostd=false
               # A change only under the desktop platform folders does not need a new phone build.
-              printf '%s\n' "$files" | grep '^aura_client/' | grep -Evq '^aura_client/(windows|linux|macos)/' && android=true || android=false
+              client_files="$(grep '^aura_client/' <<<"$files" || true)"
+              if [ -n "$client_files" ] && grep -Evq '^aura_client/(windows|linux|macos)/' <<<"$client_files"; then android=true; else android=false; fi
             fi
           fi
           if [ "$desktop$hostd$android" = "falsefalsefalse" ]; then
@@ -517,11 +518,11 @@ jobs:
           ls out/*.json > /dev/null 2>&1 || exit 0
           repo="${{ github.repository }}"
           tag="build-${BUILD}"
-          files=$(find artifacts -type f)
+          mapfile -t files < <(find artifacts -type f)
           gh release create "$tag" --repo "$repo" --target "$SHA" --prerelease --latest=false \
             --title "AURA ${VERSION} build ${BUILD}" \
             --notes "Automatic build of ${SHA} for the preview channel. Each file's SHA-256 is in the signed *-update.json manifests." \
-            $files out/*.json out/*.json.sig
+            "${files[@]}" out/*.json out/*.json.sig
           # The channel release the apps read. Created once; its files are replaced per build.
           if ! gh release view channel-preview --repo "$repo" > /dev/null 2>&1; then
             gh release create channel-preview --repo "$repo" --target "$SHA" --prerelease --latest=false \

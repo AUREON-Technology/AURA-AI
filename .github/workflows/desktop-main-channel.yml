@@ -91,7 +91,8 @@ jobs:
           repo="${{ github.repository }}"
           mkdir -p dist
           gh release download "build-$BUILD" --repo "$repo" --pattern 'aura-desktop-windows-x64-*-setup.exe' --dir in
-          src="$(ls in/*.exe | head -1)"
+          src="$(find in -maxdepth 1 -name '*.exe' -print -quit)"
+          if [ -z "$src" ]; then echo "::error::build-$BUILD has no Windows installer"; exit 1; fi
           mv "$src" "dist/${INSTALLER_BASENAME}.exe"
           commit="$(gh release view "build-$BUILD" --repo "$repo" --json targetCommitish --jq .targetCommitish)"
           version="$(gh release view "build-$BUILD" --repo "$repo" --json name --jq .name | sed -n 's/^AURA \([0-9.]*\) build.*/\1/p')"
