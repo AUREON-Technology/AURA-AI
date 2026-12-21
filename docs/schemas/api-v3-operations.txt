@@ -121,6 +121,8 @@ GET /api/v3/cloud/sessions/{session_id}/files  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}/files/content  query=path  body=-  ok=200=object
 GET /api/v3/engineering/cloud-consent  query=-  body=-  ok=200=untyped
 GET /api/v3/engineering/consent  query=-  body=-  ok=200=untyped
+GET /api/v3/engineering/jobs  query=-  body=-  ok=200=object
+GET /api/v3/engineering/jobs/{job_id}/output  query=offset  body=-  ok=200=object
 GET /api/v3/engineering/policy  query=-  body=-  ok=200=untyped
 GET /api/v3/engineering/runs  query=since  body=-  ok=200=untyped
 GET /api/v3/engineering/runs/{run_id}  query=-  body=-  ok=200=untyped
@@ -297,6 +299,7 @@ POST /api/v3/cloud/sessions/{session_id}/files/undo  query=-  body=UndoRequest  
 POST /api/v3/complete  query=-  body=CodeCompletionRequest  ok=200=untyped
 POST /api/v3/engineering/cloud-consent  query=-  body=CloudConsentRequest  ok=200=untyped
 POST /api/v3/engineering/consent  query=-  body=EngineerConsentRequest  ok=200=untyped
+POST /api/v3/engineering/jobs/{job_id}/stop  query=-  body=-  ok=200=object
 POST /api/v3/engineering/workspaces  query=-  body=CreateWorkspaceRequest  ok=200=untyped
 POST /api/v3/engineering/workspaces/{workspace_id}/restart  query=-  body=-  ok=200=untyped
 POST /api/v3/engineering/workspaces/{workspace_id}/start  query=-  body=-  ok=200=untyped

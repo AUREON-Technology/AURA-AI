@@ -108,8 +108,8 @@ def build_background_job_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]
 
     @tool(
         "start_background_command",
-        "Start one shell command in the background in the workspace and return at once with its job id: "
-        "a dev server, a test watcher, a long build. Takes `command`. Read its output with "
+        "Start one shell command in the background in the workspace and return at once: a dev server, a "
+        "test watcher, a long build. Takes `command`. Returns JSON with `job_id` and the log path. Read its output with "
         "read_background_output, see all with list_background_commands, end it with stop_background_command. "
         f"At most {MAX_JOBS} run at once; one nobody reads for {IDLE_MINUTES} minutes is stopped. Not for a "
         "command you want the result of now (use run_command).",
@@ -144,7 +144,8 @@ def build_background_job_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]
         "read_background_output",
         "Read a background command's output from `offset` (characters already read; default 0). Takes "
         "`job_id`. Returns JSON with the output slice, the next offset, whether it is still running and its "
-        "exit code once it ended. Reading keeps the command alive.",
+        "exit code once it ended. Reading keeps the command alive. Not for a command run with run_command, "
+        "whose output comes back in its own result.",
         param("job_id", "string", "The id start_background_command returned.", max_length=20),
         param("offset", "integer", "Where to start reading (default 0).", required=False, default=0, minimum=0,
               maximum=1_000_000_000),
@@ -175,8 +176,9 @@ def build_background_job_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]
 
     @tool(
         "list_background_commands",
-        "List this workspace's background commands: id, command, whether each is running, its exit code and "
-        "how much output it has. Takes nothing.",
+        "List this workspace's background commands. Takes nothing. Returns JSON with `jobs`: id, command, "
+        "whether each is running, its exit code and how much output it has. Not for reading output (use "
+        "read_background_output).",
         side_effecting=False,
         timeout_s=30.0,
         max_result_chars=8_000,
@@ -187,7 +189,8 @@ def build_background_job_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]
 
     @tool(
         "stop_background_command",
-        "Stop a background command and everything it started. Takes `job_id`. Its output stays readable.",
+        "Stop a background command and everything it started. Takes `job_id`. Returns JSON with `stopped` and "
+        "the exit code. Its output stays readable. Not for a command run with run_command (it ends by itself).",
         param("job_id", "string", "The id start_background_command returned.", max_length=20),
         side_effecting=True,
         audit_target=("job_id",),
