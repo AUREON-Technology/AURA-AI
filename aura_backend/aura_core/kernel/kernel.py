@@ -25,6 +25,7 @@ side effect so it cannot be forgotten (ADR-009).
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 import json
 import re
 import time
@@ -197,6 +198,15 @@ _SESSION_CLEAN_TTL_S = 30 * 86400
 _PENDING_POST_TURN_WAIT_S = 30.0
 
 
+class _PumpFailure:
+    """An exception the execution stream raised, carried to the reader of ``_iter_execution``."""
+
+    __slots__ = ("exc",)
+
+    def __init__(self, exc: BaseException) -> None:
+        self.exc = exc
+
+
 @dataclass(frozen=True, slots=True)
 class TurnRequest:
     """One turn's input."""
@@ -227,6 +237,14 @@ class TurnRequest:
     #: over ``plan``; both ``None`` is today's behaviour. ``review`` plans and then holds the plan
     #: for the user's approval instead of executing it.
     plan_mode: str | None = None
+    #: ADR-085: the chat's permission mode (``ask`` | ``plan`` | ``edits`` | ``auto``), already checked
+    #: against the person's plan by the API layer. ``None`` is ``ask``, today's behaviour.
+    permission_mode: str | None = None
+    #: ADR-085: what the person asked to remember with this approval -- ``{"approval_id", "scope",
+    #: "pattern"}`` each -- saved as rules once the claim succeeds. Only with ``approval_ids``.
+    remember: tuple[Mapping[str, Any], ...] = ()
+    #: ADR-085 (owner pick 6): whether the person's plan allows ``always`` rules and ``auto`` (Pro and Team).
+    permission_paid: bool = True
     #: A project task's complexity (`low`/`medium`/`high`) from the plan the person approved
     #: (ADR-062). `high` makes an Engineer turn prefer the `reasoning` pool; `None` changes nothing.
     complexity: str | None = None
@@ -569,6 +587,9 @@ class KernelDependencies:
     #: window, and saving / restoring the cloud workspace around a held call. `None` -- the default,
     #: and what the container wires unless `AURA_APPROVAL_HOLD_ENABLED` -- changes nothing.
     approval_holds: Any = None
+    #: `PermissionRuleStore` (`ports/permission_rules.py`, ADR-085): where "allow for this chat" and
+    #: "always allow" answers are saved at claim time. `None` saves nothing (the approval still counts once).
+    permission_rules: Any = None
     #: `VisionEngine` (`vision/engine.py`, ADR-031). `None` means image turns fail with
     #: `dependency_unavailable`; text turns are unaffected.
     vision: Any = None
@@ -4028,6 +4049,8 @@ class AIKernel:
                 # (tools/fact_grounding.py). A delegated turn's message is another agent's task
                 # text, not something the user said, so it carries none.
                 "user_message": (request.message or "")[:8000] if request.delegation_depth == 0 else None,
+                # ADR-085: read by ``tools/permissions.py`` and the plan-step grant in the engine.
+                "permission_mode": request.permission_mode or "ask",
             },
         )
 
@@ -4425,7 +4448,11 @@ class AIKernel:
         precomposed: Any = None,
         caller_context: Sequence[CallerContext] = (),
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
-        """Yield step progress, then the outcome. Prefer ``executor.stream``."""
+        """Yield step progress, then the outcome. Prefer ``executor.stream``.
+
+        ADR-085: a command's output while it runs comes out as ``tool_output`` frames between the steps (the
+        tool reports chunks through ``context.metadata["command_output"]``); the inner stream runs in a task
+        so a long command's output is not held until its step ends."""
         deps = self._deps
         plan, confirmations = await self._plan_for(
             request, message, tools, resume, precomposed
@@ -4433,6 +4460,49 @@ class AIKernel:
         if plan is None:
             return
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
+        queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+        done = object()
+
+        def on_output(frame: Mapping[str, Any]) -> None:
+            try:
+                queue.put_nowait({"type": "tool_output", **dict(frame)})
+            except asyncio.QueueFull:
+                pass  # live output is a courtesy; the tool's own result still carries it
+
+        if context.metadata is not None:
+            context.metadata["command_output"] = on_output
+
+        async def pump() -> None:
+            try:
+                async for item in self._iter_execution_inner(request, message, tools, plan, confirmations,
+                                                              context, turn_id, correlation, tainted,
+                                                              caller_context):
+                    await queue.put(item)
+            except BaseException as exc:  # noqa: BLE001 -- handed to the reader below
+                await queue.put(_PumpFailure(exc))
+            finally:
+                await queue.put(done)
+
+        task = asyncio.ensure_future(pump())
+        try:
+            while True:
+                item = await queue.get()
+                if item is done:
+                    break
+                if isinstance(item, _PumpFailure):
+                    raise item.exc
+                yield item
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _iter_execution_inner(
+        self, request: TurnRequest, message: str, tools: Sequence[Mapping[str, Any]], plan: Any,
+        confirmations: Any, context: Any, turn_id: Any, correlation: Any, tainted: bool,
+        caller_context: Sequence[CallerContext],
+    ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
+        deps = self._deps
         handlers = self._authoring_handlers(request, message, plan, caller_context)
         extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
@@ -4534,10 +4604,29 @@ class AIKernel:
                 "call_id": call.call_id, "tool": call.tool, "arguments": dict(call.arguments),
                 "diff_preview": None, "approval_id": approval_ids[call.call_id], "review": True,
                 **describe_pending_call(call.tool, call.arguments),
+                **self._review_lock(request, call.tool, call.arguments),
             }
             for call in calls if call.call_id in approval_ids
         )
         return _ReviewHold(plan=plan, held=True, summary=summary, pending=pending)
+
+    def _review_lock(self, request: TurnRequest, tool: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+        """ADR-085: whether a planned step will still ask after the plan is approved (the always-asks
+        list), so the plan card can mark it "Asks". A step whose tool asks only after private content is
+        read cannot be known yet, and is not marked."""
+        tools = self._deps.tools
+        if tools is None:
+            return {}
+        try:
+            from ..tools.permissions import lock_reason
+
+            spec = tools.spec(tool)
+            probe = SimpleNamespace(metadata={"origin": request.origin})
+            lock = lock_reason(replace(spec, confirm_when=None), arguments, probe,
+                               host_routed=request.origin == "remote" and spec.workspace_local)
+        except Exception:  # noqa: BLE001 -- a step we cannot judge is shown as asking
+            return {"permission_lock": "outside"}
+        return {"permission_lock": lock} if lock else {}
 
     async def _plan_for(
         self,
@@ -4618,12 +4707,43 @@ class AIKernel:
         if holds is not None:
             await holds.resumed(request.approval_ids, user_id=request.user_id.value, session_id=session_id)
         resume = replace(resume, custom_agent=custom_agent)
+        if request.remember:
+            await self._remember_approvals(request, resume, session_id)
         logger.info(
             "resuming a confirmed turn",
             extra={"origin_turn_id": resume.origin_turn_id,
                    "approved_calls": len(resume.approved_call_ids)},
         )
         return resume
+
+    async def _remember_approvals(self, request: TurnRequest, resume: ResumedTurn, session_id: str | None) -> None:
+        """ADR-085: save the rules the person asked for with this approval. Never raises: a rule that
+        cannot be saved leaves the approval itself standing (the call was approved once either way)."""
+        rules = self._deps.permission_rules
+        if rules is None:
+            return
+        from ..tools.permissions import remember_rule
+
+        steps = {f"step_{s.id.value}": s for s in resume.plan.steps}
+        for item in request.remember:
+            try:
+                call_id = resume.approved_by_id.get(str(item.get("approval_id") or ""))
+                step = steps.get(call_id or "")
+                if step is None or not step.tool:
+                    continue
+                spec = self._deps.tools.spec(step.tool) if self._deps.tools is not None else None
+                if spec is None:
+                    continue
+                await remember_rule(
+                    rules, spec=spec, arguments=dict(step.arguments), owner_id=request.user_id.value,
+                    session_id=session_id, agent_ref=(request.custom_agent.id if request.custom_agent is not None
+                                                      else resume.agent),
+                    scope=str(item.get("scope") or ""), pattern=item.get("pattern"),
+                    paid=request.permission_paid, remote=request.origin == "remote", now=self._deps.clock.now(),
+                    audit=self._deps.audit, correlation_id=request.correlation_id.value if request.correlation_id else None,
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("a remembered approval could not be saved as a rule", exc_info=True)
 
     @staticmethod
     def _resumed_request(request: TurnRequest, resume: ResumedTurn) -> TurnRequest:
@@ -4690,6 +4810,14 @@ class AIKernel:
                 "diff_preview": report.diff_preview,
                 **describe_pending_call(report.tool, report.arguments, report.diff_preview),
             }
+            # ADR-085: a locked call (always asks) offers only "Allow once"; otherwise what a remembered
+            # answer would save. Older apps ignore both.
+            lock = getattr(report, "permission_lock", None)
+            suggestion = getattr(report, "rule_suggestion", None)
+            if lock:
+                entry["permission_lock"] = lock
+            elif suggestion:
+                entry["rule_suggestion"] = dict(suggestion)
             approval_id = approval_ids.get(report.call_id)
             if approval_id:
                 entry["approval_id"] = approval_id

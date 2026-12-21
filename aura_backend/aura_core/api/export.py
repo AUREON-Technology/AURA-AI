@@ -75,6 +75,7 @@ BUNDLE_SECTIONS = (
     "skills",
     "skill_proposals",
     "tool_preapprovals",
+    "permission_rules",
     "feedback",
     "shared_chats",
     "team_memberships",
@@ -328,6 +329,18 @@ def register_export_ops(
             yield {"id": p.id, "agent": p.agent_ref, "tool": p.tool, "approved_by": p.approved_by,
                    "approved_at": p.approved_at.isoformat(), "revoked_at": _iso(p.revoked_at)}
 
+    async def permission_rules(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        """The person's saved permission rules and default mode (ADR-085), revoked rules included."""
+        store = need("permission_rules")
+        mode = await store.default_mode(owner.value)
+        if mode:
+            yield {"default_mode": mode}
+        for r in await store.list_for_owner(owner.value, include_revoked=True):
+            yield {"id": r.id, "effect": r.effect, "tool": r.tool, "pattern": r.pattern, "scope": r.scope,
+                   "session_id": r.session_id, "agent": r.agent_ref, "runs": r.runs, "source": r.source,
+                   "created_at": r.created_at.isoformat(), "expires_at": _iso(r.expires_at),
+                   "revoked_at": _iso(r.revoked_at)}
+
     async def feedback(owner: Any) -> AsyncIterator[dict[str, Any]]:
         for f in await need("feedback").list_for_owner(owner, limit=_ALL):
             yield {"id": f.id, "rating": f.rating, "prompt": f.prompt, "response": f.response,
@@ -399,6 +412,8 @@ def register_export_ops(
         _Section("skill_proposals", items=skill_proposals),
         _Section("tool_preapprovals", items=tool_preapprovals,
                  note="which tools you approved for which of your agents, including ones you later revoked"),
+        _Section("permission_rules", items=permission_rules,
+                 note="the allow, ask and deny rules you saved, including ones you later revoked, and your default mode"),
         _Section("feedback", items=feedback),
         _Section("shared_chats", items=shared_chats),
         _Section("team_memberships", items=team_memberships),

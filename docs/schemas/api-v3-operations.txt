@@ -23,6 +23,7 @@ DELETE /api/v3/knowledge/documents/{document_id}/cag-pin  query=-  body=-  ok=20
 DELETE /api/v3/me/model-settings  query=-  body=-  ok=200=object
 DELETE /api/v3/memory/{memory_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/notifications/{notification_id}  query=-  body=-  ok=200=object
+DELETE /api/v3/permissions/rules/{rule_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/push/devices/{device_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/remote/desktops/{link_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/remote/phones/{link_id}  query=-  body=-  ok=200=object
@@ -152,6 +153,8 @@ GET /api/v3/models  query=-  body=-  ok=200=object
 GET /api/v3/models/{model_id}  query=-  body=-  ok=200=object
 GET /api/v3/notifications  query=cursor,kind,limit,unread  body=-  ok=200=object
 GET /api/v3/notifications/unread-count  query=-  body=-  ok=200=object
+GET /api/v3/permissions  query=-  body=-  ok=200=object
+GET /api/v3/permissions/activity  query=limit  body=-  ok=200=object
 GET /api/v3/plans  query=-  body=-  ok=200=object
 GET /api/v3/public/plans  query=-  body=-  ok=200=object
 GET /api/v3/remote/desktops  query=-  body=-  ok=200=object
@@ -310,6 +313,7 @@ POST /api/v3/memory/lessons/{memory_id}/approve  query=-  body=-  ok=200=untyped
 POST /api/v3/memory/lessons/{memory_id}/reject  query=-  body=-  ok=200=untyped
 POST /api/v3/notifications/read-all  query=-  body=-  ok=200=object
 POST /api/v3/notifications/{notification_id}/read  query=-  body=-  ok=200=object
+POST /api/v3/permissions/rules  query=-  body=-  ok=200=object
 POST /api/v3/push/devices  query=-  body=PushDeviceRequest  ok=200=untyped
 POST /api/v3/remote/desktops/{link_id}/reconnect  query=-  body=-  ok=200=object
 POST /api/v3/remote/links/{link_id}/heartbeat  query=-  body=HeartbeatRequest  ok=200=object
@@ -345,5 +349,6 @@ PUT /api/v3/agents/{agent_ref}/tool-preapprovals/{tool}  query=-  body=-  ok=200
 PUT /api/v3/engineering/policy  query=-  body=AutonomyRequest  ok=200=untyped
 PUT /api/v3/me/model-settings  query=-  body=ModelSettingsRequest  ok=200=object
 PUT /api/v3/me/notification-settings  query=-  body=SettingsRequest  ok=200=object
+PUT /api/v3/permissions/default-mode  query=-  body=-  ok=200=object
 PUT /api/v3/remote/links/{link_id}/projects/{project_id}  query=-  body=ProjectRequest  ok=200=object
 PUT /api/v3/remote/links/{link_id}/sessions/{session_id}  query=-  body=SessionRequest  ok=200=object

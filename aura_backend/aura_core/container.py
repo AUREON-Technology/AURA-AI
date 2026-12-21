@@ -260,6 +260,12 @@ class Container:
         # WP-TL-03 / ADR-077: a person's standing tool approvals per agent. Built always; nothing consults it
         # to decide a call until ADR-077 is Accepted (SEC-TL-07).
         self.tool_preapprovals = self._build_tool_preapprovals()
+        # ADR-085: saved allow/ask/deny rules and the default permission mode, and the decider the tool
+        # registry asks on every interactive call.
+        self.permission_rules = self._build_permission_rules()
+        from .tools.permissions import PermissionDecider
+
+        self.permissions = PermissionDecider(self.permission_rules, clock=self.clock.now)
         self.email, self.notifier = self._build_email()
         self.tenancy.notifier = self.notifier
         self.billing = self._build_billing()
@@ -850,6 +856,7 @@ class Container:
                 tool_confirmations=self.tool_confirmations,
                 custom_agents=self.custom_agents,
                 approval_holds=self.approval_holds,
+                permission_rules=self.permission_rules,
                 vision=self.vision,
                 chat_files=self.chat_files,
                 lesson_sink=self.lesson_sink,
@@ -2409,6 +2416,16 @@ class Container:
             store = InMemorySharedConversationStore()
         return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
 
+    def _build_permission_rules(self) -> Any:
+        """Postgres where the deployment has one (migration 0065), else in memory."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_permission_rules import PostgresPermissionRuleStore
+
+            return PostgresPermissionRuleStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.permission_rules import InMemoryPermissionRuleStore
+
+        return InMemoryPermissionRuleStore()
+
     def _build_tool_preapprovals(self) -> Any:
         """Postgres where the deployment has one (migration 0060), else in memory."""
         if self.settings.infrastructure.document_backend == "postgres":
@@ -2764,6 +2781,7 @@ class Container:
             daily_caps=dict(self.settings.tools.daily_caps),
             clock=self.clock.now,
             preapprovals=self.tool_preapprovals,  # ADR-077: asked only on an unattended, tainted call
+            permissions=self.permissions,  # ADR-085: the person's mode and saved rules, interactive calls only
             plan_daily_cap=self._plan_daily_cap,
             plan_capped_tools=self._plan_capped_tools(),
         )
