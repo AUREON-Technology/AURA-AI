@@ -68,6 +68,8 @@ env:
   # no APP_BASE_URL repository variable) hides that button; Google sign-in works either way.
   APP_BASE_URL: ${{ github.event.inputs.app_base_url || vars.APP_BASE_URL || '' }}
   UPDATE_MANIFEST_URL: https://github.com/${{ github.repository }}/releases/latest/download/desktop-update.json
+  # The key the app pins for update manifests (lib/desktop/update/update_signing_key.dart).
+  UPDATE_PUBLIC_KEY: ${{ vars.DESKTOP_UPDATE_PUBLIC_KEY || '' }}
 
 jobs:
   package-windows:
@@ -115,7 +117,8 @@ jobs:
           flutter build windows --release --dart-define=BACKEND_URL=$env:BACKEND_URL `
             --dart-define=APP_BASE_URL=$env:APP_BASE_URL `
             --dart-define=AURA_APP_VERSION=${{ steps.version.outputs.version }} `
-            --dart-define=AURA_UPDATE_MANIFEST_URL=$env:UPDATE_MANIFEST_URL
+            --dart-define=AURA_UPDATE_MANIFEST_URL=$env:UPDATE_MANIFEST_URL `
+            --dart-define=AURA_UPDATE_PUBLIC_KEY=$env:UPDATE_PUBLIC_KEY
 
       - name: Bundle aura_hostd next to the app
         run: Copy-Item aura_hostd/build/aura_hostd.exe aura_client/build/windows/x64/runner/Release/
@@ -234,7 +237,8 @@ jobs:
           flutter build linux --release --dart-define=BACKEND_URL="$BACKEND_URL" \
             --dart-define=APP_BASE_URL="$APP_BASE_URL" \
             --dart-define=AURA_APP_VERSION="${{ steps.version.outputs.version }}" \
-            --dart-define=AURA_UPDATE_MANIFEST_URL="$UPDATE_MANIFEST_URL"
+            --dart-define=AURA_UPDATE_MANIFEST_URL="$UPDATE_MANIFEST_URL" \
+            --dart-define=AURA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
 
       - name: Bundle aura_hostd next to the app
         run: install -m 0755 aura_hostd/build/aura_hostd aura_client/build/linux/x64/release/bundle/aura_hostd
@@ -281,9 +285,8 @@ jobs:
       # update check, so publishing it would strand everyone who installs it on this version.
       - name: Refuse a release built without an update signing key
         run: |
-          if grep -Eq '^const String kUpdateSigningPublicKeyBase64 = kUpdateSigningKeyPlaceholder;' \
-              aura_client/lib/desktop/update/update_signing_key.dart; then
-            echo "::error file=aura_client/lib/desktop/update/update_signing_key.dart::kUpdateSigningPublicKeyBase64 is still the placeholder: these packages could never update. Set the Ed25519 public key (the one DESKTOP_UPDATE_SIGNING_KEY signs with) and tag again."
+          if [ -z "$UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::The repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set, so these packages could never verify an update. Set it to the Ed25519 public key DESKTOP_UPDATE_SIGNING_KEY signs with, then tag again."
             exit 1
           fi
 
