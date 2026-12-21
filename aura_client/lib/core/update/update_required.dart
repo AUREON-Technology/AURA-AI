@@ -29,13 +29,18 @@ Map<String, String> clientBuildHeaders({int build = kAppBuild, String? platform}
 /// The minimum build the server asked for, once this build is known to be older; `null` while it
 /// is fine.
 class UpdateRequiredNotifier extends Notifier<int?> {
+  /// Tests stand in for a release build (a test binary is a source build, build 0).
+  @visibleForTesting
+  static int? currentBuildOverride;
+
   @override
   int? build() => null;
 
   /// Records [minBuild] when this build is older than it. Ignores a figure this build meets, so a
   /// stale answer can never lock a current app out.
-  void report(int minBuild, {int currentBuild = kAppBuild}) {
-    if (currentBuild <= 0 || minBuild <= currentBuild) return;
+  void report(int minBuild, {int? currentBuild}) {
+    final current = currentBuild ?? currentBuildOverride ?? kAppBuild;
+    if (current <= 0 || minBuild <= current) return;
     if (state == null || minBuild > state!) state = minBuild;
   }
 }
