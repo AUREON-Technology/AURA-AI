@@ -127,20 +127,27 @@ class ProjectKnowledge:
             wanted = {s.element for s in blueprint.knowledge.sources}
             for source in blueprint.knowledge.sources:
                 try:
-                    outcome, sha = await self._ingest(source.connector, source.element)
+                    outcome, sha = await self._ingest(source.connector, source.element,
+                                                      expected_sha=recorded.get(source.element))
                 except AuraError as exc:
                     logger.warning("project document not ingested",
                                    extra={"element": source.element, "kind": exc.kind})
                     failed.append((source.element, exc.kind))
                     continue
-                (unchanged if outcome == "unchanged_content" else ingested).append(source.element)
-                if source.element in recorded and recorded[source.element] != sha:
+                if outcome == _HELD:
+                    # The bytes differ from what the approved twin recorded: not ingested. The copy
+                    # already indexed (the approved one) keeps answering until a new version that
+                    # includes the new bytes is approved (adaptation tier 4).
                     drifted.append(source.element)
+                    unchanged.append(source.element)
+                    continue
+                (unchanged if outcome == "unchanged_content" else ingested).append(source.element)
             removed = await self._remove_unwanted(wanted)
         return KnowledgeSyncReport(blueprint.project.version, tuple(ingested), tuple(unchanged), tuple(removed),
                                    tuple(failed), tuple(drifted))
 
-    async def _ingest(self, connector_id: str, element: str) -> tuple[str | None, str]:
+    async def _ingest(self, connector_id: str, element: str,
+                      expected_sha: str | None = None) -> tuple[str | None, str]:
         locator = element.removeprefix(f"{connector_id}:")
         connector = await self._open(connector_id)
         try:
@@ -149,6 +156,8 @@ class ProjectKnowledge:
             document = await connector.fetch_document(locator)
         finally:
             await connector.aclose()
+        if expected_sha is not None and document.sha256 != expected_sha:
+            return _HELD, document.sha256
         extraction = self._extract(document.data, format=document.format, title=document.name)
         segments = tuple(extraction.blocks)
         if not segments:
@@ -187,6 +196,10 @@ class ProjectKnowledge:
                 logger.warning("stale project document not removed",
                                extra={"document": document.id.value, "kind": exc.kind})
         return removed
+
+
+#: ``_ingest`` outcome for a document whose bytes differ from the approved twin's record.
+_HELD = "held_changed_content"
 
 
 def _recorded_hashes(twin: ProjectTwin | None) -> Mapping[str, str]:

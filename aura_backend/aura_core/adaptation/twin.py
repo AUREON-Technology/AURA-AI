@@ -292,8 +292,12 @@ class TwinService:
         return self._project_id
 
     async def snapshot(
-        self, *, by: str, budget: DiscoveryBudget, connector_ids: Sequence[str] | None = None
+        self, *, by: str, budget: DiscoveryBudget, connector_ids: Sequence[str] | None = None,
+        progress: Any = None,
     ) -> SnapshotResult:
+        """Discover every connector (all active ones by default) and store a new twin version if
+        the structure changed. ``progress(step=..., done=..., total=...)``, when given, is awaited
+        before each connector and before the twin is built (the background job's progress bar)."""
         from ..domain.connectors import ConnectorState
 
         if connector_ids is None:
@@ -301,7 +305,14 @@ class TwinService:
             connector_ids = [r.id for r in records]
         if not connector_ids:
             raise ValidationError("no active connectors to snapshot", details={"project": self._project_id})
-        reports = [await self._discovery.discover(c, budget=budget, by=by) for c in sorted(set(connector_ids))]
+        ordered = sorted(set(connector_ids))
+        reports = []
+        for index, connector_id in enumerate(ordered):
+            if progress is not None:
+                await progress(step="discover", connector=connector_id, done=index, total=len(ordered))
+            reports.append(await self._discovery.discover(connector_id, budget=budget, by=by))
+        if progress is not None:
+            await progress(step="build_twin", done=len(ordered), total=len(ordered))
         return await self.snapshot_reports(reports, by=by)
 
     async def snapshot_reports(self, reports: Sequence[DiscoveryReport], *, by: str) -> SnapshotResult:

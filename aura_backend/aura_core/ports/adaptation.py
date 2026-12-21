@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Protocol, Sequence, runtime_checkable
+from typing import Any, Protocol, Sequence, runtime_checkable
 
+from ..domain.adaptation_ops import AdaptationJob, DriftFinding, DriftState, JobKind
 from ..domain.ausm import ProjectTwin
 from ..domain.blueprint import BlueprintState
 from ..domain.compilation import ActivePointer, BlueprintRecord
 from ..domain.twin import LabelProposal, LabelRequest, TwinVersion
 
-__all__ = ["TwinStore", "LabelingModel", "BlueprintStore"]
+__all__ = ["TwinStore", "LabelingModel", "BlueprintStore", "AdaptationOpsStore"]
 
 
 @runtime_checkable
@@ -70,3 +71,32 @@ class BlueprintStore(Protocol):
     async def activate(self, project_id: str, version: int, *, by: str, at: str) -> ActivePointer: ...
 
     async def active(self, project_id: str) -> ActivePointer | None: ...
+
+
+@runtime_checkable
+class AdaptationOpsStore(Protocol):
+    """Background jobs and drift findings (adaptation upgrade, tiers 2 and 4).
+
+    :meth:`claim` is the one atomic step: it stores ``job`` only if no job of the same kind for
+    the project is still active, and -- when ``not_since`` is given -- none was created after it,
+    so two gateway workers cannot both start the same scheduled drift check. ``True`` if stored.
+    """
+
+    async def claim(self, job: AdaptationJob, *, not_since: Any = None) -> bool: ...
+
+    async def put_job(self, job: AdaptationJob) -> None: ...
+
+    async def get_job(self, project_id: str, job_id: str) -> AdaptationJob | None: ...
+
+    async def jobs(self, project_id: str, *, kind: JobKind | None = None, limit: int = 20) -> Sequence[AdaptationJob]:
+        """Newest first."""
+        ...
+
+    async def put_finding(self, finding: DriftFinding) -> None: ...
+
+    async def get_finding(self, project_id: str, finding_id: str) -> DriftFinding | None: ...
+
+    async def findings(self, project_id: str, *, state: DriftState | None = None,
+                       limit: int = 50) -> Sequence[DriftFinding]:
+        """Newest first."""
+        ...

@@ -301,10 +301,16 @@ class TestSync:
         (root / "hr-exports" / "onboarding.txt").write_text("Probation now lasts three months.\n", "utf-8")
         edited = await project.sync(bp, twin)
         onboarding = f"{CONNECTOR}:document:onboarding.txt"
-        assert edited.ingested == (onboarding,) and edited.changed_since_discovery == (onboarding,)
+        # Bytes that differ from what the approved twin recorded are held, not ingested: the
+        # approved copy keeps answering until a version with the new bytes is approved.
+        assert edited.ingested == () and edited.changed_since_discovery == (onboarding,)
+        hits = (await project.search("how long does probation last", limit=3)).chunks
+        assert not any("three months" in h.chunk.content for h in hits)
+        # Without a recorded hash (no twin), the new bytes are read as before.
+        fresh = await project.sync(bp)
+        assert fresh.ingested == (onboarding,)
         hits = (await project.search("how long does probation last", limit=3)).chunks
         assert any("three months" in h.chunk.content for h in hits)
-        assert not any("six months" in h.chunk.content for h in hits)
 
         kept = tuple(s for s in bp.knowledge.sources if s.element != onboarding)
         narrowed = dataclasses.replace(bp, knowledge=KnowledgeSection(kept))
@@ -340,8 +346,11 @@ class TestSync:
         report = await _project(knowledge, documents, _opener(root)).sync(compiled.blueprint, twin)
         failed = dict(report.failed)
         assert failed[f"{CONNECTOR}:document:expenses-policy.md"] == "not_found"
-        assert failed[f"{CONNECTOR}:document:onboarding.txt"] == "knowledge_error"
+        # Changed bytes are held before extraction, so the unreadable copy never reaches it.
+        assert report.changed_since_discovery == (f"{CONNECTOR}:document:onboarding.txt",)
         assert len(report.ingested) == len(HR_DOCS) - 2
+        report = await _project(knowledge, documents, _opener(root)).sync(compiled.blueprint)
+        assert dict(report.failed)[f"{CONNECTOR}:document:onboarding.txt"] == "knowledge_error"
 
     async def test_a_connector_that_cannot_fetch_documents_is_a_recorded_failure(self, root, knowledge,
                                                                                   documents) -> None:

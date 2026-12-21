@@ -367,6 +367,136 @@ def register_adaptation_ops(
         require_super_admin(caller)
         return JSONResponse(content={"deleted": await registry().remove(connector_id, by=actor(caller))})
 
+    # -- background jobs and the drift watch (adaptation upgrade, tiers 2 and 4) ---------------
+
+    class JobRequest(DiscoverRequest):
+        kind: str = Field(pattern="^(snapshot|evaluate|drift_check)$")
+        connector_ids: list[str] | None = Field(default=None, max_length=32)
+        version: int | None = Field(default=None, ge=1)
+
+    def jobs() -> Any:
+        service = getattr(container, "adaptation_jobs", None)
+        if service is None:
+            registry()  # the same 503 as every other route here
+        return service
+
+    def drift() -> Any:
+        service = getattr(container, "drift_watch", None)
+        if service is None:
+            registry()
+        return service
+
+    @router.post("/admin/adaptation/jobs")
+    async def start_adaptation_job(payload: JobRequest, caller=Depends(principal)) -> JSONResponse:
+        """Start a snapshot, a gate run (``version``) or a drift check in the background. Answers
+        202 with the job at once; poll ``GET /admin/adaptation/jobs/{id}`` for progress. A second
+        job of the same kind while one runs is refused (409)."""
+        from ..domain.adaptation_ops import JobKind
+
+        require_super_admin(caller)
+        kind = JobKind(payload.kind)
+        if kind is JobKind.EVALUATE:
+            if payload.version is None:
+                raise ValidationError("an evaluate job names the blueprint version")
+            params: dict[str, Any] = {"version": payload.version}
+        elif kind is JobKind.SNAPSHOT:
+            params = payload.model_dump(exclude={"kind", "version"})
+            if params.get("connector_ids") is None:
+                params.pop("connector_ids", None)
+        else:
+            params = {}
+        job = await jobs().start(kind, by=actor(caller), params=params)
+        return JSONResponse(status_code=202, content={"job": job.as_dict()})
+
+    @router.get("/admin/adaptation/jobs")
+    async def list_adaptation_jobs(
+        caller=Depends(principal), kind: str | None = Query(default=None),
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> JSONResponse:
+        from ..domain.adaptation_ops import JobKind
+
+        require_super_admin(caller)
+        try:
+            kind_enum = JobKind(kind) if kind else None
+        except ValueError as exc:
+            raise ValidationError("unknown job kind", details={"kind": kind}) from exc
+        return JSONResponse(content={"jobs": [j.as_dict() for j in await jobs().list(kind=kind_enum, limit=limit)]})
+
+    @router.get("/admin/adaptation/jobs/{job_id}")
+    async def get_adaptation_job(job_id: str, caller=Depends(principal)) -> JSONResponse:
+        require_super_admin(caller)
+        job = await jobs().get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="job not found")
+        return JSONResponse(content={"job": job.as_dict()})
+
+    @router.post("/admin/adaptation/jobs/{job_id}/cancel")
+    async def cancel_adaptation_job(job_id: str, caller=Depends(principal)) -> JSONResponse:
+        require_super_admin(caller)
+        return JSONResponse(content={"job": (await jobs().cancel(job_id, by=actor(caller))).as_dict()})
+
+    @router.get("/admin/adaptation/overview")
+    async def adaptation_overview(caller=Depends(principal)) -> JSONResponse:
+        """What the Project Factory's first screen shows: the live blueprint, the latest twin, the
+        drift schedule, open drift findings and the jobs running now."""
+        from ..domain.adaptation_ops import DriftState
+
+        require_super_admin(caller)
+        twin_versions = await twins().versions(limit=1)
+        deployment_service = getattr(container, "blueprint_deployment", None)
+        pointer = await deployment_service.active() if deployment_service is not None else None
+        watch = getattr(container, "drift_watch", None)
+        open_findings = await watch.findings(state=DriftState.OPEN, limit=50) if watch is not None else []
+        runner = getattr(container, "adaptation_jobs", None)
+        recent = await runner.list(limit=10) if runner is not None else []
+        settings = getattr(container, "settings", None)
+        interval = settings.adaptation.drift_interval_s if settings is not None else 0.0
+        return JSONResponse(content={
+            "active": _pointer(pointer),
+            "latest_twin": to_data(twin_versions[0]) if twin_versions else None,
+            "drift": {"interval_s": interval, "open": len(open_findings),
+                      "paused_tools": sum(len(f.paused_tools) for f in open_findings)},
+            "jobs": [j.as_dict() for j in recent],
+        })
+
+    @router.get("/admin/adaptation/drift")
+    async def list_drift_findings(
+        caller=Depends(principal), state: str | None = Query(default=None),
+        limit: int = Query(default=50, ge=1, le=200),
+    ) -> JSONResponse:
+        from ..domain.adaptation_ops import DriftState
+
+        require_super_admin(caller)
+        try:
+            state_enum = DriftState(state) if state else None
+        except ValueError as exc:
+            raise ValidationError("unknown drift state", details={"state": state}) from exc
+        found = await drift().findings(state=state_enum, limit=limit)
+        return JSONResponse(content={"findings": [f.summary() for f in found]})
+
+    @router.get("/admin/adaptation/drift/{finding_id}")
+    async def get_drift_finding(finding_id: str, caller=Depends(principal)) -> JSONResponse:
+        """One finding in full: every change, the tools it touches and changed documents. Names in
+        it are the connected system's own identifiers: render them as text."""
+        require_super_admin(caller)
+        return JSONResponse(content={"finding": (await drift().get(finding_id)).as_dict()})
+
+    @router.post("/admin/adaptation/drift/{finding_id}/dismiss")
+    async def dismiss_drift_finding(finding_id: str, caller=Depends(principal)) -> JSONResponse:
+        """Keep the live version as is until the next check; paused tools resume."""
+        require_super_admin(caller)
+        return JSONResponse(content={"finding": (await drift().dismiss(finding_id, by=actor(caller))).as_dict()})
+
+    @router.post("/admin/adaptation/drift/{finding_id}/compile")
+    async def compile_from_drift(finding_id: str, request: Request, caller=Depends(principal)) -> JSONResponse:
+        """Compile a new ``proposed`` blueprint from the finding's twin (body as for compile). It
+        still needs evaluation, approval and deployment; nothing goes live from here."""
+        require_super_admin(caller)
+        bindings, allow_personal = await _compile_body(request)
+        finding, record = await drift().compile(finding_id, by=actor(caller), role_bindings=bindings,
+                                                allow_personal=allow_personal)
+        return JSONResponse(status_code=201, content={"finding": finding.as_dict(), "summary": record.summary()})
+
 
 async def _json_object(request: Any) -> dict[str, Any]:
     try:

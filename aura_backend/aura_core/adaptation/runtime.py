@@ -260,8 +260,9 @@ class GeneratedReadTool:
     """One blueprint tool, executed through its connector's :meth:`ReadConnector.read`."""
 
     def __init__(self, spec: ToolSpec, template: ReadTemplate, open_connector: Callable[[str], Any],
-                 *, metrics: Any = None) -> None:
+                 *, metrics: Any = None, paused: Callable[[str], bool] | None = None) -> None:
         self._spec = spec
+        self._paused = paused
         self._template = template
         self._open = open_connector
         self._metrics = metrics
@@ -276,6 +277,9 @@ class GeneratedReadTool:
 
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
         refuse_unrestricted(context, self._spec.name)
+        if self._paused is not None and self._paused(self._spec.name):
+            raise ToolExecutionError("this tool is paused: the connected system changed since it was approved, "
+                                     "and an administrator is reviewing the change", tool=self._spec.name)
         outcome = "error"
         try:
             connector = await self._open(self._template.connector)
@@ -407,8 +411,11 @@ class BlueprintToolMaterializer:
     """
 
     def __init__(self, *, tools: Any, open_connector: Callable[[str], Any], grace_s: float = 300.0,
-                 metrics: Any = None, knowledge: Any = None) -> None:
+                 metrics: Any = None, knowledge: Any = None,
+                 paused: Callable[[str], bool] | None = None) -> None:
         self._tools = tools
+        #: The drift watch's verdict per registered tool name (tier 4); ``None`` pauses nothing.
+        self._paused = paused
         self._open = open_connector
         self._grace_s = grace_s
         self._metrics = metrics
@@ -444,7 +451,7 @@ class BlueprintToolMaterializer:
                 version=f"bp{version}",
                 tags=("untrusted_content", "generated", "blueprint"),
                 output_schema=dict(tool.output_schema),
-            ), template, self._open, metrics=self._metrics))
+            ), template, self._open, metrics=self._metrics, paused=self._paused))
         if PROJECT_KNOWLEDGE_TOOL in self.registry_names(blueprint):
             built.append(ProjectKnowledgeTool(project_knowledge_spec(version), self._knowledge))
         return built
