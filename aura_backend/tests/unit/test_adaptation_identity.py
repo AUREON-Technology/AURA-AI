@@ -225,7 +225,8 @@ class TestTokenPath:
 
         tool = GeneratedReadTool(ToolSpec(name="bp1_api_get_employee", description="d"), _TEMPLATE, open_connector)
         context = ToolContext(user_id=UserId("alice"), correlation_id="c", deadline_s=5.0,
-                              credentials={connector_token_key("hr-api"): Credential("tok-api")})
+                              credentials={connector_token_key("hr-api"): Credential("tok-api")},
+                              allowed_tools=frozenset({"bp1_api_get_employee"}))
         await tool.execute({"employee_id": "7"}, context)
         assert connector.identities[0].delegated_token.reveal() == "tok-api"
 
@@ -354,7 +355,7 @@ class TestRoleBindings:
         call = ToolCall(ToolCallId("c1"), names[viewer_only.name], {})
 
         def context(caps):
-            return ToolContext(user_id=UserId("u"), correlation_id="c", deadline_s=5.0, capabilities=caps)
+            return ToolContext(user_id=UserId("u"), correlation_id="c", deadline_s=5.0, capabilities=caps, allowed_tools=frozenset(), allowed_tool_prefixes=frozenset({"bp"}))
 
         refused, _ = await tools.execute(call, context(manager), capabilities=manager)
         allowed, _ = await tools.execute(call, context(viewer), capabilities=viewer)

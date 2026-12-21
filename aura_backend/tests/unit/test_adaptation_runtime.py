@@ -120,7 +120,7 @@ class FakeConnector:
 
 
 def _context(*capabilities: str) -> ToolContext:
-    return ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=10.0, capabilities=capabilities)
+    return ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=10.0, capabilities=capabilities, allowed_tools=frozenset(), allowed_tool_prefixes=frozenset({"bp"}))
 
 
 @pytest.fixture
@@ -579,7 +579,8 @@ def test_the_lifecycle_through_the_api(monkeypatch) -> None:
             assert evaluated.json()["evaluation"]["passed"] is True
             assert evaluated.json()["summary"]["state"] == "evaluated"
             report = client.get(f"/api/v3/admin/blueprints/{version}/evaluation").json()
-            assert report["summary"]["suites"]["tool_contract"]["ran"] == 23
+            # 22: the salary total is not compiled any more (salary is a personal column).
+            assert report["summary"]["suites"]["tool_contract"]["ran"] == 22
             approval = client.post(f"/api/v3/admin/blueprints/{version}/request-approval").json()["approval"]
             assert client.post(f"/api/v3/admin/approvals/{approval['id']}/decide",
                                json={"approved": True}).status_code == 200

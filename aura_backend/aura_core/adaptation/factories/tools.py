@@ -250,6 +250,8 @@ def _traverse(selection, relation, view: TwinView, taken):
         raise _Drop("not_a_foreign_key")
     if via is None:
         raise _Drop("composite_key")
+    if via not in view.attributes(source.id):
+        raise _Drop("hidden_column")
     schema, table = _sql_parts(source, view)
     column = view.identifier(via)
     columns, props = _projection(view.attributes(source.id), view)
@@ -279,6 +281,8 @@ def _aggregate(selection, metric, view: TwinView, taken):
     if not isinstance(measure, str):
         raise _Drop("measure_unknown")
     attributes = view.attributes(entity.id)
+    if measure not in {view.identifier(a) for a in attributes}:
+        raise _Drop("hidden_column")  # a secret or unapproved personal measure (salary) stays unread
     status = next((a for a in attributes if a.properties.get("semantic_type") == "status"), None)
     filters, params = (), ()
     if status is not None:
@@ -332,6 +336,8 @@ def _status(selection, attribute, view: TwinView, taken):
         raise _Drop("target_missing")
     if view.kind_of(entity) is ConnectorKind.OPENAPI:
         raise _Drop("no_aggregate_operation")
+    if attribute not in view.attributes(entity.id):
+        raise _Drop("hidden_column")
     schema, table = _sql_parts(entity, view)
     column = view.identifier(attribute)
     alias = slug(column, limit=64)

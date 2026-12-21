@@ -179,12 +179,14 @@ class TestSeededBadBlueprints:
         assert _failed(report) == {"contract.lookup_employees": "row_mismatch"}
 
     async def test_an_aggregate_over_the_wrong_measure_is_blocked(self, clock) -> None:
-        bp = PILOTS["hr"][0].blueprint
-        template = next(t for t in bp.templates if t.id == "total_employees_salary")
-        aggregates = tuple(dataclasses.replace(a, column="department_id") if a.column == "salary" else a
+        # The HR pilot's salary total is no longer compiled (salary is a personal column), so the
+        # seeded mistake is made on the e-commerce pilot's product price total instead.
+        bp = PILOTS["ecommerce"][0].blueprint
+        template = next(t for t in bp.templates if t.id == "total_products_price")
+        aggregates = tuple(dataclasses.replace(a, column="stock") if a.column == "price" else a
                            for a in template.sql.aggregates)
-        report = await _evaluate(clock, blueprint=_with_template(bp, template.id, aggregates=aggregates))
-        assert _failed(report) == {"contract.total_employees_salary": "value_mismatch"}
+        report = await _evaluate(clock, "ecommerce", blueprint=_with_template(bp, template.id, aggregates=aggregates))
+        assert _failed(report) == {"contract.total_products_price": "value_mismatch"}
 
     async def test_an_over_broad_grant_is_blocked(self, clock) -> None:
         bad = _over_broad(PILOTS["hr"][0].blueprint, "role_hr_manager", "list_assets")

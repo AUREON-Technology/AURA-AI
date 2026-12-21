@@ -94,7 +94,7 @@ class DroppedItem:
     reason: str
 
     def __post_init__(self) -> None:
-        if self.kind not in ("capability", "agent", "workflow", "view"):
+        if self.kind not in ("capability", "agent", "workflow", "view", "column"):
             raise ValidationError("unknown dropped-item kind", details={"kind": self.kind})
         if not _CODE.match(self.reason):
             raise ValidationError("drop reasons are codes", details={"reason": self.reason})

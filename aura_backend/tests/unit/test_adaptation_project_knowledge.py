@@ -138,7 +138,7 @@ def _project(knowledge: KnowledgeEngine, documents, open_connector, project_id: 
 
 
 def _context(*capabilities: str) -> ToolContext:
-    return ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=10.0, capabilities=capabilities)
+    return ToolContext(user_id=UserId("u1"), correlation_id="c1", deadline_s=10.0, capabilities=capabilities, allowed_tools=frozenset(), allowed_tool_prefixes=frozenset({"bp"}))
 
 
 # ------------------------------------------------------------------------------- discovery

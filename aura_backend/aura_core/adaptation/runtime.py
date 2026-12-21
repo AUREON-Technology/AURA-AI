@@ -36,11 +36,12 @@ from ..agents.registry import AgentRegistry, AgentSpec
 from ..domain.blueprint import PROJECT_KNOWLEDGE_TOOL, Blueprint, BlueprintAgent, BlueprintTool, generated_tool_name
 from ..domain.connectors import CallerIdentity, Credential, connector_token_key
 from ..domain.errors import AuraError, ToolExecutionError, ValidationError
-from ..domain.templates import FilterOp, ReadTemplate
+from ..domain.templates import TemplateKind, FilterOp, ReadTemplate
 from ..domain.tools import ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
 from ..observability.logging import get_logger
 from ..ports.connectors import ReadConnector
 from ..ports.runtime import ToolContext
+from .factories.common import slug
 from .access import PROJECT_DATA_CAPABILITY, PROJECT_ROLE_PREFIX, agent_capabilities, tool_capability
 
 __all__ = [
@@ -245,6 +246,16 @@ def caller_identity(context: ToolContext, connector_id: str) -> CallerIdentity:
                           delegated_token=token if isinstance(token, Credential) else None)
 
 
+def refuse_unrestricted(context: ToolContext, name: str) -> None:
+    """A blueprint tool runs only for an agent whose grant names it (adaptation tier 1).
+
+    The kernel does not offer these tools to an unrestricted agent; this is the check that does
+    not trust that, so the Orchestrator cannot reach project data around the generated agents'
+    row caps and plan limits by naming a tool it was never shown."""
+    if getattr(context, "allowed_tools", None) is None:
+        raise ToolExecutionError("this tool is only available to the project's own agents", tool=name)
+
+
 class GeneratedReadTool:
     """One blueprint tool, executed through its connector's :meth:`ReadConnector.read`."""
 
@@ -264,6 +275,7 @@ class GeneratedReadTool:
         return self._template
 
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
+        refuse_unrestricted(context, self._spec.name)
         outcome = "error"
         try:
             connector = await self._open(self._template.connector)
@@ -287,7 +299,44 @@ class GeneratedReadTool:
         if self._spec.output_schema is not None and self._spec.output_schema.get("type") == "object" \
                 and isinstance(data, list):
             data = data[0] if data else {}
+        if self._template.kind is TemplateKind.HTTP:
+            data = project_to_schema(data, self._spec.output_schema)
         return json.dumps(data, ensure_ascii=False, default=str)
+
+
+def _record_fields(schema: Mapping[str, Any] | None) -> frozenset[str] | None:
+    """The fields a record may carry, or ``None`` when the schema does not list them."""
+    if not isinstance(schema, Mapping):
+        return None
+    node = schema.get("items") if schema.get("type") == "array" else schema
+    if not isinstance(node, Mapping):
+        return None
+    props = node.get("properties")
+    if not isinstance(props, Mapping) or not props:
+        return None
+    return frozenset(props)
+
+
+def project_to_schema(data: Any, schema: Mapping[str, Any] | None) -> Any:
+    """Keep only the record fields the tool's output schema declares (adaptation tier 1).
+
+    A SQL template selects its columns, so a hidden column never leaves the database. An API
+    returns whatever its server returns: this drops every field the compiler did not put in the
+    schema -- secret and unapproved personal ones included -- before the model sees the reply.
+    """
+    fields = _record_fields(schema)
+    if fields is None:
+        return data
+    def keep(record: Any) -> Any:
+        if not isinstance(record, dict):
+            return record
+        # The schema names fields by their slug (``orderId`` -> ``order_id``), the reply by the
+        # API's own spelling: either form of a declared field is kept.
+        return {k: v for k, v in record.items()
+                if isinstance(k, str) and (k in fields or slug(k, limit=64) in fields)}
+    if isinstance(data, list):
+        return [keep(r) for r in data]
+    return keep(data)
 
 
 _KNOWLEDGE_DESCRIPTION = (
@@ -315,6 +364,7 @@ class ProjectKnowledgeTool:
         return self._spec
 
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
+        refuse_unrestricted(context, self._spec.name)
         limit = int(arguments.get("limit") or 5)
         try:
             result = await self._knowledge.search(str(arguments["query"]), limit=limit)
