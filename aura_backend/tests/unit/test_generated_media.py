@@ -212,7 +212,26 @@ async def test_create_image_is_marked_ai_made(clock) -> None:
     await rig.run("create_image", prompt="a lighthouse at dawn", shape="wide")
     (doc,) = await rig.store.list("u1", 10)
     assert doc.kind == "image" and doc.ai_generated and (doc.width, doc.height) == (1024, 576)
-    assert images.prompts == ["a lighthouse at dawn"]
+    # The model cannot spell, so every prompt asks for no words (2026-12-21 picture test).
+    assert images.prompts == ["a lighthouse at dawn No words, letters, numbers or labels anywhere in the picture."]
+
+
+async def test_make_diagram_draws_the_steps_as_a_chart_file(clock) -> None:
+    rig = Rig(clock)
+    text = await rig.run("make_diagram", title="Agentic AI workflow",
+                         steps=[{"label": "Goal", "detail": "What the person wants"}, "Plan", "Act", "Check"],
+                         loops=[{"from": 4, "to": 2, "label": "on a failure"}])
+    (doc,) = await rig.store.list("u1", 10)
+    assert doc.kind == "chart" and doc.media_type == "image/png" and not doc.ai_generated
+    assert doc.width == 1080  # phone width; it grows downward with each step
+    assert "Made" in text and rig.allowance.used["files"] == 1
+
+
+async def test_make_diagram_refuses_a_loop_forward(clock) -> None:
+    rig = Rig(clock)
+    with pytest.raises(ToolExecutionError):
+        await rig.run("make_diagram", title="W", steps=["a", "b"], loops=[{"from": 1, "to": 2}])
+    assert await rig.store.list("u1", 10) == []
 
 
 async def test_a_refused_prompt_makes_nothing_and_is_recorded_without_the_prompt(clock) -> None:

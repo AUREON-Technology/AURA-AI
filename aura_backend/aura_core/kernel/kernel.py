@@ -107,7 +107,7 @@ from ..execution.agentic_loop import AgentRunContext, RunBudgetGate, _accepts
 from ..domain.approval_holds import (
     REASON_CANCELLED, REASON_EXPIRED, REASON_LOST, REASON_RESTORE_FAILED,
 )
-from ..execution.confirmations import PendingCall, PendingConfirmationStore, ResumedTurn
+from ..execution.confirmations import NEEDS_CONFIRMATION, PendingCall, PendingConfirmationStore, ResumedTurn
 from ..execution.critic import critique_answer
 from ..execution.engine import ExecutionOutcome, StepEvent
 from ..execution.loop_events import LoopEvent
@@ -619,6 +619,35 @@ PLAN_REVIEW_NOTE = (
     "and do not say or imply that any of it has been done."
 )
 
+#: ADR-084: told to the model when a tool call waits for the person's OK on the approval card. Without
+#: it the model saw nothing about the held call and wrote the whole request out in text (a long
+#: description and diagram code "to paste into a renderer") as if it could not make pictures.
+HELD_CALL_NOTE = (
+    "Execution note (from the system, not from a tool). This step is ready and waits for the "
+    "person's OK on an approval card shown under your answer:\n{steps}\n"
+    "Tell the person in one short sentence what will happen once they approve. Do not do the work "
+    "yourself in text in its place: no long description, no table, no diagram or chart code, and do "
+    "not say you cannot do it."
+)
+
+#: The words for each kind of file, in the note below. Kinds only: a file's name is the model's own
+#: wording, possibly drawn from content the turn read, so it never reaches the SYSTEM channel.
+_MADE_KIND_WORDS = {
+    "image": "a picture", "chart": "a chart or diagram", "document": "a document", "sheet": "a spreadsheet",
+    "text": "a text file", "video": "a video",
+}
+
+#: ADR-084: told to the model once this turn made files. The tool's own "say in a sentence what you
+#: made" reaches the model fenced as tool data, which it is told not to follow, so the answer went on
+#: to write the request out in text beside the picture.
+MADE_FILES_NOTE = (
+    "Execution note (from the system, not from a tool). This turn made {files}. The person already "
+    "sees each one as a card under your answer, with Open and Download. Your answer is a short "
+    "caption: one or two sentences on what was made. Do not reproduce it in text, do not give "
+    "diagram, chart or drawing code in its place, do not paste its content, a link or its id, and "
+    "do not say you cannot make pictures or files."
+)
+
 
 @dataclass(frozen=True, slots=True)
 class _ReviewHold:
@@ -1083,6 +1112,7 @@ class AIKernel:
                     for s in outcome.plan.steps
                 ]
                 execution_notes.extend(self._execution_notes(outcome))
+                execution_notes.extend(self._media_notes(outcome))
                 for report in outcome.tool_reports:
                     tool_telemetry.append(
                         ToolTelemetry(
@@ -1588,6 +1618,9 @@ class AIKernel:
                     # ADR-039: what the loop learned (stopped as stuck, tests still red) -- only
                     # the loop's own notes; the step notes are `_run_turn`'s, unchanged here.
                     execution_notes.extend(self._loop_notes(outcome))
+                    # ADR-084: what waits for the person's OK and what files were made, so the
+                    # answer is a line or a caption rather than the request written out in text.
+                    execution_notes.extend(self._media_notes(outcome))
                     await self._relieve_pressure(request, outcome)
                     plan_summary = [
                         {"id": s.id.value, "kind": str(s.kind), "status": str(s.status),
@@ -3337,6 +3370,26 @@ class AIKernel:
         return AIKernel._step_notes(outcome) + AIKernel._loop_notes(outcome)
 
     @staticmethod
+    def _held_steps(plan: Any) -> list[Any]:
+        """The plan's steps whose tool call is held for the person's OK."""
+        return [s for s in getattr(plan, "steps", ()) if getattr(s, "error_kind", None) == NEEDS_CONFIRMATION]
+
+    @staticmethod
+    def _media_notes(outcome: Any) -> list[str]:
+        """ADR-084: a note for each held call and one for the files this turn made (SYSTEM channel)."""
+        notes: list[str] = []
+        held = AIKernel._held_steps(getattr(outcome, "plan", None))
+        if held:
+            notes.append(HELD_CALL_NOTE.format(steps="\n".join(f"- {s.description}" for s in held)))
+        lookups = current_turn_lookups()
+        kinds = [str(ref.get("kind")) for ref in (lookups.generated_files if lookups is not None else ())]
+        if kinds:
+            words = list(dict.fromkeys(_MADE_KIND_WORDS.get(k, "a file") for k in kinds))
+            files = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+            notes.append(MADE_FILES_NOTE.format(files=files))
+        return notes
+
+    @staticmethod
     def _step_notes(outcome: Any) -> list[str]:
         """State, on the SYSTEM channel, which planned steps produced nothing.
 
@@ -3365,6 +3418,10 @@ class AIKernel:
         plan = getattr(outcome, "plan", None)
         if plan is None:
             return []
+        # A held call is not missing output: it waits for the person, and `_media_notes` says so.
+        # The strict note below would have the model "say plainly what it could not do" instead.
+        if AIKernel._held_steps(plan):
+            return []
         unexecuted = plan.unexecuted_steps()
         failed = plan.failed_steps
         if not unexecuted and not failed:
@@ -3382,6 +3439,11 @@ class AIKernel:
             and all(s.status is StepStatus.SUCCEEDED for s in tool_steps)
             and all(s.kind is not StepKind.TOOL for s in unexecuted)
         ):
+            lookups = current_turn_lookups()
+            if lookups is not None and lookups.generated_files:
+                # The remaining step is "answer the request", and the request was a file the turn
+                # already made: `_media_notes` asks for a caption, not the work again in text.
+                return []
             lines = [
                 "Execution note (from the system, not from a tool). The tool steps ran and their "
                 "results are in the context above. These remaining steps have no separate "

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Protocol, Sequence
 
-from ..domain.media import ChartSpec, ImageRequest, RenderedFile, SafetyVerdict, SheetSpec, VideoSpec
+from ..domain.media import ChartSpec, DiagramSpec, ImageRequest, RenderedFile, SafetyVerdict, SheetSpec, VideoSpec
 
 __all__ = ["FileRenderer", "ImageGenerator", "SandboxMediaRunner", "SandboxOutput"]
 
@@ -31,6 +31,10 @@ class FileRenderer(Protocol):
 
     async def render_chart(self, spec: ChartSpec) -> RenderedFile:
         """A PNG chart with a preview."""
+        ...
+
+    async def render_diagram(self, spec: DiagramSpec) -> RenderedFile:
+        """A PNG workflow diagram (steps top to bottom, loops back) with a preview."""
         ...
 
     async def thumbnail(self, data: bytes, media_type: str) -> bytes | None:

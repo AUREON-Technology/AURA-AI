@@ -6780,6 +6780,18 @@ abstract class AppLocalizations {
   /// **'step'**
   String get chatStepFallback;
 
+  /// Chat: a step whose tool call waits for the person's approval on the card below
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your OK'**
+  String get chatStepWaitingForOk;
+
+  /// Chat: a held step the person approved; its result is in the next reply
+  ///
+  /// In en, this message translates to:
+  /// **'Approved, made below'**
+  String get chatStepApprovedBelow;
+
   /// Chat: detail of a plan step blocked by a failed dependency; detail comes from the server
   ///
   /// In en, this message translates to:

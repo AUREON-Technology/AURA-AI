@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/markdown/answer_segments.dart';
 import 'package:aura_client/core/markdown/code_highlight.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 import 'package:aura_client/core/markdown/gated_markdown_link.dart';
@@ -26,6 +27,7 @@ import '../../data/chat_repository.dart';
 import '../../data/turn_meta.dart';
 import 'chat_image_attachments.dart';
 import 'answer_sources_view.dart';
+import 'answer_table.dart';
 import 'empty_answer_retry_card.dart';
 import 'engineer_confirmation_card.dart';
 import 'feedback_sheet.dart';
@@ -430,6 +432,7 @@ class MessageBubble extends ConsumerWidget {
                         live: isStreaming,
                         plannedSteps: turnMeta.plan.length,
                         awaitingApproval: awaitingHere,
+                        approved: turnMeta.continuedBelow,
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
@@ -685,8 +688,8 @@ class _AwaitingConfirmationHint extends StatelessWidget {
 /// Markdown whose closed fenced code blocks are laid out left-to-right whatever the message's
 /// direction: in a right-to-left paragraph a line like `foo();` would show its trailing
 /// punctuation on the wrong side (docs/plans/arabic-language_plan.md, stage 2). Prose between
-/// the blocks renders through [MarkdownBody] as before; an unclosed fence (mid-stream) stays in
-/// the prose until it closes.
+/// the blocks renders through [MarkdownBody] as before; an unclosed fence (mid-stream) is a code
+/// block to the end. Tables get [AnswerTable], which stacks rows on a phone.
 class _MarkdownWithLtrCode extends StatelessWidget {
   const _MarkdownWithLtrCode({required this.data, required this.styleSheet, this.onSource});
 
@@ -705,38 +708,43 @@ class _MarkdownWithLtrCode extends StatelessWidget {
     openGatedMarkdownLink(context, text, href);
   }
 
-  static final _fence = RegExp(r'```([^\n]*)\n([\s\S]*?)```');
-
   @override
   Widget build(BuildContext context) {
-    final matches = _fence.allMatches(data).toList();
-    if (matches.isEmpty) return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: (text, href, _) => _tapLink(context, text, href));
-
-    final children = <Widget>[];
-    var cursor = 0;
-    void prose(String text) {
-      if (text.trim().isEmpty) return;
-      children.add(MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: (text, href, _) => _tapLink(context, text, href)));
+    void tap(String text, String? href, String _) => _tapLink(context, text, href);
+    final segments = splitAnswer(data);
+    if (segments.length == 1 && segments.single is ProseSegment) {
+      return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: tap);
     }
 
-    for (final match in matches) {
-      prose(data.substring(cursor, match.start));
-      children.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
-          child: LtrContent(
-            child: ChatCodeBlock(
-              language: match.group(1)!.trim(),
-              code: match.group(2)!.trimRight(),
-              decoration: styleSheet.codeblockDecoration,
-              style: styleSheet.code,
+    // Fences are read line by line (answer_segments.dart), so a four-backtick block that shows
+    // markdown with code inside stays one block instead of spilling its inner code as prose.
+    final children = <Widget>[
+      for (final segment in segments)
+        switch (segment) {
+          ProseSegment(:final text) =>
+            MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: tap),
+          TableSegment() => Padding(
+              padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+              child: AnswerTable(
+                table: segment,
+                styleSheet: styleSheet,
+                imageBuilder: gatedMarkdownImage,
+                onTapLink: tap,
+              ),
             ),
-          ),
-        ),
-      );
-      cursor = match.end;
-    }
-    prose(data.substring(cursor));
+          CodeSegment(:final language, :final code) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+              child: LtrContent(
+                child: ChatCodeBlock(
+                  language: language,
+                  code: code,
+                  decoration: styleSheet.codeblockDecoration,
+                  style: styleSheet.code,
+                ),
+              ),
+            ),
+        },
+    ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
   }
 }

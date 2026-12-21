@@ -28,6 +28,7 @@ class StepMessages extends StatefulWidget {
     this.live = false,
     this.plannedSteps = 0,
     this.awaitingApproval = false,
+    this.approved = false,
   });
 
   final List<TurnStep> steps;
@@ -40,6 +41,17 @@ class StepMessages extends StatefulWidget {
 
   /// Whether the turn's held calls wait for the person's OK right now.
   final bool awaitingApproval;
+
+  /// Whether the person approved this turn's held calls and the work carried on in the next reply.
+  final bool approved;
+
+  /// A step whose tool call was held for the person's OK. It did not fail: it waits, so it is shown
+  /// as a plain line ("Waiting for your OK"), never as trouble with the server's hold message.
+  /// The last check is for replies saved before the frame said `awaiting_approval`.
+  static bool isHeld(TurnStep s) =>
+      s.outcome == 'awaiting_approval' ||
+      s.errorKind == 'confirmation_required' ||
+      (s.status == 'blocked' && (s.detail ?? '').contains("requires the user's explicit confirmation"));
 
   /// Frames that say how the turn was set up, not work it did.
   static const setupKinds = {'route', 'skill'};
@@ -54,7 +66,8 @@ class StepMessages extends StatefulWidget {
 class _StepMessagesState extends State<StepMessages> {
   bool _expanded = false;
 
-  static bool _isTrouble(TurnStep s) => s.status == 'failed' || s.status == 'blocked' || s.status == 'degraded';
+  static bool _isTrouble(TurnStep s) =>
+      !StepMessages.isHeld(s) && (s.status == 'failed' || s.status == 'blocked' || s.status == 'degraded');
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +77,7 @@ class _StepMessagesState extends State<StepMessages> {
     final l10n = context.l10n;
     final fold = !widget.live && !_expanded;
     final trouble = fold ? steps.where(_isTrouble).toList() : const <TurnStep>[];
+    final held = fold ? steps.where(StepMessages.isHeld).toList() : const <TurnStep>[];
     final totalMs = steps.fold<double>(0, (t, s) => t + (s.elapsedMs ?? 0));
     final work = StepMessages.workCount(steps);
     final foldText = widget.awaitingApproval && widget.plannedSteps > 0
@@ -122,9 +136,21 @@ class _StepMessagesState extends State<StepMessages> {
             ),
             steps: trouble,
             live: false,
+            approved: widget.approved,
           ),
         ],
-        if (!fold) _StepCard(key: const Key('step-messages-card'), steps: steps, live: widget.live),
+        // A held step stays in view as a plain line, so the reply shows what waits for the OK.
+        if (held.isNotEmpty) ...[
+          const SizedBox(height: AuraSpacing.xs),
+          _StepCard(key: const Key('step-messages-held'), steps: held, live: false, approved: widget.approved),
+        ],
+        if (!fold)
+          _StepCard(
+            key: const Key('step-messages-card'),
+            steps: steps,
+            live: widget.live,
+            approved: widget.approved,
+          ),
         if (!widget.live && _expanded)
           TextButton.icon(
             key: const Key('step-messages-hide'),
@@ -139,12 +165,20 @@ class _StepMessagesState extends State<StepMessages> {
 
 /// One card of steps, one line each, joined by a thin line down their icons.
 class _StepCard extends StatelessWidget {
-  const _StepCard({super.key, required this.steps, required this.live, this.header, this.trouble = false});
+  const _StepCard({
+    super.key,
+    required this.steps,
+    required this.live,
+    this.header,
+    this.trouble = false,
+    this.approved = false,
+  });
 
   final List<TurnStep> steps;
   final bool live;
   final Widget? header;
   final bool trouble;
+  final bool approved;
 
   @override
   Widget build(BuildContext context) {
@@ -169,6 +203,7 @@ class _StepCard extends StatelessWidget {
               live: live,
               inList: true,
               connectBelow: i < steps.length - 1,
+              approved: approved,
             ),
         ],
       ),
@@ -195,9 +230,19 @@ String stepSeconds(double ms) {
 /// On its own it is a small card. In a list of steps ([inList]) it is one line of that list's card,
 /// and [connectBelow] draws the thin line from its icon down to the next step's.
 class StepMessage extends StatelessWidget {
-  const StepMessage({super.key, required this.step, this.live = false, this.inList = false, this.connectBelow = false});
+  const StepMessage({
+    super.key,
+    required this.step,
+    this.live = false,
+    this.inList = false,
+    this.connectBelow = false,
+    this.approved = false,
+  });
 
   final TurnStep step;
+
+  /// For a held step: whether the person has since approved it (the work went on in the next reply).
+  final bool approved;
   final bool live;
   final bool inList;
   final bool connectBelow;
@@ -252,7 +297,9 @@ class StepMessage extends StatelessWidget {
     final command = step.tool == 'run_command' ? step.command : null;
     final path = isFileTool ? step.path : null;
     final detail = step.detail;
-    final showDetail = (step.status == 'failed' || step.status == 'blocked' || step.status == 'degraded') &&
+    final held = StepMessages.isHeld(step);
+    final showDetail = !held &&
+        (step.status == 'failed' || step.status == 'blocked' || step.status == 'degraded') &&
         detail != null &&
         detail.isNotEmpty;
     final diff = step.diff;
@@ -306,6 +353,15 @@ class StepMessage extends StatelessWidget {
                     Text(removedCount(step.removed!), style: code.copyWith(color: palette.danger)),
                 ],
               ),
+            ),
+          ),
+        if (held)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              approved ? l10n.chatStepApprovedBelow : l10n.chatStepWaitingForOk,
+              key: const Key('step-message-held'),
+              style: TextStyle(fontSize: 12, color: palette.textSecondary),
             ),
           ),
         if (showDetail)
@@ -400,6 +456,11 @@ class StepMessage extends StatelessWidget {
   }
 
   Widget _icon(AuraPalette palette) {
+    if (StepMessages.isHeld(step)) {
+      return approved
+          ? Icon(Icons.check_circle, size: 16, color: palette.success)
+          : Icon(Icons.pending_actions_outlined, size: 16, color: palette.brandOnSurfaceText);
+    }
     return switch (step.status) {
       'running' when live => CircularProgressIndicator(strokeWidth: 2, color: palette.brand),
       'succeeded' || 'done' => Icon(Icons.check_circle, size: 16, color: palette.success),
