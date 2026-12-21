@@ -921,7 +921,19 @@ class Container:
             async def _member_removed(workspace_id: str, user_id: str) -> None:
                 # D-4 / AG-123: removal, leaving and team deletion cancel the person's pending
                 # tasks that read the team, so nothing is left waiting to run or be approved.
-                await queue.cancel_team_tasks(user_id, workspace_id)
+                cancelled = await queue.cancel_team_tasks(user_id, workspace_id)
+                if not cancelled:
+                    return
+                # FR-AG-04: the person is told, in one generic notification (ids and a count, never
+                # a task's content). The timestamp keeps a second removal after a re-join from being
+                # swallowed as a duplicate of the first.
+                from .domain.notifications import NotificationKind
+
+                await self.inbox.notify(
+                    user_id, NotificationKind.MEMBERSHIP_ENDED,
+                    {"workspace_id": workspace_id, "tasks_cancelled": cancelled},
+                    dedupe_key=f"membership_ended:{workspace_id}:{int(self.clock.now().timestamp())}",
+                )
 
             self.tenancy.member_removed = _member_removed
 

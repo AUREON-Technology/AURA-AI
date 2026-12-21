@@ -41,18 +41,25 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
-from ..domain.errors import RateLimitedError
+from ..domain.errors import ConflictError, RateLimitedError
 from ..domain.cooperative_stop import StopToken, stop_scope
 from ..domain.side_effects import SideEffectLog, side_effect_scope
 from ..execution.progress import StepProgress, progress_scope
 from ..observability.logging import get_logger
 from .models import PRIORITIES, TRANSIENT_ERROR_KINDS, AgentTask, TaskOutcome, TaskStatus
 
-__all__ = ["AgentTaskQueue", "TaskQueueFullError", "is_stale"]
+__all__ = ["AgentTaskQueue", "TaskQueueFullError", "TaskStateMovedError", "is_stale"]
 
 logger = get_logger("tasks.queue")
 
 Runner = Callable[[AgentTask, Mapping[str, Any]], Awaitable[TaskOutcome]]
+
+
+class TaskStateMovedError(ConflictError):
+    """409: the task's status changed between the caller reading it and queueing it again (another
+    approve or retry won, or it was cancelled). The caller reloads and decides again (FR-AG-02)."""
+
+    kind = "task_state_moved"
 
 
 class TaskQueueFullError(RateLimitedError):
@@ -261,16 +268,36 @@ class AgentTaskQueue:
 
     async def requeue(
         self, task: AgentTask, spec: Mapping[str, Any], *, reservation: Any = None,
-        release: Callable[[Any], Awaitable[None]] | None = None,
+        release: Callable[[Any], Awaitable[None]] | None = None, expected_status: str | None = None,
     ) -> AgentTask:
-        """Queue an existing task again (an approval resumes it). Same bounds as :meth:`submit`."""
+        """Queue an existing task again (an approval resumes it). Same bounds as :meth:`submit`.
+
+        With ``expected_status`` the move to ``queued`` is compare-and-set (FR-AG-02, AG-103,
+        AG-111): it is written only if the stored record is still in that status and unchanged since
+        it was read here, so two concurrent approves or retries queue the task once and a cancel that
+        lands first is not overwritten. A lost race raises :class:`TaskStateMovedError` (409)."""
         await self.start()
         self._admit(task.owner)
         await self._admit_shared(task)
         entry = self._enter(task, reservation, release)
         try:
+            version = None
+            if expected_status is not None:
+                current, version = await self._store.get_versioned(task.owner, task.id)
+                if current is None or current.status != expected_status:
+                    raise TaskStateMovedError(
+                        "the task changed while it was being queued; reload it and try again",
+                        details={"expected": expected_status, "status": current.status if current else None},
+                    )
             await self._store.set_spec(task.owner, task.id, spec)
-            await self._store.save(task.with_(orphaned=False))
+            queued = task.with_(orphaned=False)
+            if expected_status is None:
+                await self._store.save(queued)
+            elif not await self._store.save_if(queued, version):
+                raise TaskStateMovedError(
+                    "the task changed while it was being queued; reload it and try again",
+                    details={"expected": expected_status},
+                )
             await self._keep_reservation(task, reservation)
         except BaseException:
             self._pending.pop(task.id, None)
