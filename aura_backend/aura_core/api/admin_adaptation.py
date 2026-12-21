@@ -283,7 +283,9 @@ def register_adaptation_ops(
         record = await service.get(container.twins.project_id, version)
         if record is None:
             raise HTTPException(status_code=404, detail="blueprint version not found")
-        return JSONResponse(content={"summary": record.summary(), "record": to_data(record)})
+        found = await twins().get(record.blueprint.project.twin_version)
+        access = data_access(record, found[1] if found else None)
+        return JSONResponse(content={"summary": record.summary(), "record": to_data(record), "data_access": access})
 
     def deployment() -> Any:
         service = getattr(container, "blueprint_deployment", None)
@@ -496,6 +498,56 @@ def register_adaptation_ops(
         finding, record = await drift().compile(finding_id, by=actor(caller), role_bindings=bindings,
                                                 allow_personal=allow_personal)
         return JSONResponse(status_code=201, content={"finding": finding.as_dict(), "summary": record.summary()})
+
+
+def data_access(record: Any, twin: Any) -> list[dict[str, Any]]:
+    """Per table a blueprint reads: the columns its tools show and the ones it hides, and why.
+
+    What the review screen's "Data this blueprint can read" table shows. Names are the connected
+    system's own identifiers (render them as text)."""
+    from ..domain.ausm import ElementKind
+
+    tables: dict[tuple[str, str, str], dict[str, Any]] = {}
+    entity_of: dict[tuple[str, str, str], str] = {}
+    by_id: dict[str, Any] = {}
+    if twin is not None:
+        by_id = {e.id: e for e in twin.elements}
+        for element in twin.of_kind(ElementKind.ENTITY):
+            schema = element.properties.get("schema")
+            name = element.properties.get("identifier")
+            if isinstance(name, str):
+                entity_of[(element.source_id, str(schema), name)] = element.id
+
+    def row(connector: str, schema: str, table: str) -> dict[str, Any]:
+        key = (connector, schema, table)
+        if key not in tables:
+            tables[key] = {"connector": connector, "schema": schema, "table": table,
+                           "entity": entity_of.get(key), "shown": set(), "secret": set(), "personal": set()}
+        return tables[key]
+
+    for template in record.blueprint.templates:
+        sql = template.sql
+        if sql is None:
+            continue
+        entry = row(template.connector, sql.schema, sql.table)
+        entry["shown"].update(c.name for c in sql.columns)
+        entry["shown"].update(a.column for a in sql.aggregates if a.column)
+    for dropped in record.dropped:
+        if dropped.kind != "column":
+            continue
+        attribute = by_id.get(dropped.key)
+        entity = by_id.get(attribute.parent) if attribute is not None and attribute.parent else None
+        if attribute is None or entity is None:
+            continue
+        entry = row(entity.source_id, str(entity.properties.get("schema")), str(entity.properties.get("identifier")))
+        column = str(attribute.properties.get("identifier") or attribute.locator)
+        entry["secret" if dropped.reason == "secret_column" else "personal"].add(column)
+    out = []
+    for key in sorted(tables):
+        entry = tables[key]
+        out.append({**entry, "shown": sorted(entry["shown"]), "secret": sorted(entry["secret"]),
+                    "personal": sorted(entry["personal"])})
+    return out
 
 
 async def _json_object(request: Any) -> dict[str, Any]:
