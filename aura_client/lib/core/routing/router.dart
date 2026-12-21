@@ -69,6 +69,7 @@ import '../../features/settings/presentation/tools_page.dart';
 import '../../features/workspaces/presentation/invite_accept_page.dart';
 import '../../features/workspaces/presentation/pending_invite.dart';
 import '../../features/approvals/presentation/approvals_page.dart';
+import '../../features/permissions/presentation/permissions_page.dart';
 import '../../features/workspaces/presentation/plan_page.dart';
 import '../../features/workspaces/presentation/shared_chats_page.dart';
 import '../../features/workspaces/presentation/team_settings_page.dart';
@@ -813,6 +814,8 @@ const _desktopScreens = [
   '/engineer-daemon',
   // Account screens of the customer workspace (SaaS P1-F2).
   '/workspaces', '/plan', '/sign-in-methods', '/two-step', '/invite', '/team-chats', '/approvals',
+  // Settings > Permissions (ADR-085), beside Approvals in the IDE's Settings.
+  '/permissions',
   // The agent tasks (WP-04, FR-002): the IDE's Tasks panel opens a task here, and so does a tap on
   // a "plan ready" or "approval needed" alert -- without this a task the server holds for the
   // person had no way to be seen or approved on Windows or Linux.
@@ -988,6 +991,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(path: '/plan', builder: (context, state) => const PlanPage()),
           GoRoute(path: '/approvals', builder: (context, state) => const ApprovalsPage()),
+          // ADR-085: the default permission mode, saved rules, the always-asks list and activity.
+          // `?session=` names the chat it was opened from, for a "This chat" rule.
+          GoRoute(
+            path: '/permissions',
+            builder: (context, state) => PermissionsPage(sessionId: state.uri.queryParameters['session']),
+          ),
           GoRoute(path: '/sign-in-methods', builder: (context, state) => const LinkedAccountsPage()),
           GoRoute(path: '/two-step', builder: (context, state) => const TwoStepPage()),
           GoRoute(path: '/invite', builder: (context, state) => InviteAcceptPage(token: state.uri.queryParameters['token'])),

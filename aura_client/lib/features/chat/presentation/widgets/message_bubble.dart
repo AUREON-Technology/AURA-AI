@@ -433,6 +433,7 @@ class MessageBubble extends ConsumerWidget {
                         plannedSteps: turnMeta.plan.length,
                         awaitingApproval: awaitingHere,
                         approved: turnMeta.continuedBelow,
+                        outputScope: message.id,
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
@@ -490,6 +491,7 @@ class MessageBubble extends ConsumerWidget {
                         catalog: ref.watch(toolCatalogProvider).value ?? ToolCatalog.empty,
                         engineerRows: engineerLayout,
                         live: isStreaming,
+                        outputScope: message.id,
                       ),
                     ],
                     // What the Engineer changed, once its answer is in: each file, and every change.

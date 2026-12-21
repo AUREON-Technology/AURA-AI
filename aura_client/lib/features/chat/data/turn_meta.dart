@@ -777,6 +777,46 @@ class RiskFlag {
       );
 }
 
+/// What an approval card offers to save for a held call (ADR-085 `rule_suggestion`): the kind or tool
+/// a rule names (`command`, `edit`, `clone`, `push`, or a tool name), the narrowest pattern the
+/// server suggests (`npm test *`; null for the whole tool) and how the rule reads (`Command(npm test *)`).
+class RuleSuggestion {
+  const RuleSuggestion({required this.tool, this.pattern, required this.label});
+
+  final String tool;
+  final String? pattern;
+  final String label;
+
+  Map<String, dynamic> toJson() => {'tool': tool, 'pattern': pattern, 'label': label};
+
+  /// Null when [json] is not a suggestion this client can show (no tool).
+  static RuleSuggestion? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final tool = json['tool']?.toString() ?? '';
+    if (tool.isEmpty) return null;
+    final pattern = json['pattern']?.toString();
+    final label = json['label']?.toString();
+    return RuleSuggestion(
+      tool: tool,
+      pattern: pattern == null || pattern.trim().isEmpty ? null : pattern,
+      label: label == null || label.isEmpty ? (pattern == null ? tool : '$tool($pattern)') : label,
+    );
+  }
+}
+
+/// The always-asks keys the server sends as `permission_lock` (ADR-085). A key this client does not
+/// know still locks the call; it is only described in general words.
+const kPermissionLockKeys = [
+  'private_content',
+  'money',
+  'delete',
+  'outside',
+  'deploy',
+  'remote_device',
+  'secret',
+  'operator_rule',
+];
+
 /// One tool call the backend is holding pending the user's explicit confirmation
 /// (`TurnResult.pending_tool_calls` / the `done` SSE frame's `pending_tool_calls`) -- carries the
 /// call's actual arguments, not just its tool name, so the client can show what it's approving.
@@ -803,6 +843,15 @@ class PendingToolCall {
   // or diff. Both are absent from an older backend: the card then shows the raw detail as before.
   final String? headline;
   final List<RiskFlag> riskFlags;
+  // ADR-085: why this call is on the always-asks list (`money`, `outside`, ...). A locked call is
+  // offered only "Allow once" and "Deny", and nothing about it is remembered. Null otherwise.
+  final String? permissionLock;
+  // ADR-085: the rule "Allow for this chat" / "Always allow" would save for this call. Null from an
+  // older server, for a locked call, and where no rule fits.
+  final RuleSuggestion? ruleSuggestion;
+  // A step of a plan held for review before anything ran (`plan_mode` review, or the "Approve the
+  // plan" permission mode): the card shows the plan and approves it as a whole.
+  final bool review;
 
   const PendingToolCall({
     this.callId,
@@ -813,7 +862,12 @@ class PendingToolCall {
     this.approvalId,
     this.headline,
     this.riskFlags = const [],
+    this.permissionLock,
+    this.ruleSuggestion,
+    this.review = false,
   });
+
+  bool get locked => permissionLock != null;
 
   bool get canConfirm => approvalId != null && approvalId!.isNotEmpty;
 
@@ -826,6 +880,9 @@ class PendingToolCall {
         approvalId: approvalId,
         headline: headline,
         riskFlags: riskFlags,
+        permissionLock: permissionLock,
+        ruleSuggestion: ruleSuggestion,
+        review: review,
       );
 
   Map<String, dynamic> toJson() => {
@@ -837,6 +894,9 @@ class PendingToolCall {
         'approval_id': approvalId,
         'headline': headline,
         'risk_flags': riskFlags.map((f) => f.toJson()).toList(),
+        if (permissionLock != null) 'permission_lock': permissionLock,
+        if (ruleSuggestion != null) 'rule_suggestion': ruleSuggestion!.toJson(),
+        if (review) 'review': true,
       };
 
   factory PendingToolCall.fromJson(Map<String, dynamic> json) {
@@ -856,6 +916,12 @@ class PendingToolCall {
               .map((f) => RiskFlag.fromJson(Map<String, dynamic>.from(f)))
               .toList()
           : const [],
+      permissionLock: (json['permission_lock']?.toString() ?? '').isEmpty ? null : json['permission_lock'].toString(),
+      // A locked call never offers to remember, whatever else the entry says.
+      ruleSuggestion: (json['permission_lock']?.toString() ?? '').isEmpty
+          ? RuleSuggestion.tryParse(json['rule_suggestion'])
+          : null,
+      review: json['review'] == true,
     );
   }
 }

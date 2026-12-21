@@ -6,6 +6,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../../data/turn_meta.dart';
+import 'ansi_output.dart';
 import 'sandbox_diff_view.dart';
 import 'step_log_panel.dart';
 
@@ -29,9 +30,14 @@ class StepMessages extends StatefulWidget {
     this.plannedSteps = 0,
     this.awaitingApproval = false,
     this.approved = false,
+    this.outputScope,
   });
 
   final List<TurnStep> steps;
+
+  /// The reply these steps belong to (its message id), where a running command's output is read
+  /// from while it runs (`LiveCommandOutputs`). Null: no live output is shown.
+  final String? outputScope;
 
   /// Whether the reply is still streaming. Only then can a step be running.
   final bool live;
@@ -150,6 +156,7 @@ class _StepMessagesState extends State<StepMessages> {
             steps: steps,
             live: widget.live,
             approved: widget.approved,
+            outputScope: widget.outputScope,
           ),
         if (!widget.live && _expanded)
           TextButton.icon(
@@ -172,6 +179,7 @@ class _StepCard extends StatelessWidget {
     this.header,
     this.trouble = false,
     this.approved = false,
+    this.outputScope,
   });
 
   final List<TurnStep> steps;
@@ -179,6 +187,7 @@ class _StepCard extends StatelessWidget {
   final Widget? header;
   final bool trouble;
   final bool approved;
+  final String? outputScope;
 
   @override
   Widget build(BuildContext context) {
@@ -204,6 +213,7 @@ class _StepCard extends StatelessWidget {
               inList: true,
               connectBelow: i < steps.length - 1,
               approved: approved,
+              outputScope: outputScope,
             ),
         ],
       ),
@@ -237,9 +247,13 @@ class StepMessage extends StatelessWidget {
     this.inList = false,
     this.connectBelow = false,
     this.approved = false,
+    this.outputScope,
   });
 
   final TurnStep step;
+
+  /// Where this step's live output is read from while it runs (see [StepMessages.outputScope]).
+  final String? outputScope;
 
   /// For a held step: whether the person has since approved it (the work went on in the next reply).
   final bool approved;
@@ -278,6 +292,23 @@ class StepMessage extends StatelessWidget {
           done: l10n.chatStepEditedFile,
           failed: l10n.chatStepFileFailed,
         ),
+      'start_background_command' => pick(
+          running: l10n.chatStepStartingBackground,
+          done: l10n.chatStepStartedBackground,
+          failed: l10n.chatStepBackgroundFailed,
+        ),
+      'read_background_output' => pick(
+          running: l10n.chatStepReadingBackground,
+          done: l10n.chatStepReadBackground,
+        ),
+      'list_background_commands' => pick(
+          running: l10n.chatStepListingBackground,
+          done: l10n.chatStepListedBackground,
+        ),
+      'stop_background_command' => pick(
+          running: l10n.chatStepStoppingBackground,
+          done: l10n.chatStepStoppedBackground,
+        ),
       'web_search' => pick(running: l10n.chatStepSearchingWeb, done: l10n.chatStepSearchedWeb),
       'fetch_url' => pick(
           running: l10n.chatStepReadingPage,
@@ -294,7 +325,8 @@ class StepMessage extends StatelessWidget {
     final l10n = context.l10n;
     final code = AuraTypography.code(palette, fontSize: 12);
     final isFileTool = const {'write_file', 'write_files', 'edit_file'}.contains(step.tool);
-    final command = step.tool == 'run_command' ? step.command : null;
+    // A background command shows the command it started, like a command run in the foreground.
+    final command = const {'run_command', 'start_background_command'}.contains(step.tool) ? step.command : null;
     final path = isFileTool ? step.path : null;
     final detail = step.detail;
     final held = StepMessages.isHeld(step);
@@ -337,6 +369,14 @@ class StepMessage extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: code.copyWith(color: palette.textSecondary),
             ),
+          ),
+        // What the command prints while it runs (ADR-085), under its line; once the step ends its
+        // result shows as before.
+        if (_running && live && outputScope != null)
+          LiveStepOutput(
+            key: Key('step-message-live-output-${step.stepId}'),
+            scope: outputScope!,
+            stepId: step.stepId,
           ),
         if (path != null && path.trim().isNotEmpty)
           Padding(

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
@@ -72,7 +73,12 @@ class _SlowRevision extends ChatViewModel {
       release.future;
 
   @override
-  Future<bool> confirmTools(List<PendingToolCall> calls, {String? conversationId}) async => true;
+  Future<bool> confirmTools(
+    List<PendingToolCall> calls, {
+    String? conversationId,
+    List<ApprovalRemember> remember = const [],
+  }) async =>
+      true;
 }
 
 void main() {
