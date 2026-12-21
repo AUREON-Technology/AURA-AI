@@ -79,6 +79,8 @@ REBUILT_FIELDS: dict[str, str] = {
                    "task is charged a message, as one started by a live turn is (KAN-193)",
     "skill": "set by the kernel alone, from the skill match it makes when the task's turn runs "
              "(ADR-076); a stored task matches again rather than keep an old choice",
+    "research_query": "set by the kernel alone, from the evidence assessment it makes when the "
+                      "task's turn runs; a stored task assesses again rather than keep an old query",
 }
 
 #: Dropped on purpose, whatever their value: per-request objects that must not be stored.
