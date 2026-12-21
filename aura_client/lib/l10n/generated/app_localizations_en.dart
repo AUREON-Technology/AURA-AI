@@ -11310,4 +11310,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatAboutReducedShort => 'Reduced mode';
+
+  @override
+  String loginResumingAs(String name) {
+    return 'Signing you back in as $name';
+  }
+
+  @override
+  String get loginUseAnotherAccount => 'Use another account';
+
+  @override
+  String get loginKeepSignedIn => 'Keep me signed in on this computer';
+
+  @override
+  String get loginKeepSignedInHint =>
+      'Untick on a shared computer. You\'ll sign in each time you open AURA.';
+
+  @override
+  String get loginSavedSessionRefused =>
+      'Your saved sign-in on this computer has ended. It may have been signed out from another device or not used for 30 days. Sign in again — everything on this device is still here.';
 }

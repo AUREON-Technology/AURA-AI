@@ -18909,6 +18909,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reduced mode'**
   String get chatAboutReducedShort;
+
+  /// Login page: shown while a saved session is resumed at launch
+  ///
+  /// In en, this message translates to:
+  /// **'Signing you back in as {name}'**
+  String loginResumingAs(String name);
+
+  /// Login page resume screen: sign the saved account out and show the sign-in options
+  ///
+  /// In en, this message translates to:
+  /// **'Use another account'**
+  String get loginUseAnotherAccount;
+
+  /// Desktop sign-in page checkbox, on by default
+  ///
+  /// In en, this message translates to:
+  /// **'Keep me signed in on this computer'**
+  String get loginKeepSignedIn;
+
+  /// Desktop sign-in page: line under the keep-signed-in checkbox
+  ///
+  /// In en, this message translates to:
+  /// **'Untick on a shared computer. You\'ll sign in each time you open AURA.'**
+  String get loginKeepSignedInHint;
+
+  /// Login page banner when the saved desktop session was refused as the app opened
+  ///
+  /// In en, this message translates to:
+  /// **'Your saved sign-in on this computer has ended. It may have been signed out from another device or not used for 30 days. Sign in again — everything on this device is still here.'**
+  String get loginSavedSessionRefused;
 }
 
 class _AppLocalizationsDelegate
