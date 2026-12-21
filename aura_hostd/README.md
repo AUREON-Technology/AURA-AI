@@ -48,7 +48,45 @@ dart run bin/aura_hostd.dart trust /path/to/a/project         # allow commands b
 dart run bin/aura_hostd.dart roots                            # list granted workspace roots
 dart run bin/aura_hostd.dart run                               # connect and serve until killed
 dart run bin/aura_hostd.dart auth unpair                       # forget this computer's token here
+dart run bin/aura_hostd.dart version                           # or --version: "aura_hostd 3.0.1 (build 1234)"
+                                                               # ("aura_hostd source build" for a build from source)
 ```
+
+### Version and self-update
+
+A released binary knows which release it is: CI compiles it with
+`--define=AURA_HOSTD_VERSION=<x.y.z> --define=AURA_HOSTD_BUILD=<n>` and
+`--define=AURA_UPDATE_PUBLIC_KEY=<base64 raw 32-byte Ed25519 key>` (`lib/src/version.dart`). It
+reports them in `aura_hostd version`, in the WebSocket `hello` frame (`version`, `build`, next to
+`protocol` and `capabilities`) and in the control server's `GET /status` (`version`, `build`, also in
+the answer without the token). A source build reports `""` and `0`.
+
+A daemon installed **on its own** updates itself from the signed GitHub Releases feed:
+
+```bash
+aura_hostd update                       # check the saved channel (default stable) and install a newer build
+aura_hostd update --check               # say what it would do; exit 10 if an update is available, 0 if not
+aura_hostd update --channel preview     # switch channel (saved in config.json as update_channel) and update
+aura_hostd update --rollback            # swap back to the binary the last update replaced (<exe>.old)
+```
+
+- Feed: `<AURA_UPDATE_FEED_BASE>/channel-<channel>/hostd-update.json` (default base
+  `https://github.com/AUREON-Technology/AURA-AI/releases/download`) and its signature at the same URL
+  + `.sig`: base64 of an Ed25519 signature over the manifest's exact bytes, checked against the key
+  compiled in before the manifest is read. No key in the build: updates fail closed.
+- Manifest (schema 2): `{"schema":2,"kind":"hostd","version":"3.0.1","build":1234,"channel":"stable",
+  "commit":"<sha>","rollback":false,"platforms":{"linux-x64":{"url":"https://...","sha256":"<hex>","size":123},
+  ...}}`. Platform keys: `windows-x64`, `linux-x64`, `macos-arm64`, `macos-x64`. Builds are compared: a
+  newer build is installed; an older one only when the manifest says `"rollback": true`.
+- The binary streams to `<exe>.download` and is hashed as it arrives (size and SHA-256 must match).
+  The running exe is then renamed to `<exe>.old` and the download renamed into its place.
+  **Restart the daemon** to use the new build; nothing is stopped for you.
+- Refused (exit 2) for a daemon bundled with the desktop app (an `aura_client`/`aura_client.exe`
+  next to it -- the desktop app updates it), under `dart run`, and for a source build.
+- Exit codes: 0 up to date or applied, 10 update available (`--check`), 1 failed, 2 refused,
+  64 bad arguments.
+- While `aura_hostd run` serves, a standalone released build looks at its channel once a day and
+  only logs `update available: build N`; it never installs anything by itself.
 
 Config and granted roots persist under the platform's usual per-user config directory (see
 `lib/src/config.dart::resolveConfigDir`).

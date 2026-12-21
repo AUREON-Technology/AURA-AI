@@ -794,6 +794,15 @@ class ExecutionEngine:
             confirmed = confirmations is not None and confirmations.admits(
                 call_id, step.tool, arguments
             )
+            # ADR-085 "approve the plan": a step of the plan the person approved whose arguments were filled
+            # in from an earlier step's output runs as part of that plan, not as a fresh question -- still
+            # through every always-asks check, which a plan approval never waives.
+            plan_permitted = bool(
+                not confirmed and confirmations is not None
+                and (getattr(context, "metadata", None) or {}).get("permission_mode") == "plan"
+                and getattr(confirmations, "plan_permits", None) is not None
+                and confirmations.plan_permits(call_id, step.tool)
+            )
             # The turn's generation budget bounds *model* time: a 40 s tool must not leave the
             # answer generation with nothing. Overlapping tools share one pause.
             with paused_generation_budget(self._budget_clock):
@@ -802,6 +811,7 @@ class ExecutionEngine:
                     context,
                     capabilities=capabilities,
                     confirmed=confirmed,
+                    **({"plan_permitted": True} if plan_permitted else {}),
                 )
             return result.content, result.ok, (time.perf_counter() - started) * 1000.0, report
 

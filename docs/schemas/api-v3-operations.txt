@@ -23,6 +23,7 @@ DELETE /api/v3/knowledge/documents/{document_id}/cag-pin  query=-  body=-  ok=20
 DELETE /api/v3/me/model-settings  query=-  body=-  ok=200=object
 DELETE /api/v3/memory/{memory_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/notifications/{notification_id}  query=-  body=-  ok=200=object
+DELETE /api/v3/permissions/rules/{rule_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/push/devices/{device_id}  query=-  body=-  ok=200=untyped
 DELETE /api/v3/remote/desktops/{link_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/remote/phones/{link_id}  query=-  body=-  ok=200=object
@@ -39,6 +40,7 @@ GET /api/v3/admin/blueprints  query=limit  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/active  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/{version}  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/blueprints/{version}/evaluation  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/client/update-policy  query=-  body=-  ok=200=ClientUpdatePolicyView
 GET /api/v3/admin/cloud-retention  query=-  body=-  ok=200=object
 GET /api/v3/admin/connectors  query=state  body=-  ok=200=untyped
 GET /api/v3/admin/connectors/{connector_id}  query=-  body=-  ok=200=untyped
@@ -112,6 +114,7 @@ GET /api/v3/capabilities  query=-  body=-  ok=200=untyped
 GET /api/v3/chat/runs/{run_id}  query=-  body=-  ok=200=object
 GET /api/v3/chat/runs/{run_id}/events  query=after,limit,wait_s  body=-  ok=200=object
 GET /api/v3/chats/{session_id}/files  query=-  body=-  ok=200=object
+GET /api/v3/client/update-policy  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}/approvals  query=-  body=-  ok=200=object
@@ -120,6 +123,8 @@ GET /api/v3/cloud/sessions/{session_id}/files  query=-  body=-  ok=200=object
 GET /api/v3/cloud/sessions/{session_id}/files/content  query=path  body=-  ok=200=object
 GET /api/v3/engineering/cloud-consent  query=-  body=-  ok=200=untyped
 GET /api/v3/engineering/consent  query=-  body=-  ok=200=untyped
+GET /api/v3/engineering/jobs  query=-  body=-  ok=200=object
+GET /api/v3/engineering/jobs/{job_id}/output  query=offset  body=-  ok=200=object
 GET /api/v3/engineering/policy  query=-  body=-  ok=200=untyped
 GET /api/v3/engineering/runs  query=since  body=-  ok=200=untyped
 GET /api/v3/engineering/runs/{run_id}  query=-  body=-  ok=200=untyped
@@ -152,6 +157,8 @@ GET /api/v3/models  query=-  body=-  ok=200=object
 GET /api/v3/models/{model_id}  query=-  body=-  ok=200=object
 GET /api/v3/notifications  query=cursor,kind,limit,unread  body=-  ok=200=object
 GET /api/v3/notifications/unread-count  query=-  body=-  ok=200=object
+GET /api/v3/permissions  query=-  body=-  ok=200=object
+GET /api/v3/permissions/activity  query=limit  body=-  ok=200=object
 GET /api/v3/plans  query=-  body=-  ok=200=object
 GET /api/v3/public/plans  query=-  body=-  ok=200=object
 GET /api/v3/remote/desktops  query=-  body=-  ok=200=object
@@ -294,6 +301,7 @@ POST /api/v3/cloud/sessions/{session_id}/files/undo  query=-  body=UndoRequest  
 POST /api/v3/complete  query=-  body=CodeCompletionRequest  ok=200=untyped
 POST /api/v3/engineering/cloud-consent  query=-  body=CloudConsentRequest  ok=200=untyped
 POST /api/v3/engineering/consent  query=-  body=EngineerConsentRequest  ok=200=untyped
+POST /api/v3/engineering/jobs/{job_id}/stop  query=-  body=-  ok=200=object
 POST /api/v3/engineering/workspaces  query=-  body=CreateWorkspaceRequest  ok=200=untyped
 POST /api/v3/engineering/workspaces/{workspace_id}/restart  query=-  body=-  ok=200=untyped
 POST /api/v3/engineering/workspaces/{workspace_id}/start  query=-  body=-  ok=200=untyped
@@ -310,6 +318,7 @@ POST /api/v3/memory/lessons/{memory_id}/approve  query=-  body=-  ok=200=untyped
 POST /api/v3/memory/lessons/{memory_id}/reject  query=-  body=-  ok=200=untyped
 POST /api/v3/notifications/read-all  query=-  body=-  ok=200=object
 POST /api/v3/notifications/{notification_id}/read  query=-  body=-  ok=200=object
+POST /api/v3/permissions/rules  query=-  body=RuleBody  ok=200=object
 POST /api/v3/push/devices  query=-  body=PushDeviceRequest  ok=200=untyped
 POST /api/v3/remote/desktops/{link_id}/reconnect  query=-  body=-  ok=200=object
 POST /api/v3/remote/links/{link_id}/heartbeat  query=-  body=HeartbeatRequest  ok=200=object
@@ -332,6 +341,7 @@ POST /api/v3/workspaces/{workspace_id}/billing/store-token  query=-  body=-  ok=
 POST /api/v3/workspaces/{workspace_id}/invites  query=-  body=InviteRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=ShareRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/transfer  query=-  body=TransferRequest  ok=200=untyped
+PUT /api/v3/admin/client/update-policy  query=-  body=ClientUpdatePolicyRequest  ok=200=ClientUpdatePolicyView
 PUT /api/v3/admin/plans/{plan_id}/limits  query=-  body=PlanLimitsRequest  ok=200=PlanLimitsView
 PUT /api/v3/admin/plans/{plan_id}/tool-caps/{tool}  query=-  body=ToolCapRequest  ok=200=ToolCapsView
 PUT /api/v3/admin/pricing/plans/{plan_id}  query=-  body=PriceRequest  ok=200=PricingView
@@ -345,5 +355,6 @@ PUT /api/v3/agents/{agent_ref}/tool-preapprovals/{tool}  query=-  body=-  ok=200
 PUT /api/v3/engineering/policy  query=-  body=AutonomyRequest  ok=200=untyped
 PUT /api/v3/me/model-settings  query=-  body=ModelSettingsRequest  ok=200=object
 PUT /api/v3/me/notification-settings  query=-  body=SettingsRequest  ok=200=object
+PUT /api/v3/permissions/default-mode  query=-  body=DefaultModeBody  ok=200=object
 PUT /api/v3/remote/links/{link_id}/projects/{project_id}  query=-  body=ProjectRequest  ok=200=object
 PUT /api/v3/remote/links/{link_id}/sessions/{session_id}  query=-  body=SessionRequest  ok=200=object

@@ -232,3 +232,87 @@ class TestDesktopReleasePublishingIsGated:
         sign = next(i for i, r in enumerate(runs) if "desktop_update_manifest.py sign" in r)
         publish = next(i for i, r in enumerate(runs) if "gh release create" in r)
         assert sign < publish
+
+
+# --- release train (schema 2) -------------------------------------------------------------------
+
+TRAIN_SAMPLE = REPO / "aura_client" / "test" / "fixtures" / "app-update-train.sample.json"
+_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _train(tmp_path: Path, **overrides):
+    win = tmp_path / "aura-desktop-windows-x64-setup.exe"
+    win.write_bytes(b"windows installer bytes")
+    linux = tmp_path / "aura-desktop-linux-x64.tar.gz"
+    linux.write_bytes(b"linux bundle bytes")
+    args = dict(
+        kind="desktop",
+        version="3.0.1",
+        build=1042,
+        channel="preview",
+        commit=_SHA,
+        repo="AUREON-Technology/AURA-AI",
+        tag="build-1042",
+        assets={"windows-x64": win, "linux-x64": linux},
+    )
+    args.update(overrides)
+    return _script().train_manifest(**args)
+
+
+def test_train_reproduces_the_shared_sample(tmp_path: Path) -> None:
+    manifest = _train(tmp_path)
+    assert manifest == json.loads(TRAIN_SAMPLE.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"kind": "ios"},
+        {"version": "3.0"},
+        {"build": 0},
+        {"channel": "beta"},
+        {"commit": "not-a-sha"},
+        {"tag": "build-7"},
+        {"repo": "bad repo"},
+        {"assets": {}},
+    ],
+)
+def test_train_refuses_bad_input(tmp_path: Path, overrides: dict) -> None:
+    with pytest.raises(ValueError):
+        _train(tmp_path, **overrides)
+
+
+def test_promote_changes_only_channel_and_rollback(tmp_path: Path) -> None:
+    script = _script()
+    preview = _train(tmp_path)
+    stable = script.promote_manifest(preview, "stable")
+    assert stable == {**preview, "channel": "stable", "rollback": False}
+    rolled = script.promote_manifest(preview, "stable", rollback=True)
+    assert rolled["rollback"] is True and rolled["build"] == preview["build"]
+
+
+def test_promote_refuses_schema_1(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        _script().promote_manifest({"schema": 1, "version": "3.0.1"}, "stable")
+
+
+def test_train_cli_writes_signable_manifest(tmp_path: Path) -> None:
+    pytest.importorskip("cryptography")
+    import base64
+    import os
+
+    script = _script()
+    asset = tmp_path / "aura-android.apk"
+    asset.write_bytes(b"apk bytes")
+    out = tmp_path / "android-update.json"
+    assert script.main([
+        "train", "--kind", "android", "--version", "3.0.1", "--build", "1050", "--channel", "preview",
+        "--commit", _SHA, "--repo", "o/r", "--tag", "build-1050", "--asset", f"android={asset}",
+        "--output", str(out),
+    ]) == 0
+    seed = base64.b64encode(os.urandom(32)).decode()
+    sig = script.sign_bytes(out.read_bytes(), seed)
+    assert script.verify_bytes(out.read_bytes(), sig, script.public_key_b64(seed))
+    promoted = tmp_path / "stable.json"
+    assert script.main(["promote", "--from", str(out), "--channel", "stable", "--output", str(promoted)]) == 0
+    assert json.loads(promoted.read_text())["channel"] == "stable"

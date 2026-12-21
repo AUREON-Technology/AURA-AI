@@ -36,6 +36,20 @@ signature. The format, which the client's verifier relies on byte for byte:
     DESKTOP_UPDATE_SIGNING_KEY=... desktop_update_manifest.py public-key
     desktop_update_manifest.py verify --manifest desktop-update.json --public-key <base64>
 
+Release-train mode (schema 2), run by ``release-train.yml`` on every merge that reaches production.
+One manifest per kind -- ``desktop-update.json``, ``hostd-update.json``, ``android-update.json`` --
+with a build number that orders every build, the channel it is published to, and the commit::
+
+    desktop_update_manifest.py train --kind desktop --version 3.0.1 --build 1042 --channel preview \
+        --commit <sha> --repo owner/name --tag build-1042 \
+        --asset windows-x64=dist/setup.exe --asset linux-x64=dist/app.tar.gz --output desktop-update.json
+
+Promote mode, run by ``release-promote.yml``: the same manifest for another channel (and, for a
+rollback, ``"rollback": true``). It must be signed again afterwards, as its bytes change::
+
+    desktop_update_manifest.py promote --from desktop-update.json --channel stable [--rollback] \
+        --output desktop-update.json
+
 ``sign`` fails, and writes nothing, when the key is missing or malformed: a release must never go
 out with no signature or a placeholder one. ``cryptography`` is imported only by these three
 modes, so ``release`` and ``rollback`` still run without it.
@@ -86,6 +100,72 @@ def release_manifest(version: str, tag: str, repo: str, assets: dict[str, Path])
             "size": path.stat().st_size,
         }
     return {"schema": SCHEMA, "version": version, "tag": tag, "rollback": False, "platforms": platforms}
+
+
+TRAIN_SCHEMA = 2
+KINDS = ("desktop", "hostd", "android")
+CHANNELS = ("preview", "stable")
+_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def train_manifest(
+    kind: str,
+    version: str,
+    build: int,
+    channel: str,
+    commit: str,
+    repo: str,
+    tag: str,
+    assets: dict[str, Path],
+) -> dict:
+    """A schema-2 manifest for one build of one kind, published on ``channel``."""
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {KINDS}, got {kind!r}")
+    if not _VERSION.match(version):
+        raise ValueError(f"version must be major.minor.patch, got {version!r}")
+    if not isinstance(build, int) or build < 1:
+        raise ValueError(f"build must be a positive integer, got {build!r}")
+    if channel not in CHANNELS:
+        raise ValueError(f"channel must be one of {CHANNELS}, got {channel!r}")
+    if not _COMMIT.match(commit):
+        raise ValueError(f"commit must be a hex sha, got {commit!r}")
+    if tag != f"build-{build}":
+        raise ValueError(f"tag {tag!r} does not match build {build} (expected build-{build})")
+    if not re.match(r"^[\w.-]+/[\w.-]+$", repo):
+        raise ValueError(f"repo must be owner/name, got {repo!r}")
+    if not assets:
+        raise ValueError("at least one --asset is required")
+    platforms = {}
+    for key, path in sorted(assets.items()):
+        if not path.is_file():
+            raise ValueError(f"{key}: no such file {path}")
+        platforms[key] = {
+            "url": f"https://github.com/{repo}/releases/download/{tag}/{path.name}",
+            "sha256": _sha256(path),
+            "size": path.stat().st_size,
+        }
+    return {
+        "schema": TRAIN_SCHEMA,
+        "kind": kind,
+        "version": version,
+        "build": build,
+        "channel": channel,
+        "commit": commit,
+        "tag": tag,
+        "rollback": False,
+        "platforms": platforms,
+    }
+
+
+def promote_manifest(existing: dict, channel: str, rollback: bool = False) -> dict:
+    """``existing`` (a schema-2 build manifest) republished on ``channel``."""
+    if existing.get("schema") != TRAIN_SCHEMA:
+        raise ValueError(f"promote needs a schema-{TRAIN_SCHEMA} manifest, got {existing.get('schema')!r}")
+    if existing.get("kind") not in KINDS:
+        raise ValueError(f"unknown kind {existing.get('kind')!r}")
+    if channel not in CHANNELS:
+        raise ValueError(f"channel must be one of {CHANNELS}, got {channel!r}")
+    return {**existing, "channel": channel, "rollback": bool(rollback)}
 
 
 def rollback_manifest(existing: dict) -> dict:
@@ -159,6 +239,21 @@ def main(argv: list[str] | None = None) -> int:
     rb = sub.add_parser("rollback")
     rb.add_argument("--from", dest="source", required=True)
     rb.add_argument("--output", required=True)
+    tr = sub.add_parser("train", help="schema-2 manifest for one release-train build")
+    tr.add_argument("--kind", required=True, choices=KINDS)
+    tr.add_argument("--version", required=True)
+    tr.add_argument("--build", required=True, type=int)
+    tr.add_argument("--channel", required=True, choices=CHANNELS)
+    tr.add_argument("--commit", required=True)
+    tr.add_argument("--repo", required=True)
+    tr.add_argument("--tag", required=True)
+    tr.add_argument("--asset", action="append", default=[])
+    tr.add_argument("--output", required=True)
+    pr = sub.add_parser("promote", help="a schema-2 manifest republished on another channel")
+    pr.add_argument("--from", dest="source", required=True)
+    pr.add_argument("--channel", required=True, choices=CHANNELS)
+    pr.add_argument("--rollback", action="store_true")
+    pr.add_argument("--output", required=True)
     sg = sub.add_parser("sign", help=f"sign a manifest with ${SIGNING_KEY_ENV}")
     sg.add_argument("--manifest", required=True)
     sg.add_argument("--output", help="default: <manifest>.sig")
@@ -175,6 +270,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.mode == "release":
             manifest = release_manifest(args.version, args.tag, args.repo, _parse_assets(args.asset))
+        elif args.mode == "train":
+            manifest = train_manifest(
+                args.kind, args.version, args.build, args.channel, args.commit.lower(), args.repo, args.tag,
+                _parse_assets(args.asset),
+            )
+        elif args.mode == "promote":
+            manifest = promote_manifest(
+                json.loads(Path(args.source).read_text(encoding="utf-8")), args.channel, args.rollback
+            )
         else:
             manifest = rollback_manifest(json.loads(Path(args.source).read_text(encoding="utf-8")))
     except (ValueError, json.JSONDecodeError) as exc:

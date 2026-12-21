@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release-train updates: only the app's cache directory, where the verified APK is downloaded
+     (AppUpdatePlugin.kt, lib/core/update/android_update.dart). -->
+<paths>
+    <cache-path name="updates" path="." />
+</paths>

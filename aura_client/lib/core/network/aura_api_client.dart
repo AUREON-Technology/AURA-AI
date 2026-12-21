@@ -8,6 +8,7 @@ import 'package:aura_client/core/network/idempotency.dart';
 import 'package:uuid/uuid.dart';
 
 import '../auth/token_manager.dart';
+import '../update/update_required.dart';
 import '../config/backend_url_provider.dart';
 import '../security/device_validation_service.dart';
 import '../workspaces/active_workspace.dart';
@@ -61,6 +62,8 @@ class AuraApiClient {
       'X-Correlation-Id': correlationId ?? _uuid.v4(),
     };
     if (jsonBody) headers['Content-Type'] = 'application/json';
+    // Which build this is, so the server can ask an outdated app to update (426).
+    headers.addAll(clientBuildHeaders());
     final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
     if (token != null) headers['Authorization'] = 'Bearer $token';
     headers.addAll(
@@ -145,6 +148,7 @@ class AuraApiClient {
         tokens.invalidateAccessToken();
         response = await send();
       }
+      _reportUpdateRequired(response);
       if (!uri.path.startsWith('/api/v3/workspaces')) {
         healActiveWorkspace(_ref, statusCode: response.statusCode, body: response.body);
       }
@@ -168,6 +172,16 @@ class AuraApiClient {
       }
       throw AuraApiError.client(e, correlation);
     }
+  }
+
+  /// A 426 `client_update_required`: this build is older than the server's minimum, so the app
+  /// switches to the Update required screen. Never lets that bookkeeping fail a request.
+  void _reportUpdateRequired(http.Response response) {
+    if (response.statusCode != 426) return;
+    try {
+      final min = minBuildFromUpdateRequired(response.statusCode, response.body);
+      if (min != null) _ref.read(updateRequiredProvider.notifier).report(min);
+    } catch (_) {}
   }
 
   /// Feeds the app-wide reachability signal (UX-16). Never lets that bookkeeping fail a request.

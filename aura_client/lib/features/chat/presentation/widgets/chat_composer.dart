@@ -10,6 +10,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_composer.dart';
+import 'package:aura_client/features/permissions/presentation/permission_mode_chip.dart';
 
 import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
@@ -472,6 +473,10 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
           ChatFilesUploadingStrip(conversationId: id),
           PendingImagesStrip(conversationId: id, enabled: !locked),
           if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
+          // ADR-085: "Running on your approval" while a turn runs in a mode other than Ask first,
+          // then the chat's permission mode. Both take no room on a server without permissions.
+          PermissionRunningBanner(conversationId: id),
+          PermissionComposerRow(conversationId: id, enabled: !locked),
           _PillFrame(
             child: Row(
               // Send stays at the bottom edge as the field grows to several lines.
@@ -643,9 +648,12 @@ extension on _ChatComposerState {
         ChatFilesUploadingStrip(conversationId: id),
         PendingImagesStrip(conversationId: id, enabled: !locked),
         if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
+        PermissionRunningBanner(conversationId: id),
       ],
       leading: [
         ContextOptionsButton(enabled: !locked, conversationId: id),
+        // ADR-085: the chat's permission mode, icon only in this row of small buttons.
+        PermissionModeChip(conversationId: id, enabled: !locked, compact: true),
         ChatModelChip(conversationId: id, enabled: !locked, compact: true),
         AttachImageButton(conversationId: id, enabled: !locked),
         AttachDocumentButton(key: _documentButton, enabled: !locked),

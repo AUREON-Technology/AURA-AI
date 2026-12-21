@@ -937,7 +937,8 @@ def _transfer_runner(runner: Any, handle: Any) -> Any:
 
 
 async def _drain_streaming_run(
-    runner: StreamingSandboxRunner, handle: Any, command: Sequence[str], *, timeout_s: float
+    runner: StreamingSandboxRunner, handle: Any, command: Sequence[str], *, timeout_s: float,
+    on_output: Any = None,
 ) -> SandboxResult:
     """Consumes a `StreamingSandboxRunner.run_streaming` sequence into the same `SandboxResult`
     shape `SandboxRunner.run` returns, capping accumulated size at
@@ -965,6 +966,12 @@ async def _drain_streaming_run(
         target = stdout_parts if event.kind == "stdout" else stderr_parts
         remaining = _RUN_COMMAND_STREAM_CAP_CHARS - total_chars
         chunk = event.data[:remaining]
+        if on_output is not None and chunk:
+            # ADR-085: the person sees the output while the command runs. Never lets a fault stop the run.
+            try:
+                on_output({"tool": "run_command", "stream": event.kind, "data": chunk[:8_000]})
+            except Exception:  # noqa: BLE001
+                on_output = None
         target.append(chunk)
         total_chars += len(chunk)
         if len(chunk) < len(event.data):
@@ -1564,12 +1571,13 @@ def build_sandbox_tools(
             if outcome is not None:
                 return outcome
         try:
-            return await _run_command_body(command, handle, pdf_target, timeout_s)
+            return await _run_command_body(command, handle, pdf_target, timeout_s,
+                                           on_output=(context.metadata or {}).get("command_output"))
         finally:
             sessions.invalidate_quota()
 
     async def _run_command_body(
-        command: str, handle: Any, pdf_target: Any, timeout_s: float
+        command: str, handle: Any, pdf_target: Any, timeout_s: float, on_output: Any = None,
     ) -> str:
         if isinstance(sandbox_runner, StreamingSandboxRunner):
             # Streaming and non-streaming runners return the same shape either way -- the
@@ -1579,7 +1587,7 @@ def build_sandbox_tools(
             # difference yet; that is Unit 5/8's job (a client to actually show live output),
             # not this one's -- see docs/architecture/011-desktop-engineer-agent.md.
             result = await _drain_streaming_run(
-                sandbox_runner, handle, ["sh", "-c", command], timeout_s=timeout_s
+                sandbox_runner, handle, ["sh", "-c", command], timeout_s=timeout_s, on_output=on_output,
             )
         else:
             # A non-streaming runner returns its whole output at once, so the same cap a streamed
@@ -1587,6 +1595,12 @@ def build_sandbox_tools(
             result = _cap_run_result(
                 await sandbox_runner.run(handle, ["sh", "-c", command], timeout_s=timeout_s)
             )
+            if on_output is not None and (result.stdout or result.stderr):
+                # A runner that cannot stream still shows its output in the live view, once it ends.
+                try:
+                    on_output({"tool": "run_command", "stream": "stdout", "data": (result.stdout or "")[-8_000:]})
+                except Exception:  # noqa: BLE001
+                    pass
         stdout = result.stdout
         if stdout.startswith("%PDF-"):
             advice = (
@@ -2913,6 +2927,10 @@ def build_sandbox_tools(
         tools += [open_workspace, list_workspaces, destroy_workspace, undo_file_change]
     # ADR-042: structured lint / format checks, in the same workspace run_command uses.
     tools += build_devtools(sandbox_runner, sessions)
+    # ADR-085 (owner pick 9): background commands -- dev servers, watchers -- in the same workspace.
+    from .background_commands import build_background_job_tools
+
+    tools += build_background_job_tools(sandbox_runner, sessions)
     if desktop_ops and host_agent_registry is not None:
         tools += build_desktop_ops_tools(sandbox_runner, sessions, host_agent_registry)
     if code_host_resolver is None:

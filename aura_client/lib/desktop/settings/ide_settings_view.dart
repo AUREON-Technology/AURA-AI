@@ -15,6 +15,7 @@ import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/theme/theme_mode_controller.dart';
+import 'package:aura_client/core/update/presentation/app_updates_card.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
@@ -28,6 +29,7 @@ const _liveCategories = [
   IdeSettingsCategory.commonlyUsed,
   IdeSettingsCategory.remoteControl,
   IdeSettingsCategory.account,
+  IdeSettingsCategory.updates,
 ];
 
 /// Under this width the categories move from a column beside the settings to a row above them.
@@ -46,6 +48,7 @@ String _categoryLabel(AppLocalizations l10n, IdeSettingsCategory category) => sw
       IdeSettingsCategory.agent => l10n.ideSettingsAgent,
       IdeSettingsCategory.remoteControl => l10n.ideSettingsRemoteControl,
       IdeSettingsCategory.account => l10n.settingsSectionAccount,
+      IdeSettingsCategory.updates => l10n.ideSettingsUpdates,
       IdeSettingsCategory.extensions => l10n.ideSettingsExtensions,
     };
 
@@ -129,6 +132,7 @@ class _IdeSettingsViewState extends ConsumerState<IdeSettingsView> {
                   final content = switch (shown) {
                     IdeSettingsCategory.remoteControl => const _RemoteControlSettings(),
                     IdeSettingsCategory.account => const _AccountSettings(),
+                    IdeSettingsCategory.updates => const AppUpdatesCard(desktop: true),
                     _ => const _CommonlyUsedSettings(),
                   };
                   // One scroll view for all of it: the editor area can be both narrow and short.
@@ -427,6 +431,12 @@ class _AccountSettings extends ConsumerWidget {
           icon: Icons.fact_check_outlined,
           title: l10n.approvalsTitle,
           subtitle: l10n.approvalsTileSubtitle,
+        ),
+        _RouteRow(
+          route: '/permissions',
+          icon: Icons.verified_user_outlined,
+          title: l10n.permTitle,
+          subtitle: l10n.permTileSubtitle,
         ),
         _RouteRow(
           route: '/engineer-preferences',

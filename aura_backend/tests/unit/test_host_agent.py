@@ -350,6 +350,19 @@ class TestHello:
         asyncio.ensure_future(hello_soon())
         assert await session.call("create_task", {"origin": "remote"}, timeout_s=5) == {"task_id": "t1"}
 
+    def test_hello_records_the_daemon_version_and_build_when_sent(self) -> None:
+        session = self._session([])
+        session.declare(1, ["confirmed"], "3.0.1", 1234)
+        assert (session.version, session.build) == ("3.0.1", 1234)
+
+        # An older daemon sends neither; a source build sends "" and 0; junk is ignored.
+        for version, build in ((None, None), ("", 0), (7, "12"), ("x", True)):
+            session.declare(1, ["confirmed"], version, build)
+            assert session.build is None
+        assert session.version == "x"
+        session.declare(1, ["confirmed"])
+        assert (session.version, session.build) == (None, None)
+
 
 class TestSeveralComputers:
     """Audit D1 (2026-11-30): one person, two paired computers."""

@@ -582,6 +582,8 @@ const state = {
   toolCaps: {},
   planLimits: {},
   planLimitWrites: [],
+  clientMinBuilds: {},
+  clientMinBuildWrites: [],
   toolCapWrites: [],
   control: { platforms: {}, changes: [], nonces: {}, grants: {}, stepUps: 0, receivedTokens: [], vaultReady: true, railway: freshRailway(), space: freshSpace(), cf: freshCloudflare(), grafana: freshGrafana(), qdrant: freshQdrant() },
   operators: [
@@ -3001,6 +3003,51 @@ const server = http.createServer(async (request, response) => {
     state.planLimits[plan] = { limits: body, by: who.email };
     state.planLimitWrites.push({ plan, value: body, key: request.headers["idempotency-key"] || null });
     json(response, 200, limitsView());
+    return;
+  }
+
+  // 2026-12-21: the lowest installed app build each platform may use (aura_core/api/client_updates.py).
+  const CLIENT_PLATFORMS = ["android", "windows", "linux", "macos", "ios"];
+  const CLIENT_ENV = { windows: 30 };
+  const clientPolicyView = () => ({
+    cache_seconds: 30,
+    platforms: CLIENT_PLATFORMS.map((platform) => {
+      const set = state.clientMinBuilds[platform];
+      const env = CLIENT_ENV[platform] ?? null;
+      return {
+        platform,
+        min_build: set ? set.build : env,
+        source: set ? "console" : env !== null ? "environment" : "none",
+        console_min_build: set ? set.build : null,
+        environment_min_build: env,
+        updated_at: set ? "2026-12-21T09:00:00+00:00" : null,
+        updated_by: set ? set.by : null,
+      };
+    }),
+  });
+  if (method === "GET" && path === "/api/v3/client/update-policy") {
+    json(response, 200, { platforms: Object.fromEntries(clientPolicyView().platforms.map((r) => [r.platform, { min_build: r.min_build }])) });
+    return;
+  }
+  if ((method === "GET" || method === "PUT") && path === "/api/v3/admin/client/update-policy") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    if (method === "PUT") {
+      const body = await readBody(request);
+      const platforms = body && typeof body.platforms === "object" && body.platforms ? body.platforms : null;
+      const bad = !platforms || Object.keys(body).some((k) => k !== "platforms") || Object.keys(platforms).length === 0
+        || Object.entries(platforms).some(([k, v]) => !CLIENT_PLATFORMS.includes(k)
+          || (v !== null && (!Number.isInteger(v) || v < 0 || v > 2147483647)));
+      if (bad) {
+        json(response, 422, { detail: [{ loc: ["body"], msg: "invalid platforms" }] });
+        return;
+      }
+      for (const [platform, build] of Object.entries(platforms)) {
+        if (build) state.clientMinBuilds[platform] = { build, by: who.email };
+        else delete state.clientMinBuilds[platform];
+      }
+      state.clientMinBuildWrites.push({ platforms, key: request.headers["idempotency-key"] || null });
+    }
+    json(response, 200, clientPolicyView());
     return;
   }
 
