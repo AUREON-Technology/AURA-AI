@@ -140,9 +140,12 @@ return RouteDecision(lead=decision.lead, helpers=(*decision.helpers, helper),
 * **Before:** Finance (sticky) answers alone → "no data".
 * **After:** Finance leads and the Research Agent runs first with the question *and the one before it*, exactly
   the shape turn 1 already had.
-* **Why a helper and not a grant:** `registry.py` says broadening a persona's grant is a deliberate decision.
-  A helper widens nothing. If you would rather give Finance `web_search` directly, it is one line there —
-  an owner decision (§10).
+* **Why a helper first, and the grant added after:** `registry.py` says broadening a persona's grant is a
+  deliberate decision, so the helper path (which widens nothing) came first. The owner then decided
+  (2026-12-21) to give `finance_advisor` `web_search` and `fetch_url` directly: prices, rates and market news are
+  that persona's own questions. They are PUBLIC and read-only, exist only where a deployment configures them, and
+  taint the turn like any web read. The helper path stays for every persona that has none (Health Companion,
+  Task Planner, Coding, Decision, custom agents built on them).
 * **Trade-off:** one extra model turn (up to 60 s) on those messages.
 
 ### 4.2 Planner — context, and a deterministic fallback
@@ -493,8 +496,8 @@ python -m pytest tests/architecture/test_engine_boundaries.py -q
    `decision="none"`, no search; ask "hi" → `source="skipped",detail="self_contained"`.
 8. **Fast mode:** repeat with `plan_mode=fast`: the CEO question still searches (check `plans_created_total` does not
    move for it), "tell me a story" does not and shows `detail="fast_mode"`.
-9. **Helper path:** pin the Finance Advisor, ask the CEO question → a `route`-less helper step ("Research Agent")
-   and one `web_search`.
+9. **Helper path:** pin the Health Companion (no web tool), ask the CEO question → a helper step ("Research Agent")
+   and one `web_search`. Pin the Finance Advisor and ask the gold price → its own `web_search`, no helper.
 10. **Rates:** `evidence_assessments_total{source="fallback"}` should stay small (`detail` = timeout / invalid /
     error); a high rate means the assessor's model or timeout (`AURA_REASONING_EVIDENCE_ASSESSMENT_TIMEOUT_S`) needs
     attention. `unverified_abstentions_total` should fall after deploy.
@@ -503,7 +506,7 @@ python -m pytest tests/architecture/test_engine_boundaries.py -q
 
 ## 10. Decisions that are yours
 
-* **Give `finance_advisor` `web_search` directly** instead of (or beside) the helper: faster, one fewer model
-  turn, but widens a persona's grant (`registry.py` calls that a deliberate decision).
+* ~~Give `finance_advisor` `web_search` directly~~ — **decided and done (2026-12-21):** one fewer model turn for
+  the questions this persona owns; the grant is public and read-only. Revert is one line in `registry.py`.
 * **Raise `AURA_LLM_MAX_PROMPT_TOKENS`** for hosted providers if P3 shows it is near 400.
 * **Parallel helpers** (ADR-079 change) if sequential helpers prove to be the hang.

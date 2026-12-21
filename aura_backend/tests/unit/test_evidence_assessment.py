@@ -441,11 +441,11 @@ class TestFastModeKeepsVerificationForTimeSensitiveQuestions:
 
 class TestAPersonaWithoutWebToolsCanStillResearch:
     async def test_a_research_helper_runs_when_the_lead_has_no_web_tool(self, container, wire) -> None:
-        spec = container.agents.get("finance_advisor")
+        spec = container.agents.get("health_companion")
         assert spec.allowed_tools is not None and "web_search" not in spec.allowed_tools
         assessor = _FakeAssessor(_need("twitter ceo"))
         w = wire(assessor)
-        result = await _run(container, "who is the CEO of Twitter", agent="finance_advisor")
+        result = await _run(container, "who is the CEO of Twitter", agent="health_companion")
         assert len(assessor.calls) == 1, "the helper sub-turn does not assess again"
         assert len(w.requests) == 1, "the helper searched; the lead did not"
         assert "twitter ceo" in w.queries[0]
@@ -454,13 +454,13 @@ class TestAPersonaWithoutWebToolsCanStillResearch:
     async def test_no_helper_and_no_tool_means_no_search_and_no_pretence(self, container, wire) -> None:
         w = wire(_FakeAssessor(_need()))
         container.tools._tools.pop("web_search", None)
-        result = await _run(container, "who is the CEO of Twitter", agent="finance_advisor")
+        result = await _run(container, "who is the CEO of Twitter", agent="health_companion")
         assert w.requests == [] and result.text
 
     async def test_the_helper_is_never_wider_than_the_parents_grant(self, container, wire) -> None:
         w = wire(_FakeAssessor(_need()))
         result = await _run(
-            container, "who is the CEO of Twitter", agent="finance_advisor",
+            container, "who is the CEO of Twitter", agent="health_companion",
             delegated_tool_grant=frozenset({"calculator"}), delegation_depth=0,
         )
         assert w.requests == [] and result.text
@@ -579,7 +579,7 @@ class TestAssessedOncePerTurnOnEveryPath:
     async def test_a_streamed_helper_turn_shows_its_steps_and_assesses_once(self, container, wire) -> None:
         assessor = _FakeAssessor(_need("twitter ceo"))
         w = wire(assessor)
-        frames = await _stream(container, "who is the CEO of Twitter", agent="finance_advisor")
+        frames = await _stream(container, "who is the CEO of Twitter", agent="health_companion")
         assert len(assessor.calls) == 1 and len(w.requests) == 1
         helpers = [f for f in frames if f.get("type") == "step" and f.get("kind") == "agent"]
         assert [f["status"] for f in helpers] == ["running", "succeeded"]
