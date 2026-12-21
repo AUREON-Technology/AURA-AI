@@ -11869,4 +11869,84 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get updatesDaemonRestart => 'أعد تشغيل الخدمة';
+
+  @override
+  String get skillsLead =>
+      'AURA بتختار المهارة المناسبة لوحدها. اضغط على أي مهارة عشان تشوفها أو تستخدمها.';
+
+  @override
+  String get skillsSearchHint => 'دوّر على مهارة';
+
+  @override
+  String get skillsGroupAll => 'الكل';
+
+  @override
+  String get skillsGroupEveryday => 'يومي';
+
+  @override
+  String get skillsGroupResearch => 'بحث';
+
+  @override
+  String get skillsGroupCode => 'كود';
+
+  @override
+  String get skillsGroupPlanning => 'تخطيط';
+
+  @override
+  String get skillsGroupMoney => 'فلوس';
+
+  @override
+  String get skillsGroupDecisions => 'قرارات';
+
+  @override
+  String get skillsGroupHealth => 'صحة';
+
+  @override
+  String get skillsGroupProduct => 'منتج';
+
+  @override
+  String skillsGroupHeading(String group, int count) {
+    return '$group ($count)';
+  }
+
+  @override
+  String get skillsNoResults => 'مفيش مهارة بالاسم ده.';
+
+  @override
+  String get skillsAnalyst => 'المحلل';
+
+  @override
+  String skillDetailMeta(String group) {
+    return 'مهارة من AURA · $group · في كل الباقات';
+  }
+
+  @override
+  String get skillWorksWithAny => 'بتشتغل مع أي وكيل';
+
+  @override
+  String skillWorksWith(String agents) {
+    return 'بتشتغل مع $agents';
+  }
+
+  @override
+  String get skillUseInNewChat => 'استخدمها في محادثة جديدة';
+
+  @override
+  String get skillUseHere => 'استخدمها في المحادثة دي';
+
+  @override
+  String skillPicked(String name) {
+    return '$name شغالة في المحادثة دي.';
+  }
+
+  @override
+  String skillChipLabel(String name) {
+    return 'المهارة: $name';
+  }
+
+  @override
+  String get skillChipRemove => 'شيل المهارة المختارة';
+
+  @override
+  String get skillChipHint => 'هتفضل شغالة لحد ما تشيلها';
 }

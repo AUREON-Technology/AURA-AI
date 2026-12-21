@@ -7,6 +7,10 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 
 /// One skill the person can see: from AURA's library (`origin: library`) or one they approved
 /// (`origin: approved`, with the address it came from in [source]).
+///
+/// A library skill also has a browsing [group], the [agents] it is for (empty: any agent) and its
+/// Arabic [nameAr] and [descriptionAr] (2026-12-21). An older server sends none of them: the skill
+/// then shows under Everyday, for any agent, in English.
 class SkillInfo {
   const SkillInfo({
     required this.id,
@@ -14,6 +18,10 @@ class SkillInfo {
     this.description = '',
     this.origin = 'library',
     this.source = '',
+    this.group = 'everyday',
+    this.agents = const [],
+    this.nameAr = '',
+    this.descriptionAr = '',
   });
 
   final String id;
@@ -21,8 +29,18 @@ class SkillInfo {
   final String description;
   final String origin;
   final String source;
+  final String group;
+  final List<String> agents;
+  final String nameAr;
+  final String descriptionAr;
 
   bool get approved => origin == 'approved';
+
+  /// The name in the app's language: Arabic when the skill has one and the app is in Arabic.
+  String displayName(String languageCode) => languageCode == 'ar' && nameAr.isNotEmpty ? nameAr : name;
+
+  String displayDescription(String languageCode) =>
+      languageCode == 'ar' && descriptionAr.isNotEmpty ? descriptionAr : description;
 
   factory SkillInfo.fromJson(Map<String, dynamic> json) => SkillInfo(
         id: json['id']?.toString() ?? '',
@@ -30,6 +48,10 @@ class SkillInfo {
         description: json['description']?.toString() ?? '',
         origin: json['origin']?.toString() ?? 'library',
         source: json['source']?.toString() ?? '',
+        group: (json['group']?.toString() ?? '').isEmpty ? 'everyday' : json['group'].toString(),
+        agents: [for (final a in json['agents'] is List ? json['agents'] as List : const []) a.toString()],
+        nameAr: json['name_ar']?.toString() ?? '',
+        descriptionAr: json['description_ar']?.toString() ?? '',
       );
 }
 

@@ -16,6 +16,7 @@ import '../chat_plan_choice.dart';
 import '../chat_previous_agent.dart';
 import '../chat_remote_relay.dart';
 import '../chat_repo_choice.dart';
+import '../chat_skill_choice.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
@@ -234,6 +235,7 @@ Map<String, dynamic> chatStreamBody({
   bool confirmModelOverride = false,
   Map<String, dynamic> planFields = const {},
   Map<String, dynamic> repoFields = const {},
+  Map<String, dynamic> skillFields = const {},
   String? permissionMode,
   List<ApprovalRemember> remember = const [],
 }) {
@@ -243,6 +245,9 @@ Map<String, dynamic> chatStreamBody({
       if (approvalIds.contains(item.approvalId)) item.toWire(),
   ];
   return {
+    // The skill the person picked for this chat (`skill_id`); empty when AURA picks, so such a
+    // turn is exactly the body it was before Use this skill existed.
+    ...skillFields,
     // The chat's own repository for engineering work (`repo`); empty when none is chosen, so such
     // a turn is exactly the body it was before the Repository button existed.
     ...repoFields,
@@ -398,6 +403,7 @@ class SseAgentClient {
       final confirmModelOverride = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
       final planChoice = await _ref.read(chatPlanChoiceStoreProvider).load(sessionId);
       final repoChoice = await _ref.read(chatRepoChoiceStoreProvider).load(sessionId);
+      final skillChoice = await _ref.read(chatSkillChoiceStoreProvider).load(sessionId);
       // A phone message the IDE relays (Remote Control): consumed by exactly this send.
       final remoteLinkId = _ref.read(chatRemoteRelaysProvider.notifier).consume(sessionId);
       // The agent that answered this chat's last turn (ADR-079): consumed by exactly this send.
@@ -439,6 +445,7 @@ class SseAgentClient {
         confirmModelOverride: confirmModelOverride,
         planFields: planChoice.toRequestFields(),
         repoFields: repoRequestFields(repoChoice),
+        skillFields: skillRequestFields(skillChoice),
         permissionMode: permissionMode,
         remember: remember,
       ));

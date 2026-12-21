@@ -2,6 +2,10 @@
 name: Code review
 description: Review a change, diff, pull request or piece of code for bugs, security problems and maintainability, and report findings by severity.
 tags: review, diff, pull request, PR, code review
+name_ar: مراجعة الكود
+description_ar: مراجعة تعديل أو كود أو Pull Request من الأخطاء ومشاكل الأمان وسهولة الصيانة، وترتيب الملاحظات حسب خطورتها.
+group: code
+tags_ar: مراجعة الكود, راجع الكود, بول ريكوست
 ---
 
 # Code review

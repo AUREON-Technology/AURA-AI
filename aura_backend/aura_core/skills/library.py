@@ -3,6 +3,7 @@ parser. They are repository files, reviewed like code, so their text is trusted 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,13 +29,35 @@ def parse_skill(text: str, *, id: str, origin: str, source: str = "", fallback_n
         return None
     name = clean_skill_text(str(meta.get("name") or fallback_name or id), MAX_SKILL_NAME_CHARS) or id
     description = clean_skill_text(str(meta.get("description") or ""), MAX_SKILL_DESCRIPTION_CHARS)
-    tags = meta.get("metadata", {}).get("tags") or ""
-    if isinstance(tags, list):
-        tags = ", ".join(str(t) for t in tags)
-    return Skill(
+    fields = meta.get("metadata", {}) or {}
+    keywords = ", ".join(t for t in (_joined(fields.get("tags")), _joined(fields.get("tags_ar"))) if t)
+    skill = Skill(
         id=id, name=name, description=description, body=body, origin=origin, source=source,
-        keywords=clean_skill_text(str(tags), MAX_SKILL_DESCRIPTION_CHARS),
+        keywords=clean_skill_text(keywords, MAX_SKILL_DESCRIPTION_CHARS),
     )
+    if origin != "library":
+        # Only AURA's own skills may scope themselves to agents, a group or Arabic text: a
+        # project's or an approved skill's frontmatter is data, never a routing instruction.
+        return skill
+    agents = tuple(a for a in (clean_skill_text(x, 64) for x in _items(fields.get("agents"))) if a)
+    return replace(
+        skill,
+        agents=tuple(dict.fromkeys(agents)),
+        group=clean_skill_text(str(fields.get("group") or ""), 32).lower(),
+        name_ar=clean_skill_text(str(fields.get("name_ar") or ""), MAX_SKILL_NAME_CHARS),
+        description_ar=clean_skill_text(str(fields.get("description_ar") or ""), MAX_SKILL_DESCRIPTION_CHARS),
+    )
+
+
+def _items(value: object) -> list[str]:
+    """A frontmatter list (``[a, b]``, ``- a`` lines) or a comma-separated string, as strings."""
+    if isinstance(value, list):
+        return [str(v) for v in value]
+    return [part for part in str(value or "").split(",")]
+
+
+def _joined(value: object) -> str:
+    return ", ".join(p.strip() for p in _items(value) if p.strip())
 
 
 @lru_cache(maxsize=1)

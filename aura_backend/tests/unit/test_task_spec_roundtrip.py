@@ -98,6 +98,7 @@ REFUSED_SAMPLES = {
     "image_description_storage": ("ws-1", None, None),
     "response_schema": {"type": "object"},
     "pinned_model": "some-model",
+    "pinned_skill": "meeting-notes",
     "confirm_model_override": True,
     "retry_of": "run-1",
     "route": "voice",

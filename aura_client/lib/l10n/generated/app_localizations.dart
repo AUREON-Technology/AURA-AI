@@ -19827,6 +19827,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restart daemon'**
   String get updatesDaemonRestart;
+
+  /// No description provided for @skillsLead.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA picks the right skill for you. Tap one to read it or use it now.'**
+  String get skillsLead;
+
+  /// No description provided for @skillsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search skills'**
+  String get skillsSearchHint;
+
+  /// No description provided for @skillsGroupAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get skillsGroupAll;
+
+  /// No description provided for @skillsGroupEveryday.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday'**
+  String get skillsGroupEveryday;
+
+  /// No description provided for @skillsGroupResearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Research'**
+  String get skillsGroupResearch;
+
+  /// No description provided for @skillsGroupCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get skillsGroupCode;
+
+  /// No description provided for @skillsGroupPlanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Planning'**
+  String get skillsGroupPlanning;
+
+  /// No description provided for @skillsGroupMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Money'**
+  String get skillsGroupMoney;
+
+  /// No description provided for @skillsGroupDecisions.
+  ///
+  /// In en, this message translates to:
+  /// **'Decisions'**
+  String get skillsGroupDecisions;
+
+  /// No description provided for @skillsGroupHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get skillsGroupHealth;
+
+  /// No description provided for @skillsGroupProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product'**
+  String get skillsGroupProduct;
+
+  /// No description provided for @skillsGroupHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'{group} · {count}'**
+  String skillsGroupHeading(String group, int count);
+
+  /// No description provided for @skillsNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No skill matches that search.'**
+  String get skillsNoResults;
+
+  /// Built-in skills: the Analyst agent's name in a skill's Works with line
+  ///
+  /// In en, this message translates to:
+  /// **'Analyst'**
+  String get skillsAnalyst;
+
+  /// No description provided for @skillDetailMeta.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA skill · {group} · every plan'**
+  String skillDetailMeta(String group);
+
+  /// No description provided for @skillWorksWithAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Works with any agent'**
+  String get skillWorksWithAny;
+
+  /// No description provided for @skillWorksWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Works with {agents}'**
+  String skillWorksWith(String agents);
+
+  /// No description provided for @skillUseInNewChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in a new chat'**
+  String get skillUseInNewChat;
+
+  /// No description provided for @skillUseHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in this chat'**
+  String get skillUseHere;
+
+  /// No description provided for @skillPicked.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is on for this chat.'**
+  String skillPicked(String name);
+
+  /// No description provided for @skillChipLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill: {name}'**
+  String skillChipLabel(String name);
+
+  /// No description provided for @skillChipRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the picked skill'**
+  String get skillChipRemove;
+
+  /// No description provided for @skillChipHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stays on until you remove it'**
+  String get skillChipHint;
 }
 
 class _AppLocalizationsDelegate

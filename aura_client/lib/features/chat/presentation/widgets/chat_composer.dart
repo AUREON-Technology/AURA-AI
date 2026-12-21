@@ -17,6 +17,7 @@ import '../../data/chat_repository.dart';
 import '../chat_message_queue.dart';
 import '../chat_view_model.dart';
 import 'enter_to_send.dart';
+import 'chat_skill_chip.dart';
 import 'chat_add_menu.dart';
 import 'chat_document_upload.dart';
 import 'chat_files_widgets.dart';
@@ -470,6 +471,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
             ChatSettingsRow(conversationId: id, enabled: !locked),
             const SizedBox(height: AuraSpacing.sm),
           ],
+          // The skill picked for this chat (Use this skill), with Remove.
+          ChatSkillChip(conversationId: id, enabled: !locked),
           ChatFilesUploadingStrip(conversationId: id),
           PendingImagesStrip(conversationId: id, enabled: !locked),
           if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),

@@ -314,6 +314,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: helper agents when the request has separate parts (ADR-079). Default ``orchestrator``,
         #: unchanged for clients that send nothing.
         agent: str = "orchestrator"
+        #: A skill the person picked for this message (2026-12-21): a library skill's id or one of
+        #: their approved skills' uuid. Used as it is instead of matching. A library skill that
+        #: names its agents moves the turn to the first of them unless the chosen agent is one.
+        #: Absent = AURA matches a skill itself, as before.
+        skill_id: str | None = Field(default=None, min_length=1, max_length=120, pattern=r"^[A-Za-z0-9._-]+$")
         #: With ``agent="auto"`` only: the agent that answered the previous turn of this chat (that
         #: turn's ``route.lead`` or ``resolved_agent``), so a short follow-up stays with it. A hint:
         #: it is used only when it names an agent this turn may be routed to.
@@ -866,6 +871,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if custom_agent is None:
                 raise NotFoundError("agent not found", details={"agent_id": agent_id})
             agent_id = custom_agent.base_agent_id
+        # A picked library skill that names its agents runs on one of them: the chosen agent when
+        # it is one of them (a custom agent counts by its base persona), else the skill's first.
+        skills_service = getattr(container, "skills", None)
+        if payload.skill_id and skills_service is not None:
+            picked = skills_service.library_skill(payload.skill_id)
+            if picked is not None and picked.agents and agent_id not in picked.agents:
+                agent_id, custom_agent = picked.agents[0], None
         # ADR-079: an "auto" turn may be routed to any of the caller's own custom agents, loaded
         # here under the caller's ownership, as a custom agent named by id is above.
         route_custom_agents: tuple[Any, ...] = ()
@@ -968,6 +980,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             ),
             require_local=_first(payload.require_local, preferences.require_local, SERVER_DEFAULTS["require_local"]),
             pinned_model=payload.model,
+            pinned_skill=payload.skill_id,
             confirm_model_override=bool(payload.model) and payload.confirm_model_override,
             capabilities=granted(caller),
             approval_ids=tuple(payload.approval_ids),

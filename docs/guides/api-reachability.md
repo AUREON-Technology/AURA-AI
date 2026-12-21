@@ -230,7 +230,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/chat/runs/{run_id}` | — | — | — | none | to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED |
 | GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:431` | — | — | called |  |
 | POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:439` | — | — | called |  |
-| POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:38` (+4) | — | — | called |  |
+| POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:39` (+4) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | DELETE | `/api/v3/chats/{chat_id}` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
@@ -382,11 +382,11 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/sessions/{session_id}/checkpoint` | `aura_client/lib/features/chat/data/session_client.dart:3` | — | — | called |  |
 | POST | `/api/v3/sessions/{session_id}/checkpoint` | `aura_client/lib/features/chat/data/session_client.dart:3` | — | — | called |  |
 | GET | `/api/v3/sessions/{session_id}/export` | `aura_client/lib/features/chat/data/session_client.dart:8` | — | — | called |  |
-| GET | `/api/v3/skills` | `aura_client/lib/core/ai/skills_client.dart:111` | — | — | called |  |
-| GET | `/api/v3/skills/proposals` | `aura_client/lib/core/ai/skills_client.dart:123` | — | — | called |  |
-| POST | `/api/v3/skills/proposals/{proposal_id}/approve` | `aura_client/lib/core/ai/skills_client.dart:131` | — | — | called |  |
-| POST | `/api/v3/skills/proposals/{proposal_id}/dismiss` | `aura_client/lib/core/ai/skills_client.dart:139` | — | — | called |  |
-| DELETE | `/api/v3/skills/{skill_id}` | `aura_client/lib/core/ai/skills_client.dart:145` | — | — | called |  |
+| GET | `/api/v3/skills` | `aura_client/lib/core/ai/skills_client.dart:133` | — | — | called |  |
+| GET | `/api/v3/skills/proposals` | `aura_client/lib/core/ai/skills_client.dart:145` | — | — | called |  |
+| POST | `/api/v3/skills/proposals/{proposal_id}/approve` | `aura_client/lib/core/ai/skills_client.dart:153` | — | — | called |  |
+| POST | `/api/v3/skills/proposals/{proposal_id}/dismiss` | `aura_client/lib/core/ai/skills_client.dart:161` | — | — | called |  |
+| DELETE | `/api/v3/skills/{skill_id}` | `aura_client/lib/core/ai/skills_client.dart:167` | — | — | called |  |
 | GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
 | POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
 | GET | `/api/v3/tools` | `aura_client/lib/features/chat/data/tool_catalog_repository.dart:7`, `aura_client/lib/features/chat/data/tool_catalog_repository.dart:135` (+3) | — | — | called |  |

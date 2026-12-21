@@ -2,6 +2,10 @@
 name: Implementation plan
 description: Turn a feature request or change into a step-by-step implementation plan before writing code.
 tags: plan, implement, feature, design, architecture, build
+name_ar: خطة التنفيذ
+description_ar: تحويل طلب ميزة أو تعديل لخطة تنفيذ خطوة بخطوة قبل كتابة الكود.
+group: code
+tags_ar: خطة تنفيذ, ميزة جديدة, تصميم
 ---
 
 # Implementation plan

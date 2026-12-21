@@ -11841,4 +11841,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updatesDaemonRestart => 'Restart daemon';
+
+  @override
+  String get skillsLead =>
+      'AURA picks the right skill for you. Tap one to read it or use it now.';
+
+  @override
+  String get skillsSearchHint => 'Search skills';
+
+  @override
+  String get skillsGroupAll => 'All';
+
+  @override
+  String get skillsGroupEveryday => 'Everyday';
+
+  @override
+  String get skillsGroupResearch => 'Research';
+
+  @override
+  String get skillsGroupCode => 'Code';
+
+  @override
+  String get skillsGroupPlanning => 'Planning';
+
+  @override
+  String get skillsGroupMoney => 'Money';
+
+  @override
+  String get skillsGroupDecisions => 'Decisions';
+
+  @override
+  String get skillsGroupHealth => 'Health';
+
+  @override
+  String get skillsGroupProduct => 'Product';
+
+  @override
+  String skillsGroupHeading(String group, int count) {
+    return '$group · $count';
+  }
+
+  @override
+  String get skillsNoResults => 'No skill matches that search.';
+
+  @override
+  String get skillsAnalyst => 'Analyst';
+
+  @override
+  String skillDetailMeta(String group) {
+    return 'AURA skill · $group · every plan';
+  }
+
+  @override
+  String get skillWorksWithAny => 'Works with any agent';
+
+  @override
+  String skillWorksWith(String agents) {
+    return 'Works with $agents';
+  }
+
+  @override
+  String get skillUseInNewChat => 'Use in a new chat';
+
+  @override
+  String get skillUseHere => 'Use in this chat';
+
+  @override
+  String skillPicked(String name) {
+    return '$name is on for this chat.';
+  }
+
+  @override
+  String skillChipLabel(String name) {
+    return 'Skill: $name';
+  }
+
+  @override
+  String get skillChipRemove => 'Remove the picked skill';
+
+  @override
+  String get skillChipHint => 'Stays on until you remove it';
 }
