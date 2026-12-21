@@ -931,6 +931,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if payload.model not in container.router.provider_names:
                 raise ValidationError("model is not one this deployment serves",
                                       details={"field": "model", "see": "GET /api/v3/models"})
+        # KAN-335: remember the app's language so a push with no request behind it can use it.
+        notifier = getattr(container, "push_notifier", None)
+        if notifier is not None and not caller.is_service and hasattr(notifier, "remember_language"):
+            await notifier.remember_language(caller.user_id.value, _client_language(request))
         return TurnRequest(
             message=message,
             user_id=caller.user_id,

@@ -153,6 +153,19 @@ class TokenManager {
   DateTime? _accessTokenExpiry;
   String? _refreshToken;
 
+  /// Whether a session started from now on is saved for the next launch (the desktop sign-in
+  /// page's "Keep me signed in on this computer", default on). Off, the refresh token is kept in
+  /// memory only, so closing the app ends the session on this computer.
+  bool _keepSignedIn = true;
+  bool get keepSignedIn => _keepSignedIn;
+
+  /// Set by the desktop sign-in before it starts a session (see [keepSignedIn]).
+  void setKeepSignedIn(bool keep) => _keepSignedIn = keep;
+
+  /// Whether the last renewal was refused because the plan no longer includes the desktop
+  /// Engineer (`X-Aura-Refusal: plan_required`), so a renewal at launch can say why.
+  bool get lastRenewalEndedForPlan => _planRequired;
+
   /// Whether other instances of the app (browser tabs) share [_store] with this one.
   /// Overridable for tests.
   @visibleForTesting
@@ -323,7 +336,7 @@ class TokenManager {
 
   Future<void> _rememberUnanswered(UnansweredRefresh pending) async {
     final Object store = _store;
-    if (store is! RefreshRetryKeyStore) return;
+    if (!_keepSignedIn || store is! RefreshRetryKeyStore) return;
     try {
       await store.writeUnanswered(pending);
     } catch (e) {
@@ -897,6 +910,15 @@ class TokenManager {
     _refreshToken = body['refresh_token'] as String;
     final expiresIn = body['expires_in'] as int;
     _accessTokenExpiry = DateTime.now().add(Duration(seconds: expiresIn));
+    if (!_keepSignedIn) {
+      // "Keep me signed in" was unticked: the session lives in memory only, and nothing a
+      // later launch could resume is left on disk -- not even a token an earlier session saved.
+      try {
+        await _store.delete();
+      } catch (_) {}
+      _announceTokens(owner);
+      return;
+    }
     await _store.write(_refreshToken!);
     await _writeOwner(owner);
     _announceTokens(owner);

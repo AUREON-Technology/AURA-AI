@@ -11617,5 +11617,15 @@
   "jobsExitCode": "Exit {code}",
   "@jobsExitCode": {"description": "Jobs panel: the command's exit code", "placeholders": {"code": {"type": "int"}}},
   "jobsStopAllConfirmTitle": "{count, plural, =1{Stop 1 running command?} other{Stop {count} running commands?}}",
-  "@jobsStopAllConfirmTitle": {"description": "Jobs panel: confirm stopping all", "placeholders": {"count": {"type": "int"}}}
+  "@jobsStopAllConfirmTitle": {"description": "Jobs panel: confirm stopping all", "placeholders": {"count": {"type": "int"}}},
+  "loginResumingAs": "Signing you back in as {name}",
+  "@loginResumingAs": {"description": "Login page: shown while a saved session is resumed at launch", "placeholders": {"name": {"type": "String"}}},
+  "loginUseAnotherAccount": "Use another account",
+  "@loginUseAnotherAccount": {"description": "Login page resume screen: sign the saved account out and show the sign-in options"},
+  "loginKeepSignedIn": "Keep me signed in on this computer",
+  "@loginKeepSignedIn": {"description": "Desktop sign-in page checkbox, on by default"},
+  "loginKeepSignedInHint": "Untick on a shared computer. You'll sign in each time you open AURA.",
+  "@loginKeepSignedInHint": {"description": "Desktop sign-in page: line under the keep-signed-in checkbox"},
+  "loginSavedSessionRefused": "Your saved sign-in on this computer has ended. It may have been signed out from another device or not used for 30 days. Sign in again — everything on this device is still here.",
+  "@loginSavedSessionRefused": {"description": "Login page banner when the saved desktop session was refused as the app opened"}
 }
