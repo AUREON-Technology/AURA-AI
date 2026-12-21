@@ -3189,7 +3189,7 @@
   "skillsGroupDecisions": "قرارات",
   "skillsGroupHealth": "صحة",
   "skillsGroupProduct": "منتج",
-  "skillsGroupHeading": "{group} · {count}",
+  "skillsGroupHeading": "{group} ({count})",
   "skillsNoResults": "مفيش مهارة بالاسم ده.",
   "skillsAnalyst": "المحلل",
   "skillDetailMeta": "مهارة من AURA · {group} · في كل الباقات",

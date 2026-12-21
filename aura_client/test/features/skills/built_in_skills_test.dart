@@ -158,7 +158,7 @@ void main() {
     testWidgets('reads in Arabic', (tester) async {
       await _pump(tester, const SkillsPage(), locale: const Locale('ar'));
       expect(find.text('ملاحظات الاجتماع'), findsOneWidget);
-      expect(find.text('يومي · 1'), findsOneWidget);
+      expect(find.text('يومي (1)'), findsOneWidget);
       // A skill with no Arabic name keeps its English one.
       expect(find.text('SQL helper'), findsOneWidget);
     });

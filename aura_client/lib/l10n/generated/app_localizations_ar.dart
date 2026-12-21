@@ -11523,7 +11523,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String skillsGroupHeading(String group, int count) {
-    return '$group · $count';
+    return '$group ($count)';
   }
 
   @override
