@@ -96,6 +96,14 @@ class PlanActionTakenError(ConflictError):
     kind = "plan_action_taken"
 
 
+class PersonaNotAcceptedError(ValidationError):
+    """422: a task runs as the Engineer, the analyst or one of the person's own agents. Every other
+    built-in persona has no task notifications or screens, so the API does not accept a middle
+    state (BR-AG-02, AG-105)."""
+
+    kind = "persona_not_accepted"
+
+
 class PlanTruncatedError(ValidationError):
     """422: the analyst's answer was cut short, so there is no whole plan to approve."""
 
@@ -496,6 +504,23 @@ def register_agent_task_ops(
             headers={REPLAYED_HEADER: "true"},
         )
 
+    #: The built-in personas a task may run as (BR-AG-02). A custom agent is named by its own id.
+    task_personas = ("engineer", "analyst")
+
+    def _require_task_persona(persona: str) -> None:
+        """422 for a built-in persona a task does not support. An id that is not a built-in is a
+        custom agent: it is looked up under the caller when the turn is built, and another person's
+        is 404 there, as for any unknown agent."""
+        if persona in task_personas:
+            return
+        registry = getattr(container, "agents", None)
+        if registry is not None and persona in registry:
+            raise PersonaNotAcceptedError(
+                "a task runs as the Engineer, the analyst or one of your own agents",
+                details={"field": "persona", "reason": "persona_not_accepted",
+                         "persona": persona, "accepted": list(task_personas)},
+            )
+
     async def _submit_task(
         request: Any, caller: Any, *, goal: str, persona: str, priority: str,
         session_id: str | None, run_at: datetime | None, fields: dict[str, Any],
@@ -510,6 +535,7 @@ def register_agent_task_ops(
         submitted it or an approved plan created it, so the checks are the same for both."""
         queue = _queue()
         now = _now()
+        _require_task_persona(persona)
         turn = await build_turn(
             {**fields, "message": goal, "agent": persona, "session_id": session_id},
             caller, request,
