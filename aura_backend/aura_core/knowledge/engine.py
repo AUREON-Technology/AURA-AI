@@ -52,6 +52,9 @@ __all__ = ["KnowledgeEngine", "IngestionResult", "IngestAssessment", "derive_doc
 
 logger = get_logger("knowledge")
 
+#: Chunks fetched per read when a worker fills a lexical shard (see ``_refresh_lexical_group``).
+_LEXICAL_FETCH_BATCH = 500
+
 #: Chunk-metadata keys that must survive the vector-payload round trip. Deliberately a fixed list
 #: rather than "copy everything not already a field": the payload also carries the content and the
 #: owner, and echoing those back into metadata would duplicate them on every retrieved chunk.
@@ -1043,8 +1046,13 @@ class KnowledgeEngine:
         for chunk_id in stale:
             self._lexical.remove(chunk_id)
         if missing:
-            for chunk in await self._documents.active_chunks(sorted(missing)):
-                self._lexical.add(chunk.id.value, chunk.content, group=group)
+            # In batches (review of #587, 2026-12-21): the first search of the shared public corpus
+            # in a fresh worker process used to fetch every chunk in one list, a memory peak on top
+            # of the index being built from it.
+            ordered = sorted(missing)
+            for start in range(0, len(ordered), _LEXICAL_FETCH_BATCH):
+                for chunk in await self._documents.active_chunks(ordered[start:start + _LEXICAL_FETCH_BATCH]):
+                    self._lexical.add(chunk.id.value, chunk.content, group=group)
         if stale or missing:
             logger.info(
                 "lexical shard refreshed from the document store",

@@ -607,6 +607,26 @@ def reconcile_vectors_task() -> dict:
         return {"status": "error", "error": type(e).__name__}
 
 
+@celery_app.task(name="tasks.purge_usage_windows_task", queue="realtime")
+def purge_usage_windows_task() -> dict:
+    """Delete hour usage counters older than two days and day counters older than 40 days (review
+    of #588, 2026-12-21). Months and storage are kept: the usage page and the monthly ceiling read them."""
+    logger.info("Celery task: Purging old hourly and daily usage counters...")
+
+    async def run() -> dict:
+        container = await _ensure_worker_container()
+        plans = getattr(container, "plans", None)
+        if plans is None:
+            return {"status": "skipped", "reason": "no_plans"}
+        return {"status": "ok", "deleted": await plans.purge_old_windows()}
+
+    try:
+        return _run_async(run())
+    except Exception as e:
+        logger.error("Usage window purge failed: %s", e, exc_info=True)
+        return {"status": "error", "error": type(e).__name__}
+
+
 @celery_app.task(name="tasks.purge_sync_tombstones_task", queue="realtime")
 def purge_sync_tombstones_task() -> dict:
     """Delete sync tombstones older than ``AURA_SYNC_TOMBSTONE_MAX_AGE_DAYS`` (KAN-230).
@@ -675,7 +695,15 @@ def purge_expired_generated_files_task() -> dict:
     async def run() -> dict:
         container = await _ensure_worker_container()
         batch = container.settings.generated_media.purge_batch
-        deleted = await container.generated_documents.purge_expired(container.clock.now(), limit=batch)
+        # Batches until one comes back short (review of #590, 2026-12-21): one batch a day fell
+        # behind once more than ``purge_batch`` files expired in a day. Bounded so one run cannot
+        # hold the worker; what is left goes next time, and expired files already read as gone.
+        deleted = 0
+        for _ in range(50):
+            done = await container.generated_documents.purge_expired(container.clock.now(), limit=batch)
+            deleted += done
+            if done < batch:
+                break
         return {"status": "ok", "deleted": deleted}
 
     try:

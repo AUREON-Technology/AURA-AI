@@ -18,6 +18,7 @@ whatever the plans allow. ``httpx`` is imported inside the function that builds 
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import io
@@ -234,6 +235,9 @@ class ConsoleCredentialImageGenerator:
         self._options = {"timeout_s": timeout_s, "steps": steps, "daily_cap": daily_cap, "transport": transport}
         self._inner: CloudflareImageGenerator | None = None
         self._fingerprint = ""
+        #: Clients replaced after a rotation, closed once a request still using them has had time
+        #: to finish (review of #592, 2026-12-21: closing at once broke a request in flight).
+        self._retiring: set[asyncio.Task[None]] = set()
 
     def __repr__(self) -> str:
         return f"ConsoleCredentialImageGenerator(model={IMAGE_MODEL!r})"
@@ -250,7 +254,7 @@ class ConsoleCredentialImageGenerator:
             if old is not None:
                 # Today's count carries over, so a rotated token does not reset the daily cap.
                 fresh._day, fresh._count = old._day, old._count
-                await old.close()
+                self._retire(old)
             self._inner, self._fingerprint = fresh, fingerprint
         return self._inner
 
@@ -260,6 +264,23 @@ class ConsoleCredentialImageGenerator:
     async def generate(self, request: ImageRequest) -> RenderedFile:
         return await (await self._generator()).generate(request)
 
+    def _retire(self, old: CloudflareImageGenerator) -> None:
+        grace = float(self._options["timeout_s"]) + 5.0
+
+        async def close_later() -> None:
+            try:
+                await asyncio.sleep(grace)
+            finally:
+                await old.close()
+
+        task = asyncio.get_running_loop().create_task(close_later())
+        self._retiring.add(task)
+        task.add_done_callback(self._retiring.discard)
+
     async def close(self) -> None:
+        for task in list(self._retiring):
+            task.cancel()
+        if self._retiring:
+            await asyncio.gather(*self._retiring, return_exceptions=True)
         if self._inner is not None:
             await self._inner.close()

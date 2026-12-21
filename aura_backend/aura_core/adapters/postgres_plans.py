@@ -232,3 +232,16 @@ class PostgresUsageMeter:
                 workspace_id, metric, period,
             )
         return int(value or 0)
+
+    async def purge_short_windows(self, hour_before: str, day_before: str) -> int:
+        """Delete hour counters (``YYYY-MM-DDTHH``) older than ``hour_before`` and day counters
+        (``YYYY-MM-DD``) older than ``day_before``. Months, storage and other periods are kept."""
+        pool = await self._conn()
+        async with pool.acquire() as conn:
+            status = await conn.execute(
+                "DELETE FROM aura_usage_counters WHERE "
+                "(period ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}$' AND period < $1) OR "
+                "(period ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND period < $2)",
+                hour_before, day_before,
+            )
+        return int(status.rsplit(" ", 1)[-1])

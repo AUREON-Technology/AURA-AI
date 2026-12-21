@@ -83,3 +83,26 @@ async def test_without_an_expectation_requeue_behaves_as_before(harness: Harness
     await h.store.create(task, {"message": "again"})
     await h.queue.requeue(_again(task), {"message": "again"})
     assert (await h.store.get("u", task.id)).status == TaskStatus.QUEUED
+
+
+@pytest.mark.asyncio
+async def test_two_approves_in_one_process_keep_the_winner_queued_with_its_own_spec(harness: Harness) -> None:
+    """Review of #595 (2026-12-21): both requests on the same queue. The loser used to replace the
+    winner's queue entry, pop it on failure (leaving a 'queued' task nothing dispatched) and write
+    its own spec, approvals included, before losing the compare-and-set."""
+    h = harness
+    task = _failed(h)
+    await h.store.create(task, {"message": "again"})
+    outcomes = await asyncio.gather(
+        h.queue.requeue(_again(task), {"message": "again", "approval_ids": ["first"]},
+                        expected_status=TaskStatus.FAILED),
+        h.queue.requeue(_again(task), {"message": "again", "approval_ids": ["second"]},
+                        expected_status=TaskStatus.FAILED),
+        return_exceptions=True,
+    )
+    winners = [o for o in outcomes if isinstance(o, AgentTask)]
+    assert len(winners) == 1 and [isinstance(o, TaskStateMovedError) for o in outcomes].count(True) == 1
+    assert h.queue.owns(task.id), "the winner's entry must still be queued"
+    won = "first" if isinstance(outcomes[0], AgentTask) else "second"
+    spec = await h.store.spec("u", task.id)
+    assert spec["approval_ids"] == [won]

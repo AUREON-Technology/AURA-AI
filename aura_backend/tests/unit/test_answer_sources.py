@@ -104,3 +104,13 @@ def test_text_without_labels_is_untouched() -> None:
 def test_a_caller_context_id_keeps_its_own_label() -> None:
     sources = answer_sources(["ticket-42"], answer="")
     assert sources[0].kind == "context" and sources[0].title == "ticket-42"
+
+
+def test_a_plain_source_note_the_answer_means_is_kept() -> None:
+    """Review of #593 (2026-12-21): a short note such as ``(source: WHO)`` is the answer's own
+    attribution, not an internal label; only AURA's ids are dropped."""
+    sources = _sources()
+    for text in ("Rates rose 5% (source: WHO).", "Prices fell (Source: reuters.com).", "See [source: Eurostat]."):
+        assert rewrite_source_tags(text, sources) == text
+    assert rewrite_source_tags("Fact [source=chunk-12].", sources) == "Fact."
+    assert rewrite_source_tags("Fact (source: 3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f).", sources) == "Fact."

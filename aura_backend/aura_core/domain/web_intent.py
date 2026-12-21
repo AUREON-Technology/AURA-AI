@@ -90,7 +90,9 @@ _STRONG_ENGLISH = re.compile(
     r"google\s+(?:it|for|this)|browse\s+(?:the\s+)?(?:web|internet|site)|"
     r"on\s+the\s+(?:web|internet|net)|"
     r"open\s+(?:the\s+)?(?:link|site|page|url)|"
-    r"latest\s+(?:news|headlines?|prices?|rates?|scores?|results?|updates?\s+on)|news|headlines?|"
+    r"latest\s+(?:news|headlines?|prices?|rates?|scores?|results?|updates?\s+on)|"
+    r"(?:latest|today'?s|breaking|this\s+week'?s)\s+(?:[\w-]+\s+){0,2}(?:news|headlines?)|"
+    r"(?:news|headlines?)\s+(?:today|this\s+week)|"
     r"exchange\s+rates?|(?:stock|share|gold|oil|fuel|silver|bitcoin)\s+prices?|"
     r"(?:current|today'?s|live)\s+(?:price|rate)s?|"
     r"price\s+of\s+(?:gold|silver|oil|fuel|petrol|gas|bitcoin|btc|ethereum|the\s+dollar|the\s+euro|"
@@ -106,7 +108,10 @@ _STRONG_ARABIC = re.compile(
     + r"(?:"
     r"ابحث|تبحث|يبحث|نبحث|ابحثلي|دورلي|دور\s+(?:علي|عن)|فتش|جوجل|قوقل|تصفح|اونلاين|"
     r"(?:في|علي|من)\s+(?:ال)?(?:انترنت|نت|ويب)|"
-    r"احدث\s+(?:ال)?(?:اخبار|اسعار|سعر)|اخبار|سعر|اسعار|بورصه|طقس|نتيجه\s+مباراه|"
+    r"(?:احدث|اخر)\s+(?:ال)?(?:اخبار|اسعار|سعر)|اخبار\s+(?:ال)?(?:يوم|النهارده|انهارده|الاسبوع)|"
+    r"(?:سعر|اسعار)\s+(?:ال)?(?:ذهب|دولار|يورو|جنيه|ريال|درهم|دينار|بنزين|سولار|نفط|بترول|فضه|"
+    r"بيتكوين|صرف|سهم|اسهم|بورصه|عمله|عملات|جرام|اونصه|ذهب\w*)|(?:سعر|اسعار)\s+\S+\s+(?:ال)?(?:يوم|النهارده|الان)|"
+    r"بورصه|طقس|نتيجه\s+مباراه|"
     r"درجه\s+الحراره\s+(?:في|ب)"
     r")(?=$|[^\w])",
 )

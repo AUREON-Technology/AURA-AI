@@ -206,6 +206,19 @@ async def test_a_free_plan_file_expires(clock) -> None:
     assert await rig.store.list("u1", 10) == []
 
 
+async def test_an_expired_file_reads_as_gone_before_the_purge(clock) -> None:
+    """Review of #590 (2026-12-21): past its retention a file cannot be read, listed or counted,
+    even before the daily purge deletes it."""
+    rig = Rig(clock, allowance=CountingAllowance(days=30))
+    rig.store._clock = clock  # the rig's store, reading expiry by the test's clock
+    await rig.run("make_file", title="Kept a month", format="md", content="x")
+    (doc,) = await rig.store.list("u1", 10)
+    clock._now = clock.now() + timedelta(days=31)
+    assert await rig.store.list("u1", 10) == [] and await rig.store.read("u1", doc.id) is None
+    assert (await rig.store.usage("u1")).documents == 0
+    assert await rig.store.purge_expired(clock.now()) == 1
+
+
 async def test_create_image_is_marked_ai_made(clock) -> None:
     images = FakeImages()
     rig = Rig(clock, images=images)
@@ -257,6 +270,20 @@ def test_a_turn_that_read_private_content_holds_the_image_prompt() -> None:
         escalate(DataClassification.SENSITIVE, "public_web_output")
         assert prompt_uses_private_content() is False
         escalate(DataClassification.SENSITIVE, "memory")
+        assert prompt_uses_private_content() is True
+
+
+def test_attached_files_and_earlier_private_turns_hold_the_image_prompt() -> None:
+    """Chat files reach the turn as caller evidence; an earlier private turn as session history.
+    Both are private, so a picture prompt from such a turn waits for the person (ADR-084 d7)."""
+    from aura_core.domain.llm import DataClassification
+    from aura_core.llm.sensitivity import data_scope, escalate
+
+    for reason in ("caller_evidence", "session_history", "image_input", "delegated_parent", "engineer_workspace"):
+        with data_scope(DataClassification.PUBLIC):
+            escalate(DataClassification.SENSITIVE, reason)
+            assert prompt_uses_private_content() is True, reason
+    with data_scope(DataClassification.SENSITIVE):
         assert prompt_uses_private_content() is True
 
 

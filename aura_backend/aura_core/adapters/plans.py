@@ -92,3 +92,14 @@ class InMemoryUsageMeter:
 
     async def get(self, workspace_id: str, metric: str, period: str) -> int:
         return self._values.get((workspace_id, metric, period), 0)
+
+    async def purge_short_windows(self, hour_before: str, day_before: str) -> int:
+        import re
+
+        hour, day = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}$"), re.compile(r"^\d{4}-\d{2}-\d{2}$")
+        async with self._lock:
+            doomed = [k for k in self._values
+                      if (hour.match(k[2]) and k[2] < hour_before) or (day.match(k[2]) and k[2] < day_before)]
+            for key in doomed:
+                del self._values[key]
+        return len(doomed)
