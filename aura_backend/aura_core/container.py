@@ -2554,7 +2554,7 @@ class Container:
         return PushNotifier(
             store, sender, include_detail=push.include_detail,
             settings=self.notification_settings, wall_clock=lambda: self.clock.now(),
-            session_resolver=self._push_session_kind,
+            session_resolver=self._push_session_kind, language_cache=self.cache_backend,
         )
 
     async def _push_session_kind(self, user_id: str, session_id: str) -> tuple[str, str]:

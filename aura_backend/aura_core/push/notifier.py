@@ -15,7 +15,8 @@ from ..domain.notifications import NotificationKind, NotificationSettings
 from ..domain.push import MAX_TOKEN_CHARS, PLATFORMS, PushDevice, PushMessage
 from ..observability.logging import get_logger
 from ..ports.push import PushDeviceStore, PushSender
-from .copy import push_text
+from ..text.language import normalize_language
+from .copy import DEFAULT_LANGUAGE, push_text
 
 __all__ = ["PushNotifier", "SESSION_KINDS"]
 
@@ -29,13 +30,17 @@ logger = get_logger("push")
 #: finishing together, is one nudge, not a burst.
 MIN_INTERVAL_S = 20.0
 
+#: How long the app's last-seen display language is kept (KAN-335). Refreshed by every request that
+#: carries ``X-Client-Language``, so a person who still uses the app never loses it.
+LANGUAGE_TTL_S = 90 * 24 * 3600
+
 
 class PushNotifier:
     def __init__(
         self, store: PushDeviceStore, sender: PushSender | None, *, include_detail: bool = False,
         clock: Callable[[], float] = time.monotonic, metrics: Any = None,
         settings: Any = None, wall_clock: Callable[[], datetime] | None = None,
-        session_resolver: Any = None,
+        session_resolver: Any = None, language_cache: Any = None,
     ) -> None:
         self._store = store
         self._sender = sender
@@ -52,11 +57,44 @@ class PushNotifier:
         #: belongs to, so the tap opens the page that shows the approval (UX-002). Without one every
         #: approval push says ``local``, as before.
         self._resolve_session = session_resolver
+        #: The shared cache (no database): holds each person's last ``X-Client-Language``, so a push
+        #: with no request behind it (a task finishing, a chat reply) still speaks their language.
+        self._language_cache = language_cache
+        self._language_seen: dict[str, str] = {}
 
     @property
     def delivering(self) -> bool:
         """Whether a sender is configured. Registration works either way (tokens wait for one)."""
         return self._sender is not None
+
+    @staticmethod
+    def _language_key(user_id: str) -> str:
+        return f"push:lang:{user_id}"
+
+    async def remember_language(self, user_id: str, language: object) -> None:
+        """Keep the app's display language (``X-Client-Language``) for later pushes. Never raises; a
+        value that is not ``ar``/``en`` is ignored, and an unchanged one is not written again."""
+        code = normalize_language(language)
+        if code is None or self._language_cache is None or self._language_seen.get(user_id) == code:
+            return
+        try:
+            await self._language_cache.set(self._language_key(user_id), code.encode(), ttl_s=LANGUAGE_TTL_S)
+            self._language_seen[user_id] = code
+            if len(self._language_seen) > 5000:
+                self._language_seen.clear()
+        except Exception:  # noqa: BLE001 -- a nicety; never fails the request that carried the header
+            logger.warning("could not remember the client language", exc_info=False)
+
+    async def _language_for(self, user_id: str, language: object = None) -> str:
+        """The words' language: the one given, else the person's last-seen one, else English."""
+        code = normalize_language(language)
+        if code is None and self._language_cache is not None:
+            try:
+                stored = await self._language_cache.get(self._language_key(user_id))
+                code = normalize_language(stored.decode() if stored else None)
+            except Exception:  # noqa: BLE001
+                code = None
+        return code or DEFAULT_LANGUAGE
 
     async def register(self, user_id: str, device_id: str, token: str, platform: str) -> PushDevice:
         device_id, token, platform = device_id.strip(), token.strip(), platform.strip().lower()
@@ -117,7 +155,8 @@ class PushNotifier:
         page shows the approval card. Left empty they are worked out from ``session_id``; an unattended
         agent run (R9c) passes ``session_kind="agent_run"`` with its ``run_id`` and ``agent_id``.
 
-        ``language`` (``ar``/``en``, KAN-335) picks the words; anything else is English. The headline
+        ``language`` (``ar``/``en``, KAN-335) picks the words; without one the person's last-seen app
+        language is used, else English. The headline
         added by ``include_detail`` is the held action's own text and is never translated."""
         if self._sender is None:
             return 0
@@ -131,7 +170,7 @@ class PushNotifier:
         if len(self._last) > 5000:  # bounded: forget the oldest half
             for key in sorted(self._last, key=self._last.get)[:2500]:
                 self._last.pop(key, None)
-        title, body = push_text("approval_needed", language)
+        title, body = push_text("approval_needed", await self._language_for(user_id, language))
         if self._detail and headline.strip():
             body = " ".join(headline.split())[:100]
         if session_kind not in SESSION_KINDS:
@@ -156,7 +195,7 @@ class PushNotifier:
         try:
             if not await self._allowed(user_id, NotificationKind.RUN_FAILED):
                 return 0
-            title, body = push_text("agent_paused", language)
+            title, body = push_text("agent_paused", await self._language_for(user_id, language))
             message = PushMessage(
                 title=title, body=body,
                 collapse_key=f"agent-{agent_id}", data={"type": "agent_paused", "agent_id": agent_id},
@@ -171,7 +210,8 @@ class PushNotifier:
         generic words only -- no goal text on a lock screen (ADR-060, ADR-065). Never raises."""
         if self._sender is None or not await self._allowed(user_id, kind):
             return 0
-        title, body = push_text("plan_ready" if kind == "plan_ready" else "task_finished", language)
+        title, body = push_text(
+            "plan_ready" if kind == "plan_ready" else "task_finished", await self._language_for(user_id, language))
         message = PushMessage(
             title=title, body=body, collapse_key=f"task-{task_id}",
             data={"type": kind, "task_id": task_id},
@@ -198,7 +238,7 @@ class PushNotifier:
             if len(self._last_reply) > 5000:
                 for old in sorted(self._last_reply, key=self._last_reply.get)[:2500]:
                     self._last_reply.pop(old, None)
-            title, body = push_text("chat_reply", language)
+            title, body = push_text("chat_reply", await self._language_for(user_id, language))
             message = PushMessage(
                 title=title, body=body, collapse_key=f"reply-{session_id}",
                 data={"type": "chat_reply", "session_id": session_id, "link_id": link_id, "session_kind": "ide"},
@@ -218,7 +258,8 @@ class PushNotifier:
             if not await self._allowed(user_id, kind):
                 return 0
             title, body = push_text(
-                "session_finished" if kind == NotificationKind.SESSION_FINISHED else "session_failed", language)
+                "session_finished" if kind == NotificationKind.SESSION_FINISHED else "session_failed",
+                await self._language_for(user_id, language))
             message = PushMessage(
                 title=title, body=body, collapse_key=f"session-{session_id}",
                 data={"type": kind, "session_id": session_id, "link_id": link_id, "session_kind": "ide"},

@@ -160,6 +160,76 @@ class TestKernelPassesTheTurnsLanguage:
         assert _last(sender).body == push_text("approval_needed", "ar")[1]
 
 
+class TestRememberedLanguage:
+    """No stored profile and no database: the app's last ``X-Client-Language`` is kept in the cache."""
+
+    async def _with_cache(self):
+        from aura_core.llm.cache import InMemoryCache
+
+        sender, store, cache = RecordingPushSender(), InMemoryPushDeviceStore(), InMemoryCache(max_entries=64)
+        await store.upsert(PushDevice(_USER, "phone", "tok", "android", datetime(2026, 12, 21, tzinfo=timezone.utc)))
+        ticks = iter(range(10_000, 10**6, 100))
+        return PushNotifier(store, sender, language_cache=cache, clock=lambda: float(next(ticks))), sender, cache
+
+    async def test_a_push_with_no_request_uses_the_last_seen_language(self) -> None:
+        notifier, sender, _ = await self._with_cache()
+        await notifier.remember_language(_USER, "ar-EG")
+        await notifier.notify_task_update(_USER, kind="plan_ready", task_id="k")
+        assert (_last(sender).title, _last(sender).body) == push_text("plan_ready", "ar")
+        await notifier.notify_chat_reply(_USER, session_id="s", link_id="l")
+        assert _last(sender).body == push_text("chat_reply", "ar")[1]
+
+    async def test_an_explicit_language_beats_the_remembered_one(self) -> None:
+        notifier, sender, _ = await self._with_cache()
+        await notifier.remember_language(_USER, "ar")
+        await notifier.notify_task_update(_USER, kind="task_finished", task_id="k", language="en")
+        assert _last(sender).body == push_text("task_finished", "en")[1]
+
+    async def test_nothing_remembered_means_english(self) -> None:
+        notifier, sender, _ = await self._with_cache()
+        await notifier.notify_task_update(_USER, kind="plan_ready", task_id="k")
+        assert _last(sender).body == push_text("plan_ready", "en")[1]
+
+    async def test_the_latest_value_wins_and_junk_is_ignored(self) -> None:
+        notifier, sender, cache = await self._with_cache()
+        await notifier.remember_language(_USER, "ar")
+        await notifier.remember_language(_USER, "../../etc/passwd")
+        await notifier.remember_language(_USER, None)
+        assert await cache.get(f"push:lang:{_USER}") == b"ar"
+        await notifier.remember_language(_USER, "en-US")
+        await notifier.notify_task_update(_USER, kind="plan_ready", task_id="k")
+        assert _last(sender).body == push_text("plan_ready", "en")[1]
+
+    async def test_an_unreadable_cache_falls_back_to_english_and_still_sends(self) -> None:
+        notifier, sender, _ = await self._with_cache()
+
+        class _Broken:
+            async def get(self, key): raise RuntimeError("down")
+            async def set(self, key, value, *, ttl_s=None): raise RuntimeError("down")
+
+        notifier._language_cache = _Broken()
+        await notifier.remember_language(_USER, "ar")  # must not raise
+        assert await notifier.notify_task_update(_USER, kind="plan_ready", task_id="k") == 1
+        assert _last(sender).body == push_text("plan_ready", "en")[1]
+
+    def test_the_chat_route_remembers_the_header(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        from aura_core.api import Principal, build_app
+        from aura_core.domain import UserId
+
+        async def authenticate(request) -> Principal:
+            return Principal(user_id=UserId("lang-user"), email="lang@example.com")
+
+        body = {"message": "hello", "session_id": "s-lang"}
+        with TestClient(build_app(container, authenticator=authenticate)) as client:
+            assert client.post("/api/v3/chat", json=body, headers={"X-Client-Language": "ar"}).status_code == 200
+            import asyncio
+
+            stored = asyncio.run(container.cache_backend.get("push:lang:lang-user"))
+        assert stored == b"ar"
+
+
 class TestProductionRefusesDetail:
     """The lock-screen text stays generic where it matters: ``include_detail`` cannot be turned on in
     staging or production (the detail is a held action's headline, shown on a locked phone)."""

@@ -23,12 +23,20 @@ the app. On a phone that means a run can sit for hours.
   `adapters/fcm_push.py`. Without both, devices still register and `delivering: false` says so.
 
 ## Language (KAN-335)
-- Every push has `ar` and `en` words in `aura_core/push/copy.py`; the notifier takes a `language`
-  and anything unsupported (or absent) falls back to English, so a bad value never drops a push.
-  The routing fields (`type`, `session_kind`, `link_id`, ids) do not depend on the language.
-- Approval pushes use the turn's own language (`reply_language(message, preferred_language)`).
-  **Open:** the backend stores no per-user language, so the other pushes (plan ready, task
-  finished, chat reply, session events, agent paused) are English until a stored preference exists.
+- Every push has `ar` and `en` words in `aura_core/push/copy.py`. The routing fields (`type`,
+  `session_kind`, `link_id`, ids) do not depend on the language.
+- **Which language** (first match wins): the `language` the caller passes (an approval push uses the
+  turn's own, `reply_language(message, preferred_language)`); else the person's **last-seen
+  `X-Client-Language`**; else **English**. Anything that is not `ar`/`en` (including a junk header or
+  an unreadable cache) counts as absent, so a bad value never drops a push.
+- **Where the last-seen language lives:** the shared cache, key `push:lang:<user>`, 90-day TTL,
+  refreshed by every chat turn that carries the header (`PushNotifier.remember_language`, called from
+  `to_turn` in `api/v3.py`; unchanged values are not rewritten, service keys never write). **No
+  database change.** A cache that is cleared or evicted simply means English until the next request.
+- `users.language` (migration 0022, written by the v2 auth and insights routes) also exists, but
+  `aura_core` may not import the legacy `infrastructure` package (ADR-002), so the notifier does not
+  read it. Reading it through a probe attached by `aura_service`, as `redis_eviction_probe` does, is
+  the follow-up if a durable value is wanted.
 - `include_detail` text is the held action's own headline and is never translated; it stays refused
   in staging and production.
 
