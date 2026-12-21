@@ -103,6 +103,8 @@ REFUSED_SAMPLES = {
 }
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _task() -> AgentTask:
     return AgentTask(
         id="task-1", owner="alice", goal="g", persona="orchestrator", status=TaskStatus.QUEUED,
@@ -239,7 +241,7 @@ class TestThroughTheRealRoute:
         real = route.turn_to_spec
         monkeypatch.setattr(route, "turn_to_spec", lambda turn: real(dataclasses.replace(turn, inherited_taint=True)))
         with TestClient(_app(container)) as client:
-            refused = client.post(TASKS, json={"goal": "x", "plan": False, "use_tools": False}, headers=AUTH_A)
+            refused = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": "x", "plan": False, "use_tools": False}, headers=AUTH_A)
             listed = client.get(TASKS, headers=AUTH_A).json()
         assert refused.status_code == 422, refused.text
         assert "inherited_taint" in refused.text
@@ -272,7 +274,7 @@ class TestAQueuedTaskIsChargedToThePlan:
         from tests.unit.test_agent_task_gateway import AUTH_A, TASKS, _app, _wait
 
         with TestClient(_app(container)) as client:
-            made = client.post(TASKS, json={"goal": goal, "plan": False, "use_tools": False}, headers=AUTH_A)
+            made = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": goal, "plan": False, "use_tools": False}, headers=AUTH_A)
             assert made.status_code in (200, 201, 202), made.text
             done = _wait(client, made.json()["task"]["id"], AUTH_A, {"succeeded", "failed"})
         return made, done
@@ -296,7 +298,7 @@ class TestAQueuedTaskIsChargedToThePlan:
         _made, done = self._run_one(container)
         assert done["status"] == "succeeded", done
         with TestClient(_app(container)) as client:
-            again = client.post(TASKS, json={"goal": "again", "plan": False, "use_tools": False}, headers=AUTH_A)
+            again = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": "again", "plan": False, "use_tools": False}, headers=AUTH_A)
         assert again.status_code == 402, again.text
 
     def test_the_rebuilt_admit_child_reserves_and_gives_back_a_message(self, container) -> None:
