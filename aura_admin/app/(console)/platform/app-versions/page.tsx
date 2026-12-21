@@ -119,10 +119,12 @@ export default function AppVersionsPage() {
                     </div>
                   ) : null}
                 </TableCell>
-                <TableCell data-testid="app-versions-source">
-                  <Badge tone={row.source === "console" ? "brand" : "neutral"}>
-                    {row.source === "none" ? t(SOURCE_LABEL.none) : `${t(SOURCE_LABEL[row.source])}: ${row.min_build}`}
-                  </Badge>
+                <TableCell>
+                  <span data-testid="app-versions-source">
+                    <Badge tone={row.source === "console" ? "brand" : "neutral"}>
+                      {row.source === "none" ? t(SOURCE_LABEL.none) : `${t(SOURCE_LABEL[row.source])}: ${row.min_build}`}
+                    </Badge>
+                  </span>
                   {row.updated_at && row.updated_by ? (
                     <div className="mt-1 text-[11.5px] text-muted">
                       {t("appVersions.updated", { when: formatMoment(row.updated_at, lang), who: row.updated_by })}
