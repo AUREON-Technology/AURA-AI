@@ -21,6 +21,7 @@ Two things these routes never do:
 
 import json
 from typing import Any, Callable
+from pydantic import BaseModel
 
 from ..domain.connectors import (
     ConnectorDescriptor,
@@ -144,7 +145,7 @@ def register_adaptation_ops(
         require_super_admin(caller)
         return JSONResponse(content={"health": _health_payload(await registry().health(connector_id))})
 
-    @router.post("/admin/connectors/{connector_id}/request-approval")
+    @router.post("/admin/connectors/{connector_id}/request-approval", status_code=201, response_model=ApprovalReply)
     async def request_connector_approval(connector_id: str, caller=Depends(principal)) -> JSONResponse:
         """A new registration approval for a connector that is not active, for example after it
         was turned off: the approval that first activated it cannot bring it back."""
@@ -388,7 +389,7 @@ def register_adaptation_ops(
             registry()
         return service
 
-    @router.post("/admin/adaptation/jobs")
+    @router.post("/admin/adaptation/jobs", status_code=202, response_model=AdaptationJobReply)
     async def start_adaptation_job(payload: JobRequest, caller=Depends(principal)) -> JSONResponse:
         """Start a snapshot, a gate run (``version``) or a drift check in the background. Answers
         202 with the job at once; poll ``GET /admin/adaptation/jobs/{id}`` for progress. A second
@@ -410,7 +411,7 @@ def register_adaptation_ops(
         job = await jobs().start(kind, by=actor(caller), params=params)
         return JSONResponse(status_code=202, content={"job": job.as_dict()})
 
-    @router.get("/admin/adaptation/jobs")
+    @router.get("/admin/adaptation/jobs", response_model=AdaptationJobsReply)
     async def list_adaptation_jobs(
         caller=Depends(principal), kind: str | None = Query(default=None),
         limit: int = Query(default=20, ge=1, le=100),
@@ -424,7 +425,7 @@ def register_adaptation_ops(
             raise ValidationError("unknown job kind", details={"kind": kind}) from exc
         return JSONResponse(content={"jobs": [j.as_dict() for j in await jobs().list(kind=kind_enum, limit=limit)]})
 
-    @router.get("/admin/adaptation/jobs/{job_id}")
+    @router.get("/admin/adaptation/jobs/{job_id}", response_model=AdaptationJobReply)
     async def get_adaptation_job(job_id: str, caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
         job = await jobs().get(job_id)
@@ -432,12 +433,12 @@ def register_adaptation_ops(
             raise HTTPException(status_code=404, detail="job not found")
         return JSONResponse(content={"job": job.as_dict()})
 
-    @router.post("/admin/adaptation/jobs/{job_id}/cancel")
+    @router.post("/admin/adaptation/jobs/{job_id}/cancel", response_model=AdaptationJobReply)
     async def cancel_adaptation_job(job_id: str, caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
         return JSONResponse(content={"job": (await jobs().cancel(job_id, by=actor(caller))).as_dict()})
 
-    @router.get("/admin/adaptation/overview")
+    @router.get("/admin/adaptation/overview", response_model=AdaptationOverviewReply)
     async def adaptation_overview(caller=Depends(principal)) -> JSONResponse:
         """What the Project Factory's first screen shows: the live blueprint, the latest twin, the
         drift schedule, open drift findings and the jobs running now."""
@@ -461,7 +462,7 @@ def register_adaptation_ops(
             "jobs": [j.as_dict() for j in recent],
         })
 
-    @router.get("/admin/adaptation/drift")
+    @router.get("/admin/adaptation/drift", response_model=DriftListReply)
     async def list_drift_findings(
         caller=Depends(principal), state: str | None = Query(default=None),
         limit: int = Query(default=50, ge=1, le=200),
@@ -476,20 +477,20 @@ def register_adaptation_ops(
         found = await drift().findings(state=state_enum, limit=limit)
         return JSONResponse(content={"findings": [f.summary() for f in found]})
 
-    @router.get("/admin/adaptation/drift/{finding_id}")
+    @router.get("/admin/adaptation/drift/{finding_id}", response_model=DriftFindingReply)
     async def get_drift_finding(finding_id: str, caller=Depends(principal)) -> JSONResponse:
         """One finding in full: every change, the tools it touches and changed documents. Names in
         it are the connected system's own identifiers: render them as text."""
         require_super_admin(caller)
         return JSONResponse(content={"finding": (await drift().get(finding_id)).as_dict()})
 
-    @router.post("/admin/adaptation/drift/{finding_id}/dismiss")
+    @router.post("/admin/adaptation/drift/{finding_id}/dismiss", response_model=DriftFindingReply)
     async def dismiss_drift_finding(finding_id: str, caller=Depends(principal)) -> JSONResponse:
         """Keep the live version as is until the next check; paused tools resume."""
         require_super_admin(caller)
         return JSONResponse(content={"finding": (await drift().dismiss(finding_id, by=actor(caller))).as_dict()})
 
-    @router.post("/admin/adaptation/drift/{finding_id}/compile")
+    @router.post("/admin/adaptation/drift/{finding_id}/compile", status_code=201, response_model=DriftCompileReply)
     async def compile_from_drift(finding_id: str, request: Request, caller=Depends(principal)) -> JSONResponse:
         """Compile a new ``proposed`` blueprint from the finding's twin (body as for compile). It
         still needs evaluation, approval and deployment; nothing goes live from here. An empty
@@ -502,6 +503,88 @@ def register_adaptation_ops(
         else:
             finding, record = await drift().compile(finding_id, by=actor(caller))
         return JSONResponse(status_code=201, content={"finding": finding.as_dict(), "summary": record.summary()})
+
+
+# --------------------------------------------------------------- reply shapes (adaptation upgrade)
+# Documented response models for the routes the adaptation upgrade added, so the v3 contract
+# declares them (tests/unit/test_api_contract_snapshot.py). The routes still answer JSONResponse.
+
+
+class AdaptationJobView(BaseModel):
+    id: str
+    project_id: str
+    kind: str
+    state: str
+    requested_by: str
+    created_at: str | None
+    updated_at: str | None
+    finished_at: str | None
+    params: dict[str, Any]
+    progress: dict[str, Any]
+    result: dict[str, Any] | None
+    error: str | None
+    cancel_requested: bool
+
+
+class AdaptationJobReply(BaseModel):
+    job: AdaptationJobView
+
+
+class AdaptationJobsReply(BaseModel):
+    jobs: list[AdaptationJobView]
+
+
+class DriftCounts(BaseModel):
+    interval_s: float
+    open: int
+    paused_tools: int
+
+
+class AdaptationOverviewReply(BaseModel):
+    active: dict[str, Any] | None
+    latest_twin: dict[str, Any] | None
+    drift: DriftCounts
+    jobs: list[AdaptationJobView]
+
+
+class DriftSummaryView(BaseModel):
+    id: str
+    state: str
+    found_at: str | None
+    from_twin: int
+    to_twin: int
+    active_version: int
+    changes: dict[str, int]
+    paused_tools: int
+    review_tools: int
+    documents: int
+    compiled_version: int | None
+
+
+class DriftFindingView(DriftSummaryView):
+    project_id: str
+    change_list: list[dict[str, Any]]
+    affected_tools: list[dict[str, Any]]
+    document_list: list[dict[str, Any]]
+    decided_by: str | None
+    decided_at: str | None
+
+
+class DriftListReply(BaseModel):
+    findings: list[DriftSummaryView]
+
+
+class DriftFindingReply(BaseModel):
+    finding: DriftFindingView
+
+
+class DriftCompileReply(BaseModel):
+    finding: DriftFindingView
+    summary: dict[str, Any]
+
+
+class ApprovalReply(BaseModel):
+    approval: dict[str, Any]
 
 
 def data_access(record: Any, twin: Any) -> list[dict[str, Any]]:
