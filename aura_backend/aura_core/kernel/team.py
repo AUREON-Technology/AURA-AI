@@ -82,6 +82,7 @@ def helper_request(
         admit_child=None,
         previous_agent=None,
         route_custom_agents=(),
+        research_query=None,
     )
 
 

@@ -131,7 +131,9 @@ from ..prompts.language import reply_language
 from ..prompts.library import AGENT_PROMPT_IDS
 from ..agents.custom import apply_custom_agent
 from ..agents.registry import AgentRegistry, AgentSpec
-from ..agents.routing import AUTO_AGENT, DEFAULT_AGENT, RouteDecision, RouteHelper, route_candidates
+from ..agents.routing import (
+    AUTO_AGENT, DEFAULT_AGENT, WEB_HELPER_DEADLINE_S, RouteDecision, RouteHelper, route_candidates,
+)
 from .team import helper_entry, helper_failed, helper_request
 from ..planning.feedback import PlanFeedbackService
 from ..planning.modes import PlanDecision, decide_plan, normalise_mode
@@ -139,9 +141,13 @@ from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
+from ..tools.web_intent import has_strong_web_intent
 from .active_turns import ActiveTurns
 from ..planning.engine import follow_up_goal
-from .claims import claims_completed_action, unbacked_action_note
+from ..planning.evidence import (
+    EvidenceDecision, EvidenceInput, has_freshness_cue, looks_self_contained, results_support_query,
+)
+from .claims import answer_abstains, claims_completed_action, unbacked_action_note
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
@@ -155,6 +161,9 @@ logger = get_logger("kernel")
 _ENGINEER_AGENT_CAPABILITY = "engineer_agent"
 #: What an Admin or SuperAdmin role carries (``security/role_capabilities.py``).
 _ADMIN_CAPABILITY = "admin.act"
+#: Fold history the prompt left out only once this many messages (two exchanges) were left out:
+#: each fold is a summariser call, and a tight prompt cap would otherwise pay one every turn.
+_FOLD_MIN_OMITTED = 4
 _URL_RE = re.compile(r"https?://\S+")
 #: One line of a replanned goal's "Progress so far" block (`PlanningEngine.replan`).
 _FAILED_LINE = re.compile(r"^Failed: (.{1,200}?) \(([a-z_]{1,48})\)\s*$", re.M)
@@ -387,6 +396,10 @@ class TurnRequest:
     #: The caller's own custom agents, loaded by the API layer under the caller's ownership, that
     #: an ``"auto"`` turn may be routed to (ADR-079). Empty for every other turn.
     route_custom_agents: tuple[CustomAgent, ...] = ()
+    #: A web search the pre-answer evidence assessment (`planning/evidence.py`) decided this turn
+    #: needs, as the query. Set by the kernel itself after assessing, never by a caller; it makes
+    #: the plan hold a web step and, in `plan_mode=fast`, builds that plan with no planner call.
+    research_query: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -538,6 +551,10 @@ class KernelDependencies:
     #: `AgentRouter` (`agents/routing.py`, ADR-079): picks the lead and helpers of an ``"auto"``
     #: turn. `None` answers every ``"auto"`` turn with the orchestrator, alone.
     agent_router: Any = None
+    #: `EvidenceAssessor` (`planning/evidence.py`): decides before the answer whether a question needs
+    #: external research. `None` -- the default, and what the container wires for an echo-only
+    #: deployment or ``AURA_REASONING_EVIDENCE_ASSESSMENT=false`` -- changes nothing.
+    evidence_assessor: Any = None
     #: `ApprovalHoldCoordinator` (`tools/approval_holds.py`, ADR-072 WP-06): the 24 h Engineer hold
     #: window, and saving / restoring the cloud workspace around a held call. `None` -- the default,
     #: and what the container wires unless `AURA_APPROVAL_HOLD_ENABLED` -- changes nothing.
@@ -763,6 +780,20 @@ def _vision_step_outcome(perception: Any) -> dict[str, str]:
     return {"status": "done", "description": "Looked at the image(s)"}
 
 
+_NOTE_HEAD = "Execution note (from the system, not from a tool)."
+_UNSUPPORTED_MARK = "none of them appears to be about what was asked"
+_WEB_LABELS = frozenset({"web_search", "fetch_url", "research_topic"})
+
+
+@dataclass(frozen=True, slots=True)
+class _ResearchPlan:
+    """What the pre-answer assessment asked for: a search the lead runs itself (``decision.query``),
+    or a research helper to run first because the lead has no web tool (``helper``)."""
+
+    decision: EvidenceDecision
+    helper: RouteHelper | None = None
+
+
 class AIKernel:
     """Runs one turn through the pipeline."""
 
@@ -944,6 +975,22 @@ class AIKernel:
             timings["guards_in"] = timings.get("guards_in", 0.0) + (
                 time.perf_counter() - stage_start
             ) * 1000.0
+        # 5b. Does this question need research? (once per turn, before anything is planned) --
+        research = await self._assess_research(
+            request, message, history=history, history_summary=history_summary,
+            memories=memories, retrieval=retrieval, route=route, resume=resume,
+            tainted_hint=tainted or history_tainted,
+        )
+        late_helper = False
+        if research is not None:
+            if research.helper is not None:
+                late_index = len(route.helpers) if route is not None else 0
+                status, entry, _ = await self._run_helper(request, research.helper, late_index)
+                late_helper = True
+                if entry is not None:
+                    request = replace(request, caller_context=(*request.caller_context, entry))
+            elif research.decision.query:
+                request = replace(request, research_query=research.decision.query)
         caller_context, context_quarantined = await self._guard_caller_context(request, turn_id)
         quarantined_count += context_quarantined
         handoff_context, handoff_quarantined = await self._guard_caller_context(
@@ -991,6 +1038,7 @@ class AIKernel:
             message, previous_reply, resume, self._previous_user(history)
         )
         held: _ReviewHold | None = None
+        outcome: Any = None
         if resume is not None or plan_decision.plan:
             stage_start = time.perf_counter()
             try:
@@ -1056,6 +1104,15 @@ class AIKernel:
             needs_confirmation = [str(call["tool"]) for call in held.pending]
             plan_steps = len(held.summary)
             execution_notes.append(PLAN_REVIEW_NOTE)
+
+        execution_notes.extend(self._web_grounding_notes(
+            message, {str(d.get("name", "")) for d in tool_declarations}, tool_results, caller_context,
+            helper_tried=late_helper or (route is not None and route.web_assist),
+            research_requested=bool(request.research_query) or late_helper,
+            web_step_failed=self._failed_web_step(outcome),
+            web_registered=self._web_tool_registered(),
+        ))
+        self._count_unsupported(execution_notes[-1:])
 
         # 7. Assemble context --------------------------------------------------------
         stage_start = time.perf_counter()
@@ -1163,10 +1220,16 @@ class AIKernel:
                 unbacked_claim = True
                 answer = self._with_unbacked_note(request, answer)
 
+        self._note_abstention(
+            answer, researched=bool(request.research_query) or late_helper
+            or any(label in _WEB_LABELS for label, _ in tool_results),
+        )
+
         # 10. Persist session state --------------------------------------------------
         # Awaited here: `run` returns one complete result, so nothing is gained by deferring it.
         await self._persist_exchange(
-            request, answer, tainted=tainted or tools_tainted, answered=not empty_unanswered
+            request, answer, tainted=tainted or tools_tainted, answered=not empty_unanswered,
+            shown_messages=self._shown_messages(assembled),
         )
 
         self._dispatch_lessons(
@@ -1415,6 +1478,27 @@ class AIKernel:
                 retrieval, memories, tainted, quarantined_count = await self._guard_context(
                     request, retrieval, memories, turn_id
                 )
+                research = await self._assess_research(
+                    request, message, history=history, history_summary=history_summary,
+                    memories=memories, retrieval=retrieval, route=route, resume=resume,
+                    tainted_hint=tainted or history_tainted,
+                )
+                late_helper = False
+                if research is not None:
+                    if research.helper is not None:
+                        late_index = len(route.helpers) if route is not None else 0
+                        yield _helper_step_frame(research.helper, late_index, None, 0.0)
+                        status, entry, elapsed = await self._run_helper(
+                            request, research.helper, late_index
+                        )
+                        late_helper = True
+                        if entry is not None:
+                            request = replace(
+                                request, caller_context=(*request.caller_context, entry)
+                            )
+                        yield _helper_step_frame(research.helper, late_index, status, elapsed)
+                    elif research.decision.query:
+                        request = replace(request, research_query=research.decision.query)
                 caller_context, context_quarantined = await self._guard_caller_context(
                     request, turn_id
                 )
@@ -1531,6 +1615,16 @@ class AIKernel:
                 actions = actions_from_tool_results(tool_results)
                 if actions:
                     yield {"type": "actions", "actions": actions}
+
+                execution_notes.extend(self._web_grounding_notes(
+                    message, {str(d.get("name", "")) for d in tool_declarations}, tool_results,
+                    caller_context,
+                    helper_tried=late_helper or (route is not None and route.web_assist),
+                    research_requested=bool(request.research_query) or late_helper,
+                    web_step_failed=self._failed_web_step(outcome),
+                    web_registered=self._web_tool_registered(),
+                ))
+                self._count_unsupported(execution_notes[-1:])
 
                 stage_start = time.perf_counter()
                 assembled = deps.context.assemble(
@@ -1791,6 +1885,10 @@ class AIKernel:
                 # append (which can run a whole summarising generation) and a clean mark go
                 # after `done` (KAN-110). Scheduled before the yield, so a client that stops
                 # reading at `done` cannot cancel them.
+                self._note_abstention(
+                    answer, researched=bool(request.research_query) or late_helper
+                    or any(label in _WEB_LABELS for label, _ in tool_results),
+                )
                 self._observe_turn(telemetry)
                 self._schedule_post_turn(
                     request,
@@ -1798,6 +1896,7 @@ class AIKernel:
                         request, answer, scope if mark_after_done else None, telemetry,
                         tainted=tainted or bool(getattr(outcome, "tainted", False)),
                         answered=not empty_unanswered,
+                        shown_messages=self._shown_messages(assembled),
                     ),
                 )
                 degraded_reasons = list(telemetry.degraded_reasons)
@@ -2106,6 +2205,229 @@ class AIKernel:
             and resume is None and request.delegation_depth == 0
         )
 
+    def _fast_mode(self, request: TurnRequest) -> bool:
+        """Whether this turn asked for (or defaults to) the fast path, the legacy ``plan: false`` included."""
+        if request.plan is False:
+            return True
+        default = str(getattr(getattr(self._deps.settings, "reasoning", None), "default_plan_mode", "") or "")
+        return (normalise_mode(request.plan_mode) or normalise_mode(default)) == "fast"
+
+    def _research_helper(self, request: TurnRequest, task: str) -> RouteHelper | None:
+        """The research agent as a one-hop helper, when this turn may use one -- else ``None``.
+
+        The same permission boundary as a routed helper (``kernel/team.py``): read-only tools only, and
+        never wider than a delegated parent's own grant. A persona without a web tool of its own is not
+        a reason to give up on research; a missing grant on the helper is.
+        """
+        agents = self._deps.agents
+        if agents is None:
+            return None
+        candidates = route_candidates(agents, capabilities=request.capabilities)
+        research = next((c for c in candidates if c.id == "research_agent" and c.web), None)
+        if research is None:
+            return None
+        granted = self.read_only_tool_names() - {"delegate_to_agent"}
+        if request.delegated_tool_grant is not None:
+            granted &= request.delegated_tool_grant
+        if "web_search" not in granted:
+            return None
+        return RouteHelper(agent=research, subtask=task, deadline_s=WEB_HELPER_DEADLINE_S)
+
+    async def _evidence_input(
+        self, request: TurnRequest, history: Any, history_summary: str,
+        memories: Sequence[Any], retrieval: Any,
+    ) -> EvidenceInput:
+        """What the assessment reads about this turn: bounded text, and how long the session was idle."""
+        recent = tuple(
+            (str(m.role), str(m.content))
+            for m in tuple(getattr(history, "messages", ()) or ())[-4:]
+            if getattr(m, "role", None) is not Role.SYSTEM
+        )
+        chunks = tuple(getattr(retrieval, "chunks", ()) or ())[:3]
+        idle: float | None = None
+        episodic = self._deps.episodic
+        if episodic is not None and request.session_id is not None:
+            try:
+                state = await episodic.load(request.session_id, request.user_id)
+                if state.updated_at:
+                    idle = max(0.0, time.time() - float(state.updated_at))
+            except Exception:  # noqa: BLE001 - unknown idle time just means no staleness override
+                logger.debug("evidence: session age unavailable", exc_info=True)
+        return EvidenceInput(
+            recent=recent,
+            summary=history_summary or "",
+            memories=tuple(str(getattr(m, "content", "")) for m in memories[:3]),
+            retrieval=tuple(str(getattr(getattr(c, "chunk", c), "content", "")) for c in chunks),
+            idle_s=idle,
+        )
+
+    def _count_assessment(self, decision: EvidenceDecision) -> None:
+        logger.info(
+            "evidence assessment",
+            extra={"decision": "research" if decision.needs_research else "none", "kind": decision.kind,
+                   "source": decision.source, "detail": decision.detail},
+        )
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.evidence_assessments_total.labels(
+                decision="research" if decision.needs_research else "none", reason=decision.kind,
+                source=decision.source, detail=decision.detail or "-",
+            ).inc()
+        except Exception:  # noqa: BLE001 - a metric never fails a turn
+            logger.debug("evidence metric failed", exc_info=True)
+
+    async def _assess_research(
+        self, request: TurnRequest, message: str, *, history: Any, history_summary: str,
+        memories: Sequence[Any], retrieval: Any, route: RouteDecision | None, resume: Any,
+        tainted_hint: bool,
+    ) -> _ResearchPlan | None:
+        """Decide, once and before anything is planned, whether this turn needs external research.
+
+        Called from exactly one place in each of ``run`` and ``stream`` (a turn takes one of them), and
+        never from a helper sub-turn, a resumed approval or an agent-loop persona -- so a turn is
+        assessed at most once and research never triggers another assessment. Everything that can be
+        decided without a model is: a strong web request needs no judgment; chit-chat and sums need no
+        research; ``plan_mode=fast`` keeps its fast path unless the question is plainly time-sensitive.
+        Whatever cannot be assessed (no model, timeout, bad output) leaves the turn as it was.
+
+        A persona with no web tool may still reach one: the answer is then a research *helper* (same
+        one-hop, read-only boundary as a routed helper). If neither path exists nothing is searched and
+        the grounding notes say so.
+        """
+        def skip(detail: str) -> None:
+            self._count_assessment(EvidenceDecision(needs_research=False, source="skipped", detail=detail))
+            return None
+
+        deps = self._deps
+        if resume is not None:
+            return skip("resumed")
+        if request.delegation_depth > 0:
+            return skip("delegated")
+        if deps.planner is None or deps.executor is None:
+            return skip("no_planner")
+        agent = self._resolve_agent(request)
+        if agent is not None and agent.max_plan_iterations > 1:
+            return skip("agentic")
+        if request.research_query or (
+            route is not None and (route.web_assist or any(h.agent.web for h in route.helpers))
+        ):
+            return skip("already_researching")
+        strong = has_strong_web_intent(message)
+        assessor = deps.evidence_assessor
+        if not strong:
+            if assessor is None:
+                return skip("disabled")
+            if looks_self_contained(message):
+                return skip("self_contained")
+            if self._fast_mode(request) and not has_freshness_cue(message):
+                return skip("fast_mode")
+
+        names = {str(t.get("name", "")) for t in await self._tool_declarations(request)}
+        direct = "web_search" in names
+        previous_user = self._previous_user(getattr(history, "messages", ()))
+        if strong:
+            decision = EvidenceDecision(
+                needs_research=True, kind="freshness", reason="the message asks to search or for data "
+                "that changes daily", query=self._strong_query(message, previous_user), source="keyword",
+            )
+        else:
+            if not direct and self._research_helper(request, "x") is None:
+                return skip("no_path")
+            evidence = await self._evidence_input(request, history, history_summary, memories, retrieval)
+            try:
+                with generation_purpose("planner"):
+                    decision = await assessor.assess(
+                        message, evidence, today=datetime.now(timezone.utc).date().isoformat(),
+                        tainted=tainted_hint,
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - an assessor that fails must not fail the turn
+                logger.warning("evidence assessor raised; answering as before", exc_info=True)
+                decision = EvidenceDecision(needs_research=False, source="fallback", detail="error")
+        if not decision.needs_research:
+            self._count_assessment(decision)
+            return None
+        query = redact_secrets(decision.query or message)[0][:300]
+        decision = replace(decision, query=query)
+        if direct:
+            self._count_assessment(decision)
+            return _ResearchPlan(decision=decision)
+        helper = self._research_helper(
+            request, f"Search the web and report what it says, with sources: {query}"
+        )
+        if helper is None:
+            return skip("no_path")
+        self._count_assessment(decision)
+        return _ResearchPlan(decision=decision, helper=helper)
+
+    @staticmethod
+    def _strong_query(message: str, previous_user: str | None) -> str:
+        """The query for a strong web request: the message, with the question before it when the
+        message is short enough to lean on it ("search for its price in EGP")."""
+        text = message.strip()
+        if previous_user and len(text.split()) <= 8:
+            text = f"{text} {' '.join(previous_user.split())[:160]}"
+        return " ".join(text.split())[:300]
+
+    @staticmethod
+    def _failed_web_step(outcome: Any) -> bool:
+        """Whether a planned web step ran and failed (its own execution note says so)."""
+        plan = getattr(outcome, "plan", None)
+        if plan is None:
+            return False
+        return any(
+            step.kind is StepKind.TOOL and step.tool in _WEB_LABELS and step.status is StepStatus.FAILED
+            for step in plan.steps
+        )
+
+    def _count_unsupported(self, notes: Sequence[str]) -> None:
+        if self._metrics is None or not any(_UNSUPPORTED_MARK in n for n in notes):
+            return
+        try:
+            self._metrics.research_unsupported_total.inc()
+        except Exception:  # noqa: BLE001 - a metric never fails a turn
+            logger.debug("unsupported-search metric failed", exc_info=True)
+
+    def _note_abstention(self, answer: str, *, researched: bool) -> None:
+        """Count an answer that said it lacks information although nothing was searched. Measures only."""
+        if researched or self._metrics is None or not answer_abstains(answer):
+            return
+        try:
+            self._metrics.unverified_abstentions_total.inc()
+        except Exception:  # noqa: BLE001 - a metric never fails a turn
+            logger.debug("abstention metric failed", exc_info=True)
+
+    def _web_tool_registered(self) -> bool:
+        """Whether this deployment registers ``web_search`` or ``fetch_url`` at all."""
+        tools = self._deps.tools
+        if tools is None:
+            return False
+        try:
+            names = set(tools.names())
+        except Exception:  # noqa: BLE001 - a registry that cannot list itself offers nothing
+            return False
+        return bool(names & {"web_search", "fetch_url"})
+
+    async def _previous_user_for_route(self, request: TurnRequest) -> str | None:
+        """The person's last message in this session, read for routing (history is loaded later).
+
+        Only asked for a web request, which is the one case that needs it: "and its price in EGP"
+        has its subject in the message before. A failed read costs the follow-up its subject,
+        never the turn.
+        """
+        episodic = self._deps.episodic
+        if episodic is None or request.session_id is None:
+            return None
+        try:
+            await self._await_session_post_turn(request)
+            conversation, _ = await episodic.history(request.session_id, request.user_id)
+        except Exception:  # noqa: BLE001
+            logger.debug("route: previous message unavailable", exc_info=True)
+            return None
+        return self._previous_user(conversation.messages)
+
     async def _route(
         self, request: TurnRequest, message: str, resume: Any
     ) -> tuple[TurnRequest, RouteDecision | None]:
@@ -2121,8 +2443,14 @@ class AIKernel:
             capabilities=request.capabilities,
             custom_agents=request.route_custom_agents,
         )
+        web_available = self._web_tool_registered()
+        previous_user = (
+            await self._previous_user_for_route(request)
+            if web_available and has_strong_web_intent(message) else None
+        )
         decision = await self._deps.agent_router.choose(
-            message, candidates, previous=request.previous_agent
+            message, candidates, previous=request.previous_agent,
+            web_available=web_available, previous_user=previous_user,
         )
         if self._metrics is not None:
             counter = getattr(self._metrics, "agent_routes", None)
@@ -2134,6 +2462,11 @@ class AIKernel:
                     ).inc()
                 except Exception:  # noqa: BLE001 - a metric never fails a turn
                     logger.debug("agent route metric failed", exc_info=True)
+        if decision.web_assist and self._metrics is not None:
+            try:
+                self._metrics.agent_web_assist_total.labels(agent=decision.lead.base_id).inc()
+            except Exception:  # noqa: BLE001 - a metric never fails a turn
+                logger.debug("web assist metric failed", exc_info=True)
         lead = decision.lead
         return replace(request, agent=lead.base_id, custom_agent=lead.custom_agent), decision
 
@@ -2144,7 +2477,10 @@ class AIKernel:
         Status is ``done``, ``failed`` or ``timeout``; a helper that does not finish costs the
         lead its evidence, never the turn."""
         child = helper_request(request, helper, read_only_tools=self.read_only_tool_names())
-        deadline = float(getattr(self._deps.agent_router, "helper_deadline_s", 120.0) or 120.0)
+        deadline = float(
+            helper.deadline_s
+            or getattr(self._deps.agent_router, "helper_deadline_s", 120.0) or 120.0
+        )
         started = time.perf_counter()
         try:
             result = await asyncio.wait_for(self.run(child), timeout=deadline)
@@ -2893,6 +3229,82 @@ class AIKernel:
         timings["planning"] = total - tools - replan
 
     @staticmethod
+    def _web_grounding_notes(
+        message: str, tool_names: set[str], tool_results: Sequence[tuple[str, str]],
+        caller_context: Sequence[Any], *, helper_tried: bool = False, research_requested: bool = False,
+        web_step_failed: bool = False, web_registered: bool = True,
+    ) -> list[str]:
+        """Say what the web evidence of this turn is, when the message needs the web.
+
+        A model given no search result cannot tell "the search found nothing" from "no search ran",
+        and answers a price question from memory in either case (2026-12-20: the final turn of a
+        gold-price chat computed a gram price from an invented "example" ounce price although the
+        real one was earlier in the chat). Two shapes, both on the SYSTEM channel because they are
+        the kernel's own account, not tool output (ADR-006): no web evidence reached the turn at
+        all, or a search ran and came back empty. Nothing is said when evidence is present, when
+        the message is not a web request, or when a helper agent brought it.
+
+        ``web_registered`` is whether the deployment registers a web tool at all. Without one no turn
+        could ever search, so telling the model it "could not retrieve" anything only adds a
+        disclaimer to every question that merely reads like a web request.
+        """
+        if not web_registered or not (research_requested or has_strong_web_intent(message)):
+            return []
+        searched = [text for label, text in tool_results if label in ("web_search", "fetch_url", "research_topic")]
+        helped = any(str(getattr(c, "id", "")).startswith("agent.helper.") for c in caller_context)
+        if searched or helped:
+            def _empty(text: str) -> bool:
+                try:
+                    body = json.loads(text)
+                except (TypeError, ValueError):
+                    return False
+                return isinstance(body, dict) and body.get("count") == 0 and "results" in body
+
+            if searched and all(_empty(t) for t in searched):
+                return [
+                    "Execution note (from the system, not from a tool). The web search ran and "
+                    "returned no results. Say that no source was found; do not state a current "
+                    "price, rate or news item from memory as if it were retrieved."
+                ]
+
+            def _unsupported(text: str) -> bool:
+                try:
+                    body = json.loads(text)
+                except (TypeError, ValueError):
+                    return False
+                if not isinstance(body, dict) or not body.get("count"):
+                    return False
+                snippets = [
+                    f"{r.get('title', '')} {r.get('snippet', '')}"
+                    for r in body.get("results", ()) if isinstance(r, dict)
+                ]
+                return results_support_query(str(body.get("query", "")), snippets) is False
+
+            if searched and all(_unsupported(t) for t in searched):
+                return [
+                    f"{_NOTE_HEAD} The search returned results, but {_UNSUPPORTED_MARK}. "
+                    "Say that the results did not answer it; do not state the "
+                    "requested figure or fact from them or from memory."
+                ]
+            return []
+        if web_step_failed:
+            # The failed-step note already says the search produced nothing and why; a second note
+            # saying the same costs prompt tokens a tight cap does not have.
+            return []
+        offered = bool(tool_names & {"web_search", "fetch_url", "research_topic"})
+        if helper_tried:
+            reason = "A research helper was asked to look it up and brought nothing back"
+        elif offered:
+            reason = "The web tools were available but no search result reached this answer"
+        else:
+            reason = "No web tool is available for this turn"
+        return [
+            f"{_NOTE_HEAD} This needs current information from the web. {reason}. Do not state a "
+            "current price, rate, score or news item as fact or imply you searched; say you could "
+            "not retrieve it, and mark anything from general knowledge or earlier in this chat as such."
+        ]
+
+    @staticmethod
     def _execution_notes(outcome: Any) -> list[str]:
         """The step notes (below) plus the agent loop's own (ADR-039)."""
         return AIKernel._step_notes(outcome) + AIKernel._loop_notes(outcome)
@@ -2962,7 +3374,10 @@ class AIKernel:
             "no output, so you have NOT seen their results:"
         ]
         for step in (*unexecuted, *failed):
-            lines.append(f"- {step.description} [{step.status}]")
+            reason = getattr(step, "error_kind", None)
+            lines.append(
+                f"- {step.description} [{step.status}{': ' + str(reason) if reason else ''}]"
+            )
         lines.append(
             "Do not state or imply that you read, ran, or saw anything these steps would have "
             "produced, and do not substitute typical or expected content for it. Say plainly "
@@ -3193,6 +3608,12 @@ class AIKernel:
         if deps.planner is None or deps.executor is None or not tools:
             return PlanDecision(plan=False, mode=asked or "default", requested=asked,
                                 reason="no_tools_or_planner")
+        if request.research_query and asked != "review":
+            # The evidence assessment decided this turn needs a search. Planning is the only path that
+            # runs a tool, so the plan runs whatever the heuristics or `plan_mode=fast` would say;
+            # `review` still holds the plan for approval like any other.
+            return PlanDecision(plan=True, mode=asked or "default", requested=asked,
+                                reason="evidence_research")
         agent = self._resolve_agent(request)
         agentic = agent is not None and agent.max_plan_iterations > 1
         # An agentic persona exists to do multi-step tool work, and planning is the only path that
@@ -3516,7 +3937,13 @@ class AIKernel:
             message = (f"{message}\n\nThe person's attached files are already in the workspace "
                        f"(written before your first step): {listed}. Read them with the file "
                        "tools; do not write them again.")
-        goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
+        research = request.research_query
+        if research and _accepts(deps.planner.goal_from_message, "research"):
+            goal = deps.planner.goal_from_message(
+                message, criteria=request.success_criteria, research=research
+            )
+        else:
+            goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         # Only an agentic persona asks for the larger planner-prompt cap; everyone else calls
         # `plan` exactly as before. A planner without that argument is called without it.
         extra: dict[str, Any] = (
@@ -3532,6 +3959,10 @@ class AIKernel:
             extra["total_steps"] = total
         if self._authors_files(agent) and _accepts(deps.planner.plan, "authoring"):
             extra["authoring"] = True
+        if research and self._fast_mode(request) and _accepts(deps.planner.plan, "skip_model"):
+            # Fast mode reduces planning overhead; it does not skip a verification the turn needs.
+            # The plan is the search and the answer, built without a planner call.
+            extra["skip_model"] = True
         # Planning time is not the answer's time (KAN-14, problem 3): the turn's generation
         # budget bounds the answer, so the planner call runs with it paused. The planner is still
         # bounded by its own per-attempt deadline (`CompletionRequest.timeout_s`) and token cap.
@@ -4991,7 +5422,8 @@ class AIKernel:
     # -- after the answer (KAN-110) -------------------------------------------------------
 
     async def _persist_exchange(
-        self, request: TurnRequest, answer: str, *, tainted: bool = False, answered: bool = True
+        self, request: TurnRequest, answer: str, *, tainted: bool = False, answered: bool = True,
+        shown_messages: int | None = None,
     ) -> None:
         """Append the exchange to session history. Never raises.
 
@@ -5010,10 +5442,31 @@ class AIKernel:
                 assistant_message=self._persistable(answer) if answered else None,
                 tainted=tainted,
             )
+            await self._fold_unshown_history(request, shown_messages)
         except Exception:
             # Losing session persistence degrades the next turn; failing this one would be
             # a worse trade.
             logger.warning("failed to persist session state")
+
+    async def _fold_unshown_history(self, request: TurnRequest, shown_messages: int | None) -> None:
+        """Summarise whatever this turn's prompt had to leave out, so the next turn can see it.
+
+        The session summarises on a message count; a prompt is bounded by tokens. When the token
+        budget could show only ``shown_messages`` of the stored history, the older ones were in
+        neither the prompt nor a summary -- the model was told only "N earlier messages are not
+        shown". Folding everything but the last ``shown_messages + 2`` (this turn's exchange) into
+        the summary closes that gap from the turn after. A turn that left nothing out does nothing.
+        """
+        episodic = self._deps.episodic
+        if shown_messages is None or episodic is None or request.session_id is None:
+            return
+        compact = getattr(episodic, "compact", None)
+        if compact is None:
+            return
+        try:
+            await compact(request.session_id, request.user_id, keep_last=max(2, shown_messages + 2))
+        except Exception:  # noqa: BLE001 - upkeep never fails a turn
+            logger.warning("folding history the prompt left out failed", exc_info=True)
 
     async def _finish_streamed_turn(
         self,
@@ -5024,6 +5477,7 @@ class AIKernel:
         *,
         tainted: bool = False,
         answered: bool = True,
+        shown_messages: int | None = None,
     ) -> None:
         """What a streamed turn still owes once its ``done`` frame is out.
 
@@ -5037,7 +5491,22 @@ class AIKernel:
             if clean_scope is not None:
                 await self._remember_session_classification(request, clean_scope)
             await self._persist_telemetry(telemetry, request)
-            await self._persist_exchange(request, answer, tainted=tainted, answered=answered)
+            await self._persist_exchange(
+                request, answer, tainted=tainted, answered=answered, shown_messages=shown_messages,
+            )
+
+    @staticmethod
+    def _shown_messages(assembled: Any) -> int | None:
+        """How many stored messages the prompt showed, when it left out enough to fold; else ``None``.
+
+        Folding is a summariser call, so it waits until at least :data:`_FOLD_MIN_OMITTED` messages
+        (two exchanges) were left out. A tight prompt cap would otherwise cost one summary per turn.
+        """
+        if getattr(assembled, "omitted_messages", 0) < _FOLD_MIN_OMITTED:
+            return None
+        history = (getattr(assembled, "snapshot", None) or {}).get("history") or {}
+        kept = history.get("kept")
+        return int(kept) if isinstance(kept, int) else None
 
     @staticmethod
     def _post_turn_key(request: TurnRequest) -> str | None:
@@ -5200,10 +5669,12 @@ def _helper_step_frame(
         "type": "step", "step_id": f"agent.{index}", "kind": "agent",
         "agent": {"id": helper.agent.id, "name": helper.agent.name, "role": "helper"},
     }
-    detail = {"agent": helper.agent.id, "name": helper.agent.name, "task": helper.subtask}
+    # The first paragraph only: a web helper's task carries the earlier question after it.
+    task = helper.subtask.split("\n\n", 1)[0]
+    detail = {"agent": helper.agent.id, "name": helper.agent.name, "task": task}
     if status is None:
         return {**frame, "status": "running",
-                "description": f"{helper.agent.name}: {helper.subtask}",
+                "description": f"{helper.agent.name}: {task}",
                 "detail": detail, "elapsed_ms": 0.0}
     if status == "done":
         outcome, description = "succeeded", f"{helper.agent.name} finished"

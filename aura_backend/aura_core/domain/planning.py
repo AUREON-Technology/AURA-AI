@@ -90,6 +90,10 @@ class Goal:
     priority: Priority = Priority.NORMAL
     deadline: datetime | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    #: A web search the evidence assessment (``planning/evidence.py``) decided this goal needs, as the
+    #: query to run. Set, the plan must hold a web step: the planner's own, or one the engine adds.
+    #: ``None`` leaves planning exactly as it was.
+    research: str | None = None
 
     def __post_init__(self) -> None:
         if not self.description.strip():

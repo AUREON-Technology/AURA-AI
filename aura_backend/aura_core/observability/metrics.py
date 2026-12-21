@@ -219,6 +219,14 @@ class Metrics:
             ("agent", "method", "team"),
         )
 
+        # A web request whose lead persona holds no web tool gets a research helper
+        # (``AgentRouter._with_web_help``). A rate here is how often routing alone would have
+        # answered "I have no current data".
+        self.agent_web_assist_total = self._counter(
+            "agent_web_assist_total", "Turns given a research helper because the lead cannot search.",
+            ("agent",),
+        )
+
         # -- http (F-24) ---------------------------------------------------------------
         # ``route`` is the matched route *template* (``/api/v3/sessions/{session_id}``), never
         # the raw path, and ``unmatched`` for a 404 -- so a scanner cannot mint series.
@@ -789,8 +797,50 @@ class Metrics:
             ("tool", "outcome"),
         )
 
+        # ADR (evidence assessment): ``decision`` research | none, ``reason`` the kind
+        # (freshness | insufficient_evidence | verification | none), ``source`` model | keyword |
+        # skipped | fallback. ``skipped``/``fallback`` rows carry the cause in ``detail`` (bounded
+        # set: fast_mode, self_contained, no_path, already_researching, disabled, timeout, invalid,
+        # error, ...), so a miss is never invisible.
+        self.evidence_assessments_total = self._counter(
+            "evidence_assessments_total", "Pre-answer evidence assessments by outcome.",
+            ("decision", "reason", "source", "detail"),
+        )
+        self.evidence_assessment_ms = self._histogram(
+            "evidence_assessment_ms", "Time of the one evidence-assessment call (ms)."
+        )
+        # Results existed but none said anything about the question (lexical check).
+        self.research_unsupported_total = self._counter(
+            "research_unsupported_total", "Searches whose results did not address the query."
+        )
+        # An answer that declined for lack of information although no research was attempted.
+        self.unverified_abstentions_total = self._counter(
+            "unverified_abstentions_total", "Answers that said they lack information with no research tried."
+        )
+
+        # -- session memory ------------------------------------------------------------
+        # ``outcome``: ok | failed (the summariser raised) | empty (it returned nothing). Anything
+        # but ok means a transcript excerpt stood in for the model's summary.
+        self.session_summaries_total = self._counter(
+            "session_summaries_total", "Conversation summaries by outcome.", ("outcome",)
+        )
+        self.session_summary_ms = self._histogram(
+            "session_summary_ms", "Time to summarise older turns of a session (ms)."
+        )
+        # Messages the prompt could not show at all (outside the window or over the token budget).
+        self.context_omitted_messages_total = self._counter(
+            "context_omitted_messages_total", "History messages left out of a prompt."
+        )
+
         # -- planning / reasoning ------------------------------------------------------
         self.plans_created_total = self._counter("plans_created_total", "Plans created.", ("agent",))
+        # ``reason``: ``no_tool_plan`` (the planner answered directly or planned no tool for a web
+        # request) or ``planner_error`` (its call failed or timed out). Either way the engine
+        # planned the search itself.
+        self.planner_web_fallback_total = self._counter(
+            "planner_web_fallback_total", "Web requests the planner left toolless, planned by the engine.",
+            ("reason",),
+        )
         self.plan_steps = self._histogram(
             "plan_steps", "Steps per plan.", (), (1, 2, 3, 5, 8, 13, 21)
         )

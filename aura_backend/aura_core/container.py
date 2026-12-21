@@ -516,6 +516,7 @@ class Container:
             checkpointer=build_session_checkpointer(self.router),
             # Off (0) unless AURA_MEMORY_AUTO_CHECKPOINT_EVERY_TURNS: each one is a model call.
             auto_checkpoint_every=settings.memory.auto_checkpoint_every_turns,
+            metrics=self.metrics,
         )
 
         # The ten retrieval strategies, and a facade presenting the selected one with the
@@ -858,6 +859,7 @@ class Container:
                 audit=self.audit,
                 skills=self.skills,
                 agent_router=self._build_agent_router(),
+                evidence_assessor=self._build_evidence_assessor(),
             )
         )
         # ADR-059: with a cache every worker shares (Redis), stop / pause / redirect reach a turn another
@@ -1841,6 +1843,34 @@ class Container:
         return AgentRouter(
             self.router, mode=mode, timeout_s=cfg.timeout_s, max_agents=cfg.max_agents,
             helper_deadline_s=cfg.helper_deadline_s,
+        )
+
+    def _build_evidence_assessor(self) -> Any:
+        """The pre-answer evidence assessment (``planning/evidence.py``). Unwired when switched off,
+        and -- as for routing and skills -- for a deployment whose only provider is the echo
+        stand-in, which has no model to ask and whose scripted turns an extra call would consume."""
+        cfg = self.settings.reasoning
+        if not cfg.evidence_assessment_enabled or not cfg.planning_enabled:
+            return None
+        if all(p.kind == "echo" for p in self.settings.llm.enabled_providers):
+            return None
+        from .planning.evidence import EvidenceAssessor
+
+        router = self.router
+
+        def schema_hint(schema: Any) -> Any:
+            # A schema on a request is a routing requirement (`no_json_mode` excludes a provider), so
+            # it is sent only when some provider can honour it; the answer is validated either way.
+            for name in router.provider_names:
+                caps = getattr(router.get(name), "capabilities", None)
+                if caps is not None and caps.supports_json_mode:
+                    return schema
+            return None
+
+        return EvidenceAssessor(
+            router=router, prompts=self.prompts, timeout_s=cfg.evidence_assessment_timeout_s,
+            stale_after_s=cfg.evidence_conversation_max_age_s, schema_hint=schema_hint,
+            metrics=self.metrics,
         )
 
     def _build_cloud_clone(self) -> Any:

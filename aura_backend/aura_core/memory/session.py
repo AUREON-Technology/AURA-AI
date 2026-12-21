@@ -30,6 +30,7 @@ from ..domain.identifiers import SessionId, UserId
 from ..domain.messages import Conversation, Message, Role
 from ..observability.logging import get_logger
 from ..ports.storage import Cache
+from .anchors import FALLBACK_SUMMARY_MARKER, merge_anchors, render_summary
 from .checkpoint import SessionCheckpoint, extract_checkpoint, parse_checkpoint_json
 
 __all__ = [
@@ -110,6 +111,11 @@ class SessionState:
     #: so an instruction a quarantined document or untrusted tool output planted can survive
     #: into it. Sticky: folding more messages into a tainted summary keeps it tainted.
     summary_tainted: bool = False
+    #: Deterministic anchors kept beside ``summary`` (``memory/anchors.py``): the session's first
+    #: message and the latest figures, dates, links and cited sources, rebuilt from the messages
+    #: themselves at every fold so no summariser can drop or garble them. Versioned and tainted
+    #: together with ``summary`` (one write, one ``folded`` count, one ``summary_tainted`` flag).
+    anchors: tuple[str, ...] = ()
 
     def to_json(self) -> str:
         return json.dumps(
@@ -118,6 +124,8 @@ class SessionState:
                 "owner_id": self.owner_id.value,
                 "summary": self.summary,
                 "summary_tainted": self.summary_tainted,
+                # Only written when there are anchors, so state without them keeps its old shape.
+                **({"anchors": list(self.anchors)} if self.anchors else {}),
                 "turn_count": self.turn_count,
                 "updated_at": self.updated_at,
                 "folded": self.folded,
@@ -145,6 +153,7 @@ class SessionState:
                 updated_at=float(data.get("updated_at", 0.0)),
                 folded=int(data.get("folded", 0)),
                 summary_tainted=bool(data.get("summary_tainted", False)),
+                anchors=tuple(str(a) for a in data.get("anchors", ()) if isinstance(a, str)),
                 messages=tuple(
                     _marked(
                         Message(role=Role(m["role"]), content=m["content"]),
@@ -189,6 +198,9 @@ class SessionHistory:
     conversation: Conversation
     summary: str = ""
     summary_tainted: bool = False
+    #: Epoch seconds of the session's last write; ``0.0`` when unknown. How old the conversation's own
+    #: facts are (evidence assessment: a figure quoted before a long idle gap is not trusted).
+    updated_at: float = 0.0
 
     @property
     def tainted(self) -> bool:
@@ -253,8 +265,11 @@ class EpisodicMemory:
         lease_wait_s: float = 12.0,
         checkpointer: Any = None,
         auto_checkpoint_every: int = 0,
+        metrics: Any = None,
     ) -> None:
         self._cache = cache
+        #: ``Metrics`` (``observability/metrics.py``) or ``None``: summary outcomes and latency.
+        self._metrics = metrics
         #: ``async (transcript, previous_summary) -> raw model text``; ``None`` = extractive only.
         self._checkpointer = checkpointer
         #: Write a checkpoint in the background every N persisted turns of a session (``0`` = never).
@@ -366,6 +381,7 @@ class EpisodicMemory:
                 updated_at=time.time(),
                 folded=loaded.folded,
                 summary_tainted=loaded.summary_tainted,
+                anchors=loaded.anchors,
             )
             await self._write(key, state)
 
@@ -377,7 +393,9 @@ class EpisodicMemory:
         self._summarising.add(key)
         try:
             overflow = state.messages[: len(state.messages) - self._window]
-            summary = await self._summarise(overflow, state.summary)
+            summary, anchors = await self._fold(
+                overflow, state.summary, state.anchors, first_session=state.folded == 0
+            )
 
             async with self._exclusive(key):
                 current = await self.load(session_id, owner_id)
@@ -392,6 +410,7 @@ class EpisodicMemory:
                     current,
                     messages=current.messages[len(overflow):],
                     summary=summary,
+                    anchors=anchors,
                     folded=current.folded + len(overflow),
                     updated_at=time.time(),
                     # A summary of a tainted summary, or of any tainted message, is tainted --
@@ -428,7 +447,9 @@ class EpisodicMemory:
         self._summarising.add(key)
         try:
             overflow = state.messages[: len(state.messages) - keep]
-            summary = await self._summarise(overflow, state.summary)
+            summary, anchors = await self._fold(
+                overflow, state.summary, state.anchors, first_session=state.folded == 0
+            )
             async with self._exclusive(key):
                 current = await self.load(session_id, owner_id)
                 if current.folded != state.folded or not _same_prefix(current.messages, overflow):
@@ -438,6 +459,7 @@ class EpisodicMemory:
                     current,
                     messages=current.messages[len(overflow):],
                     summary=summary,
+                    anchors=anchors,
                     folded=current.folded + len(overflow),
                     updated_at=time.time(),
                     # Same rule as `append`: folding must not launder taint (KAN-101). Without it
@@ -605,8 +627,10 @@ class EpisodicMemory:
         state = await self.load(session_id, owner_id)
         return SessionHistory(
             conversation=Conversation.of(state.messages),
-            summary=state.summary,
+            # What the prompt reads: the prose, then the anchors under their header.
+            summary=render_summary(state.summary, state.anchors),
             summary_tainted=state.summary_tainted,
+            updated_at=state.updated_at,
         )
 
     async def clear(self, session_id: SessionId, owner_id: UserId) -> None:
@@ -626,41 +650,81 @@ class EpisodicMemory:
                 if state is None or state.owner_id == owner_id:
                     await self._cache.delete(self._key(session_id))
 
-    async def _summarise(self, overflow: Sequence[Message], previous: str) -> str:
-        """Fold overflow turns into the running summary.
+    async def _fold(
+        self, overflow: Sequence[Message], previous: str, previous_anchors: Sequence[str],
+        *, first_session: bool,
+    ) -> tuple[str, tuple[str, ...]]:
+        """``(summary prose, anchors)`` after folding ``overflow`` in.
 
-        Falls back to a truncated transcript when no summariser is configured. Losing the
-        conversation entirely would be worse than keeping a crude record of it, and the fallback
-        is clearly marked (:data:`FALLBACK_SUMMARY_MARKER`) so it is never mistaken for a
-        model-written summary.
+        The anchors are rebuilt from the messages and the previous anchors, never summarised, so
+        what a summariser drops, garbles, fails to write or writes empty cannot take a figure or the
+        session's first message with it.
+        """
+        prose = await self._summarise(overflow, previous)
+        anchors = merge_anchors(previous_anchors, overflow, first_session=first_session)
+        return prose, tuple(anchors)
+
+    async def _summarise(self, overflow: Sequence[Message], previous: str) -> str:
+        """Fold overflow turns into the running summary prose.
+
+        Falls back to a transcript excerpt when no summariser is configured *or it fails or returns
+        nothing*. Losing the conversation entirely would be worse than keeping a crude record of
+        it, and the fallback is clearly marked (:data:`FALLBACK_SUMMARY_MARKER`) so it is never
+        mistaken for a model-written summary. An empty answer is a failure, not a summary: it used
+        to replace a good one and silently delete what had just been folded.
         """
         transcript = "\n".join(f"{m.role}: {m.content}" for m in overflow)
         if self._summariser is None:
             return _fallback_summary(previous, transcript)
+        started = time.perf_counter()
         try:
-            return await self._summariser(transcript, previous)
+            text = await self._summariser(transcript, previous)
         except Exception:
-            logger.warning("conversation summarisation failed; keeping truncated transcript")
+            logger.warning("conversation summarisation failed; keeping a transcript excerpt",
+                           extra={"messages": len(overflow)})
+            self._summary_outcome("failed", started)
             return _fallback_summary(previous, transcript)
+        if not isinstance(text, str) or not text.strip():
+            logger.warning("conversation summarisation returned nothing; keeping a transcript excerpt",
+                           extra={"messages": len(overflow)})
+            self._summary_outcome("empty", started)
+            return _fallback_summary(previous, transcript)
+        self._summary_outcome("ok", started)
+        return text.strip()
+
+    def _summary_outcome(self, outcome: str, started: float) -> None:
+        metrics = self._metrics
+        if metrics is None:
+            return
+        try:
+            metrics.session_summaries_total.labels(outcome=outcome).inc()
+            metrics.session_summary_ms.observe((time.perf_counter() - started) * 1000.0)
+        except Exception:  # noqa: BLE001 - a metric never fails a turn
+            logger.debug("summary metric failed", exc_info=True)
 
 
-#: Leads every summary that is raw transcript rather than a model's summary (KAN-101). The
-#: docstring above always promised this mark; the text never carried it.
-FALLBACK_SUMMARY_MARKER = "[unsummarised transcript excerpt]"
+# ``FALLBACK_SUMMARY_MARKER`` (``memory/anchors.py``) leads every summary that is raw transcript
+# rather than a model's summary (KAN-101); imported above so ``memory.session`` still exports it.
 _FALLBACK_SUMMARY_MAX_CHARS = 4000
 
 
 def _fallback_summary(previous: str, transcript: str) -> str:
-    """The newest ``_FALLBACK_SUMMARY_MAX_CHARS`` of the transcript so far, marker first.
+    """A marked excerpt of the transcript so far that keeps both its start and its end.
 
-    The marker is stripped from ``previous`` before merging and put back once, so it survives
-    the tail cut and is never repeated.
+    The marker is stripped from ``previous`` before merging and put back once, so it survives the
+    cut and is never repeated. When the merge is over the limit the *oldest third* is kept beside
+    the newest part, with the middle elided: cutting only the front, as this once did, removed the
+    previous summary -- the oldest and most settled information -- first.
     """
     if previous.startswith(FALLBACK_SUMMARY_MARKER):
         previous = previous[len(FALLBACK_SUMMARY_MARKER):].lstrip("\n")
     merged = f"{previous}\n{transcript}" if previous else transcript
     room = _FALLBACK_SUMMARY_MAX_CHARS - len(FALLBACK_SUMMARY_MARKER) - 1
-    return f"{FALLBACK_SUMMARY_MARKER}\n{merged[-room:]}"
+    if len(merged) > room:
+        gap = "\n[…]\n"
+        head = room // 3
+        merged = f"{merged[:head].rstrip()}{gap}{merged[-(room - head - len(gap)):].lstrip()}"
+    return f"{FALLBACK_SUMMARY_MARKER}\n{merged}"
 
 
 def build_session_summariser(router: Any, prompts: Any, *, model_policy: Any = None):
