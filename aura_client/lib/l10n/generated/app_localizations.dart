@@ -18910,6 +18910,672 @@ abstract class AppLocalizations {
   /// **'Reduced mode'**
   String get chatAboutReducedShort;
 
+  /// Permission mode name: today's behaviour, asks before anything held
+  ///
+  /// In en, this message translates to:
+  /// **'Ask first'**
+  String get permModeAsk;
+
+  /// Permission mode name: approve the plan once, its steps run
+  ///
+  /// In en, this message translates to:
+  /// **'Approve the plan'**
+  String get permModePlan;
+
+  /// Permission mode name: file edits in the workspace run without asking
+  ///
+  /// In en, this message translates to:
+  /// **'Accept edits'**
+  String get permModeEdits;
+
+  /// Permission mode name: everything runs except deny/ask rules and the always-asks list
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get permModeAuto;
+
+  /// Mode sheet: one-line description of Ask first
+  ///
+  /// In en, this message translates to:
+  /// **'Asks before anything that needs your OK'**
+  String get permModeAskDesc;
+
+  /// Mode sheet: one-line description of Approve the plan
+  ///
+  /// In en, this message translates to:
+  /// **'You approve the plan once, the steps run'**
+  String get permModePlanDesc;
+
+  /// Mode sheet: one-line description of Accept edits
+  ///
+  /// In en, this message translates to:
+  /// **'File edits in this workspace run without asking'**
+  String get permModeEditsDesc;
+
+  /// Mode sheet: one-line description of Auto
+  ///
+  /// In en, this message translates to:
+  /// **'Runs everything except what always asks'**
+  String get permModeAutoDesc;
+
+  /// Mode sheet title, opened from the chip beside the message box
+  ///
+  /// In en, this message translates to:
+  /// **'Permission mode'**
+  String get permModeSheetTitle;
+
+  /// Mode sheet: what the choice covers
+  ///
+  /// In en, this message translates to:
+  /// **'For this chat only. Settings holds the default for new chats.'**
+  String get permModeSheetIntro;
+
+  /// Mode sheet / Settings: Auto mode and Always rules need a paid plan
+  ///
+  /// In en, this message translates to:
+  /// **'Pro and Team'**
+  String get permModeProTeam;
+
+  /// Composer chip tooltip and screen-reader label
+  ///
+  /// In en, this message translates to:
+  /// **'Permission mode: {mode}'**
+  String permModeChipTooltip(String mode);
+
+  /// Approval card: run this call once, as before
+  ///
+  /// In en, this message translates to:
+  /// **'Allow once'**
+  String get permAllowOnce;
+
+  /// Approval card: run and save a rule for this chat with the pattern shown
+  ///
+  /// In en, this message translates to:
+  /// **'Allow for this chat'**
+  String get permAllowChat;
+
+  /// Approval card: run and save a rule for this agent (Pro and Team)
+  ///
+  /// In en, this message translates to:
+  /// **'Always allow'**
+  String get permAlwaysAllow;
+
+  /// Approval card: skip the call
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get permDeny;
+
+  /// Approval card: write a note that changes AURA's plan (the plan feedback field)
+  ///
+  /// In en, this message translates to:
+  /// **'Deny and explain'**
+  String get permDenyExplain;
+
+  /// Approval card: why AURA is asking
+  ///
+  /// In en, this message translates to:
+  /// **'Not covered by your rules for this chat.'**
+  String get permNotCovered;
+
+  /// Approval card and Settings: a call on the always-asks list
+  ///
+  /// In en, this message translates to:
+  /// **'AURA always asks for this. Rules can\'t skip it.'**
+  String get permLockNote;
+
+  /// Approval card with several calls: per-row switch that saves a chat rule for that call
+  ///
+  /// In en, this message translates to:
+  /// **'Remember for this chat'**
+  String get permRememberForChat;
+
+  /// Approval card: screen-reader text naming the rule a remembered answer saves
+  ///
+  /// In en, this message translates to:
+  /// **'Saves the rule {rule}'**
+  String permRuleWillSave(String rule);
+
+  /// Plan card title with the request it plans
+  ///
+  /// In en, this message translates to:
+  /// **'Plan for: {goal}'**
+  String permPlanFor(String goal);
+
+  /// Plan card title when the request is not known
+  ///
+  /// In en, this message translates to:
+  /// **'Plan to approve'**
+  String get permPlanTitle;
+
+  /// Plan card: this step runs once the plan is approved
+  ///
+  /// In en, this message translates to:
+  /// **'Runs'**
+  String get permPlanRuns;
+
+  /// Plan card: this step will still ask (always-asks list)
+  ///
+  /// In en, this message translates to:
+  /// **'Asks'**
+  String get permPlanAsks;
+
+  /// Plan card primary button
+  ///
+  /// In en, this message translates to:
+  /// **'Approve plan and run'**
+  String get permPlanApprove;
+
+  /// Plan card: open the plan feedback field
+  ///
+  /// In en, this message translates to:
+  /// **'Change plan'**
+  String get permPlanChange;
+
+  /// Banner over the composer while a turn runs in a mode other than Ask first
+  ///
+  /// In en, this message translates to:
+  /// **'Running on your approval'**
+  String get permRunningBanner;
+
+  /// Running banner second line
+  ///
+  /// In en, this message translates to:
+  /// **'Mode: {mode}'**
+  String permRunningMode(String mode);
+
+  /// Running banner: stop the turn
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get permStop;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Private content leaving AURA'**
+  String get permLockPrivateContent;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Money'**
+  String get permLockMoney;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting'**
+  String get permLockDelete;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Sending outside AURA'**
+  String get permLockOutside;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Deploys and live systems'**
+  String get permLockDeploy;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer from a phone or the web'**
+  String get permLockRemoteDevice;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Secrets'**
+  String get permLockSecret;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Operator rules that say confirm'**
+  String get permLockOperatorRule;
+
+  /// Always-asks reason this app does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Always asks'**
+  String get permLockOther;
+
+  /// Settings page title
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get permTitle;
+
+  /// Settings row subtitle
+  ///
+  /// In en, this message translates to:
+  /// **'Modes, saved rules and what ran'**
+  String get permTileSubtitle;
+
+  /// Settings: default mode heading
+  ///
+  /// In en, this message translates to:
+  /// **'Default mode'**
+  String get permDefaultMode;
+
+  /// Settings: default mode explanation
+  ///
+  /// In en, this message translates to:
+  /// **'New chats start in this mode. Each chat can change it from the chip beside the message box.'**
+  String get permDefaultModeIntro;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Default mode saved'**
+  String get permDefaultModeSaved;
+
+  /// Settings: rules heading
+  ///
+  /// In en, this message translates to:
+  /// **'Rules'**
+  String get permRulesTitle;
+
+  /// Settings: allow rules group
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get permAllowHeader;
+
+  /// Settings: ask rules group
+  ///
+  /// In en, this message translates to:
+  /// **'Ask'**
+  String get permAskHeader;
+
+  /// Settings: deny rules group
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get permDenyHeader;
+
+  /// Settings: no rules
+  ///
+  /// In en, this message translates to:
+  /// **'No rules yet. Answer an approval with Allow for this chat, or add one here.'**
+  String get permNoRules;
+
+  /// Rule scope badge
+  ///
+  /// In en, this message translates to:
+  /// **'This chat'**
+  String get permScopeChat;
+
+  /// Rule scope badge
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get permScopeAlways;
+
+  /// Rule scope badge: ADR-077 pre-approval
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled runs'**
+  String get permScopeScheduled;
+
+  /// Settings: revoke a rule
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get permRevoke;
+
+  /// Revoke confirm dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke this rule?'**
+  String get permRevokeTitle;
+
+  /// Revoke confirm dialog body
+  ///
+  /// In en, this message translates to:
+  /// **'AURA will ask again for {rule} from the next call.'**
+  String permRevokeBody(String rule);
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Rule revoked'**
+  String get permRevoked;
+
+  /// Settings: add a rule
+  ///
+  /// In en, this message translates to:
+  /// **'Add rule'**
+  String get permAddRule;
+
+  /// Add rule form: allow / ask / deny
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA does'**
+  String get permAddRuleEffect;
+
+  /// Add rule form: kind or tool
+  ///
+  /// In en, this message translates to:
+  /// **'Kind of action'**
+  String get permAddRuleKind;
+
+  /// Add rule form: pattern field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern (optional)'**
+  String get permAddRulePattern;
+
+  /// Add rule form: pattern hint
+  ///
+  /// In en, this message translates to:
+  /// **'For example: npm test *'**
+  String get permAddRulePatternHint;
+
+  /// Add rule form: scope
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to'**
+  String get permAddRuleScope;
+
+  /// Add rule form: save
+  ///
+  /// In en, this message translates to:
+  /// **'Save rule'**
+  String get permAddRuleSave;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Rule saved'**
+  String get permRuleAdded;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the change. Try again.'**
+  String get permChangeFailed;
+
+  /// Add rule: Free plan and no chat to attach the rule to
+  ///
+  /// In en, this message translates to:
+  /// **'On your plan, rules last for one chat. Save them from that chat\'s approval card.'**
+  String get permAddRuleNeedsChat;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get permKindCommand;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Edit files'**
+  String get permKindEdit;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Clone a repository'**
+  String get permKindClone;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Push'**
+  String get permKindPush;
+
+  /// Rule kind: name a tool
+  ///
+  /// In en, this message translates to:
+  /// **'Another tool'**
+  String get permKindOtherTool;
+
+  /// Add rule form: tool name field
+  ///
+  /// In en, this message translates to:
+  /// **'Tool name'**
+  String get permToolName;
+
+  /// Settings: locked list heading
+  ///
+  /// In en, this message translates to:
+  /// **'Always asks'**
+  String get permAlwaysAsksTitle;
+
+  /// Settings: locked list explanation
+  ///
+  /// In en, this message translates to:
+  /// **'No mode or rule can skip these.'**
+  String get permAlwaysAsksIntro;
+
+  /// Settings: activity heading
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get permActivityTitle;
+
+  /// Settings: no activity
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has run on a rule yet.'**
+  String get permActivityEmpty;
+
+  /// Activity line: a call ran because of a rule, the mode or the plan
+  ///
+  /// In en, this message translates to:
+  /// **'Ran {tool}'**
+  String permActivityRan(String tool);
+
+  /// Activity line
+  ///
+  /// In en, this message translates to:
+  /// **'Rule added'**
+  String get permActivityRuleAdded;
+
+  /// Activity line
+  ///
+  /// In en, this message translates to:
+  /// **'Rule revoked'**
+  String get permActivityRuleRevoked;
+
+  /// Activity line
+  ///
+  /// In en, this message translates to:
+  /// **'Default mode changed'**
+  String get permActivityDefaultMode;
+
+  /// Activity line for an action this app does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Permission change'**
+  String get permActivityOther;
+
+  /// Settings: older server
+  ///
+  /// In en, this message translates to:
+  /// **'This server doesn\'t offer permission modes yet. Every action asks, as before.'**
+  String get permUnsupported;
+
+  /// Settings: rule lifetimes
+  ///
+  /// In en, this message translates to:
+  /// **'Chat rules last {hours} hours. Always rules are asked again after {days} days.'**
+  String permLimits(int hours, int days);
+
+  /// Settings: run limits
+  ///
+  /// In en, this message translates to:
+  /// **'A run pauses and asks after {actions} actions or {minutes} minutes without asking.'**
+  String permRunLimit(int actions, int minutes);
+
+  /// Step title: the Engineer is starting a command that keeps running in the background
+  ///
+  /// In en, this message translates to:
+  /// **'Starting a background command'**
+  String get chatStepStartingBackground;
+
+  /// Step title: a background command was started
+  ///
+  /// In en, this message translates to:
+  /// **'Started a background command'**
+  String get chatStepStartedBackground;
+
+  /// Step title: starting a background command failed
+  ///
+  /// In en, this message translates to:
+  /// **'Background command didn\'t start'**
+  String get chatStepBackgroundFailed;
+
+  /// Step title: reading a background command's output
+  ///
+  /// In en, this message translates to:
+  /// **'Reading background output'**
+  String get chatStepReadingBackground;
+
+  /// Step title: read a background command's output
+  ///
+  /// In en, this message translates to:
+  /// **'Read background output'**
+  String get chatStepReadBackground;
+
+  /// Step title: listing the background commands
+  ///
+  /// In en, this message translates to:
+  /// **'Checking background commands'**
+  String get chatStepListingBackground;
+
+  /// Step title: listed the background commands
+  ///
+  /// In en, this message translates to:
+  /// **'Checked background commands'**
+  String get chatStepListedBackground;
+
+  /// Step title: stopping a background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping a background command'**
+  String get chatStepStoppingBackground;
+
+  /// Step title: stopped a background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped a background command'**
+  String get chatStepStoppedBackground;
+
+  /// IDE bottom panel tab: the Engineer's background commands
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs'**
+  String get ideBottomJobs;
+
+  /// Jobs panel header with none running
+  ///
+  /// In en, this message translates to:
+  /// **'Background commands'**
+  String get jobsTitle;
+
+  /// Jobs panel: stop every running background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stop all'**
+  String get jobsStopAll;
+
+  /// Jobs panel: stop one background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get jobsStop;
+
+  /// Jobs panel: open a background command's output
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get jobsView;
+
+  /// Jobs panel: the command is still running
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get jobsRunning;
+
+  /// Jobs panel: the command ended, exit code unknown
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get jobsEnded;
+
+  /// Jobs panel: confirm stopping one command
+  ///
+  /// In en, this message translates to:
+  /// **'Stop this background command?'**
+  String get jobsStopConfirmTitle;
+
+  /// Jobs panel: a stop request failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t stop the command. Try again.'**
+  String get jobsStopFailed;
+
+  /// Jobs panel: no workspace or chat
+  ///
+  /// In en, this message translates to:
+  /// **'Open a folder and an Engineer chat to see its background commands.'**
+  String get jobsNoWorkspace;
+
+  /// Jobs panel: none, or the server has none
+  ///
+  /// In en, this message translates to:
+  /// **'No background commands in this chat.'**
+  String get jobsEmpty;
+
+  /// Jobs panel: the list could not be fetched
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load background commands. Trying again…'**
+  String get jobsLoadFailed;
+
+  /// Jobs panel: close the output pane
+  ///
+  /// In en, this message translates to:
+  /// **'Close output'**
+  String get jobsCloseOutput;
+
+  /// Jobs panel: the job runs but printed nothing yet
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for output…'**
+  String get jobsWaitingForOutput;
+
+  /// Jobs panel: ended job with no output
+  ///
+  /// In en, this message translates to:
+  /// **'This command printed nothing.'**
+  String get jobsNoOutput;
+
+  /// Jobs panel header
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 background command running} other{{count} background commands running}}'**
+  String jobsRunningCount(int count);
+
+  /// Jobs panel: the command's exit code
+  ///
+  /// In en, this message translates to:
+  /// **'Exit {code}'**
+  String jobsExitCode(int code);
+
+  /// Jobs panel: confirm stopping all
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Stop 1 running command?} other{Stop {count} running commands?}}'**
+  String jobsStopAllConfirmTitle(int count);
+
   /// Login page: shown while a saved session is resumed at launch
   ///
   /// In en, this message translates to:

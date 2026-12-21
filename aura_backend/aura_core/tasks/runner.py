@@ -91,6 +91,11 @@ NOT_CARRIED_FIELDS: dict[str, str] = {
                         "task has no live caller to hold them (build_task_turn clears them)",
     "previous_agent": "a hint about the chat's last answer for an auto turn (ADR-079); a queued "
                       "task has no chat to follow up, so it is routed on its own message",
+    "permission_mode": "a chat's approve-once mode (ADR-085); a queued task runs unattended, where ADR-077 "
+                       "pre-approvals decide and modes do not apply",
+    "permission_paid": "recomputed from the plan per request (ADR-085); only modes and remember use it",
+    "remember": "rules saved with one approval at claim time (ADR-085); a task's approvals go through "
+                "the task queue, which saves no rules",
     "route_custom_agents": "loaded per request under the caller's ownership (ADR-079); a stored "
                            "copy would go stale, so a queued auto turn routes to built-in agents",
 }

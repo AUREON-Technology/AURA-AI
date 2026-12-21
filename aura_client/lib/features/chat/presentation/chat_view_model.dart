@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -204,11 +205,19 @@ class ChatViewModel extends Notifier<ChatUiState> {
   /// Approves [calls] -- held calls of one turn, as one confirmation card shows them -- by their
   /// server-issued approval ids, never by tool name or by "the latest message" (F-04). Returns
   /// false, changing nothing, while that conversation still has a reply streaming.
-  Future<bool> confirmTools(List<PendingToolCall> calls, {String? conversationId}) {
+  ///
+  /// [remember] (ADR-085): the card's "Allow for this chat" / "Always allow" answers, sent with the
+  /// approval so the server saves the rule.
+  Future<bool> confirmTools(
+    List<PendingToolCall> calls, {
+    String? conversationId,
+    List<ApprovalRemember> remember = const [],
+  }) {
     final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
     return ref.read(chatRepositoryProvider).confirmPendingCalls(
           conversationId: sessionId,
           calls: calls,
+          remember: remember,
         );
   }
 

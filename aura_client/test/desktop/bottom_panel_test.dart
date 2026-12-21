@@ -1,6 +1,6 @@
 /// The IDE's bottom panel (redesign phase 1, design: docs/design/aura-ide/bottom-panels.jpg).
 ///
-/// Terminal, Problems, Debug Console and Output are live, in that order; Ports and Comments are
+/// Terminal, Problems, Debug Console, Output and Jobs are live, in that order; Ports and Comments are
 /// drawn but unavailable; a close button hides the panel. Every way of asking for a tab (the
 /// Ctrl+` event, the View menu's) must still open that tab after the reorder.
 library;
@@ -16,6 +16,7 @@ import 'package:aura_client/desktop/debug/debug_notifier.dart';
 import 'package:aura_client/desktop/diagnostics/problems_panel.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/jobs/jobs_panel.dart';
 import 'package:aura_client/desktop/output/output_panel.dart';
 import 'package:aura_client/desktop/shell/bottom_panel.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
@@ -32,6 +33,7 @@ const _views = <BottomTab, Type>{
   BottomTab.problems: ProblemsPanel,
   BottomTab.debugConsole: DebugConsoleView,
   BottomTab.output: OutputPanel,
+  BottomTab.jobs: JobsPanel,
 };
 
 const _names = <BottomTab, String>{
@@ -39,6 +41,7 @@ const _names = <BottomTab, String>{
   BottomTab.problems: 'Problems',
   BottomTab.debugConsole: 'Debug Console',
   BottomTab.output: 'Output',
+  BottomTab.jobs: 'Jobs',
 };
 
 /// `DebugNotifier.dispose` calls `stop`, which then sets state on the disposed notifier. That is
@@ -67,7 +70,7 @@ void main() {
 
   Future<ProviderContainer> pumpPanel(
     WidgetTester tester, {
-    double width = 900,
+    double width = 1100,
     Locale locale = const Locale('en'),
     ThemeData? theme,
   }) async {
@@ -118,7 +121,7 @@ void main() {
     }
   }
 
-  testWidgets('Terminal, Problems, Debug Console, Output, then Ports and Comments', (tester) async {
+  testWidgets('Terminal, Problems, Debug Console, Output, Jobs, then Ports and Comments', (tester) async {
     await pumpPanel(tester);
 
     final lefts = [
@@ -128,15 +131,15 @@ void main() {
       tester.getTopLeft(find.byTooltip('Close panel')).dx,
     ];
     expect(lefts, [...lefts]..sort(), reason: 'tabs out of order');
-    expect(lefts.toSet(), hasLength(7));
-    expect(find.byType(Tab), findsNWidgets(4));
+    expect(lefts.toSet(), hasLength(8));
+    expect(find.byType(Tab), findsNWidgets(5));
     expectShown(BottomTab.terminal);
   });
 
   testWidgets('each live tab opens its view', (tester) async {
     await pumpPanel(tester);
 
-    for (final which in [BottomTab.problems, BottomTab.debugConsole, BottomTab.output, BottomTab.terminal]) {
+    for (final which in [BottomTab.problems, BottomTab.debugConsole, BottomTab.output, BottomTab.jobs, BottomTab.terminal]) {
       await tester.tap(tab(_names[which]!));
       await tester.pumpAndSettle();
       expectShown(which);
@@ -161,7 +164,7 @@ void main() {
   testWidgets('a request for a tab opens that tab', (tester) async {
     await pumpPanel(tester);
 
-    for (final which in [BottomTab.output, BottomTab.debugConsole, BottomTab.problems, BottomTab.terminal]) {
+    for (final which in [BottomTab.output, BottomTab.jobs, BottomTab.debugConsole, BottomTab.problems, BottomTab.terminal]) {
       bus.publish(ShowBottomTabRequested(which));
       await tester.pumpAndSettle();
       expectShown(which);

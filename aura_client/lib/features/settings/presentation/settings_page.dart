@@ -115,6 +115,15 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SettingsRowDivider(),
             AuraListTile(
+              key: const Key('permissions-tile'),
+              icon: Icons.verified_user_outlined,
+              title: l10n.permTitle,
+              subtitle: l10n.permTileSubtitle,
+              selected: isSettingsPageOpen(context, '/permissions'),
+              onTap: () => openSettingsPage(context, '/permissions'),
+            ),
+            const SettingsRowDivider(),
+            AuraListTile(
               icon: Icons.person_outline,
               title: l10n.settingsProfileTitle,
               subtitle: l10n.settingsProfileSubtitle,

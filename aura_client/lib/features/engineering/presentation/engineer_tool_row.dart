@@ -9,7 +9,7 @@ import 'package:aura_client/features/chat/presentation/widgets/tool_call_state.d
 import 'package:aura_client/l10n/l10n.dart';
 
 /// What kind of step a row shows: picks its icon and verb.
-enum EngineerToolKind { read, edited, created, ran, listed, searched, other }
+enum EngineerToolKind { read, edited, created, ran, listed, searched, background, other }
 
 class EngineerToolRow extends StatelessWidget {
   const EngineerToolRow({
@@ -71,12 +71,17 @@ class EngineerToolRow extends StatelessWidget {
     'run_command' || 'run_tests' || 'shell' => EngineerToolKind.ran,
     'list_files' || 'list_directory' => EngineerToolKind.listed,
     'search_files' || 'grep' || 'search_code' || 'search_knowledge' => EngineerToolKind.searched,
+    'start_background_command' ||
+    'read_background_output' ||
+    'list_background_commands' ||
+    'stop_background_command' => EngineerToolKind.background,
     _ => EngineerToolKind.other,
   };
 
   final EngineerToolKind kind;
 
-  /// The words for [EngineerToolKind.other]; ignored for the kinds that have a verb.
+  /// The words for [EngineerToolKind.other] and [EngineerToolKind.background]; ignored for the
+  /// kinds that have a verb.
   final String? label;
 
   /// The file the step was on; its last segment is shown, the whole path on long-press.
@@ -109,7 +114,7 @@ class EngineerToolRow extends StatelessWidget {
     EngineerToolKind.ran => l10n.codeToolRan,
     EngineerToolKind.listed => l10n.codeToolListed,
     EngineerToolKind.searched => l10n.codeToolSearched,
-    EngineerToolKind.other => label ?? '',
+    EngineerToolKind.background || EngineerToolKind.other => label ?? '',
   };
 
   IconData get _icon => switch (kind) {
@@ -119,6 +124,7 @@ class EngineerToolRow extends StatelessWidget {
     EngineerToolKind.ran => Icons.terminal,
     EngineerToolKind.listed => Icons.folder_outlined,
     EngineerToolKind.searched => Icons.search,
+    EngineerToolKind.background => Icons.play_circle_outline,
     EngineerToolKind.other => Icons.build_outlined,
   };
 

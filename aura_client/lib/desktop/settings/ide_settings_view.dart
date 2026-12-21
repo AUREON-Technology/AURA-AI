@@ -433,6 +433,12 @@ class _AccountSettings extends ConsumerWidget {
           subtitle: l10n.approvalsTileSubtitle,
         ),
         _RouteRow(
+          route: '/permissions',
+          icon: Icons.verified_user_outlined,
+          title: l10n.permTitle,
+          subtitle: l10n.permTileSubtitle,
+        ),
+        _RouteRow(
           route: '/engineer-preferences',
           icon: Icons.rule_outlined,
           title: l10n.engineerPrefsTitle,
