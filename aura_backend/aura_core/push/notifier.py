@@ -15,6 +15,7 @@ from ..domain.notifications import NotificationKind, NotificationSettings
 from ..domain.push import MAX_TOKEN_CHARS, PLATFORMS, PushDevice, PushMessage
 from ..observability.logging import get_logger
 from ..ports.push import PushDeviceStore, PushSender
+from .copy import push_text
 
 __all__ = ["PushNotifier", "SESSION_KINDS"]
 
@@ -107,13 +108,17 @@ class PushNotifier:
 
     async def notify_approval_needed(self, user_id: str, *, headline: str = "", turn_id: str = "",
                                      session_id: str = "", task_id: str = "", session_kind: str = "",
-                                     link_id: str = "", run_id: str = "", agent_id: str = "") -> int:
+                                     link_id: str = "", run_id: str = "", agent_id: str = "",
+                                     language: str | None = None) -> int:
         """Push "something is waiting for you" to the user's devices; how many accepted it. Never
         raises: a push is a nicety and must not break the turn that triggered it.
 
         ``session_kind`` (``local``, ``ide``, ``cloud``, ``agent_run``) and ``link_id`` tell the phone which
         page shows the approval card. Left empty they are worked out from ``session_id``; an unattended
-        agent run (R9c) passes ``session_kind="agent_run"`` with its ``run_id`` and ``agent_id``."""
+        agent run (R9c) passes ``session_kind="agent_run"`` with its ``run_id`` and ``agent_id``.
+
+        ``language`` (``ar``/``en``, KAN-335) picks the words; anything else is English. The headline
+        added by ``include_detail`` is the held action's own text and is never translated."""
         if self._sender is None:
             return 0
         if not await self._allowed(user_id, NotificationKind.APPROVAL_PENDING):
@@ -126,7 +131,9 @@ class PushNotifier:
         if len(self._last) > 5000:  # bounded: forget the oldest half
             for key in sorted(self._last, key=self._last.get)[:2500]:
                 self._last.pop(key, None)
-        body = " ".join(headline.split())[:100] if (self._detail and headline.strip()) else "A step is waiting for your approval."
+        title, body = push_text("approval_needed", language)
+        if self._detail and headline.strip():
+            body = " ".join(headline.split())[:100]
         if session_kind not in SESSION_KINDS:
             session_kind, link_id = await self._session_of(user_id, session_id)
         data = {"type": "approval_needed", "turn_id": turn_id, "session_id": session_id, "session_kind": session_kind}
@@ -138,10 +145,10 @@ class PushNotifier:
             data["agent_id"] = agent_id
         if task_id:  # a held task: the tap opens that task, not a chat session (WP-06, INT-001)
             data["task_id"] = task_id
-        message = PushMessage(title="AURA needs you", body=body, collapse_key="approval", data=data)
+        message = PushMessage(title=title, body=body, collapse_key="approval", data=data)
         return await self._deliver(user_id, message)
 
-    async def notify_agent_paused(self, user_id: str, *, agent_id: str) -> int:
+    async def notify_agent_paused(self, user_id: str, *, agent_id: str, language: str | None = None) -> int:
         """Push that an agent paused itself after repeated failures (R9b) -- generic words, ids only,
         so the tap opens that agent's page. Never raises."""
         if self._sender is None:
@@ -149,23 +156,24 @@ class PushNotifier:
         try:
             if not await self._allowed(user_id, NotificationKind.RUN_FAILED):
                 return 0
+            title, body = push_text("agent_paused", language)
             message = PushMessage(
-                title="AURA", body="An agent was paused after repeated failures.",
+                title=title, body=body,
                 collapse_key=f"agent-{agent_id}", data={"type": "agent_paused", "agent_id": agent_id},
             )
             return await self._deliver(user_id, message)
         except Exception:  # noqa: BLE001
             return 0
 
-    async def notify_task_update(self, user_id: str, *, kind: str, task_id: str) -> int:
+    async def notify_task_update(self, user_id: str, *, kind: str, task_id: str,
+                                 language: str | None = None) -> int:
         """Push that a project needs a look (``plan_ready``) or is done (``task_finished``), in
         generic words only -- no goal text on a lock screen (ADR-060, ADR-065). Never raises."""
         if self._sender is None or not await self._allowed(user_id, kind):
             return 0
-        body = ("A plan is ready for your review." if kind == "plan_ready"
-                else "A task has finished.")
+        title, body = push_text("plan_ready" if kind == "plan_ready" else "task_finished", language)
         message = PushMessage(
-            title="AURA", body=body, collapse_key=f"task-{task_id}",
+            title=title, body=body, collapse_key=f"task-{task_id}",
             data={"type": kind, "task_id": task_id},
         )
         try:
@@ -173,7 +181,8 @@ class PushNotifier:
         except Exception:
             return 0
 
-    async def notify_chat_reply(self, user_id: str, *, session_id: str, link_id: str = "") -> int:
+    async def notify_chat_reply(self, user_id: str, *, session_id: str, link_id: str = "",
+                                language: str | None = None) -> int:
         """Push that the assistant answered in a phone-linked IDE session -- generic words only, at most
         one per session every ``MIN_INTERVAL_S``. Never raises."""
         if self._sender is None:
@@ -189,15 +198,17 @@ class PushNotifier:
             if len(self._last_reply) > 5000:
                 for old in sorted(self._last_reply, key=self._last_reply.get)[:2500]:
                     self._last_reply.pop(old, None)
+            title, body = push_text("chat_reply", language)
             message = PushMessage(
-                title="AURA", body="You have a new reply.", collapse_key=f"reply-{session_id}",
+                title=title, body=body, collapse_key=f"reply-{session_id}",
                 data={"type": "chat_reply", "session_id": session_id, "link_id": link_id, "session_kind": "ide"},
             )
             return await self._deliver(user_id, message)
         except Exception:  # noqa: BLE001
             return 0
 
-    async def notify_session_event(self, user_id: str, *, kind: str, session_id: str, link_id: str = "") -> int:
+    async def notify_session_event(self, user_id: str, *, kind: str, session_id: str, link_id: str = "",
+                                   language: str | None = None) -> int:
         """Push that a phone-linked IDE session finished or failed -- generic words, ids only. Never raises."""
         if self._sender is None:
             return 0
@@ -206,9 +217,10 @@ class PushNotifier:
                 return 0
             if not await self._allowed(user_id, kind):
                 return 0
-            body = "A code session has finished." if kind == NotificationKind.SESSION_FINISHED else "A code session has failed."
+            title, body = push_text(
+                "session_finished" if kind == NotificationKind.SESSION_FINISHED else "session_failed", language)
             message = PushMessage(
-                title="AURA", body=body, collapse_key=f"session-{session_id}",
+                title=title, body=body, collapse_key=f"session-{session_id}",
                 data={"type": kind, "session_id": session_id, "link_id": link_id, "session_kind": "ide"},
             )
             return await self._deliver(user_id, message)

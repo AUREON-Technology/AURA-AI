@@ -22,6 +22,16 @@ the app. On a phone that means a run can sit for hours.
   service-account file; the key is never a setting). `firebase_admin` is imported lazily in
   `adapters/fcm_push.py`. Without both, devices still register and `delivering: false` says so.
 
+## Language (KAN-335)
+- Every push has `ar` and `en` words in `aura_core/push/copy.py`; the notifier takes a `language`
+  and anything unsupported (or absent) falls back to English, so a bad value never drops a push.
+  The routing fields (`type`, `session_kind`, `link_id`, ids) do not depend on the language.
+- Approval pushes use the turn's own language (`reply_language(message, preferred_language)`).
+  **Open:** the backend stores no per-user language, so the other pushes (plan ready, task
+  finished, chat reply, session events, agent paused) are English until a stored preference exists.
+- `include_detail` text is the held action's own headline and is never translated; it stays refused
+  in staging and production.
+
 ## Not built (stated, not hidden)
 - **The app has no token source.** `lib/core/notifications/push_registration.dart` is the tested
   contract; obtaining an FCM token needs the `firebase_messaging` plugin plus a Firebase project's

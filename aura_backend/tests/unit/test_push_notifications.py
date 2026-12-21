@@ -154,6 +154,8 @@ class TestKernelHook:
             user_id = UserId("alice")
             session_id = None
             task_id = None
+            message = "run it"  # the turn's text and app language pick the push's words (KAN-335)
+            preferred_language = None
 
         class _Turn:
             value = "turn-1"
@@ -171,6 +173,8 @@ class TestKernelHook:
             user_id = UserId("alice")
             session_id = None
             task_id = None
+            message = "run it"  # the turn's text and app language pick the push's words (KAN-335)
+            preferred_language = None
 
         class _Turn:
             value = "t"
