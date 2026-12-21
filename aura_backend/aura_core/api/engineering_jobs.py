@@ -12,8 +12,6 @@ anything but the job's "last read" time.
 
 from typing import Any, Callable
 
-from fastapi import Query
-
 from ..domain.errors import NotFoundError, ToolExecutionError, ValidationError
 from ..domain.identifiers import SessionId, ToolCallId
 from ..domain.messages import ToolCall
@@ -26,6 +24,8 @@ def register_engineering_job_routes(
     router: Any, container: Any, *, principal: Callable, idempotent: list, Depends: Any, JSONResponse: Any,
     enforce_rate_limit: Callable, Request: Any, granted: Callable, TurnRequest: Any,
 ) -> None:
+    from fastapi import Query  # lazily, like every vendor SDK (ADR-001)
+
     async def run(caller: Any, request: Any, tool: str, arguments: dict, *, confirmed: bool = False) -> Any:
         if caller.is_service:
             raise NotFoundError("not found")

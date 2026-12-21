@@ -21,8 +21,6 @@ annotation from the enclosing function's scope.
 from datetime import timedelta
 from typing import Any, Callable, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
-
 from ..domain.errors import NotFoundError, ValidationError
 from ..domain.permissions import (
     ALWAYS_RULE_TTL_DAYS,
@@ -45,26 +43,6 @@ __all__ = ["register_permission_routes", "ALWAYS_ASKS"]
 
 #: A chat id or agent ref on a rule: what the stores can hold (no NUL, no line breaks, bounded).
 _MAX_REF = 200
-
-
-class DefaultModeBody(BaseModel):
-    """``PUT /permissions/default-mode``. A body that is not this shape is a 422, never a server error."""
-
-    model_config = ConfigDict(extra="ignore")
-    mode: StrictStr = Field(max_length=16, description="ask, plan, edits or auto")
-
-
-class RuleBody(BaseModel):
-    """``POST /permissions/rules``. Types and lengths are checked here; the meaning (effect, scope, kind,
-    pattern breadth, plan) by the route, so the refusals stay the ones the Settings page shows."""
-
-    model_config = ConfigDict(extra="ignore")
-    effect: StrictStr = Field(max_length=16, description="allow, ask or deny")
-    tool: StrictStr = Field(max_length=120, description="a kind (command, edit, clone, push) or a tool's name")
-    scope: StrictStr = Field(max_length=16, description="chat or always")
-    pattern: Optional[StrictStr] = Field(default=None, max_length=1_000)
-    session_id: Optional[StrictStr] = Field(default=None, max_length=_MAX_REF)
-    agent: Optional[StrictStr] = Field(default=None, max_length=_MAX_REF)
 
 
 def _clean_ref(value: Optional[str], field: str) -> Optional[str]:
@@ -91,6 +69,26 @@ def register_permission_routes(
     Request: Any,
     paid: Callable,
 ) -> None:
+    from pydantic import BaseModel, ConfigDict, Field, StrictStr  # lazily, like every vendor SDK (ADR-001)
+
+    class DefaultModeBody(BaseModel):
+        """``PUT /permissions/default-mode``. A body that is not this shape is a 422, never a server error."""
+
+        model_config = ConfigDict(extra="ignore")
+        mode: StrictStr = Field(max_length=16, description="ask, plan, edits or auto")
+
+    class RuleBody(BaseModel):
+        """``POST /permissions/rules``. Types and lengths are checked here; the meaning (effect, scope, kind,
+        pattern breadth, plan) by the route, so the refusals stay the ones the Settings page shows."""
+
+        model_config = ConfigDict(extra="ignore")
+        effect: StrictStr = Field(max_length=16, description="allow, ask or deny")
+        tool: StrictStr = Field(max_length=120, description="a kind (command, edit, clone, push) or a tool's name")
+        scope: StrictStr = Field(max_length=16, description="chat or always")
+        pattern: Optional[StrictStr] = Field(default=None, max_length=1_000)
+        session_id: Optional[StrictStr] = Field(default=None, max_length=_MAX_REF)
+        agent: Optional[StrictStr] = Field(default=None, max_length=_MAX_REF)
+
     def store() -> Any:
         found = getattr(container, "permission_rules", None)
         if found is None:
