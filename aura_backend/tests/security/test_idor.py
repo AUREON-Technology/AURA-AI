@@ -80,6 +80,8 @@ def _alice_can_still_find_her_document(client) -> bool:
     return any("PELICAN-7731" in hit["content"] for hit in hits)
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 class TestGitHubBranches:
     """The repo and branch names are a path parameter, but the object is the caller's own linked
     GitHub account: the client is resolved from the caller's identity, never from the request."""
@@ -745,7 +747,8 @@ class TestAgentTasks:
         later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         response = client.post(
             "/api/v3/agents/tasks", headers=AUTH_A,
-            json={"goal": "alice private goal PELICAN-7731", "run_at": later, "use_tools": False},
+            json={"goal": "alice private goal PELICAN-7731", "run_at": later, "use_tools": False,
+                  "persona": task_persona(client, AUTH_A)},
         )
         assert response.status_code == 202, response.text
         return response.json()["task"]["id"]
@@ -814,9 +817,11 @@ class TestAgentTasks:
 
         later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         first = client.post("/api/v3/agents/tasks", headers=AUTH_A, json={
-            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared"})
+            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared",
+            "persona": task_persona(client, AUTH_A)})
         second = client.post("/api/v3/agents/tasks", headers=AUTH_B, json={
-            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared"})
+            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared",
+            "persona": task_persona(client, AUTH_B)})
         assert first.json()["task"]["id"] != second.json()["task"]["id"]
         assert second.json()["idempotent_replay"] is False
 class TestToolPreapprovals:
