@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aura_client/features/auth/presentation/legal_links_text.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
@@ -37,6 +39,23 @@ enum CachedSessionUnlock {
   /// in.
   direct,
 }
+
+/// Whether a fingerprint or face check guards the saved session on this platform: phones only.
+///
+/// Not on the desktop apps (Windows, Linux, macOS), which resume straight away: the computer's own
+/// account lock is the gate, as for any desktop app that keeps you signed in. On Windows the
+/// check could never pass anyway -- `local_auth_windows` refuses `biometricOnly` with
+/// "Windows doesn't support the biometricOnly parameter", so every PC with Windows Hello set up
+/// landed on the sign-in page at each launch although its session was saved. Not in a browser
+/// either, which has no fingerprint or face unlock.
+bool biometricUnlockOffered({required TargetPlatform platform, required bool isWeb}) =>
+    !isWeb && (platform == TargetPlatform.android || platform == TargetPlatform.iOS);
+
+/// Whether the sign-in page offers "Keep me signed in on this computer": the Windows and Linux
+/// desktop app, whose sign-ins go through the browser and save their own session. Phones, the web
+/// and macOS keep a session through their identity provider, as before.
+bool keepSignedInOffered({required TargetPlatform platform, required bool isWeb}) =>
+    !isWeb && (platform == TargetPlatform.windows || platform == TargetPlatform.linux);
 
 CachedSessionUnlock cachedSessionUnlock({
   required bool hasCachedSession,
@@ -95,6 +114,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _canCheckBiometrics = false;
   bool _hasCachedCredentials = false;
 
+  /// The saved account being signed back in, shown instead of the sign-in options while it is.
+  ({String name, String email})? _resuming;
+  Future<void>? _resume;
+
   @override
   void initState() {
     super.initState();
@@ -106,8 +129,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   /// Each check is guarded on its own: local_auth has no Linux implementation, and a throw
   /// there must not also hide the saved session.
   Future<bool> _biometricsEnrolled() async {
-    // A browser has no fingerprint or face unlock: a saved web session resumes directly.
-    if (kIsWeb) return false;
+    // Only phones ask for a fingerprint or face; everything else resumes directly.
+    if (!biometricUnlockOffered(platform: defaultTargetPlatform, isWeb: kIsWeb)) return false;
     try {
       if (!await _localAuth.canCheckBiometrics) return false;
       return (await _localAuth.getAvailableBiometrics()).isNotEmpty;
@@ -135,7 +158,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       case CachedSessionUnlock.biometric:
         await _authenticateBiometrically();
       case CachedSessionUnlock.direct:
-        await ref.read(authProvider.notifier).signInCached();
+        final auth = ref.read(authProvider.notifier);
+        // The resume starts at once; the name it shows is looked up alongside, never in its way.
+        final resume = auth.signInCached();
+        _resume = resume;
+        var done = false;
+        unawaited(() async {
+          try {
+            final who = await auth.cachedIdentity();
+            if (mounted && !done) setState(() => _resuming = who);
+          } catch (_) {}
+        }());
+        try {
+          await resume;
+        } finally {
+          done = true;
+          if (mounted && _resuming != null) setState(() => _resuming = null);
+        }
       case CachedSessionUnlock.none:
         break;
     }
@@ -157,6 +196,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     } catch (e) {
       debugPrint("Biometric auth failed: $e");
     }
+  }
+
+  /// "Use another account" on the resume screen: let the resume finish (so it cannot land after
+  /// this), then sign the saved account out and show the sign-in options.
+  Future<void> _useAnotherAccount() async {
+    try {
+      await _resume;
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _resuming = null);
+    await ref.read(authProvider.notifier).signOut();
   }
 
   @override
@@ -316,7 +366,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   icon: Icons.lock_clock_outlined,
                                   message: ref.watch(sessionEndedForPlanProvider)
                                       ? l10n.loginSessionEndedPlanRequired
-                                      : l10n.loginSessionExpired,
+                                      : ref.watch(savedSessionRefusedProvider)
+                                          ? l10n.loginSavedSessionRefused
+                                          : l10n.loginSessionExpired,
                                 ),
                               ],
                               if (ref.watch(signOutWipeFailedProvider)) ...[
@@ -336,6 +388,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 ),
                               ],
                               const SizedBox(height: AuraSpacing.xxl),
+                              if (_resuming != null)
+                                _ResumingView(
+                                  name: _resuming!.name,
+                                  email: _resuming!.email,
+                                  onUseAnotherAccount: _useAnotherAccount,
+                                )
+                              else ...[
                               // MOB-4: the sign-in options stay mounted while a sign-in runs, dimmed and
                               // not tappable, so the email form keeps what was typed and the mode it is
                               // in instead of being torn down and rebuilt empty.
@@ -418,6 +477,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                                 setState(() => _showEmailForm = true),
                                           ),
                                       ],
+                                      if (keepSignedInOffered(
+                                        platform: defaultTargetPlatform,
+                                        isWeb: kIsWeb,
+                                      )) ...[
+                                        const SizedBox(height: AuraSpacing.md),
+                                        const _KeepSignedInChoice(),
+                                      ],
                                       const SizedBox(height: AuraSpacing.md),
                                       // The owner's terms and privacy policy, where this build has them (spec 5.5).
                                       const LegalLinksText(),
@@ -485,6 +551,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   ),
                                 ),
                               ),
+                              ],
                               // The second sign-in step is a dialog, not an error (SaaS P1-I).
                               if (authState.hasError && authState.error is! SecondFactorRequired) ...[
                                 const SizedBox(height: AuraSpacing.md),
@@ -637,3 +704,66 @@ String identityErrorText(IdentityErrorKind kind, AppLocalizations l10n) => switc
       IdentityErrorKind.notConfigured => l10n.identityNotConfigured,
       IdentityErrorKind.cancelled || IdentityErrorKind.unavailable => l10n.identityUnavailable,
     };
+
+/// "Keep me signed in on this computer" on the desktop sign-in page (default on).
+class _KeepSignedInChoice extends ConsumerWidget {
+  const _KeepSignedInChoice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final keep = ref.watch(keepSignedInProvider);
+    // Its own Material: the card's background would otherwise hide the tile's ink.
+    return Material(
+      type: MaterialType.transparency,
+      child: CheckboxListTile(
+      key: const Key('login-keep-signed-in'),
+      value: keep,
+      onChanged: (value) => ref.read(keepSignedInProvider.notifier).set(value ?? true),
+      controlAffinity: ListTileControlAffinity.leading,
+      contentPadding: EdgeInsets.zero,
+      title: Text(l10n.loginKeepSignedIn),
+      subtitle: Text(l10n.loginKeepSignedInHint),
+      ),
+    );
+  }
+}
+
+/// Shown instead of the sign-in options while a saved session is resumed, so the sign-in page
+/// does not flash past on every launch.
+class _ResumingView extends StatelessWidget {
+  const _ResumingView({required this.name, required this.email, required this.onUseAnotherAccount});
+
+  final String name;
+  final String email;
+  final VoidCallback onUseAnotherAccount;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    return Column(
+      key: const Key('login-resuming'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.loginResumingAs(name),
+          style: Theme.of(context).textTheme.titleMedium,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AuraSpacing.xs),
+        Text(email, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+        const SizedBox(height: AuraSpacing.lg),
+        Center(child: CircularProgressIndicator(color: palette.brand)),
+        const SizedBox(height: AuraSpacing.lg),
+        AuraButton(
+          key: const Key('login-use-another-account'),
+          label: l10n.loginUseAnotherAccount,
+          expand: true,
+          variant: AuraButtonVariant.secondary,
+          onPressed: onUseAnotherAccount,
+        ),
+      ],
+    );
+  }
+}

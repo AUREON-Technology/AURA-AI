@@ -781,6 +781,24 @@ void main() {
       expect(identityLog, isEmpty, reason: 'the desktop app never signs in with Firebase itself');
     });
 
+    test('"Keep me signed in" unticked: signed in now, nothing left for the next launch', () async {
+      final c = container();
+      await c.read(authProvider.future);
+      c.read(keepSignedInProvider.notifier).set(false);
+
+      await c.read(authProvider.notifier).signInWithDesktopBrowser();
+
+      expect(c.read(authProvider).value?.id, 'firebase-ann');
+      expect(store.token, isNull);
+      expect(await c.read(authProvider.notifier).hasCachedCredentials(), isFalse);
+
+      // Ticked again at the next sign-in: saved as before.
+      c.read(keepSignedInProvider.notifier).set(true);
+      await c.read(authProvider.notifier).signInWithDesktopBrowser();
+      expect(store.token, 'desktop-refresh');
+      expect(await c.read(authProvider.notifier).hasCachedCredentials(), isTrue);
+    });
+
     test('a 403 (no desktop plan) is a refusal carrying the server\'s reason', () async {
       status = 403;
       answer = {'detail': 'The desktop Engineer needs a Pro or Team plan.'};

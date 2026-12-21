@@ -11334,6 +11334,25 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatAboutReducedShort => 'وضع محدود';
 
   @override
+  String loginResumingAs(String name) {
+    return 'بندخّلك تاني باسم $name';
+  }
+
+  @override
+  String get loginUseAnotherAccount => 'استخدم حساب تاني';
+
+  @override
+  String get loginKeepSignedIn => 'خلّيني مسجّل دخول على الكمبيوتر ده';
+
+  @override
+  String get loginKeepSignedInHint =>
+      'شيل العلامة لو الكمبيوتر مشترك، وهتسجّل دخول كل مرة تفتح فيها AURA.';
+
+  @override
+  String get loginSavedSessionRefused =>
+      'تسجيل الدخول المحفوظ على الكمبيوتر ده انتهى. ممكن يكون اتسجّل خروجه من جهاز تاني أو متستخدمش من 30 يوم. سجّل دخول تاني — كل حاجة على الجهاز ده لسه موجودة.';
+
+  @override
   String get ideStatusUpdateReady => 'التحديث جاهز · أعد التشغيل';
 
   @override

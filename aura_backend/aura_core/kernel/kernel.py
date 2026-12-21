@@ -4707,7 +4707,9 @@ class AIKernel:
         task = asyncio.ensure_future(notifier.notify_approval_needed(
             request.user_id.value, headline=str(pending[0].get("headline") or ""),
             turn_id=turn_id.value, session_id=request.session_id.value if request.session_id else "",
-            task_id=request.task_id or ""))
+            task_id=request.task_id or "",
+            # KAN-335: the words follow the person's turn (what they wrote, else the app's language).
+            language=reply_language(request.message, request.preferred_language)))
         self._lesson_tasks.add(task)
         task.add_done_callback(self._lesson_tasks.discard)
 

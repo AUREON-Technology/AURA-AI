@@ -19,6 +19,7 @@ import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/config/config.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/notifications/push_registrar.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/platform/tab_coordinator.dart';
 import 'package:aura_client/core/security/aura_secure_storage.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
@@ -171,8 +172,36 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
 
   Future<bool> hasCachedCredentials() async {
     final cachedId = await _storage.read(key: 'user_id');
-    return cachedId != null;
+    if (cachedId == null) return false;
+    // "Keep me signed in" was unticked at the last desktop sign-in: nothing is resumed.
+    return await _storage.read(key: _keepSignedInKey) != _keepSignedInOff;
   }
+
+  /// The saved account's name and email, for the "Signing you back in" screen. Null when there
+  /// is no saved session to resume.
+  Future<({String name, String email})?> cachedIdentity() async {
+    if (!await hasCachedCredentials()) return null;
+    final name = await _storage.read(key: 'user_name');
+    final email = await _storage.read(key: 'user_email');
+    if (name == null || email == null) return null;
+    return (name: name, email: email);
+  }
+
+  /// Written at a desktop sign-in with "Keep me signed in on this computer" unticked, removed at
+  /// one with it ticked. Its presence stops [hasCachedCredentials] from offering a resume.
+  static const _keepSignedInKey = 'desktop_keep_signed_in';
+  static const _keepSignedInOff = 'off';
+
+  /// Applies the sign-in page's "Keep me signed in" choice before a desktop session starts.
+  bool _applyKeepSignedIn() {
+    final keep = ref.read(keepSignedInProvider);
+    ref.read(tokenManagerProvider).setKeepSignedIn(keep);
+    return keep;
+  }
+
+  Future<void> _rememberKeepSignedIn(bool keep) => keep
+      ? _storage.delete(key: _keepSignedInKey)
+      : _storage.write(key: _keepSignedInKey, value: _keepSignedInOff);
 
   Future<void> signInCached() async {
     state = const AsyncValue.loading();
@@ -182,7 +211,8 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       final cachedName = await _storage.read(key: 'user_name');
       final cachedPhoto = await _storage.read(key: 'user_photo');
 
-      if (cachedId == null || cachedEmail == null || cachedName == null) {
+      if (cachedId == null || cachedEmail == null || cachedName == null ||
+          await _storage.read(key: _keepSignedInKey) == _keepSignedInOff) {
         state = const AsyncValue.data(null);
         return;
       }
@@ -217,11 +247,30 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
             state = const AsyncValue.data(null);
             return;
           }
+        } else if (hasRefresh && ref.read(renewSessionAtLaunchProvider)) {
+          // Desktop: renew the saved session now, so one the server has ended (signed out from
+          // another device, unused for 30 days, plan changed, or its token reused elsewhere) is
+          // caught here, with its reason, rather than at the first request after work started.
+          final tokens = ref.read(tokenManagerProvider);
+          final access = await tokens.getValidAccessToken();
+          if (access == null && !await tokens.hasCachedRefreshToken()) {
+            // Refused: the token manager has already dropped the refresh token. No answer at
+            // all (offline, server down) keeps it, and the app opens on the saved profile.
+            debugPrint("[AuthNotifier] the saved session was refused at launch");
+            final forPlan = tokens.lastRenewalEndedForPlan;
+            await tokens.clear();
+            ref.read(sessionExpiredProvider.notifier).set(true);
+            ref.read(sessionEndedForPlanProvider.notifier).set(forPlan);
+            ref.read(savedSessionRefusedProvider.notifier).set(!forPlan);
+            state = const AsyncValue.data(null);
+            return;
+          }
         }
       }
 
       ref.read(sessionEndedForPlanProvider.notifier).set(false);
       ref.read(sessionExpiredProvider.notifier).set(false);
+      ref.read(savedSessionRefusedProvider.notifier).set(false);
       state = AsyncValue.data(UserProfile(
         id: restored?.uid ?? cachedId,
         email: restored?.email ?? cachedEmail,
@@ -260,6 +309,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     try {
       // The code exchange runs on the backend (it holds the OAuth client secret Google demands
       // and this binary must not carry): same base URL every other v3 call uses.
+      final keep = _applyKeepSignedIn();
       final backendUrl = ref.read(backendUrlProvider);
       final oauthResult = await signInWithGoogleLoopback(
         clientId: AppConfig.googleDesktopClientId,
@@ -294,6 +344,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       if (profile.photoUrl != null) {
         await _storage.write(key: 'user_photo', value: profile.photoUrl);
       }
+      await _rememberKeepSignedIn(keep);
       // The session now carries a device-bound refresh token the TokenManager persists itself
       // (FSA-004), so signInCached's ordinary `hasCachedRefreshToken` path restores it on
       // relaunch. The 30-day access token is no longer written; the two keys stay readable
@@ -321,6 +372,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
         // The login page only offers this when the build knows where the web app is.
         throw StateError('No APP_BASE_URL in this build: browser sign-in is not set up.');
       }
+      final keep = _applyKeepSignedIn();
       final backendUrl = ref.read(backendUrlProvider);
       final DesktopHandoffResult handoff;
       try {
@@ -359,6 +411,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       if (profile.photoUrl != null) {
         await _storage.write(key: 'user_photo', value: profile.photoUrl);
       }
+      await _rememberKeepSignedIn(keep);
       debugPrint("[AuthNotifier] desktop browser session until ${deviceToken.expiry.toIso8601String()}");
 
       state = AsyncValue.data(profile);
@@ -516,6 +569,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     await _storage.delete(key: _desktopTokenExpiryKey);
     ref.read(sessionExpiredProvider.notifier).set(true);
     ref.read(sessionEndedForPlanProvider.notifier).set(planRequired);
+    ref.read(savedSessionRefusedProvider.notifier).set(false);
     state = const AsyncValue.data(null);
   }
 
@@ -550,6 +604,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
   Future<void> _forgetDataOfOtherAccount(String newUserId) async {
     ref.read(sessionExpiredProvider.notifier).set(false);
     ref.read(sessionEndedForPlanProvider.notifier).set(false);
+    ref.read(savedSessionRefusedProvider.notifier).set(false);
     final previous = await _storage.read(key: 'user_id');
     // A sign-out whose data wipe failed removed `user_id` all the same, so the line above sees
     // nobody: the marker it left says the rows are still there (W-08).
@@ -749,3 +804,24 @@ final sessionEndedForPlanProvider =
 /// the next sign-in removes them. The login page says so, without blocking anything.
 final signOutWipeFailedProvider =
     NotifierProvider<SessionExpiredNotifier, bool>(SessionExpiredNotifier.new);
+
+/// The desktop sign-in page's "Keep me signed in on this computer" (default on). Read by the
+/// desktop sign-ins when they start a session ([TokenManager.setKeepSignedIn]).
+class KeepSignedInNotifier extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void set(bool value) => state = value;
+}
+
+final keepSignedInProvider = NotifierProvider<KeepSignedInNotifier, bool>(KeepSignedInNotifier.new);
+
+/// Set with [sessionExpiredProvider] when the session saved on this computer was refused as the
+/// app opened (signed out from another device, unused for 30 days, or its token reused
+/// elsewhere), so the login page says that instead of "expired".
+final savedSessionRefusedProvider =
+    NotifierProvider<SessionExpiredNotifier, bool>(SessionExpiredNotifier.new);
+
+/// Whether a saved session is renewed with the server as the app opens: the native desktop app
+/// (Windows, Linux, macOS). Phones and the web keep resuming without waiting on the network.
+final renewSessionAtLaunchProvider = Provider<bool>((ref) => isDesktopApp);
