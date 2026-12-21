@@ -327,6 +327,10 @@ class TurnRequest:
     #: Set only by the kernel itself after the skill step; never by ``to_turn``, never copied onto
     #: a delegated child turn. Approved and project skills never go here: they are DATA.
     skill: Skill | None = None
+    #: A skill the person picked for this message (``ChatRequest.skill_id``): a library skill's
+    #: id or one of their approved skills' uuid. The skill step uses it as it is instead of
+    #: matching; an id that names no skill of theirs falls back to matching.
+    pinned_skill: str | None = None
     #: A structured agent handoff (ADR-040, ``agents/handoff.py``), set only by
     #: ``delegate_to_agent`` on the child turn it builds. Rides the DATA channel like
     #: ``caller_context`` -- guarded, fenced with the turn's nonce, dropped if quarantined -- but
@@ -2580,9 +2584,13 @@ class AIKernel:
         if not self._skill_step_applies(request, resume):
             return request, None, ()
         agent = self._resolve_agent(request)
-        engineer = (getattr(agent, "base_id", None) or getattr(agent, "id", None)) == "engineer"
+        agent_id = getattr(agent, "base_id", None) or getattr(agent, "id", None)
+        engineer = agent_id == "engineer"
         try:
-            decision = await self._deps.skills.decide(request.user_id, message, project=engineer)
+            decision = await self._deps.skills.decide(
+                request.user_id, message, project=engineer, agent=agent_id,
+                pinned=request.pinned_skill,
+            )
         except Exception:  # noqa: BLE001 - a broken matcher costs the turn its skill, nothing else
             logger.warning("skill matching failed; answering without a skill", exc_info=True)
             return request, SkillDecision(method="error"), ()
@@ -5758,6 +5766,8 @@ def _skill_step_frame(decision: SkillDecision | None, elapsed_ms: float) -> dict
     if decision.skill is not None:
         detail.update(decision.skill.summary())
         status, description = "succeeded", f"Using the skill: {decision.skill.name}"
+        if decision.method == "picked":
+            description += " (you picked it)"
     elif decision.proposal is not None:
         detail["proposal_id"] = decision.proposal.id
         detail["name"] = decision.proposal.name

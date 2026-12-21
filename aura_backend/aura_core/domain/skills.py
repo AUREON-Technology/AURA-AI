@@ -80,12 +80,25 @@ class Skill:
     body: str
     origin: str
     source: str = ""
-    #: Extra words for the word match (a library skill's ``tags``); never shown.
+    #: Extra words for the word match (a library skill's ``tags`` and ``tags_ar``); never shown.
     keywords: str = ""
+    #: The agents (base persona ids) whose turns may match this skill; empty means any agent.
+    #: Only library skills set it (their ``agents`` frontmatter).
+    agents: tuple[str, ...] = ()
+    #: The library's browsing group (``everyday``, ``research``, ``code`` ...); empty for others.
+    group: str = ""
+    #: The Arabic name and description shown in the Arabic app; empty when there is none.
+    name_ar: str = ""
+    description_ar: str = ""
 
     def __post_init__(self) -> None:
         if self.origin not in SKILL_ORIGINS:
             raise ValueError(f"skill origin must be one of {SKILL_ORIGINS}")
+
+    def fits_agent(self, agent_id: str | None) -> bool:
+        """Whether a turn on ``agent_id`` may use this skill. A skill that names no agents fits
+        every turn, and so does a turn with no resolved agent (no registry configured)."""
+        return not self.agents or not agent_id or agent_id in self.agents
 
     @property
     def trusted(self) -> bool:
@@ -93,7 +106,10 @@ class Skill:
         return self.origin == "library"
 
     def summary(self) -> dict[str, str]:
-        return {"id": self.id, "name": self.name, "origin": self.origin}
+        out = {"id": self.id, "name": self.name, "origin": self.origin}
+        if self.name_ar:
+            out["name_ar"] = self.name_ar
+        return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,8 +170,9 @@ class SkillDecision:
     """What the matcher decided for one turn.
 
     ``method`` is ``model``, ``words`` (the configured mode), ``words_fallback`` (the model call
-    timed out or answered something unreadable), ``off``, or ``error`` (the decision itself
-    failed, and the turn went on without a skill). ``searched`` is true when the listed
+    timed out or answered something unreadable), ``picked`` (the person chose the skill for this
+    message), ``off``, or ``error`` (the decision itself failed, and the turn went on without a
+    skill). ``searched`` is true when the listed
     sources were looked at; ``proposal`` is what was found there, waiting for approval.
     """
 

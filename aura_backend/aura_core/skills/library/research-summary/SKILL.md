@@ -2,6 +2,10 @@
 name: Research summary
 description: Research a question and summarise what the sources say, with the evidence and its limits.
 tags: research, summarise, summarize, summary, compare, sources, literature, report
+name_ar: ملخص بحث
+description_ar: البحث في سؤال وتلخيص اللي المصادر بتقوله، بالأدلة وحدودها.
+group: research
+tags_ar: بحث, مصادر, ملخص بحث, قارن
 ---
 
 # Research summary

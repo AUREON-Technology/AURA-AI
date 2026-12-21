@@ -1,7 +1,8 @@
 """A person's skills (ADR-076): AURA's library, the skills they approved, and the ones found in the
 operator's listed sources waiting for their approval.
 
-- ``GET  /skills``                          -- the library and the person's approved skills
+- ``GET  /skills``                          -- the library (with its group, agents and Arabic
+  text) and the person's approved skills
 - ``GET  /skills/proposals``                -- skills found online, waiting (full text included)
 - ``POST /skills/proposals/{id}/approve``   -- keep it; used from the next turn on, as text only
 - ``POST /skills/proposals/{id}/dismiss``   -- drop it; that source is not proposed again
@@ -59,8 +60,12 @@ def register_skill_routes(
     @router.get("/skills")
     async def list_skills(caller: Any = Depends(principal)) -> Any:
         user = person_only(caller)
+        # ``group``, ``agents``, ``name_ar`` and ``description_ar`` were added on 2026-12-21; an
+        # older app reads the first five fields only. ``agents`` empty means any agent.
         library = [
-            {"id": s.id, "name": s.name, "description": s.description, "origin": "library", "source": s.source}
+            {"id": s.id, "name": s.name, "description": s.description, "origin": "library", "source": s.source,
+             "group": s.group or "everyday", "agents": list(s.agents),
+             "name_ar": s.name_ar, "description_ar": s.description_ar}
             for s in load_library()
         ]
         approved = [s.as_dict() for s in await store.list_skills(user)]

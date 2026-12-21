@@ -347,6 +347,14 @@ and `name`. `done` (and `POST /chat`, when set) carries `skill` (`{id, name, ori
 and `skill_proposal` (a skill found online, waiting for the person's approval, with its full `body`, or
 `null`). A found skill is not used in the turn that found it.
 
+**A picked skill** (2026-12-21). `skill_id` on `/chat` and `/chat/stream` names a skill the person chose
+for this message: a library skill's id (`meeting-notes`) or one of their approved skills' uuid. It is
+used as it is, with no matching (`method: "picked"`, step text "Using the skill: X (you picked it)"); an
+id that names no skill of theirs falls back to matching. A library skill that lists `agents` moves the
+turn to the first of them unless the request's agent is one of them (an `auto` turn is then not routed).
+A library skill that lists `agents` is matched only on those agents' turns; one with none fits every
+agent. `skill` in `done` and in the step's `detail` gains `name_ar` when the skill has one.
+
 > **A limitation stated in the contract, not hidden.** Guards that need the complete answer —
 > system-prompt leakage, groundedness — cannot run before the first token is emitted. They run at
 > the end, and `guards_complete` on the `done` frame reports whether they did. Guards over a
@@ -389,7 +397,7 @@ All owner-scoped (another person's id answers 404); a service key gets 403.
 
 | Route | What it does |
 | --- | --- |
-| `GET /api/v3/skills` | `library` (AURA's skills), `approved` (the person's), `settings` (`match`, `online_search`) |
+| `GET /api/v3/skills` | `library` (AURA's skills, each with `group`, `agents` (empty: any agent), `name_ar`, `description_ar`), `approved` (the person's), `settings` (`match`, `online_search`) |
 | `GET /api/v3/skills/proposals` | Skills found online, waiting: `id`, `name`, `description`, `source`, `preview`, full `body` |
 | `POST /api/v3/skills/proposals/{id}/approve` | Store that text as an approved skill, used from the next turn. 404 if not pending |
 | `POST /api/v3/skills/proposals/{id}/dismiss` | Drop it; the same source is not proposed again. 404 if not pending |

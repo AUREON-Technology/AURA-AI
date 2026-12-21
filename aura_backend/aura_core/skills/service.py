@@ -77,8 +77,14 @@ class SkillService:
     def store(self) -> SkillStore:
         return self._store
 
-    async def candidates(self, user_id: UserId, *, project: bool) -> list[Skill]:
-        found: list[Skill] = list(self._library)
+    @property
+    def library(self) -> tuple[Skill, ...]:
+        return self._library
+
+    async def candidates(self, user_id: UserId, *, project: bool, agent: str | None = None) -> list[Skill]:
+        """The skills a turn may match: the library skills that fit ``agent`` (a skill naming no
+        agents fits all), the person's approved skills and, on an Engineer turn, the project's."""
+        found: list[Skill] = [s for s in self._library if s.fits_agent(agent)]
         try:
             found.extend(s.as_skill() for s in await self._store.list_skills(user_id))
         except Exception:  # noqa: BLE001 - a store outage costs this turn its approved skills only
@@ -89,11 +95,39 @@ class SkillService:
                 found.extend(await asyncio.to_thread(read_project_skills, root))
         return found
 
-    async def decide(self, user_id: UserId, message: str, *, project: bool = False) -> SkillDecision:
-        """Which skill this turn uses, and whether a listed source was searched."""
+    async def picked(self, user_id: UserId, skill_id: str) -> Skill | None:
+        """The skill the person chose for a message: a library skill by its id, or one of their
+        own approved skills by its uuid. ``None`` when it is neither (or not theirs)."""
+        for skill in self._library:
+            if skill.id == skill_id:
+                return skill
+        try:
+            for approved in await self._store.list_skills(user_id):
+                if approved.id == skill_id:
+                    return approved.as_skill()
+        except Exception:  # noqa: BLE001 - an outage costs the pick, and matching runs instead
+            logger.warning("could not read approved skills for a picked skill", exc_info=True)
+        return None
+
+    def library_skill(self, skill_id: str) -> Skill | None:
+        return next((s for s in self._library if s.id == skill_id), None)
+
+    async def decide(
+        self, user_id: UserId, message: str, *, project: bool = False, agent: str | None = None,
+        pinned: str | None = None,
+    ) -> SkillDecision:
+        """Which skill this turn uses, and whether a listed source was searched.
+
+        ``pinned`` is a skill the person picked for this message: it is used as it is, with no
+        matching and no search. A pinned id that names no skill of theirs falls back to matching.
+        """
+        if pinned:
+            chosen = await self.picked(user_id, pinned)
+            if chosen is not None:
+                return SkillDecision(skill=chosen, method="picked")
         if not self.enabled or not message.strip():
             return SkillDecision(method="off")
-        candidates = await self.candidates(user_id, project=project)
+        candidates = await self.candidates(user_id, project=project, agent=agent)
         skill, method = await self._matcher.choose(message, candidates)
         if skill is not None or self._source is None:
             return SkillDecision(skill=skill, method=method)
