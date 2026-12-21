@@ -3739,6 +3739,19 @@ class Container:
             "durable": backend == "redis",
         }
 
+    def cache_status(self) -> dict[str, Any]:
+        """Which cache backend is running and whether every worker sees the same keys (KAN-249).
+
+        ``shared`` is read from the adapter actually built (``shared_across_processes``), not from
+        the setting, so it is ``false`` for the in-memory cache and ``true`` for Redis. Informational,
+        never gates readiness (``AuraSettings.validate`` already refuses an unshared cache in
+        staging/production); no URL or secret is reported.
+        """
+        return {
+            "backend": self.settings.infrastructure.cache_backend,
+            "shared": bool(getattr(self.cache_backend, "shared_across_processes", False)),
+        }
+
     async def _redis_eviction_state(self) -> dict[str, Any]:
         """The eviction policy and eviction count of the auth and cache Redis instances (KAN-232).
 
@@ -3835,6 +3848,9 @@ class Container:
         payload = {
             "providers": providers,
             "redis": redis_state,
+            # KAN-249. Informational, never gates readiness: `shared: false` is the in-memory cache,
+            # whose state (cancellation, idempotency keys, rate limits) is per process.
+            "cache": self.cache_status(),
             "index": knowledge_index["published"],
             # Which index is published versus which the running embedder needs. A mismatch means
             # every retrieval returns nothing until an admin rebuilds (scripts/rebuild_index.py).
