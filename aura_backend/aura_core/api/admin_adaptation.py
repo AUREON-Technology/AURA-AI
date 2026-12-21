@@ -21,7 +21,6 @@ Two things these routes never do:
 
 import json
 from typing import Any, Callable
-from pydantic import BaseModel
 
 from ..domain.connectors import (
     ConnectorDescriptor,
@@ -59,6 +58,88 @@ def register_adaptation_ops(
     idempotent: Any = (),
 ) -> None:
     from pydantic import BaseModel, Field
+
+    # --------------------------------------------------------------- reply shapes (adaptation upgrade)
+    # Documented response models for the routes the adaptation upgrade added, so the v3 contract
+    # declares them (tests/unit/test_api_contract_snapshot.py). The routes still answer JSONResponse.
+
+
+    class AdaptationJobView(BaseModel):
+        id: str
+        project_id: str
+        kind: str
+        state: str
+        requested_by: str
+        created_at: str | None
+        updated_at: str | None
+        finished_at: str | None
+        params: dict[str, Any]
+        progress: dict[str, Any]
+        result: dict[str, Any] | None
+        error: str | None
+        cancel_requested: bool
+
+
+    class AdaptationJobReply(BaseModel):
+        job: AdaptationJobView
+
+
+    class AdaptationJobsReply(BaseModel):
+        jobs: list[AdaptationJobView]
+
+
+    class DriftCounts(BaseModel):
+        interval_s: float
+        open: int
+        paused_tools: int
+
+
+    class AdaptationOverviewReply(BaseModel):
+        active: dict[str, Any] | None
+        latest_twin: dict[str, Any] | None
+        drift: DriftCounts
+        jobs: list[AdaptationJobView]
+
+
+    class DriftSummaryView(BaseModel):
+        id: str
+        state: str
+        found_at: str | None
+        from_twin: int
+        to_twin: int
+        active_version: int
+        changes: dict[str, int]
+        paused_tools: int
+        review_tools: int
+        documents: int
+        compiled_version: int | None
+
+
+    class DriftFindingView(DriftSummaryView):
+        project_id: str
+        change_list: list[dict[str, Any]]
+        affected_tools: list[dict[str, Any]]
+        document_list: list[dict[str, Any]]
+        decided_by: str | None
+        decided_at: str | None
+
+
+    class DriftListReply(BaseModel):
+        findings: list[DriftSummaryView]
+
+
+    class DriftFindingReply(BaseModel):
+        finding: DriftFindingView
+
+
+    class DriftCompileReply(BaseModel):
+        finding: DriftFindingView
+        summary: dict[str, Any]
+
+
+    class ApprovalReply(BaseModel):
+        approval: dict[str, Any]
+
 
     class ActivateRequest(BaseModel):
         approval_id: str = Field(min_length=1, max_length=128)
@@ -503,88 +584,6 @@ def register_adaptation_ops(
         else:
             finding, record = await drift().compile(finding_id, by=actor(caller))
         return JSONResponse(status_code=201, content={"finding": finding.as_dict(), "summary": record.summary()})
-
-
-# --------------------------------------------------------------- reply shapes (adaptation upgrade)
-# Documented response models for the routes the adaptation upgrade added, so the v3 contract
-# declares them (tests/unit/test_api_contract_snapshot.py). The routes still answer JSONResponse.
-
-
-class AdaptationJobView(BaseModel):
-    id: str
-    project_id: str
-    kind: str
-    state: str
-    requested_by: str
-    created_at: str | None
-    updated_at: str | None
-    finished_at: str | None
-    params: dict[str, Any]
-    progress: dict[str, Any]
-    result: dict[str, Any] | None
-    error: str | None
-    cancel_requested: bool
-
-
-class AdaptationJobReply(BaseModel):
-    job: AdaptationJobView
-
-
-class AdaptationJobsReply(BaseModel):
-    jobs: list[AdaptationJobView]
-
-
-class DriftCounts(BaseModel):
-    interval_s: float
-    open: int
-    paused_tools: int
-
-
-class AdaptationOverviewReply(BaseModel):
-    active: dict[str, Any] | None
-    latest_twin: dict[str, Any] | None
-    drift: DriftCounts
-    jobs: list[AdaptationJobView]
-
-
-class DriftSummaryView(BaseModel):
-    id: str
-    state: str
-    found_at: str | None
-    from_twin: int
-    to_twin: int
-    active_version: int
-    changes: dict[str, int]
-    paused_tools: int
-    review_tools: int
-    documents: int
-    compiled_version: int | None
-
-
-class DriftFindingView(DriftSummaryView):
-    project_id: str
-    change_list: list[dict[str, Any]]
-    affected_tools: list[dict[str, Any]]
-    document_list: list[dict[str, Any]]
-    decided_by: str | None
-    decided_at: str | None
-
-
-class DriftListReply(BaseModel):
-    findings: list[DriftSummaryView]
-
-
-class DriftFindingReply(BaseModel):
-    finding: DriftFindingView
-
-
-class DriftCompileReply(BaseModel):
-    finding: DriftFindingView
-    summary: dict[str, Any]
-
-
-class ApprovalReply(BaseModel):
-    approval: dict[str, Any]
 
 
 def data_access(record: Any, twin: Any) -> list[dict[str, Any]]:
