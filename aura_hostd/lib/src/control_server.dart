@@ -38,6 +38,7 @@ import 'isolated_task_registry.dart';
 import 'pairing_client.dart';
 import 'regular_file.dart';
 import 'terminal_session_manager.dart';
+import 'version.dart';
 import 'workspace_store.dart';
 
 /// Bounds how much of a file's content this server ever reads into memory to serve `GET /read`
@@ -375,6 +376,10 @@ class ControlServer {
       'backend_connected': isBackendConnected(),
       'credentials_rejected': isCredentialsRejected(),
       'last_close_code': lastCloseCode(),
+      // Which release this daemon is (empty/0 for a source build). Not sensitive, so it is in the
+      // reduced answer too: the desktop app can tell a stale daemon from the right one.
+      'version': kHostdVersion,
+      'build': kHostdBuild,
     };
     // Without the token, only the booleans above (INT-037): the granted root paths say what on
     // this machine the agent can reach, and are no business of an arbitrary local process.

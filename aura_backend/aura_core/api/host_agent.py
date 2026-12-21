@@ -243,10 +243,20 @@ def register_host_agent(
                     credential.renew(str(frame.get("token") or ""), renewed)
                 elif ftype == "hello":
                     # Audit D5: the daemon's protocol and the features it enforces.
-                    session.declare(frame.get("protocol"), frame.get("capabilities"))
+                    session.declare(
+                        frame.get("protocol"),
+                        frame.get("capabilities"),
+                        frame.get("version"),
+                        frame.get("build"),
+                    )
                     logger.info(
                         "host agent hello",
-                        extra={"user_id": principal.user_id.value, "protocol": session.protocol},
+                        extra={
+                            "user_id": principal.user_id.value,
+                            "protocol": session.protocol,
+                            "hostd_version": session.version,
+                            "hostd_build": session.build,
+                        },
                     )
                 elif ftype == "renew":
                     # Audit D3: the daemon's device token nears its 30-day end. A successor is

@@ -222,6 +222,10 @@ void main() {
     addTearDown(sub.cancel);
     await _settle(() => received.length >= 3);
     expect(received.map((f) => f['type']), ['auth', 'hello', 'renew']);
+    // The hello also says which release this is: '' and 0 for the source build under test.
+    expect(received[1]['protocol'], HostAgentClient.protocolVersion);
+    expect(received[1]['version'], '');
+    expect(received[1]['build'], 0);
 
     socket.add(jsonEncode({'type': 'renewed', 'token': 'successor-token', 'expires_in': 2592000}));
     await _settle(() => saved.isNotEmpty);
