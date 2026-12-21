@@ -3135,5 +3135,10 @@
   "chatAboutBackupText": "النموذج المعتاد ماردش، فـ AURA استخدم نموذج تاني.",
   "chatAboutActionsShort": "الإجراءات مستنية موافقتك",
   "chatAboutActionsTitle": "الإجراءات مستنية موافقتك",
-  "chatAboutReducedShort": "وضع محدود"
+  "chatAboutReducedShort": "وضع محدود",
+  "loginResumingAs": "بندخّلك تاني باسم {name}",
+  "loginUseAnotherAccount": "استخدم حساب تاني",
+  "loginKeepSignedIn": "خلّيني مسجّل دخول على الكمبيوتر ده",
+  "loginKeepSignedInHint": "شيل العلامة لو الكمبيوتر مشترك، وهتسجّل دخول كل مرة تفتح فيها AURA.",
+  "loginSavedSessionRefused": "تسجيل الدخول المحفوظ على الكمبيوتر ده انتهى. ممكن يكون اتسجّل خروجه من جهاز تاني أو متستخدمش من 30 يوم. سجّل دخول تاني — كل حاجة على الجهاز ده لسه موجودة."
 }
