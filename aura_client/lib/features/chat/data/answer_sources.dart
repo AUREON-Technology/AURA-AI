@@ -83,8 +83,20 @@ bool _matches(String ref, TurnSource source) {
   return false;
 }
 
-/// [text] with each copied source label replaced by ` [n]`, or dropped when it names nothing in
-/// [sources]; the same marker twice in a row is kept once. Text without a label is returned as is.
+/// An internal id that reads as nothing to a person: a chat file part, a document version, a
+/// chunk number, or a long opaque id (uuid or hash). Same rule as the server's.
+final RegExp _internalRef = RegExp(
+  r'^(?:chat-file-.+|.+@v\S+|chunk[-_ ]?\d+|[0-9a-f]{8}-[0-9a-f-]{20,}|[0-9a-f]{16,}|[a-z]+[-_][0-9a-f-]{8,})$',
+  caseSensitive: false,
+);
+
+/// Whether a label that matched no source is AURA's own id (dropped) rather than a note the
+/// answer means, such as `(source: WHO)` (kept as written). `【...】` is only ever AURA's own.
+bool isInternalRef(String tagText, String ref) => tagText.contains('【') || _internalRef.hasMatch(ref);
+
+/// [text] with each copied source label replaced by ` [n]`, or dropped when it is an internal id
+/// that names nothing in [sources]; any other label, such as `(source: WHO)`, stays as written.
+/// The same marker twice in a row is kept once. Text without a label is returned as is.
 String rewriteSourceTags(String text, List<TurnSource> sources) {
   if (!sourceTag.hasMatch(text)) return text;
   final replaced = text.replaceAllMapped(sourceTag, (m) {
@@ -92,7 +104,7 @@ String rewriteSourceTags(String text, List<TurnSource> sources) {
     for (final source in sources) {
       if (_matches(ref, source)) return ' [${source.n}]';
     }
-    return '';
+    return isInternalRef(m.group(0)!, ref) ? '' : m.group(0)!;
   });
   return replaced.replaceAllMapped(RegExp(r'( \[\d+\])\1+'), (m) => m.group(1)!);
 }
