@@ -16,6 +16,30 @@ ADMIN="Authorization: Bearer $SUPERADMIN_JWT"
 
 ---
 
+## 0. Shortest path: one change on VELVET, the rest on AURA
+
+VELVET needs **no code, migration or setting change**. Its owner runs one file against the
+database, `docs/guides/velvet/aura_ro.sql` (creates `aura_ro`, grants `SELECT` on every public table
+except credentials, tokens, sessions, webhooks and audit tables), and makes Postgres reachable on
+`5432` over TLS (§1). Everything else is driven from AURA by `deploy/scripts/onboard-velvet.sh`:
+
+```bash
+export AURA=https://<aura-host>/api/v3 ADMIN_JWT=<super admin token>
+export VELVET_DB_URL=postgresql://<db-host>:5432/velvet_db VELVET_DB_PASSWORD=<aura_ro password>
+S=deploy/scripts/onboard-velvet.sh
+$S register                 # then a person decides the printed approval
+$S activate; $S snapshot; $S compile; $S review
+$S evaluate; $S approve     # prints a blueprint approval; a person decides it; run `approve` again
+$S deploy
+```
+
+`DRY_RUN=1` prints each call without sending it. The script never decides an approval. It has only
+been run in dry-run mode: the reply field names it reads (`approval.approval_id`, `version.version`,
+`summary.version`) come from the code and are unconfirmed against a live gateway. §2 to §7 explain
+each step and the checks to make; check `review` output before deploying.
+
+---
+
 ## 1. Before you start
 
 **AURA settings** (both off by default):
