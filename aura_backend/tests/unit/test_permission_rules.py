@@ -44,10 +44,14 @@ NOW = datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc)
 OWNER = "alice"
 
 
-def rule(effect="allow", tool="command", pattern="npm test *", scope="chat", session="s1", **kw) -> PermissionRule:
+def rule(effect="allow", tool="command", pattern="npm test *", scope="chat", session="s1", at=NOW,
+         **kw) -> PermissionRule:
+    """``at`` is when the rule was made: ``NOW`` for tests that pass their own clock to the decider, and the
+    real clock for tests that go through the container's registry, which judges expiry by the real time (a
+    rule made at the fixed ``NOW`` expires 24 hours later and silently stops matching)."""
     return PermissionRule(id=new_rule_id(), owner_id=OWNER, effect=effect, tool=tool, pattern=pattern, scope=scope,
-                          created_at=NOW, session_id=session if scope == "chat" else None,
-                          expires_at=NOW + timedelta(hours=24), **kw)
+                          created_at=at, session_id=session if scope == "chat" else None,
+                          expires_at=at + timedelta(hours=24), **kw)
 
 
 def spec(name="run_command", **kw) -> ToolSpec:
@@ -341,15 +345,15 @@ async def test_the_real_registry_runs_a_held_call_once_a_chat_rule_covers_it(con
     _result, report = await container.tools.execute(call(), ctx, capabilities=())
     assert report.needs_confirmation and report.rule_suggestion == {"tool": tool, "pattern": None,
                                                                    "label": "Create task"}
-    await container.permission_rules.add(rule(tool=tool, pattern=None), limit=10)
+    await container.permission_rules.add(rule(tool=tool, pattern=None, at=datetime.now(timezone.utc)), limit=10)
     result, report = await container.tools.execute(call(), ctx, capabilities=())
     assert not report.needs_confirmation and report.allowed, report.policy_reason
     assert report.policy_reason.startswith("permission_rule_allow:")
 
 
 async def test_the_real_registry_refuses_what_a_deny_rule_names(container) -> None:
-    await container.permission_rules.add(rule(effect="deny", tool="create_task", pattern=None, scope="always"),
-                                         limit=10)
+    await container.permission_rules.add(rule(effect="deny", tool="create_task", pattern=None, scope="always",
+                                              at=datetime.now(timezone.utc)), limit=10)
     result, report = await container.tools.execute(
         ToolCall(id=ToolCallId.new(), name="create_task", arguments={"title": "x"}), context(), capabilities=())
     assert not result.ok and not report.allowed and report.policy_reason.startswith("permission_rule_deny:")
