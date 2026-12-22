@@ -1022,7 +1022,6 @@ paths:
         "404": { description: This version has not been evaluated. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/CompanyNotFound" }
   /api/v3/admin/blueprint/{company}/blueprints/{version}/request-approval:
     description: "Same as `/api/v3/admin/blueprints/{version}/request-approval`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
     parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
