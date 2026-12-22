@@ -219,4 +219,9 @@ different, and why. None changes a user decision.
   account deletion should also remove that email is an owner decision, not made here.
 - **Metrics:** the `blueprint_active` gauge is still a single value; with several companies live it
   shows whichever swapped last. Per-company labels are follow-up work.
+- **`/health/ready` names no company** (changed after review, 2026-12-23). The report is public, so the
+  per-company map the plan listed (slug, state, version, digest) would let anyone enumerate companies,
+  against the one-404 rule. `checks.blueprint` keeps the default company's fields as before and gains
+  only `companies: {live, degraded}` (counts). Each company's blueprint status is the `blueprint` field
+  of `GET /api/v3/admin/companies` (and `/{slug}`), Super Admin only.
 

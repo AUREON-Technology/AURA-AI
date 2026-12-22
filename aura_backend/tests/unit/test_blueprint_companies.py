@@ -455,7 +455,22 @@ class TestCompanyRoutes:
         response = world.call("ann", "post", "/api/v3/chat", json={"message": "hi", "agent": agent, "use_tools": False})
         assert response.status_code == 200 and response.json()["resolved_agent"] == "orchestrator"
 
-    def test_readiness_reports_every_company(self, world) -> None:
+    def test_public_readiness_counts_companies_but_never_names_them(self, world) -> None:
+        # open to anyone, no sign-in: it must not let a stranger list the companies
+        public = world.client.get("/health/ready")
+        blueprint = public.json()["checks"]["blueprint"]
+        assert blueprint["healthy"] is True and blueprint["companies"] == {"live": 2, "degraded": 0}
+        for name in ("velvet", "acme", company_tag("velvet"), company_tag("acme")):
+            assert name not in public.text
+        # the same report as the container builds it, and the Super Admin view that carries the detail
         report = world.client.portal.call(world.container.runtimes.readiness)
-        assert report["companies"]["velvet"]["state"] == "active" and report["companies"]["acme"]["state"] == "active"
-        assert report["healthy"] is True
+        assert report["companies"] == {"live": 2, "degraded": 0} and report["healthy"] is True
+        listed = world.call("root", "get", "/api/v3/admin/companies").json()["companies"]
+        assert {c["id"]: c["blueprint"]["state"] for c in listed} == {"acme": "active", "velvet": "active"}
+        assert all(c["blueprint"]["version"] == 1 and c["blueprint"]["digest"] for c in listed)
+        assert world.call("ann", "get", "/api/v3/admin/companies").status_code == 403
+
+    def test_a_company_that_was_never_used_has_no_blueprint_status_yet(self, world) -> None:
+        world.call("root", "post", "/api/v3/admin/companies", json={"slug": "later", "name": "Later"})
+        listed = {c["id"]: c for c in world.call("root", "get", "/api/v3/admin/companies").json()["companies"]}
+        assert listed["later"]["blueprint"] is None and listed["velvet"]["blueprint"]["state"] == "active"

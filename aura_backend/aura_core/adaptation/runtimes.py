@@ -136,12 +136,19 @@ class ProjectRuntimes:
                 logger.exception("company sync failed", extra={"company": company.id})
 
     async def readiness(self) -> dict[str, Any]:
-        """The default company's readiness fields (unchanged shape), plus every company's."""
+        """For the PUBLIC ``/health/ready``: the default company's fields (unchanged shape) plus
+        counts. Never a company name, state, version or digest -- that report is open to anyone, and
+        listing them would undo the rule that nobody learns which companies exist (the company
+        routes answer one 404 for every refusal). Per-company state is :meth:`statuses`, Super Admin only."""
         default = self._runtimes.get(await self.default_id()) or self._runtimes.get(LEGACY_PROJECT_ID)
         base: dict[str, Any] = (await default.deployment.readiness() if default is not None
                                 else {"healthy": True, "state": "core_only"})
-        companies = {pid: await rt.deployment.readiness() for pid, rt in sorted(self._runtimes.items())}
-        return {**base, "companies": companies}
+        states = [(await rt.deployment.readiness()).get("state") for rt in self._runtimes.values()]
+        return {**base, "companies": {"live": states.count("active"), "degraded": states.count("degraded")}}
+
+    async def statuses(self) -> dict[str, dict[str, Any]]:
+        """Each built company's blueprint status, by company id. For Super Admin routes only."""
+        return {pid: await rt.deployment.readiness() for pid, rt in sorted(self._runtimes.items())}
 
     async def shutdown(self) -> None:
         for runtime in list(self._runtimes.values()):

@@ -19,7 +19,7 @@ from ..domain.errors import FeatureDisabledError, ValidationError
 __all__ = ["register_company_ops"]
 
 
-def _company(company: Company) -> dict[str, Any]:
+def _company(company: Company, blueprint: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "id": company.id,
         "slug": company.id,
@@ -28,6 +28,9 @@ def _company(company: Company) -> dict[str, Any]:
         "capability": company_capability(company.id),
         "created_by": company.created_by,
         "created_at": company.created_at,
+        # What this process serves for the company: ``state`` (active, core_only, degraded,
+        # disabled), and ``version`` and ``digest`` when active. ``None`` until it is first used.
+        "blueprint": blueprint,
     }
 
 
@@ -74,6 +77,7 @@ def register_company_ops(
         capability: str
         created_by: str
         created_at: str
+        blueprint: dict[str, Any] | None = None
 
     class CompanyReply(BaseModel):
         company: CompanyView
@@ -117,8 +121,9 @@ def register_company_ops(
     async def list_companies(caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
         registry = companies()
+        statuses = await container.runtimes.statuses()
         return JSONResponse(content={
-            "companies": [_company(c) for c in await registry.list()],
+            "companies": [_company(c, statuses.get(c.id)) for c in await registry.list()],
             "default": await container.runtimes.default_id(),
         })
 
@@ -131,7 +136,8 @@ def register_company_ops(
     @router.get("/admin/companies/{slug}", response_model=CompanyReply)
     async def get_company(slug: str, caller=Depends(principal)) -> JSONResponse:
         require_super_admin(caller)
-        return JSONResponse(content={"company": _company(await companies().get(slug))})
+        company = await companies().get(slug)
+        return JSONResponse(content={"company": _company(company, (await container.runtimes.statuses()).get(company.id))})
 
     @router.patch("/admin/companies/{slug}", dependencies=list(idempotent), response_model=CompanyReply)
     async def update_company(slug: str, payload: UpdateCompany, caller=Depends(principal)) -> JSONResponse:
