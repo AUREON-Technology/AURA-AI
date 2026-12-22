@@ -104,23 +104,38 @@ GRANT USAGE ON SCHEMA public TO aura_ro;
 ```
 
 Grant `SELECT` per table, not `pg_read_all_data`: the wider grant also exposes tables that should
-never be read. Django names tables `<app_label>_<model>` in lower case; list them first and decide:
+never be read. **Do not type table names by hand.** VELVET's Django apps use CamelCase labels, so 36 of
+its 62 tables are mixed case (`Products_product`, `ExportsAndImports_invoice`, `FinancialAccounts_account`)
+and need quoting in SQL; a lower-case `GRANT ... ON products_product` fails. `docs/guides/velvet/aura_ro.sql`
+grants every public table except the ones below, quoting each name for you.
 
-```sql
-SELECT table_name FROM information_schema.tables
- WHERE table_schema = 'public' ORDER BY 1;
-```
+Withheld by `aura_ro.sql`. Tested on 2026-12-22 against a PostgreSQL 16 database built with VELVET's own
+migrations: of 66 tables, 42 are granted and 24 withheld (the groups below). The role could read
+`"ExportsAndImports_invoice"`, was refused `payments_payment`, could not write, and had no CREATE rights:
 
-Start from the catalog and business tables, and leave the sensitive ones out:
-
-| Grant | Leave out |
+| Withheld | Why |
 | --- | --- |
-| `products_*` (product, variant, category, supplier, price tier, stock), `exportsandimports_*` (orders, invoices, coupons, stock movements), `financialaccounts_*` (ledger, accounts, journal) | `auth_user` and anything with password or session data, `accounts_devicetoken`, `accounts_passwordreset*`, `accounts_auditlog`, `payments_webhookevent`, `payments_paymentmethodconfig`, `django_session`, `django_admin_log` |
+| `auth_*`, `authtoken_token`, `token_blacklist_*`, `django_*` (sessions, admin log, migrations) | password hashes, tokens, sessions |
+| `Accounts_devicetoken`, `Accounts_passwordreset*`, `Accounts_auditlog` | push tokens, reset codes, audit trail |
+| `payments_*` (payment, payment attempt, refund, receipt, webhook event, method config) | gateway tokens, checkout links, raw gateway request and response JSON, card details. None of it is needed for stock or order status. |
+| `adminapi_platformsetting` | free-form `key` and `value` rows: a secret stored as a value would not be caught by AURA's column-name checks |
+
+Everything else is granted, including customer-facing tables such as `Accounts_userprofile` and
+`Accounts_address`. AURA hides personal columns (phone, address, email and similar) unless you allow
+them per table at the review step (§6), but that is a second layer: if a table should never be read,
+withhold it here. Preview exactly what will be granted before you run the file (this needs VELVET's
+checkout and a database with its migrations applied, or run the final check query below on the real
+database after the file has run):
 
 ```sql
--- one statement per table you decided to grant, for example:
-GRANT SELECT ON products_product, products_productvariant, products_category TO aura_ro;
+SELECT table_name FROM information_schema.role_table_grants
+ WHERE grantee = 'aura_ro' ORDER BY 1;
 ```
+
+To read payment status from AURA later, expose a view with only the safe columns (id, reference,
+order and invoice ids, amount, currency, status, paid_at) and grant `SELECT` on the view, instead of the
+payment tables. Column-level grants on the tables do not work: AURA treats a table as readable only
+when the whole table can be selected.
 
 Check the role is clean before any AURA call. Every `*_write`, `*_create` and role flag must be
 `false`:
