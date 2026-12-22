@@ -376,7 +376,9 @@ curl -X PATCH "$AURA/admin/companies/velvet" -H "$ADMIN" -H "Content-Type: appli
 To switch a company off or on, send `{"state": "disabled"}` or `{"state": "active"}` (or
 `{"enabled": false}` / `{"enabled": true}`; if you send both they must agree). A disabled company's routes
 answer `404` and its agents leave the registry; nothing is deleted. Re-enabling `p0` puts it back to
-`legacy`. The list's `default` is the company the unscoped admin paths act on.
+`legacy`. The list's `default` is the company the unscoped admin paths act on. Each company carries a
+`blueprint` object (`healthy`, `state`, `version` and `digest` when live), which is the operator's readiness
+check for it.
 
 Every adaptation call for it then takes the company in the path:
 
@@ -426,8 +428,10 @@ time; nothing is deleted.
 
 1. **Merge and deploy the backend.** Nothing changes for VELVET: `p0` runs as the `legacy` company, its
    tools are still `bp1_*`, and the unscoped paths and `POST /api/v3/chat` still reach it. Check
-   `GET /health/ready`: `blueprint` is as before and now has a `companies` map,
-   `{<company>: {healthy, state, version?, digest?}}`.
+   `GET /health/ready`: `blueprint` is as before (it describes the default company) and now has
+   `companies: {live, degraded}`, counts only; the public response names no company. A company's own
+   readiness is `GET $AURA/admin/companies`, field `blueprint.state` (`active`, `core_only`, `degraded` or
+   `disabled`; `null` until that company has been used on this worker).
 2. **Create `velvet`** (§10.1). Then register its connector under it, with the company's path and an id
    that starts with it. The read-only database account's password has to be entered again (it is never
    echoed):

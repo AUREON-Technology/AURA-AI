@@ -1601,6 +1601,16 @@ components:
         capability: { type: string, example: "project:velvet", description: "What its members hold on the company routes (`project_data` for the legacy `p0`)." }
         created_by: { type: string }
         created_at: { type: string, format: date-time }
+        blueprint:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: "This company's readiness: `healthy`, `state` (`active`, `core_only`, `degraded` or `disabled`), `version` and `digest` when live. `null` until the company has been used on this worker. The operator's readiness check for a company."
+          properties:
+            healthy: { type: boolean }
+            state: { type: string, enum: [active, core_only, degraded, disabled] }
+            version: { type: integer }
+            digest: { type: string }
     CompanyEnvelope:
       type: object
       properties:
@@ -1671,14 +1681,6 @@ components:
       type: object
       properties:
         tools: { type: array, items: { $ref: "#/components/schemas/CompanyTool" } }
-    CompanyReadiness:
-      type: object
-      required: [healthy, state]
-      properties:
-        healthy: { type: boolean }
-        state: { type: string }
-        version: { type: integer }
-        digest: { type: string }
     ConnectorRegister:
       type: object
       required: [id, kind, endpoint]
@@ -1777,7 +1779,7 @@ components:
         digest: { type: string }
         reason: { type: string, description: "Present with `state: degraded`: the error class that stopped the load." }
         knowledge: { type: object, additionalProperties: true, description: "Project knowledge sync report for the live version." }
-        companies: { type: object, additionalProperties: { $ref: "#/components/schemas/CompanyReadiness" }, description: "Per company: `{healthy, state, version?, digest?}`. The fields above describe the default company." }
+        companies: { type: object, description: "Counts only; the public response names no company. The fields above describe the default company. Per-company state is `blueprint` on `GET /api/v3/admin/companies`.", properties: { live: { type: integer, description: "Companies whose blueprint is active on this worker." }, degraded: { type: integer } } }
     Approval:
       type: object
       required: [id, kind, summary, artefact_digest, status, requested_at, expires_at, decided_by, decided_at, note, payload]

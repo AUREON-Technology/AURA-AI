@@ -58,9 +58,13 @@ is one global capability, `project_data`, granted by a platform role list
    Connector rows keep their global primary key `id`, so connector ids stay unique across the install;
    list, get and register filter by `project_id`. Approvals record `project_id` in their payload at
    creation, and `GET /api/v3/admin/blueprint/{company}/approvals` filters on it (deciding one is
-   still `POST /api/v3/admin/approvals/{id}/decide`). Readiness keeps `checks.blueprint` for the
-   default company and adds `checks.blueprint.companies.<slug>` (`healthy`, `state`, and `version` and
-   `digest` when live). Audit events carry the company. The `blueprint_active` metric is still one
+   still `POST /api/v3/admin/approvals/{id}/decide`). Public `/health/ready` keeps
+   `checks.blueprint` for the default company and adds only `companies: {live, degraded}`, counts of
+   companies whose blueprint is active or degraded on that worker; it carries no company slug, state,
+   version or digest, because it needs no token and a per-company map would let anyone list the
+   companies. The per-company state is on the Super Admin routes: `GET /api/v3/admin/companies` and
+   `.../{slug}` carry a `blueprint` object per company (`healthy`, `state`, `version?`, `digest?`),
+   null until the company has been used on that worker. Audit events carry the company. The `blueprint_active` metric is still one
    value, whichever company swapped last; per-company labels are follow-up work.
 4. **Tool and agent names never collide.** Provider function names are capped at 64 characters and
    tool names are snake_case, so each company has a 6-character snake_case `tag`, **derived from its
