@@ -33,6 +33,17 @@ info:
     discovery `report`, twin `elements`, the capability `plan`) are typed at the top level only.
     Checked against real responses: blueprint review, evaluation report, compile, twin snapshot,
     chat and `/health/ready`, plus the connector list and the live blueprint pointer.
+
+    **Companies (ADR-086, `docs/architecture/086-blueprint-companies.md`).** One install can serve several
+    projects, each a *company* named in the URL. `POST /api/v3/blueprint/{company}/chat` (and `/chat/stream`)
+    answers a company's members and Super Admins; `/api/v3/admin/blueprint/{company}/...` mirrors every
+    connector, twin, blueprint, adaptation and approval route below for one company; and
+    `/api/v3/admin/companies[/{slug}/members[/{email}]]` manages companies and members. The unscoped admin
+    paths and `POST /api/v3/chat` with `agent: project` stay, as aliases for the **default company**.
+    **These routes are written from the approved plan, not from deployed code: they are not live until the
+    backend of ADR-086 ships, and request and reply fields beyond those the plan names (a company's `id`,
+    `slug`, `name`, `state`, `tag`, `created_by`, `created_at`; a member's `company_id`, `email`, `added_by`,
+    `added_at`) are provisional.** An unknown or disabled company, and a non-member, all get the same 404.
 servers:
   - url: https://api.aureon-ai.tech
     description: Production (Railway)
@@ -47,6 +58,8 @@ tags:
   - name: approvals
   - name: overview
   - name: chat
+  - name: companies
+  - name: company-chat
 paths:
   /health/ready:
     get:
@@ -109,6 +122,7 @@ paths:
                   status: { type: string, enum: [revoked] }
 
   /api/v3/admin/connectors:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/connectors`."
     get:
       tags: [connectors]
       summary: List connectors and supported kinds.
@@ -144,6 +158,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/connectors/{connector_id}:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/connectors/{connector_id}`."
     parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
     get:
       tags: [connectors]
@@ -160,6 +175,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/connectors/{connector_id}/health:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/connectors/{connector_id}/health`."
     parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
     post:
       tags: [connectors]
@@ -170,6 +186,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/connectors/{connector_id}/request-approval:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/connectors/{connector_id}/request-approval`."
     parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
     post:
       tags: [connectors]
@@ -179,6 +196,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/connectors/{connector_id}/activate:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/connectors/{connector_id}/activate`."
     parameters:
       - { $ref: "#/components/parameters/ConnectorId" }
       - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -199,6 +217,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/connectors/{connector_id}/disable:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/connectors/{connector_id}/disable`."
     parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
     post:
       tags: [connectors]
@@ -208,6 +227,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/connectors/{connector_id}/discover:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/connectors/{connector_id}/discover`."
     parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
     post:
       tags: [connectors]
@@ -220,8 +240,8 @@ paths:
         "200": { $ref: "#/components/responses/DiscoverReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-
   /api/v3/admin/twin/snapshot:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/twin/snapshot`."
     post:
       tags: [twin]
       summary: Discover the active connectors and append a twin version.
@@ -240,6 +260,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/twin/versions:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/twin/versions`."
     get:
       tags: [twin]
       summary: List twin versions.
@@ -250,6 +271,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/twin/versions/{version}:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/twin/versions/{version}`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     get:
       tags: [twin]
@@ -261,6 +283,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/twin/versions/{version}/plan:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/twin/versions/{version}/plan`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     get:
       tags: [twin]
@@ -270,6 +293,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/twin/versions/{version}/compile:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/twin/versions/{version}/compile`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     post:
       tags: [twin]
@@ -288,6 +312,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/twin/diff:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/twin/diff`."
     get:
       tags: [twin]
       summary: Diff between two twin versions.
@@ -298,8 +323,8 @@ paths:
         "200": { $ref: "#/components/responses/TwinDiffReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-
   /api/v3/admin/blueprints:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints`."
     get:
       tags: [blueprints]
       summary: List blueprint versions.
@@ -310,6 +335,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/active:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/active`."
     get:
       tags: [blueprints]
       summary: The live blueprint pointer.
@@ -318,6 +344,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/{version}:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/{version}`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     get:
       tags: [blueprints]
@@ -327,6 +354,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/{version}/evaluate:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/{version}/evaluate`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     post:
       tags: [blueprints]
@@ -337,6 +365,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/{version}/evaluation:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/{version}/evaluation`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     get:
       tags: [blueprints]
@@ -347,6 +376,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/{version}/request-approval:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/{version}/request-approval`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     post:
       tags: [blueprints]
@@ -356,6 +386,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/{version}/approve:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/{version}/approve`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     post:
       tags: [blueprints]
@@ -374,6 +405,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/{version}/deploy:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/{version}/deploy`."
     parameters: [{ $ref: "#/components/parameters/Version" }]
     post:
       tags: [blueprints]
@@ -383,6 +415,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/blueprints/rollback:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/blueprints/rollback`."
     post:
       tags: [blueprints]
       summary: Return to the previous (or a named) version under its own approval.
@@ -399,8 +432,8 @@ paths:
         "200": { $ref: "#/components/responses/ActiveReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-
   /api/v3/admin/adaptation/jobs:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/jobs`."
     post:
       tags: [jobs]
       summary: Start a snapshot, an evaluate (gate run) or a drift check in the background. Answers 202.
@@ -435,6 +468,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/adaptation/jobs/{job_id}:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/jobs/{job_id}`."
     parameters: [{ name: job_id, in: path, required: true, schema: { type: string } }]
     get:
       tags: [jobs]
@@ -444,6 +478,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/adaptation/jobs/{job_id}/cancel:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/jobs/{job_id}/cancel`."
     parameters: [{ name: job_id, in: path, required: true, schema: { type: string } }]
     post:
       tags: [jobs]
@@ -453,6 +488,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/adaptation/overview:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/overview`."
     get:
       tags: [overview]
       summary: Active blueprint, latest twin, drift counters, recent jobs. Both `active` and `latest_twin` are null on a clean install.
@@ -461,6 +497,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/adaptation/drift:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/drift`."
     get:
       tags: [overview]
       summary: Drift findings (schema changes in the source since the twin).
@@ -472,6 +509,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/adaptation/drift/{finding_id}:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/drift/{finding_id}`."
     parameters: [{ name: finding_id, in: path, required: true, schema: { type: string } }]
     get:
       tags: [overview]
@@ -481,6 +519,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/adaptation/drift/{finding_id}/dismiss:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/drift/{finding_id}/dismiss`."
     parameters: [{ name: finding_id, in: path, required: true, schema: { type: string } }]
     post:
       tags: [overview]
@@ -490,6 +529,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/adaptation/drift/{finding_id}/compile:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/adaptation/drift/{finding_id}/compile`."
     parameters: [{ name: finding_id, in: path, required: true, schema: { type: string } }]
     post:
       tags: [overview]
@@ -506,8 +546,8 @@ paths:
         "201": { $ref: "#/components/responses/DriftCompileReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-
   /api/v3/admin/approvals:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/approvals`."
     get:
       tags: [approvals]
       summary: List approvals.
@@ -519,6 +559,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/approvals/{approval_id}/decide:
+    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/approvals/{approval_id}/decide`."
     parameters:
       - { name: approval_id, in: path, required: true, schema: { type: string } }
       - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -540,12 +581,89 @@ paths:
         "200": { $ref: "#/components/responses/ApprovalReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/companies:
+    get:
+      tags: [companies]
+      summary: List companies (Super Admin).
+      responses:
+        "200": { $ref: "#/components/responses/CompanyList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [companies]
+      summary: Create a company (Super Admin).
+      description: |
+        The `slug` is the name in every company URL and is also the company's id. AURA makes the 6-character
+        `tag` that namespaces its tools and agents. A slug that is taken answers 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompanyCreate" }
+            example: { slug: velvet, name: VELVET }
+      responses:
+        "201": { $ref: "#/components/responses/CompanyReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: The slug is taken. }
+  /api/v3/admin/companies/{slug}:
+    parameters: [{ $ref: "#/components/parameters/CompanySlug" }]
+    patch:
+      tags: [companies]
+      summary: Rename, disable or re-enable a company (Super Admin).
+      description: "A disabled company answers 404 to its members. Nothing is deleted."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompanyPatch" }
+            example: { state: disabled }
+      responses:
+        "200": { $ref: "#/components/responses/CompanyReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/companies/{slug}/members:
+    parameters: [{ $ref: "#/components/parameters/CompanySlug" }]
+    get:
+      tags: [companies]
+      summary: List a company's members (Super Admin).
+      responses:
+        "200": { $ref: "#/components/responses/CompanyMemberList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/companies/{slug}/members/{email}:
+    parameters:
+      - { $ref: "#/components/parameters/CompanySlug" }
+      - { $ref: "#/components/parameters/MemberEmail" }
+    put:
+      tags: [companies]
+      summary: Add a member by verified Google email (Super Admin).
+      description: |
+        Membership grants the capability `project:<company>` on that company's routes only. The email is
+        matched lower-cased, by verified Google email, never by user id; an unverified email grants nothing.
+      responses:
+        "200": { $ref: "#/components/responses/CompanyMemberReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+    delete:
+      tags: [companies]
+      summary: Remove a member (Super Admin).
+      responses:
+        "200": { $ref: "#/components/responses/CompanyMemberReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
 
   /api/v3/chat:
     post:
       tags: [chat]
       summary: "Ask AURA. Use `agent: project` to route to the deployed blueprint's tools."
       description: |
+        With `agent: project` this is an alias for the default company's route,
+        `POST /api/v3/blueprint/{company}/chat`, with the same membership check.
         `agent: auto` may route to a library agent (it chose `coding_agent` for a VELVET stock
         question and used no tools). The blueprint's agents are `project` ("Project assistant") and
         `role_aura_ro`. Check `tools_used` and `tool_outcomes` in the reply to see that a `bp1_*` tool ran.
@@ -555,65 +673,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [message]
-              properties:
-                message: { type: string, minLength: 1, maxLength: 32000 }
-                agent: { type: string, default: orchestrator, example: project }
-                session_id: { type: string }
-                use_tools: { type: boolean, default: true }
-                use_knowledge: { type: boolean, default: true }
-                use_memory: { type: boolean, default: true }
-                plan: { type: boolean, nullable: true, description: "Older switch: `true` means `plan_mode: plan`, `false` means `fast`. `plan_mode` wins when both are sent." }
-                plan_mode:
-                  type: string
-                  enum: [auto, plan, fast, review]
-                  nullable: true
-                  description: "`review` plans, then returns the steps with `approval_id`s instead of running them. The reply's `plan_mode` says what was decided and why."
-                skill_id: { type: string, minLength: 1, maxLength: 120, pattern: "^[A-Za-z0-9._-]+$", description: "A skill the person picked for this message (a library skill id or one of their approved skills' uuid). Used as given instead of matching one. Absent: AURA matches a skill itself." }
-                previous_agent: { type: string, maxLength: 128, description: "With `agent: auto` only: the agent that answered the previous turn (its `route.lead` or `resolved_agent`), so a short follow-up stays with it. A hint, used only when it names an agent this turn may be routed to." }
-                retry_of: { type: string, maxLength: 64, description: "The id of one of your own earlier agent runs that ended without achieving its plan; this turn retries it. Only a link: the instruction is not stored, so send the request again." }
-                success_criteria:
-                  type: array
-                  maxItems: 20
-                  items: { type: string }
-                  description: "What \"done\" means, one statement per item (300 characters each). The reply's `agent_loop.acceptance` says which the tool results met, which they contradict and which nothing speaks to. Absent: the reply has no `agent_loop`."
-                strategy: { type: string, example: direct, description: "Reasoning depth hint: `direct`, `chain_of_thought`, `self_consistency`, `tree_of_thoughts` or `reflexion`. An unknown value is ignored, not refused." }
-                routing_policy: { type: string, example: local_first, description: "Provider ordering hint: `local_first`, `cheapest`, `fastest`, `quality_first` or `balanced`. Absent: your stored preference. An unknown value is ignored, not refused." }
-                require_local: { type: boolean, nullable: true, description: "Answer only from an on-premise model. Absent: your stored preference, then the server default (false)." }
-                model: { type: string, minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9._:-]+$", description: "The catalog `id` (`GET /models`) of the one model that must answer. No other is tried: if it cannot, the turn fails with `model_unavailable` (503), or `model_override_required` (409) when its data ceiling is below the content's classification." }
-                confirm_model_override: { type: boolean, default: false, description: "Confirms sending this turn's content to `model` although its data ceiling is below the content's classification. Honoured only when the operator allows it, never for a provider that may train on prompts, and audited. Ignored without `model`." }
-                approval_ids:
-                  type: array
-                  maxItems: 32
-                  items: { type: string }
-                  description: "The `approval_id`s from one turn's `pending_tool_calls` that you approve. The request then resumes that turn (its stored plan and message) and runs only calls identical to the approved ones, once. Unknown, expired, reused or someone else's ids: 409 `confirmation_invalid`."
-                permission_mode: { type: string, enum: [ask, plan, edits, auto], nullable: true, description: "`ask` (absent) holds side effects for approval; `plan` approves the plan once; `edits` lets file edits run; `auto` runs everything but the always-ask list (Pro and Team; Free is answered as `ask`)." }
-                remember:
-                  type: array
-                  maxItems: 32
-                  items: { $ref: "#/components/schemas/RememberApproval" }
-                  description: "With `approval_ids`: rules to save for some of the approved calls."
-                max_output_tokens: { type: integer, minimum: 16, maximum: 8192, nullable: true }
-                temperature: { type: number, minimum: 0, maximum: 2, nullable: true }
-                context:
-                  type: array
-                  maxItems: 16
-                  items: { $ref: "#/components/schemas/ChatContextEntry" }
-                  description: "Evidence for this turn, carried on the DATA channel (fenced, guarded, tainting). Never put it in `message`, which is read as instructions."
-                response_schema: { type: object, additionalProperties: true, nullable: true, description: "Ask for one JSON value matching this schema (the ADR-025 subset; the top level must be an object). It is validated and repaired at most once, else 422 `output_invalid`. The value comes back in `data`." }
-                images:
-                  type: array
-                  maxItems: 8
-                  items: { $ref: "#/components/schemas/ChatImage" }
-                  description: "Images to understand alongside `message`. Described by the vision pool and given to the answer as DATA evidence; never stored."
-                use_chat_files: { type: boolean, default: true, description: "Offer this chat's attached files (`/chats/{session_id}/files`) to the turn. Ignored without `session_id`." }
-                repo: { type: string, maxLength: 201, pattern: "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$", description: "The GitHub repository (`owner/name`) this chat chose for engineering work. Grants nothing: every call still uses your own GitHub connection." }
-                desktop_task_isolation: { type: boolean, default: false, description: "Desktop IDE only: isolate this task's writes into a git worktree keyed by `session_id`. A no-op without a live desktop pairing." }
-                workspace_root: { type: string, maxLength: 1024, description: "Desktop IDE only: the workspace root the IDE shows, in the computer's own path syntax. Forwarded to the paired daemon as the `cwd` of every `run_command`." }
-                host_device_id: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$", description: "Desktop IDE only: the device id of the daemon paired on this computer. Absent: the most recently connected one." }
-                remote_link_id: { type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$", description: "Desktop IDE only: this turn relays a message sent from the phone over that Remote Control link (it must be your own, else 404). It can only narrow what the turn may do." }
+            schema: { $ref: "#/components/schemas/ChatRequest" }
             examples:
               stock: { value: { agent: project, message: "How many units of product id 28 are in stock right now?" } }
               latest_order: { value: { agent: project, message: "What is the status of the latest order (invoice)?" } }
@@ -632,6 +692,564 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/ChatReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v3/blueprint/{company}/chat:
+    post:
+      tags: [company-chat]
+      summary: "Ask one company's agents. Member or Super Admin only; anyone else, and an unknown or disabled company, gets 404."
+      description: |
+        Same request and reply as `POST /api/v3/chat`; `agent` defaults to `project`, and a request can only
+        name agents of this company. The caller carries the capability `project:<company>` for this
+        call only, which is what lets the company's generated tools and agents run. Generated tool names
+        are `bp<version>_<tag>_<name>` (the legacy `p0` company keeps `bp<version>_<name>`).
+        `POST /api/v3/chat` with `agent: project` is an alias for the default company, with the same
+        membership check. Service keys are refused.
+      parameters:
+        - { $ref: "#/components/parameters/Company" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+            examples:
+              stock: { value: { agent: project, message: "How many units of product id 28 are in stock right now?" } }
+      responses:
+        "200": { $ref: "#/components/responses/ChatReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/blueprint/{company}/chat/stream:
+    post:
+      tags: [company-chat]
+      summary: "As `.../chat`, streamed (server-sent events)."
+      description: |
+        Same body and the same access rule as `POST /api/v3/blueprint/{company}/chat`. Streaming routes are
+        not covered by idempotency keys.
+      parameters:
+        - { $ref: "#/components/parameters/Company" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatRequest" }
+            examples:
+              stock: { value: { agent: project, message: "How many units of product id 28 are in stock right now?" } }
+      responses:
+        "200":
+          description: The turn as a server-sent event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+
+  /api/v3/admin/blueprint/{company}/connectors:
+    description: "Same as `/api/v3/admin/connectors`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [connectors]
+      summary: List connectors and supported kinds.
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [pending_approval, active, disabled] }, description: "Only connectors in this state. Any other value is refused." }
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+    post:
+      tags: [connectors]
+      summary: Register a connector (Super Admin). Not idempotency-keyed; a retry returns 409.
+      description: |
+        The password goes only in `secret`: it is vaulted and never echoed. The endpoint must not carry
+        `host`, `port` or `dbname` in its query string. Returns 201 with the connector in
+        `pending_approval` and its `approval_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectorRegister" }
+            example:
+              id: velvet-db
+              kind: postgres
+              identity_mode: service_account
+              display_name: VELVET
+              endpoint: "postgresql://db.example.invalid:5432/velvet_db?sslrootcert=/etc/ssl/certs/ca-certificates.crt"
+              secret: "<aura_ro password>"
+              options: { user: aura_ro, sslmode: verify-full, schemas: public }
+      responses:
+        "201": { $ref: "#/components/responses/ConnectorRegistered" }
+        "409": { description: The id already exists. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/connectors/{connector_id}:
+    description: "Same as `/api/v3/admin/connectors/{connector_id}`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/ConnectorId" }]
+    get:
+      tags: [connectors]
+      summary: One connector (state, endpoint, options, approval_id, has_credential).
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+    delete:
+      tags: [connectors]
+      summary: Remove a connector.
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorDeleted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/connectors/{connector_id}/health:
+    description: "Same as `/api/v3/admin/connectors/{connector_id}/health`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Probe the source and run the privilege inspection.
+      description: "`status: healthy`, `write_capable: false`, `findings: []` is what activation needs. A failure to connect before the network shows as `connector_error`."
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorHealthReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/connectors/{connector_id}/request-approval:
+    description: "Same as `/api/v3/admin/connectors/{connector_id}/request-approval`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Ask for a new approval (needed to re-activate later).
+      responses:
+        "201": { $ref: "#/components/responses/ApprovalReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/connectors/{connector_id}/activate:
+    description: "Same as `/api/v3/admin/connectors/{connector_id}/activate`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters:
+      - { $ref: "#/components/parameters/Company" }
+      - { $ref: "#/components/parameters/ConnectorId" }
+      - { $ref: "#/components/parameters/IdempotencyKey" }
+    post:
+      tags: [connectors]
+      summary: Activate after the approval is decided. Refused (409) when not healthy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approval_id]
+              properties: { approval_id: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorReply" }
+        "409": { description: "Not healthy (`connector_error`) or the approval is not decided." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/connectors/{connector_id}/disable:
+    description: "Same as `/api/v3/admin/connectors/{connector_id}/disable`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Switch the connector off.
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/connectors/{connector_id}/discover:
+    description: "Same as `/api/v3/admin/connectors/{connector_id}/discover`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Discover one connector's structure without writing a twin version.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiscoverBudget" }
+      responses:
+        "200": { $ref: "#/components/responses/DiscoverReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/twin/snapshot:
+    description: "Same as `/api/v3/admin/twin/snapshot`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    post:
+      tags: [twin]
+      summary: Discover the active connectors and append a twin version.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/DiscoverBudget" }
+                - type: object
+                  properties:
+                    connector_ids: { type: array, items: { type: string }, maxItems: 32 }
+            example: { connector_ids: [velvet-db] }
+      responses:
+        "200": { $ref: "#/components/responses/SnapshotReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/twin/versions:
+    description: "Same as `/api/v3/admin/twin/versions`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [twin]
+      summary: List twin versions.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/TwinVersionList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/twin/versions/{version}:
+    description: "Same as `/api/v3/admin/twin/versions/{version}`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [twin]
+      summary: One twin version.
+      parameters:
+        - { name: kind, in: query, schema: { type: string, maxLength: 32, enum: [attribute, constraint, entity, event, metric, permission, relation, role, source] }, description: "Return only elements of this kind (`elements` is filtered; `version` and `digest` are not)." }
+      responses:
+        "200": { $ref: "#/components/responses/TwinVersionDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/twin/versions/{version}/plan:
+    description: "Same as `/api/v3/admin/twin/versions/{version}/plan`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [twin]
+      summary: The plan the compiler would use for this twin version.
+      responses:
+        "200": { $ref: "#/components/responses/TwinPlanReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/twin/versions/{version}/compile:
+    description: "Same as `/api/v3/admin/twin/versions/{version}/compile`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [twin]
+      summary: Compile a twin version into a new `proposed` blueprint. Nothing becomes active.
+      description: |
+        Personal columns (contact, money, location) stay hidden unless their table's twin entity id is
+        listed in `allow_personal`. Secret columns are never shown. Classification is by column name
+        only: on VELVET `phone1`, `phone2` and free-text columns were not recognised as personal.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompileOptions" }
+            example: { allow_personal: [] }
+      responses:
+        "201": { $ref: "#/components/responses/BlueprintSummaryReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/twin/diff:
+    description: "Same as `/api/v3/admin/twin/diff`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [twin]
+      summary: Diff between two twin versions.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: integer, minimum: 1 }, description: The older twin version. }
+        - { name: to, in: query, required: true, schema: { type: integer, minimum: 1 }, description: The newer twin version. }
+      responses:
+        "200": { $ref: "#/components/responses/TwinDiffReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints:
+    description: "Same as `/api/v3/admin/blueprints`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [blueprints]
+      summary: List blueprint versions.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/BlueprintList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/active:
+    description: "Same as `/api/v3/admin/blueprints/active`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [blueprints]
+      summary: The live blueprint pointer.
+      responses:
+        "200": { $ref: "#/components/responses/ActiveBlueprint" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/{version}:
+    description: "Same as `/api/v3/admin/blueprints/{version}`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [blueprints]
+      summary: Review a blueprint. `data_access` lists, per table, shown / secret / personal columns; `record.dropped` lists hidden items.
+      responses:
+        "200": { $ref: "#/components/responses/BlueprintDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/{version}/evaluate:
+    description: "Same as `/api/v3/admin/blueprints/{version}/evaluate`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Run the evaluation gate in this request. Prefer the job route; this one is cut at 300 s by the edge.
+      responses:
+        "200": { $ref: "#/components/responses/EvaluateReply" }
+        "502": { description: "Railway edge limit hit; the server keeps running and stores the report when done." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/{version}/evaluation:
+    description: "Same as `/api/v3/admin/blueprints/{version}/evaluation`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [blueprints]
+      summary: The stored gate report (suites, per-case outcomes including `not_run`).
+      responses:
+        "200": { $ref: "#/components/responses/EvaluationReport" }
+        "404": { description: This version has not been evaluated. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/{version}/request-approval:
+    description: "Same as `/api/v3/admin/blueprints/{version}/request-approval`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Ask for the deployment approval (kind `blueprint_deployment`, carries the gate report).
+      responses:
+        "201": { $ref: "#/components/responses/ApprovalReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/{version}/approve:
+    description: "Same as `/api/v3/admin/blueprints/{version}/approve`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Move `evaluated` to `approved` under a decided approval for exactly this digest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approval_id]
+              properties: { approval_id: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/BlueprintSummaryReply" }
+        "409": { description: "Wrong state, e.g. already active." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/{version}/deploy:
+    description: "Same as `/api/v3/admin/blueprints/{version}/deploy`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Make an approved blueprint live. Swaps the snapshot in the process that ran it.
+      responses:
+        "200": { $ref: "#/components/responses/ActiveReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/blueprints/rollback:
+    description: "Same as `/api/v3/admin/blueprints/rollback`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    post:
+      tags: [blueprints]
+      summary: Return to the previous (or a named) version under its own approval.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version: { type: integer, minimum: 1 }
+                expected_active_version: { type: integer, minimum: 1, description: "The version you saw live; a stale value is refused." }
+            example: { expected_active_version: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/ActiveReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/jobs:
+    description: "Same as `/api/v3/admin/adaptation/jobs`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    post:
+      tags: [jobs]
+      summary: Start a snapshot, an evaluate (gate run) or a drift check in the background. Answers 202.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/DiscoverBudget" }
+                - type: object
+                  required: [kind]
+                  properties:
+                    kind: { type: string, enum: [snapshot, evaluate, drift_check] }
+                    version: { type: integer, description: "Required for `evaluate`: the blueprint version." }
+                    connector_ids: { type: array, items: { type: string } }
+            examples:
+              evaluate: { value: { kind: evaluate, version: 1 } }
+              snapshot: { value: { kind: snapshot, connector_ids: [velvet-db], max_seconds: 300 } }
+      responses:
+        "202": { $ref: "#/components/responses/JobReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+    get:
+      tags: [jobs]
+      summary: List jobs.
+      parameters:
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/JobList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/jobs/{job_id}:
+    description: "Same as `/api/v3/admin/adaptation/jobs/{job_id}`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { name: job_id, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [jobs]
+      summary: Job state and progress (heartbeat every 30 s).
+      responses:
+        "200": { $ref: "#/components/responses/JobReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/jobs/{job_id}/cancel:
+    description: "Same as `/api/v3/admin/adaptation/jobs/{job_id}/cancel`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { name: job_id, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [jobs]
+      summary: Cancel a running job.
+      responses:
+        "200": { $ref: "#/components/responses/JobReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/overview:
+    description: "Same as `/api/v3/admin/adaptation/overview`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [overview]
+      summary: Active blueprint, latest twin, drift counters, recent jobs. Both `active` and `latest_twin` are null on a clean install.
+      responses:
+        "200": { $ref: "#/components/responses/Overview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/drift:
+    description: "Same as `/api/v3/admin/adaptation/drift`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [overview]
+      summary: Drift findings (schema changes in the source since the twin).
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [open, compiled, dismissed, resolved] }, description: "Only findings in this state. Any other value is refused." }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/DriftList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/drift/{finding_id}:
+    description: "Same as `/api/v3/admin/adaptation/drift/{finding_id}`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { name: finding_id, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [overview]
+      summary: One drift finding.
+      responses:
+        "200": { $ref: "#/components/responses/DriftFindingReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/drift/{finding_id}/dismiss:
+    description: "Same as `/api/v3/admin/adaptation/drift/{finding_id}/dismiss`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { name: finding_id, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [overview]
+      summary: Dismiss a finding.
+      responses:
+        "200": { $ref: "#/components/responses/DriftFindingReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/adaptation/drift/{finding_id}/compile:
+    description: "Same as `/api/v3/admin/adaptation/drift/{finding_id}/compile`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }, { name: finding_id, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [overview]
+      summary: Compile a new blueprint version from a finding.
+      description: |
+        Send **no body** to keep the live version's role bindings and allowed personal columns. A body,
+        even `{}`, is used as given. The new version is `proposed`: it still needs evaluation,
+        approval and deployment.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompileOptions" }
+      responses:
+        "201": { $ref: "#/components/responses/DriftCompileReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/approvals:
+    description: "Same as `/api/v3/admin/approvals`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [approvals]
+      summary: List approvals.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected] }, description: "Not `state`: that parameter is ignored." }
+        - { name: kind, in: query, schema: { type: string, enum: [connector_registration, blueprint_deployment] } }
+      responses:
+        "200": { $ref: "#/components/responses/ApprovalList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/admin/blueprint/{company}/approvals/{approval_id}/decide:
+    description: "Same as `/api/v3/admin/approvals/{approval_id}/decide`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    parameters:
+      - { $ref: "#/components/parameters/Company" }
+      - { name: approval_id, in: path, required: true, schema: { type: string } }
+      - { $ref: "#/components/parameters/IdempotencyKey" }
+    post:
+      tags: [approvals]
+      summary: Approve or reject (Super Admin for Track AP kinds). Self-approval is recorded as `self_approved`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+                note: { type: string }
+            example: { approved: true, note: "checked the gate report" }
+      responses:
+        "200": { $ref: "#/components/responses/ApprovalReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
 
 components:
   securitySchemes:
@@ -645,6 +1263,23 @@ components:
       scheme: bearer
       description: A Google/Firebase ID token from a Google sign-in.
   parameters:
+    Company:
+      name: company
+      in: path
+      required: true
+      description: "The company's slug (the name in its URLs)."
+      schema: { type: string, pattern: "^[a-z][a-z0-9_-]{0,31}$", example: velvet }
+    CompanySlug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z][a-z0-9_-]{0,31}$", example: velvet }
+    MemberEmail:
+      name: email
+      in: path
+      required: true
+      description: "A verified Google email. Matched lower-cased."
+      schema: { type: string, format: email, example: person@example.com }
     ConnectorId:
       name: connector_id
       in: path
@@ -668,6 +1303,31 @@ components:
       schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
       description: Most items to return, newest first.
   responses:
+    CompanyNotFound:
+      description: "No such company, a disabled company, or the caller is not a member of it. All three answer the same, so the API does not say which companies exist."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    CompanyList:
+      description: Companies.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CompanyList" }
+    CompanyReply:
+      description: The company after the call.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Company" }
+    CompanyMemberList:
+      description: A company's members.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CompanyMemberList" }
+    CompanyMemberReply:
+      description: The member after the call.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CompanyMember" }
     TokenPair:
       description: A new token pair.
       content:
@@ -832,6 +1492,106 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ChatReply" }
   schemas:
+    ChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 32000 }
+        agent: { type: string, default: orchestrator, example: project }
+        session_id: { type: string }
+        use_tools: { type: boolean, default: true }
+        use_knowledge: { type: boolean, default: true }
+        use_memory: { type: boolean, default: true }
+        plan: { type: boolean, nullable: true, description: "Older switch: `true` means `plan_mode: plan`, `false` means `fast`. `plan_mode` wins when both are sent." }
+        plan_mode:
+          type: string
+          enum: [auto, plan, fast, review]
+          nullable: true
+          description: "`review` plans, then returns the steps with `approval_id`s instead of running them. The reply's `plan_mode` says what was decided and why."
+        skill_id: { type: string, minLength: 1, maxLength: 120, pattern: "^[A-Za-z0-9._-]+$", description: "A skill the person picked for this message (a library skill id or one of their approved skills' uuid). Used as given instead of matching one. Absent: AURA matches a skill itself." }
+        previous_agent: { type: string, maxLength: 128, description: "With `agent: auto` only: the agent that answered the previous turn (its `route.lead` or `resolved_agent`), so a short follow-up stays with it. A hint, used only when it names an agent this turn may be routed to." }
+        retry_of: { type: string, maxLength: 64, description: "The id of one of your own earlier agent runs that ended without achieving its plan; this turn retries it. Only a link: the instruction is not stored, so send the request again." }
+        success_criteria:
+          type: array
+          maxItems: 20
+          items: { type: string }
+          description: "What \"done\" means, one statement per item (300 characters each). The reply's `agent_loop.acceptance` says which the tool results met, which they contradict and which nothing speaks to. Absent: the reply has no `agent_loop`."
+        strategy: { type: string, example: direct, description: "Reasoning depth hint: `direct`, `chain_of_thought`, `self_consistency`, `tree_of_thoughts` or `reflexion`. An unknown value is ignored, not refused." }
+        routing_policy: { type: string, example: local_first, description: "Provider ordering hint: `local_first`, `cheapest`, `fastest`, `quality_first` or `balanced`. Absent: your stored preference. An unknown value is ignored, not refused." }
+        require_local: { type: boolean, nullable: true, description: "Answer only from an on-premise model. Absent: your stored preference, then the server default (false)." }
+        model: { type: string, minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9._:-]+$", description: "The catalog `id` (`GET /models`) of the one model that must answer. No other is tried: if it cannot, the turn fails with `model_unavailable` (503), or `model_override_required` (409) when its data ceiling is below the content's classification." }
+        confirm_model_override: { type: boolean, default: false, description: "Confirms sending this turn's content to `model` although its data ceiling is below the content's classification. Honoured only when the operator allows it, never for a provider that may train on prompts, and audited. Ignored without `model`." }
+        approval_ids:
+          type: array
+          maxItems: 32
+          items: { type: string }
+          description: "The `approval_id`s from one turn's `pending_tool_calls` that you approve. The request then resumes that turn (its stored plan and message) and runs only calls identical to the approved ones, once. Unknown, expired, reused or someone else's ids: 409 `confirmation_invalid`."
+        permission_mode: { type: string, enum: [ask, plan, edits, auto], nullable: true, description: "`ask` (absent) holds side effects for approval; `plan` approves the plan once; `edits` lets file edits run; `auto` runs everything but the always-ask list (Pro and Team; Free is answered as `ask`)." }
+        remember:
+          type: array
+          maxItems: 32
+          items: { $ref: "#/components/schemas/RememberApproval" }
+          description: "With `approval_ids`: rules to save for some of the approved calls."
+        max_output_tokens: { type: integer, minimum: 16, maximum: 8192, nullable: true }
+        temperature: { type: number, minimum: 0, maximum: 2, nullable: true }
+        context:
+          type: array
+          maxItems: 16
+          items: { $ref: "#/components/schemas/ChatContextEntry" }
+          description: "Evidence for this turn, carried on the DATA channel (fenced, guarded, tainting). Never put it in `message`, which is read as instructions."
+        response_schema: { type: object, additionalProperties: true, nullable: true, description: "Ask for one JSON value matching this schema (the ADR-025 subset; the top level must be an object). It is validated and repaired at most once, else 422 `output_invalid`. The value comes back in `data`." }
+        images:
+          type: array
+          maxItems: 8
+          items: { $ref: "#/components/schemas/ChatImage" }
+          description: "Images to understand alongside `message`. Described by the vision pool and given to the answer as DATA evidence; never stored."
+        use_chat_files: { type: boolean, default: true, description: "Offer this chat's attached files (`/chats/{session_id}/files`) to the turn. Ignored without `session_id`." }
+        repo: { type: string, maxLength: 201, pattern: "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$", description: "The GitHub repository (`owner/name`) this chat chose for engineering work. Grants nothing: every call still uses your own GitHub connection." }
+        desktop_task_isolation: { type: boolean, default: false, description: "Desktop IDE only: isolate this task's writes into a git worktree keyed by `session_id`. A no-op without a live desktop pairing." }
+        workspace_root: { type: string, maxLength: 1024, description: "Desktop IDE only: the workspace root the IDE shows, in the computer's own path syntax. Forwarded to the paired daemon as the `cwd` of every `run_command`." }
+        host_device_id: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$", description: "Desktop IDE only: the device id of the daemon paired on this computer. Absent: the most recently connected one." }
+        remote_link_id: { type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$", description: "Desktop IDE only: this turn relays a message sent from the phone over that Remote Control link (it must be your own, else 404). It can only narrow what the turn may do." }
+    Company:
+      type: object
+      additionalProperties: true
+      description: A project served by this install. `id` equals `slug` for a new company; the live VELVET one before the re-onboard is `p0` with state `legacy`.
+      properties:
+        id: { type: string, example: velvet }
+        slug: { type: string, example: velvet }
+        name: { type: string, example: VELVET }
+        state: { type: string, enum: [active, disabled, legacy] }
+        tag: { type: string, minLength: 6, maxLength: 6, description: "Made by AURA at creation; namespaces tool and agent names (`bp<ver>_<tag>_<name>`)." }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+    CompanyList:
+      type: object
+      additionalProperties: true
+      properties:
+        companies: { type: array, items: { $ref: "#/components/schemas/Company" } }
+    CompanyCreate:
+      type: object
+      required: [slug, name]
+      properties:
+        slug: { type: string, pattern: "^[a-z][a-z0-9_-]{0,31}$" }
+        name: { type: string }
+    CompanyPatch:
+      type: object
+      properties:
+        name: { type: string }
+        state: { type: string, enum: [active, disabled] }
+    CompanyMember:
+      type: object
+      additionalProperties: true
+      properties:
+        company_id: { type: string }
+        email: { type: string, format: email, description: Lower-cased. }
+        added_by: { type: string }
+        added_at: { type: string, format: date-time }
+    CompanyMemberList:
+      type: object
+      additionalProperties: true
+      properties:
+        members: { type: array, items: { $ref: "#/components/schemas/CompanyMember" } }
     ConnectorRegister:
       type: object
       required: [id, kind, endpoint]
