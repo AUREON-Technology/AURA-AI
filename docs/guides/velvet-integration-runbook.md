@@ -14,12 +14,13 @@ AURA=https://<aura-host>/api/v3
 ADMIN="Authorization: Bearer $SUPERADMIN_JWT"
 ```
 
-**Companies (ADR-086, not yet deployed).** One install can serve several projects, each a *company*
+**Companies (ADR-086, built on `feat/blueprint-companies`, not yet deployed).** One install can serve several projects, each a *company*
 with a URL name, its own connectors, twin, blueprint, jobs and approvals, and its own member list. VELVET
 is meant to become the company `velvet`. The calls in §3 to §7 are written without a company
 (`$AURA/admin/connectors`); each one is also served under
 `$AURA/admin/blueprint/<company>/connectors` and so on, and the unscoped form means the **default
-company** (`AURA_ADAPTATION_DEFAULT_COMPANY`; with exactly one company it is that one). Everything
+company** (`AURA_ADAPTATION_DEFAULT_COMPANY`, else the only company, else `p0`). `POST /api/v3/chat` is
+not part of that: it stays the legacy `p0` project, unchanged. Everything
 about companies, members and moving VELVET from `p0` to `velvet` is in §10. Until the backend of
 `docs/architecture/086-blueprint-companies.md` is deployed, only the unscoped form exists and §10 cannot be
 run. Plan: `docs/plans/blueprint-companies_plan.md`.
@@ -60,11 +61,12 @@ each step and the checks to make; check `review` output before deploying.
 - `AURA_ADAPTATION_ENABLED=true`. Without it every `/admin/...` adaptation route answers 503.
 - `AURA_PROJECT_DATA_ROLES=<role>`: the role of the people who will ask VELVET questions. Generated
   tools and agents need the `project_data` capability, so an empty value leaves them with no one
-  allowed to use them. This is how the live `p0` blueprint is gated. **It is deprecated by ADR-086:** it
-  keeps working only for a blueprint that still names `project_data` and grants nothing on a company
-  created under §10, where the member list decides who may ask.
-- `AURA_ADAPTATION_DEFAULT_COMPANY=<slug>` (ADR-086): the company the unscoped admin paths and
-  `agent: project` on `/chat` resolve to. Leave it unset while only one company exists; set it
+  allowed to use them. This is how the live `p0` blueprint, and `POST /api/v3/chat`, are gated. Under
+  ADR-086 it gates **only** that legacy project and grants nothing on a company created under §10, where
+  the member list decides who may ask.
+- `AURA_ADAPTATION_DEFAULT_COMPANY=<slug>` (ADR-086): the company the unscoped **admin** paths
+  (`$AURA/admin/connectors` and so on) act on. Unset, it is the only company if there is exactly one,
+  else `p0`. It does not change `POST /api/v3/chat`. Leave it unset while only one company exists; set it
   deliberately when a second one is created (§10).
 - Optional: `AURA_ADAPTATION_DRIFT_INTERVAL_S=21600` schedules a drift check (0 = off, minimum 900).
 
@@ -345,27 +347,36 @@ Write `docs/reports/velvet-link-live.md` with the date, AURA and VELVET revision
 ## 10. Companies, members, and moving VELVET from `p0` to `velvet`
 
 **Built is not proven, and not yet deployed.** This section is the operator's side of ADR-086
-(`docs/architecture/086-blueprint-companies.md`), written from the approved plan before the backend
-exists. A route or field named here that the deployed backend does not answer is a defect in this
-section, not a reason to improvise: check `docs/guides/velvet/velvet-link-openapi.yaml` and the
-backend's own schema. Only a Super Admin does anything below.
+(`docs/architecture/086-blueprint-companies.md`), written from the backend as built on
+`feat/blueprint-companies` on 2026-12-22. It has not been run against a deployed gateway. A route or
+field named here that the deployed backend does not answer is a defect in this section, not a reason to
+improvise: check `docs/guides/velvet/velvet-link-openapi.yaml`. Only a Super Admin does anything under
+10.1 to 10.4 except the company chat calls.
 
 ### 10.1 What a company is
 
-A company has a `slug` (the name in the URL; lower case, letters, digits, `-` and `_`, 32 characters at
-most, starting with a letter), a `name`, a `state` (`active`, `disabled` or `legacy`) and a 6-character
-`tag` that AURA makes and you never type. Its connectors, twin, blueprints, drift watch, jobs and
-approvals are its own. Generated tools are named `bp<version>_<tag>_<name>`, so two companies never
-collide. The live VELVET blueprint belongs to a company with id `p0` and state `legacy`: it keeps
-serving, with tool names `bp1_*`, until you disable it (§10.4).
+A company has an `id`, which is also its `slug` (the name in the URL; 1 to 32 characters, a lower-case
+letter first, then letters, digits, `-` or `_`; `admin`, `companies`, `members`, `chat`, `health`, `me` and
+`api` are reserved), a `name`, a `state` (`active`, `disabled` or `legacy`) and a `capability`. Its
+connectors, twin, blueprints, drift watch, jobs and approvals are its own. AURA derives a 6-character tag
+from the id (it is not stored and you never type it), and generated tools are named
+`bpc_<tag>_v<version>_<name>`, so two companies never collide. The live VELVET blueprint belongs to the
+company `p0`, state `legacy`, capability `project_data`: it keeps serving, with tool names `bp1_*`, until
+you disable it (§10.4).
 
 ```bash
-curl -H "$ADMIN" "$AURA/admin/companies"                                    # list
+curl -H "$ADMIN" "$AURA/admin/companies"                                    # {companies: [...], default}
 curl -X POST "$AURA/admin/companies" -H "$ADMIN" -H "Content-Type: application/json" \
-  -d '{"slug": "velvet", "name": "VELVET"}'                                   # create
+  -d '{"slug": "velvet", "name": "VELVET"}'                                   # 201 {company}
+curl -H "$ADMIN" "$AURA/admin/companies/velvet"                             # {company}
 curl -X PATCH "$AURA/admin/companies/velvet" -H "$ADMIN" -H "Content-Type: application/json" \
-  -d '{"name": "VELVET"}'                                                     # rename; "state" disables or re-enables
+  -d '{"name": "VELVET"}'                                                     # rename
 ```
+
+To switch a company off or on, send `{"state": "disabled"}` or `{"state": "active"}` (or
+`{"enabled": false}` / `{"enabled": true}`; if you send both they must agree). A disabled company's routes
+answer `404` and its agents leave the registry; nothing is deleted. Re-enabling `p0` puts it back to
+`legacy`. The list's `default` is the company the unscoped admin paths act on.
 
 Every adaptation call for it then takes the company in the path:
 
@@ -386,13 +397,26 @@ curl -X PUT -H "$ADMIN" "$AURA/admin/companies/velvet/members/person@example.com
 curl -X DELETE -H "$ADMIN" "$AURA/admin/companies/velvet/members/person@example.com"   # remove
 ```
 
+`PUT` answers `201 {member, added: true}`, or `200 {member, added: false}` when the person already was a
+member; `DELETE` answers `{removed: true|false}`. The list is `{members: [{company, email, added_by,
+added_at}]}`.
+
 - A member, and a Super Admin, may call `POST /api/v3/blueprint/velvet/chat` and `.../chat/stream` (same
-  body as `/chat`; `agent` defaults to `project`).
-- A non-member, a disabled company and an unknown company all get the same `404`. Do not tell someone
-  "you are not a member" from the API's answer; it gives nothing away on purpose.
-- A person is matched by the verified Google email they sign in with; an unverified email grants nothing.
-  Inviting someone by email before they have ever signed in is not part of this work.
-- Service keys are refused on these routes.
+  body as `/chat`), and `GET /api/v3/blueprint/velvet/agents` and `/tools` to see what is there. `agent`
+  defaults to `project`; the short name or the registered id (`bp_<tag>_project`) works. Anything else
+  (`orchestrator`, `auto`, another company's agent, an unknown id) is a `422` whose `details.agents` lists
+  the company's agents. A company with no live blueprint yet answers `409`.
+- Every other refusal (an unknown or disabled company, not a member, an unverified email, a caller not
+  signed in as a member) is the same `404` "company not found". Do not tell someone "you are not a
+  member" from the API's answer; it gives nothing away on purpose.
+- A person is matched by the verified Google email they sign in with, case-insensitively; an unverified
+  email grants nothing. Inviting someone by email before they have ever signed in is not part of this
+  work. The member list holds only an email an operator typed; removing a member is a Super Admin's call,
+  and an account deletion does not remove it (an owner decision still open).
+- Service keys cannot reach these routes (they cannot use tools at all).
+- `POST /api/v3/chat` is a different thing: it is the legacy `p0` project, gated by
+  `AURA_PROJECT_DATA_ROLES`, and its agent id is the registered one, `bp_project`. Sending `project`
+  there quietly answers as the orchestrator, because an unknown agent id resolves to it.
 
 ### 10.3 Re-onboard VELVET: `p0` to `velvet`
 
@@ -401,8 +425,9 @@ stores re-verify digests, so the `p0` rows cannot be changed in place. `p0` keep
 time; nothing is deleted.
 
 1. **Merge and deploy the backend.** Nothing changes for VELVET: `p0` runs as the `legacy` company, its
-   tools are still `bp1_*`, and the unscoped paths still reach it. Check `GET /health/ready`: `blueprint`
-   is as before and now has a `companies` map.
+   tools are still `bp1_*`, and the unscoped paths and `POST /api/v3/chat` still reach it. Check
+   `GET /health/ready`: `blueprint` is as before and now has a `companies` map,
+   `{<company>: {healthy, state, version?, digest?}}`.
 2. **Create `velvet`** (§10.1). Then register its connector under it, with the company's path and an id
    that starts with it. The read-only database account's password has to be entered again (it is never
    echoed):
@@ -430,20 +455,20 @@ time; nothing is deleted.
 4. **Add VELVET's members** (§10.2) and run the manual test against the company route. Evidence to keep
    (commit it under `docs/reports/`, as in §8):
    - a member's question answered through `POST /api/v3/blueprint/velvet/chat`, with the
-     `bp1_<tag>_*`-style tool call that answered it (`tools_used`, `tool_outcomes`) and the `/chat/stream`
+     `bpc_<tag>_v<n>_*` tool call that answered it (`tools_used`, `tool_outcomes`) and the `/chat/stream`
      route doing the same;
    - a signed-in non-member, and a second throwaway company's member, each getting `404`;
-   - `GET /tools` and `GET /agents` as a member showing only VELVET's tools and agents.
-5. **Only then retire `p0`.** Set `AURA_ADAPTATION_DEFAULT_COMPANY=velvet` (so the unscoped paths and
-   `agent: project` on `/chat` mean VELVET), redeploy, check them, then disable `p0`:
-   `PATCH /admin/companies/p0` with `{"state": "disabled"}`. Its rows, connector and history stay.
-   Nothing is deleted by this runbook.
+   - `GET /api/v3/blueprint/velvet/tools` and `/agents` as a member showing only VELVET's tools and agents.
+5. **Only then retire `p0`.** Set `AURA_ADAPTATION_DEFAULT_COMPANY=velvet` (so the unscoped admin paths
+   act on VELVET) and redeploy, check them, then disable `p0`: `PATCH $AURA/admin/companies/p0` with
+   `{"state": "disabled"}`. Its rows, connector and history stay. Disabling `p0` takes its agents out of
+   the registry, so the legacy `POST /api/v3/chat` route no longer reaches VELVET: from then on people
+   use the company route. Nothing is deleted by this runbook.
 
 ### 10.4 Rollback
 
 At any step before 5: disable `velvet` (`PATCH $AURA/admin/companies/velvet` with
 `{"state": "disabled"}`); `p0` was never stopped and is still serving, so nobody lost anything. After step
-5: set `AURA_ADAPTATION_DEFAULT_COMPANY` back to `p0`, redeploy, and re-enable `p0` with a
-`PATCH` of its `state` (it was `legacy` before you disabled it; ask the backend's owner which value
-re-enables it before you rely on this). Rolling back a single blueprint inside one company is still
+5: set `AURA_ADAPTATION_DEFAULT_COMPANY` back to `p0` (or unset it), redeploy, and re-enable `p0` with
+`PATCH $AURA/admin/companies/p0` and `{"state": "active"}`; it comes back as `legacy`. Rolling back a single blueprint inside one company is still
 `POST $C/blueprints/rollback`; it never touches another company's live blueprint.
