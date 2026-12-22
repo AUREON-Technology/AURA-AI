@@ -42,16 +42,38 @@ each step and the checks to make; check `review` output before deploying.
 
 ## 1. Before you start
 
-**AURA settings** (both off by default):
+**AURA settings.** `AURA_ADAPTATION_ENABLED` and `AURA_PROJECT_DATA_ROLES` are off or empty by default.
 
 - `AURA_ADAPTATION_ENABLED=true`. Without it every `/admin/...` adaptation route answers 503.
 - `AURA_PROJECT_DATA_ROLES=<role>`: the role of the people who will ask VELVET questions. Generated
-  tools and agents need the `project_data` capability.
+  tools and agents need the `project_data` capability, so an empty value leaves them with no one
+  allowed to use them.
 - Optional: `AURA_ADAPTATION_DRIFT_INTERVAL_S=21600` schedules a drift check (0 = off, minimum 900).
 
-**One project per install (ADR-019).** If this AURA install is already attached to another project
-(for example Flame), stop and read `docs/architecture/019-one-project-per-install.md`. VELVET then
-needs its own install, or an explicit decision recorded as an ADR.
+**Where this stands on production (checked 2026-12-22, `AURA-AI` on Railway, API host
+`api.aureon-ai.tech`).** Both variables, and `AURA_ADAPTATION_DRIFT_INTERVAL_S` and
+`AURA_ADAPTATION_GATE_PROBE_SEEDS`, exist on the service. The read-only Railway access used for that
+check returns names only, so **the values were not read**. `/health/ready` reports a `blueprint` check
+in state `core_only`, which is only registered when adaptation is enabled and means no blueprint is
+deployed yet. So adaptation is on and no project is deployed; that is not the same as ready for VELVET.
+Two things remain to be confirmed by a person, in this order, before §2:
+
+1. **The role value is not empty.** In the Railway dashboard, open `AURA-AI` > Variables and read
+   `AURA_PROJECT_DATA_ROLES`. If it is empty, set it to the role of the people who will ask VELVET
+   questions and redeploy.
+2. **No other project is attached** (below).
+
+**One project per install (ADR-019).** Check that nothing is attached with a Super Admin token:
+
+```bash
+curl -H "$ADMIN" "$AURA/admin/adaptation/overview"   # active and latest_twin should both be null
+curl -H "$ADMIN" "$AURA/admin/connectors"            # 200, supported_kinds lists postgres, no other project's connectors
+```
+
+A 503 from either means adaptation is off after all. If an active blueprint, a twin or another
+project's connectors already exist (for example Flame), stop and read
+`docs/architecture/019-one-project-per-install.md`: VELVET then needs its own install, or an explicit
+decision recorded as an ADR.
 
 **VELVET side:**
 
