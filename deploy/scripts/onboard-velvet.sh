@@ -2,7 +2,7 @@
 # Drive AURA's side of attaching VELVET (Postgres connector). VELVET only runs docs/guides/velvet/aura_ro.sql.
 # Usage: onboard-velvet.sh <step>   steps: register activate snapshot compile review evaluate approve deploy
 # Env:   AURA (https://host/api/v3), ADMIN_JWT, and for register: VELVET_DB_URL, VELVET_DB_PASSWORD
-#        optional: CONNECTOR_ID (velvet-db), ALLOW_PERSONAL (comma-separated twin entity ids), DRY_RUN=1 prints calls
+#        optional: CONNECTOR_ID (velvet-db), SSLMODE (verify-full), ALLOW_PERSONAL (comma-separated twin entity ids), DRY_RUN=1 prints calls
 # Approvals are decided by a person (POST /admin/approvals/<id>/decide); this script never decides one.
 set -euo pipefail
 : "${AURA:?}" "${ADMIN_JWT:?}"
@@ -17,9 +17,9 @@ need() { [ -s "$STATE_DIR/$1" ] || { echo "missing $STATE_DIR/$1: run the earlie
 case "${1:-}" in
 register)
   : "${VELVET_DB_URL:?}" "${VELVET_DB_PASSWORD:?}"
-  body=$(jq -n --arg id "$ID" --arg url "$VELVET_DB_URL" --arg pw "$VELVET_DB_PASSWORD" \
+  body=$(jq -n --arg id "$ID" --arg url "$VELVET_DB_URL" --arg pw "$VELVET_DB_PASSWORD" --arg ssl "${SSLMODE:-verify-full}" \
     '{id:$id,kind:"postgres",identity_mode:"service_account",display_name:"VELVET",endpoint:$url,secret:$pw,
-      options:{user:"aura_ro",sslmode:"require",schemas:"public"}}')
+      options:{user:"aura_ro",sslmode:$ssl,schemas:"public"}}')
   out=$(call POST /admin/connectors "$body"); echo "$out" | jq -r '.approval.approval_id // empty' > "$STATE_DIR/connector_approval"
   echo "Registered. A person must now decide approval $(cat "$STATE_DIR/connector_approval"): POST /admin/approvals/<id>/decide {\"approved\":true}" ;;
 activate)

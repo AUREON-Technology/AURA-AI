@@ -62,7 +62,7 @@ needs its own install, or an explicit decision recorded as an ADR.
   its session with `default_transaction_read_only=on`; PgBouncer rejects startup parameters it does
   not know unless `ignore_startup_parameters` lists them, and that setting would also weaken the
   read-only guarantee. Use port `5432`, or a separate replica endpoint.
-- Use TLS: `sslmode` of `require` or stronger. `prefer` is the connector's default and is not enough
+- Use TLS: `sslmode` of `verify-full` (see §2a); `require` encrypts but does not check the server. `prefer` is the connector's default and is not enough
   across the internet.
 
 ## 2. Create the read-only role in VELVET's database
@@ -113,6 +113,62 @@ SELECT r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolreplication, r.rolbypass
 Also confirm VELVET has no security-definer function that writes and is executable by `aura_ro`; the
 connector does not detect those.
 
+## 2a. Make VELVET's Postgres reachable from AURA over TLS
+
+VELVET's compose file publishes no database port, and the connector only talks to Postgres through
+Postgres's own TLS (the driver negotiates it inside the protocol), so a generic TLS proxy in front of
+the port does not work. Nothing here changes VELVET's code or its `docker-compose.yml`. **Not yet run
+on a real VELVET host**; the commands below are reasoned from Postgres and Docker behaviour.
+
+1. **Hostname and certificate.** Point a DNS name (for example `db.<domain>`) at the VPS and get a
+   Let's Encrypt certificate for it. Register the connector with `"sslmode": "verify-full"`, so AURA
+   checks the certificate; a self-signed one fails that check.
+2. **Certificate where Postgres can read it.** Postgres refuses a key it does not own or that is too
+   open. Check the postgres uid first (`id postgres` in the container: 999 on Debian images, 70 on
+   Alpine):
+
+   ```bash
+   sudo install -d -m 700 /etc/velvet-pg-tls
+   sudo cp /etc/letsencrypt/live/db.<domain>/{fullchain,privkey}.pem /etc/velvet-pg-tls/
+   sudo chown 999:999 /etc/velvet-pg-tls/*.pem && sudo chmod 600 /etc/velvet-pg-tls/privkey.pem
+   ```
+
+   Repeat the copy after each renewal, then `SELECT pg_reload_conf();`.
+3. **Turn TLS on with an override file**, `docker-compose.aura.yml`, next to VELVET's compose file:
+
+   ```yaml
+   services:
+     db:
+       ports: ["<VPS_PUBLIC_IP>:5432:5432"]
+       volumes: ["/etc/velvet-pg-tls:/certs:ro"]
+       command: postgres -c ssl=on -c ssl_cert_file=/certs/fullchain.pem -c ssl_key_file=/certs/privkey.pem
+   ```
+
+   Start it with `docker compose -f docker-compose.yml -f docker-compose.aura.yml up -d db`. If `db`
+   already has a `command`, copy its flags into this one: the override replaces it.
+4. **Force TLS and limit the source for `aura_ro`.** The image's default `host all all all
+   scram-sha-256` line matches first, so insert two rules at the top of `pg_hba.conf`, inside the
+   container, then reload:
+
+   ```bash
+   sed -i '1i hostnossl all aura_ro all reject\nhostssl velvet_db aura_ro <AURA_EGRESS_IP>/32 scram-sha-256' "$PGDATA/pg_hba.conf"
+   psql -U "$POSTGRES_USER" -c "SELECT pg_reload_conf();"
+   ```
+
+5. **Firewall the port.** Docker's published ports bypass `ufw`; restrict in the `DOCKER-USER` chain:
+
+   ```bash
+   sudo iptables -I DOCKER-USER -p tcp --dport 5432 ! -s <AURA_EGRESS_IP> -j DROP
+   ```
+
+6. **Test from AURA.** Register with `VELVET_DB_URL=postgresql://db.<domain>:5432/velvet_db` (the
+   script defaults to `verify-full`; set `SSLMODE=require` only for a test), then
+   `POST /admin/connectors/velvet-db/health`.
+
+Find AURA's egress address before steps 4 and 5 (for example `railway ssh`, then `curl ifconfig.me`).
+If it is not stable you cannot pin one address, and the password, the TLS requirement and the
+`SELECT`-only role are what protect the port. Never use PgBouncer's port `6432`.
+
 ## 3. Register the connector
 
 ```bash
@@ -121,7 +177,7 @@ curl -X POST "$AURA/admin/connectors" -H "$ADMIN" -H "Content-Type: application/
   "display_name": "VELVET",
   "endpoint": "postgresql://<db-host>:5432/velvet_db",
   "secret": "<aura_ro password>",
-  "options": {"user": "aura_ro", "sslmode": "require", "schemas": "public"}
+  "options": {"user": "aura_ro", "sslmode": "verify-full", "schemas": "public"}
 }'
 ```
 
