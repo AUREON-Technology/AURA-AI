@@ -87,6 +87,8 @@ Built: the record and rule, port, in-memory and Postgres stores, migration 0060,
 **Acceptance:** SEC-TL-06 criteria 1 to 5 pass in tests; DATA-TL-01 passes (unit and real Postgres); DATA-TL-02 and the migration round-trip pass on a real Postgres 16.
 **Not built:** the unattended runner itself (WP-AG-07/08), so nothing sets `unattended=True` and no real call is honoured yet; FR-TL-03 pause/push/expire; UX-TL-04 run-summary flag; FR-TL-04's architecture test (vacuous without a runner); team-admin approvals and team runs (WP-TL-09); the agent-setup screen.
 
+**Owner decision (2026-12-22):** the existing task queue is not "unattended"; the flag waits for the schedule/trigger runner (KAN-284). The FR-TL-04 pin (`tests/architecture/test_unattended_flag_producers.py`) is in; FR-TL-03 expiry and the UX-TL-04 run-summary flag are blocked on that runner.
+
 | Field | Content |
 |---|---|
 | Requirements / findings | SEC-TL-06, FR-TL-03, FR-TL-04, DATA-TL-01, DATA-TL-02, UX-TL-04 / TL-011; decisions R9c, R9c-taint, R13a |
