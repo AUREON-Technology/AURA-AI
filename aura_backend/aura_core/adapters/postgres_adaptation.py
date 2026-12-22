@@ -64,7 +64,8 @@ def _utc(value: datetime | None) -> datetime | None:
 
 _COLUMNS = (
     "id, kind, identity_mode, display_name, endpoint, options, secret_ref, max_concurrency, "
-    "timeout_s, row_cap, state, approval_id, registered_by, registered_at, activated_by, activated_at"
+    "timeout_s, row_cap, state, approval_id, registered_by, registered_at, activated_by, activated_at, "
+    "project_id"
 )
 
 
@@ -80,7 +81,7 @@ class PostgresConnectorStore:
                 await conn.execute(
                     f"""
                     INSERT INTO aura_connectors ({_COLUMNS})
-                    VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+                    VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
                     ON CONFLICT (id) DO UPDATE SET
                         kind = EXCLUDED.kind, identity_mode = EXCLUDED.identity_mode,
                         display_name = EXCLUDED.display_name, endpoint = EXCLUDED.endpoint,
@@ -94,7 +95,7 @@ class PostgresConnectorStore:
                     d.id, str(d.kind), str(d.identity_mode), d.display_name, d.endpoint,
                     json.dumps(dict(d.options)), d.secret_ref, d.max_concurrency, d.timeout_s,
                     d.row_cap, str(record.state), record.approval_id, record.registered_by,
-                    record.registered_at, record.activated_by, record.activated_at,
+                    record.registered_at, record.activated_by, record.activated_at, record.project_id,
                 )
         except Exception as exc:
             raise _unavailable("write the connector", exc) from exc
@@ -108,16 +109,16 @@ class PostgresConnectorStore:
             raise _unavailable("read the connector", exc) from exc
         return _record(row) if row else None
 
-    async def list(self, *, state: ConnectorState | None = None) -> Sequence[ConnectorRecord]:
+    async def list(self, *, state: ConnectorState | None = None,
+                   project_id: str | None = None) -> Sequence[ConnectorRecord]:
         pool = await self._pool._get_pool()
         try:
             async with pool.acquire() as conn:
-                if state is None:
-                    rows = await conn.fetch(f"SELECT {_COLUMNS} FROM aura_connectors ORDER BY id")
-                else:
-                    rows = await conn.fetch(
-                        f"SELECT {_COLUMNS} FROM aura_connectors WHERE state = $1 ORDER BY id", str(state)
-                    )
+                rows = await conn.fetch(
+                    f"SELECT {_COLUMNS} FROM aura_connectors "
+                    "WHERE ($1::text IS NULL OR state = $1) AND ($2::text IS NULL OR project_id = $2) ORDER BY id",
+                    None if state is None else str(state), project_id,
+                )
         except Exception as exc:
             raise _unavailable("list connectors", exc) from exc
         return [_record(row) for row in rows]
@@ -155,6 +156,7 @@ def _record(row: Any) -> ConnectorRecord:
         approval_id=row["approval_id"],
         activated_by=row["activated_by"],
         activated_at=_utc(row["activated_at"]),
+        project_id=row["project_id"],
     )
 
 

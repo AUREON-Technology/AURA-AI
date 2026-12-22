@@ -17,6 +17,7 @@ a time behind a flag.
 import asyncio
 import base64
 import binascii
+import copy
 from dataclasses import replace
 import json
 import os
@@ -186,7 +187,7 @@ class Principal:
 
     __slots__ = (
         "user_id", "email", "role", "capabilities", "service_key", "workspace", "client_platform",
-        "email_verified", "device_id",
+        "email_verified", "device_id", "project_id",
     )
 
     def __init__(
@@ -223,6 +224,17 @@ class Principal:
         # copies), or ``None`` for a token that names none. Lets the host-agent socket say which
         # computer is connected (``execution/runtime_presence.py``).
         self.device_id = device_id
+        # The company this request acts for (ADR-019 amended), set only by the company routes after
+        # membership was checked, and only on a copy (:meth:`for_company`); ``None`` everywhere else.
+        self.project_id: str | None = None
+
+    def for_company(self, project_id: str, capability: str) -> "Principal":
+        """A copy of this caller acting for one company, holding that company's capability. The
+        original is untouched, so nothing the company route grants outlives the request."""
+        scoped = copy.copy(self)
+        scoped.capabilities = (*self.capabilities, capability)
+        scoped.project_id = project_id
+        return scoped
 
     @property
     def origin(self) -> str:
@@ -760,7 +772,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     def granted(caller: Principal) -> tuple[str, ...]:
         """The caller's capabilities, plus what the live blueprint binds their role to (AP10)."""
-        deployment = getattr(container, "blueprint_deployment", None)
+        if caller.project_id is not None:
+            # A company route: that company's live blueprint binds the role, not the default one's.
+            runtimes = getattr(container, "runtimes", None)
+            runtime = runtimes.current(caller.project_id) if runtimes is not None else None
+            deployment = runtime.deployment if runtime is not None else None
+        else:
+            deployment = getattr(container, "blueprint_deployment", None)
         if deployment is None or caller.is_service:
             return tuple(caller.capabilities)
         return deployment.caller_capabilities(tuple(caller.capabilities), caller.role)
@@ -1386,6 +1404,128 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "X-Correlation-Id": (turn.correlation_id or CorrelationId.new()).value,
             },
         )
+
+    # -- companies: one named blueprint project each (ADR-019 amended) --------------------------
+    # ``/blueprint/<company>/chat`` is ``/chat`` for one company's agents and tools. Membership is
+    # checked first and every refusal is the same 404; the turn then runs through the very same
+    # code as ``/chat`` with a copy of the caller that holds the company's capability and nothing else.
+
+    async def company_caller(company: str, caller: Principal) -> tuple[Principal, Any]:
+        """The caller acting for ``company`` and its runtime; ``NotFoundError`` for every refusal."""
+        registry = getattr(container, "companies", None)
+        if registry is None or caller.is_service:
+            raise NotFoundError("company not found")
+        found = await registry.access(company, email=caller.email, email_verified=caller.email_verified,
+                                      super_admin=caller.is_super_admin)
+        runtime = await container.runtimes.get(found.id)
+        return caller.for_company(found.id, found.capability), runtime
+
+    def company_agent(runtime: Any, requested: str | None) -> str:
+        """The registered id of one of the company's agents. The short name (``project``) works;
+        anything that is not the company's own -- ``orchestrator``, ``auto``, another company's
+        agent -- is refused, because an unknown id would silently fall back to the orchestrator."""
+        from ..adaptation.runtime import generated_agent_prefix
+
+        specs = {spec.id: spec for spec in container.agents.generated(runtime.project_id)}
+        if not specs:
+            raise ConflictError("this company has no live blueprint yet", details={"company": runtime.project_id})
+        prefix = generated_agent_prefix(runtime.project_id)
+        wanted = requested or "project"
+        for candidate in (wanted, f"{prefix}{wanted}"):
+            if candidate in specs:
+                return candidate
+        raise ValidationError(
+            "this company has no such agent",
+            details={"field": "agent", "agents": sorted(agent_id.removeprefix(prefix) for agent_id in specs)},
+        )
+
+    @router.post("/blueprint/{company}/chat", dependencies=idempotent)
+    async def company_chat(
+        company: str,
+        request: Request,
+        payload: ChatRequest,
+        caller: Principal = Depends(principal),
+    ) -> JSONResponse:
+        """One complete turn with the company's agents. ``agent`` defaults to ``project``."""
+        scoped, runtime = await company_caller(company, caller)
+        agent = company_agent(runtime, payload.agent if "agent" in payload.model_fields_set else None)
+        return await chat(request, payload.model_copy(update={"agent": agent}), scoped)
+
+    @router.post("/blueprint/{company}/chat/stream")
+    async def company_chat_stream(
+        company: str,
+        request: Request,
+        payload: ChatRequest,
+        caller: Principal = Depends(principal),
+    ) -> StreamingResponse:
+        """Server-sent events with typed frames, as ``/chat/stream``, for the company's agents."""
+        scoped, runtime = await company_caller(company, caller)
+        agent = company_agent(runtime, payload.agent if "agent" in payload.model_fields_set else None)
+        return await chat_stream(request, payload.model_copy(update={"agent": agent}), scoped)
+
+    class CompanyAgentView(BaseModel):
+        id: str
+        registered_id: str
+        name: str
+        tools: list[str]
+        available: bool
+
+    class CompanyAgentsReply(BaseModel):
+        agents: list[CompanyAgentView]
+
+    class CompanyToolParameter(BaseModel):
+        name: str
+        type: str
+        description: str
+        required: bool
+
+    class CompanyToolView(BaseModel):
+        name: str
+        description: str
+        parameters: list[CompanyToolParameter]
+
+    class CompanyToolsReply(BaseModel):
+        tools: list[CompanyToolView]
+
+    @router.get("/blueprint/{company}/agents", response_model=CompanyAgentsReply)
+    async def company_agents(company: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        """The company's agents: what ``agent`` may be on its chat routes, and the tools each holds."""
+        from ..adaptation.runtime import generated_agent_prefix
+
+        scoped, runtime = await company_caller(company, caller)
+        prefix = generated_agent_prefix(runtime.project_id)
+        held = frozenset(granted(scoped))
+        return JSONResponse(content={"agents": [
+            {
+                "id": spec.id.removeprefix(prefix), "registered_id": spec.id, "name": spec.name,
+                "tools": sorted(spec.allowed_tools or ()),
+                # An agent the caller's grants do not open would answer as the orchestrator.
+                "available": spec.required_capabilities.issubset(held),
+            }
+            for spec in container.agents.generated(runtime.project_id)
+        ]})
+
+    @router.get("/blueprint/{company}/tools", response_model=CompanyToolsReply)
+    async def company_tools(company: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        """The tools the company's agents hold, as the model sees them."""
+        scoped, runtime = await company_caller(company, caller)
+        held = frozenset(granted(scoped))
+        names = sorted({name for spec in container.agents.generated(runtime.project_id)
+                        for name in (spec.allowed_tools or ())})
+        tools = []
+        for name in names:
+            try:
+                spec = container.tools.spec(name)
+            except Exception:  # a grant can name a tool this process has retired
+                continue
+            if spec.required_capability and spec.required_capability not in held:
+                continue
+            tools.append({
+                "name": spec.name, "description": spec.description,
+                "parameters": [{"name": p.name, "type": p.type, "description": p.description,
+                                "required": p.required} for p in spec.parameters],
+            })
+        return JSONResponse(content={"tools": tools})
 
     @router.post("/complete")
     async def complete_code(
@@ -3336,6 +3476,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
         Query=Query,
         Request=Request,
+    )
+
+    from .admin_companies import register_company_ops
+
+    register_company_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Query=Query,
     )
 
     from .admin_control import register_control_ops

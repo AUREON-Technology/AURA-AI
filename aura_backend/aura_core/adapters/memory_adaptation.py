@@ -26,9 +26,11 @@ class InMemoryConnectorStore:
     async def get(self, connector_id: str) -> ConnectorRecord | None:
         return self._rows.get(connector_id)
 
-    async def list(self, *, state: ConnectorState | None = None) -> Sequence[ConnectorRecord]:
+    async def list(self, *, state: ConnectorState | None = None,
+                   project_id: str | None = None) -> Sequence[ConnectorRecord]:
         rows = sorted(self._rows.values(), key=lambda r: r.id)
-        return [r for r in rows if state is None or r.state is state]
+        return [r for r in rows
+                if (state is None or r.state is state) and (project_id is None or r.project_id == project_id)]
 
     async def delete(self, connector_id: str) -> bool:
         return self._rows.pop(connector_id, None) is not None

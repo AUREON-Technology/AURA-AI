@@ -187,3 +187,36 @@ reasons unrelated to this work; the merge needs the owner's explicit go-ahead.
 - The Flutter app and Playwright coverage beyond the console.
 - Service keys that can use tools.
 - Deleting `p0`'s rows; inviting members by email before they have signed in.
+
+## As built (2026-12-22) -- where the build differs from the plan above
+
+The plan is unchanged as a record of what was approved; these are the places the code does something
+different, and why. None changes a user decision.
+
+- **Tool names are `bpc_<tag>_v<ver>_<name>`**, not `bp<ver>_<tag>_<name>`. A legacy tool is
+  `bp<digits>_...`, so a prefix of `bp1_` also matched a company tool and a legacy tool named like
+  `bp1_orders_list` looked like a company one. `bpc_` cannot be read as `bp<digits>_`, so the two never
+  mix. At most 64 characters (version 999, a 48-character name).
+- **Company role capabilities are `project_role@<company>:<role>`**, not `project_role:<company>:<role>`:
+  a role id itself contains colons (`velvet-db:role:aura_ro`), so the colon form could be read as a
+  legacy role. The base capability is `project:<company>` and the selections `project:<company>:<key>`,
+  as planned. The legacy project keeps `project_data`, `project_data:<key>`, `project_role:<role>`.
+- **The agent id a client sends is the short one (`project`).** The registered id is `bp_<tag>_project`
+  (legacy: `bp_project`), and the registry resolves an unknown id to the orchestrator without saying so.
+  The company routes accept the short name or the registered one and refuse anything else with a 422
+  that lists the company's agents. (Before this work the only way to reach the legacy agent was to send
+  `bp_project`; sending `project` quietly answered as the orchestrator.)
+- **Added: `GET /api/v3/blueprint/{company}/agents` and `/tools`.** The request was to reach a
+  company's agents and tools, not only its chat.
+- **Not built: `POST /api/v3/chat` as an alias for the default company.** It stays exactly as it was:
+  the legacy project, gated by `AURA_PROJECT_DATA_ROLES`. A member's company capability is added on the
+  company routes only. The unscoped *admin* paths do follow the default company
+  (`AURA_ADAPTATION_DEFAULT_COMPANY`, else the only company, else `p0`).
+- **No stored `tag` and no `slug` column.** The tag is derived from the id (a stored field would change
+  every blueprint digest) and the id is the URL name; the admin API returns both `id` and `slug`.
+- **`aura_adaptation_company_members` is classified "retained"** in the ownership registry: it holds an
+  email an operator typed, not a link to a person's account, and a Super Admin removes it. Whether an
+  account deletion should also remove that email is an owner decision, not made here.
+- **Metrics:** the `blueprint_active` gauge is still a single value; with several companies live it
+  shows whichever swapped last. Per-company labels are follow-up work.
+

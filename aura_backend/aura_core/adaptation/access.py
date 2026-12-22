@@ -11,7 +11,12 @@ enforcement already checks -- nothing here is a new enforcement point:
 * a generated agent's ``required_capabilities`` (``AgentRegistry.resolve`` falls back to the
   orchestrator without them).
 
-With no bindings every name is plain ``project_data`` -- exactly the behaviour before this
+Every name is qualified by the company that owns the blueprint (``domain/companies.py``): the
+legacy project ``p0`` keeps ``project_data``, ``project_data:<capability>`` and
+``project_role:<role>``; company ``velvet`` uses ``project:velvet``, ``project:velvet:<capability>``
+and ``project_role:velvet:<role>``, so two companies' grants never meet.
+
+With no bindings every name is the plain company capability -- exactly the behaviour before this
 module, so a blueprint approved without bindings means what it meant when it was approved. With
 bindings, a tool that ``permission_map`` grants to some role needs ``project_data:<capability>``
 and a role agent needs ``project_role:<role>``; a caller receives those names only through a
@@ -24,6 +29,12 @@ from __future__ import annotations
 from typing import Mapping
 
 from ..domain.blueprint import Blueprint, BlueprintAgent, BlueprintTool
+from ..domain.companies import (
+    LEGACY_PROJECT_ID,
+    company_capability,
+    company_role_prefix,
+    company_selection_prefix,
+)
 
 __all__ = [
     "PROJECT_DATA_CAPABILITY",
@@ -52,22 +63,27 @@ def _governed(blueprint: Blueprint) -> frozenset[str]:
 
 def tool_capability(blueprint: Blueprint, tool: BlueprintTool) -> str:
     """The capability a caller needs to call ``tool``."""
+    project = blueprint.project.id
     if tool.capability in _governed(blueprint):
-        return f"{PROJECT_CAPABILITY_PREFIX}{tool.capability}"
-    return PROJECT_DATA_CAPABILITY
+        return f"{company_selection_prefix(project)}{tool.capability}"
+    return company_capability(project)
 
 
 def agent_capabilities(blueprint: Blueprint, agent: BlueprintAgent) -> frozenset[str]:
     """The capabilities a caller needs to be served by ``agent``."""
+    project = blueprint.project.id
+    base = company_capability(project)
     if blueprint.security.role_bindings and agent.role is not None:
-        return frozenset({PROJECT_DATA_CAPABILITY, f"{PROJECT_ROLE_PREFIX}{agent.role}"})
-    return frozenset({PROJECT_DATA_CAPABILITY})
+        return frozenset({base, f"{company_role_prefix(project)}{agent.role}"})
+    return frozenset({base})
 
 
 def _grants_for_roles(blueprint: Blueprint, roles: set[str]) -> frozenset[str]:
+    project = blueprint.project.id
     return frozenset(
-        {f"{PROJECT_ROLE_PREFIX}{r}" for r in roles}
-        | {f"{PROJECT_CAPABILITY_PREFIX}{g.capability}" for g in blueprint.security.permission_map if g.role in roles}
+        {f"{company_role_prefix(project)}{r}" for r in roles}
+        | {f"{company_selection_prefix(project)}{g.capability}"
+           for g in blueprint.security.permission_map if g.role in roles}
     )
 
 
@@ -84,17 +100,19 @@ def all_grants(blueprint: Blueprint) -> tuple[str, ...]:
     exercises each agent's own grant rather than one caller's."""
     roles = {g.role for g in blueprint.security.permission_map} | {a.role for a in blueprint.agents if a.role}
     granted = _grants_for_roles(blueprint, roles) if blueprint.security.role_bindings else frozenset()
-    return (PROJECT_DATA_CAPABILITY, *sorted(granted))
+    return (company_capability(blueprint.project.id), *sorted(granted))
 
 
 def expand_capabilities(capabilities: tuple[str, ...], aura_role: str,
-                        grants: Mapping[str, frozenset[str]]) -> tuple[str, ...]:
+                        grants: Mapping[str, frozenset[str]], *,
+                        project_id: str = LEGACY_PROJECT_ID) -> tuple[str, ...]:
     """A caller's capabilities plus what their AURA role is bound to -- only for a caller who
-    already holds ``project_data``, and never a role-derived name the caller sent themselves
-    (capabilities come from the authenticator; this strips any look-alike before adding)."""
-    own = tuple(c for c in capabilities
-                if not c.startswith((PROJECT_ROLE_PREFIX, PROJECT_CAPABILITY_PREFIX)))
-    if PROJECT_DATA_CAPABILITY not in own:
+    already holds the company's base capability, and never a role-derived name the caller sent
+    themselves (capabilities come from the authenticator; this strips any look-alike of *this*
+    company's role-derived names before adding)."""
+    role_prefix, selection_prefix = company_role_prefix(project_id), company_selection_prefix(project_id)
+    own = tuple(c for c in capabilities if not c.startswith((role_prefix, selection_prefix)))
+    if company_capability(project_id) not in own:
         return own
     extra = sorted(grants.get(aura_role, frozenset()))
     return (*own, *extra)

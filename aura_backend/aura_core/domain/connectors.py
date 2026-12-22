@@ -206,6 +206,9 @@ class ConnectorRecord:
     approval_id: str | None = None
     activated_by: str | None = None
     activated_at: datetime | None = None
+    #: The company this connector belongs to (``domain/companies.py``). Rows written before
+    #: companies existed carry the legacy project, ``p0``.
+    project_id: str = "p0"
 
     @property
     def id(self) -> str:
