@@ -198,3 +198,7 @@ not a recurring schedule or trigger run (condition 1 of section 1), so it delibe
 `TurnRequest` has no such field (pinned by `test_tool_preapprovals_scope.py`). Still not built, and blocked on the
 schedule/trigger runner (KAN-284): the flag's real producer, expiry of held calls (before the next occurrence, 24 h
 for triggers; a late approval refused), and the run-summary flag (UX-TL-04).
+
+**Owner decision, 2026-12-22:** the one-off task queue is not an unattended run and does not get the flag. It waits for the real
+runner for schedules and triggers (KAN-284). Until then the pre-approval branch stays dormant in production.
+
