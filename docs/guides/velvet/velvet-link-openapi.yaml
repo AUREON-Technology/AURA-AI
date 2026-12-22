@@ -36,14 +36,20 @@ info:
 
     **Companies (ADR-086, `docs/architecture/086-blueprint-companies.md`).** One install can serve several
     projects, each a *company* named in the URL. `POST /api/v3/blueprint/{company}/chat` (and `/chat/stream`)
-    answers a company's members and Super Admins; `/api/v3/admin/blueprint/{company}/...` mirrors every
-    connector, twin, blueprint, adaptation and approval route below for one company; and
-    `/api/v3/admin/companies[/{slug}/members[/{email}]]` manages companies and members. The unscoped admin
-    paths and `POST /api/v3/chat` with `agent: project` stay, as aliases for the **default company**.
-    **These routes are written from the approved plan, not from deployed code: they are not live until the
-    backend of ADR-086 ships, and request and reply fields beyond those the plan names (a company's `id`,
-    `slug`, `name`, `state`, `tag`, `created_by`, `created_at`; a member's `company_id`, `email`, `added_by`,
-    `added_at`) are provisional.** An unknown or disabled company, and a non-member, all get the same 404.
+    answers a company's members and Super Admins, and `GET /api/v3/blueprint/{company}/agents` and `/tools`
+    list what is there; `/api/v3/admin/blueprint/{company}/...` mirrors the connector, twin, blueprint,
+    adaptation and approval-list routes below for one company; and
+    `/api/v3/admin/companies[/{slug}/members[/{email}]]` manages companies and members. The unscoped **admin**
+    paths stay, as aliases for the **default company** (`AURA_ADAPTATION_DEFAULT_COMPANY`, else the only
+    company, else `p0`). `POST /api/v3/chat` is **not** an alias for a company: it is unchanged, the legacy
+    `p0` project gated by `AURA_PROJECT_DATA_ROLES`, and its agent id is the registered one, `bp_project`
+    (sending `project` there quietly answers as the orchestrator, because an unknown agent id resolves to
+    it). **A member holds the capability `project:<company>` on the company routes only.** A company's tools
+    are `bpc_<tag>_v<version>_<name>`; the legacy project's are `bp<version>_<name>`.
+    **These routes are written from the backend as built on branch `feat/blueprint-companies` (2026-12-22),
+    not from a deployed gateway: they are not live until it ships.** Every refusal on a company route
+    (unknown or disabled company, not a member, unverified email, not signed in as a member) is the same
+    404 "company not found".
 servers:
   - url: https://api.aureon-ai.tech
     description: Production (Railway)
@@ -547,7 +553,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/approvals:
-    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/approvals`."
+    description: "Not filtered by company. For one company's approvals use `/api/v3/admin/blueprint/{company}/approvals`."
     get:
       tags: [approvals]
       summary: List approvals.
@@ -559,7 +565,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v3/admin/approvals/{approval_id}/decide:
-    description: "Alias for the default company. For one named company use `/api/v3/admin/blueprint/{company}/approvals/{approval_id}/decide`."
+    description: "Not scoped by company: approval ids are global, so a company's approval is decided here too."
     parameters:
       - { name: approval_id, in: path, required: true, schema: { type: string } }
       - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -584,7 +590,7 @@ paths:
   /api/v3/admin/companies:
     get:
       tags: [companies]
-      summary: List companies (Super Admin).
+      summary: List companies and say which is the default (Super Admin).
       responses:
         "200": { $ref: "#/components/responses/CompanyList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -593,8 +599,9 @@ paths:
       tags: [companies]
       summary: Create a company (Super Admin).
       description: |
-        The `slug` is the name in every company URL and is also the company's id. AURA makes the 6-character
-        `tag` that namespaces its tools and agents. A slug that is taken answers 409.
+        The `slug` is the name in every company URL and is also the company's `id`: 1 to 32 characters, a
+        lower-case letter first, then letters, digits, `-` or `_`. `admin`, `companies`, `members`, `chat`,
+        `health`, `me` and `api` are reserved. A slug that is taken answers 409.
       requestBody:
         required: true
         content:
@@ -608,10 +615,22 @@ paths:
         "409": { description: The slug is taken. }
   /api/v3/admin/companies/{slug}:
     parameters: [{ $ref: "#/components/parameters/CompanySlug" }]
+    get:
+      tags: [companies]
+      summary: One company (Super Admin).
+      responses:
+        "200": { $ref: "#/components/responses/CompanyReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
     patch:
       tags: [companies]
-      summary: Rename, disable or re-enable a company (Super Admin).
-      description: "A disabled company answers 404 to its members. Nothing is deleted."
+      summary: Rename a company, or switch it off or on (Super Admin).
+      description: |
+        `state: disabled` (or `enabled: false`) switches the company off: its routes answer 404 and its
+        agents leave the registry. `state: active` (or `enabled: true`) switches it back on; the legacy
+        `p0` comes back as `legacy`. `enabled` and `state` may both be sent if they agree, else 422.
+        Nothing is deleted.
       requestBody:
         required: true
         content:
@@ -623,6 +642,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CompanyNotFound" }
+        "422": { description: "`enabled` and `state` disagree, or a field is invalid." }
   /api/v3/admin/companies/{slug}/members:
     parameters: [{ $ref: "#/components/parameters/CompanySlug" }]
     get:
@@ -639,12 +659,14 @@ paths:
       - { $ref: "#/components/parameters/MemberEmail" }
     put:
       tags: [companies]
-      summary: Add a member by verified Google email (Super Admin).
+      summary: Add a member by email (Super Admin). Idempotent.
       description: |
-        Membership grants the capability `project:<company>` on that company's routes only. The email is
-        matched lower-cased, by verified Google email, never by user id; an unverified email grants nothing.
+        Membership grants `project:<company>` on that company's routes only, and only while the person's
+        email is verified; the match is case-insensitive. Adding someone who already is a member answers
+        200 with `added: false`.
       responses:
-        "200": { $ref: "#/components/responses/CompanyMemberReply" }
+        "201": { $ref: "#/components/responses/CompanyMemberAdded" }
+        "200": { $ref: "#/components/responses/CompanyMemberAdded" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CompanyNotFound" }
@@ -652,7 +674,7 @@ paths:
       tags: [companies]
       summary: Remove a member (Super Admin).
       responses:
-        "200": { $ref: "#/components/responses/CompanyMemberReply" }
+        "200": { $ref: "#/components/responses/CompanyMemberRemoved" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CompanyNotFound" }
@@ -660,13 +682,16 @@ paths:
   /api/v3/chat:
     post:
       tags: [chat]
-      summary: "Ask AURA. Use `agent: project` to route to the deployed blueprint's tools."
+      summary: "Ask AURA. Use `agent: bp_project` to route to the legacy (`p0`) blueprint's tools."
       description: |
-        With `agent: project` this is an alias for the default company's route,
-        `POST /api/v3/blueprint/{company}/chat`, with the same membership check.
+        This route is **not** scoped to a company and has no membership check: it is the legacy `p0`
+        project, gated by `AURA_PROJECT_DATA_ROLES`. Its agent id is the registered one, `bp_project`.
+        **Sending `project` here silently answers as the orchestrator**, because an unknown agent id
+        resolves to it; the company routes accept `project` and refuse an unknown id instead. For a
+        company use `POST /api/v3/blueprint/{company}/chat`.
         `agent: auto` may route to a library agent (it chose `coding_agent` for a VELVET stock
-        question and used no tools). The blueprint's agents are `project` ("Project assistant") and
-        `role_aura_ro`. Check `tools_used` and `tool_outcomes` in the reply to see that a `bp1_*` tool ran.
+        question and used no tools). The legacy blueprint's agents are `bp_project` ("Project assistant")
+        and `role_aura_ro`. Check `tools_used` and `tool_outcomes` in the reply to see that a `bp1_*` tool ran.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -675,12 +700,12 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ChatRequest" }
             examples:
-              stock: { value: { agent: project, message: "How many units of product id 28 are in stock right now?" } }
-              latest_order: { value: { agent: project, message: "What is the status of the latest order (invoice)?" } }
+              stock: { value: { agent: bp_project, message: "How many units of product id 28 are in stock right now?" } }
+              latest_order: { value: { agent: bp_project, message: "What is the status of the latest order (invoice)?" } }
               structured:
                 summary: One JSON value back in `data`.
                 value:
-                  agent: project
+                  agent: bp_project
                   message: "How many units of product id 28 are in stock right now?"
                   response_schema:
                     type: object
@@ -688,21 +713,21 @@ paths:
                     properties: { units: { type: integer } }
               approve_held_call:
                 summary: Resume a turn that held a call (ids come from its `pending_tool_calls`).
-                value: { agent: project, message: "Go ahead.", session_id: "<session_id>", approval_ids: ["<approval_id>"] }
+                value: { agent: bp_project, message: "Go ahead.", session_id: "<session_id>", approval_ids: ["<approval_id>"] }
       responses:
         "200": { $ref: "#/components/responses/ChatReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
   /api/v3/blueprint/{company}/chat:
     post:
       tags: [company-chat]
-      summary: "Ask one company's agents. Member or Super Admin only; anyone else, and an unknown or disabled company, gets 404."
+      summary: "Ask one company's agents. Member or Super Admin only; every other refusal is the same 404."
       description: |
-        Same request and reply as `POST /api/v3/chat`; `agent` defaults to `project`, and a request can only
-        name agents of this company. The caller carries the capability `project:<company>` for this
-        call only, which is what lets the company's generated tools and agents run. Generated tool names
-        are `bp<version>_<tag>_<name>` (the legacy `p0` company keeps `bp<version>_<name>`).
-        `POST /api/v3/chat` with `agent: project` is an alias for the default company, with the same
-        membership check. Service keys are refused.
+        Same request and reply as `POST /api/v3/chat`. `agent` defaults to `project`; the short name or the
+        registered id (`bp_<tag>_project`) works, and anything else (`orchestrator`, `auto`, another
+        company's agent, an unknown id) is a 422 whose `details.agents` lists the company's agents. A company
+        with no live blueprint answers 409. The caller holds the capability `project:<company>` for this
+        call only. Service keys cannot reach this route. A company's tools are named
+        `bpc_<tag>_v<version>_<name>`. `POST /api/v3/chat` is unchanged and is not an alias for this.
       parameters:
         - { $ref: "#/components/parameters/Company" }
         - { $ref: "#/components/parameters/IdempotencyKey" }
@@ -717,13 +742,15 @@ paths:
         "200": { $ref: "#/components/responses/ChatReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/CompanyNotFound" }
+        "409": { description: The company has no live blueprint yet. }
+        "422": { description: "`agent` is not one of the company's agents; `details.agents` lists them." }
   /api/v3/blueprint/{company}/chat/stream:
     post:
       tags: [company-chat]
-      summary: "As `.../chat`, streamed (server-sent events)."
+      summary: "As `.../chat`, streamed (server-sent events with typed frames, as `/chat/stream`)."
       description: |
-        Same body and the same access rule as `POST /api/v3/blueprint/{company}/chat`. Streaming routes are
-        not covered by idempotency keys.
+        Same body, agent rules and access rule as `POST /api/v3/blueprint/{company}/chat`. Streaming routes
+        are not covered by idempotency keys.
       parameters:
         - { $ref: "#/components/parameters/Company" }
       requestBody:
@@ -739,6 +766,28 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+        "409": { description: The company has no live blueprint yet. }
+        "422": { description: "`agent` is not one of the company's agents; `details.agents` lists them." }
+  /api/v3/blueprint/{company}/agents:
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [company-chat]
+      summary: "The company's agents: what `agent` may be on its chat routes, and the tools each holds."
+      description: "Member or Super Admin; every other refusal is the same 404. `available` is false for an agent the caller's grants do not open (it would answer as the orchestrator)."
+      responses:
+        "200": { $ref: "#/components/responses/CompanyAgents" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+  /api/v3/blueprint/{company}/tools:
+    parameters: [{ $ref: "#/components/parameters/Company" }]
+    get:
+      tags: [company-chat]
+      summary: "The tools the company's agents hold, as the model sees them."
+      description: "Member or Super Admin; every other refusal is the same 404. A tool whose capability the caller does not hold is left out."
+      responses:
+        "200": { $ref: "#/components/responses/CompanyTools" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/CompanyNotFound" }
 
@@ -1211,7 +1260,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CompanyNotFound" }
   /api/v3/admin/blueprint/{company}/approvals:
-    description: "Same as `/api/v3/admin/approvals`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
+    description: "The approvals raised for one company (its connector registrations and blueprint deployments); `{approvals: [...]}`. Decide one with `POST /api/v3/admin/approvals/{approval_id}/decide`, unchanged. Approvals raised before companies existed belong to `p0`. An unknown company is `404`."
     parameters: [{ $ref: "#/components/parameters/Company" }]
     get:
       tags: [approvals]
@@ -1221,31 +1270,6 @@ paths:
         - { name: kind, in: query, schema: { type: string, enum: [connector_registration, blueprint_deployment] } }
       responses:
         "200": { $ref: "#/components/responses/ApprovalList" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/CompanyNotFound" }
-  /api/v3/admin/blueprint/{company}/approvals/{approval_id}/decide:
-    description: "Same as `/api/v3/admin/approvals/{approval_id}/decide`, for the company in the path. An unknown company, or one the caller may not see, is `404`."
-    parameters:
-      - { $ref: "#/components/parameters/Company" }
-      - { name: approval_id, in: path, required: true, schema: { type: string } }
-      - { $ref: "#/components/parameters/IdempotencyKey" }
-    post:
-      tags: [approvals]
-      summary: Approve or reject (Super Admin for Track AP kinds). Self-approval is recorded as `self_approved`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [approved]
-              properties:
-                approved: { type: boolean }
-                note: { type: string }
-            example: { approved: true, note: "checked the gate report" }
-      responses:
-        "200": { $ref: "#/components/responses/ApprovalReply" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CompanyNotFound" }
@@ -1308,7 +1332,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     CompanyList:
-      description: Companies.
+      description: "Companies, and `default`: the company the unscoped admin paths act on."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/CompanyList" }
@@ -1316,17 +1340,32 @@ components:
       description: The company after the call.
       content:
         application/json:
-          schema: { $ref: "#/components/schemas/Company" }
+          schema: { $ref: "#/components/schemas/CompanyEnvelope" }
     CompanyMemberList:
       description: A company's members.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/CompanyMemberList" }
-    CompanyMemberReply:
-      description: The member after the call.
+    CompanyMemberAdded:
+      description: "201 with `added: true` for a new member, 200 with `added: false` when the person already was one."
       content:
         application/json:
-          schema: { $ref: "#/components/schemas/CompanyMember" }
+          schema: { $ref: "#/components/schemas/CompanyMemberAdded" }
+    CompanyMemberRemoved:
+      description: "`removed` is false when the person was not a member."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CompanyMemberRemoved" }
+    CompanyAgents:
+      description: The company's agents.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CompanyAgents" }
+    CompanyTools:
+      description: The tools the company's agents hold.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CompanyTools" }
     TokenPair:
       description: A new token pair.
       content:
@@ -1496,7 +1535,7 @@ components:
       required: [message]
       properties:
         message: { type: string, minLength: 1, maxLength: 32000 }
-        agent: { type: string, default: orchestrator, example: project }
+        agent: { type: string, default: orchestrator, description: "On `/chat`, the registered agent id (`bp_project` for the legacy blueprint; an unknown id resolves to the orchestrator). On the company routes it defaults to `project` and must be one of the company's agents.", example: bp_project }
         session_id: { type: string }
         use_tools: { type: boolean, default: true }
         use_knowledge: { type: boolean, default: true }
@@ -1553,44 +1592,93 @@ components:
     Company:
       type: object
       additionalProperties: true
-      description: A project served by this install. `id` equals `slug` for a new company; the live VELVET one before the re-onboard is `p0` with state `legacy`.
+      description: "A project served by this install. The name in the URL is `slug` (equal to `id`). The live VELVET one before the re-onboard is `p0`, state `legacy`, capability `project_data`. The 6-character tag in its tool names is derived from the id and is not a field."
       properties:
         id: { type: string, example: velvet }
         slug: { type: string, example: velvet }
         name: { type: string, example: VELVET }
         state: { type: string, enum: [active, disabled, legacy] }
-        tag: { type: string, minLength: 6, maxLength: 6, description: "Made by AURA at creation; namespaces tool and agent names (`bp<ver>_<tag>_<name>`)." }
+        capability: { type: string, example: "project:velvet", description: "What its members hold on the company routes (`project_data` for the legacy `p0`)." }
         created_by: { type: string }
         created_at: { type: string, format: date-time }
+    CompanyEnvelope:
+      type: object
+      properties:
+        company: { $ref: "#/components/schemas/Company" }
     CompanyList:
       type: object
-      additionalProperties: true
       properties:
         companies: { type: array, items: { $ref: "#/components/schemas/Company" } }
+        default: { type: string, description: "The company the unscoped admin paths act on." }
     CompanyCreate:
       type: object
       required: [slug, name]
       properties:
-        slug: { type: string, pattern: "^[a-z][a-z0-9_-]{0,31}$" }
-        name: { type: string }
+        slug: { type: string, minLength: 1, maxLength: 32, pattern: "^[a-z][a-z0-9_-]{0,31}$" }
+        name: { type: string, minLength: 1, maxLength: 120 }
     CompanyPatch:
       type: object
       properties:
-        name: { type: string }
-        state: { type: string, enum: [active, disabled] }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        enabled: { type: boolean, description: "`false` switches the company off, `true` on." }
+        state: { type: string, enum: [active, disabled], description: "The same switch by name. May be sent with `enabled` if they agree." }
     CompanyMember:
       type: object
-      additionalProperties: true
       properties:
-        company_id: { type: string }
+        company: { type: string }
         email: { type: string, format: email, description: Lower-cased. }
         added_by: { type: string }
         added_at: { type: string, format: date-time }
     CompanyMemberList:
       type: object
-      additionalProperties: true
       properties:
         members: { type: array, items: { $ref: "#/components/schemas/CompanyMember" } }
+    CompanyMemberAdded:
+      type: object
+      properties:
+        member: { $ref: "#/components/schemas/CompanyMember" }
+        added: { type: boolean }
+    CompanyMemberRemoved:
+      type: object
+      properties:
+        removed: { type: boolean }
+    CompanyAgent:
+      type: object
+      properties:
+        id: { type: string, example: project, description: "The short name; use it as `agent` on the company routes." }
+        registered_id: { type: string, example: bp_abc123_project }
+        name: { type: string }
+        tools: { type: array, items: { type: string } }
+        available: { type: boolean, description: "False when the caller's grants do not open the agent." }
+    CompanyAgents:
+      type: object
+      properties:
+        agents: { type: array, items: { $ref: "#/components/schemas/CompanyAgent" } }
+    CompanyToolParameter:
+      type: object
+      properties:
+        name: { type: string }
+        type: { type: string }
+        description: { type: string }
+        required: { type: boolean }
+    CompanyTool:
+      type: object
+      properties:
+        name: { type: string, example: bpc_abc123_v1_stock_levels }
+        description: { type: string }
+        parameters: { type: array, items: { $ref: "#/components/schemas/CompanyToolParameter" } }
+    CompanyTools:
+      type: object
+      properties:
+        tools: { type: array, items: { $ref: "#/components/schemas/CompanyTool" } }
+    CompanyReadiness:
+      type: object
+      required: [healthy, state]
+      properties:
+        healthy: { type: boolean }
+        state: { type: string }
+        version: { type: integer }
+        digest: { type: string }
     ConnectorRegister:
       type: object
       required: [id, kind, endpoint]
@@ -1689,6 +1777,7 @@ components:
         digest: { type: string }
         reason: { type: string, description: "Present with `state: degraded`: the error class that stopped the load." }
         knowledge: { type: object, additionalProperties: true, description: "Project knowledge sync report for the live version." }
+        companies: { type: object, additionalProperties: { $ref: "#/components/schemas/CompanyReadiness" }, description: "Per company: `{healthy, state, version?, digest?}`. The fields above describe the default company." }
     Approval:
       type: object
       required: [id, kind, summary, artefact_digest, status, requested_at, expires_at, decided_by, decided_at, note, payload]
@@ -2188,7 +2277,7 @@ components:
         citations: { type: array, items: { type: string } }
         sources: { type: array, items: { type: object, additionalProperties: true }, description: The citations as readable cards, cited first. }
         confidence: { type: number, nullable: true }
-        tools_used: { type: array, items: { type: string }, description: "Tool names only. A blueprint tool is `bp<version>_...`." }
+        tools_used: { type: array, items: { type: string }, description: "Tool names only. A legacy blueprint tool is `bp<version>_...`, a company's `bpc_<tag>_v<version>_...`." }
         tool_outcomes:
           type: array
           items:
