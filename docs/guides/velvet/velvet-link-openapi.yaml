@@ -1,0 +1,1470 @@
+openapi: 3.0.3
+info:
+  title: AURA adaptation API - VELVET link (Super Admin test collection)
+  version: "2026-12-22"
+  description: |
+    Hand-built from the code deployed at revision `70c940a5` (production `api.aureon-ai.tech`),
+    because production serves no Swagger UI, ReDoc or OpenAPI document (`/docs`, `/redoc`,
+    `/openapi.json` all answer 404). It lists the endpoints used to attach VELVET through the
+    read-only Postgres connector, in the order they are called, plus chat and sign-in.
+
+    **Signing in as the Super Admin.** The API takes a bearer access token; it is a 15-minute JWT.
+    1. Sign in to the console with the Super Admin Google account: https://console.aureon-ai.tech/login
+    2. Copy the `aura_access` cookie value (browser dev tools > Application > Cookies) and paste it
+       into *Authorize* (or the Postman collection's bearer field). Never share it or commit it.
+    3. When it expires (HTTP 401 "Access token expired"), call `POST /api/v3/auth/refresh` with the
+       `aura_refresh` cookie value. A refresh token is single use: refreshing from here signs the
+       console out.
+    `POST /api/v3/auth/web/token` is what the console itself calls; it needs a fresh Google ID token
+    as the bearer, which only a Google sign-in produces, so it cannot be tested from this file.
+
+    **Notes learned during the live run (2026-12-22).**
+    - `POST /admin/blueprints/{version}/evaluate` ran 27.7 minutes for 261 tools; a request that long
+      is cut by the Railway edge at 300 s (HTTP 502) although the server finishes. Use the job route.
+    - `GET /admin/approvals` filters with `status`, not `state`.
+    - A connector's `sslmode: verify-full` needs `?sslrootcert=/etc/ssl/certs/ca-certificates.crt`
+      on the endpoint, or the connector reports `connector_error` before connecting.
+    - The approval of a connector registration comes back under `connector.approval_id`; for a
+      blueprint it is the `id` of the approval object.
+    - Registering a connector is not idempotency-keyed on purpose: a retry answers 409.
+
+    **Response schemas.** They come from the reply models and the `summary()` / `as_dict()` shapes
+    in the code at that revision. Large free-form parts (`record` of a blueprint, the gate `report`,
+    discovery `report`, twin `elements`, the capability `plan`) are typed at the top level only.
+    Checked against real responses: blueprint review, evaluation report, compile, twin snapshot,
+    chat and `/health/ready`, plus the connector list and the live blueprint pointer.
+servers:
+  - url: https://api.aureon-ai.tech
+    description: Production (Railway)
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: connectors
+  - name: twin
+  - name: blueprints
+  - name: jobs
+  - name: approvals
+  - name: overview
+  - name: chat
+paths:
+  /health/ready:
+    get:
+      tags: [overview]
+      summary: Public readiness (no token). Shows the `blueprint` check and tool count.
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/HealthReady" }
+  /api/v3/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Renew the 15-minute access token. Single use refresh token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string, description: "The `aura_refresh` cookie value." }
+                retry_key: { type: string, maxLength: 128, description: "Resend unchanged when retrying a lost response." }
+      responses:
+        "200": { $ref: "#/components/responses/TokenPair" }
+        "401": { description: Invalid or already used refresh token. }
+  /api/v3/auth/web/token:
+    post:
+      tags: [auth]
+      summary: Console login. Needs a Google/Firebase ID token as the bearer (cannot be produced from here).
+      security:
+        - googleIdToken: []
+      responses:
+        "200": { $ref: "#/components/responses/TokenPair" }
+        "403": { description: Only Developer role and above get a session. }
+  /api/v3/auth/revoke:
+    post:
+      tags: [auth]
+      summary: Revoke a refresh token (signs that session out).
+      description: "The route takes the refresh token in the body and checks no access token, so none is needed."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string, description: "The `aura_refresh` cookie value." }
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [revoked] }
+
+  /api/v3/admin/connectors:
+    get:
+      tags: [connectors]
+      summary: List connectors and supported kinds.
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [pending_approval, active, disabled] }, description: "Only connectors in this state. Any other value is refused." }
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [connectors]
+      summary: Register a connector (Super Admin). Not idempotency-keyed; a retry returns 409.
+      description: |
+        The password goes only in `secret`: it is vaulted and never echoed. The endpoint must not carry
+        `host`, `port` or `dbname` in its query string. Returns 201 with the connector in
+        `pending_approval` and its `approval_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectorRegister" }
+            example:
+              id: velvet-db
+              kind: postgres
+              identity_mode: service_account
+              display_name: VELVET
+              endpoint: "postgresql://db.example.invalid:5432/velvet_db?sslrootcert=/etc/ssl/certs/ca-certificates.crt"
+              secret: "<aura_ro password>"
+              options: { user: aura_ro, sslmode: verify-full, schemas: public }
+      responses:
+        "201": { $ref: "#/components/responses/ConnectorRegistered" }
+        "409": { description: The id already exists. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/connectors/{connector_id}:
+    parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
+    get:
+      tags: [connectors]
+      summary: One connector (state, endpoint, options, approval_id, has_credential).
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    delete:
+      tags: [connectors]
+      summary: Remove a connector.
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorDeleted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/connectors/{connector_id}/health:
+    parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Probe the source and run the privilege inspection.
+      description: "`status: healthy`, `write_capable: false`, `findings: []` is what activation needs. A failure to connect before the network shows as `connector_error`."
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorHealthReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/connectors/{connector_id}/request-approval:
+    parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Ask for a new approval (needed to re-activate later).
+      responses:
+        "201": { $ref: "#/components/responses/ApprovalReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/connectors/{connector_id}/activate:
+    parameters:
+      - { $ref: "#/components/parameters/ConnectorId" }
+      - { $ref: "#/components/parameters/IdempotencyKey" }
+    post:
+      tags: [connectors]
+      summary: Activate after the approval is decided. Refused (409) when not healthy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approval_id]
+              properties: { approval_id: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorReply" }
+        "409": { description: "Not healthy (`connector_error`) or the approval is not decided." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/connectors/{connector_id}/disable:
+    parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Switch the connector off.
+      responses:
+        "200": { $ref: "#/components/responses/ConnectorReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/connectors/{connector_id}/discover:
+    parameters: [{ $ref: "#/components/parameters/ConnectorId" }]
+    post:
+      tags: [connectors]
+      summary: Discover one connector's structure without writing a twin version.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiscoverBudget" }
+      responses:
+        "200": { $ref: "#/components/responses/DiscoverReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v3/admin/twin/snapshot:
+    post:
+      tags: [twin]
+      summary: Discover the active connectors and append a twin version.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/DiscoverBudget" }
+                - type: object
+                  properties:
+                    connector_ids: { type: array, items: { type: string }, maxItems: 32 }
+            example: { connector_ids: [velvet-db] }
+      responses:
+        "200": { $ref: "#/components/responses/SnapshotReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/twin/versions:
+    get:
+      tags: [twin]
+      summary: List twin versions.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/TwinVersionList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/twin/versions/{version}:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [twin]
+      summary: One twin version.
+      parameters:
+        - { name: kind, in: query, schema: { type: string, maxLength: 32, enum: [attribute, constraint, entity, event, metric, permission, relation, role, source] }, description: "Return only elements of this kind (`elements` is filtered; `version` and `digest` are not)." }
+      responses:
+        "200": { $ref: "#/components/responses/TwinVersionDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/twin/versions/{version}/plan:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [twin]
+      summary: The plan the compiler would use for this twin version.
+      responses:
+        "200": { $ref: "#/components/responses/TwinPlanReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/twin/versions/{version}/compile:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [twin]
+      summary: Compile a twin version into a new `proposed` blueprint. Nothing becomes active.
+      description: |
+        Personal columns (contact, money, location) stay hidden unless their table's twin entity id is
+        listed in `allow_personal`. Secret columns are never shown. Classification is by column name
+        only: on VELVET `phone1`, `phone2` and free-text columns were not recognised as personal.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompileOptions" }
+            example: { allow_personal: [] }
+      responses:
+        "201": { $ref: "#/components/responses/BlueprintSummaryReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/twin/diff:
+    get:
+      tags: [twin]
+      summary: Diff between two twin versions.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: integer, minimum: 1 }, description: The older twin version. }
+        - { name: to, in: query, required: true, schema: { type: integer, minimum: 1 }, description: The newer twin version. }
+      responses:
+        "200": { $ref: "#/components/responses/TwinDiffReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v3/admin/blueprints:
+    get:
+      tags: [blueprints]
+      summary: List blueprint versions.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/BlueprintList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/active:
+    get:
+      tags: [blueprints]
+      summary: The live blueprint pointer.
+      responses:
+        "200": { $ref: "#/components/responses/ActiveBlueprint" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/{version}:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [blueprints]
+      summary: Review a blueprint. `data_access` lists, per table, shown / secret / personal columns; `record.dropped` lists hidden items.
+      responses:
+        "200": { $ref: "#/components/responses/BlueprintDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/{version}/evaluate:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Run the evaluation gate in this request. Prefer the job route; this one is cut at 300 s by the edge.
+      responses:
+        "200": { $ref: "#/components/responses/EvaluateReply" }
+        "502": { description: "Railway edge limit hit; the server keeps running and stores the report when done." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/{version}/evaluation:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    get:
+      tags: [blueprints]
+      summary: The stored gate report (suites, per-case outcomes including `not_run`).
+      responses:
+        "200": { $ref: "#/components/responses/EvaluationReport" }
+        "404": { description: This version has not been evaluated. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/{version}/request-approval:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Ask for the deployment approval (kind `blueprint_deployment`, carries the gate report).
+      responses:
+        "201": { $ref: "#/components/responses/ApprovalReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/{version}/approve:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Move `evaluated` to `approved` under a decided approval for exactly this digest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approval_id]
+              properties: { approval_id: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/BlueprintSummaryReply" }
+        "409": { description: "Wrong state, e.g. already active." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/{version}/deploy:
+    parameters: [{ $ref: "#/components/parameters/Version" }]
+    post:
+      tags: [blueprints]
+      summary: Make an approved blueprint live. Swaps the snapshot in the process that ran it.
+      responses:
+        "200": { $ref: "#/components/responses/ActiveReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/blueprints/rollback:
+    post:
+      tags: [blueprints]
+      summary: Return to the previous (or a named) version under its own approval.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version: { type: integer, minimum: 1 }
+                expected_active_version: { type: integer, minimum: 1, description: "The version you saw live; a stale value is refused." }
+            example: { expected_active_version: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/ActiveReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v3/admin/adaptation/jobs:
+    post:
+      tags: [jobs]
+      summary: Start a snapshot, an evaluate (gate run) or a drift check in the background. Answers 202.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/DiscoverBudget" }
+                - type: object
+                  required: [kind]
+                  properties:
+                    kind: { type: string, enum: [snapshot, evaluate, drift_check] }
+                    version: { type: integer, description: "Required for `evaluate`: the blueprint version." }
+                    connector_ids: { type: array, items: { type: string } }
+            examples:
+              evaluate: { value: { kind: evaluate, version: 1 } }
+              snapshot: { value: { kind: snapshot, connector_ids: [velvet-db], max_seconds: 300 } }
+      responses:
+        "202": { $ref: "#/components/responses/JobReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    get:
+      tags: [jobs]
+      summary: List jobs.
+      parameters:
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200": { $ref: "#/components/responses/JobList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/adaptation/jobs/{job_id}:
+    parameters: [{ name: job_id, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [jobs]
+      summary: Job state and progress (heartbeat every 30 s).
+      responses:
+        "200": { $ref: "#/components/responses/JobReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/adaptation/jobs/{job_id}/cancel:
+    parameters: [{ name: job_id, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [jobs]
+      summary: Cancel a running job.
+      responses:
+        "200": { $ref: "#/components/responses/JobReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/adaptation/overview:
+    get:
+      tags: [overview]
+      summary: Active blueprint, latest twin, drift counters, recent jobs. Both `active` and `latest_twin` are null on a clean install.
+      responses:
+        "200": { $ref: "#/components/responses/Overview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/adaptation/drift:
+    get:
+      tags: [overview]
+      summary: Drift findings (schema changes in the source since the twin).
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [open, compiled, dismissed, resolved] }, description: "Only findings in this state. Any other value is refused." }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { $ref: "#/components/responses/DriftList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/adaptation/drift/{finding_id}:
+    parameters: [{ name: finding_id, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [overview]
+      summary: One drift finding.
+      responses:
+        "200": { $ref: "#/components/responses/DriftFindingReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/adaptation/drift/{finding_id}/dismiss:
+    parameters: [{ name: finding_id, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [overview]
+      summary: Dismiss a finding.
+      responses:
+        "200": { $ref: "#/components/responses/DriftFindingReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/adaptation/drift/{finding_id}/compile:
+    parameters: [{ name: finding_id, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [overview]
+      summary: Compile a new blueprint version from a finding.
+      description: |
+        Send **no body** to keep the live version's role bindings and allowed personal columns. A body,
+        even `{}`, is used as given. The new version is `proposed`: it still needs evaluation,
+        approval and deployment.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompileOptions" }
+      responses:
+        "201": { $ref: "#/components/responses/DriftCompileReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v3/admin/approvals:
+    get:
+      tags: [approvals]
+      summary: List approvals.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected] }, description: "Not `state`: that parameter is ignored." }
+        - { name: kind, in: query, schema: { type: string, enum: [connector_registration, blueprint_deployment] } }
+      responses:
+        "200": { $ref: "#/components/responses/ApprovalList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v3/admin/approvals/{approval_id}/decide:
+    parameters:
+      - { name: approval_id, in: path, required: true, schema: { type: string } }
+      - { $ref: "#/components/parameters/IdempotencyKey" }
+    post:
+      tags: [approvals]
+      summary: Approve or reject (Super Admin for Track AP kinds). Self-approval is recorded as `self_approved`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+                note: { type: string }
+            example: { approved: true, note: "checked the gate report" }
+      responses:
+        "200": { $ref: "#/components/responses/ApprovalReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v3/chat:
+    post:
+      tags: [chat]
+      summary: "Ask AURA. Use `agent: project` to route to the deployed blueprint's tools."
+      description: |
+        `agent: auto` may route to a library agent (it chose `coding_agent` for a VELVET stock
+        question and used no tools). The blueprint's agents are `project` ("Project assistant") and
+        `role_aura_ro`. Check `tools_used` and `tool_outcomes` in the reply to see that a `bp1_*` tool ran.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 32000 }
+                agent: { type: string, default: orchestrator, example: project }
+                session_id: { type: string }
+                use_tools: { type: boolean, default: true }
+                use_knowledge: { type: boolean, default: true }
+                use_memory: { type: boolean, default: true }
+                plan: { type: boolean, nullable: true, description: "Older switch: `true` means `plan_mode: plan`, `false` means `fast`. `plan_mode` wins when both are sent." }
+                plan_mode:
+                  type: string
+                  enum: [auto, plan, fast, review]
+                  nullable: true
+                  description: "`review` plans, then returns the steps with `approval_id`s instead of running them. The reply's `plan_mode` says what was decided and why."
+                skill_id: { type: string, minLength: 1, maxLength: 120, pattern: "^[A-Za-z0-9._-]+$", description: "A skill the person picked for this message (a library skill id or one of their approved skills' uuid). Used as given instead of matching one. Absent: AURA matches a skill itself." }
+                previous_agent: { type: string, maxLength: 128, description: "With `agent: auto` only: the agent that answered the previous turn (its `route.lead` or `resolved_agent`), so a short follow-up stays with it. A hint, used only when it names an agent this turn may be routed to." }
+                retry_of: { type: string, maxLength: 64, description: "The id of one of your own earlier agent runs that ended without achieving its plan; this turn retries it. Only a link: the instruction is not stored, so send the request again." }
+                success_criteria:
+                  type: array
+                  maxItems: 20
+                  items: { type: string }
+                  description: "What \"done\" means, one statement per item (300 characters each). The reply's `agent_loop.acceptance` says which the tool results met, which they contradict and which nothing speaks to. Absent: the reply has no `agent_loop`."
+                strategy: { type: string, example: direct, description: "Reasoning depth hint: `direct`, `chain_of_thought`, `self_consistency`, `tree_of_thoughts` or `reflexion`. An unknown value is ignored, not refused." }
+                routing_policy: { type: string, example: local_first, description: "Provider ordering hint: `local_first`, `cheapest`, `fastest`, `quality_first` or `balanced`. Absent: your stored preference. An unknown value is ignored, not refused." }
+                require_local: { type: boolean, nullable: true, description: "Answer only from an on-premise model. Absent: your stored preference, then the server default (false)." }
+                model: { type: string, minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9._:-]+$", description: "The catalog `id` (`GET /models`) of the one model that must answer. No other is tried: if it cannot, the turn fails with `model_unavailable` (503), or `model_override_required` (409) when its data ceiling is below the content's classification." }
+                confirm_model_override: { type: boolean, default: false, description: "Confirms sending this turn's content to `model` although its data ceiling is below the content's classification. Honoured only when the operator allows it, never for a provider that may train on prompts, and audited. Ignored without `model`." }
+                approval_ids:
+                  type: array
+                  maxItems: 32
+                  items: { type: string }
+                  description: "The `approval_id`s from one turn's `pending_tool_calls` that you approve. The request then resumes that turn (its stored plan and message) and runs only calls identical to the approved ones, once. Unknown, expired, reused or someone else's ids: 409 `confirmation_invalid`."
+                permission_mode: { type: string, enum: [ask, plan, edits, auto], nullable: true, description: "`ask` (absent) holds side effects for approval; `plan` approves the plan once; `edits` lets file edits run; `auto` runs everything but the always-ask list (Pro and Team; Free is answered as `ask`)." }
+                remember:
+                  type: array
+                  maxItems: 32
+                  items: { $ref: "#/components/schemas/RememberApproval" }
+                  description: "With `approval_ids`: rules to save for some of the approved calls."
+                max_output_tokens: { type: integer, minimum: 16, maximum: 8192, nullable: true }
+                temperature: { type: number, minimum: 0, maximum: 2, nullable: true }
+                context:
+                  type: array
+                  maxItems: 16
+                  items: { $ref: "#/components/schemas/ChatContextEntry" }
+                  description: "Evidence for this turn, carried on the DATA channel (fenced, guarded, tainting). Never put it in `message`, which is read as instructions."
+                response_schema: { type: object, additionalProperties: true, nullable: true, description: "Ask for one JSON value matching this schema (the ADR-025 subset; the top level must be an object). It is validated and repaired at most once, else 422 `output_invalid`. The value comes back in `data`." }
+                images:
+                  type: array
+                  maxItems: 8
+                  items: { $ref: "#/components/schemas/ChatImage" }
+                  description: "Images to understand alongside `message`. Described by the vision pool and given to the answer as DATA evidence; never stored."
+                use_chat_files: { type: boolean, default: true, description: "Offer this chat's attached files (`/chats/{session_id}/files`) to the turn. Ignored without `session_id`." }
+                repo: { type: string, maxLength: 201, pattern: "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$", description: "The GitHub repository (`owner/name`) this chat chose for engineering work. Grants nothing: every call still uses your own GitHub connection." }
+                desktop_task_isolation: { type: boolean, default: false, description: "Desktop IDE only: isolate this task's writes into a git worktree keyed by `session_id`. A no-op without a live desktop pairing." }
+                workspace_root: { type: string, maxLength: 1024, description: "Desktop IDE only: the workspace root the IDE shows, in the computer's own path syntax. Forwarded to the paired daemon as the `cwd` of every `run_command`." }
+                host_device_id: { type: string, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$", description: "Desktop IDE only: the device id of the daemon paired on this computer. Absent: the most recently connected one." }
+                remote_link_id: { type: string, minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9._:-]+$", description: "Desktop IDE only: this turn relays a message sent from the phone over that Remote Control link (it must be your own, else 404). It can only narrow what the turn may do." }
+            examples:
+              stock: { value: { agent: project, message: "How many units of product id 28 are in stock right now?" } }
+              latest_order: { value: { agent: project, message: "What is the status of the latest order (invoice)?" } }
+              structured:
+                summary: One JSON value back in `data`.
+                value:
+                  agent: project
+                  message: "How many units of product id 28 are in stock right now?"
+                  response_schema:
+                    type: object
+                    required: [units]
+                    properties: { units: { type: integer } }
+              approve_held_call:
+                summary: Resume a turn that held a call (ids come from its `pending_tool_calls`).
+                value: { agent: project, message: "Go ahead.", session_id: "<session_id>", approval_ids: ["<approval_id>"] }
+      responses:
+        "200": { $ref: "#/components/responses/ChatReply" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "The Super Admin access token (`aura_access` cookie of a console session). Lives 15 minutes."
+    googleIdToken:
+      type: http
+      scheme: bearer
+      description: A Google/Firebase ID token from a Google sign-in.
+  parameters:
+    ConnectorId:
+      name: connector_id
+      in: path
+      required: true
+      schema: { type: string, example: velvet-db }
+    Version:
+      name: version
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, example: 1 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string }
+      description: "Send a fresh unique value per logical request; the same key replays the first answer."
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+      description: Most items to return, newest first.
+  responses:
+    TokenPair:
+      description: A new token pair.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              access_token: { type: string }
+              refresh_token: { type: string }
+              token_type: { type: string, example: bearer }
+              expires_in: { type: integer, example: 900 }
+    Unauthorized:
+      description: "No bearer token, or the token is invalid or expired (`Access token expired`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: "The caller's role is not allowed. The connector, twin, blueprint, job and drift routes need a Super Admin; `GET /admin/approvals` needs an Admin."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    HealthReady:
+      description: "Readiness report. `checks.blueprint.state` is `core_only` with no blueprint, `active` with one (then `version`, `digest`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/HealthReady" }
+    ConnectorList:
+      description: Connectors, plus the kinds this install can register.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ConnectorList" }
+    ConnectorRegistered:
+      description: Registered in state `pending_approval`; `approval` is the request a Super Admin must decide.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ConnectorRegistered" }
+    ConnectorReply:
+      description: The connector after the call.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ConnectorReply" }
+    ConnectorDeleted:
+      description: "`deleted` is false when the id did not exist."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ConnectorDeleted" }
+    ConnectorHealthReply:
+      description: "`status: healthy`, `write_capable: false`, `findings: []` is what activation needs."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ConnectorHealthReply" }
+    ApprovalReply:
+      description: The approval request.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApprovalReply" }
+    ApprovalList:
+      description: Approvals, newest first as the store returns them (at most 50).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApprovalList" }
+    DiscoverReply:
+      description: A short `summary` and the full discovery `report` (the target system's own text; render it as text).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DiscoverReply" }
+    SnapshotReply:
+      description: "The twin version and the diff from the previous one. `created: false` means nothing changed and the latest version is returned."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/SnapshotReply" }
+    TwinVersionList:
+      description: Twin versions, newest first.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TwinVersionList" }
+    TwinVersionDetail:
+      description: One twin version with its elements.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TwinVersionDetail" }
+    TwinPlanReply:
+      description: The capability plan, recomputed on request. Nothing in it executes.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TwinPlanReply" }
+    TwinDiffReply:
+      description: The difference between two twin versions.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TwinDiff" }
+    BlueprintSummaryReply:
+      description: The blueprint version's summary.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/BlueprintSummaryReply" }
+    BlueprintList:
+      description: Blueprint versions, as summaries.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/BlueprintList" }
+    ActiveBlueprint:
+      description: "The live pointer plus readiness. `active` is null with no blueprint live (then `state` is `core_only`)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ActiveBlueprint" }
+    BlueprintDetail:
+      description: "`{summary, record, data_access}` (about 880 KB for VELVET v1)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/BlueprintDetail" }
+    EvaluateReply:
+      description: "The blueprint summary and the gate's verdict. A blocked blueprint is still HTTP 200: read `evaluation.passed` and `evaluation.blocking`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EvaluateReply" }
+    EvaluationReport:
+      description: The stored gate report, every case with its outcome and reason.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EvaluationReport" }
+    ActiveReply:
+      description: The live pointer after the change.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ActiveReply" }
+    JobReply:
+      description: The job.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/JobReply" }
+    JobList:
+      description: Jobs, newest first.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/JobList" }
+    Overview:
+      description: Everything the console's first screen shows.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Overview" }
+    DriftList:
+      description: Drift findings, as summaries.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DriftList" }
+    DriftFindingReply:
+      description: One finding in full.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DriftFindingReply" }
+    DriftCompileReply:
+      description: The finding (now `compiled`) and the summary of the new `proposed` blueprint.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/DriftCompileReply" }
+    ChatReply:
+      description: The turn's answer. Check `tools_used` and `tool_outcomes` to see which tools ran.
+      headers:
+        X-Correlation-Id: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ChatReply" }
+  schemas:
+    ConnectorRegister:
+      type: object
+      required: [id, kind, endpoint]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [postgres, mysql, sql_server, openapi] }
+        identity_mode: { type: string, example: service_account }
+        display_name: { type: string }
+        endpoint: { type: string }
+        secret: { type: string, description: Vaulted, never echoed. }
+        options:
+          type: object
+          properties:
+            user: { type: string }
+            sslmode: { type: string, enum: [disable, allow, prefer, require, verify-ca, verify-full] }
+            schemas: { type: string }
+        max_concurrency: { type: integer, default: 4 }
+        timeout_s: { type: number, default: 15 }
+        row_cap: { type: integer, default: 1000 }
+    RememberApproval:
+      type: object
+      required: [approval_id, scope]
+      properties:
+        approval_id: { type: string, minLength: 1, maxLength: 200 }
+        scope: { type: string, enum: [chat, always] }
+        pattern: { type: string, maxLength: 300, nullable: true }
+    ChatContextEntry:
+      type: object
+      required: [id, text]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        text: { type: string, minLength: 1, maxLength: 2000 }
+        source: { type: string, maxLength: 128, default: "" }
+    ChatImage:
+      type: object
+      required: [data_base64]
+      properties:
+        media_type: { type: string, maxLength: 64, default: "", description: "The client's claim. It is not trusted: the bytes are sniffed." }
+        data_base64: { type: string, minLength: 4, description: "Base64 of the image; a `data:...;base64,` prefix is tolerated." }
+        name: { type: string, maxLength: 200, nullable: true, description: "The file name, so its description can be named in the chat's files." }
+    CompileOptions:
+      type: object
+      additionalProperties: false
+      description: "Optional compile body. Any other key is refused."
+      properties:
+        allow_personal:
+          type: array
+          maxItems: 500
+          items: { type: string, maxLength: 512 }
+          description: "Twin ENTITY ids whose personal columns (contact, money, location) the tools may show. Secret columns are never shown."
+        role_bindings:
+          type: object
+          additionalProperties: { type: array, items: { type: string } }
+          description: "AURA role to the discovered source role ids it acts as. Without it every generated agent is open to all `project_data`."
+    DiscoverBudget:
+      type: object
+      properties:
+        max_objects: { type: integer, default: 5000, minimum: 1, maximum: 100000 }
+        sample_rows: { type: integer, default: 1000, minimum: 0, maximum: 100000 }
+        max_profiled_columns: { type: integer, default: 64, minimum: 0, maximum: 512 }
+        max_seconds: { type: number, default: 120, minimum: 1, maximum: 3600 }
+        sample_values: { type: boolean, default: false, description: "Keep false: discovery then reads structure and statistics, not row values." }
+    Error:
+      type: object
+      description: "The error envelope. `detail` repeats the same object."
+      properties:
+        error: { type: string, example: authentication_error }
+        message: { type: string, example: a bearer token is required }
+        retryable: { type: boolean }
+        details: { type: object, additionalProperties: true }
+        correlation_id: { type: string }
+        detail: { type: object, additionalProperties: true }
+    HealthReady:
+      type: object
+      description: Only the fields this collection reads are typed; the report carries more (`providers`, `redis`, `voice`, ...).
+      additionalProperties: true
+      properties:
+        healthy: { type: boolean }
+        environment: { type: string, example: production }
+        tools: { type: integer, description: "Registered tools, core plus the active blueprint's." }
+        prompts: { type: integer }
+        agents: { type: integer }
+        checks:
+          type: object
+          additionalProperties: true
+          properties:
+            blueprint: { $ref: "#/components/schemas/BlueprintReadiness" }
+            schema: { type: object, additionalProperties: true }
+    BlueprintReadiness:
+      type: object
+      required: [healthy, state]
+      properties:
+        healthy: { type: boolean }
+        state: { type: string, enum: [core_only, active, degraded] }
+        version: { type: integer, description: "Present with `state: active`." }
+        digest: { type: string }
+        reason: { type: string, description: "Present with `state: degraded`: the error class that stopped the load." }
+        knowledge: { type: object, additionalProperties: true, description: "Project knowledge sync report for the live version." }
+    Approval:
+      type: object
+      required: [id, kind, summary, artefact_digest, status, requested_at, expires_at, decided_by, decided_at, note, payload]
+      properties:
+        id: { type: string, example: apr_0123456789abcdef }
+        kind: { type: string, enum: [finetune, model_promotion, index_promotion, source_registration, connector_registration, blueprint_deployment] }
+        summary: { type: string }
+        artefact_digest: { type: string, description: "`sha256:<64 hex>` of what is being approved." }
+        status: { type: string, enum: [pending, approved, rejected, expired] }
+        requested_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, nullable: true }
+        decided_by: { type: string, nullable: true }
+        decided_at: { type: string, format: date-time, nullable: true }
+        note: { type: string }
+        payload: { type: object, additionalProperties: true, description: "What the reviewer needs; for `blueprint_deployment` it carries the gate report." }
+    ApprovalReply:
+      type: object
+      required: [approval]
+      properties:
+        approval: { $ref: "#/components/schemas/Approval" }
+    ApprovalList:
+      type: object
+      required: [approvals]
+      properties:
+        approvals: { type: array, items: { $ref: "#/components/schemas/Approval" } }
+    Connector:
+      type: object
+      required: [id, kind, identity_mode, display_name, endpoint, options, has_credential, max_concurrency, timeout_s, row_cap, digest, state, approval_id, registered_by, registered_at, activated_by, activated_at]
+      properties:
+        id: { type: string, example: velvet-db }
+        kind: { type: string, description: "One of `postgres`, `mysql`, `sql_server`, `openapi`, `files`, `git`, `native`; registration accepts the kinds in `supported_kinds`.", example: postgres }
+        identity_mode: { type: string, enum: [delegated, service_account] }
+        display_name: { type: string }
+        endpoint: { type: string, description: "Echoed as registered. It never carries the password." }
+        options: { type: object, additionalProperties: true }
+        has_credential: { type: boolean, description: "True when a secret is vaulted. The secret itself is never returned." }
+        max_concurrency: { type: integer }
+        timeout_s: { type: number }
+        row_cap: { type: integer }
+        digest: { type: string }
+        state: { type: string, enum: [pending_approval, active, disabled] }
+        approval_id: { type: string, nullable: true }
+        registered_by: { type: string }
+        registered_at: { type: string, format: date-time }
+        activated_by: { type: string, nullable: true }
+        activated_at: { type: string, format: date-time, nullable: true }
+    ConnectorReply:
+      type: object
+      required: [connector]
+      properties:
+        connector: { $ref: "#/components/schemas/Connector" }
+    ConnectorList:
+      type: object
+      required: [connectors, supported_kinds]
+      properties:
+        connectors: { type: array, items: { $ref: "#/components/schemas/Connector" } }
+        supported_kinds: { type: array, items: { type: string }, example: [mysql, openapi, postgres, sql_server] }
+    ConnectorRegistered:
+      type: object
+      required: [connector, approval]
+      properties:
+        connector: { $ref: "#/components/schemas/Connector" }
+        approval: { $ref: "#/components/schemas/Approval" }
+    ConnectorDeleted:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: { type: boolean }
+    ConnectorHealth:
+      type: object
+      required: [status, reason, write_capable, findings, latency_ms]
+      properties:
+        status: { type: string, enum: [healthy, degraded, unhealthy] }
+        reason: { type: string, nullable: true }
+        write_capable: { type: boolean, description: "True when the account can write. Activation refuses it." }
+        findings: { type: array, items: { type: string } }
+        latency_ms: { type: number, nullable: true }
+    ConnectorHealthReply:
+      type: object
+      required: [health]
+      properties:
+        health: { $ref: "#/components/schemas/ConnectorHealth" }
+    DiscoverReply:
+      type: object
+      required: [summary, report]
+      properties:
+        summary:
+          type: object
+          properties:
+            source_id: { type: string }
+            digest: { type: string }
+            counts: { type: object, additionalProperties: { type: integer }, description: "Artifacts found, by kind." }
+            truncated: { type: boolean, description: "True when the budget stopped discovery early." }
+            issues: { type: array, items: { type: object, additionalProperties: true } }
+        report: { type: object, additionalProperties: true }
+    TwinIssue:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, example: not_readable }
+        source_id: { type: string }
+        locator: { type: string, example: "table:public.\"orders_audit\"" }
+    TwinVersion:
+      type: object
+      required: [project_id, version, digest, created_at, created_by, counts, sources]
+      properties:
+        project_id: { type: string, example: p0 }
+        version: { type: integer, minimum: 1 }
+        digest: { type: string }
+        created_at: { type: string, format: date-time }
+        created_by: { type: string }
+        counts:
+          type: object
+          additionalProperties: { type: integer }
+          description: "Elements by kind: attribute, constraint, entity, event, metric, permission, relation, role, source."
+        sources: { type: object, additionalProperties: { type: string }, description: "Connector id to the digest of the discovery report it contributed." }
+        issues: { type: array, items: { $ref: "#/components/schemas/TwinIssue" }, description: "What discovery could not read." }
+        labeling:
+          type: object
+          additionalProperties: true
+          properties:
+            labeler: { type: string, nullable: true }
+            eligible: { type: integer }
+            model: { type: integer }
+            reused: { type: integer }
+            degraded: { type: integer }
+            seconds: { type: number }
+        parent_version: { type: integer, nullable: true }
+    TwinVersionList:
+      type: object
+      required: [versions]
+      properties:
+        versions: { type: array, items: { $ref: "#/components/schemas/TwinVersion" } }
+    TwinElement:
+      type: object
+      additionalProperties: true
+      required: [id, kind]
+      description: "A discovered fact. Labels and descriptions are the connected system's own text (or a model's proposal about it): render them as text."
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [attribute, constraint, entity, event, metric, permission, relation, role, source] }
+        source_id: { type: string }
+        locator: { type: string }
+        parent: { type: string, nullable: true }
+        properties: { type: object, additionalProperties: true }
+    TwinVersionDetail:
+      type: object
+      required: [version, digest, elements]
+      properties:
+        version: { $ref: "#/components/schemas/TwinVersion" }
+        digest: { type: string }
+        elements: { type: array, items: { $ref: "#/components/schemas/TwinElement" } }
+    TwinDiff:
+      type: object
+      additionalProperties: true
+      required: [summary]
+      properties:
+        summary:
+          type: object
+          required: [added, removed, changed, renames]
+          properties:
+            added: { type: integer }
+            removed: { type: integer }
+            changed: { type: integer }
+            renames: { type: integer }
+        project_id: { type: string }
+        from_version: { type: integer, nullable: true }
+        to_version: { type: integer }
+        from_digest: { type: string, nullable: true }
+        to_digest: { type: string }
+        added: { type: array, items: { type: string }, description: Element ids. }
+        removed: { type: array, items: { type: string }, description: Element ids. }
+        changed:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              kind: { type: string }
+              fields: { type: array, items: { type: string } }
+        renames:
+          type: array
+          items:
+            type: object
+            properties:
+              old_id: { type: string }
+              new_id: { type: string }
+              kind: { type: string }
+              score: { type: number }
+              reason: { type: string }
+    SnapshotReply:
+      type: object
+      required: [created, version, diff]
+      properties:
+        created: { type: boolean }
+        version: { $ref: "#/components/schemas/TwinVersion" }
+        diff: { $ref: "#/components/schemas/TwinDiff" }
+    TwinPlanReply:
+      type: object
+      required: [summary, digest, plan]
+      properties:
+        summary:
+          type: object
+          properties:
+            selected: { type: integer }
+            rejected: { type: integer }
+            agents: { type: integer }
+            by_capability: { type: object, additionalProperties: { type: integer } }
+            evidence_min: { type: integer }
+            evidence_mean: { type: number }
+        digest: { type: string }
+        plan: { type: object, additionalProperties: true, description: "Selected capabilities with evidence, rejections with reasons, and the composed agent proposals." }
+    BlueprintState:
+      type: string
+      enum: [proposed, evaluated, approved, active, superseded, rejected]
+    BlueprintSummary:
+      type: object
+      required: [version, state, digest, gate, approval_id, activated_at, twin_version, capabilities, templates, tools, agents, workflows, views, eval_cases, dropped, evaluation]
+      properties:
+        version: { type: integer, minimum: 1 }
+        state: { $ref: "#/components/schemas/BlueprintState" }
+        digest: { type: string }
+        gate: { type: string, nullable: true, description: "How it passed the gate: `ap8:enforce`, `ap8:advisory` or `ungated`. Null until evaluated.", example: "ap8:enforce" }
+        approval_id: { type: string, nullable: true }
+        activated_at: { type: string, format: date-time, nullable: true }
+        twin_version: { type: integer }
+        capabilities: { type: integer }
+        templates: { type: integer }
+        tools: { type: integer }
+        agents: { type: integer }
+        workflows: { type: integer }
+        views: { type: integer }
+        eval_cases: { type: integer }
+        dropped: { type: integer, description: "Items the compiler hid (secret and personal columns, and more); listed in `record.dropped`." }
+        evaluation:
+          type: object
+          nullable: true
+          properties:
+            passed: { type: boolean }
+            mode: { type: string, enum: [enforce, advisory] }
+            ran_at: { type: string, format: date-time }
+            blocking: { type: array, items: { type: string }, description: Gating suites that did not clear their floors. }
+    BlueprintSummaryReply:
+      type: object
+      required: [summary]
+      properties:
+        summary: { $ref: "#/components/schemas/BlueprintSummary" }
+    BlueprintList:
+      type: object
+      required: [blueprints]
+      properties:
+        blueprints: { type: array, items: { $ref: "#/components/schemas/BlueprintSummary" } }
+    DataAccessRow:
+      type: object
+      required: [connector, schema, table, entity, shown, secret, personal, personal_shown]
+      properties:
+        connector: { type: string }
+        schema: { type: string }
+        table: { type: string }
+        entity: { type: string, nullable: true, description: The twin entity id of the table. }
+        shown: { type: array, items: { type: string }, description: Columns the tools can show. }
+        secret: { type: array, items: { type: string }, description: Columns that are never shown. }
+        personal: { type: array, items: { type: string }, description: Columns hidden as personal data. }
+        personal_shown: { type: array, items: { type: string }, description: Personal columns shown because the compile allowed the table. }
+    BlueprintDetail:
+      type: object
+      required: [summary, record, data_access]
+      properties:
+        summary: { $ref: "#/components/schemas/BlueprintSummary" }
+        record:
+          type: object
+          additionalProperties: true
+          description: "The full record: `blueprint` (templates, tools, agents, views), `suites`, `dropped` (each hidden item with its reason), `evaluation`, `state`."
+        data_access: { type: array, items: { $ref: "#/components/schemas/DataAccessRow" } }
+    GateSuiteSummary:
+      type: object
+      properties:
+        gating: { type: boolean }
+        pass_rate: { type: number }
+        threshold: { type: number }
+        coverage: { type: number }
+        min_coverage: { type: number }
+        total: { type: integer }
+        ran: { type: integer }
+        passed: { type: integer }
+        ok: { type: boolean }
+    GateSummary:
+      type: object
+      required: [version, digest, mode, passed, ran_at, ran_by, duration_ms, blocking, suites]
+      properties:
+        version: { type: integer }
+        digest: { type: string }
+        mode: { type: string, enum: [enforce, advisory] }
+        passed: { type: boolean }
+        ran_at: { type: string, format: date-time }
+        ran_by: { type: string }
+        duration_ms: { type: number }
+        blocking: { type: array, items: { type: string } }
+        suites: { type: object, additionalProperties: { $ref: "#/components/schemas/GateSuiteSummary" }, description: By suite name. }
+    GateCaseResult:
+      type: object
+      required: [id, suite, outcome, reason]
+      properties:
+        id: { type: string }
+        suite: { type: string }
+        outcome: { type: string, enum: [passed, failed, not_run] }
+        reason: { type: string, description: "A code such as `ok`, `row_mismatch`, `replica_unavailable`." }
+        detail: { type: string }
+    GateReport:
+      type: object
+      additionalProperties: true
+      required: [project_id, version, digest, mode, passed, ran_at, ran_by, duration_ms, suites, cases]
+      properties:
+        project_id: { type: string }
+        version: { type: integer }
+        digest: { type: string }
+        mode: { type: string, enum: [enforce, advisory] }
+        passed: { type: boolean }
+        ran_at: { type: string, format: date-time }
+        ran_by: { type: string }
+        duration_ms: { type: number }
+        suites:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              name: { type: string }
+              gating: { type: boolean }
+              threshold: { type: number }
+              min_coverage: { type: number }
+              total: { type: integer }
+              ran: { type: integer }
+              passed: { type: integer }
+              ok: { type: boolean }
+        cases: { type: array, items: { $ref: "#/components/schemas/GateCaseResult" } }
+    EvaluateReply:
+      type: object
+      required: [summary, evaluation]
+      properties:
+        summary: { $ref: "#/components/schemas/BlueprintSummary" }
+        evaluation: { $ref: "#/components/schemas/GateSummary" }
+    EvaluationReport:
+      type: object
+      required: [summary, report]
+      properties:
+        summary: { $ref: "#/components/schemas/GateSummary" }
+        report: { $ref: "#/components/schemas/GateReport" }
+    ActivePointer:
+      type: object
+      required: [project_id, version, digest, activated_at, activated_by, previous_version]
+      properties:
+        project_id: { type: string, example: p0 }
+        version: { type: integer }
+        digest: { type: string }
+        activated_at: { type: string, format: date-time }
+        activated_by: { type: string }
+        previous_version: { type: integer, nullable: true, description: What a plain rollback returns to. }
+    ActiveReply:
+      type: object
+      required: [active]
+      properties:
+        active: { $ref: "#/components/schemas/ActivePointer" }
+    ActiveBlueprint:
+      allOf:
+        - { $ref: "#/components/schemas/BlueprintReadiness" }
+        - type: object
+          required: [active]
+          properties:
+            active:
+              allOf:
+                - { $ref: "#/components/schemas/ActivePointer" }
+              nullable: true
+    AdaptationJob:
+      type: object
+      required: [id, project_id, kind, state, requested_by, created_at, updated_at, finished_at, params, progress, result, error, cancel_requested]
+      properties:
+        id: { type: string }
+        project_id: { type: string }
+        kind: { type: string, enum: [snapshot, evaluate, drift_check] }
+        state: { type: string, enum: [queued, running, succeeded, failed, cancelled, interrupted] }
+        requested_by: { type: string }
+        created_at: { type: string, format: date-time, nullable: true }
+        updated_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+        params: { type: object, additionalProperties: true }
+        progress: { type: object, additionalProperties: true, description: "`{step, done, total}` while it runs.", example: { step: evaluating, done: 120, total: 261 } }
+        result: { type: object, additionalProperties: true, nullable: true }
+        error: { type: string, nullable: true, description: A short code or sentence safe to show an operator. }
+        cancel_requested: { type: boolean }
+    JobReply:
+      type: object
+      required: [job]
+      properties:
+        job: { $ref: "#/components/schemas/AdaptationJob" }
+    JobList:
+      type: object
+      required: [jobs]
+      properties:
+        jobs: { type: array, items: { $ref: "#/components/schemas/AdaptationJob" } }
+    Overview:
+      type: object
+      required: [active, latest_twin, drift, jobs]
+      properties:
+        active:
+          allOf:
+            - { $ref: "#/components/schemas/ActivePointer" }
+          nullable: true
+        latest_twin:
+          allOf:
+            - { $ref: "#/components/schemas/TwinVersion" }
+          nullable: true
+        drift:
+          type: object
+          required: [interval_s, open, paused_tools]
+          properties:
+            interval_s: { type: number, description: "Seconds between drift checks; 0 when the watch is off." }
+            open: { type: integer, description: "Open findings (counts up to 50)." }
+            paused_tools: { type: integer }
+        jobs: { type: array, items: { $ref: "#/components/schemas/AdaptationJob" }, description: The 10 most recent. }
+    DriftSummary:
+      type: object
+      required: [id, state, found_at, from_twin, to_twin, active_version, changes, paused_tools, review_tools, documents, compiled_version]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [open, compiled, dismissed, resolved] }
+        found_at: { type: string, format: date-time, nullable: true }
+        from_twin: { type: integer, description: The twin the live blueprint was compiled from. }
+        to_twin: { type: integer, description: The twin this check saw. }
+        active_version: { type: integer }
+        changes: { type: object, additionalProperties: { type: integer }, description: "Count by change: added, removed, changed, renamed." }
+        paused_tools: { type: integer, description: Live tools paused because what they read is gone or renamed. }
+        review_tools: { type: integer, description: Live tools whose source changed shape but still exists. }
+        documents: { type: integer }
+        compiled_version: { type: integer, nullable: true }
+    DriftFinding:
+      allOf:
+        - { $ref: "#/components/schemas/DriftSummary" }
+        - type: object
+          required: [project_id, change_list, affected_tools, document_list, decided_by, decided_at]
+          properties:
+            project_id: { type: string }
+            change_list:
+              type: array
+              description: "Names are the connected system's identifiers: render as text."
+              items:
+                type: object
+                additionalProperties: true
+                properties:
+                  element: { type: string }
+                  kind: { type: string }
+                  change: { type: string, enum: [added, removed, changed, renamed] }
+                  name: { type: string }
+                  fields: { type: array, items: { type: string } }
+                  new_element: { type: string }
+            affected_tools:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+                properties:
+                  tool: { type: string }
+                  capability: { type: string }
+                  effect: { type: string, enum: [paused, review] }
+            document_list:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+                properties:
+                  element: { type: string }
+                  name: { type: string }
+            decided_by: { type: string, nullable: true }
+            decided_at: { type: string, format: date-time, nullable: true }
+    DriftList:
+      type: object
+      required: [findings]
+      properties:
+        findings: { type: array, items: { $ref: "#/components/schemas/DriftSummary" } }
+    DriftFindingReply:
+      type: object
+      required: [finding]
+      properties:
+        finding: { $ref: "#/components/schemas/DriftFinding" }
+    DriftCompileReply:
+      type: object
+      required: [finding, summary]
+      properties:
+        finding: { $ref: "#/components/schemas/DriftFinding" }
+        summary: { $ref: "#/components/schemas/BlueprintSummary" }
+    ChatReply:
+      type: object
+      additionalProperties: true
+      required: [message, citations, sources, confidence, tools_used, tool_outcomes, needs_confirmation, pending_tool_calls, actions, plan, plan_mode, resolved_agent, correlation_id, turn_id, usage, provider, model, cached, degraded]
+      properties:
+        message: { type: string }
+        citations: { type: array, items: { type: string } }
+        sources: { type: array, items: { type: object, additionalProperties: true }, description: The citations as readable cards, cited first. }
+        confidence: { type: number, nullable: true }
+        tools_used: { type: array, items: { type: string }, description: "Tool names only. A blueprint tool is `bp<version>_...`." }
+        tool_outcomes:
+          type: array
+          items:
+            type: object
+            required: [tool, outcome]
+            properties:
+              tool: { type: string }
+              outcome: { type: string, enum: [done, failed, refused, awaiting_approval] }
+              error_kind: { type: string, description: "Only on `failed` and `refused`." }
+        needs_confirmation: { type: array, items: { type: string } }
+        pending_tool_calls: { type: array, items: { type: object, additionalProperties: true } }
+        actions: { type: array, items: { type: object, additionalProperties: true } }
+        plan: { type: array, items: { type: object, additionalProperties: true } }
+        plan_mode:
+          type: object
+          description: What the turn decided about planning, and why.
+          properties:
+            requested: { type: string, enum: [auto, plan, fast, review], nullable: true, description: "Echo of the request's `plan_mode`; null when none was sent." }
+            effective: { type: string, example: default }
+            reason: { type: string, example: heuristics }
+            planned: { type: boolean }
+            awaiting_approval: { type: boolean, description: "True when a plan is held for review." }
+            planning_failed: { type: boolean }
+        resolved_agent: { type: string, nullable: true, example: project }
+        agent_run_id: { type: string, nullable: true }
+        correlation_id: { type: string }
+        turn_id: { type: string }
+        usage:
+          type: object
+          properties:
+            prompt_tokens: { type: integer }
+            completion_tokens: { type: integer }
+            cost_usd: { type: number }
+        provider: { type: string, nullable: true }
+        model: { type: string, nullable: true }
+        cached: { type: boolean }
+        degraded: { type: boolean }
+        data: { type: object, additionalProperties: true, description: "Present only when the request sent `response_schema`: the validated JSON value." }
