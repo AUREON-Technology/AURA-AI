@@ -59,6 +59,8 @@ __all__ = [
     "BLUEPRINT_AGENT_PROMPT",
     "GENERATED_AGENT_PREFIX",
     "generated_agent_prefix",
+    "visible_agents",
+    "visible_tool_names",
 ]
 
 logger = get_logger("adaptation.runtime")
@@ -263,6 +265,36 @@ class ActiveBlueprint:
 
     def __len__(self) -> int:
         return len(self._snapshot)
+
+
+def visible_agents(agents: Iterable[AgentSpec], capabilities: Iterable[str]) -> list[AgentSpec]:
+    """The agents a caller may know exist, for the routes every signed-in person can read.
+
+    A core persona is public even when the caller cannot use it (the app greys it out). A generated
+    one is not: its id, its tool names and its required capability name the company and describe its
+    system, so it is there only for a caller who holds that capability, and absent -- not refused --
+    for everyone else. On the shared routes nobody holds a company's capability; its members read
+    ``/blueprint/<company>/agents``."""
+    held = frozenset(capabilities)
+    return [spec for spec in agents
+            if not spec.id.startswith(GENERATED_AGENT_PREFIX) or spec.required_capabilities.issubset(held)]
+
+
+def visible_tool_names(tools: Any, capabilities: Iterable[str]) -> frozenset[str]:
+    """The registered tool names a caller may learn from a "no such tool" answer: all of them but the
+    generated tools of a project they hold no capability for (the same rule as :func:`visible_agents`)."""
+    held = frozenset(capabilities)
+
+    def hidden(name: str) -> bool:
+        if not name.startswith("bp"):
+            return False
+        try:
+            spec = tools.spec(name)
+        except AuraError:  # off by the allow or deny list: the callers already handle that name
+            return False
+        return "blueprint" in spec.tags and spec.required_capability not in held
+
+    return frozenset(name for name in tools.names() if not hidden(name))
 
 
 # ------------------------------------------------------------------------------- tools

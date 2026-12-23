@@ -32,6 +32,7 @@ __all__ = [
     "normalize_email",
     "company_tag",
     "company_capability",
+    "is_company_capability",
     "company_role_prefix",
     "company_selection_prefix",
     "validate_company_id",
@@ -98,6 +99,12 @@ def company_tag(company_id: str) -> str:
 def company_capability(company_id: str) -> str:
     """The capability that opens one company's generated agents and tools."""
     return "project_data" if company_id == LEGACY_PROJECT_ID else f"project:{company_id}"
+
+
+def is_company_capability(capability: str) -> bool:
+    """Whether ``capability`` belongs to a named company (not the legacy project): held on that
+    company's own routes only, so nothing that serves everybody may offer what needs it."""
+    return capability.startswith("project:")
 
 
 def company_selection_prefix(company_id: str) -> str:

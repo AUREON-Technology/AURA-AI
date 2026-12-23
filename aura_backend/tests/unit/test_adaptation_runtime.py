@@ -642,4 +642,5 @@ def test_the_lifecycle_through_the_api(monkeypatch) -> None:
         assert client.get("/api/v3/admin/blueprints/2").json()["record"]["state"] == "superseded"
         personas = client.get("/api/v3/agents")
         assert personas.status_code == 200
-        assert "bp_project" in {p["id"] for p in personas.json()["agents"]}
+        # live, but listed only for a caller who may use it: this Super Admin holds no project_data
+        assert "bp_project" not in {p["id"] for p in personas.json()["agents"]}

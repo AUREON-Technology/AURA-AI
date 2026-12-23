@@ -31,7 +31,8 @@ CLIENT_DIRS = {"flutter": (ROOT / "aura_client" / "lib", (".dart",)),
                "hostd": (ROOT / "aura_hostd", (".dart",))}
 # Test code is not a caller (audit FSA-083): a Playwright spec or a daemon test that spells an API
 # path proves nothing about the shipped app.
-SKIP_PARTS = {"node_modules", ".next", "build", ".dart_tool", "test", "tests", "e2e", "integration_test"}
+# Nor is the console's text: a hint on a form that spells a path calls nothing.
+SKIP_PARTS = {"node_modules", ".next", "build", ".dart_tool", "test", "tests", "e2e", "integration_test", "i18n"}
 
 #: What the heuristic cannot tell, stated in the document rather than guessed at (audit FSA-083).
 METHOD_NOTE = (
@@ -47,6 +48,8 @@ METHOD_NOTE = (
 # A pattern ending in `$` explains exactly that route; one ending in `/` explains everything under
 # it; any other explains the route and its own sub-resources (`/x`, `/x/...`), never a sibling that
 # merely shares the spelling (`/xy`). See triage_note().
+_DEFAULT_COMPANY = ("not needed by the console: it calls the same route per company, /admin/blueprint/{company}/...; this path is "
+                    "the default company's alias, kept for scripts and for a console older than companies (ADR-086)")
 TRIAGE = (
     ("/api/v3/integrations/github/callback", "server-only: OAuth redirect target, reached by the browser"),
     ("/api/v3/billing/fawry/notify", "server-only: Fawry's server notification (SaaS P1-D1)"),
@@ -66,9 +69,16 @@ TRIAGE = (
     ("/api/v3/host/status", "not needed by the app: the phone and web read connected, remote_control and roots from GET /host/folders; this adds only device_id, protocol and reachable, which no screen shows (api/engineering_ops.py)"),
     ("/api/v3/agents/{agent_id}/config", "not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py)"),
     ("/api/v3/knowledge/graph", "to wire: knowledge-graph read API (wave 2) has no view yet"),
-    ("/api/v3/admin/connectors", "to wire: Console Project Factory is Track AP phase AP9"),
-    ("/api/v3/admin/twin", "to wire: Console twin browser and diff are Track AP phase AP9"),
-    ("/api/v3/admin/blueprints", "to wire: Console blueprint review and deploy are Track AP phase AP9"),
+    ("/api/v3/admin/connectors", _DEFAULT_COMPANY),
+    ("/api/v3/admin/twin", _DEFAULT_COMPANY),
+    ("/api/v3/admin/blueprints", _DEFAULT_COMPANY),
+    ("/api/v3/admin/adaptation", _DEFAULT_COMPANY),
+    ("/api/v3/admin/blueprint/{company}/twin", "to wire: the console starts a snapshot as a job and has no twin browser or diff yet (Track AP phase AP9); the VELVET runbook calls these by hand"),
+    ("/api/v3/admin/blueprint/{company}/connectors", "to wire: the console has no button for removing, reading one or discovering a single connector (Track AP phase AP9); the VELVET runbook calls these by hand"),
+    ("/api/v3/admin/blueprint/{company}/blueprints/{version}/evaluate$", "not needed by the console: it runs the evaluation as a background job, because the edge cuts this call at 300 seconds"),
+    ("/api/v3/admin/blueprint/{company}/adaptation/jobs$", "to wire: the console follows the job it started and has no list of past jobs"),
+    ("/api/v3/admin/companies/{slug}$", "not needed by the console: the Companies page reads the list, which carries the same fields"),
+    ("/api/v3/blueprint/", "to wire: the company chat, agents and tools (ADR-086) are for the company's own system to call; no AURA app has a company screen yet (docs/plans/blueprint-companies_plan.md, out of scope)"),
     ("/api/v3/admin/", "to wire: admin console page missing for this route"),
     ("/api/v3/learning/", "operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these"),
     ("/api/v3/admin/jobs/", "not needed by the console: a legacy Celery AsyncResult poll, and no console action returns a Celery task id; the console's runInBackground polls /admin/operations/{id}"),
@@ -130,6 +140,12 @@ def routes() -> list[tuple[str, str]]:
 _OPEN_WRAPPER = re.compile(r"\b(?:api|stepUp\.write)(?:<.*>)?\(\s*$")
 
 
+# The console's Project Factory pages build every path on `companyBase(company)`
+# (aura_admin/src/lib/adaptation.ts), kept in a `base` variable. Read both as the prefix they stand for.
+_COMPANY_BASE = "/api/v3/admin/blueprint/${company}"
+_COMPANY_CALL = re.compile(r"\$\{companyBase\([^)]*\)\}")
+
+
 _VERBS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 # A verb written as data next to a call: `method: 'POST'`, or `_call('POST', path)`.
 _VERB_DATA = re.compile(r"(?:method\s*:\s*|\(\s*)[\"'](GET|POST|PUT|PATCH|DELETE)[\"']")
@@ -179,7 +195,11 @@ def scan_tree(base: Path, exts: tuple[str, ...], *, root: Path = ROOT) -> list[t
         rel = path.relative_to(root).as_posix()
         carry = ""
         raw = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        names_base = any("base = companyBase(" in line for line in raw)
         for i, line in enumerate(raw, 1):
+            line = _COMPANY_CALL.sub(lambda _: _COMPANY_BASE, line)
+            if names_base:
+                line = line.replace("${base}", _COMPANY_BASE)
             text = carry + line.lstrip() if carry else line
             carry = "api(" if _OPEN_WRAPPER.search(line) else ""
             if "/" in text:

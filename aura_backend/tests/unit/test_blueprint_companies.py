@@ -369,6 +369,9 @@ class TestCompanyRoutes:
     def test_everyone_else_gets_the_same_404(self, world) -> None:
         refused = [
             world.call("bob", "get", "/api/v3/blueprint/velvet/agents"),    # a member of another company
+            world.call("bob", "get", "/api/v3/blueprint/velvet/tools"),
+            world.call("bob", "post", "/api/v3/blueprint/velvet/chat", json={"message": "hi"}),
+            world.call("bob", "post", "/api/v3/blueprint/velvet/chat/stream", json={"message": "hi"}),
             world.call("ann", "get", "/api/v3/blueprint/acme/agents"),
             world.call("eve", "get", "/api/v3/blueprint/velvet/agents"),    # listed, but unverified
             world.call("zed", "get", "/api/v3/blueprint/velvet/tools"),     # a member of nothing
@@ -454,6 +457,52 @@ class TestCompanyRoutes:
         agent = f"{generated_agent_prefix('velvet')}project"
         response = world.call("ann", "post", "/api/v3/chat", json={"message": "hi", "agent": agent, "use_tools": False})
         assert response.status_code == 200 and response.json()["resolved_agent"] == "orchestrator"
+
+    def test_the_shared_agent_routes_never_name_a_company(self, world) -> None:
+        """Every signed-in person reads ``/agents``: a company's agents, tools and capability must not
+        be in it, whoever asks -- members use the company's own ``/agents`` and ``/tools``."""
+        agent = f"{generated_agent_prefix('velvet')}project"
+        tool = world.call("ann", "get", "/api/v3/blueprint/velvet/tools").json()["tools"][0]["name"]
+        leaks = ("velvet", "acme", company_tag("velvet"), company_tag("acme"))
+        for who in ("zed", "ann", "root"):
+            listed = world.call(who, "get", "/api/v3/agents")
+            assert listed.status_code == 200 and "orchestrator" in {a["id"] for a in listed.json()["agents"]}
+            assert not [name for name in leaks if name in listed.text], who
+            catalog = world.call(who, "get", "/api/v3/tools")
+            assert catalog.status_code == 200 and not [name for name in leaks if name in catalog.text], who
+        # what every model is offered: the delegation tool's list of agents
+        assert not [name for name in leaks if name in str(world.container.tools.spec("delegate_to_agent"))]
+        # asked for by its exact id, it answers as an id that does not exist
+        gone = world.call("zed", "get", "/api/v3/agents/bp_nobody_project")
+        assert gone.status_code == 404
+        for method, path, body in (
+            ("get", f"/api/v3/agents/{agent}", None), ("post", f"/api/v3/agents/{agent}/clone", {}),
+            ("patch", f"/api/v3/agents/{agent}", {"name": "x"}), ("delete", f"/api/v3/agents/{agent}", None),
+        ):
+            refused = world.call("zed", method, path, **({} if body is None else {"json": body}))
+            assert refused.status_code == 404 and refused.json()["message"] == gone.json()["message"], (method, refused.text)
+        # and the error that lists what a custom agent may be built on does not name it either
+        base = {"name": "mine", "base_agent": "nope"}
+        unknown = world.call("zed", "post", "/api/v3/agents", json=base)
+        assert unknown.status_code == 422 and not [name for name in leaks if name in unknown.text]
+        copied = world.call("zed", "post", "/api/v3/agents", json={**base, "base_agent": agent})
+        assert copied.status_code == 422 and copied.json()["message"] == unknown.json()["message"].replace("nope", agent)
+        # nor does naming one of its tools tell it from a tool that does not exist
+        answers = [world.call("zed", "post", "/api/v3/permissions/rules",
+                              json={"effect": "ask", "tool": name, "scope": "chat", "session_id": "s1"})
+                   for name in (tool, "no_such_tool")]
+        assert [a.status_code for a in answers] == [404, 404]
+        listed = [world.call("zed", "post", "/api/v3/agents", json={"name": "n", "base_agent": "orchestrator",
+                                                                    "allowed_tools": [name]})
+                  for name in (tool, "no_such_tool")]
+        assert [a.status_code for a in listed] == [422, 422] and listed[0].json()["message"] == listed[1].json()["message"]
+
+    def test_the_original_projects_agent_is_listed_only_for_people_who_may_use_it(self, world) -> None:
+        world.client.portal.call(world.go_live, "p0")
+        assert "bp_project" in world.container.agents
+        listed = world.call("zed", "get", "/api/v3/agents")
+        assert "bp_project" not in listed.text and "bp1_" not in listed.text and "project_data" not in listed.text
+        assert world.call("zed", "get", "/api/v3/agents/bp_project").status_code == 404
 
     def test_public_readiness_counts_companies_but_never_names_them(self, world) -> None:
         # open to anyone, no sign-in: it must not let a stranger list the companies

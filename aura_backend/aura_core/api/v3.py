@@ -2206,7 +2206,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 unavailable.append(entry)
             return usable, unavailable
 
-        agent_tools = {spec.id: _agent_tools(spec) for spec in container.agents}
+        from ..adaptation.runtime import visible_agents
+
+        # A company's agents name it and its tools: only a caller who may use them sees them.
+        visible = visible_agents(container.agents, caps)
+        agent_tools = {spec.id: _agent_tools(spec) for spec in visible}
         execution = await _execution_block(caller, by_role="engineer_agent" in granted(caller),
                                            entitled="engineer_agent" in caps)
         serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
@@ -2250,7 +2254,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                             else True
                         ),
                     }
-                    for spec in container.agents
+                    for spec in visible
                 ],
                 "engineer_workspaces": engineer_elsewhere,
                 "custom_agents": await _custom_agents_summary(caller),
@@ -3614,7 +3618,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .agents import register_agent_ops
 
     register_agent_ops(
-        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
         JSONResponse=JSONResponse,
     )
 
@@ -3711,7 +3715,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .permissions import register_permission_routes
 
     register_permission_routes(
-        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request, paid=permissions_paid,
     )
 
