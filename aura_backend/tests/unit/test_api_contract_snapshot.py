@@ -32,7 +32,7 @@ SNAPSHOT = Path(__file__).resolve().parents[3] / "docs" / "schemas" / "api-v3-op
 
 #: Operations whose success response declares no schema, as of this file. Lower it when you type
 #: a route; never raise it.
-UNTYPED_CEILING = 185
+UNTYPED_CEILING = 164
 
 _HEADER = (
     "# The v3 HTTP contract, one line per operation: method, path, query parameters, request body,\n"

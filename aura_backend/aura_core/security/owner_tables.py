@@ -139,6 +139,11 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
        "project-scoped (project_id), platform data; decided_by is an operator subject"),
     _t("aura_connectors", ERASE_RETAINED,
        "project-scoped (project_id), platform data; registered_by is an operator subject"),
+    _t("aura_adaptation_companies", ERASE_RETAINED,
+       "platform data: a named blueprint project; created_by is an operator subject"),
+    _t("aura_adaptation_company_members", ERASE_RETAINED,
+       "operator-managed access list: the email is one a Super Admin typed, not tied to the person's "
+       "account, and is removed by a Super Admin; added_by is an operator subject"),
     _t("aura_prompt_pins", ERASE_RETAINED, "operator prompt rollback pins; pinned_by is an operator"),
     _t("aura_approvals", ERASE_RETAINED, "operator approval ledger; decided_by is an operator"),
     _t("aura_control_changes", ERASE_RETAINED, "control-plane change log; actor is an operator"),
@@ -226,7 +231,8 @@ _EXPORT: dict[str, tuple[str, str]] = {
 _EXPORT.update({
     t: (_X, _OPS) for t in (
         "aura_adaptation_blueprints", "aura_adaptation_twin_versions", "aura_adaptation_blueprint_active",
-        "aura_adaptation_jobs", "aura_adaptation_drift", "aura_connectors", "aura_prompt_pins", "aura_approvals", "aura_control_changes",
+        "aura_adaptation_jobs", "aura_adaptation_drift", "aura_connectors", "aura_adaptation_companies",
+        "aura_adaptation_company_members", "aura_prompt_pins", "aura_approvals", "aura_control_changes",
         "aura_control_step_up", "aura_price_versions", "aura_sales", "aura_service_keys",
         "aura_store_bindings", "aura_workspace_discounts", "aura_billing_contacts",
         "aura_workspace_entitlements", "aura_plan_tool_caps", "aura_plan_limits", "aura_client_min_builds",

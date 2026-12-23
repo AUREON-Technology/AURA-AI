@@ -70,6 +70,7 @@ def register_agent_ops(
     *,
     principal: Callable,
     idempotent: list,
+    granted: Callable,
     Depends: Any,
     JSONResponse: Any,
 ) -> None:
@@ -124,8 +125,14 @@ def register_agent_ops(
         if not decision.allowed:
             raise RateLimitedError("too many agent changes; try again in a minute", retry_after=decision.retry_after_s)
 
-    def builtin(agent_id: str) -> Any:
-        return next((spec for spec in container.agents if spec.id == agent_id), None)
+    def visible(caller: Any) -> list[Any]:
+        """The built-in agents this caller may know exist (a company's are its members' alone)."""
+        from ..adaptation.runtime import visible_agents
+
+        return visible_agents(container.agents, granted(caller))
+
+    def builtin(caller: Any, agent_id: str) -> Any:
+        return next((spec for spec in visible(caller) if spec.id == agent_id), None)
 
     def check_field(call: Callable[[], Any]) -> Any:
         try:
@@ -133,26 +140,28 @@ def register_agent_ops(
         except CustomAgentError as exc:
             raise ValidationError(exc.message, details={"field": exc.field}) from None
 
-    def check_base(base_id: str) -> Any:
+    def check_base(caller: Any, base_id: str) -> Any:
         if base_id in FORBIDDEN_BASE_AGENTS:
             raise ValidationError(
                 f"no custom agent can be built on {base_id!r}: it runs code under consent and plan gates "
                 "that a copy must not carry", details={"field": "base_agent"},
             )
-        spec = builtin(base_id)
+        spec = builtin(caller, base_id)
         if spec is None:
             raise ValidationError(
                 f"{base_id!r} is not a built-in agent", details={"field": "base_agent",
-                                                                  "built_in": sorted(s.id for s in container.agents)},
+                                                                  "built_in": sorted(s.id for s in visible(caller))},
             )
         return spec
 
-    def check_tools(base: Any, tools: tuple[str, ...] | None) -> None:
+    def check_tools(caller: Any, base: Any, tools: tuple[str, ...] | None) -> None:
         """A list names real tools, all inside what the base persona permits. Told at write time;
         the turn re-intersects against the base anyway, so this is never the only guard."""
         if tools is None:
             return
-        unknown = unknown_tools(tools, container.tools.names())
+        from ..adaptation.runtime import visible_tool_names
+
+        unknown = unknown_tools(tools, visible_tool_names(container.tools, granted(caller)))
         if unknown:
             raise ValidationError("these are not tools this server has", details={"field": "allowed_tools", "tools": unknown})
         outside = sorted(name for name in tools if not base.permits_tool(name))
@@ -198,8 +207,8 @@ def register_agent_ops(
             raise NotFoundError("agent not found", details={"agent_id": agent_id})
         return agent
 
-    def refuse_builtin(agent_id: str) -> None:
-        if builtin(agent_id) is not None:
+    def refuse_builtin(caller: Any, agent_id: str) -> None:
+        if builtin(caller, agent_id) is not None:
             raise AuthorizationError(
                 f"{agent_id!r} is a built-in agent and cannot be changed or deleted; clone it to make your own",
                 details={"agent_id": agent_id},
@@ -216,7 +225,7 @@ def register_agent_ops(
 
     @router.get("/agents/{agent_id}")
     async def get_agent(agent_id: str, caller: Any = Depends(principal)) -> Any:
-        spec = builtin(agent_id)
+        spec = builtin(caller, agent_id)
         if spec is not None:
             return JSONResponse(content=builtin_view(spec))
         agent = await owned(caller, agent_id)
@@ -226,12 +235,12 @@ def register_agent_ops(
     async def create_agent(payload: CreateAgent, caller: Any = Depends(principal)) -> Any:
         user = person_only(caller)
         await write_budget(caller)
-        base = check_base(payload.base_agent)
+        base = check_base(caller, payload.base_agent)
         name = check_field(lambda: clean_name(payload.name))
         description = check_field(lambda: clean_description(payload.description))
         instruction = check_field(lambda: clean_instruction(payload.instruction))
         tools = check_field(lambda: clean_tools(payload.allowed_tools))
-        check_tools(base, tools)
+        check_tools(caller, base, tools)
         risk = check_risk(base, payload.risk_ceiling)
         now = datetime.now(timezone.utc)
         agent = await save_new(CustomAgent(
@@ -243,11 +252,11 @@ def register_agent_ops(
 
     async def rewrite(caller: Any, agent_id: str, *, fields: dict[str, Any]) -> Any:
         """Apply ``fields`` (already the new values) to the caller's custom agent and store it."""
-        refuse_builtin(agent_id)
+        refuse_builtin(caller, agent_id)
         user = person_only(caller)
         await write_budget(caller)
         current = await owned(caller, agent_id)
-        base = builtin(current.base_agent_id)
+        base = builtin(caller, current.base_agent_id)
         if base is None:  # the persona it was built on no longer exists: it cannot run, so it cannot be edited into health
             raise ConflictError("this agent's base persona no longer exists", details={"base_agent": current.base_agent_id})
         merged = {
@@ -255,7 +264,7 @@ def register_agent_ops(
             "allowed_tools": current.allowed_tools, "risk_ceiling": current.risk_ceiling,
         }
         merged.update(fields)
-        check_tools(base, merged["allowed_tools"])
+        check_tools(caller, base, merged["allowed_tools"])
         merged["risk_ceiling"] = check_risk(base, merged["risk_ceiling"])
         replacement = CustomAgent(
             id=current.id, owner_id=user, base_agent_id=current.base_agent_id,
@@ -297,7 +306,7 @@ def register_agent_ops(
 
     @router.delete("/agents/{agent_id}", dependencies=idempotent)
     async def delete_agent(agent_id: str, caller: Any = Depends(principal)) -> Any:
-        refuse_builtin(agent_id)
+        refuse_builtin(caller, agent_id)
         user = person_only(caller)
         await write_budget(caller)
         if not (is_custom_agent_id(agent_id) and await store.delete(user, agent_id)):
@@ -309,9 +318,9 @@ def register_agent_ops(
         user = person_only(caller)
         await write_budget(caller)
         requested = check_field(lambda: clean_name(payload.name)) if payload is not None and payload.name is not None else None
-        source = builtin(agent_id)
+        source = builtin(caller, agent_id)
         if source is not None:
-            check_base(source.id)
+            check_base(caller, source.id)
             template = dict(base_agent_id=source.id, description="", instruction="", allowed_tools=None, risk_ceiling=None)
             default_name = source.name
         else:

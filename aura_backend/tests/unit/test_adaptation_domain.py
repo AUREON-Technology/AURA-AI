@@ -47,6 +47,7 @@ from aura_core.domain.blueprint import (
     check_against_twin,
     generated_tool_name,
 )
+from aura_core.domain.companies import company_tag
 from aura_core.domain.connectors import ConnectorKind, IdentityMode
 from aura_core.domain.context import ContextBundle, ContextItem, ContextSection
 from aura_core.domain.errors import ConflictError, ValidationError
@@ -457,7 +458,11 @@ class TestBlueprintInvariants:
     def test_generated_tool_names_satisfy_toolspec_and_provider_limits(self) -> None:
         blueprint = _blueprint()
         registered = blueprint.tool_registry_names()
-        assert registered == {"employee_search": "bp1_employee_search"}
+        # the fixture's project ("hr") is a company, so its tag is in the name (ADR-086) ...
+        assert registered == {"employee_search": f"bpc_{company_tag('hr')}_v1_employee_search"}
+        # ... and the project every install had before companies keeps the old one
+        legacy = _blueprint(project=replace(blueprint.project, id="p0"))
+        assert legacy.tool_registry_names() == {"employee_search": "bp1_employee_search"}
         longest = generated_tool_name(99_999, "t" * 48)
         assert len(longest) <= 64
         ToolSpec(name=longest, description="namespaced generated tool")  # ToolSpec's own name rule

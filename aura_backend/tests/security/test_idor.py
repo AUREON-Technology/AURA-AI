@@ -358,6 +358,10 @@ COVERED = {
         "TestSkills::test_bob_cannot_dismiss_alices_proposal",
     ("DELETE", "/api/v3/skills/{skill_id}"):
         "TestSkills::test_bob_cannot_remove_alices_skill",
+    **{(method, f"/api/v3/blueprint/{{company}}/{route}"):
+           "tests/unit/test_blueprint_companies.py::TestCompanyRoutes::test_everyone_else_gets_the_same_404 -- it "
+           "needs the adaptation layer on and two live companies, which this file's app has not"
+       for method, route in (("GET", "agents"), ("GET", "tools"), ("POST", "chat"), ("POST", "chat/stream"))},
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",

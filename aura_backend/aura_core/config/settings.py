@@ -2215,6 +2215,9 @@ class AdaptationSettings:
     drift_interval_s: float = 0.0
     #: A running background job whose heartbeat is older than this reads back as interrupted.
     job_stale_s: float = 300.0
+    #: The company the unscoped admin routes (``/api/v3/admin/connectors`` ...) act on. Empty: the
+    #: only company there is, else the legacy project ``p0`` (ADR-019 amended).
+    default_company: str = ""
 
     @classmethod
     def from_env(cls) -> "AdaptationSettings":
@@ -2232,6 +2235,7 @@ class AdaptationSettings:
             git_root=(_env("ADAPTATION_GIT_ROOT", "") or "").strip(),
             drift_interval_s=_drift_interval(_float("ADAPTATION_DRIFT_INTERVAL_S", 0.0)),
             job_stale_s=max(60.0, _float("ADAPTATION_JOB_STALE_S", 300.0)),
+            default_company=(_env("ADAPTATION_DEFAULT_COMPANY", "") or "").strip().lower(),
         )
 
 

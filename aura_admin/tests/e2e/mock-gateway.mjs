@@ -578,6 +578,30 @@ function connectorApproval() {
   };
 }
 
+// Companies (blueprint companies plan, 2026-12-22; aura_core/api/admin_companies.py): two of them,
+// the live `velvet` and the pre-companies project `p0` (state "legacy"). Members are per company.
+// Only tests/e2e/companies.spec.ts changes them (reset by /__test/reset-companies); the
+// company-scoped Sources routes below answer from the same list so a switch is visible on a page.
+const COMPANY_SLUG = /^[a-z][a-z0-9_-]{0,31}$/;
+function freshCompanies() {
+  return {
+    companies: [
+      { id: "velvet", slug: "velvet", name: "VELVET", state: "active", tag: "vlvt01", created_by: "root@aura.ai", created_at: "2026-12-22T09:00:00Z" },
+      { id: "p0", slug: "p0", name: "Original project", state: "legacy", tag: "", created_by: "root@aura.ai", created_at: "2026-11-01T09:00:00Z" },
+    ],
+    members: {
+      velvet: [{ email: "buyer@example.com", added_by: "root@aura.ai", added_at: "2026-12-22T10:00:00Z" }],
+      p0: [],
+    },
+    // Every write the console made: "PUT velvet/members/x@y.z", "POST companies/acme", ...
+    writes: [],
+  };
+}
+const COMPANY_CONNECTORS = {
+  velvet: [{ id: "velvet-db", kind: "postgres", display_name: "VELVET database", endpoint: "", state: "active", identity_mode: "service_account", has_credential: true, registered_at: "", activated_at: "", approval_id: null }],
+  p0: [{ id: "legacy-db", kind: "postgres", display_name: "Legacy database", endpoint: "", state: "active", identity_mode: "service_account", has_credential: true, registered_at: "", activated_at: "", approval_id: null }],
+};
+
 const state = {
   toolCaps: {},
   planLimits: {},
@@ -639,6 +663,7 @@ const state = {
     ...["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed"].map((id) => opsSource(id)),
   ],
   sourceDocumentCounts: { "old-wiki": 3 },
+  companies: freshCompanies(),
   // What each approval decision sent (ADM-1: the optional note). Read by /__test/approval-decisions.
   approvalDecisions: [],
   // Raw paths (with query) of every DELETE /admin/sources/..., for the specs to read.
@@ -1211,6 +1236,15 @@ const server = http.createServer(async (request, response) => {
   }
   // WP-17: pricing.spec.ts resets only its own state, so it never pulls customers out from under
   // customers.spec.ts or offline-payments.spec.ts running in another worker.
+  if (method === "POST" && path === "/__test/reset-companies") {
+    state.companies = freshCompanies();
+    json(response, 200, { ok: true });
+    return;
+  }
+  if (method === "GET" && path === "/__test/company-writes") {
+    json(response, 200, { writes: state.companies.writes });
+    return;
+  }
   if (method === "POST" && path === "/__test/reset-approvals") {
     const index = state.approvals.findIndex((row) => row.id === "appr-conn");
     state.approvals[index] = connectorApproval();
@@ -2189,6 +2223,99 @@ const server = http.createServer(async (request, response) => {
     }
     json(response, 200, { source: source ?? { id } });
     return;
+  }
+
+  // aura_core/api/admin_companies.py: Super Admin only; a company is {slug, name, state}.
+  if (path === "/api/v3/admin/companies" || path.startsWith("/api/v3/admin/companies/")) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const book = state.companies;
+    const parts = path.slice("/api/v3/admin/companies".length).split("/").filter(Boolean);
+    if (parts.length === 0 && method === "GET") {
+      json(response, 200, { companies: book.companies });
+      return;
+    }
+    if (parts.length === 0 && method === "POST") {
+      const body = await readBody(request);
+      if (typeof body.slug !== "string" || !COMPANY_SLUG.test(body.slug) || typeof body.name !== "string" || !body.name.trim()) {
+        auraError(response, 422, "validation_error", "slug must match ^[a-z][a-z0-9_-]{0,31}$ and name is required");
+        return;
+      }
+      if (book.companies.some((row) => row.slug === body.slug)) {
+        auraError(response, 409, "conflict", `company ${body.slug} already exists`);
+        return;
+      }
+      const company = { id: body.slug, slug: body.slug, name: body.name.trim(), state: "active", tag: "newtag", created_by: who.email, created_at: new Date().toISOString() };
+      book.companies.push(company);
+      book.members[company.slug] = [];
+      book.writes.push(`POST companies/${company.slug}`);
+      json(response, 201, { company });
+      return;
+    }
+    const company = book.companies.find((row) => row.slug === parts[0]);
+    if (!company) {
+      auraError(response, 404, "not_found", `no company ${parts[0]}`);
+      return;
+    }
+    if (parts.length === 1 && method === "PATCH") {
+      const body = await readBody(request);
+      if (body.state !== undefined && !["active", "disabled"].includes(body.state)) {
+        auraError(response, 422, "validation_error", "state must be active or disabled");
+        return;
+      }
+      if (typeof body.state === "string") company.state = body.state;
+      if (typeof body.name === "string" && body.name.trim()) company.name = body.name.trim();
+      book.writes.push(`PATCH companies/${company.slug} ${JSON.stringify(body)}`);
+      json(response, 200, { company });
+      return;
+    }
+    if (parts[1] === "members") {
+      const list = book.members[company.slug] ?? (book.members[company.slug] = []);
+      if (parts.length === 2 && method === "GET") {
+        json(response, 200, { members: list });
+        return;
+      }
+      const email = parts[2] ? parts[2].toLowerCase() : "";
+      if (parts.length === 3 && method === "PUT") {
+        let member = list.find((row) => row.email === email);
+        if (!member) {
+          member = { email, added_by: who.email, added_at: new Date().toISOString() };
+          list.push(member);
+        }
+        book.writes.push(`PUT ${company.slug}/members/${email}`);
+        json(response, 200, { member });
+        return;
+      }
+      if (parts.length === 3 && method === "DELETE") {
+        book.members[company.slug] = list.filter((row) => row.email !== email);
+        book.writes.push(`DELETE ${company.slug}/members/${email}`);
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+    }
+  }
+
+  // The Sources tab of the Project Factory, per company (/admin/blueprint/{company}/...).
+  const scoped = path.match(/^\/api\/v3\/admin\/blueprint\/([^/]+)\/(.+)$/);
+  if (method === "GET" && scoped) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const [, slug, rest] = scoped;
+    if (!state.companies.companies.some((row) => row.slug === slug)) {
+      auraError(response, 404, "not_found", `no company ${slug}`);
+      return;
+    }
+    if (rest === "connectors") {
+      json(response, 200, { connectors: COMPANY_CONNECTORS[slug] ?? [] });
+      return;
+    }
+    if (rest === "adaptation/overview") {
+      json(response, 200, { active: null, latest_twin: null, drift: { interval_s: 0, open: 0, paused_tools: 0 }, jobs: [] });
+      return;
+    }
+    if (rest === "approvals") {
+      json(response, 200, { approvals: [] });
+      return;
+    }
   }
 
   if (method === "GET" && path === "/api/v3/admin/approvals") {

@@ -4,13 +4,15 @@ import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { jobPercent, type AdaptationJob } from "@/lib/adaptation";
+import { useCompany } from "@/components/company-context";
+import { companyBase, jobPercent, type AdaptationJob } from "@/lib/adaptation";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 
 /** One running job: what it is doing, how far along, and a Cancel button. */
 export function JobRow({ job, onCancelled }: { job: AdaptationJob; onCancelled: () => void }) {
   const { t, errorText } = useI18n();
+  const company = useCompany();
   const [error, setError] = useState<unknown>(null);
   const percent = jobPercent(job);
   const step = job.progress.step ?? job.state;
@@ -41,7 +43,7 @@ export function JobRow({ job, onCancelled }: { job: AdaptationJob; onCancelled: 
         size="sm"
         disabled={job.cancel_requested}
         onClick={() =>
-          api(`/admin/adaptation/jobs/${encodeURIComponent(job.id)}/cancel`, { method: "POST" })
+          api(`${companyBase(company)}/adaptation/jobs/${encodeURIComponent(job.id)}/cancel`, { method: "POST" })
             .then(onCancelled)
             .catch(setError)
         }

@@ -25,6 +25,7 @@ from types import MappingProxyType
 from typing import Any, Iterable, Mapping
 
 from .ausm import PROJECT_ID_PATTERN, ElementKind, ProjectTwin
+from .companies import LEGACY_PROJECT_ID, company_tag
 from .connectors import ConnectorKind, IdentityMode
 from .discovery import quote_identifier as q
 from .errors import ConflictError, ValidationError
@@ -81,14 +82,19 @@ _MAX_PLAN_ITERATIONS = 8
 _MAX_GENERATED_SENSITIVITY = ToolSensitivity.CONFIDENTIAL
 
 
-def generated_tool_name(version: int, name: str) -> str:
-    """The registry name of blueprint tool ``name`` in blueprint ``version``: ``bp<ver>_<name>``.
+def generated_tool_name(version: int, name: str, project_id: str = LEGACY_PROJECT_ID) -> str:
+    """The registry name of blueprint tool ``name`` in blueprint ``version``: ``bp<ver>_<name>``,
+    or ``bpc_<tag>_v<ver>_<name>`` for a company other than the legacy project.
 
     Versioned so the next version's tools can be registered beside the current ones before the
     swap (ADR-024). Tool names are lower-case snake_case only (``ToolSpec``) and providers cap
-    function names at 64 characters, which is why ``name`` is limited to 48.
+    function names at 64 characters, which is why ``name`` is limited to 48; the company tag
+    (:func:`~aura_core.domain.companies.company_tag`, 6 characters) fits in what is left, so two
+    companies' version 1 never share a registered name. ``bpc_`` cannot be read as the legacy
+    ``bp<digits>_``, so a legacy tool is never mistaken for a company's (nor the reverse).
     """
-    return f"bp{version}_{name}"
+    tag = company_tag(project_id)
+    return f"bpc_{tag}_v{version}_{name}" if tag else f"bp{version}_{name}"
 
 
 def _slug(value: str, what: str) -> None:
@@ -551,7 +557,7 @@ class Blueprint:
 
     def tool_registry_names(self) -> Mapping[str, str]:
         """Blueprint tool name -> the namespaced name it is registered under (ADR-024)."""
-        return {t.name: generated_tool_name(self.project.version, t.name) for t in self.tools}
+        return {t.name: generated_tool_name(self.project.version, t.name, self.project.id) for t in self.tools}
 
     def elevated_agents(self) -> tuple[BlueprintAgent, ...]:
         """Agents whose ceiling is above PERSONAL; an approval request lists them separately."""

@@ -8,7 +8,8 @@ The order of a deploy is what keeps it safe:
 1. the stored version must be ``approved`` -- i.e. a ``BLUEPRINT_DEPLOYMENT`` approval bound to
    **its digest** was granted (:meth:`approve`); a blueprint edited after review would carry a
    different digest and is refused;
-2. its tools are registered under ``bp<version>_*`` -- beside the old ones, not over them;
+2. its tools are registered under ``bp<version>_*`` (``bpc_<tag>_v<version>_*`` for a company) --
+   beside the old ones, not over them;
 3. the store moves the pointer (new version ``active``, old ``superseded``) in one transaction;
    if that fails the new tools are unregistered and nothing else changed;
 4. the agent snapshot is swapped in one assignment;
@@ -202,7 +203,7 @@ class BlueprintDeployment:
 
         Read from this process's loaded snapshot, the same one its agents and tools come from,
         so a caller is never granted against a version this worker is not serving."""
-        return expand_capabilities(capabilities, aura_role, self._grants)
+        return expand_capabilities(capabilities, aura_role, self._grants, project_id=self._project_id)
 
     # -- startup and readiness --------------------------------------------------------------
 
@@ -233,11 +234,25 @@ class BlueprintDeployment:
                 self._materializer.retire(previous)
             return True
 
+    async def unload(self) -> None:
+        """Stop serving this company: its agents leave the registry at once and its tools are
+        retired after the usual grace period. Nothing stored changes -- switching the company back
+        on reloads the live version at the next :meth:`sync`."""
+        async with self._lock:
+            previous = self._loaded_version
+            self._agents.reset(self._project_id)
+            self._grants = {}
+            self._set_loaded(None)
+            self._status = {"state": "disabled"}
+            if previous is not None:
+                self._materializer.retire(previous)
+                self._observe_active(0)
+
     async def _load(self) -> None:
         try:
             pointer = await self._store.active(self._project_id)
             if pointer is None:
-                self._agents.reset()
+                self._agents.reset(self._project_id)
                 self._grants = {}
                 self._set_loaded(None)
                 self._status = {"state": "core_only"}
@@ -259,7 +274,7 @@ class BlueprintDeployment:
             # readiness reports the degradation so an operator notices.
             logger.warning("active blueprint failed to load; running core-only",
                            extra={"error": type(exc).__name__})
-            self._agents.reset()
+            self._agents.reset(self._project_id)
             self._grants = {}
             self._set_loaded(None)
             self._status = {"state": "degraded", "reason": type(exc).__name__}
@@ -337,7 +352,7 @@ class BlueprintDeployment:
         bp = record.blueprint
         names = self._materializer.registry_names(bp)
         specs = [generated_agent_spec(agent, names, blueprint=bp) for agent in bp.agents]
-        self._agents.swap(specs, version=record.version, digest=record.digest)
+        self._agents.swap(specs, version=record.version, digest=record.digest, project_id=self._project_id)
         self._grants = grants_by_aura_role(bp)
 
     async def _require(self, version: int, state: BlueprintState) -> BlueprintRecord:
