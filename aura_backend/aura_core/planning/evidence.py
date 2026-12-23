@@ -74,6 +74,7 @@ EVIDENCE_SCHEMA: Mapping[str, Any] = {
         "freshness": {"type": "boolean", "description": "the answer may have changed since training"},
         "evidence_sufficient": {"type": "boolean", "description": "the evidence below supports an answer"},
         "conversation_sufficient": {"type": "boolean", "description": "all that is needed is already present"},
+        "public": {"type": "boolean", "description": "the answer is a public, world fact, not the person's own data"},
         "kind": {"type": "string", "enum": list(EVIDENCE_KINDS)},
         "reason": {"type": "string", "description": "one short sentence"},
         "query": {"type": "string", "description": "what to search for, or empty"},
@@ -107,6 +108,11 @@ class EvidenceDecision:
     freshness: bool | None = None
     evidence_sufficient: bool | None = None
     conversation_sufficient: bool | None = None
+    #: The answer concerns public facts, not the person's own records, documents or accounts. Only a
+    #: public question may be sent to the web (the query leaves the building), and only a public
+    #: question may be handed to research after a tool came back empty. ``True`` when the model said
+    #: nothing; a model that says ``false`` keeps a private question off the web.
+    public_answerable: bool = True
     source: str = "skipped"
     detail: str = ""
 
@@ -187,7 +193,12 @@ def derive_decision(
         in_conversation = False
         detail = "conversation_stale"
 
-    needs = (not in_conversation) and (fresh or not sufficient or kind_said == "verification")
+    public = raw.get("public", True) is not False
+    needs = (
+        public and (not in_conversation) and (fresh or not sufficient or kind_said == "verification")
+    )
+    if not public:
+        detail = detail or "private"
     if not needs:
         kind = "none"
     elif fresh:
@@ -203,7 +214,7 @@ def derive_decision(
     return EvidenceDecision(
         needs_research=needs, kind=kind, reason=_clip(str(raw.get("reason") or ""), _MAX_REASON_CHARS),
         query=query, freshness=fresh, evidence_sufficient=sufficient,
-        conversation_sufficient=in_conversation, source="model", detail=detail,
+        conversation_sufficient=in_conversation, public_answerable=public, source="model", detail=detail,
     )
 
 

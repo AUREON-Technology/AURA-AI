@@ -339,9 +339,59 @@ often the assessor misses, so it can be tuned with data.
 والأمان: جملة البحث بتخرج على النت، فبنعتبرها بيانات مش موثوقة: كلمة جاية من الذاكرة الخاصة أو من مستند
 مشبوه بتتشال، ومحدش يقدر يخلّي النظام يبحث عن سر.
 
+### 4.8 Who searches the web, and what happens when a tool finds nothing
+
+**The rule (owner, 2026-12-21).** Only the **Research Agent** searches the open web. Every other agent works
+offline; when one needs something from outside, the question goes to the Research Agent, which searches. Two
+named exceptions: the **Orchestrator** (unrestricted by design, `allowed_tools=None`) and the **Engineer** (its
+agent loop cannot delegate, so without the tools it would lose documentation and error-message lookups entirely).
+
+Checked, not assumed: with `web_search` registered, only those three personas are offered a web tool; Finance,
+Health, Task Planner, Coding, Decision and Analyst hold none. `TestTheWebBelongsToTheResearchAgent` pins both
+halves (no other persona is granted one; the three holders are exactly the named ones), so a future grant fails a
+test rather than slipping in. This is also why the Finance Advisor grant (§10) stays out: the rule gives it the
+Research Agent as its way out, and the two existing security tests stay as they are.
+
+**Two ways a question reaches research**
+
+| Trigger | When it runs | Mechanism |
+|---|---|---|
+| The evidence is missing or stale | before the answer (§4.7) | assessment → lead searches itself (Research Agent, Orchestrator) or a research **helper** runs first (everyone else) |
+| **A tool found nothing** | after the plan ran, before the answer | `_handoff_after_tools` → the research helper, once |
+
+**A tool found nothing** (`kernel/research_handoff.py`, deterministic): a read-only, non-web tool step that
+succeeded with an empty result (empty list, `count: 0`, "not found", "لا توجد نتائج") or failed with `not_found`.
+Writes never count; a web step never counts (research does not recurse); a broken tool (timeout, error) is not
+"nothing there". When it happens the kernel hands the question to the Research Agent as a helper, and the answer
+comes back as fenced evidence that taints the turn, exactly like a routed helper.
+
+**Guards**
+
+* **One research pass per turn, shared with the pre-answer assessment.** Nothing runs if research already ran,
+  was scheduled (`research_query`, a web-assist helper, a web step in the plan), or the turn is itself a helper's.
+* **Only a public question.** The assessment gained a fourth field, `public` — true for a world fact, false for
+  the person's own data, documents, accounts or plans. A private question is never searched, *before or after*
+  the answer, however much evidence is missing. This closed a gap in §4.7: an unanswerable question about the
+  person's own documents used to qualify as "insufficient evidence" and would have been sent to the public web.
+  A model that omits the field is treated as public (back-compatible); a model that says `false` keeps it off.
+* The helper task is built from the person's own words, never from the tool's arguments.
+* The Research Agent as the *lead* is not switched off by `plan_mode=fast`: without a freshness cue it is still
+  assessed (its reason to exist), still skipping greetings, sums and translation.
+* The Engineer (agent loop) is never handed a post-tool helper: it plans every turn with its own tools.
+
+### بالعربي — القاعدة والـ handoff
+
+القاعدة: الـ **Research Agent** هو الوحيد اللي بيدوّر على النت. أي agent تاني بيشتغل offline، ولو محتاج حاجة من بره
+بيروح للـ research agent وهو اللي يدوّر. فيه استثنائين اخترتهم: الـ Orchestrator (مفتوح الصلاحيات من الأساس) والـ
+Engineer (الـ agent loop بتاعه ماينفعش يفوّض). اتأكدت من الكود إن مفيش persona تانية معاها ويب، وكتبت test بيثبّت ده.
+
+والحالة اللي كانت ناقصة: أداة اتنفذت ورجّعت فاضي («مش لاقي»، `count: 0`). دلوقتي السؤال بيروح للـ research agent
+مرة واحدة بس في الدور، ومش لو الأداة بتكتب حاجة، ومش لو السؤال عن بياناتك الخاصة (الـ assessor دلوقتي بيحدد هل
+السؤال «عام» ولا «خاص»، والخاص مابيتبعتش للنت أبداً).
+
 ## 5. Files changed
 
-`aura_core/planning/evidence.py` (new: the assessment) · `aura_core/domain/planning.py` (`Goal.research`) ·
+`aura_core/planning/evidence.py` (new: the assessment) · `aura_core/kernel/research_handoff.py` (new: a tool found nothing) · `aura_core/domain/planning.py` (`Goal.research`) ·
 `aura_core/kernel/claims.py` (`answer_abstains`) · `aura_core/prompts/library.py` (`task.evidence_assessment`) ·
 `aura_core/domain/web_intent.py` (moved from `tools/`, now also `has_strong_web_intent`,
 `with_earlier_question`) · `aura_core/tools/web_intent.py` (re-export) · `aura_core/agents/routing.py` ·
@@ -495,7 +545,10 @@ python -m pytest tests/architecture/test_engine_boundaries.py -q
    move for it), "tell me a story" does not and shows `detail="fast_mode"`.
 9. **Helper path:** pin the Finance Advisor, ask the CEO question → a `route`-less helper step ("Research Agent")
    and one `web_search`.
-10. **Rates:** `evidence_assessments_total{source="fallback"}` should stay small (`detail` = timeout / invalid /
+10. **Hand-off after a tool:** ask something public whose planned tool returns nothing (a knowledge search for a topic
+    the knowledge base lacks) → expect a helper step and `tool_research_handoffs_total{status="started"}`;
+    ask about the person's own documents (nothing found) → no web request and `detail="private"` on the assessment.
+    **Rates:** `evidence_assessments_total{source="fallback"}` should stay small (`detail` = timeout / invalid /
     error); a high rate means the assessor's model or timeout (`AURA_REASONING_EVIDENCE_ASSESSMENT_TIMEOUT_S`) needs
     attention. `unverified_abstentions_total` should fall after deploy.
 11. **Failure drill (staging only):** stop SearXNG, ask for the dollar rate → the answer must say it could not
