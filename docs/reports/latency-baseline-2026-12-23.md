@@ -44,8 +44,8 @@ Every turn:
 ## What it shows, and what it does not
 
 * **Planned turns plan on the live target.** Each ran 8 step frames; the unplanned ones ran 2.
-* **Time to the first token and the whole turn are nearly the same** (within 50 to 220 ms in every
-  turn). The text reached the client in one piece at the end, so TTFT here says when the answer
+* **Time to the first token and the whole turn are nearly the same** (within 50 to 250 ms in every
+  turn: 50, 69, 221 and 248 ms). The text reached the client in one piece at the end, so TTFT here says when the answer
   arrived, not when it began to stream. Why, and whether a person watching sees it appear gradually,
   was not looked into: the cause could be a pass that completes before streaming starts, or the
   provider. It matters for any TTFT target.
