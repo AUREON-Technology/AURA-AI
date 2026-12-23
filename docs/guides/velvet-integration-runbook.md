@@ -44,8 +44,10 @@ $S evaluate; $S approve     # prints a blueprint approval; a person decides it; 
 $S deploy
 ```
 
-The script calls the unscoped paths, so it always acts on the default company. Once a second company
-exists, do not use it for `velvet` while `p0` is still the default (§10).
+With `COMPANY=<slug>` set, every step acts on that company (`/admin/blueprint/<slug>/...`), keeps its saved
+ids in that company's own folder (`.velvet-onboard/<slug>/`) and starts the evaluation as a background job.
+Without it the script calls the unscoped paths, which mean the default company: set it for `velvet` while
+`p0` is still the default (§10).
 
 `DRY_RUN=1` prints each call without sending it. The script never decides an approval. It has only
 been run in dry-run mode: the reply field names it reads (`approval.approval_id`, `version.version`,
@@ -469,8 +471,10 @@ time; nothing is deleted.
 3. **Snapshot, compile, evaluate, approve, deploy** on `$C` (§5 to §7). The evaluation gate ran about 28
    minutes for 261 tools on the live run: start it as a **job** (`POST $C/adaptation/jobs`,
    `{"kind": "evaluate", "version": <n>}`), never as the plain `evaluate` call, which the edge cuts at 300
-   seconds. Do not use `deploy/scripts/onboard-velvet.sh` for this: it calls the unscoped paths, which
-   mean the default company, and that is still `p0`. Do not change the default company yet.
+   seconds. `deploy/scripts/onboard-velvet.sh` drives steps 2 and 3 with `export COMPANY=velvet` (and
+   `CONNECTOR_ID=velvet-pg` if the id was taken): it then uses `$C` and evaluates as a job. **Without
+   `COMPANY` it calls the unscoped paths, which mean the default company, and that is still `p0`.** Do not
+   change the default company yet.
 4. **Add VELVET's members** (§10.2) and run the manual test against the company route. Evidence to keep
    (commit it under `docs/reports/`, as in §8):
    - a member's question answered through `POST /api/v3/blueprint/velvet/chat`, with the

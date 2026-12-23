@@ -99,6 +99,10 @@ is one global capability, `project_data`, granted by a platform role list
    else (`orchestrator`, `auto`, another company's agent, an unknown id) is a `422` whose
    `details.agents` lists the company's agents, because the agent registry would otherwise resolve
    an unknown id to the orchestrator without saying so. A company with no live blueprint answers `409`.
+   The shared surfaces keep the same silence: `GET /api/v3/agents`, custom agents (their base, their
+   tools and overrides of built-ins), permission rules and the delegation tool leave out every generated
+   agent and tool whose capability the caller does not hold. Because `project:<company>` is held on the
+   company routes only, no company's agent appears there for anyone, a Super Admin included.
 6. **The old global gate is not deprecated; it now gates only the legacy project.**
    `AURA_PROJECT_DATA_ROLES` and `project_data` keep working for `p0` and for `POST /api/v3/chat`,
    and grant nothing on a company. On that legacy route the agent id is the registered one,
