@@ -150,6 +150,7 @@ from ..planning.evidence import (
     EvidenceDecision, EvidenceInput, has_freshness_cue, looks_self_contained, results_support_query,
 )
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
+from .research_handoff import lacking_steps
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
@@ -1055,7 +1056,7 @@ class AIKernel:
             tainted_hint=tainted or history_tainted,
         )
         late_helper = False
-        if research is not None:
+        if research is not None and research.decision.needs_research:
             if research.helper is not None:
                 late_index = len(route.helpers) if route is not None else 0
                 status, entry, _ = await self._run_helper(request, research.helper, late_index)
@@ -1179,6 +1180,20 @@ class AIKernel:
             plan_steps = len(held.summary)
             execution_notes.append(PLAN_REVIEW_NOTE)
 
+        handoff = await self._handoff_after_tools(
+            request, message, outcome=outcome, research=research, route=route,
+            researched=late_helper, history=history,
+        )
+        if handoff is not None:
+            status, entry, _ = await self._run_helper(
+                request, handoff, len(route.helpers) if route is not None else 0
+            )
+            late_helper = True
+            if entry is not None:
+                guarded, _ = await self._guard_caller_context(request, turn_id, entries=(entry,))
+                caller_context = (*caller_context, *guarded)
+                tainted = True
+            self._count_handoff(status)
         execution_notes.extend(self._web_grounding_notes(
             message, {str(d.get("name", "")) for d in tool_declarations}, tool_results, caller_context,
             helper_tried=late_helper or (route is not None and route.web_assist),
@@ -1561,7 +1576,7 @@ class AIKernel:
                     tainted_hint=tainted or history_tainted,
                 )
                 late_helper = False
-                if research is not None:
+                if research is not None and research.decision.needs_research:
                     if research.helper is not None:
                         late_index = len(route.helpers) if route is not None else 0
                         yield _helper_step_frame(research.helper, late_index, None, 0.0)
@@ -1696,6 +1711,21 @@ class AIKernel:
                 if actions:
                     yield {"type": "actions", "actions": actions}
 
+                handoff = await self._handoff_after_tools(
+                    request, message, outcome=outcome, research=research, route=route,
+                    researched=late_helper, history=history,
+                )
+                if handoff is not None:
+                    handoff_index = len(route.helpers) if route is not None else 0
+                    yield _helper_step_frame(handoff, handoff_index, None, 0.0)
+                    status, entry, elapsed = await self._run_helper(request, handoff, handoff_index)
+                    late_helper = True
+                    if entry is not None:
+                        guarded, _ = await self._guard_caller_context(request, turn_id, entries=(entry,))
+                        caller_context = (*caller_context, *guarded)
+                        tainted = True
+                    self._count_handoff(status)
+                    yield _helper_step_frame(handoff, handoff_index, status, elapsed)
                 execution_notes.extend(self._web_grounding_notes(
                     message, {str(d.get("name", "")) for d in tool_declarations}, tool_results,
                     caller_context,
@@ -2406,7 +2436,11 @@ class AIKernel:
                 return skip("disabled")
             if looks_self_contained(message):
                 return skip("self_contained")
-            if self._fast_mode(request) and not has_freshness_cue(message):
+            if (
+                self._fast_mode(request) and not has_freshness_cue(message)
+                and (getattr(agent, "base_id", None) or getattr(agent, "id", None)) != "research_agent"
+            ):
+                # The Research Agent exists to look things up: fast mode does not switch that off for it.
                 return skip("fast_mode")
 
         names = {str(t.get("name", "")) for t in await self._tool_declarations(request)}
@@ -2434,7 +2468,9 @@ class AIKernel:
                 decision = EvidenceDecision(needs_research=False, source="fallback", detail="error")
         if not decision.needs_research:
             self._count_assessment(decision)
-            return None
+            # Kept, not dropped: a tool that later comes back empty may still be handed to research
+            # (`_handoff_after_tools`), and that needs to know the question was judged public.
+            return _ResearchPlan(decision=decision)
         query = redact_secrets(decision.query or message)[0][:300]
         decision = replace(decision, query=query)
         if direct:
@@ -2486,6 +2522,54 @@ class AIKernel:
             self._metrics.unverified_abstentions_total.inc()
         except Exception:  # noqa: BLE001 - a metric never fails a turn
             logger.debug("abstention metric failed", exc_info=True)
+
+    async def _handoff_after_tools(
+        self, request: TurnRequest, message: str, *, outcome: Any, research: _ResearchPlan | None,
+        route: RouteDecision | None, researched: bool, history: Any,
+    ) -> RouteHelper | None:
+        """The research helper to run because a tool came back empty, or ``None``.
+
+        One research pass per turn, shared with the pre-answer assessment: nothing here when research
+        already ran or was scheduled, when the turn is a helper's own, when the assessment judged the
+        question to be about the person's own data (``public_answerable`` false -- it must not reach
+        the web), or when only a write, a web step or a broken tool is involved. The helper task is
+        built from the person's own words, never from the tool's arguments.
+        """
+        if outcome is None or research is None or not research.decision.public_answerable:
+            return None
+        if researched or request.research_query or request.delegation_depth > 0:
+            return None
+        if route is not None and (route.web_assist or any(h.agent.web for h in route.helpers)):
+            return None
+        plan = getattr(outcome, "plan", None)
+        if plan is None or any(getattr(s, "tool", None) in _WEB_LABELS for s in plan.steps):
+            return None
+        agent = self._resolve_agent(request)
+        if agent is not None and agent.max_plan_iterations > 1:
+            return None
+        if not lacking_steps(outcome, self._tool_is_side_effecting):
+            return None
+        previous_user = self._previous_user(getattr(history, "messages", ()))
+        query = redact_secrets(research.decision.query or self._strong_query(message, previous_user))[0][:300]
+        helper = self._research_helper(
+            request, f"Search the web and report what it says, with sources: {query}"
+        )
+        if helper is not None:
+            logger.info("a tool came back empty; handing the question to research")
+            if self._metrics is not None:
+                try:
+                    self._metrics.tool_research_handoffs_total.labels(status="started").inc()
+                except Exception:  # noqa: BLE001 - a metric never fails a turn
+                    logger.debug("handoff metric failed", exc_info=True)
+        return helper
+
+    def _count_handoff(self, status: str) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.tool_research_handoffs_total.labels(status=status).inc()
+        except Exception:  # noqa: BLE001 - a metric never fails a turn
+            logger.debug("handoff metric failed", exc_info=True)
 
     def _web_tool_registered(self) -> bool:
         """Whether this deployment registers ``web_search`` or ``fetch_url`` at all."""

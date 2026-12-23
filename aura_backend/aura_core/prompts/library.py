@@ -369,12 +369,17 @@ Answer three things:
 - conversation_sufficient: is everything needed already stated in the conversation, summary or
   retrieval below (for example a price quoted earlier today that the question only asks to compute with)?
 
+public is true when the answer is a public fact about the world, and false when it is about the
+person's own data, documents, accounts, messages or plans: a private question must never be searched
+for on the web, whatever the evidence lacks.
+
 kind is one of: freshness, insufficient_evidence, verification (a claim the person wants checked),
 none (nothing external is needed). reason is one short sentence. query is what to search for, written
 from the person's own words: public facts only, nothing private, no names or amounts of their own.
 
 Answer with JSON only: {"freshness": <true|false>, "evidence_sufficient": <true|false>,
-"conversation_sufficient": <true|false>, "kind": "<kind>", "reason": "<why>", "query": "<search or empty>"}
+"conversation_sufficient": <true|false>, "public": <true|false>, "kind": "<kind>", "reason": "<why>",
+"query": "<search or empty>"}
 
 Today: {{today}}
 

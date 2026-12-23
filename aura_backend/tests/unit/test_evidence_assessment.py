@@ -92,6 +92,31 @@ class TestTheDecisionIsComputedNotTrusted:
                                    stale_after_s=7200).needs_research
 
 
+class TestAPrivateQuestionIsNeverSearched:
+    """The query leaves the building, so a question about the person's own data stays off the web
+    whatever evidence is missing."""
+
+    def test_insufficient_evidence_about_ones_own_documents_is_not_research(self) -> None:
+        d = derive_decision(_raw(evidence_sufficient=False, kind="insufficient_evidence", public=False,
+                                 query="company leave policy"),
+                            message="what is our leave policy", evidence=_EVIDENCE, stale_after_s=7200)
+        assert not d.needs_research and not d.public_answerable and d.detail == "private" and d.query == ""
+
+    def test_a_public_question_with_missing_evidence_is_research(self) -> None:
+        d = derive_decision(_raw(evidence_sufficient=False, kind="insufficient_evidence", public=True,
+                                 query="egypt labour law annual leave"),
+                            message="annual leave under egyptian law", evidence=_EVIDENCE, stale_after_s=7200)
+        assert d.needs_research and d.public_answerable
+
+    def test_a_model_that_says_nothing_about_privacy_is_treated_as_public(self) -> None:
+        d = derive_decision(_raw(freshness=True, query="twitter ceo"), message="who is the ceo of twitter",
+                            evidence=_EVIDENCE, stale_after_s=7200)
+        assert d.needs_research and d.public_answerable
+
+    def test_the_schema_offers_the_field_but_does_not_require_it(self) -> None:
+        assert "public" in EVIDENCE_SCHEMA["properties"] and "public" not in EVIDENCE_SCHEMA["required"]
+
+
 class TestTheQueryLeavesTheBuilding:
     def test_words_that_only_private_context_contains_are_dropped(self) -> None:
         q = safe_query("twitter ceo SECRET-TOKEN-9 official", message="who runs twitter",
