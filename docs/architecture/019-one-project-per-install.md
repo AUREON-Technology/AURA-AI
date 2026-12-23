@@ -2,6 +2,10 @@
 
 **Status:** Proposed · **Date:** 2026-10-01 · **Track:** [AP](../roadmaps/AURA_ADAPTIVE_PLATFORM_ROADMAP.md)
 
+> **Amended 2026-12-22 by [ADR-086](086-blueprint-companies.md):** one install may now serve several projects
+> ("companies"), each addressed by name and with its own member list. Decision 1 below no longer
+> holds; decisions 2 and 3 stand.
+
 ## Context
 
 Nothing in AURA sits above `user_id`: knowledge, memory and graph stores scope by owner; the tool
