@@ -25,6 +25,8 @@ PLAN = ('{"steps": [{"id": "s1", "kind": "tool", "tool": "calculator", '
         '"arguments": {"expression": "2+2"}, "description": "Add two and two"}]}')
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _event(step: str, status: str, description: str = "") -> StepEvent:
     return StepEvent(step_id=step, kind="tool", status=status, description=description)
 
@@ -69,7 +71,7 @@ async def test_the_kernel_hands_step_events_to_the_sink(container) -> None:
 def test_the_finished_task_keeps_its_progress(container) -> None:
     container.router.get("echo").queue(ScriptedTurn(text=PLAN), ScriptedTurn(text="It is 4."))
     with TestClient(_app(container)) as client:
-        task = client.post(TASKS, headers=AUTH_A, json={"goal": "what is 2+2, use the calculator",
+        task = client.post(TASKS, headers=AUTH_A, json={"persona": task_persona(client, AUTH_A), "goal": "what is 2+2, use the calculator",
                                                         "plan": True}).json()["task"]
         done = _wait(client, task["id"], AUTH_A, {"succeeded", "failed"})
         assert done["progress"]["done"] == 1 and done["progress"]["total"] == 1

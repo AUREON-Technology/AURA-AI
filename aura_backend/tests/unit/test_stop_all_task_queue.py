@@ -24,6 +24,7 @@ from aura_core.llm.providers.echo import ScriptedTurn  # noqa: E402
 from tests.unit.test_agent_task_gateway import (  # noqa: E402
     AUTH_A, AUTH_B, AUTH_E, TASKS, _app, _container, _gated_tool, _plan, _Ran, _submit, _wait,
 )
+from tests.unit._task_personas import task_persona  # noqa: E402
 from tests.unit.test_agent_task_projects import _plan_ready  # noqa: E402
 from tests.unit.test_autonomy_profile import ScriptedPlanner  # noqa: E402
 from tests.unit.test_stop_all import SlowTool  # noqa: E402
@@ -49,7 +50,8 @@ def _scheduled(client, goal="later", headers=AUTH_A) -> str:
 
 def _held(client, container, target="A") -> str:
     container.router.get("echo").queue(_plan(target), ScriptedTurn(text="I need your approval."))
-    tid = client.post(TASKS, json={"goal": f"delete {target}", "plan": True},
+    tid = client.post(TASKS, json={"goal": f"delete {target}", "plan": True,
+                                   "persona": task_persona(client, AUTH_A)},
                       headers=AUTH_A).json()["task"]["id"]
     task = _wait(client, tid, AUTH_A, {"awaiting_approval", "succeeded", "failed"})
     assert task["status"] == "awaiting_approval", task
