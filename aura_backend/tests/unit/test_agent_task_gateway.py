@@ -758,6 +758,16 @@ class TestWhichPersonasATaskAccepts:
                                        "persona": persona, "accepted": ["engineer", "analyst"]}
             assert client.get(TASKS, headers=AUTH_A).json()["tasks"] == [], "nothing was queued"
 
+    @pytest.mark.parametrize("persona", ["auto", "Engineer", "", "no_such_agent", "custom:agent"])
+    def test_a_name_that_is_no_agent_is_refused_not_run_as_the_orchestrator(self, container, persona) -> None:
+        # The kernel runs an unknown name as the orchestrator, which a task does not accept.
+        with TestClient(_app(container)) as client:
+            refused = client.post(TASKS, json={"goal": "x", "persona": persona}, headers=AUTH_A)
+            assert refused.status_code == 422, refused.text
+            body = refused.json()
+            assert body["error"] == "persona_not_accepted" and body["details"]["persona"] == persona
+            assert client.get(TASKS, headers=AUTH_A).json()["tasks"] == [], "nothing was queued"
+
     def test_the_default_persona_is_refused_too(self, container) -> None:
         with TestClient(_app(container)) as client:
             refused = client.post(TASKS, json={"goal": "x"}, headers=AUTH_A)

@@ -51,6 +51,7 @@ from ..domain.errors import (
     ValidationError,
 )
 from ..domain.caller_context import CallerContext, safe_context_source, split_context_text
+from ..domain.custom_agents import is_custom_agent_id
 from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
 from ..domain.project import plan_complexity
 from ..domain.identifiers import CorrelationId
@@ -98,8 +99,8 @@ class PlanActionTakenError(ConflictError):
 
 class PersonaNotAcceptedError(ValidationError):
     """422: a task runs as the Engineer, the analyst or one of the person's own agents. Every other
-    built-in persona has no task notifications or screens, so the API does not accept a middle
-    state (BR-AG-02, AG-105)."""
+    persona -- another built-in, ``auto``, or a name that is no agent at all -- is refused, so the
+    API does not accept a middle state (BR-AG-02, AG-105)."""
 
     kind = "persona_not_accepted"
 
@@ -508,18 +509,18 @@ def register_agent_task_ops(
     task_personas = ("engineer", "analyst")
 
     def _require_task_persona(persona: str) -> None:
-        """422 for a built-in persona a task does not support. An id that is not a built-in is a
-        custom agent: it is looked up under the caller when the turn is built, and another person's
-        is 404 there, as for any unknown agent."""
-        if persona in task_personas:
+        """422 for any persona but the two above and the id of a custom agent. The rule names what is
+        allowed, not what is refused: the kernel runs a name it does not know as the orchestrator, so
+        ``auto`` or a misspelt ``Engineer`` would otherwise be accepted and run as the very persona
+        this refuses. A custom agent's id is looked up under the caller when the turn is built, and
+        a missing one or another person's is 404 there."""
+        if persona in task_personas or is_custom_agent_id(persona):
             return
-        registry = getattr(container, "agents", None)
-        if registry is not None and persona in registry:
-            raise PersonaNotAcceptedError(
-                "a task runs as the Engineer, the analyst or one of your own agents",
-                details={"field": "persona", "reason": "persona_not_accepted",
-                         "persona": persona, "accepted": list(task_personas)},
-            )
+        raise PersonaNotAcceptedError(
+            "a task runs as the Engineer, the analyst or one of your own agents",
+            details={"field": "persona", "reason": "persona_not_accepted",
+                     "persona": persona, "accepted": list(task_personas)},
+        )
 
     async def _submit_task(
         request: Any, caller: Any, *, goal: str, persona: str, priority: str,
@@ -772,8 +773,9 @@ def register_agent_task_ops(
         task and ``idempotent_replay: true`` when ``client_request_id`` was already used by this
         person for this request. Refusals: ``429`` (rate limit, plan quota, ``task_queue_full``
         with ``Retry-After``), ``403`` (Engineer consent, plan entitlement), ``409``
-        (``idempotency_key_reused`` / ``idempotency_in_progress``), ``422`` (invalid request),
-        ``503`` (tasks disabled)."""
+        (``idempotency_key_reused`` / ``idempotency_in_progress``), ``422`` (invalid request, or
+        ``persona_not_accepted``: ``persona`` must be ``engineer``, ``analyst`` or the id of one of
+        the caller's own agents, and leaving it out is refused too), ``503`` (tasks disabled)."""
         _queue()  # 503 before any work when tasks are off
         owner = caller.user_id.value
         key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
