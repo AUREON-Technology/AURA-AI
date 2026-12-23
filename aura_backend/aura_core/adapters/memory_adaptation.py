@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
+
+from ..domain.adaptation_ops import AdaptationJob, DriftFinding, DriftState, JobKind
 
 from ..domain.ausm import ProjectTwin
 from ..domain.blueprint import BlueprintState
@@ -11,7 +13,7 @@ from ..domain.connectors import ConnectorRecord, ConnectorState
 from ..domain.errors import ConflictError, ValidationError
 from ..domain.twin import TwinVersion
 
-__all__ = ["InMemoryConnectorStore", "InMemoryTwinStore", "InMemoryBlueprintStore"]
+__all__ = ["InMemoryConnectorStore", "InMemoryTwinStore", "InMemoryBlueprintStore", "InMemoryAdaptationOpsStore"]
 
 
 class InMemoryConnectorStore:
@@ -24,9 +26,11 @@ class InMemoryConnectorStore:
     async def get(self, connector_id: str) -> ConnectorRecord | None:
         return self._rows.get(connector_id)
 
-    async def list(self, *, state: ConnectorState | None = None) -> Sequence[ConnectorRecord]:
+    async def list(self, *, state: ConnectorState | None = None,
+                   project_id: str | None = None) -> Sequence[ConnectorRecord]:
         rows = sorted(self._rows.values(), key=lambda r: r.id)
-        return [r for r in rows if state is None or r.state is state]
+        return [r for r in rows
+                if (state is None or r.state is state) and (project_id is None or r.project_id == project_id)]
 
     async def delete(self, connector_id: str) -> bool:
         return self._rows.pop(connector_id, None) is not None
@@ -107,3 +111,41 @@ class InMemoryBlueprintStore:
 
     async def active(self, project_id: str) -> ActivePointer | None:
         return self._active.get(project_id)
+
+
+class InMemoryAdaptationOpsStore:
+    """Background jobs and drift findings, in process (tests and a single-process gateway)."""
+
+    def __init__(self) -> None:
+        self._jobs: dict[tuple[str, str], AdaptationJob] = {}
+        self._findings: dict[tuple[str, str], DriftFinding] = {}
+
+    async def claim(self, job: AdaptationJob, *, not_since: Any = None) -> bool:
+        for other in self._jobs.values():
+            if other.project_id != job.project_id or other.kind is not job.kind:
+                continue
+            if other.active or (not_since is not None and other.created_at > not_since):
+                return False
+        self._jobs[(job.project_id, job.id)] = job
+        return True
+
+    async def put_job(self, job: AdaptationJob) -> None:
+        self._jobs[(job.project_id, job.id)] = job
+
+    async def get_job(self, project_id: str, job_id: str) -> AdaptationJob | None:
+        return self._jobs.get((project_id, job_id))
+
+    async def jobs(self, project_id: str, *, kind: JobKind | None = None, limit: int = 20) -> Sequence[AdaptationJob]:
+        rows = [j for (p, _), j in self._jobs.items() if p == project_id and (kind is None or j.kind is kind)]
+        return sorted(rows, key=lambda j: (j.created_at, j.id), reverse=True)[:limit]
+
+    async def put_finding(self, finding: DriftFinding) -> None:
+        self._findings[(finding.project_id, finding.id)] = finding
+
+    async def get_finding(self, project_id: str, finding_id: str) -> DriftFinding | None:
+        return self._findings.get((project_id, finding_id))
+
+    async def findings(self, project_id: str, *, state: DriftState | None = None,
+                       limit: int = 50) -> Sequence[DriftFinding]:
+        rows = [f for (p, _), f in self._findings.items() if p == project_id and (state is None or f.state is state)]
+        return sorted(rows, key=lambda f: (f.found_at, f.id), reverse=True)[:limit]

@@ -82,6 +82,9 @@ class StatusBar extends ConsumerWidget {
     final pendingApprovals = ref.watch(approvalNotifierProvider).pendingApprovals;
     final updateCheck = ref.watch(desktopUpdateProvider);
     final update = updateCheck.hasError ? null : updateCheck.value;
+    // Downloaded in the background (release train): the item says it is ready to install.
+    final download = ref.watch(desktopUpdateDownloadProvider);
+    final updateReady = download is DesktopUpdateReady;
     // `null` when no scan of the open folder has succeeded -- which is not "no problems". The
     // bar only reports: it is the Problems tab that scans.
     final folder = ref.watch(workspaceNotifierProvider.select((w) => w.activeWorkspace?.rootPath));
@@ -211,7 +214,9 @@ class StatusBar extends ConsumerWidget {
                 _StatusItem(
                   key: const ValueKey('status-bar-update'),
                   icon: update.isRollback ? Icons.history : Icons.system_update_alt,
-                  text: compact ? null : desktopUpdateAction(l10n, update),
+                  text: compact
+                      ? null
+                      : (updateReady && !update.isRollback ? l10n.ideStatusUpdateReady : desktopUpdateAction(l10n, update)),
                   color: palette.warning,
                   tooltip: desktopUpdateNotice(l10n, update),
                   onTap: () => confirmDesktopUpdate(context, ref, update),

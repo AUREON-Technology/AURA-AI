@@ -11,15 +11,17 @@ import '../../platform/aura_platform.dart';
 import '../../network/aura_api_error.dart';
 import '../../security/device_validation_service.dart';
 import '../chat_model_choice.dart';
+import '../chat_permission_mode.dart';
 import '../chat_plan_choice.dart';
 import '../chat_previous_agent.dart';
 import '../chat_remote_relay.dart';
 import '../chat_repo_choice.dart';
+import '../chat_skill_choice.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
 
-enum SseEventKind { token, toolCalls, step, actions, citations, revision, loop, done, error, unknown }
+enum SseEventKind { token, toolCalls, step, toolOutput, actions, citations, revision, loop, done, error, unknown }
 
 /// The agent loop's own frames (ADR-039, `aura_core/execution/loop_events.py`): the run stopped
 /// because it was going in circles (`stuck`), the budget moved (`budget`), the context is filling
@@ -68,6 +70,11 @@ class SseChatEvent {
   final String? loopType;
   final Map<String, dynamic>? loopData;
 
+  /// For a [SseEventKind.toolOutput] frame (ADR-085): the tool printing (`run_command`) and which of
+  /// its streams this chunk came from (`stdout` or `stderr`). The chunk itself is [text].
+  final String? tool;
+  final String? outputStream;
+
   const SseChatEvent._({
     required this.kind,
     this.text,
@@ -84,6 +91,8 @@ class SseChatEvent {
     this.reason,
     this.loopType,
     this.loopData,
+    this.tool,
+    this.outputStream,
   });
 
   factory SseChatEvent.fromWire(String eventType, Map<String, dynamic> data) {
@@ -94,6 +103,16 @@ class SseChatEvent {
         return SseChatEvent._(kind: SseEventKind.toolCalls, actions: data['calls'] as List<dynamic>?);
       case 'step':
         return SseChatEvent._(kind: SseEventKind.step, step: TurnStep.fromJson(data));
+      case 'tool_output':
+        // ADR-085: a running command's output, a chunk at a time, between its step frames. Shown
+        // live under that step; the step's own result still carries what is kept.
+        final chunk = data['data'];
+        return SseChatEvent._(
+          kind: SseEventKind.toolOutput,
+          text: chunk is String ? chunk : (chunk?.toString() ?? ''),
+          tool: data['tool']?.toString(),
+          outputStream: data['stream'] == 'stderr' ? 'stderr' : 'stdout',
+        );
       case 'actions':
         return SseChatEvent._(kind: SseEventKind.actions, actions: data['actions'] as List<dynamic>?);
       case 'citations':
@@ -216,8 +235,19 @@ Map<String, dynamic> chatStreamBody({
   bool confirmModelOverride = false,
   Map<String, dynamic> planFields = const {},
   Map<String, dynamic> repoFields = const {},
+  Map<String, dynamic> skillFields = const {},
+  String? permissionMode,
+  List<ApprovalRemember> remember = const [],
 }) {
+  // ADR-085: what to remember applies only to the calls approved by this very request.
+  final remembered = [
+    for (final item in remember)
+      if (approvalIds.contains(item.approvalId)) item.toWire(),
+  ];
   return {
+    // The skill the person picked for this chat (`skill_id`); empty when AURA picks, so such a
+    // turn is exactly the body it was before Use this skill existed.
+    ...skillFields,
     // The chat's own repository for engineering work (`repo`); empty when none is chosen, so such
     // a turn is exactly the body it was before the Repository button existed.
     ...repoFields,
@@ -237,6 +267,12 @@ Map<String, dynamic> chatStreamBody({
     "use_memory": useMemory,
     "use_tools": useTools,
     "approval_ids": approvalIds,
+    // ADR-085: the chat's permission mode (`ask`, `plan`, `edits`, `auto`). Omitted while unknown,
+    // so the server applies the person's default; an older server ignores it.
+    "permission_mode": ?permissionMode,
+    // ADR-085: the answers on the approval card that save a rule ("Allow for this chat", "Always
+    // allow"). Only with approval ids; omitted otherwise.
+    if (remembered.isNotEmpty) "remember": remembered,
     "max_output_tokens": maxOutputTokens,
     "temperature": temperature,
     if (images.isNotEmpty) "images": [for (final image in images) image.toWire()],
@@ -367,10 +403,14 @@ class SseAgentClient {
       final confirmModelOverride = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
       final planChoice = await _ref.read(chatPlanChoiceStoreProvider).load(sessionId);
       final repoChoice = await _ref.read(chatRepoChoiceStoreProvider).load(sessionId);
+      final skillChoice = await _ref.read(chatSkillChoiceStoreProvider).load(sessionId);
       // A phone message the IDE relays (Remote Control): consumed by exactly this send.
       final remoteLinkId = _ref.read(chatRemoteRelaysProvider.notifier).consume(sessionId);
       // The agent that answered this chat's last turn (ADR-079): consumed by exactly this send.
       final previousAgent = _ref.read(chatPreviousAgentsProvider.notifier).consume(sessionId);
+      // ADR-085: the chat's mode, and what an approval asked to remember (consumed by this send).
+      final permissionMode = await permissionModeForRequest(_ref, sessionId);
+      final remember = _ref.read(chatApprovalRemembersProvider.notifier).consume(sessionId);
       final request = http.Request('POST', Uri.parse(_url));
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
@@ -405,6 +445,9 @@ class SseAgentClient {
         confirmModelOverride: confirmModelOverride,
         planFields: planChoice.toRequestFields(),
         repoFields: repoRequestFields(repoChoice),
+        skillFields: skillRequestFields(skillChoice),
+        permissionMode: permissionMode,
+        remember: remember,
       ));
 
       var response = await client.send(request).timeout(kLlmConnectTimeout);

@@ -84,14 +84,33 @@ def create_index_concurrently(
     name: str, table: str, columns: Sequence[str], *, unique: bool = False, where: str | None = None,
 ) -> None:
     """``CREATE INDEX CONCURRENTLY IF NOT EXISTS``, outside the migration's transaction. Takes no lock that
-    blocks writes; if it is interrupted it leaves an INVALID index, which ``IF NOT EXISTS`` would then skip, so
-    the matching downgrade (and a manual ``DROP INDEX``) is the way back."""
+    blocks writes. A build cut off by ``lock_timeout``/``statement_timeout`` leaves an INVALID index that
+    ``IF NOT EXISTS`` would skip on the retry, so an invalid index of this name is dropped (concurrently)
+    first and built again (review of 0059, 2026-12-21)."""
     from alembic import op
 
     sql = (f"CREATE {'UNIQUE ' if unique else ''}INDEX CONCURRENTLY IF NOT EXISTS {name} "
            f"ON {table} ({', '.join(columns)})" + (f" WHERE {where}" if where else ""))
     with op.get_context().autocommit_block():
+        if _index_is_invalid(name):
+            op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {name}")
         op.execute(sql)
+
+
+def _index_is_invalid(name: str) -> bool:
+    """Whether an index called ``name`` exists and Postgres marked it INVALID (an interrupted build).
+    Offline (``--sql``) runs cannot ask, and read as not invalid."""
+    from alembic import op
+
+    if op.get_context().as_sql:
+        return False
+    from sqlalchemy import text
+
+    row = op.get_bind().execute(
+        text("SELECT NOT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass(:name)"),
+        {"name": name},
+    ).first()
+    return bool(row and row[0])
 
 
 def drop_index_concurrently(name: str) -> None:

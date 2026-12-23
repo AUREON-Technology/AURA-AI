@@ -250,6 +250,8 @@ class Container:
         self.service_keys = self._build_service_keys()
         self.tenancy = self._build_tenancy()
         self.plans = self._build_plans()
+        # 2026-12-21: the lowest installed app build served per platform (426 below it).
+        self.client_updates = self._build_client_updates()
         self.tenancy.seat_limit = self.plans.seat_limit
         self.tenancy.plan_of = self.plans.plan_id
         self.sharing = self._build_sharing()
@@ -260,6 +262,12 @@ class Container:
         # WP-TL-03 / ADR-077: a person's standing tool approvals per agent. Built always; nothing consults it
         # to decide a call until ADR-077 is Accepted (SEC-TL-07).
         self.tool_preapprovals = self._build_tool_preapprovals()
+        # ADR-085: saved allow/ask/deny rules and the default permission mode, and the decider the tool
+        # registry asks on every interactive call.
+        self.permission_rules = self._build_permission_rules()
+        from .tools.permissions import PermissionDecider
+
+        self.permissions = PermissionDecider(self.permission_rules, clock=self.clock.now)
         self.email, self.notifier = self._build_email()
         self.tenancy.notifier = self.notifier
         self.billing = self._build_billing()
@@ -338,6 +346,15 @@ class Container:
             self.agents = ActiveBlueprint(self.agents)
         self.blueprint_store = None
         self.blueprint_deployment = None
+        #: Companies (ADR-019 amended): the registry, one runtime per company, and the stores they share.
+        self.companies = None
+        self.runtimes = None
+        self.company_store = None
+        self.twin_store = None
+        self.ops_store = None
+        #: Adaptation upgrade (tiers 2 and 4): background jobs and the drift watch.
+        self.adaptation_jobs = None
+        self.drift_watch = None
         self.project_knowledge = None
         self._blueprint_sync_task = None
         self._stt_warm_task = None
@@ -757,13 +774,7 @@ class Container:
         self.capability_planner = None
         self.blueprint_compiler = None
         if self.connectors is not None:
-            from .adaptation.discovery import DiscoveryService
-
-            self.discovery = DiscoveryService(
-                registry=self.connectors, clock=self.clock, audit=self.audit, metrics=self.metrics
-            )
-        self.twins = self._build_twins(use_postgres=use_postgres)
-        if self.connectors is not None:
+            from .domain.companies import LEGACY_PROJECT_ID
             from .knowledge.documents import extract_document
             from .learning.sources import ConnectorSourceFetcher
 
@@ -771,16 +782,17 @@ class Container:
             self.source_fetcher.register(SourceType.CONNECTOR, ConnectorSourceFetcher(
                 open_connector=self.connectors.open_active, extract=extract_document,
             ))
-        self.capability_planner = None
-        self.blueprint_compiler = None
-        if self.twins is not None:
-            from .adaptation.planner import CapabilityRegistry, PlanningService
-
-            self.capability_planner = PlanningService(
-                registry=CapabilityRegistry.from_directory(), twins=self.twins, metrics=self.metrics
-            )
-            self.blueprint_compiler = self._build_compiler(use_postgres=use_postgres)
-            self.blueprint_deployment = self._build_deployment()
+            self._build_adaptation_stores(use_postgres=use_postgres)
+            self._build_companies(use_postgres=use_postgres)
+            # The legacy project is built eagerly and stays where it always was, so everything that
+            # reads ``container.twins``, ``blueprint_deployment`` ... keeps working unchanged. Every
+            # other company is built on first use (``self.runtimes``).
+            legacy = self._build_project_runtime(LEGACY_PROJECT_ID)
+            self.discovery, self.twins, self.capability_planner = legacy.discovery, legacy.twins, legacy.planner
+            self.blueprint_compiler, self.blueprint_deployment = legacy.compiler, legacy.deployment
+            self.drift_watch, self.adaptation_jobs, self.project_knowledge = legacy.drift, legacy.jobs, legacy.knowledge
+            self.runtimes.adopt(legacy)
+            self.register_readiness_check("blueprint", self.runtimes.readiness)
 
         # ADR-040 (row 60): lesson extraction after Engineer turns. None unless
         # AURA_AUTO_LESSONS_ENABLED (and memory on): the kernel then does nothing extra.
@@ -850,6 +862,7 @@ class Container:
                 tool_confirmations=self.tool_confirmations,
                 custom_agents=self.custom_agents,
                 approval_holds=self.approval_holds,
+                permission_rules=self.permission_rules,
                 vision=self.vision,
                 chat_files=self.chat_files,
                 lesson_sink=self.lesson_sink,
@@ -921,7 +934,19 @@ class Container:
             async def _member_removed(workspace_id: str, user_id: str) -> None:
                 # D-4 / AG-123: removal, leaving and team deletion cancel the person's pending
                 # tasks that read the team, so nothing is left waiting to run or be approved.
-                await queue.cancel_team_tasks(user_id, workspace_id)
+                cancelled = await queue.cancel_team_tasks(user_id, workspace_id)
+                if not cancelled:
+                    return
+                # FR-AG-04: the person is told, in one generic notification (ids and a count, never
+                # a task's content). The timestamp keeps a second removal after a re-join from being
+                # swallowed as a duplicate of the first.
+                from .domain.notifications import NotificationKind
+
+                await self.inbox.notify(
+                    user_id, NotificationKind.MEMBERSHIP_ENDED,
+                    {"workspace_id": workspace_id, "tasks_cancelled": cancelled},
+                    dedupe_key=f"membership_ended:{workspace_id}:{int(self.clock.now().timestamp())}",
+                )
 
             self.tenancy.member_removed = _member_removed
 
@@ -1154,51 +1179,118 @@ class Container:
             )
         return InMemoryVectorStore()
 
-    def _build_compiler(self, *, use_postgres: bool) -> Any:
-        """The blueprint compiler (AP6): plans a stored twin and appends a ``proposed`` blueprint."""
-        from .adaptation.compiler import CompilerService
+    def _build_adaptation_stores(self, *, use_postgres: bool) -> None:
+        """The stores every company shares. Each row is keyed by ``project_id``, so one set serves
+        all of them; what is per company is the services above (``_build_project_runtime``)."""
+        if use_postgres:
+            from .adapters.postgres_adaptation import (
+                PostgresAdaptationOpsStore,
+                PostgresBlueprintStore,
+                PostgresTwinStore,
+            )
+
+            url = self.settings.infrastructure.database_url
+            self.twin_store = PostgresTwinStore(url, pool=self._postgres_pool())
+            self.blueprint_store = PostgresBlueprintStore(url, pool=self._postgres_pool())
+            self.ops_store = PostgresAdaptationOpsStore(url, pool=self._postgres_pool())
+        else:
+            from .adapters.memory_adaptation import (
+                InMemoryAdaptationOpsStore,
+                InMemoryBlueprintStore,
+                InMemoryTwinStore,
+            )
+
+            self.twin_store = InMemoryTwinStore()
+            self.blueprint_store = InMemoryBlueprintStore()
+            self.ops_store = InMemoryAdaptationOpsStore()
+
+    def _build_companies(self, *, use_postgres: bool) -> None:
+        """The company registry and the manager that builds a runtime per company (ADR-019 amended)."""
+        from .adaptation.companies import CompanyRegistry
+        from .adaptation.runtimes import ProjectRuntimes
 
         if use_postgres:
-            from .adapters.postgres_adaptation import PostgresBlueprintStore
+            from .adapters.postgres_companies import PostgresCompanyStore
 
-            store: Any = PostgresBlueprintStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+            self.company_store = PostgresCompanyStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
         else:
-            from .adapters.memory_adaptation import InMemoryBlueprintStore
+            from .adapters.memory_companies import InMemoryCompanyStore
 
-            store = InMemoryBlueprintStore()
-        self.blueprint_store = store
-        return CompilerService(
-            twins=self.twins, planner=self.capability_planner, connectors=self.connectors, store=store,
-            clock=self.clock, audit=self.audit, metrics=self.metrics,
+            self.company_store = InMemoryCompanyStore()
+        self.companies = CompanyRegistry(store=self.company_store, clock=self.clock, audit=self.audit)
+        self.runtimes = ProjectRuntimes(
+            build=self._build_project_runtime, companies=self.companies,
+            default_company=lambda: self.settings.adaptation.default_company,
         )
 
-    def _build_deployment(self) -> Any:
-        """Evaluate / approve / deploy / roll back blueprints onto the live agent and tool
-        registries (AP7), behind the generated evaluation gate (AP8)."""
+    def _build_project_runtime(self, project_id: str) -> Any:
+        """Everything one company needs (ADR-019 amended), over the shared stores and a view of the
+        connector registry that can only see this company's connectors.
+
+        The twin, planner, compiler, project knowledge, gate, tool materializer, deployment, drift
+        watch and job runner of AP4-AP10 and the adaptation upgrade, exactly as they were built for
+        the one project before companies existed -- one instance per company, because each holds its
+        company's live blueprint, registered tools and agents.
+        """
+        from .adaptation.compiler import CompilerService
         from .adaptation.deployment import BlueprintDeployment
+        from .adaptation.discovery import DiscoveryService
+        from .adaptation.drift import DriftWatch
         from .adaptation.gate import BlueprintGate
+        from .adaptation.jobs import AdaptationJobs
         from .adaptation.knowledge import ProjectKnowledge
+        from .adaptation.labeling import LabelingPass, RouterLabelingModel
+        from .adaptation.planner import CapabilityRegistry, PlanningService
         from .adaptation.runtime import BlueprintToolMaterializer
+        from .adaptation.runtimes import ProjectRuntime
+        from .adaptation.twin import TwinService
+        from .domain.adaptation_ops import JobKind
+        from .domain.discovery import DiscoveryBudget
         from .domain.gate import GateMode
         from .knowledge.documents import extract_document
 
         adaptation = self.settings.adaptation
+        connectors = self.connectors.scoped(project_id)
+        discovery = DiscoveryService(registry=connectors, clock=self.clock, audit=self.audit, metrics=self.metrics)
+
+        # The labeling model is opt-in (``AURA_ADAPTATION_LABELER_ENABLED``) and goes through the
+        # same self-hosted router as every other completion; without it, twins carry humanised
+        # identifiers -- the complete degraded mode ADR-026 requires.
+        model = None
+        if adaptation.labeler_enabled:
+            model = RouterLabelingModel(self.router, timeout_s=max(1.0, adaptation.labeler_timeout_s - 10.0))
+        twins = TwinService(
+            project_id=project_id, registry=connectors, discovery=discovery, store=self.twin_store,
+            labeling=LabelingPass(model, batch_size=adaptation.labeler_batch_size,
+                                  timeout_s=adaptation.labeler_timeout_s, metrics=self.metrics),
+            clock=self.clock, audit=self.audit, metrics=self.metrics,
+        )
+        planner = PlanningService(registry=CapabilityRegistry.from_directory(), twins=twins, metrics=self.metrics)
+        compiler = CompilerService(
+            twins=twins, planner=planner, connectors=connectors, store=self.blueprint_store,
+            clock=self.clock, audit=self.audit, metrics=self.metrics,
+        )
+
         # AP10: the project's documents, ingested under the project's own owner on deploy and
         # searched by the blueprint's native `project_knowledge` tool.
-        project_knowledge = ProjectKnowledge(
-            project_id=self.twins.project_id, knowledge=self.knowledge, documents=self.documents,
-            extract=extract_document, open_connector=self.connectors.open_active,
+        knowledge = ProjectKnowledge(
+            project_id=project_id, knowledge=self.knowledge, documents=self.documents,
+            extract=extract_document, open_connector=connectors.open_active,
         )
+        late: dict[str, Any] = {}  # the drift watch is built after the deployment it watches
         materializer = BlueprintToolMaterializer(
-            tools=self.tools, open_connector=self.connectors.open_active,
-            grace_s=adaptation.tool_grace_s, metrics=self.metrics, knowledge=project_knowledge,
+            tools=self.tools, open_connector=connectors.open_active,
+            grace_s=adaptation.tool_grace_s, metrics=self.metrics, knowledge=knowledge,
+            paused=lambda name: late.get("drift") is not None and late["drift"].is_paused(name),
+            project_id=project_id,
         )
         # The gate's candidate runs in a throwaway registry under the *serving* policy (same
         # allow/deny lists), so what it refuses is what a live turn would refuse. No metrics,
         # events or audit sink: simulated calls are not user activity.
         tool_settings = self.settings.tools
         gate = BlueprintGate(
-            open_connector=self.connectors.open_active,
+            open_connector=connectors.open_active,
             new_registry=lambda: ToolRegistry(
                 policy=ToolPolicy.from_settings(tool_settings), allowlist=tool_settings.allowlist,
                 denylist=tool_settings.denylist, default_timeout_s=tool_settings.default_timeout_s,
@@ -1208,50 +1300,39 @@ class Container:
             metrics=self.metrics,
         )
         deployment = BlueprintDeployment(
-            project_id=self.twins.project_id, store=self.blueprint_store, approvals=self.approvals,
+            project_id=project_id, store=self.blueprint_store, approvals=self.approvals,
             agents=self.agents, materializer=materializer, clock=self.clock,
-            gate=gate, twins=self.twins, audit=self.audit, metrics=self.metrics, knowledge=project_knowledge,
+            gate=gate, twins=twins, audit=self.audit, metrics=self.metrics, knowledge=knowledge,
         )
-        self.project_knowledge = project_knowledge
-        self.register_readiness_check("blueprint", deployment.readiness)
-        return deployment
+        drift = DriftWatch(
+            project_id=project_id, twins=twins, blueprints=self.blueprint_store, store=self.ops_store,
+            compiler=compiler, clock=self.clock, audit=self.audit, metrics=self.metrics,
+        )
+        late["drift"] = drift
 
-    def _build_twins(self, *, use_postgres: bool) -> Any:
-        """The Project Twin service (AP4), or ``None`` when Track AP is off.
+        async def snapshot(params: Any, by: str, progress: Any) -> dict[str, Any]:
+            budget_fields = {k: v for k, v in params.items() if k != "connector_ids"}
+            result = await twins.snapshot(by=by, budget=DiscoveryBudget(**budget_fields),
+                                          connector_ids=params.get("connector_ids"), progress=progress)
+            return {"version": result.version.version, "created": result.created, "diff": result.diff.summary()}
 
-        The labeling model is opt-in (``AURA_ADAPTATION_LABELER_ENABLED``) and goes through the
-        same self-hosted router as every other completion; without it, twins carry humanised
-        identifiers -- the complete degraded mode ADR-026 requires.
-        """
-        if self.connectors is None:
-            return None
-        from .adaptation.labeling import LabelingPass, RouterLabelingModel
-        from .adaptation.twin import TwinService
+        async def evaluate(params: Any, by: str, progress: Any) -> dict[str, Any]:
+            await progress(step="evaluate", version=params["version"])
+            record = await deployment.evaluate(int(params["version"]), by=by)
+            return {"summary": record.summary(),
+                    "evaluation": record.evaluation.summary() if record.evaluation is not None else None}
 
-        adaptation = self.settings.adaptation
-        if use_postgres:
-            from .adapters.postgres_adaptation import PostgresTwinStore
+        async def drift_check(params: Any, by: str, progress: Any) -> dict[str, Any]:
+            return await drift.check(by=by, progress=progress)
 
-            store: Any = PostgresTwinStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
-        else:
-            from .adapters.memory_adaptation import InMemoryTwinStore
-
-            store = InMemoryTwinStore()
-        model = None
-        if adaptation.labeler_enabled:
-            model = RouterLabelingModel(self.router, timeout_s=max(1.0, adaptation.labeler_timeout_s - 10.0))
-        return TwinService(
-            project_id="p0",
-            registry=self.connectors,
-            discovery=self.discovery,
-            store=store,
-            labeling=LabelingPass(
-                model, batch_size=adaptation.labeler_batch_size, timeout_s=adaptation.labeler_timeout_s,
-                metrics=self.metrics,
-            ),
-            clock=self.clock,
-            audit=self.audit,
-            metrics=self.metrics,
+        jobs = AdaptationJobs(
+            project_id=project_id, store=self.ops_store, clock=self.clock, audit=self.audit,
+            stale_after_s=adaptation.job_stale_s,
+            handlers={JobKind.SNAPSHOT: snapshot, JobKind.EVALUATE: evaluate, JobKind.DRIFT_CHECK: drift_check},
+        )
+        return ProjectRuntime(
+            project_id=project_id, connectors=connectors, discovery=discovery, twins=twins, planner=planner,
+            compiler=compiler, knowledge=knowledge, deployment=deployment, drift=drift, jobs=jobs,
         )
 
     def _build_control(self, *, use_postgres: bool) -> None:
@@ -2291,6 +2372,25 @@ class Container:
             day_tz=self.settings.tenancy.limits_day_tz,
         )
 
+    def _build_client_updates(self) -> Any:
+        """The minimum app build per platform: the console's figures (Postgres with the other stores,
+        so every gateway worker reads the same), else ``AURA_CLIENT_MIN_BUILD_<PLATFORM>``."""
+        from .client_updates import ClientUpdatePolicyService
+
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_client_updates import PostgresClientMinBuildStore
+
+            store: Any = PostgresClientMinBuildStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        else:
+            from .adapters.client_updates import InMemoryClientMinBuildStore
+
+            store = InMemoryClientMinBuildStore()
+        return ClientUpdatePolicyService(
+            store=store, clock=self.clock, audit=self.audit,
+            env_defaults=self.settings.tenancy.client_min_builds,
+        )
+
     def _build_billing(self) -> Any:
         """Subscriptions and Fawry payments (SaaS P1-D1). Fawry only when merchant credentials are
         set; otherwise the in-memory fake (local runs and tests -- production refuses to start
@@ -2397,6 +2497,16 @@ class Container:
             store = InMemorySharedConversationStore()
         return SharingService(store=store, tenancy=self.tenancy, clock=self.clock, audit=self.audit)
 
+    def _build_permission_rules(self) -> Any:
+        """Postgres where the deployment has one (migration 0066), else in memory."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_permission_rules import PostgresPermissionRuleStore
+
+            return PostgresPermissionRuleStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.permission_rules import InMemoryPermissionRuleStore
+
+        return InMemoryPermissionRuleStore()
+
     def _build_tool_preapprovals(self) -> Any:
         """Postgres where the deployment has one (migration 0060), else in memory."""
         if self.settings.infrastructure.document_backend == "postgres":
@@ -2453,7 +2563,7 @@ class Container:
                 pool=self._postgres_pool(), cipher=self._field_cipher())
         from .adapters.generated_documents import InMemoryGeneratedDocumentStore
 
-        return InMemoryGeneratedDocumentStore()
+        return InMemoryGeneratedDocumentStore(clock=self.clock)
 
     def _build_email(self) -> tuple[Any, Any]:
         """Customer email (SaaS P1-F1). With email off, a sender that only logs, and no
@@ -2542,7 +2652,7 @@ class Container:
         return PushNotifier(
             store, sender, include_detail=push.include_detail,
             settings=self.notification_settings, wall_clock=lambda: self.clock.now(),
-            session_resolver=self._push_session_kind,
+            session_resolver=self._push_session_kind, language_cache=self.cache_backend,
         )
 
     async def _push_session_kind(self, user_id: str, session_id: str) -> tuple[str, str]:
@@ -2752,6 +2862,7 @@ class Container:
             daily_caps=dict(self.settings.tools.daily_caps),
             clock=self.clock.now,
             preapprovals=self.tool_preapprovals,  # ADR-077: asked only on an unattended, tainted call
+            permissions=self.permissions,  # ADR-085: the person's mode and saved rules, interactive calls only
             plan_daily_cap=self._plan_daily_cap,
             plan_capped_tools=self._plan_capped_tools(),
         )
@@ -3028,8 +3139,13 @@ class Container:
         from .ports.cloud_gate import CloudSubject
 
         async def admit(user_id: str) -> None:
+            # The person's real Engineer entitlement (review of #590, 2026-12-21), so the cloud
+            # gate's plan check applies here as on every other server-sandbox run. The tool has
+            # already checked that the plan includes code-made files.
+            plans = getattr(self, "plans", None)
+            entitled = True if plans is None else await plans.engineer_entitled(user_id)
             await self.cloud_gate.require_for_server_sandbox(
-                CloudSubject(UserId(user_id), by_role=False, plan_engineer=True))
+                CloudSubject(UserId(user_id), by_role=False, plan_engineer=entitled))
 
         return ServerSandboxMediaRunner(
             runner=runner, admit=admit, enabled=True, max_files=media.max_code_files,
@@ -3443,9 +3559,11 @@ class Container:
             return
 
     async def _notify_task_update(self, task: Any) -> None:
-        """ADR-065: tell the person a project's plan waits for them, or its Engineer task ended --
-        in the inbox (a kind and ids; the app words it) and as a generic push. Only project tasks
-        (the analyst's plan, the Engineer's build); approval-waiting already notifies on hold."""
+        """ADR-065: tell the person a project's plan waits for them, or a task ended -- in the
+        inbox (a kind and ids; the app words it) and as a generic push. Every persona a task
+        accepts ends with one (FR-AG-11, AG-105): the Engineer, the analyst and custom agents on
+        any base, since unattended runs are invisible without it. Approval-waiting already
+        notifies on hold."""
         from .domain.notifications import NotificationKind
         from .tasks import TaskStatus
 
@@ -3454,7 +3572,7 @@ class Container:
         persona = (task.result or {}).get("resolved_base_agent") or task.persona
         if persona == "analyst" and task.status == TaskStatus.PLAN_READY:
             kind, params = NotificationKind.PLAN_READY, {"task_id": task.id}
-        elif task.persona == "engineer" and task.status in (
+        elif task.status in (
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED,
         ):
             kind, params = NotificationKind.TASK_FINISHED, {"task_id": task.id, "status": task.status}
@@ -3673,7 +3791,7 @@ class Container:
                 logger.exception("MCP tool discovery failed; continuing without MCP tools")
         if self.blueprint_deployment is not None:
             # Never raises: a blueprint that cannot load leaves the core personas serving.
-            await self.blueprint_deployment.startup()
+            await self._start_blueprints()
             self._blueprint_sync_task = asyncio.get_running_loop().create_task(self._sync_blueprints())
         # Pins made before this process started (or by another worker) apply before the first
         # turn; a store that is not answering must not stop the gateway from serving -- the
@@ -3689,6 +3807,30 @@ class Container:
             # live-voice turn of a fresh container should not pay for it either (audit FSA-110).
             self._stt_warm_task = asyncio.get_running_loop().create_task(self._warm_stt())
         logger.info("container startup complete")
+
+    async def _start_blueprints(self) -> None:
+        """Load the live blueprint of every serving company.
+
+        The legacy project goes first and exactly as it did before companies existed; a legacy
+        project that has been switched off is left unloaded. A company store that cannot be read
+        must not stop the gateway: it serves the legacy project and the next sync retries.
+        """
+        from .domain.companies import LEGACY_PROJECT_ID
+
+        legacy_serves = True
+        try:
+            legacy = await self.companies.find(LEGACY_PROJECT_ID)
+            legacy_serves = legacy is None or legacy.serves
+        except Exception:
+            logger.warning("could not read the company registry at startup; serving the legacy project",
+                           exc_info=True)
+        if legacy_serves:
+            await self.blueprint_deployment.startup()
+            if self.drift_watch is not None:
+                await self.drift_watch.refresh()
+        else:
+            await self.blueprint_deployment.unload()
+        await self.runtimes.startup()
 
     def _should_warm_stt(self) -> bool:
         engine = self.stt_engine
@@ -3707,14 +3849,35 @@ class Container:
             logger.exception("speech-to-text warm-up failed; the first transcription will load the model")
 
     async def _sync_blueprints(self) -> None:
-        """Keep this worker on the store's active blueprint (a deploy swaps only its own process)."""
+        """Keep this worker on the store's active blueprint (a deploy swaps only its own process),
+        on the drift watch's paused tools, and start the scheduled drift check when it is due."""
         interval = self.settings.adaptation.sync_s
         while True:
             await asyncio.sleep(interval)
             try:
-                await self.blueprint_deployment.sync()
+                await self.runtimes.sync()
             except Exception:  # pragma: no cover - defensive; sync() already swallows store errors
                 logger.exception("blueprint sync failed")
+            await self._schedule_drift_check()
+
+    async def _schedule_drift_check(self) -> None:
+        every = self.settings.adaptation.drift_interval_s
+        if every <= 0 or self.runtimes is None:
+            return
+        from datetime import timedelta
+
+        from .domain.adaptation_ops import JobKind
+
+        for company_id, runtime in self.runtimes.built.items():
+            company = await self.companies.find(company_id)
+            if company is None or not company.serves:
+                continue
+            try:
+                # One worker wins the claim; the others see a job created inside the interval.
+                await runtime.jobs.try_start(JobKind.DRIFT_CHECK, by="drift-watch",
+                                             not_since=self.clock.now() - timedelta(seconds=every))
+            except Exception:
+                logger.exception("scheduled drift check could not start", extra={"company": company_id})
 
     async def _sync_prompt_pins(self) -> None:
         """Keep this worker on the shared prompt pins (INT-004): one store read per interval, so
@@ -3867,6 +4030,9 @@ class Container:
                     pass
 
             closers.append(("blueprint sync", stop_blueprint_sync))
+        if self.runtimes is not None:
+            # Running jobs stop here and read back interrupted; nothing they did is undone.
+            closers.append(("adaptation jobs", self.runtimes.shutdown))
 
         # Each provider holds its own httpx client (openai_compatible, ollama).
         for provider in self.providers:
@@ -4010,6 +4176,19 @@ class Container:
             "durable": backend == "redis",
         }
 
+    def cache_status(self) -> dict[str, Any]:
+        """Which cache backend is running and whether every worker sees the same keys (KAN-249).
+
+        ``shared`` is read from the adapter actually built (``shared_across_processes``), not from
+        the setting, so it is ``false`` for the in-memory cache and ``true`` for Redis. Informational,
+        never gates readiness (``AuraSettings.validate`` already refuses an unshared cache in
+        staging/production); no URL or secret is reported.
+        """
+        return {
+            "backend": self.settings.infrastructure.cache_backend,
+            "shared": bool(getattr(self.cache_backend, "shared_across_processes", False)),
+        }
+
     async def _redis_eviction_state(self) -> dict[str, Any]:
         """The eviction policy and eviction count of the auth and cache Redis instances (KAN-232).
 
@@ -4106,6 +4285,9 @@ class Container:
         payload = {
             "providers": providers,
             "redis": redis_state,
+            # KAN-249. Informational, never gates readiness: `shared: false` is the in-memory cache,
+            # whose state (cancellation, idempotency keys, rate limits) is per process.
+            "cache": self.cache_status(),
             "index": knowledge_index["published"],
             # Which index is published versus which the running embedder needs. A mismatch means
             # every retrieval returns nothing until an admin rebuilds (scripts/rebuild_index.py).

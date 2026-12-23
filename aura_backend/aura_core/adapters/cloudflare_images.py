@@ -18,6 +18,7 @@ whatever the plans allow. ``httpx`` is imported inside the function that builds 
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import io
@@ -44,8 +45,12 @@ _AI_MARK = "AI-made by AURA (FLUX.1 schnell)"
 
 
 def mark_ai_made(data: bytes, width: int, height: int) -> tuple[bytes, bytes | None]:
-    """The picture as a PNG of ``width`` x ``height`` (cut from the middle when the shape differs),
-    carrying an "AI-made" text chunk, and its PNG preview."""
+    """The picture as a PNG carrying an "AI-made" text chunk, and its PNG preview.
+
+    It keeps the shape the model drew. FLUX.1 schnell on Workers AI takes only a prompt and always
+    draws a square, and cutting that square to the 16:9 asked for lost about a fifth of the picture at
+    the top and at the bottom (seen live: a workflow's labels and circles cut in half). A picture
+    larger than ``width`` x ``height`` allows on its longer side is scaled down, never cut."""
     from PIL import Image, PngImagePlugin
 
     from .media_renderers import make_thumbnail
@@ -54,19 +59,10 @@ def mark_ai_made(data: bytes, width: int, height: int) -> tuple[bytes, bytes | N
         if source.width * source.height > 40_000_000:
             raise ToolExecutionError("the image service answered with an oversized image", tool="create_image")
         image = source.convert("RGB")
-    target = width / height
-    current = image.width / image.height
-    if abs(current - target) > 0.01:
-        if current > target:
-            new_w = int(image.height * target)
-            left = (image.width - new_w) // 2
-            image = image.crop((left, 0, left + new_w, image.height))
-        else:
-            new_h = int(image.width / target)
-            top = (image.height - new_h) // 2
-            image = image.crop((0, top, image.width, top + new_h))
-    if image.size != (width, height):
-        image = image.resize((width, height))
+    longest = max(width, height)
+    if max(image.size) > longest:
+        scale = longest / max(image.size)
+        image = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))))
     info = PngImagePlugin.PngInfo()
     info.add_text("Software", "AURA")
     info.add_text("Comment", _AI_MARK)
@@ -75,6 +71,11 @@ def mark_ai_made(data: bytes, width: int, height: int) -> tuple[bytes, bytes | N
     image.save(buffer, "PNG", pnginfo=info, optimize=True)
     out = buffer.getvalue()
     return out, make_thumbnail(out, PNG_MEDIA_TYPE)
+
+
+def _png_size(data: bytes) -> tuple[int, int]:
+    """A PNG's width and height, read from its header."""
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
 
 
 class CloudflareImageGenerator:
@@ -210,11 +211,12 @@ class CloudflareImageGenerator:
             raise ToolExecutionError("the image service returned an unreadable image", tool="create_image") from None
         try:
             data, preview = mark_ai_made(raw, request.width, request.height)
+            size = _png_size(data)
         except ToolExecutionError:
             raise
         except Exception:  # noqa: BLE001 -- Pillow's errors vary; the bytes were not an image
             raise ToolExecutionError("the image service returned an unreadable image", tool="create_image") from None
-        return RenderedFile(data, PNG_MEDIA_TYPE, width=request.width, height=request.height, preview=preview)
+        return RenderedFile(data, PNG_MEDIA_TYPE, width=size[0], height=size[1], preview=preview)
 
 
 class ConsoleCredentialImageGenerator:
@@ -233,6 +235,9 @@ class ConsoleCredentialImageGenerator:
         self._options = {"timeout_s": timeout_s, "steps": steps, "daily_cap": daily_cap, "transport": transport}
         self._inner: CloudflareImageGenerator | None = None
         self._fingerprint = ""
+        #: Clients replaced after a rotation, closed once a request still using them has had time
+        #: to finish (review of #592, 2026-12-21: closing at once broke a request in flight).
+        self._retiring: set[asyncio.Task[None]] = set()
 
     def __repr__(self) -> str:
         return f"ConsoleCredentialImageGenerator(model={IMAGE_MODEL!r})"
@@ -249,7 +254,7 @@ class ConsoleCredentialImageGenerator:
             if old is not None:
                 # Today's count carries over, so a rotated token does not reset the daily cap.
                 fresh._day, fresh._count = old._day, old._count
-                await old.close()
+                self._retire(old)
             self._inner, self._fingerprint = fresh, fingerprint
         return self._inner
 
@@ -259,6 +264,23 @@ class ConsoleCredentialImageGenerator:
     async def generate(self, request: ImageRequest) -> RenderedFile:
         return await (await self._generator()).generate(request)
 
+    def _retire(self, old: CloudflareImageGenerator) -> None:
+        grace = float(self._options["timeout_s"]) + 5.0
+
+        async def close_later() -> None:
+            try:
+                await asyncio.sleep(grace)
+            finally:
+                await old.close()
+
+        task = asyncio.get_running_loop().create_task(close_later())
+        self._retiring.add(task)
+        task.add_done_callback(self._retiring.discard)
+
     async def close(self) -> None:
+        for task in list(self._retiring):
+            task.cancel()
+        if self._retiring:
+            await asyncio.gather(*self._retiring, return_exceptions=True)
         if self._inner is not None:
             await self._inner.close()

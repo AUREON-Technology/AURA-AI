@@ -256,7 +256,7 @@ _READ_TOOLS = frozenset({"current_datetime", "search_knowledge", "recall_memory"
 # own My files, and each registers only where this deployment can serve it (pictures and the
 # sandbox ones are off until the owner turns them on).
 _DOCUMENT_TOOLS = frozenset({
-    "create_pdf", "make_file", "make_chart", "create_image", "make_files_with_code", "make_video",
+    "create_pdf", "make_file", "make_chart", "make_diagram", "create_image", "make_files_with_code", "make_video",
 })
 
 # `remember_fact` writes a durable memory record (tools/builtin.py) -- a side effect, not a read.
@@ -481,6 +481,9 @@ def build_default_agent_registry(
                     # it (audit FSA-057). tests/unit/test_agents.py pins that every tool the
                     # sandbox and code-host builders register for the capability is granted.
                     "write_file", "write_files", "edit_file", "delete_file", "rename_file", "run_command",
+                    # ADR-085: background commands (dev servers, watchers) in the same workspace.
+                    "start_background_command", "read_background_output", "list_background_commands",
+                    "stop_background_command",
                     "clone_repository",
                     "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
                     # Snapshot and roll back the workspace (ADR-041); restore always confirms.

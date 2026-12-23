@@ -3,6 +3,7 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../l10n/l10n.dart';
 import '../../data/tool_catalog_repository.dart';
 import '../../data/tool_chips.dart';
+import 'ansi_output.dart';
 import 'tool_call_state.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_tool_row.dart';
 
@@ -41,7 +42,12 @@ class ToolCallChips extends StatelessWidget {
     this.catalog = ToolCatalog.empty,
     this.engineerRows = false,
     this.live = false,
+    this.outputScope,
   });
+
+  /// The reply these calls belong to (its message id): a running call's live output is read from
+  /// there (`LiveCommandOutputs`) and shown under its row. Null: none is shown.
+  final String? outputScope;
 
   /// The Code screens' look: one [EngineerToolRow] per call (icon, verb, file chip, counts)
   /// instead of a wrap of chips.
@@ -66,13 +72,24 @@ class ToolCallChips extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < shown.length; i++)
+          for (var i = 0; i < shown.length; i++) ...[
             EngineerToolRow.fromToolCall(
               shown[i],
               key: ValueKey('${shown[i]['name']}_$i'),
-              label: prettyToolName((shown[i]['name'] as String?) ?? 'tool'),
+              label: toolDisplayName(
+                context.l10n,
+                (shown[i]['name'] as String?) ?? 'tool',
+                running: toolCallState(shown[i], live: live) == ToolCallState.running,
+              ),
               live: live,
             ),
+            if (outputScope != null && toolCallState(shown[i], live: live) == ToolCallState.running)
+              LiveStepOutput(
+                key: ValueKey('live-output-${shown[i]['id']}_$i'),
+                scope: outputScope!,
+                stepId: shown[i]['id']?.toString(),
+              ),
+          ],
         ],
       );
     }
@@ -109,7 +126,7 @@ class _ToolCallChip extends StatelessWidget {
     final info = this.info;
     final state = this.state;
     final icon = _toolIcons[name] ?? (info == null ? Icons.build_outlined : iconForToolCategory(info.category));
-    final label = prettyToolName(name);
+    final label = toolDisplayName(l10n, name, running: state == ToolCallState.running);
     final word = state == null ? null : toolStateWord(l10n, state);
     final summary = info?.summary ?? '';
     final asksApproval = info?.requiresConfirmation ?? false;
@@ -195,3 +212,14 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
         child: widget.child,
       );
 }
+
+/// A tool's name as words. The background-command tools (ADR-085) say what they do, in the tense of
+/// where the call stands; any other tool is its name, title-cased.
+String toolDisplayName(AppLocalizations l10n, String name, {bool running = false}) => switch (name) {
+      'start_background_command' =>
+        running ? l10n.chatStepStartingBackground : l10n.chatStepStartedBackground,
+      'read_background_output' => running ? l10n.chatStepReadingBackground : l10n.chatStepReadBackground,
+      'list_background_commands' => running ? l10n.chatStepListingBackground : l10n.chatStepListedBackground,
+      'stop_background_command' => running ? l10n.chatStepStoppingBackground : l10n.chatStepStoppedBackground,
+      _ => prettyToolName(name),
+    };

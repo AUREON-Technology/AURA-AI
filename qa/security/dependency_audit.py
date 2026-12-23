@@ -3,8 +3,9 @@
     python dependency_audit.py python <output-dir>   # requirements.lock, via pip-audit
     python dependency_audit.py npm <output-dir>      # every package-lock.json in the repository
 
-The Python reduction (strip hashes and the +cpu local segment, then require that nothing was
-skipped) is the one backend-ci.yml uses, so the two cannot disagree.
+backend-ci.yml's ``pip-audit`` job runs this same script, so the two cannot disagree. The Python pins
+are reduced first: hashes and the ``+cpu`` local segment go (``torch==2.13.0+cpu`` has no PyPI entry, and
+pip-audit silently *skips* what it cannot resolve), then nothing may be skipped and torch must be there.
 """
 
 from __future__ import annotations
@@ -19,14 +20,58 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 NPM_PROJECTS = (".", "aura_admin", "aura_sandbox_broker")
+#: Findings accepted for now, by exact pin: ``{pin: {advisory id: why}}``. An entry covers that advisory on
+#: that version only while no release fixes it: once one does, or the pin moves, the audit fails until the
+#: entry is dealt with. Add one only with a reason that can be checked in this repository.
+ACCEPTED = {
+    "pillow==13.0.0": {
+        "CVE-2026-137940": "ImageMath integer divide or modulo by -1 can crash the process; AURA never uses "
+                           "PIL.ImageMath (qa/tests/test_dependency_audit.py checks), and no release fixes it yet",
+    },
+}
 NPM_SEVERITY = {"critical": "critical", "high": "high", "moderate": "medium", "low": "low"}
 
 
+def python_pins(lock: str) -> list[str]:
+    """The lock's ``name==version`` lines, without hashes, continuations or a local version segment."""
+    return [re.sub(r"\+[A-Za-z0-9.]+$", "", line.rstrip(" \\\t"))
+            for line in lock.splitlines() if re.match(r"^[A-Za-z0-9._-]+==", line)]
+
+
+def judge(report: dict, accepted: dict[str, dict[str, str]]) -> list[dict]:
+    """One result per audited package, from pip-audit's JSON report, plus one per stale exception."""
+    tests, used = [], set()
+    for package in report.get("dependencies", []):
+        name = f"{package['name']}=={package.get('version', '?')}"
+        if package.get("skip_reason"):
+            tests.append({"name": name, "status": "failed", "severity": "high",
+                          "message": f"not audited: {package['skip_reason']}"})
+            continue
+        open_ids = []
+        for vuln in package.get("vulns") or []:
+            fixes = vuln.get("fix_versions") or []
+            known = {vuln["id"], *(vuln.get("aliases") or [])} & accepted.get(name, {}).keys()
+            if known:
+                used |= {(name, advisory) for advisory in known}
+            if not known or fixes:
+                open_ids.append(f"{vuln['id']} (fixed in {', '.join(fixes) or 'no release'})")
+        if open_ids:
+            tests.append({"name": name, "status": "failed", "severity": "high", "message": ", ".join(open_ids)})
+        else:
+            tests.append({"name": name, "status": "passed"})
+    for name, advisories in accepted.items():
+        for advisory in advisories:
+            if (name, advisory) not in used:
+                tests.append({"name": f"accepted {advisory} on {name}", "status": "failed", "severity": "high",
+                              "message": "no longer reported: remove it from ACCEPTED"})
+    return tests
+
+
 def python_audit() -> list[dict]:
-    pins = []
-    for line in (REPO / "aura_backend" / "requirements.lock").read_text(encoding="utf-8").splitlines():
-        if re.match(r"^[A-Za-z0-9._-]+==", line):
-            pins.append(re.sub(r"\+[A-Za-z0-9.]+$", "", line.rstrip(" \\\t")))
+    pins = python_pins((REPO / "aura_backend" / "requirements.lock").read_text(encoding="utf-8"))
+    if not any(re.fullmatch(r"torch==[0-9.]+", pin) for pin in pins):
+        return [{"name": "lock reduced to pins", "status": "error", "severity": "high",
+                 "message": "requirements.lock no longer yields a plain torch==<version> pin"}]
     reduced = Path(tempfile.mkdtemp()) / "audit.lock"
     reduced.write_text("\n".join(pins) + "\n", encoding="utf-8")
     done = subprocess.run(["pip-audit", "--disable-pip", "--no-deps", "-f", "json", "-r", str(reduced)],
@@ -35,19 +80,7 @@ def python_audit() -> list[dict]:
         report = json.loads(done.stdout)
     except ValueError:
         return [{"name": "pip-audit ran", "status": "error", "message": done.stderr[-600:], "severity": "high"}]
-    tests = []
-    for package in report.get("dependencies", []):
-        name = f"{package['name']}=={package.get('version', '?')}"
-        if package.get("skip_reason"):
-            tests.append({"name": name, "status": "failed", "severity": "high",
-                          "message": f"not audited: {package['skip_reason']}"})
-        elif package.get("vulns"):
-            ids = ", ".join(f"{v['id']} (fixed in {', '.join(v.get('fix_versions', [])) or 'no release'})"
-                            for v in package["vulns"])
-            tests.append({"name": name, "status": "failed", "severity": "high", "message": ids})
-        else:
-            tests.append({"name": name, "status": "passed"})
-    return tests
+    return judge(report, ACCEPTED)
 
 
 def npm_audit() -> list[dict]:

@@ -6780,6 +6780,18 @@ abstract class AppLocalizations {
   /// **'step'**
   String get chatStepFallback;
 
+  /// Chat: a step whose tool call waits for the person's approval on the card below
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your OK'**
+  String get chatStepWaitingForOk;
+
+  /// Chat: a held step the person approved; its result is in the next reply
+  ///
+  /// In en, this message translates to:
+  /// **'Approved, made below'**
+  String get chatStepApprovedBelow;
+
   /// Chat: detail of a plan step blocked by a failed dependency; detail comes from the server
   ///
   /// In en, this message translates to:
@@ -18765,6 +18777,1194 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You have used all the tokens this plan gives each member for today. They come back {when}. Upgrade the plan to raise the limit.'**
   String failureTokensDayMessage(String when);
+
+  /// Heading over the cards of what an answer read (2026-12-20)
+  ///
+  /// In en, this message translates to:
+  /// **'Sources'**
+  String get chatSourcesTitle;
+
+  /// Button that opens the sources the answer read but did not use
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more read, not used} other{{count} more read, not used}}'**
+  String chatSourcesMoreUnused(int count);
+
+  /// Button that folds the unused sources again
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the sources not used'**
+  String get chatSourcesHideUnused;
+
+  /// Source card: title of an attached file whose name is unknown
+  ///
+  /// In en, this message translates to:
+  /// **'Attached file'**
+  String get chatSourceAttachedFile;
+
+  /// Source card: the line under a file attached to the chat
+  ///
+  /// In en, this message translates to:
+  /// **'Attached to this chat'**
+  String get chatSourceAttachedToChat;
+
+  /// Source card: the file went into the answer whole
+  ///
+  /// In en, this message translates to:
+  /// **'read whole'**
+  String get chatSourceReadWhole;
+
+  /// Source card: the file went in as its opening and matching parts
+  ///
+  /// In en, this message translates to:
+  /// **'read in parts'**
+  String get chatSourceReadParts;
+
+  /// Source card: title of a knowledge document with no title
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get chatSourceDocument;
+
+  /// Source card: the passage came from the person's own Knowledge
+  ///
+  /// In en, this message translates to:
+  /// **'Your knowledge'**
+  String get chatSourceKnowledge;
+
+  /// Source card: the passage came from AURA's public library
+  ///
+  /// In en, this message translates to:
+  /// **'Public library'**
+  String get chatSourcePublicLibrary;
+
+  /// Source card: the passage came from a web page
+  ///
+  /// In en, this message translates to:
+  /// **'Web page'**
+  String get chatSourceWeb;
+
+  /// Source card: text the app sent with the question
+  ///
+  /// In en, this message translates to:
+  /// **'Sent with the request'**
+  String get chatSourceFromRequest;
+
+  /// Row under an answer, and the sheet it opens, with facts about how the answer was made
+  ///
+  /// In en, this message translates to:
+  /// **'About this answer'**
+  String get chatAboutTitle;
+
+  /// About this answer row: how many of the chat's files the answer read
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Read 1 file} other{Read {count} files}}'**
+  String chatAboutReadFilesShort(int count);
+
+  /// About this answer sheet: title of the files line
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Read 1 file from this chat} other{Read {count} files from this chat}}'**
+  String chatAboutReadFilesTitle(int count);
+
+  /// About this answer sheet: a file read as its opening and matching parts
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (in parts)'**
+  String chatAboutFileInParts(String name);
+
+  /// About this answer row: a backup model answered
+  ///
+  /// In en, this message translates to:
+  /// **'Backup model'**
+  String get chatAboutBackupShort;
+
+  /// About this answer sheet: title of the backup model line
+  ///
+  /// In en, this message translates to:
+  /// **'A backup model answered'**
+  String get chatAboutBackupTitle;
+
+  /// About this answer sheet: why a backup model answered
+  ///
+  /// In en, this message translates to:
+  /// **'Your usual model didn\'t respond, so AURA used another one.'**
+  String get chatAboutBackupText;
+
+  /// About this answer row and sheet: the answer read untrusted content, so actions wait for the person
+  ///
+  /// In en, this message translates to:
+  /// **'Actions need your OK'**
+  String get chatAboutActionsShort;
+
+  /// About this answer sheet: title of the untrusted content line
+  ///
+  /// In en, this message translates to:
+  /// **'Actions need your OK'**
+  String get chatAboutActionsTitle;
+
+  /// About this answer row and sheet: the turn ran in a reduced mode for a reason with no line of its own
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced mode'**
+  String get chatAboutReducedShort;
+
+  /// Permission mode name: today's behaviour, asks before anything held
+  ///
+  /// In en, this message translates to:
+  /// **'Ask first'**
+  String get permModeAsk;
+
+  /// Permission mode name: approve the plan once, its steps run
+  ///
+  /// In en, this message translates to:
+  /// **'Approve the plan'**
+  String get permModePlan;
+
+  /// Permission mode name: file edits in the workspace run without asking
+  ///
+  /// In en, this message translates to:
+  /// **'Accept edits'**
+  String get permModeEdits;
+
+  /// Permission mode name: everything runs except deny/ask rules and the always-asks list
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get permModeAuto;
+
+  /// Mode sheet: one-line description of Ask first
+  ///
+  /// In en, this message translates to:
+  /// **'Asks before anything that needs your OK'**
+  String get permModeAskDesc;
+
+  /// Mode sheet: one-line description of Approve the plan
+  ///
+  /// In en, this message translates to:
+  /// **'You approve the plan once, the steps run'**
+  String get permModePlanDesc;
+
+  /// Mode sheet: one-line description of Accept edits
+  ///
+  /// In en, this message translates to:
+  /// **'File edits in this workspace run without asking'**
+  String get permModeEditsDesc;
+
+  /// Mode sheet: one-line description of Auto
+  ///
+  /// In en, this message translates to:
+  /// **'Runs everything except what always asks'**
+  String get permModeAutoDesc;
+
+  /// Mode sheet title, opened from the chip beside the message box
+  ///
+  /// In en, this message translates to:
+  /// **'Permission mode'**
+  String get permModeSheetTitle;
+
+  /// Mode sheet: what the choice covers
+  ///
+  /// In en, this message translates to:
+  /// **'For this chat only. Settings holds the default for new chats.'**
+  String get permModeSheetIntro;
+
+  /// Mode sheet / Settings: Auto mode and Always rules need a paid plan
+  ///
+  /// In en, this message translates to:
+  /// **'Pro and Team'**
+  String get permModeProTeam;
+
+  /// Composer chip tooltip and screen-reader label
+  ///
+  /// In en, this message translates to:
+  /// **'Permission mode: {mode}'**
+  String permModeChipTooltip(String mode);
+
+  /// Approval card: run this call once, as before
+  ///
+  /// In en, this message translates to:
+  /// **'Allow once'**
+  String get permAllowOnce;
+
+  /// Approval card: run and save a rule for this chat with the pattern shown
+  ///
+  /// In en, this message translates to:
+  /// **'Allow for this chat'**
+  String get permAllowChat;
+
+  /// Approval card: run and save a rule for this agent (Pro and Team)
+  ///
+  /// In en, this message translates to:
+  /// **'Always allow'**
+  String get permAlwaysAllow;
+
+  /// Approval card: skip the call
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get permDeny;
+
+  /// Approval card: write a note that changes AURA's plan (the plan feedback field)
+  ///
+  /// In en, this message translates to:
+  /// **'Deny and explain'**
+  String get permDenyExplain;
+
+  /// Approval card: why AURA is asking
+  ///
+  /// In en, this message translates to:
+  /// **'Not covered by your rules for this chat.'**
+  String get permNotCovered;
+
+  /// Approval card and Settings: a call on the always-asks list
+  ///
+  /// In en, this message translates to:
+  /// **'AURA always asks for this. Rules can\'t skip it.'**
+  String get permLockNote;
+
+  /// Approval card with several calls: per-row switch that saves a chat rule for that call
+  ///
+  /// In en, this message translates to:
+  /// **'Remember for this chat'**
+  String get permRememberForChat;
+
+  /// Approval card: screen-reader text naming the rule a remembered answer saves
+  ///
+  /// In en, this message translates to:
+  /// **'Saves the rule {rule}'**
+  String permRuleWillSave(String rule);
+
+  /// Plan card title with the request it plans
+  ///
+  /// In en, this message translates to:
+  /// **'Plan for: {goal}'**
+  String permPlanFor(String goal);
+
+  /// Plan card title when the request is not known
+  ///
+  /// In en, this message translates to:
+  /// **'Plan to approve'**
+  String get permPlanTitle;
+
+  /// Plan card: this step runs once the plan is approved
+  ///
+  /// In en, this message translates to:
+  /// **'Runs'**
+  String get permPlanRuns;
+
+  /// Plan card: this step will still ask (always-asks list)
+  ///
+  /// In en, this message translates to:
+  /// **'Asks'**
+  String get permPlanAsks;
+
+  /// Plan card primary button
+  ///
+  /// In en, this message translates to:
+  /// **'Approve plan and run'**
+  String get permPlanApprove;
+
+  /// Plan card: open the plan feedback field
+  ///
+  /// In en, this message translates to:
+  /// **'Change plan'**
+  String get permPlanChange;
+
+  /// Banner over the composer while a turn runs in a mode other than Ask first
+  ///
+  /// In en, this message translates to:
+  /// **'Running on your approval'**
+  String get permRunningBanner;
+
+  /// Running banner second line
+  ///
+  /// In en, this message translates to:
+  /// **'Mode: {mode}'**
+  String permRunningMode(String mode);
+
+  /// Running banner: stop the turn
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get permStop;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Private content leaving AURA'**
+  String get permLockPrivateContent;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Money'**
+  String get permLockMoney;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting'**
+  String get permLockDelete;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Sending outside AURA'**
+  String get permLockOutside;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Deploys and live systems'**
+  String get permLockDeploy;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer from a phone or the web'**
+  String get permLockRemoteDevice;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Secrets'**
+  String get permLockSecret;
+
+  /// Always-asks reason
+  ///
+  /// In en, this message translates to:
+  /// **'Operator rules that say confirm'**
+  String get permLockOperatorRule;
+
+  /// Always-asks reason this app does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Always asks'**
+  String get permLockOther;
+
+  /// Settings page title
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get permTitle;
+
+  /// Settings row subtitle
+  ///
+  /// In en, this message translates to:
+  /// **'Modes, saved rules and what ran'**
+  String get permTileSubtitle;
+
+  /// Settings: default mode heading
+  ///
+  /// In en, this message translates to:
+  /// **'Default mode'**
+  String get permDefaultMode;
+
+  /// Settings: default mode explanation
+  ///
+  /// In en, this message translates to:
+  /// **'New chats start in this mode. Each chat can change it from the chip beside the message box.'**
+  String get permDefaultModeIntro;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Default mode saved'**
+  String get permDefaultModeSaved;
+
+  /// Settings: rules heading
+  ///
+  /// In en, this message translates to:
+  /// **'Rules'**
+  String get permRulesTitle;
+
+  /// Settings: allow rules group
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get permAllowHeader;
+
+  /// Settings: ask rules group
+  ///
+  /// In en, this message translates to:
+  /// **'Ask'**
+  String get permAskHeader;
+
+  /// Settings: deny rules group
+  ///
+  /// In en, this message translates to:
+  /// **'Deny'**
+  String get permDenyHeader;
+
+  /// Settings: no rules
+  ///
+  /// In en, this message translates to:
+  /// **'No rules yet. Answer an approval with Allow for this chat, or add one here.'**
+  String get permNoRules;
+
+  /// Rule scope badge
+  ///
+  /// In en, this message translates to:
+  /// **'This chat'**
+  String get permScopeChat;
+
+  /// Rule scope badge
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get permScopeAlways;
+
+  /// Rule scope badge: ADR-077 pre-approval
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled runs'**
+  String get permScopeScheduled;
+
+  /// Settings: revoke a rule
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get permRevoke;
+
+  /// Revoke confirm dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke this rule?'**
+  String get permRevokeTitle;
+
+  /// Revoke confirm dialog body
+  ///
+  /// In en, this message translates to:
+  /// **'AURA will ask again for {rule} from the next call.'**
+  String permRevokeBody(String rule);
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Rule revoked'**
+  String get permRevoked;
+
+  /// Settings: add a rule
+  ///
+  /// In en, this message translates to:
+  /// **'Add rule'**
+  String get permAddRule;
+
+  /// Add rule form: allow / ask / deny
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA does'**
+  String get permAddRuleEffect;
+
+  /// Add rule form: kind or tool
+  ///
+  /// In en, this message translates to:
+  /// **'Kind of action'**
+  String get permAddRuleKind;
+
+  /// Add rule form: pattern field label
+  ///
+  /// In en, this message translates to:
+  /// **'Pattern (optional)'**
+  String get permAddRulePattern;
+
+  /// Add rule form: pattern hint
+  ///
+  /// In en, this message translates to:
+  /// **'For example: npm test *'**
+  String get permAddRulePatternHint;
+
+  /// Add rule form: scope
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to'**
+  String get permAddRuleScope;
+
+  /// Add rule form: save
+  ///
+  /// In en, this message translates to:
+  /// **'Save rule'**
+  String get permAddRuleSave;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Rule saved'**
+  String get permRuleAdded;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the change. Try again.'**
+  String get permChangeFailed;
+
+  /// Add rule: Free plan and no chat to attach the rule to
+  ///
+  /// In en, this message translates to:
+  /// **'On your plan, rules last for one chat. Save them from that chat\'s approval card.'**
+  String get permAddRuleNeedsChat;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get permKindCommand;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Edit files'**
+  String get permKindEdit;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Clone a repository'**
+  String get permKindClone;
+
+  /// Rule kind
+  ///
+  /// In en, this message translates to:
+  /// **'Push'**
+  String get permKindPush;
+
+  /// Rule kind: name a tool
+  ///
+  /// In en, this message translates to:
+  /// **'Another tool'**
+  String get permKindOtherTool;
+
+  /// Add rule form: tool name field
+  ///
+  /// In en, this message translates to:
+  /// **'Tool name'**
+  String get permToolName;
+
+  /// Settings: locked list heading
+  ///
+  /// In en, this message translates to:
+  /// **'Always asks'**
+  String get permAlwaysAsksTitle;
+
+  /// Settings: locked list explanation
+  ///
+  /// In en, this message translates to:
+  /// **'No mode or rule can skip these.'**
+  String get permAlwaysAsksIntro;
+
+  /// Settings: activity heading
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get permActivityTitle;
+
+  /// Settings: no activity
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has run on a rule yet.'**
+  String get permActivityEmpty;
+
+  /// Activity line: a call ran because of a rule, the mode or the plan
+  ///
+  /// In en, this message translates to:
+  /// **'Ran {tool}'**
+  String permActivityRan(String tool);
+
+  /// Activity line
+  ///
+  /// In en, this message translates to:
+  /// **'Rule added'**
+  String get permActivityRuleAdded;
+
+  /// Activity line
+  ///
+  /// In en, this message translates to:
+  /// **'Rule revoked'**
+  String get permActivityRuleRevoked;
+
+  /// Activity line
+  ///
+  /// In en, this message translates to:
+  /// **'Default mode changed'**
+  String get permActivityDefaultMode;
+
+  /// Activity line for an action this app does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Permission change'**
+  String get permActivityOther;
+
+  /// Settings: older server
+  ///
+  /// In en, this message translates to:
+  /// **'This server doesn\'t offer permission modes yet. Every action asks, as before.'**
+  String get permUnsupported;
+
+  /// Settings: rule lifetimes
+  ///
+  /// In en, this message translates to:
+  /// **'Chat rules last {hours} hours. Always rules are asked again after {days} days.'**
+  String permLimits(int hours, int days);
+
+  /// Settings: run limits
+  ///
+  /// In en, this message translates to:
+  /// **'A run pauses and asks after {actions} actions or {minutes} minutes without asking.'**
+  String permRunLimit(int actions, int minutes);
+
+  /// Step title: the Engineer is starting a command that keeps running in the background
+  ///
+  /// In en, this message translates to:
+  /// **'Starting a background command'**
+  String get chatStepStartingBackground;
+
+  /// Step title: a background command was started
+  ///
+  /// In en, this message translates to:
+  /// **'Started a background command'**
+  String get chatStepStartedBackground;
+
+  /// Step title: starting a background command failed
+  ///
+  /// In en, this message translates to:
+  /// **'Background command didn\'t start'**
+  String get chatStepBackgroundFailed;
+
+  /// Step title: reading a background command's output
+  ///
+  /// In en, this message translates to:
+  /// **'Reading background output'**
+  String get chatStepReadingBackground;
+
+  /// Step title: read a background command's output
+  ///
+  /// In en, this message translates to:
+  /// **'Read background output'**
+  String get chatStepReadBackground;
+
+  /// Step title: listing the background commands
+  ///
+  /// In en, this message translates to:
+  /// **'Checking background commands'**
+  String get chatStepListingBackground;
+
+  /// Step title: listed the background commands
+  ///
+  /// In en, this message translates to:
+  /// **'Checked background commands'**
+  String get chatStepListedBackground;
+
+  /// Step title: stopping a background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping a background command'**
+  String get chatStepStoppingBackground;
+
+  /// Step title: stopped a background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped a background command'**
+  String get chatStepStoppedBackground;
+
+  /// IDE bottom panel tab: the Engineer's background commands
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs'**
+  String get ideBottomJobs;
+
+  /// Jobs panel header with none running
+  ///
+  /// In en, this message translates to:
+  /// **'Background commands'**
+  String get jobsTitle;
+
+  /// Jobs panel: stop every running background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stop all'**
+  String get jobsStopAll;
+
+  /// Jobs panel: stop one background command
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get jobsStop;
+
+  /// Jobs panel: open a background command's output
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get jobsView;
+
+  /// Jobs panel: the command is still running
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get jobsRunning;
+
+  /// Jobs panel: the command ended, exit code unknown
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get jobsEnded;
+
+  /// Jobs panel: confirm stopping one command
+  ///
+  /// In en, this message translates to:
+  /// **'Stop this background command?'**
+  String get jobsStopConfirmTitle;
+
+  /// Jobs panel: a stop request failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t stop the command. Try again.'**
+  String get jobsStopFailed;
+
+  /// Jobs panel: no workspace or chat
+  ///
+  /// In en, this message translates to:
+  /// **'Open a folder and an Engineer chat to see its background commands.'**
+  String get jobsNoWorkspace;
+
+  /// Jobs panel: none, or the server has none
+  ///
+  /// In en, this message translates to:
+  /// **'No background commands in this chat.'**
+  String get jobsEmpty;
+
+  /// Jobs panel: the list could not be fetched
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load background commands. Trying again…'**
+  String get jobsLoadFailed;
+
+  /// Jobs panel: close the output pane
+  ///
+  /// In en, this message translates to:
+  /// **'Close output'**
+  String get jobsCloseOutput;
+
+  /// Jobs panel: the job runs but printed nothing yet
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for output…'**
+  String get jobsWaitingForOutput;
+
+  /// Jobs panel: ended job with no output
+  ///
+  /// In en, this message translates to:
+  /// **'This command printed nothing.'**
+  String get jobsNoOutput;
+
+  /// Jobs panel header
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 background command running} other{{count} background commands running}}'**
+  String jobsRunningCount(int count);
+
+  /// Jobs panel: the command's exit code
+  ///
+  /// In en, this message translates to:
+  /// **'Exit {code}'**
+  String jobsExitCode(int code);
+
+  /// Jobs panel: confirm stopping all
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Stop 1 running command?} other{Stop {count} running commands?}}'**
+  String jobsStopAllConfirmTitle(int count);
+
+  /// Login page: shown while a saved session is resumed at launch
+  ///
+  /// In en, this message translates to:
+  /// **'Signing you back in as {name}'**
+  String loginResumingAs(String name);
+
+  /// Login page resume screen: sign the saved account out and show the sign-in options
+  ///
+  /// In en, this message translates to:
+  /// **'Use another account'**
+  String get loginUseAnotherAccount;
+
+  /// Desktop sign-in page checkbox, on by default
+  ///
+  /// In en, this message translates to:
+  /// **'Keep me signed in on this computer'**
+  String get loginKeepSignedIn;
+
+  /// Desktop sign-in page: line under the keep-signed-in checkbox
+  ///
+  /// In en, this message translates to:
+  /// **'Untick on a shared computer. You\'ll sign in each time you open AURA.'**
+  String get loginKeepSignedInHint;
+
+  /// Login page banner when the saved desktop session was refused as the app opened
+  ///
+  /// In en, this message translates to:
+  /// **'Your saved sign-in on this computer has ended. It may have been signed out from another device or not used for 30 days. Sign in again — everything on this device is still here.'**
+  String get loginSavedSessionRefused;
+
+  /// Status bar: an update is downloaded and checked, ready to install
+  ///
+  /// In en, this message translates to:
+  /// **'Update ready · restart'**
+  String get ideStatusUpdateReady;
+
+  /// Update dialog: install the downloaded update when the person closes AURA, without reopening it
+  ///
+  /// In en, this message translates to:
+  /// **'When I quit'**
+  String get ideUpdateWhenQuitting;
+
+  /// Snackbar after choosing When I quit
+  ///
+  /// In en, this message translates to:
+  /// **'The update installs when you quit AURA.'**
+  String get ideUpdateWillInstallOnQuit;
+
+  /// IDE settings category: app and daemon updates
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get ideSettingsUpdates;
+
+  /// Phone sheet title: an update is downloaded
+  ///
+  /// In en, this message translates to:
+  /// **'AURA {version} is ready'**
+  String appUpdateReadyTitle(String version);
+
+  /// Phone sheet body
+  ///
+  /// In en, this message translates to:
+  /// **'Build {build} is downloaded from AURA\'s GitHub releases and checked. Android asks you to confirm the install, then AURA reopens where you were.'**
+  String appUpdateReadyBody(int build);
+
+  /// Phone: button that hands the downloaded update to Android's installer
+  ///
+  /// In en, this message translates to:
+  /// **'Install update'**
+  String get appUpdateInstall;
+
+  /// Phone sheet: dismiss the update for now
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get appUpdateLater;
+
+  /// Phone sheet footnote: which channel, and that the download was verified
+  ///
+  /// In en, this message translates to:
+  /// **'{channel} channel · signature and SHA-256 checked'**
+  String appUpdateReadyMeta(String channel);
+
+  /// Snackbar: Android needs the install permission first
+  ///
+  /// In en, this message translates to:
+  /// **'Allow AURA to install apps on the page that just opened, then tap Install update again.'**
+  String get appUpdateNeedsPermission;
+
+  /// Snackbar: the downloaded update failed its SHA-256 check
+  ///
+  /// In en, this message translates to:
+  /// **'The download didn\'t match its checksum, so AURA deleted it. Try again later.'**
+  String get appUpdateChecksumFailed;
+
+  /// Snackbar: the update failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t update: {error}'**
+  String appUpdateFailed(String error);
+
+  /// Update required screen title
+  ///
+  /// In en, this message translates to:
+  /// **'Update AURA to keep going'**
+  String get updateRequiredTitle;
+
+  /// Update required screen body
+  ///
+  /// In en, this message translates to:
+  /// **'This version (build {build}) no longer works with your server. You need build {minBuild} or newer.'**
+  String updateRequiredBody(int build, int minBuild);
+
+  /// Update required: primary button
+  ///
+  /// In en, this message translates to:
+  /// **'Download and install'**
+  String get updateRequiredDownload;
+
+  /// Update required: where there is no in-app installer, open the releases page
+  ///
+  /// In en, this message translates to:
+  /// **'Open the download page'**
+  String get updateRequiredOpenDownloads;
+
+  /// Update required: open the release notes
+  ///
+  /// In en, this message translates to:
+  /// **'What changed'**
+  String get updateRequiredWhatChanged;
+
+  /// Update required: reassurance under the buttons
+  ///
+  /// In en, this message translates to:
+  /// **'Your chats and files are safe on the server. The update comes from AURA\'s GitHub releases.'**
+  String get updateRequiredSafe;
+
+  /// Settings: updates card title
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get updatesTitle;
+
+  /// Settings › Updates: label of this app's version
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get updatesVersionLabel;
+
+  /// Settings › Updates: a build without a release number
+  ///
+  /// In en, this message translates to:
+  /// **'This build was made from source, so it doesn\'t update itself.'**
+  String get updatesSourceBuild;
+
+  /// Settings › Updates: no newer build on the channel
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get updatesUpToDate;
+
+  /// Settings › Updates: a newer build exists
+  ///
+  /// In en, this message translates to:
+  /// **'Build {build} is available'**
+  String updatesAvailable(int build);
+
+  /// Settings › Updates: downloaded and checked
+  ///
+  /// In en, this message translates to:
+  /// **'Build {build} is downloaded and ready to install'**
+  String updatesReady(int build);
+
+  /// Settings › Updates: check under way
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates…'**
+  String get updatesChecking;
+
+  /// Settings › Updates: the check failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check for updates: {error}'**
+  String updatesCheckFailed(String error);
+
+  /// Settings › Updates: check button
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get updatesCheckNow;
+
+  /// Settings › Updates: channel picker label
+  ///
+  /// In en, this message translates to:
+  /// **'Update channel'**
+  String get updatesChannelLabel;
+
+  /// Update channel: builds the owner promoted
+  ///
+  /// In en, this message translates to:
+  /// **'Stable'**
+  String get updatesChannelStable;
+
+  /// Update channel: every merge to main
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get updatesChannelPreview;
+
+  /// Settings › Updates: what the channels mean
+  ///
+  /// In en, this message translates to:
+  /// **'Preview gets every merge to main, often several a day. Stable gets the builds that are promoted.'**
+  String get updatesChannelHelp;
+
+  /// Settings › Updates: background download switch
+  ///
+  /// In en, this message translates to:
+  /// **'Download updates automatically'**
+  String get updatesAutoDownload;
+
+  /// Settings › Updates: where updates come from
+  ///
+  /// In en, this message translates to:
+  /// **'Updates come from AURA\'s GitHub releases. AURA checks each one\'s signature and SHA-256 before it installs anything.'**
+  String get updatesTrust;
+
+  /// Settings › Updates: the local daemon's version row
+  ///
+  /// In en, this message translates to:
+  /// **'Daemon'**
+  String get updatesDaemonLabel;
+
+  /// Settings › Updates: the running daemon is another build than the app
+  ///
+  /// In en, this message translates to:
+  /// **'Build {daemonBuild} is running, but this app is build {appBuild}. Restart the daemon to use the new build.'**
+  String updatesDaemonBehind(int daemonBuild, int appBuild);
+
+  /// Settings › Updates: no daemon version known
+  ///
+  /// In en, this message translates to:
+  /// **'Not running, or too old to report its build'**
+  String get updatesDaemonUnknown;
+
+  /// Settings › Updates: restart the daemon AURA started
+  ///
+  /// In en, this message translates to:
+  /// **'Restart daemon'**
+  String get updatesDaemonRestart;
+
+  /// No description provided for @skillsLead.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA picks the right skill for you. Tap one to read it or use it now.'**
+  String get skillsLead;
+
+  /// No description provided for @skillsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search skills'**
+  String get skillsSearchHint;
+
+  /// No description provided for @skillsGroupAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get skillsGroupAll;
+
+  /// No description provided for @skillsGroupEveryday.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyday'**
+  String get skillsGroupEveryday;
+
+  /// No description provided for @skillsGroupResearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Research'**
+  String get skillsGroupResearch;
+
+  /// No description provided for @skillsGroupCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get skillsGroupCode;
+
+  /// No description provided for @skillsGroupPlanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Planning'**
+  String get skillsGroupPlanning;
+
+  /// No description provided for @skillsGroupMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Money'**
+  String get skillsGroupMoney;
+
+  /// No description provided for @skillsGroupDecisions.
+  ///
+  /// In en, this message translates to:
+  /// **'Decisions'**
+  String get skillsGroupDecisions;
+
+  /// No description provided for @skillsGroupHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get skillsGroupHealth;
+
+  /// No description provided for @skillsGroupProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Product'**
+  String get skillsGroupProduct;
+
+  /// No description provided for @skillsGroupHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'{group} · {count}'**
+  String skillsGroupHeading(String group, int count);
+
+  /// No description provided for @skillsNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No skill matches that search.'**
+  String get skillsNoResults;
+
+  /// Built-in skills: the Analyst agent's name in a skill's Works with line
+  ///
+  /// In en, this message translates to:
+  /// **'Analyst'**
+  String get skillsAnalyst;
+
+  /// No description provided for @skillDetailMeta.
+  ///
+  /// In en, this message translates to:
+  /// **'AURA skill · {group} · every plan'**
+  String skillDetailMeta(String group);
+
+  /// No description provided for @skillWorksWithAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Works with any agent'**
+  String get skillWorksWithAny;
+
+  /// No description provided for @skillWorksWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Works with {agents}'**
+  String skillWorksWith(String agents);
+
+  /// No description provided for @skillUseInNewChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in a new chat'**
+  String get skillUseInNewChat;
+
+  /// No description provided for @skillUseHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in this chat'**
+  String get skillUseHere;
+
+  /// No description provided for @skillPicked.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is on for this chat.'**
+  String skillPicked(String name);
+
+  /// No description provided for @skillChipLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill: {name}'**
+  String skillChipLabel(String name);
+
+  /// No description provided for @skillChipRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the picked skill'**
+  String get skillChipRemove;
+
+  /// No description provided for @skillChipHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stays on until you remove it'**
+  String get skillChipHint;
 }
 
 class _AppLocalizationsDelegate

@@ -39,6 +39,15 @@ _EXPECTED_WORKSPACE_LOCAL = {
     "delete_file",
     "rename_file",
     "run_command",
+    # ADR-085: start or stop a background command in the same workspace run_command uses. Nothing run_command
+    # cannot already do (it could start the same process with a trailing &); these only make it readable and
+    # stoppable. On the user's own machine the daemon's command policy still asks in an untrusted folder.
+    "start_background_command",
+    "stop_background_command",
+    # Their read-only companions: read a job's log slice and list jobs (they touch only the job's own
+    # "last read" file under .aura/jobs).
+    "read_background_output",
+    "list_background_commands",
     # ADR-042: start ruff/mypy/eslint/prettier in the workspace and parse what they print. Nothing
     # run_command cannot already do (and no --fix: they never write), so the same exemption applies.
     "lint_code",

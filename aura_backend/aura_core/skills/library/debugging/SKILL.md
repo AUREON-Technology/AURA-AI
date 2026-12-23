@@ -2,6 +2,10 @@
 name: Debugging a failure
 description: Find the cause of an error, crash, failing test or wrong result before proposing a fix.
 tags: debug, bug, error, exception, crash, failing test, traceback, stack trace, broken
+name_ar: تتبع الأخطاء
+description_ar: معرفة سبب الخطأ أو الكراش أو الاختبار الفاشل أو النتيجة الغلط قبل اقتراح الحل.
+group: code
+tags_ar: خطأ, إيرور, مشكلة في الكود, كراش, باظ
 ---
 
 # Debugging a failure

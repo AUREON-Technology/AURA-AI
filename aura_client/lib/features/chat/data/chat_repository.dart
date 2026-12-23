@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/ai/chat_previous_agent.dart';
 import 'package:aura_client/core/ai/chat_remote_relay.dart';
 import 'package:aura_client/core/database/database.dart';
@@ -19,6 +20,7 @@ import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'package:aura_client/core/platform/page_lifecycle.dart';
 import 'active_agent.dart';
 import 'chat_connection_error.dart';
+import 'live_command_output.dart';
 import 'pending_action_types.dart';
 import 'server_approvals.dart';
 import 'tool_chips.dart';
@@ -517,6 +519,9 @@ class ChatRepository {
     // An approval resend: the agent that led the held turn, so the new reply is labelled with it
     // ("<agent> · after your approval") instead of the persona the resend was asked under.
     String? continuesAgent,
+    // ADR-085: with [approvalIds] only, the answers that save a rule ("Allow for this chat",
+    // "Always allow"). One send only, like [remoteLinkId].
+    List<ApprovalRemember> remember = const [],
     Future<void> Function()? onAccepted,
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
@@ -618,6 +623,9 @@ class ChatRepository {
       // builds the request, and it is cleared below whether or not it was.
       if (confirmModelOverride) _ref.read(chatModelConfirmationsProvider.notifier).add(conversationId);
       if (remoteLinkId != null) _ref.read(chatRemoteRelaysProvider.notifier).set(conversationId, remoteLinkId);
+      if (approvalIds.isNotEmpty && remember.isNotEmpty) {
+        _ref.read(chatApprovalRemembersProvider.notifier).set(conversationId, remember);
+      }
       // ADR-079: an automatic turn tells the server which agent answered last, so a short
       // follow-up stays with it. Best effort: without it the server simply routes afresh.
       if (activeAgentId == kAutoAgentId) {
@@ -714,6 +722,7 @@ class ChatRepository {
       await _settleTurn(assistantMsgId);
       _ref.read(chatModelConfirmationsProvider.notifier).consume(conversationId);
       _ref.read(chatRemoteRelaysProvider.notifier).consume(conversationId);
+      _ref.read(chatApprovalRemembersProvider.notifier).consume(conversationId);
       _stoppedMessageIds.remove(assistantMsgId);
       _ref.read(streamingMessagesProvider.notifier).finish(conversationId, assistantMsgId);
     }
@@ -796,9 +805,13 @@ class ChatRepository {
   /// dropped and the approval silently lost) or when [calls] have no approval id or span turns.
   /// Pending entries are removed only once the server has answered the resend: one that ended
   /// as a connection failure leaves the card up, so the approval can be given again.
+  ///
+  /// [remember] (ADR-085) asks the server to save a chat or always rule for some of [calls]; an
+  /// entry for a call that is not approved here, or that the server locked, is dropped.
   Future<bool> confirmPendingCalls({
     required String conversationId,
     required List<PendingToolCall> calls,
+    List<ApprovalRemember> remember = const [],
   }) async {
     if (_isStreaming(conversationId)) return false;
     final approvable = calls.where((c) => c.canConfirm && c.turnId != null).toList();
@@ -826,6 +839,10 @@ class ChatRepository {
       desktopTaskIsolation: heldMeta.desktopTaskIsolation,
       // The reply carries on the held turn, so it is labelled with the agent that led it.
       continuesAgent: heldMeta.route?.lead ?? heldMeta.resolvedAgent ?? held.assistant.agentId,
+      remember: [
+        for (final item in remember)
+          if (approvable.any((c) => c.approvalId == item.approvalId && c.permissionLock == null)) item,
+      ],
       onAccepted: () async => accepted = true,
     );
     if (!accepted) return false;
@@ -1251,7 +1268,24 @@ class ChatRepository {
               // One write for the step list and the chips: written apart, the list showed a
               // step as failed while its chip still said Running until the second write landed.
               final chipsChanged = applyStepToToolCalls(toolCalls, event.step!);
+              // A step that is no longer running shows its result, not the live output.
+              if (event.step!.status != 'running') {
+                LiveCommandOutputs.instance.clearStep(assistantMsgId, event.step!.stepId);
+              }
               await _updateMessageTurnMeta(assistantMsgId, meta, toolCalls: chipsChanged ? toolCalls : null);
+            }
+            break;
+          case SseEventKind.toolOutput:
+            // ADR-085: a running command's output. Held in memory under its step while it runs,
+            // never written to the reply (its result is, as before).
+            final running = liveOutputStep(steps, event.tool);
+            if (running != null) {
+              LiveCommandOutputs.instance.append(
+                assistantMsgId,
+                running.stepId,
+                event.text ?? '',
+                stderr: event.outputStream == 'stderr',
+              );
             }
             break;
           case SseEventKind.actions:
@@ -1448,6 +1482,7 @@ class ChatRepository {
     } finally {
       // Every `return keepPartial` above is awaited, so this runs after its writes, not beside them.
       await _settleToolCalls(assistantMsgId, toolCalls);
+      LiveCommandOutputs.instance.clearScope(assistantMsgId);
       unhookPageHide?.call();
       if (identical(_activeStreams[sessionId], events)) _activeStreams.remove(sessionId);
       // Ends the generator (and its connection) on every early return above; a no-op once the
@@ -1674,6 +1709,7 @@ class ChatRepository {
     await _ref.read(remoteDeletesProvider).request(RemoteDeleteKind.chatSession, conversationId);
     // This device's plan choice for the conversation goes with it.
     await _ref.read(chatPlanChoiceStoreProvider).clear(conversationId);
+    await _ref.read(chatPermissionModeStoreProvider).clear(conversationId);
   }
 }
 

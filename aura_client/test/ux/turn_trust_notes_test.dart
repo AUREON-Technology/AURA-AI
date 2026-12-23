@@ -27,10 +27,15 @@ void main() {
   group('quarantined context', () {
     testWidgets('is reported when the backend says the turn was tainted',
         (tester) async {
+      // 2026-12-20: with nothing held for the person's OK it is a fact about the turn, in
+      // "About this answer", not a warning under every answer that read a file.
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(tainted: true),
         hasCitations: true,
       )));
+      expect(find.text(_l10n.chatTurnQuarantined), findsNothing);
+      await tester.tap(find.byKey(const Key('turn-about')));
+      await tester.pumpAndSettle();
       expect(find.text(_l10n.chatTurnQuarantined), findsOneWidget);
     });
 
@@ -48,17 +53,17 @@ void main() {
       // without confirmation. A bare "untrusted content" warning would leave
       // the user with nothing to do about it.
       await tester.pumpWidget(_wrap(const TurnStatusRow(
-        meta: TurnMeta(tainted: true),
+        meta: TurnMeta(tainted: true, needsConfirmation: true),
         hasCitations: true,
       )));
       expect(find.textContaining('without your confirmation'), findsOneWidget);
     });
 
-    testWidgets('leads the notes — it bounds what the answer may do', (tester) async {
+    testWidgets('leads the notes when an action is held — it bounds what the answer may do', (tester) async {
       // Every other note rates how good the answer is. This one is about what
       // it is allowed to do, so it should not be read last.
       await tester.pumpWidget(_wrap(const TurnStatusRow(
-        meta: TurnMeta(tainted: true, revised: true, degraded: true),
+        meta: TurnMeta(tainted: true, needsConfirmation: true, revised: true, degraded: true),
         hasCitations: false,
       )));
 

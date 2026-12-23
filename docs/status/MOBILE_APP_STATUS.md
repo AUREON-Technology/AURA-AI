@@ -480,6 +480,7 @@ cleanly, but its CI runs died during the old runner outage, and it has not been 
 
 ## Changed since 2026-10-15
 
+- 2026-12-20, `claude/chat-answer-sources` (draft PR): an answer's sources show as one card per file or document with its title (no ids), a copied `【source=…】` label shows as a tappable [n], sources the answer did not use fold under "N more read, not used", one "About this answer" row and sheet replaces the stacked notices, and on a phone the files and meter buttons are icons only. Older saved answers get the same cards from their citations. English and Arabic. `test/chat/answer_sources_test.dart`; not tried on a phone.
 - 2026-12-20, `claude/chat-files-in-context` (draft PR): the chat's + menu offers "Attach file" when the server keeps chat files (ADR-082); a files button in the chat header opens "Files in this chat" (how each file is read, remove, also save to Knowledge); a line under each answer says which files were read. English and Arabic. `test/chat/chat_files_test.dart`; not tried on a phone.
 
 - `5153394`: sign-out revokes the refresh token and wipes the Drift user tables, the outbox and

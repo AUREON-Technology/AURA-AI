@@ -25,6 +25,7 @@ side effect so it cannot be forgotten (ADR-009).
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 import json
 import re
 import time
@@ -56,6 +57,7 @@ from ..domain.errors import (
 )
 from ..domain.events import TurnCompleted, TurnFailed, TurnStarted
 from ..domain.caller_context import CallerContext, split_context_text
+from ..domain.answer_sources import AnswerSource, answer_sources, rewrite_source_tags
 from ..domain.skills import Skill, SkillDecision
 from ..domain.images import ImageInput
 from ..domain.connectors import Credential, connector_token_key
@@ -78,14 +80,14 @@ from ..domain.llm import (
 from ..domain.memory import MemoryHit, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
-from ..domain.text import restates
+from ..domain.text import fold_arabic, restates
 from ..domain.delivery import chat_repo_note, delivery_note
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import (
-    PERSONAL_DATA_TAG,
+    BLUEPRINT_TOOL_TAG, PERSONAL_DATA_TAG,
     PUBLIC_WEB_OUTPUT_TAG,
     ToolSensitivity,
     intersect_tool_grants,
@@ -106,7 +108,7 @@ from ..execution.agentic_loop import AgentRunContext, RunBudgetGate, _accepts
 from ..domain.approval_holds import (
     REASON_CANCELLED, REASON_EXPIRED, REASON_LOST, REASON_RESTORE_FAILED,
 )
-from ..execution.confirmations import PendingCall, PendingConfirmationStore, ResumedTurn
+from ..execution.confirmations import NEEDS_CONFIRMATION, PendingCall, PendingConfirmationStore, ResumedTurn
 from ..execution.critic import critique_answer
 from ..execution.engine import ExecutionOutcome, StepEvent
 from ..execution.loop_events import LoopEvent
@@ -197,6 +199,15 @@ _SESSION_CLEAN_TTL_S = 30 * 86400
 _PENDING_POST_TURN_WAIT_S = 30.0
 
 
+class _PumpFailure:
+    """An exception the execution stream raised, carried to the reader of ``_iter_execution``."""
+
+    __slots__ = ("exc",)
+
+    def __init__(self, exc: BaseException) -> None:
+        self.exc = exc
+
+
 @dataclass(frozen=True, slots=True)
 class TurnRequest:
     """One turn's input."""
@@ -227,6 +238,14 @@ class TurnRequest:
     #: over ``plan``; both ``None`` is today's behaviour. ``review`` plans and then holds the plan
     #: for the user's approval instead of executing it.
     plan_mode: str | None = None
+    #: ADR-085: the chat's permission mode (``ask`` | ``plan`` | ``edits`` | ``auto``), already checked
+    #: against the person's plan by the API layer. ``None`` is ``ask``, today's behaviour.
+    permission_mode: str | None = None
+    #: ADR-085: what the person asked to remember with this approval -- ``{"approval_id", "scope",
+    #: "pattern"}`` each -- saved as rules once the claim succeeds. Only with ``approval_ids``.
+    remember: tuple[Mapping[str, Any], ...] = ()
+    #: ADR-085 (owner pick 6): whether the person's plan allows ``always`` rules and ``auto`` (Pro and Team).
+    permission_paid: bool = True
     #: A project task's complexity (`low`/`medium`/`high`) from the plan the person approved
     #: (ADR-062). `high` makes an Engineer turn prefer the `reasoning` pool; `None` changes nothing.
     complexity: str | None = None
@@ -327,6 +346,10 @@ class TurnRequest:
     #: Set only by the kernel itself after the skill step; never by ``to_turn``, never copied onto
     #: a delegated child turn. Approved and project skills never go here: they are DATA.
     skill: Skill | None = None
+    #: A skill the person picked for this message (``ChatRequest.skill_id``): a library skill's
+    #: id or one of their approved skills' uuid. The skill step uses it as it is instead of
+    #: matching; an id that names no skill of theirs falls back to matching.
+    pinned_skill: str | None = None
     #: A structured agent handoff (ADR-040, ``agents/handoff.py``), set only by
     #: ``delegate_to_agent`` on the child turn it builds. Rides the DATA channel like
     #: ``caller_context`` -- guarded, fenced with the turn's nonce, dropped if quarantined -- but
@@ -355,6 +378,13 @@ class TurnRequest:
     keep_image_descriptions: bool = False
     #: The names the images came with, in order, for the kept descriptions. May be shorter.
     image_names: tuple[str, ...] = ()
+    #: How many files this chat may hold on the caller's plan, for the kept descriptions
+    #: (``max_files_free`` on Free). 0: ``AURA_CHAT_FILES_MAX_FILES``.
+    image_description_limit: int = 0
+    #: ``(workspace_id, admit, free)``: the metered workspace and two async callables taking a byte
+    #: count that charge and give back its storage for a kept description, as an attached file is
+    #: charged (review of #589, 2026-12-21). ``None``: unmetered.
+    image_description_storage: Any = None
     #: Structured output (AR-6): the answer must be JSON matching this schema (the subset in
     #: ``domain/output_schema.py``), repaired at most once, or the turn fails ``output_invalid``.
     response_schema: Mapping[str, Any] | None = None
@@ -412,6 +442,8 @@ class TurnResult:
     citations: tuple[str, ...] = ()
     tool_calls: tuple[str, ...] = ()
     confidence: float | None = None
+    #: The same citations as one readable card per file or document (2026-12-20), cited first.
+    sources: tuple[AnswerSource, ...] = ()
     needs_confirmation: tuple[str, ...] = ()
     #: One entry per confirm-required tool call this turn, `{"call_id", "tool", "arguments",
     #: "diff_preview", "approval_id"}`. `approval_id` is what a caller sends back (in
@@ -560,6 +592,9 @@ class KernelDependencies:
     #: window, and saving / restoring the cloud workspace around a held call. `None` -- the default,
     #: and what the container wires unless `AURA_APPROVAL_HOLD_ENABLED` -- changes nothing.
     approval_holds: Any = None
+    #: `PermissionRuleStore` (`ports/permission_rules.py`, ADR-085): where "allow for this chat" and
+    #: "always allow" answers are saved at claim time. `None` saves nothing (the approval still counts once).
+    permission_rules: Any = None
     #: `VisionEngine` (`vision/engine.py`, ADR-031). `None` means image turns fail with
     #: `dependency_unavailable`; text turns are unaffected.
     vision: Any = None
@@ -615,6 +650,35 @@ PLAN_REVIEW_NOTE = (
     "step has run, so nothing was created, changed, sent, scheduled or read by a tool. Describe "
     "the planned steps briefly in plain language, tell the user they can approve or decline them, "
     "and do not say or imply that any of it has been done."
+)
+
+#: ADR-084: told to the model when a tool call waits for the person's OK on the approval card. Without
+#: it the model saw nothing about the held call and wrote the whole request out in text (a long
+#: description and diagram code "to paste into a renderer") as if it could not make pictures.
+HELD_CALL_NOTE = (
+    "Execution note (from the system, not from a tool). This step is ready and waits for the "
+    "person's OK on an approval card shown under your answer:\n{steps}\n"
+    "Tell the person in one short sentence what will happen once they approve. Do not do the work "
+    "yourself in text in its place: no long description, no table, no diagram or chart code, and do "
+    "not say you cannot do it."
+)
+
+#: The words for each kind of file, in the note below. Kinds only: a file's name is the model's own
+#: wording, possibly drawn from content the turn read, so it never reaches the SYSTEM channel.
+_MADE_KIND_WORDS = {
+    "image": "a picture", "chart": "a chart or diagram", "document": "a document", "sheet": "a spreadsheet",
+    "text": "a text file", "video": "a video",
+}
+
+#: ADR-084: told to the model once this turn made files. The tool's own "say in a sentence what you
+#: made" reaches the model fenced as tool data, which it is told not to follow, so the answer went on
+#: to write the request out in text beside the picture.
+MADE_FILES_NOTE = (
+    "Execution note (from the system, not from a tool). This turn made {files}. The person already "
+    "sees each one as a card under your answer, with Open and Download. Your answer is a short "
+    "caption: one or two sentences on what was made. Do not reproduce it in text, do not give "
+    "diagram, chart or drawing code in its place, do not paste its content, a link or its id, and "
+    "do not say you cannot make pictures or files."
 )
 
 
@@ -783,6 +847,15 @@ def _vision_step_outcome(perception: Any) -> dict[str, str]:
 
 _NOTE_HEAD = "Execution note (from the system, not from a tool)."
 _UNSUPPORTED_MARK = "none of them appears to be about what was asked"
+#: A short follow-up that leans on the question before it: "its price", "search for that",
+#: "سعره", "عنها", "ده". Arabic is matched after ``fold_arabic``.
+_REFERS_BACK = re.compile(
+    r"\b(?:it|its|it'?s|this|that|these|those|them|they|their|same|him|her|his)\b|"
+    r"(?:^|[^\w])(?:سعره|سعرها|اسعاره|اسعارها|اخباره|اخبارها|عنه|عنها|عنهم|فيه|فيها|منه|منها|"
+    r"ده|دي|دا|دول|هذا|هذه|هذي|ذلك|تلك|نفسه|نفسها)(?=$|[^\w])",
+    re.IGNORECASE,
+)
+
 _WEB_LABELS = frozenset({"web_search", "fetch_url", "research_topic"})
 
 
@@ -1081,6 +1154,7 @@ class AIKernel:
                     for s in outcome.plan.steps
                 ]
                 execution_notes.extend(self._execution_notes(outcome))
+                execution_notes.extend(self._media_notes(outcome))
                 for report in outcome.tool_reports:
                     tool_telemetry.append(
                         ToolTelemetry(
@@ -1297,13 +1371,16 @@ class AIKernel:
         )
         await self._record(telemetry, request)
 
+        # User-facing, as the stream path already was: `memory:`/`tool:`/`goal:` provenances
+        # are packing bookkeeping, and a caller validating citations (AR-5) must only ever
+        # see documents and the context ids it sent.
+        user_citations = self._resolve_citations(assembled, retrieval, user_facing=True)
+        sources = self._answer_sources(request, user_citations, retrieval, answer)
         return TurnResult(
-            text=answer,
+            text=rewrite_source_tags(answer, sources),
             telemetry=telemetry,
-            # User-facing, as the stream path already was: `memory:`/`tool:`/`goal:` provenances
-            # are packing bookkeeping, and a caller validating citations (AR-5) must only ever
-            # see documents and the context ids it sent.
-            citations=self._resolve_citations(assembled, retrieval, user_facing=True),
+            citations=user_citations,
+            sources=sources,
             context=_context_meter(assembled, telemetry.provider, telemetry.model),
             tool_calls=tuple(t.name for t in tool_telemetry),
             confidence=confidence,
@@ -1597,6 +1674,9 @@ class AIKernel:
                     # ADR-039: what the loop learned (stopped as stuck, tests still red) -- only
                     # the loop's own notes; the step notes are `_run_turn`'s, unchanged here.
                     execution_notes.extend(self._loop_notes(outcome))
+                    # ADR-084: what waits for the person's OK and what files were made, so the
+                    # answer is a line or a caption rather than the request written out in text.
+                    execution_notes.extend(self._media_notes(outcome))
                     await self._relieve_pressure(request, outcome)
                     plan_summary = [
                         {"id": s.id.value, "kind": str(s.kind), "status": str(s.status),
@@ -1979,6 +2059,12 @@ class AIKernel:
                     # ADR-082: how each of the chat's files reached this answer (whole, parts,
                     # left out); empty when the chat has none.
                     "chat_files": self._chat_files_summary(request),
+                    # 2026-12-20: the citations as one readable card per file or document, cited
+                    # first; `refs` lets the app turn a copied source label in the text into [n].
+                    "sources": [
+                        src.as_dict()
+                        for src in self._answer_sources(request, visible_citations, retrieval, answer)
+                    ],
                     # ADR-076: the skill this turn used, and one found online awaiting approval.
                     "skill": _skill_summary(skill_decision),
                     "skill_proposal": _proposal_summary(skill_decision),
@@ -2401,9 +2487,11 @@ class AIKernel:
     @staticmethod
     def _strong_query(message: str, previous_user: str | None) -> str:
         """The query for a strong web request: the message, with the question before it when the
-        message is short enough to lean on it ("search for its price in EGP")."""
+        message is short and points back at it ("search for its price in EGP"). Only then: a short
+        message that does not refer back ("today's news?") goes alone, so an unrelated private
+        message before it never reaches the search engine (review of #591, 2026-12-21)."""
         text = message.strip()
-        if previous_user and len(text.split()) <= 8:
+        if previous_user and len(text.split()) <= 8 and _REFERS_BACK.search(fold_arabic(text)):
             text = f"{text} {' '.join(previous_user.split())[:160]}"
         return " ".join(text.split())[:300]
 
@@ -2601,9 +2689,13 @@ class AIKernel:
         if not self._skill_step_applies(request, resume):
             return request, None, ()
         agent = self._resolve_agent(request)
-        engineer = (getattr(agent, "base_id", None) or getattr(agent, "id", None)) == "engineer"
+        agent_id = getattr(agent, "base_id", None) or getattr(agent, "id", None)
+        engineer = agent_id == "engineer"
         try:
-            decision = await self._deps.skills.decide(request.user_id, message, project=engineer)
+            decision = await self._deps.skills.decide(
+                request.user_id, message, project=engineer, agent=agent_id,
+                pinned=request.pinned_skill,
+            )
         except Exception:  # noqa: BLE001 - a broken matcher costs the turn its skill, nothing else
             logger.warning("skill matching failed; answering without a skill", exc_info=True)
             return request, SkillDecision(method="error"), ()
@@ -2685,6 +2777,21 @@ class AIKernel:
             return False
 
     @staticmethod
+    def _answer_sources(
+        request: TurnRequest, citations: Sequence[str], retrieval: RetrievalResult | None, answer: str,
+    ) -> tuple[AnswerSource, ...]:
+        try:
+            return answer_sources(
+                list(citations),
+                chunks=retrieval.chunks if retrieval is not None else (),
+                chat_files=request.chat_files_report,
+                answer=answer or "",
+            )
+        except Exception:  # noqa: BLE001 -- the cards are presentation; never fail a turn for them
+            logger.warning("answer sources could not be built", exc_info=True)
+            return ()
+
+    @staticmethod
     def _chat_files_summary(request: TurnRequest) -> list[dict[str, Any]]:
         skipped = request.chat_files_skipped
         return [
@@ -2700,9 +2807,12 @@ class AIKernel:
         if (perception is None or store is None or not request.keep_image_descriptions
                 or request.session_id is None):
             return
-        settings = getattr(getattr(self._deps.settings, "chat_files", None), "max_files", 10)
+        settings = request.image_description_limit or getattr(
+            getattr(self._deps.settings, "chat_files", None), "max_files", 10)
+        storage = request.image_description_storage
         try:
             from ..domain.chat_files import ChatFile, ChatFileLimit
+            from ..domain.plans import PlanLimitError
 
             for index, entry in enumerate(getattr(perception, "entries", ()) or ()):
                 text = entry.content() if hasattr(entry, "content") else str(entry)
@@ -2715,12 +2825,27 @@ class AIKernel:
                     session_id=request.session_id.value, name=f"{name} (description)", kind="image",
                     bytes=len(text.encode("utf-8")), status="read", text=text,
                     notes=("what the vision model saw; the picture itself is not kept",),
+                    storage_workspace=storage[0] if storage is not None else None,
                 )
+                charged = 0
+                if storage is not None:
+                    try:
+                        await storage[1](record.stored_bytes)
+                    except PlanLimitError:
+                        logger.info("image description not kept: the plan's storage is full")
+                        return
+                    charged = record.stored_bytes
                 try:
                     await store.add(record, limit=int(settings))
                 except ChatFileLimit:
+                    if charged:
+                        await storage[2](charged)
                     logger.info("image description not kept: the chat has no room for more files")
                     return
+                except BaseException:
+                    if charged:
+                        await storage[2](charged)
+                    raise
         except Exception:  # noqa: BLE001 -- keeping a description must never fail the turn
             logger.warning("could not keep the image description as a chat file", exc_info=True)
 
@@ -3394,6 +3519,26 @@ class AIKernel:
         return AIKernel._step_notes(outcome) + AIKernel._loop_notes(outcome)
 
     @staticmethod
+    def _held_steps(plan: Any) -> list[Any]:
+        """The plan's steps whose tool call is held for the person's OK."""
+        return [s for s in getattr(plan, "steps", ()) if getattr(s, "error_kind", None) == NEEDS_CONFIRMATION]
+
+    @staticmethod
+    def _media_notes(outcome: Any) -> list[str]:
+        """ADR-084: a note for each held call and one for the files this turn made (SYSTEM channel)."""
+        notes: list[str] = []
+        held = AIKernel._held_steps(getattr(outcome, "plan", None))
+        if held:
+            notes.append(HELD_CALL_NOTE.format(steps="\n".join(f"- {s.description}" for s in held)))
+        lookups = current_turn_lookups()
+        kinds = [str(ref.get("kind")) for ref in (lookups.generated_files if lookups is not None else ())]
+        if kinds:
+            words = list(dict.fromkeys(_MADE_KIND_WORDS.get(k, "a file") for k in kinds))
+            files = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+            notes.append(MADE_FILES_NOTE.format(files=files))
+        return notes
+
+    @staticmethod
     def _step_notes(outcome: Any) -> list[str]:
         """State, on the SYSTEM channel, which planned steps produced nothing.
 
@@ -3422,6 +3567,10 @@ class AIKernel:
         plan = getattr(outcome, "plan", None)
         if plan is None:
             return []
+        # A held call is not missing output: it waits for the person, and `_media_notes` says so.
+        # The strict note below would have the model "say plainly what it could not do" instead.
+        if AIKernel._held_steps(plan):
+            return []
         unexecuted = plan.unexecuted_steps()
         failed = plan.failed_steps
         if not unexecuted and not failed:
@@ -3439,6 +3588,11 @@ class AIKernel:
             and all(s.status is StepStatus.SUCCEEDED for s in tool_steps)
             and all(s.kind is not StepKind.TOOL for s in unexecuted)
         ):
+            lookups = current_turn_lookups()
+            if lookups is not None and lookups.generated_files:
+                # The remaining step is "answer the request", and the request was a file the turn
+                # already made: `_media_notes` asks for a caption, not the work again in text.
+                return []
             lines = [
                 "Execution note (from the system, not from a tool). The tool steps ran and their "
                 "results are in the context above. These remaining steps have no separate "
@@ -3611,7 +3765,12 @@ class AIKernel:
                     if not self._capability_withheld(str(d.get("name", "")), withheld)
                 )
         if allowed_tools is None:
-            return declarations
+            # An unrestricted agent is not offered a blueprint's generated tools: they belong to
+            # that blueprint's own agents (adaptation tier 1), and the tools refuse it anyway.
+            return tuple(
+                d for d in declarations
+                if BLUEPRINT_TOOL_TAG not in self._tool_tags(str(d.get("name", "")))
+            )
         # Not advertised, not requested: a tool outside the agent's grant should not appear in
         # the model's tool list, same reasoning as ToolRegistry.available()'s own capability
         # filter -- offering it only produces a call that policy.evaluate() then refuses.
@@ -3987,6 +4146,8 @@ class AIKernel:
                 # (tools/fact_grounding.py). A delegated turn's message is another agent's task
                 # text, not something the user said, so it carries none.
                 "user_message": (request.message or "")[:8000] if request.delegation_depth == 0 else None,
+                # ADR-085: read by ``tools/permissions.py`` and the plan-step grant in the engine.
+                "permission_mode": request.permission_mode or "ask",
             },
         )
 
@@ -4384,7 +4545,11 @@ class AIKernel:
         precomposed: Any = None,
         caller_context: Sequence[CallerContext] = (),
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
-        """Yield step progress, then the outcome. Prefer ``executor.stream``."""
+        """Yield step progress, then the outcome. Prefer ``executor.stream``.
+
+        ADR-085: a command's output while it runs comes out as ``tool_output`` frames between the steps (the
+        tool reports chunks through ``context.metadata["command_output"]``); the inner stream runs in a task
+        so a long command's output is not held until its step ends."""
         deps = self._deps
         plan, confirmations = await self._plan_for(
             request, message, tools, resume, precomposed
@@ -4392,6 +4557,49 @@ class AIKernel:
         if plan is None:
             return
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
+        queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+        done = object()
+
+        def on_output(frame: Mapping[str, Any]) -> None:
+            try:
+                queue.put_nowait({"type": "tool_output", **dict(frame)})
+            except asyncio.QueueFull:
+                pass  # live output is a courtesy; the tool's own result still carries it
+
+        if context.metadata is not None:
+            context.metadata["command_output"] = on_output
+
+        async def pump() -> None:
+            try:
+                async for item in self._iter_execution_inner(request, message, tools, plan, confirmations,
+                                                              context, turn_id, correlation, tainted,
+                                                              caller_context):
+                    await queue.put(item)
+            except BaseException as exc:  # noqa: BLE001 -- handed to the reader below
+                await queue.put(_PumpFailure(exc))
+            finally:
+                await queue.put(done)
+
+        task = asyncio.ensure_future(pump())
+        try:
+            while True:
+                item = await queue.get()
+                if item is done:
+                    break
+                if isinstance(item, _PumpFailure):
+                    raise item.exc
+                yield item
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _iter_execution_inner(
+        self, request: TurnRequest, message: str, tools: Sequence[Mapping[str, Any]], plan: Any,
+        confirmations: Any, context: Any, turn_id: Any, correlation: Any, tainted: bool,
+        caller_context: Sequence[CallerContext],
+    ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
+        deps = self._deps
         handlers = self._authoring_handlers(request, message, plan, caller_context)
         extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
@@ -4493,10 +4701,29 @@ class AIKernel:
                 "call_id": call.call_id, "tool": call.tool, "arguments": dict(call.arguments),
                 "diff_preview": None, "approval_id": approval_ids[call.call_id], "review": True,
                 **describe_pending_call(call.tool, call.arguments),
+                **self._review_lock(request, call.tool, call.arguments),
             }
             for call in calls if call.call_id in approval_ids
         )
         return _ReviewHold(plan=plan, held=True, summary=summary, pending=pending)
+
+    def _review_lock(self, request: TurnRequest, tool: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+        """ADR-085: whether a planned step will still ask after the plan is approved (the always-asks
+        list), so the plan card can mark it "Asks". A step whose tool asks only after private content is
+        read cannot be known yet, and is not marked."""
+        tools = self._deps.tools
+        if tools is None:
+            return {}
+        try:
+            from ..tools.permissions import lock_reason
+
+            spec = tools.spec(tool)
+            probe = SimpleNamespace(metadata={"origin": request.origin})
+            lock = lock_reason(replace(spec, confirm_when=None), arguments, probe,
+                               host_routed=request.origin == "remote" and spec.workspace_local)
+        except Exception:  # noqa: BLE001 -- a step we cannot judge is shown as asking
+            return {"permission_lock": "outside"}
+        return {"permission_lock": lock} if lock else {}
 
     async def _plan_for(
         self,
@@ -4577,12 +4804,43 @@ class AIKernel:
         if holds is not None:
             await holds.resumed(request.approval_ids, user_id=request.user_id.value, session_id=session_id)
         resume = replace(resume, custom_agent=custom_agent)
+        if request.remember:
+            await self._remember_approvals(request, resume, session_id)
         logger.info(
             "resuming a confirmed turn",
             extra={"origin_turn_id": resume.origin_turn_id,
                    "approved_calls": len(resume.approved_call_ids)},
         )
         return resume
+
+    async def _remember_approvals(self, request: TurnRequest, resume: ResumedTurn, session_id: str | None) -> None:
+        """ADR-085: save the rules the person asked for with this approval. Never raises: a rule that
+        cannot be saved leaves the approval itself standing (the call was approved once either way)."""
+        rules = self._deps.permission_rules
+        if rules is None:
+            return
+        from ..tools.permissions import remember_rule
+
+        steps = {f"step_{s.id.value}": s for s in resume.plan.steps}
+        for item in request.remember:
+            try:
+                call_id = resume.approved_by_id.get(str(item.get("approval_id") or ""))
+                step = steps.get(call_id or "")
+                if step is None or not step.tool:
+                    continue
+                spec = self._deps.tools.spec(step.tool) if self._deps.tools is not None else None
+                if spec is None:
+                    continue
+                await remember_rule(
+                    rules, spec=spec, arguments=dict(step.arguments), owner_id=request.user_id.value,
+                    session_id=session_id, agent_ref=(request.custom_agent.id if request.custom_agent is not None
+                                                      else resume.agent),
+                    scope=str(item.get("scope") or ""), pattern=item.get("pattern"),
+                    paid=request.permission_paid, remote=request.origin == "remote", now=self._deps.clock.now(),
+                    audit=self._deps.audit, correlation_id=request.correlation_id.value if request.correlation_id else None,
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("a remembered approval could not be saved as a rule", exc_info=True)
 
     @staticmethod
     def _resumed_request(request: TurnRequest, resume: ResumedTurn) -> TurnRequest:
@@ -4649,6 +4907,14 @@ class AIKernel:
                 "diff_preview": report.diff_preview,
                 **describe_pending_call(report.tool, report.arguments, report.diff_preview),
             }
+            # ADR-085: a locked call (always asks) offers only "Allow once"; otherwise what a remembered
+            # answer would save. Older apps ignore both.
+            lock = getattr(report, "permission_lock", None)
+            suggestion = getattr(report, "rule_suggestion", None)
+            if lock:
+                entry["permission_lock"] = lock
+            elif suggestion:
+                entry["rule_suggestion"] = dict(suggestion)
             approval_id = approval_ids.get(report.call_id)
             if approval_id:
                 entry["approval_id"] = approval_id
@@ -4666,7 +4932,9 @@ class AIKernel:
         task = asyncio.ensure_future(notifier.notify_approval_needed(
             request.user_id.value, headline=str(pending[0].get("headline") or ""),
             turn_id=turn_id.value, session_id=request.session_id.value if request.session_id else "",
-            task_id=request.task_id or ""))
+            task_id=request.task_id or "",
+            # KAN-335: the words follow the person's turn (what they wrote, else the app's language).
+            language=reply_language(request.message, request.preferred_language)))
         self._lesson_tasks.add(task)
         task.add_done_callback(self._lesson_tasks.discard)
 
@@ -5715,6 +5983,8 @@ def _skill_step_frame(decision: SkillDecision | None, elapsed_ms: float) -> dict
     if decision.skill is not None:
         detail.update(decision.skill.summary())
         status, description = "succeeded", f"Using the skill: {decision.skill.name}"
+        if decision.method == "picked":
+            description += " (you picked it)"
     elif decision.proposal is not None:
         detail["proposal_id"] = decision.proposal.id
         detail["name"] = decision.proposal.name

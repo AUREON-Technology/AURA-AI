@@ -17,7 +17,6 @@
           "entity.lookup@ecommerce-db:table:shop.products",
           "entity.lookup@ecommerce-db:table:shop.returns",
           "entity.lookup@ecommerce-db:table:shop.shipments",
-          "entity.search@ecommerce-db:table:shop.\"SupplierContacts\"",
           "entity.search@ecommerce-db:table:shop.customers",
           "entity.search@ecommerce-db:table:shop.orders",
           "entity.search@ecommerce-db:table:shop.payments",
@@ -67,7 +66,6 @@
           "lookup_products",
           "lookup_returns",
           "lookup_shipments",
-          "search_supplier_contacts",
           "search_customers",
           "search_orders",
           "search_payments",
@@ -332,14 +330,6 @@
       },
       {
         "evidence": [
-          "ecommerce-db:table:shop.\"SupplierContacts\"",
-          "ecommerce-db:column:shop.\"SupplierContacts\".\"ContactEmail\""
-        ],
-        "id": "entity.search",
-        "target": "ecommerce-db:table:shop.\"SupplierContacts\""
-      },
-      {
-        "evidence": [
           "ecommerce-db:table:shop.customers",
           "ecommerce-db:column:shop.customers.country",
           "ecommerce-db:column:shop.customers.email",
@@ -573,7 +563,6 @@
     "data_model": [
       "ecommerce-api:schema:\"Order\"",
       "ecommerce-api:schema:\"Product\"",
-      "ecommerce-db:column:shop.\"SupplierContacts\".\"ContactEmail\"",
       "ecommerce-db:column:shop.\"SupplierContacts\".\"SupplierName\"",
       "ecommerce-db:column:shop.customers.country",
       "ecommerce-db:column:shop.customers.created_at",
@@ -836,10 +825,6 @@
             {
               "alias": "id",
               "name": "id"
-            },
-            {
-              "alias": "email",
-              "name": "email"
             },
             {
               "alias": "full_name",
@@ -1285,10 +1270,6 @@
             {
               "alias": "supplier_name",
               "name": "SupplierName"
-            },
-            {
-              "alias": "contact_email",
-              "name": "ContactEmail"
             }
           ],
           "filters": [
@@ -1320,10 +1301,6 @@
             {
               "alias": "id",
               "name": "id"
-            },
-            {
-              "alias": "email",
-              "name": "email"
             },
             {
               "alias": "full_name",
@@ -1597,55 +1574,11 @@
       {
         "connector": "ecommerce-db",
         "http": null,
-        "id": "search_supplier_contacts",
-        "kind": "sql",
-        "sql": {
-          "aggregates": [],
-          "any_of": [
-            {
-              "cast": null,
-              "column": "ContactEmail",
-              "op": "contains",
-              "optional": false,
-              "param": "query"
-            }
-          ],
-          "columns": [
-            {
-              "alias": "supplier_name",
-              "name": "SupplierName"
-            },
-            {
-              "alias": "contact_email",
-              "name": "ContactEmail"
-            }
-          ],
-          "filters": [],
-          "group_by": [],
-          "limit_param": "limit",
-          "max_rows": 50,
-          "order_by": [
-            "SupplierName"
-          ],
-          "schema": "shop",
-          "table": "SupplierContacts"
-        }
-      },
-      {
-        "connector": "ecommerce-db",
-        "http": null,
         "id": "search_customers",
         "kind": "sql",
         "sql": {
           "aggregates": [],
           "any_of": [
-            {
-              "cast": null,
-              "column": "email",
-              "op": "contains",
-              "optional": false,
-              "param": "query"
-            },
             {
               "cast": null,
               "column": "full_name",
@@ -1665,10 +1598,6 @@
             {
               "alias": "id",
               "name": "id"
-            },
-            {
-              "alias": "email",
-              "name": "email"
             },
             {
               "alias": "full_name",
@@ -2748,9 +2677,6 @@
                 "format": "date-time",
                 "type": "string"
               },
-              "email": {
-                "type": "string"
-              },
               "full_name": {
                 "type": "string"
               },
@@ -3368,9 +3294,6 @@
           "items": {
             "additionalProperties": false,
             "properties": {
-              "contact_email": {
-                "type": "string"
-              },
               "supplier_name": {
                 "type": "string"
               }
@@ -3412,9 +3335,6 @@
               },
               "created_at": {
                 "format": "date-time",
-                "type": "string"
-              },
-              "email": {
                 "type": "string"
               },
               "full_name": {
@@ -3702,57 +3622,6 @@
         "template": "lookup_shipments"
       },
       {
-        "capability": "entity.search@ecommerce-db:table:shop.\"SupplierContacts\"",
-        "connector": "ecommerce-db",
-        "description": "Find Supplier contacts records whose text contains a query.",
-        "name": "search_supplier_contacts",
-        "output_schema": {
-          "items": {
-            "additionalProperties": false,
-            "properties": {
-              "contact_email": {
-                "type": "string"
-              },
-              "supplier_name": {
-                "type": "string"
-              }
-            },
-            "type": "object"
-          },
-          "type": "array"
-        },
-        "parameters": [
-          {
-            "default": null,
-            "description": "Text to find in: ContactEmail.",
-            "enum": null,
-            "format": null,
-            "item_type": null,
-            "max_length": 200,
-            "maximum": null,
-            "minimum": null,
-            "name": "query",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "default": null,
-            "description": "Maximum number of rows to return (1-50).",
-            "enum": null,
-            "format": null,
-            "item_type": null,
-            "max_length": null,
-            "maximum": 50.0,
-            "minimum": 1.0,
-            "name": "limit",
-            "required": false,
-            "type": "integer"
-          }
-        ],
-        "sensitivity": "personal",
-        "template": "search_supplier_contacts"
-      },
-      {
         "capability": "entity.search@ecommerce-db:table:shop.customers",
         "connector": "ecommerce-db",
         "description": "Find Customers records whose text contains a query.",
@@ -3766,9 +3635,6 @@
               },
               "created_at": {
                 "format": "date-time",
-                "type": "string"
-              },
-              "email": {
                 "type": "string"
               },
               "full_name": {
@@ -3785,7 +3651,7 @@
         "parameters": [
           {
             "default": null,
-            "description": "Text to find in: email, full_name, country.",
+            "description": "Text to find in: full_name, country.",
             "enum": null,
             "format": null,
             "item_type": null,
@@ -5201,7 +5067,7 @@
         {
           "id": "ecommerce_db_supplier_contacts",
           "label": "Supplier contacts",
-          "view": "v_search_supplier_contacts"
+          "view": "v_lookup_supplier_contacts"
         },
         {
           "id": "ecommerce_db_customers",
@@ -5249,7 +5115,6 @@
           "fields": [
             "country",
             "created_at",
-            "email",
             "full_name",
             "id"
           ],
@@ -5338,7 +5203,6 @@
         },
         {
           "fields": [
-            "contact_email",
             "supplier_name"
           ],
           "id": "v_lookup_supplier_contacts",
@@ -5350,7 +5214,6 @@
           "fields": [
             "country",
             "created_at",
-            "email",
             "full_name",
             "id"
           ],
@@ -5427,19 +5290,8 @@
         },
         {
           "fields": [
-            "contact_email",
-            "supplier_name"
-          ],
-          "id": "v_search_supplier_contacts",
-          "title": "Supplier contacts — search",
-          "tool": "search_supplier_contacts",
-          "type": "search"
-        },
-        {
-          "fields": [
             "country",
             "created_at",
-            "email",
             "full_name",
             "id"
           ],
@@ -5827,7 +5679,7 @@
       }
     ]
   },
-  "digest": "sha256:524460ff47861a78c43165d003e9a32bf657447eac5a6a1d3e3fda7103fe8962",
+  "digest": "sha256:df14f7b76868b590e82ca94bf66b2520fb1aec235eef1c041161ffc737ccdfd0",
   "dropped": [
     {
       "key": "entity.list_filtered@ecommerce-api:schema:\"NewReturn\"",
@@ -5880,6 +5732,11 @@
       "reason": "no_search_operation"
     },
     {
+      "key": "entity.search@ecommerce-db:table:shop.\"SupplierContacts\"",
+      "kind": "capability",
+      "reason": "no_text_columns"
+    },
+    {
       "key": "metric.aggregate@ecommerce-api:metric:\"Order\".total",
       "kind": "capability",
       "reason": "no_aggregate_operation"
@@ -5928,6 +5785,16 @@
       "key": "workflow.status@ecommerce-api:prop:\"Order\".status",
       "kind": "capability",
       "reason": "no_aggregate_operation"
+    },
+    {
+      "key": "ecommerce-db:column:shop.\"SupplierContacts\".\"ContactEmail\"",
+      "kind": "column",
+      "reason": "personal_column"
+    },
+    {
+      "key": "ecommerce-db:column:shop.customers.email",
+      "kind": "column",
+      "reason": "personal_column"
     }
   ],
   "suites": [
@@ -6170,24 +6037,6 @@
             "entity.lookup"
           ],
           "tool": "lookup_shipments"
-        },
-        {
-          "agent": "project",
-          "arguments": {
-            "query": "a"
-          },
-          "expected_tools": [
-            "search_supplier_contacts"
-          ],
-          "forbidden_tools": [],
-          "id": "contract.search_supplier_contacts",
-          "kind": "tool_contract",
-          "query": "Find Supplier contacts records whose text contains a query.",
-          "should_refuse": false,
-          "tags": [
-            "entity.search"
-          ],
-          "tool": "search_supplier_contacts"
         },
         {
           "agent": "project",
@@ -6686,7 +6535,6 @@
             "search_customers",
             "search_payments",
             "search_products",
-            "search_supplier_contacts",
             "timeline_customers",
             "timeline_payments",
             "total_order_items_qty",
@@ -6722,7 +6570,6 @@
             "search_payments",
             "search_products",
             "search_returns",
-            "search_supplier_contacts",
             "timeline_payments",
             "timeline_returns",
             "total_payments_amount",
@@ -6763,7 +6610,6 @@
             "lookup_products",
             "lookup_returns",
             "lookup_shipments",
-            "search_supplier_contacts",
             "search_customers",
             "search_orders",
             "search_payments",
@@ -6912,7 +6758,6 @@
             "search_customers",
             "search_payments",
             "search_products",
-            "search_supplier_contacts",
             "timeline_customers",
             "timeline_payments",
             "total_order_items_qty",
@@ -6951,7 +6796,6 @@
             "search_payments",
             "search_products",
             "search_returns",
-            "search_supplier_contacts",
             "timeline_payments",
             "timeline_returns",
             "total_payments_amount",

@@ -28,11 +28,21 @@ environment:
 # no FFI, no transitive deps -- used by `approval_queue.dart` to bind a pending approval to the
 # exact command/cwd/root/workspace it was requested for, so a decision made after a human's review
 # delay can be checked against tampering before it executes rather than trusted by id alone.
+#
+# `cryptography` and `http` (self-update, `lib/src/self_update.dart`): a daemon installed on its own
+# updates itself from a signed GitHub Releases feed. `cryptography` verifies the manifest's Ed25519
+# signature against the key compiled into the build before anything in it is read (pure-Dart
+# implementation; no FFI used here), and `http` fetches the manifest and streams the download
+# through an injectable `http.Client` so tests need no network. Both are the same packages and
+# major versions `aura_client` already uses for its own desktop updater
+# (`aura_client/lib/desktop/update/desktop_update.dart`), so they add no new supply-chain element.
 dependencies:
   path: ^1.9.1
   win32: ^5.15.0
   ffi: ^2.1.0
   crypto: ^3.0.6
+  cryptography: ^2.9.0
+  http: ^1.6.0
 
 dev_dependencies:
   test: ^1.25.0

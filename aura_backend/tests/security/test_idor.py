@@ -123,6 +123,12 @@ COVERED = {
         "TestToolPreapprovals::test_bob_cannot_list_grant_or_revoke_on_alices_agent",
     ("DELETE", "/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}"):
         "TestToolPreapprovals::test_bob_cannot_list_grant_or_revoke_on_alices_agent",
+    ("DELETE", "/api/v3/permissions/rules/{rule_id}"):
+        "TestPermissionRules::test_bob_cannot_see_or_revoke_alices_rule",
+    ("GET", "/api/v3/engineering/jobs/{job_id}/output"):
+        "TestBackgroundCommands::test_a_job_id_reaches_only_the_callers_own_workspace",
+    ("POST", "/api/v3/engineering/jobs/{job_id}/stop"):
+        "TestBackgroundCommands::test_a_job_id_reaches_only_the_callers_own_workspace",
     ("GET", "/api/v3/integrations/github/repos/{owner}/{repo}/branches"):
         "TestGitHubBranches::test_bob_without_a_linked_account_cannot_list_alices_repository_branches",
     ("GET", "/api/v3/chat/runs/{run_id}"):
@@ -352,6 +358,10 @@ COVERED = {
         "TestSkills::test_bob_cannot_dismiss_alices_proposal",
     ("DELETE", "/api/v3/skills/{skill_id}"):
         "TestSkills::test_bob_cannot_remove_alices_skill",
+    **{(method, f"/api/v3/blueprint/{{company}}/{route}"):
+           "tests/unit/test_blueprint_companies.py::TestCompanyRoutes::test_everyone_else_gets_the_same_404 -- it "
+           "needs the adaptation layer on and two live companies, which this file's app has not"
+       for method, route in (("GET", "agents"), ("GET", "tools"), ("POST", "chat"), ("POST", "chat/stream"))},
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",
@@ -841,6 +851,34 @@ class TestToolPreapprovals:
         client.put("/api/v3/agents/task_planner/tool-preapprovals/create_task",
                    headers={**AUTH_A, "Idempotency-Key": "idor-a-3"})
         assert client.get("/api/v3/agents/task_planner/tool-preapprovals", headers=AUTH_B).json()["preapprovals"] == []
+
+
+class TestPermissionRules:
+    """ADR-085: a saved permission rule is its owner's alone."""
+
+    def test_bob_cannot_see_or_revoke_alices_rule(self, client) -> None:
+        made = client.post("/api/v3/permissions/rules", headers={**AUTH_A, "Idempotency-Key": "idor-pr-1"},
+                           json={"effect": "deny", "tool": "command", "pattern": "rm *", "scope": "chat",
+                                 "session_id": "s-idor"})
+        assert made.status_code == 201, made.text
+        rule_id = made.json()["id"]
+        assert client.get("/api/v3/permissions", headers=AUTH_B).json()["rules"] == []
+        refused = client.delete(f"/api/v3/permissions/rules/{rule_id}",
+                                headers={**AUTH_B, "Idempotency-Key": "idor-pr-2"})
+        assert refused.status_code == 404
+        assert [r["id"] for r in client.get("/api/v3/permissions", headers=AUTH_A).json()["rules"]] == [rule_id]
+
+
+class TestBackgroundCommands:
+    """ADR-085: a background command's id is looked up in the caller's own workspace, resolved from the
+    caller's token -- never from the id -- so another person's job id finds nothing."""
+
+    def test_a_job_id_reaches_only_the_callers_own_workspace(self, client) -> None:
+        for method, path in (("get", "/api/v3/engineering/jobs/j0123456789/output"),
+                             ("post", "/api/v3/engineering/jobs/j0123456789/stop")):
+            response = getattr(client, method)(path, headers={**AUTH_B, "Idempotency-Key": f"idor-job-{method}"})
+            assert response.status_code >= 400, response.text
+            assert "output" not in response.json()
 
 
 class TestNotifications:

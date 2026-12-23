@@ -33,7 +33,18 @@ __all__ = ["MATCH_MODES", "SkillMatcher", "word_scores"]
 logger = logging.getLogger(__name__)
 
 MATCH_MODES = ("model", "words", "off")
-SHORTLIST = 8
+#: Twelve since the library grew to 32 skills (2026-12-21): with eight, a request near several
+#: skills could leave the right one off the list the model sees. The model call still lists only
+#: names and one-line descriptions, so it stays a few hundred input tokens.
+SHORTLIST = 12
+#: Words too common to count as a match on their own. A library name like "Writing and editing"
+#: must not be picked for any request that says "and".
+_STOP_WORDS = frozenset({
+    "and", "the", "for", "with", "your", "you", "from", "into", "that", "this", "one", "out",
+    "how", "what", "are", "was", "has", "have", "its", "not", "but", "can", "all", "any",
+    # Verbs nearly every request uses: "write me a poem" is not a request to write tests.
+    "write", "writing", "make", "help", "need", "please", "about",
+})
 #: The word score a skill needs to be picked without the model: a word of its name, or a tag, plus
 #: a word of its description. One shared word of description alone is too weak.
 WORD_THRESHOLD = 0.4
@@ -50,7 +61,9 @@ _NUMBER = re.compile(r"\b(\d{1,2})\b")
 def word_scores(message: str, candidates: Sequence[Skill]) -> list[tuple[Skill, float]]:
     """Every candidate with its word-overlap score, best first (ties keep the given order)."""
     rows = [
-        {"name": s.name, "description": s.description, "tags": s.keywords, "_index": i}
+        {"name": _content_words(f"{s.name} {s.name_ar}"),
+         "description": _content_words(f"{s.description} {s.description_ar}"),
+         "tags": s.keywords, "_index": i}
         for i, s in enumerate(candidates)
     ]
     scored = {
@@ -105,7 +118,8 @@ class SkillMatcher:
 
     async def _ask(self, message: str, shortlist: Sequence[Skill]) -> str:
         listing = "\n".join(
-            f"{i}. {skill.name}: {skill.description or skill.name}" for i, skill in enumerate(shortlist, 1)
+            f"{i}. {_listing_name(skill)}: {skill.description or skill.name}"
+            for i, skill in enumerate(shortlist, 1)
         )
         prompt = (
             f"Request:\n{message.strip()[:_MAX_PROMPT_CHARS]}\n\nSkills:\n{listing}\n\n"
@@ -120,6 +134,16 @@ class SkillMatcher:
                 )
             )
         return response.text or ""
+
+
+def _content_words(text: str) -> str:
+    """``text`` without :data:`_STOP_WORDS`, for the word match only."""
+    return " ".join(w for w in re.split(r"\s+", text or "") if w.lower().strip(".,:;()") not in _STOP_WORDS)
+
+
+def _listing_name(skill: Skill) -> str:
+    """The name the model call sees: the Arabic name beside it, so an Arabic request matches."""
+    return f"{skill.name} ({skill.name_ar})" if skill.name_ar else skill.name
 
 
 def _parse(answer: str, count: int) -> int | None:

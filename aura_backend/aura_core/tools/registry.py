@@ -94,7 +94,8 @@ class ToolExecutionReport:
     """Outcome of one dispatch, for telemetry and audit."""
 
     __slots__ = ("call_id", "tool", "allowed", "ok", "duration_ms", "error_kind",
-                 "policy_reason", "result_chars", "needs_confirmation", "arguments", "diff_preview")
+                 "policy_reason", "result_chars", "needs_confirmation", "arguments", "diff_preview",
+                 "permission_lock", "rule_suggestion")
 
     def __init__(
         self,
@@ -110,6 +111,8 @@ class ToolExecutionReport:
         needs_confirmation: bool = False,
         arguments: Mapping[str, Any] | None = None,
         diff_preview: str | None = None,
+        permission_lock: str | None = None,
+        rule_suggestion: Mapping[str, Any] | None = None,
     ) -> None:
         self.call_id = call_id
         self.tool = tool
@@ -134,6 +137,10 @@ class ToolExecutionReport:
         # reasoning as `arguments` above. `None` for a tool with no `preview` hook, or if the hook
         # itself declined/failed to produce one.
         self.diff_preview = diff_preview
+        # ADR-085: on a held call, why no rule may cover it (the always-asks list), else what the card
+        # offers to save ({"tool", "pattern", "label"}); both ``None`` on every other path.
+        self.permission_lock = permission_lock
+        self.rule_suggestion = dict(rule_suggestion) if rule_suggestion else None
 
 
 class _UserSlot:
@@ -211,8 +218,12 @@ class ToolRegistry:
         preapprovals: Any = None,
         plan_daily_cap: Callable[[ToolContext, str], Awaitable[int | None]] | None = None,
         plan_capped_tools: Iterable[str] = (),
+        permissions: Any = None,
     ) -> None:
         self._tools: dict[str, Tool] = {}
+        # ADR-085: a ``PermissionDecider``. Asked on every interactive call that is not already confirmed;
+        # ``None`` keeps today's decisions exactly.
+        self._permissions = permissions
         # WP-TL-08: ``await plan_daily_cap(context, tool)`` -> the caller's plan cap for ``tool`` or ``None``.
         # Asked only for the tools in ``plan_capped_tools`` (some plan names them), so an uncapped tool
         # costs no plan lookup. The plan's figure wins over the operator-wide one; a lookup that fails
@@ -396,6 +407,7 @@ class ToolRegistry:
         *,
         capabilities: Sequence[str] = (),
         confirmed: bool = False,
+        plan_permitted: bool = False,
     ) -> tuple[ToolResult, ToolExecutionReport]:
         """Validate, authorise, and run one tool call.
 
@@ -412,6 +424,7 @@ class ToolRegistry:
             policy_reason: str = "", needs_confirmation: bool = False,
             arguments: Mapping[str, Any] | None = None, diff_preview: str | None = None,
             truncation: Mapping[str, Any] | None = None,
+            permission_lock: str | None = None, rule_suggestion: Mapping[str, Any] | None = None,
         ) -> tuple[ToolResult, ToolExecutionReport]:
             duration = (time.perf_counter() - started) * 1000.0
             metadata: dict[str, Any] = {"allowed": allowed, "policy_reason": policy_reason}
@@ -438,6 +451,8 @@ class ToolRegistry:
                 needs_confirmation=needs_confirmation,
                 arguments=arguments,
                 diff_preview=diff_preview,
+                permission_lock=permission_lock,
+                rule_suggestion=rule_suggestion,
             )
             return result, report
 
@@ -500,10 +515,43 @@ class ToolRegistry:
         )
         host_routed = on_desktop and not confirmed
         preapproval = await self._honoured_preapproval(spec, context)
+        verdict = None
+        if self._permissions is not None and not confirmed:
+            try:
+                verdict = await self._permissions.decide(spec, arguments, context, host_routed=host_routed,
+                                                         plan_step=plan_permitted)
+            except Exception:  # noqa: BLE001 -- a decider fault leaves today's decision in place
+                logger.warning("permission check failed; deciding as usual", exc_info=True)
+                verdict = None
+        if verdict is not None and verdict.effect == "deny":
+            self._observe(name, outcome="denied", denied_reason="permission_rule_deny")
+            await self._audit_call(name, context, "denied", arguments_digest, verdict.reason,
+                                   extra={"rule_id": verdict.rule_id})
+            await self._publish(name, context, allowed=False, ok=False, duration_ms=0.0,
+                                error_kind="permission_rule_deny")
+            return finish(
+                ok=False,
+                content=f"The '{name}' tool was not permitted: the user's own rule denies this call. "
+                        "Do not try it another way; tell the user what you could not do.",
+                error_kind="policy_denied",
+                allowed=False,
+                policy_reason=verdict.reason,
+            )
+        permitted = verdict.reason if verdict is not None and verdict.effect == "allow" else None
         decision: ToolPolicyDecision = self._policy.evaluate(
             spec, context=context, capabilities=capabilities, confirmed=confirmed,
             host_routed=host_routed, arguments=arguments, preapproved=preapproval is not None,
+            permitted=permitted,
         )
+        if (verdict is not None and verdict.effect == "ask" and decision.allowed
+                and not decision.requires_confirmation and spec.side_effecting):
+            decision = ToolPolicyDecision.confirm(verdict.reason, **dict(decision.audit_fields))
+        if permitted and decision.allowed and not decision.requires_confirmation and decision.reason == permitted:
+            if permitted != "read_only_command":
+                self._permissions.note_allowed(getattr(context, "correlation_id", None))
+            await self._audit_call(
+                name, context, "honoured", arguments_digest, decision.reason, decision=decision,
+                action=f"tool.{name}.permitted", extra={"rule_id": verdict.rule_id if verdict else None})
         if not decision.allowed:
             self._observe(name, outcome="denied", denied_reason=decision.reason)
             await self._audit_call(name, context, "denied", arguments_digest, decision.reason,
@@ -557,6 +605,8 @@ class ToolRegistry:
                 needs_confirmation=True,
                 arguments=arguments,
                 diff_preview=diff_preview,
+                permission_lock=verdict.lock if verdict is not None else None,
+                rule_suggestion=verdict.suggestion if verdict is not None else None,
             )
 
         # 3b. The day's allowance (FR-TL-02). After the policy and the confirmation (a call that is

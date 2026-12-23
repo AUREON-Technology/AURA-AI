@@ -86,7 +86,7 @@ class PostgresGeneratedDocumentStore:
                 await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"gendoc:{document.owner_id}")
                 used = await conn.fetchrow(
                     "SELECT count(*) AS documents, COALESCE(sum(size_bytes), 0)::bigint AS total "
-                    "FROM aura_generated_documents WHERE owner_id = $1", document.owner_id,
+                    "FROM aura_generated_documents WHERE owner_id = $1 AND (expires_at IS NULL OR expires_at > now())", document.owner_id,
                 )
                 check_quota(OwnerUsage(int(used["documents"]), int(used["total"])), document.size_bytes, limits)
                 try:
@@ -109,7 +109,7 @@ class PostgresGeneratedDocumentStore:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                f"SELECT {_META} FROM aura_generated_documents WHERE owner_id = $1 AND id = $2",
+                f"SELECT {_META} FROM aura_generated_documents WHERE owner_id = $1 AND id = $2 AND (expires_at IS NULL OR expires_at > now())",
                 owner_id, document_id,
             )
         return self._document(row) if row is not None else None
@@ -118,7 +118,7 @@ class PostgresGeneratedDocumentStore:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                f"SELECT {_META}, content FROM aura_generated_documents WHERE owner_id = $1 AND id = $2",
+                f"SELECT {_META}, content FROM aura_generated_documents WHERE owner_id = $1 AND id = $2 AND (expires_at IS NULL OR expires_at > now())",
                 owner_id, document_id,
             )
         if row is None:
@@ -131,7 +131,7 @@ class PostgresGeneratedDocumentStore:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT preview FROM aura_generated_documents WHERE owner_id = $1 AND id = $2",
+                "SELECT preview FROM aura_generated_documents WHERE owner_id = $1 AND id = $2 AND (expires_at IS NULL OR expires_at > now())",
                 owner_id, document_id,
             )
         if row is None or row["preview"] is None:
@@ -150,7 +150,7 @@ class PostgresGeneratedDocumentStore:
         async with pool.acquire() as conn:
             if before is None:
                 rows = await conn.fetch(
-                    f"SELECT {_META} FROM aura_generated_documents WHERE owner_id = $1 "
+                    f"SELECT {_META} FROM aura_generated_documents WHERE owner_id = $1 AND (expires_at IS NULL OR expires_at > now()) "
                     "AND ($3::text[] IS NULL OR kind = ANY($3::text[])) "
                     "ORDER BY created_at DESC, id DESC LIMIT $2",
                     owner_id, limit, kind_list,
@@ -158,7 +158,7 @@ class PostgresGeneratedDocumentStore:
             else:
                 created_at: datetime = before[0]
                 rows = await conn.fetch(
-                    f"SELECT {_META} FROM aura_generated_documents WHERE owner_id = $1 "
+                    f"SELECT {_META} FROM aura_generated_documents WHERE owner_id = $1 AND (expires_at IS NULL OR expires_at > now()) "
                     "AND (created_at, id) < ($2, $3) "
                     "AND ($5::text[] IS NULL OR kind = ANY($5::text[])) "
                     "ORDER BY created_at DESC, id DESC LIMIT $4",
@@ -179,7 +179,7 @@ class PostgresGeneratedDocumentStore:
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT count(*) AS documents, COALESCE(sum(size_bytes), 0)::bigint AS total "
-                "FROM aura_generated_documents WHERE owner_id = $1", owner_id,
+                "FROM aura_generated_documents WHERE owner_id = $1 AND (expires_at IS NULL OR expires_at > now())", owner_id,
             )
         return OwnerUsage(documents=int(row["documents"]), total_bytes=int(row["total"]))
 

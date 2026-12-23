@@ -34,13 +34,15 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from ..agents.registry import AgentRegistry, AgentSpec
 from ..domain.blueprint import PROJECT_KNOWLEDGE_TOOL, Blueprint, BlueprintAgent, BlueprintTool, generated_tool_name
+from ..domain.companies import LEGACY_PROJECT_ID, company_capability, company_role_prefix, company_tag
 from ..domain.connectors import CallerIdentity, Credential, connector_token_key
 from ..domain.errors import AuraError, ToolExecutionError, ValidationError
-from ..domain.templates import FilterOp, ReadTemplate
+from ..domain.templates import TemplateKind, FilterOp, ReadTemplate
 from ..domain.tools import ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
 from ..observability.logging import get_logger
 from ..ports.connectors import ReadConnector
 from ..ports.runtime import ToolContext
+from .factories.common import slug
 from .access import PROJECT_DATA_CAPABILITY, PROJECT_ROLE_PREFIX, agent_capabilities, tool_capability
 
 __all__ = [
@@ -56,6 +58,9 @@ __all__ = [
     "caller_identity",
     "BLUEPRINT_AGENT_PROMPT",
     "GENERATED_AGENT_PREFIX",
+    "generated_agent_prefix",
+    "visible_agents",
+    "visible_tool_names",
 ]
 
 logger = get_logger("adaptation.runtime")
@@ -64,6 +69,13 @@ logger = get_logger("adaptation.runtime")
 BLUEPRINT_AGENT_PROMPT = "system.blueprint_agent"
 #: Generated agent ids are stable across versions (a client's persona choice survives a deploy).
 GENERATED_AGENT_PREFIX = "bp_"
+
+
+def generated_agent_prefix(project_id: str = LEGACY_PROJECT_ID) -> str:
+    """``bp_`` for the legacy project, ``bp_<tag>_`` for a company: two companies may both have an
+    agent called ``project`` and neither replaces the other."""
+    tag = company_tag(project_id)
+    return f"{GENERATED_AGENT_PREFIX}{tag}_" if tag else GENERATED_AGENT_PREFIX
 
 _CAPABILITY_SENTENCES = {
     "entity.lookup": "Read one record by its identifier",
@@ -151,15 +163,17 @@ def generated_agent_spec(agent: BlueprintAgent, tool_names: Mapping[str, str], *
     granted = frozenset(tool_names[name] for name in agent.tools if name in tool_names)
     if not granted:
         raise ValidationError("a generated agent needs an explicit, non-empty tool grant", details={"agent": agent.id})
+    project_id = blueprint.project.id if blueprint is not None else LEGACY_PROJECT_ID
+    prefix = generated_agent_prefix(project_id)
     spec = AgentSpec(
-        id=f"{GENERATED_AGENT_PREFIX}{agent.id}",
+        id=f"{prefix}{agent.id}",
         name=agent.name.raw()[:80] or agent.id,
         prompt_template_id=BLUEPRINT_AGENT_PROMPT,
         allowed_tools=granted,
         required_capabilities=(agent_capabilities(blueprint, agent) if blueprint is not None
-                               else frozenset({PROJECT_DATA_CAPABILITY})),
+                               else frozenset({company_capability(project_id)})),
         risk_ceiling=agent.risk_ceiling,
-        memory_scope=f"{GENERATED_AGENT_PREFIX}{agent.memory_scope}"[:64],
+        memory_scope=f"{prefix}{agent.memory_scope}"[:64],
         max_plan_iterations=agent.max_plan_iterations,
         tool_budget=agent.tool_budget,
     )
@@ -183,35 +197,58 @@ def _assert_generated(spec: AgentSpec) -> None:
 
 
 class ActiveBlueprint:
-    """The kernel's agent registry, plus whatever blueprint is live (AP7).
+    """The kernel's agent registry, plus whatever blueprints are live (AP7).
 
     Implements the read interface of :class:`AgentRegistry` (``get``, ``resolve``, iteration,
-    ``in``, ``len``) over one immutable snapshot. :meth:`swap` and :meth:`reset` replace the
-    snapshot with a single assignment, which is atomic for every reader on the event loop.
+    ``in``, ``len``) over one immutable snapshot. Each company's generated agents are swapped in
+    or out on their own (:meth:`swap`, :meth:`reset`), leaving every other company's untouched; the
+    snapshot is replaced with a single assignment, which is atomic for every reader on the event loop.
     """
 
     def __init__(self, core: AgentRegistry) -> None:
         self._core = tuple(core)
         self._snapshot = core
+        self._by_project: dict[str, tuple[AgentSpec, ...]] = {}
+        self._loaded: dict[str, tuple[int, str]] = {}
+        #: The legacy project's live version, kept for callers that predate companies.
         self.version: int | None = None
         self.digest: str | None = None
 
-    def swap(self, specs: Sequence[AgentSpec], *, version: int, digest: str) -> None:
+    def swap(self, specs: Sequence[AgentSpec], *, version: int, digest: str,
+             project_id: str = LEGACY_PROJECT_ID) -> None:
         core_ids = {s.id for s in self._core}
+        others = {s.id for pid, group in self._by_project.items() if pid != project_id for s in group}
         for spec in specs:
             _assert_generated(spec)
             if spec.id in core_ids:
                 raise ValidationError("a generated agent cannot replace a core persona", details={"agent": spec.id})
+            if spec.id in others:
+                raise ValidationError("a generated agent cannot replace another company's agent",
+                                      details={"agent": spec.id})
+        self._publish({**self._by_project, project_id: tuple(specs)}, {**self._loaded, project_id: (version, digest)})
+
+    def reset(self, project_id: str = LEGACY_PROJECT_ID) -> None:
+        """Drop one company's agents (no blueprint live for it, or the live one failed to load)."""
+        by_project = {k: v for k, v in self._by_project.items() if k != project_id}
+        loaded = {k: v for k, v in self._loaded.items() if k != project_id}
+        self._publish(by_project, loaded)
+
+    def _publish(self, by_project: dict[str, tuple[AgentSpec, ...]],
+                 loaded: dict[str, tuple[int, str]]) -> None:
+        specs = [s for group in by_project.values() for s in group]
         self._snapshot = AgentRegistry((*self._core, *specs))
-        self.version, self.digest = version, digest
+        self._by_project, self._loaded = by_project, loaded
+        self.version, self.digest = loaded.get(LEGACY_PROJECT_ID, (None, None))
 
-    def reset(self) -> None:
-        """Core personas only (no blueprint live, or the live one failed to load)."""
-        self._snapshot = AgentRegistry(self._core)
-        self.version = self.digest = None
-
-    def generated(self) -> tuple[AgentSpec, ...]:
+    def generated(self, project_id: str | None = None) -> tuple[AgentSpec, ...]:
+        """Every generated agent, or one company's."""
+        if project_id is not None:
+            return self._by_project.get(project_id, ())
         return tuple(s for s in self._snapshot if s.id.startswith(GENERATED_AGENT_PREFIX))
+
+    def loaded(self, project_id: str) -> tuple[int, str] | None:
+        """``(version, digest)`` this process serves for a company, or ``None``."""
+        return self._loaded.get(project_id)
 
     # AgentRegistry's read interface -- each call reads the snapshot once.
     def get(self, agent_id: str) -> AgentSpec:
@@ -230,27 +267,71 @@ class ActiveBlueprint:
         return len(self._snapshot)
 
 
+def visible_agents(agents: Iterable[AgentSpec], capabilities: Iterable[str]) -> list[AgentSpec]:
+    """The agents a caller may know exist, for the routes every signed-in person can read.
+
+    A core persona is public even when the caller cannot use it (the app greys it out). A generated
+    one is not: its id, its tool names and its required capability name the company and describe its
+    system, so it is there only for a caller who holds that capability, and absent -- not refused --
+    for everyone else. On the shared routes nobody holds a company's capability; its members read
+    ``/blueprint/<company>/agents``."""
+    held = frozenset(capabilities)
+    return [spec for spec in agents
+            if not spec.id.startswith(GENERATED_AGENT_PREFIX) or spec.required_capabilities.issubset(held)]
+
+
+def visible_tool_names(tools: Any, capabilities: Iterable[str]) -> frozenset[str]:
+    """The registered tool names a caller may learn from a "no such tool" answer: all of them but the
+    generated tools of a project they hold no capability for (the same rule as :func:`visible_agents`)."""
+    held = frozenset(capabilities)
+
+    def hidden(name: str) -> bool:
+        if not name.startswith("bp"):
+            return False
+        try:
+            spec = tools.spec(name)
+        except AuraError:  # off by the allow or deny list: the callers already handle that name
+            return False
+        return "blueprint" in spec.tags and spec.required_capability not in held
+
+    return frozenset(name for name in tools.names() if not hidden(name))
+
+
 # ------------------------------------------------------------------------------- tools
 
 
-def caller_identity(context: ToolContext, connector_id: str) -> CallerIdentity:
+def caller_identity(context: ToolContext, connector_id: str,
+                    project_id: str = LEGACY_PROJECT_ID) -> CallerIdentity:
     """Who a generated read is made for: the turn's user, the source-system roles AURA bound
     them to (``project_role:<role>`` grants), and -- only for this connector -- the token the
     caller sent for it. The token is never copied anywhere else; a ``ToolContext`` is not stored.
     """
     token = context.credentials.get(connector_token_key(connector_id))
-    roles = frozenset(c.removeprefix(PROJECT_ROLE_PREFIX) for c in context.capabilities
-                      if c.startswith(PROJECT_ROLE_PREFIX))
+    role_prefix = company_role_prefix(project_id)
+    roles = frozenset(c.removeprefix(role_prefix) for c in context.capabilities if c.startswith(role_prefix))
     return CallerIdentity(context.user_id, roles=roles,
                           delegated_token=token if isinstance(token, Credential) else None)
+
+
+def refuse_unrestricted(context: ToolContext, name: str) -> None:
+    """A blueprint tool runs only for an agent whose grant names it (adaptation tier 1).
+
+    The kernel does not offer these tools to an unrestricted agent; this is the check that does
+    not trust that, so the Orchestrator cannot reach project data around the generated agents'
+    row caps and plan limits by naming a tool it was never shown."""
+    if getattr(context, "allowed_tools", None) is None:
+        raise ToolExecutionError("this tool is only available to the project's own agents", tool=name)
 
 
 class GeneratedReadTool:
     """One blueprint tool, executed through its connector's :meth:`ReadConnector.read`."""
 
     def __init__(self, spec: ToolSpec, template: ReadTemplate, open_connector: Callable[[str], Any],
-                 *, metrics: Any = None) -> None:
+                 *, metrics: Any = None, paused: Callable[[str], bool] | None = None,
+                 project_id: str = LEGACY_PROJECT_ID) -> None:
         self._spec = spec
+        self._project_id = project_id
+        self._paused = paused
         self._template = template
         self._open = open_connector
         self._metrics = metrics
@@ -264,6 +345,10 @@ class GeneratedReadTool:
         return self._template
 
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
+        refuse_unrestricted(context, self._spec.name)
+        if self._paused is not None and self._paused(self._spec.name):
+            raise ToolExecutionError("this tool is paused: the connected system changed since it was approved, "
+                                     "and an administrator is reviewing the change", tool=self._spec.name)
         outcome = "error"
         try:
             connector = await self._open(self._template.connector)
@@ -271,7 +356,7 @@ class GeneratedReadTool:
                 if not isinstance(connector, ReadConnector):
                     raise ToolExecutionError("this connector cannot execute read templates", tool=self._spec.name)
                 data = await connector.read(self._template, arguments, identity=caller_identity(
-                    context, self._template.connector))
+                    context, self._template.connector, self._project_id))
             finally:
                 await connector.aclose()
             outcome = "ok"
@@ -287,7 +372,44 @@ class GeneratedReadTool:
         if self._spec.output_schema is not None and self._spec.output_schema.get("type") == "object" \
                 and isinstance(data, list):
             data = data[0] if data else {}
+        if self._template.kind is TemplateKind.HTTP:
+            data = project_to_schema(data, self._spec.output_schema)
         return json.dumps(data, ensure_ascii=False, default=str)
+
+
+def _record_fields(schema: Mapping[str, Any] | None) -> frozenset[str] | None:
+    """The fields a record may carry, or ``None`` when the schema does not list them."""
+    if not isinstance(schema, Mapping):
+        return None
+    node = schema.get("items") if schema.get("type") == "array" else schema
+    if not isinstance(node, Mapping):
+        return None
+    props = node.get("properties")
+    if not isinstance(props, Mapping) or not props:
+        return None
+    return frozenset(props)
+
+
+def project_to_schema(data: Any, schema: Mapping[str, Any] | None) -> Any:
+    """Keep only the record fields the tool's output schema declares (adaptation tier 1).
+
+    A SQL template selects its columns, so a hidden column never leaves the database. An API
+    returns whatever its server returns: this drops every field the compiler did not put in the
+    schema -- secret and unapproved personal ones included -- before the model sees the reply.
+    """
+    fields = _record_fields(schema)
+    if fields is None:
+        return data
+    def keep(record: Any) -> Any:
+        if not isinstance(record, dict):
+            return record
+        # The schema names fields by their slug (``orderId`` -> ``order_id``), the reply by the
+        # API's own spelling: either form of a declared field is kept.
+        return {k: v for k, v in record.items()
+                if isinstance(k, str) and (k in fields or slug(k, limit=64) in fields)}
+    if isinstance(data, list):
+        return [keep(r) for r in data]
+    return keep(data)
 
 
 _KNOWLEDGE_DESCRIPTION = (
@@ -315,6 +437,7 @@ class ProjectKnowledgeTool:
         return self._spec
 
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
+        refuse_unrestricted(context, self._spec.name)
         limit = int(arguments.get("limit") or 5)
         try:
             result = await self._knowledge.search(str(arguments["query"]), limit=limit)
@@ -326,9 +449,9 @@ class ProjectKnowledgeTool:
         return json.dumps({"passages": passages}, ensure_ascii=False)
 
 
-def project_knowledge_spec(version: int) -> ToolSpec:
+def project_knowledge_spec(version: int, project_id: str = LEGACY_PROJECT_ID) -> ToolSpec:
     return ToolSpec(
-        name=generated_tool_name(version, PROJECT_KNOWLEDGE_TOOL),
+        name=generated_tool_name(version, PROJECT_KNOWLEDGE_TOOL, project_id),
         description=_KNOWLEDGE_DESCRIPTION,
         parameters=(
             ParameterSpec("query", "string", "What to look for, with the distinctive terms it would use.",
@@ -339,7 +462,7 @@ def project_knowledge_spec(version: int) -> ToolSpec:
         category=ToolCategory.KNOWLEDGE,
         sensitivity=ToolSensitivity.PERSONAL,
         side_effecting=False,
-        required_capability=PROJECT_DATA_CAPABILITY,
+        required_capability=company_capability(project_id),
         timeout_s=20.0,
         max_result_chars=16_000,
         version=f"bp{version}",
@@ -357,8 +480,15 @@ class BlueprintToolMaterializer:
     """
 
     def __init__(self, *, tools: Any, open_connector: Callable[[str], Any], grace_s: float = 300.0,
-                 metrics: Any = None, knowledge: Any = None) -> None:
+                 metrics: Any = None, knowledge: Any = None,
+                 paused: Callable[[str], bool] | None = None,
+                 project_id: str = LEGACY_PROJECT_ID) -> None:
         self._tools = tools
+        #: The company whose tools this materializer registers: its version numbers are only
+        #: unique inside it, so retirement and lookup go by ``bp<ver>_<tag>_`` not ``bp<ver>_``.
+        self._project_id = project_id
+        #: The drift watch's verdict per registered tool name (tier 4); ``None`` pauses nothing.
+        self._paused = paused
         self._open = open_connector
         self._grace_s = grace_s
         self._metrics = metrics
@@ -372,17 +502,19 @@ class BlueprintToolMaterializer:
         """Blueprint tool name -> registered name, for every tool :meth:`build` builds."""
         names = dict(blueprint.tool_registry_names())
         if self._knowledge is not None and PROJECT_KNOWLEDGE_TOOL in blueprint.native_tools:
-            names[PROJECT_KNOWLEDGE_TOOL] = generated_tool_name(blueprint.project.version, PROJECT_KNOWLEDGE_TOOL)
+            names[PROJECT_KNOWLEDGE_TOOL] = generated_tool_name(
+                blueprint.project.version, PROJECT_KNOWLEDGE_TOOL, blueprint.project.id)
         return names
 
     def build(self, blueprint: Blueprint) -> list[Any]:
         templates = {t.id: t for t in blueprint.templates}
         version = blueprint.project.version
+        project_id = blueprint.project.id
         built = []
         for tool in blueprint.tools:
             template = templates[tool.template]
             built.append(GeneratedReadTool(ToolSpec(
-                name=generated_tool_name(version, tool.name),
+                name=generated_tool_name(version, tool.name, project_id),
                 description=model_facing_description(tool, template),
                 parameters=model_facing_parameters(tool, template),
                 category=ToolCategory.DATA,
@@ -394,9 +526,9 @@ class BlueprintToolMaterializer:
                 version=f"bp{version}",
                 tags=("untrusted_content", "generated", "blueprint"),
                 output_schema=dict(tool.output_schema),
-            ), template, self._open, metrics=self._metrics))
+            ), template, self._open, metrics=self._metrics, paused=self._paused, project_id=project_id))
         if PROJECT_KNOWLEDGE_TOOL in self.registry_names(blueprint):
-            built.append(ProjectKnowledgeTool(project_knowledge_spec(version), self._knowledge))
+            built.append(ProjectKnowledgeTool(project_knowledge_spec(version, project_id), self._knowledge))
         return built
 
     def register(self, blueprint: Blueprint) -> list[str]:
@@ -418,7 +550,8 @@ class BlueprintToolMaterializer:
                 self._tools.unregister(name)
 
     def names_of(self, version: int) -> list[str]:
-        prefix = f"bp{version}_"
+        tag = company_tag(self._project_id)
+        prefix = f"bpc_{tag}_v{version}_" if tag else f"bp{version}_"
         return [name for name in self._tools.names() if name.startswith(prefix)]
 
     def activate(self, blueprint: Blueprint) -> list[str]:

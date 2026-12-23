@@ -239,6 +239,12 @@ _beat_schedule = {
         "schedule": crontab(minute=10, hour=4),
         "options": {"queue": "realtime"},
     },
+    # Review of #588 (2026-12-21): hourly and daily usage counters past their use. Daily, off the hour.
+    "purge-usage-windows": {
+        "task": "tasks.purge_usage_windows_task",
+        "schedule": crontab(minute=20, hour=4),
+        "options": {"queue": "realtime"},
+    },
     "purge-sync-tombstones": {
         "task": "tasks.purge_sync_tombstones_task",
         "schedule": crontab(minute=40, hour=3),

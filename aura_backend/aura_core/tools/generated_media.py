@@ -49,10 +49,11 @@ from ..domain.media import (
     ImageRequest,
     RenderedFile,
     parse_chart,
+    parse_diagram,
     parse_sheets,
     parse_video,
 )
-from ..domain.tools import ToolCategory, ToolSensitivity
+from ..domain.tools import PUBLIC_WEB_OUTPUT_TAG, ToolCategory, ToolSensitivity
 from ..llm.sensitivity import current_data_scope
 from ..observability.logging import get_logger
 from ..ports.generated_documents import FileReport, GeneratedDocumentStore
@@ -72,16 +73,20 @@ logger = get_logger("tools.generated_media")
 
 MAKE_FILE = "make_file"
 MAKE_CHART = "make_chart"
+MAKE_DIAGRAM = "make_diagram"
 CREATE_IMAGE = "create_image"
 MAKE_FILES_WITH_CODE = "make_files_with_code"
 MAKE_VIDEO = "make_video"
 #: Every tool whose finished step may carry ``files`` (``create_pdf`` included, ADR-074).
-FILE_TOOLS = frozenset({MAKE_FILE, MAKE_CHART, CREATE_IMAGE, MAKE_FILES_WITH_CODE, MAKE_VIDEO, "create_pdf"})
+FILE_TOOLS = frozenset({MAKE_FILE, MAKE_CHART, MAKE_DIAGRAM, CREATE_IMAGE, MAKE_FILES_WITH_CODE, MAKE_VIDEO, "create_pdf"})
 
-#: Why a turn counts as having read the person's private content (``llm/sensitivity`` reasons).
-#: Chat history alone does not: the person wrote it in this chat. Knowledge, memory, goals,
-#: attached files and private tool output do.
-_PRIVATE_REASONS = frozenset({"memory", "documents", "pinned_documents", "goals", "chat_files", "tool_output"})
+#: Reasons (``llm/sensitivity``) that may raise a turn without it having read the person's
+#: private content. Every other reason on a SENSITIVE turn holds the image prompt: Knowledge,
+#: memory, goals, attached chat files (recorded as ``caller_evidence``), earlier private turns of
+#: the chat (``session_history``), a picture the person sent (``image_input``), a delegated
+#: parent's scope, a workspace checkout and private tool output. Listing what may pass, not what
+#: must stop, keeps a new reason from slipping through (review of #589/#590, 2026-12-21).
+_NON_PRIVATE_REASONS = frozenset({PUBLIC_WEB_OUTPUT_TAG})
 
 #: What a sandbox code run may hand back, by extension.
 _SANDBOX_TYPES = {
@@ -99,7 +104,10 @@ def prompt_uses_private_content(_arguments: Mapping[str, Any] = None, _context: 
         return False
     if scope.level.rank < DataClassification.SENSITIVE.rank:
         return False
-    return bool(_PRIVATE_REASONS.intersection(scope.reasons))
+    reasons = set(scope.reasons)
+    # A SENSITIVE scope with no recorded reason is held too: the turn is private for a reason
+    # this check cannot see, and asking costs one tap.
+    return not reasons or bool(reasons - _NON_PRIVATE_REASONS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +153,17 @@ def _title(name: str, title: Any) -> str:
     if "\x00" in title or len(title) > MAX_TITLE_CHARS:
         raise _refuse(name, f"a title is 1 to {MAX_TITLE_CHARS} characters of text")
     return title
+
+
+#: Added to every picture prompt: FLUX.1 schnell cannot spell, and the words it draws come out as
+#: made-up labels ("Dlanbitties", seen live). Words belong in a diagram, which AURA draws itself.
+NO_WORDS = " No words, letters, numbers or labels anywhere in the picture."
+
+
+def with_no_words(prompt: str) -> str:
+    """The picture prompt as sent: the person's description, then :data:`NO_WORDS`."""
+    prompt = prompt.rstrip()
+    return prompt if prompt.endswith(NO_WORDS.strip()) else prompt + NO_WORDS
 
 
 def build_generated_media_tools(
@@ -332,22 +351,64 @@ def build_generated_media_tools(
                 raise
             return announce(await deliver(MAKE_CHART, context, rendered, title, kind="chart", admission=admission))
 
-        tools.extend([make_file, make_chart])
+        @tool(
+            MAKE_DIAGRAM,
+            "Draw a workflow, flowchart or process as a diagram image (PNG) with the exact words given: "
+            "numbered steps top to bottom with an arrow between each two, and arrows back where steps "
+            "repeat. Use it when the person asks for a workflow, flowchart, process, pipeline, steps or "
+            "any diagram, in place of a picture: a picture model cannot write words. The diagram is shown "
+            "to them as a card.",
+            param("title", "string", "The diagram title; also the file name."),
+            param("steps", "array", "2 to 12 steps in order: [{\"label\": \"Planning\", \"detail\": \"one short "
+                  "line\"}]; detail is optional.", item_type="object"),
+            param("loops", "array", "Optional arrows back: [{\"from\": 5, \"to\": 3, \"label\": \"on a failure\"}], "
+                  "1-based step numbers, from a later step to an earlier one.", required=False, item_type="object"),
+            param("language", "string", "Main language of the words.", required=False,
+                  enum=("auto", "ar", "en"), default="auto"),
+            category=ToolCategory.DATA,
+            sensitivity=ToolSensitivity.PERSONAL,
+            side_effecting=False,
+            timeout_s=60.0,
+            max_concurrency=2,
+        )
+        async def make_diagram(
+            title: str, steps: Sequence[Any], context: ToolContext, loops: Sequence[Any] = (),
+            language: str = "auto",
+        ) -> str:
+            title = _title(MAKE_DIAGRAM, title)
+            words = " ".join(str(s.get("label", "")) if isinstance(s, Mapping) else str(s) for s in steps or [])
+            lang = language if language in ("ar", "en") else detect_language(f"{title} {words}")
+            try:
+                spec = parse_diagram({"title": title, "steps": steps, "loops": loops or ()}, language=lang)
+            except ValidationError as exc:
+                raise _refuse(MAKE_DIAGRAM, exc.message) from None
+            admission = await admit(MAKE_DIAGRAM, context, "files")
+            try:
+                rendered = await renderer.render_diagram(spec)
+            except BaseException:
+                await admission.give_back()
+                raise
+            return announce(await deliver(MAKE_DIAGRAM, context, rendered, title, kind="chart",
+                                          admission=admission))
+
+        tools.extend([make_file, make_chart, make_diagram])
 
     if images is not None:
         async def image_preview(arguments: Mapping[str, Any], _context: ToolContext) -> str | None:
-            prompt = str(arguments.get("prompt") or "")[:MAX_PROMPT_CHARS]
+            prompt = with_no_words(str(arguments.get("prompt") or "")[:MAX_PROMPT_CHARS])
             return ("This prompt goes to Cloudflare's image model (FLUX.1 schnell); nothing else from this chat "
                     f"is sent:\n\n{prompt}")
 
         @tool(
             CREATE_IMAGE,
             "Make a picture from a description (a photo-like or illustrated image; not a chart: use make_chart "
-            "for numbers). Write a clear, self-contained English description of what to draw. Never describe "
+            "for numbers, and make_diagram for a workflow, flowchart, process or any diagram with words in it, "
+            "since this model cannot write words). Write a clear, self-contained English description of what to draw. Never describe "
             "real people in sexual or demeaning ways, children in any unsafe way, or anything harmful; such "
             "prompts are refused. The picture is shown to the person as a card marked AI-made.",
             param("prompt", "string", "What to draw, in English, up to 1000 characters.", max_length=MAX_PROMPT_CHARS),
-            param("shape", "string", "square, wide (16:9) or tall (9:16).", required=False,
+            param("shape", "string", "square, wide (16:9) or tall (9:16): a hint for the composition; the "
+                  "picture keeps the shape the image model draws (square today).", required=False,
                   enum=tuple(IMAGE_SHAPES), default="square"),
             param("title", "string", "Short name for the file.", required=False),
             category=ToolCategory.DATA,
@@ -378,7 +439,7 @@ def build_generated_media_tools(
                     raise _refuse(CREATE_IMAGE, "the safety check refused this picture, so nothing was made. Tell "
                                   "the person plainly, without repeating the prompt, and offer something else.",
                                   limit="safety")
-                rendered = await images.generate(ImageRequest(prompt=prompt, width=width, height=height))
+                rendered = await images.generate(ImageRequest(prompt=with_no_words(prompt), width=width, height=height))
             except BaseException:
                 await admission.give_back()
                 raise
@@ -421,21 +482,26 @@ def build_generated_media_tools(
                 raise
             made: list[str] = []
             skipped: list[str] = []
-            first = True
+            first = True  # the up-front ``files`` admission is still unused
             for output in outputs:
                 ext = output.name.rsplit(".", 1)[-1].lower() if "." in output.name else ""
                 media_type = _SANDBOX_TYPES.get(ext)
                 if media_type is None:
                     skipped.append(output.name)
                     continue
-                this = admission if first else None
+                # A video made by code counts against the plan's videos, as make_video does (review
+                # of #590, 2026-12-21). Pictures drawn by code stay files: the images allowance is
+                # for AI pictures, which cost a call to the image model; code pictures do not.
+                wanted = "videos" if media_type == MP4_MEDIA_TYPE else "files"
+                this = admission if (first and wanted == "files") else None
                 if this is None:
                     try:
-                        this = await admit(MAKE_FILES_WITH_CODE, context, "files")
+                        this = await admit(MAKE_FILES_WITH_CODE, context, wanted)
                     except ToolExecutionError:
                         skipped.append(output.name)
                         continue
-                first = False
+                else:
+                    first = False
                 preview = None
                 if renderer is not None and media_type in (PNG_MEDIA_TYPE, JPEG_MEDIA_TYPE, WEBP_MEDIA_TYPE):
                     preview = await renderer.thumbnail(output.data, media_type)

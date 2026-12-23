@@ -200,6 +200,10 @@ class TestTurnEndToEnd:
         done = next(f for f in frames if f.get("type") == "done")
         assert [f["name"] for f in done["chat_files"]] == ["lease.txt"]
         assert done["chat_files"][0]["mode"] == MODE_WHOLE
+        # The file is one readable source card, not its header and text ids (2026-12-20).
+        files = [src for src in done["sources"] if src["kind"] == "chat_file"]
+        assert [src["title"] for src in files] == ["lease.txt"]
+        assert all(ref.startswith("chat-file-") for ref in files[0]["refs"])
 
     async def test_history_never_holds_the_file_text(self, enabled) -> None:
         with _client(enabled) as client:
@@ -275,3 +279,50 @@ class TestTurn:
         kept = await enabled.chat_files.list_for_session("ana", "chat-1")
         assert [f.name for f in kept] == ["meter.jpg (description)"]
         assert "0412" in kept[0].text
+
+    async def test_image_descriptions_keep_the_plan_file_count_and_storage(self, enabled) -> None:
+        """Review of #589 (2026-12-21): a kept description counts like an attached file -- the
+        plan's per-chat count (3 on Free) and the plan's storage meter."""
+        from aura_core.domain.caller_context import CallerContext
+        from aura_core.domain.plans import PlanLimitError
+        from aura_core.kernel.kernel import TurnRequest
+
+        class _Perception:
+            entries = tuple(CallerContext.of(id=f"img-{i}", text=f"Picture {i}.", source="images") for i in range(5))
+
+        charged: list[int] = []
+        freed: list[int] = []
+
+        async def admit(nbytes: int) -> None:
+            charged.append(nbytes)
+
+        async def free(nbytes: int) -> None:
+            freed.append(nbytes)
+
+        request = TurnRequest(message="hi", user_id=UserId("ana"), session_id=SessionId("chat-2"),
+                              keep_image_descriptions=True, image_description_limit=3,
+                              image_description_storage=("ws-1", admit, free))
+        await enabled.kernel._keep_image_descriptions(request, _Perception())
+        kept = await enabled.chat_files.list_for_session("ana", "chat-2")
+        assert len(kept) == 3 and all(f.storage_workspace == "ws-1" for f in kept)
+        assert len(charged) == 4 and len(freed) == 1  # the fourth was charged, refused, given back
+
+        async def full(_nbytes: int) -> None:
+            raise PlanLimitError("full", limit="storage", plan="free", used=1, allowed=1)
+
+        await enabled.kernel._keep_image_descriptions(
+            replace(request, session_id=SessionId("chat-3"), image_description_storage=("ws-1", full, free)),
+            _Perception())
+        assert await enabled.chat_files.list_for_session("ana", "chat-3") == []
+
+
+class TestAnswerSources:
+    def test_the_chat_answer_lists_the_file_as_one_source(self, enabled) -> None:
+        with _client(enabled) as client:
+            client.post("/api/v3/chats/chat-10/files",
+                        files={"file": ("lease.txt", b"notice is two months.", "text/plain")})
+            body = client.post("/api/v3/chat", json={"message": "what is the notice?",
+                                                       "session_id": "chat-10", "use_tools": False}).json()
+        files = [src for src in body["sources"] if src["kind"] == "chat_file"]
+        assert [src["title"] for src in files] == ["lease.txt"]
+        assert "【source=" not in body["message"]

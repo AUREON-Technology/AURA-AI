@@ -4112,6 +4112,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatStepFallback => 'خطوة';
 
   @override
+  String get chatStepWaitingForOk => 'مستنية موافقتك';
+
+  @override
+  String get chatStepApprovedBelow => 'اتوافق عليها، والنتيجة تحت';
+
+  @override
   String chatStepBlocked(String detail) {
     return 'متوقفة: $detail';
   }
@@ -11224,4 +11230,723 @@ class AppLocalizationsAr extends AppLocalizations {
   String failureTokensDayMessage(String when) {
     return 'استخدمت كل التوكنز اللي الباقة بتديها لكل عضو في اليوم. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
   }
+
+  @override
+  String get chatSourcesTitle => 'المصادر';
+
+  @override
+  String chatSourcesMoreUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مصدر تاني اتقرا ومااتستخدمش',
+      many: '$count مصدر تاني اتقرا ومااتستخدمش',
+      few: '$count مصادر تانية اتقرت ومااتستخدمتش',
+      two: 'مصدرين تانيين اتقروا ومااتستخدموش',
+      one: 'مصدر تاني اتقرا ومااتستخدمش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatSourcesHideUnused => 'إخفاء المصادر اللي مااتستخدمتش';
+
+  @override
+  String get chatSourceAttachedFile => 'ملف مرفق';
+
+  @override
+  String get chatSourceAttachedToChat => 'مرفق في المحادثة دي';
+
+  @override
+  String get chatSourceReadWhole => 'اتقرا كله';
+
+  @override
+  String get chatSourceReadParts => 'اتقرا أجزاء';
+
+  @override
+  String get chatSourceDocument => 'مستند';
+
+  @override
+  String get chatSourceKnowledge => 'المعرفة بتاعتك';
+
+  @override
+  String get chatSourcePublicLibrary => 'المكتبة العامة';
+
+  @override
+  String get chatSourceWeb => 'صفحة ويب';
+
+  @override
+  String get chatSourceFromRequest => 'اتبعت مع الطلب';
+
+  @override
+  String get chatAboutTitle => 'عن الإجابة دي';
+
+  @override
+  String chatAboutReadFilesShort(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف',
+      many: 'قريت $count ملف',
+      few: 'قريت $count ملفات',
+      two: 'قريت ملفين',
+      one: 'قريت ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutReadFilesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قريت $count ملف من المحادثة',
+      many: 'قريت $count ملف من المحادثة',
+      few: 'قريت $count ملفات من المحادثة',
+      two: 'قريت ملفين من المحادثة',
+      one: 'قريت ملف واحد من المحادثة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutFileInParts(String name) {
+    return '$name (أجزاء منه)';
+  }
+
+  @override
+  String get chatAboutBackupShort => 'نموذج احتياطي';
+
+  @override
+  String get chatAboutBackupTitle => 'جاوب نموذج احتياطي';
+
+  @override
+  String get chatAboutBackupText =>
+      'النموذج المعتاد ماردش، فـ AURA استخدم نموذج تاني.';
+
+  @override
+  String get chatAboutActionsShort => 'الإجراءات مستنية موافقتك';
+
+  @override
+  String get chatAboutActionsTitle => 'الإجراءات مستنية موافقتك';
+
+  @override
+  String get chatAboutReducedShort => 'وضع محدود';
+
+  @override
+  String get permModeAsk => 'اسأل أولًا';
+
+  @override
+  String get permModePlan => 'وافق على الخطة';
+
+  @override
+  String get permModeEdits => 'اقبل التعديلات';
+
+  @override
+  String get permModeAuto => 'تلقائي';
+
+  @override
+  String get permModeAskDesc => 'تسأل قبل أي شيء يحتاج موافقتك';
+
+  @override
+  String get permModePlanDesc => 'توافق على الخطة مرة واحدة وتُنفَّذ خطواتها';
+
+  @override
+  String get permModeEditsDesc =>
+      'تعديل الملفات في مساحة العمل يُنفَّذ دون سؤال';
+
+  @override
+  String get permModeAutoDesc => 'تنفّذ كل شيء عدا ما يُسأل عنه دائمًا';
+
+  @override
+  String get permModeSheetTitle => 'وضع الأذونات';
+
+  @override
+  String get permModeSheetIntro =>
+      'لهذه المحادثة فقط. الإعدادات تحفظ الوضع الافتراضي للمحادثات الجديدة.';
+
+  @override
+  String get permModeProTeam => 'متاح في Pro وTeam';
+
+  @override
+  String permModeChipTooltip(String mode) {
+    return 'وضع الأذونات: $mode';
+  }
+
+  @override
+  String get permAllowOnce => 'اسمح مرة واحدة';
+
+  @override
+  String get permAllowChat => 'اسمح في هذه المحادثة';
+
+  @override
+  String get permAlwaysAllow => 'اسمح دائمًا';
+
+  @override
+  String get permDeny => 'ارفض';
+
+  @override
+  String get permDenyExplain => 'ارفض واشرح السبب';
+
+  @override
+  String get permNotCovered => 'غير مشمول بقواعدك لهذه المحادثة.';
+
+  @override
+  String get permLockNote =>
+      'AURA تسألك دائمًا عن هذا، ولا يمكن للقواعد تخطيه.';
+
+  @override
+  String get permRememberForChat => 'تذكّر في هذه المحادثة';
+
+  @override
+  String permRuleWillSave(String rule) {
+    return 'يحفظ القاعدة $rule';
+  }
+
+  @override
+  String permPlanFor(String goal) {
+    return 'خطة: $goal';
+  }
+
+  @override
+  String get permPlanTitle => 'خطة بانتظار موافقتك';
+
+  @override
+  String get permPlanRuns => 'تُنفَّذ';
+
+  @override
+  String get permPlanAsks => 'تسأل';
+
+  @override
+  String get permPlanApprove => 'وافق على الخطة ونفّذ';
+
+  @override
+  String get permPlanChange => 'عدّل الخطة';
+
+  @override
+  String get permRunningBanner => 'تعمل بموافقتك';
+
+  @override
+  String permRunningMode(String mode) {
+    return 'الوضع: $mode';
+  }
+
+  @override
+  String get permStop => 'إيقاف';
+
+  @override
+  String get permLockPrivateContent => 'خروج محتواك الخاص من AURA';
+
+  @override
+  String get permLockMoney => 'المال والمدفوعات';
+
+  @override
+  String get permLockDelete => 'الحذف';
+
+  @override
+  String get permLockOutside => 'الإرسال خارج AURA';
+
+  @override
+  String get permLockDeploy => 'النشر والأنظمة الحية';
+
+  @override
+  String get permLockRemoteDevice => 'جهازك من الهاتف أو الويب';
+
+  @override
+  String get permLockSecret => 'الأسرار والمفاتيح';
+
+  @override
+  String get permLockOperatorRule => 'قواعد المشغّل التي تطلب التأكيد';
+
+  @override
+  String get permLockOther => 'تسأل دائمًا';
+
+  @override
+  String get permTitle => 'الأذونات';
+
+  @override
+  String get permTileSubtitle => 'الأوضاع والقواعد المحفوظة وما نُفِّذ';
+
+  @override
+  String get permDefaultMode => 'الوضع الافتراضي';
+
+  @override
+  String get permDefaultModeIntro =>
+      'المحادثات الجديدة تبدأ بهذا الوضع، ويمكن تغييره لكل محادثة من الزر بجوار مربع الرسالة.';
+
+  @override
+  String get permDefaultModeSaved => 'حُفظ الوضع الافتراضي';
+
+  @override
+  String get permRulesTitle => 'القواعد';
+
+  @override
+  String get permAllowHeader => 'مسموح';
+
+  @override
+  String get permAskHeader => 'اسأل';
+
+  @override
+  String get permDenyHeader => 'مرفوض';
+
+  @override
+  String get permNoRules =>
+      'لا توجد قواعد بعد. اختر «اسمح في هذه المحادثة» في بطاقة الموافقة أو أضف قاعدة هنا.';
+
+  @override
+  String get permScopeChat => 'هذه المحادثة';
+
+  @override
+  String get permScopeAlways => 'دائمًا';
+
+  @override
+  String get permScopeScheduled => 'التشغيلات المجدولة';
+
+  @override
+  String get permRevoke => 'إلغاء القاعدة';
+
+  @override
+  String get permRevokeTitle => 'إلغاء هذه القاعدة؟';
+
+  @override
+  String permRevokeBody(String rule) {
+    return 'ستسألك AURA مجددًا عن $rule بدءًا من الطلب التالي.';
+  }
+
+  @override
+  String get permRevoked => 'أُلغيت القاعدة';
+
+  @override
+  String get permAddRule => 'أضف قاعدة';
+
+  @override
+  String get permAddRuleEffect => 'ما تفعله AURA';
+
+  @override
+  String get permAddRuleKind => 'نوع الإجراء';
+
+  @override
+  String get permAddRulePattern => 'النمط (اختياري)';
+
+  @override
+  String get permAddRulePatternHint => 'مثال: npm test *';
+
+  @override
+  String get permAddRuleScope => 'ينطبق على';
+
+  @override
+  String get permAddRuleSave => 'احفظ القاعدة';
+
+  @override
+  String get permRuleAdded => 'حُفظت القاعدة';
+
+  @override
+  String get permChangeFailed => 'تعذّر حفظ التغيير. حاول مرة أخرى.';
+
+  @override
+  String get permAddRuleNeedsChat =>
+      'في خطتك، القواعد تخص محادثة واحدة. احفظها من بطاقة الموافقة في تلك المحادثة.';
+
+  @override
+  String get permKindCommand => 'أمر';
+
+  @override
+  String get permKindEdit => 'تعديل الملفات';
+
+  @override
+  String get permKindClone => 'استنساخ مستودع';
+
+  @override
+  String get permKindPush => 'دفع التغييرات';
+
+  @override
+  String get permKindOtherTool => 'أداة أخرى';
+
+  @override
+  String get permToolName => 'اسم الأداة';
+
+  @override
+  String get permAlwaysAsksTitle => 'تسأل دائمًا';
+
+  @override
+  String get permAlwaysAsksIntro => 'لا يمكن لأي وضع أو قاعدة تخطّي هذه.';
+
+  @override
+  String get permActivityTitle => 'السجل';
+
+  @override
+  String get permActivityEmpty => 'لم يُنفَّذ شيء بناءً على قاعدة بعد.';
+
+  @override
+  String permActivityRan(String tool) {
+    return 'نُفِّذ $tool';
+  }
+
+  @override
+  String get permActivityRuleAdded => 'أُضيفت قاعدة';
+
+  @override
+  String get permActivityRuleRevoked => 'أُلغيت قاعدة';
+
+  @override
+  String get permActivityDefaultMode => 'تغيّر الوضع الافتراضي';
+
+  @override
+  String get permActivityOther => 'تغيير في الأذونات';
+
+  @override
+  String get permUnsupported =>
+      'هذا الخادم لا يدعم أوضاع الأذونات بعد. كل إجراء يطلب موافقتك كما كان.';
+
+  @override
+  String permLimits(int hours, int days) {
+    return 'قواعد المحادثة تستمر $hours ساعة. وقواعد «دائمًا» يُعاد السؤال عنها بعد $days يومًا.';
+  }
+
+  @override
+  String permRunLimit(int actions, int minutes) {
+    return 'يتوقف التشغيل ويسألك بعد $actions إجراء أو $minutes دقيقة دون سؤال.';
+  }
+
+  @override
+  String get chatStepStartingBackground => 'تشغيل أمر في الخلفية';
+
+  @override
+  String get chatStepStartedBackground => 'شُغّل أمر في الخلفية';
+
+  @override
+  String get chatStepBackgroundFailed => 'لم يبدأ الأمر في الخلفية';
+
+  @override
+  String get chatStepReadingBackground => 'قراءة مخرجات الخلفية';
+
+  @override
+  String get chatStepReadBackground => 'قُرئت مخرجات الخلفية';
+
+  @override
+  String get chatStepListingBackground => 'فحص أوامر الخلفية';
+
+  @override
+  String get chatStepListedBackground => 'فُحصت أوامر الخلفية';
+
+  @override
+  String get chatStepStoppingBackground => 'إيقاف أمر في الخلفية';
+
+  @override
+  String get chatStepStoppedBackground => 'أُوقف أمر في الخلفية';
+
+  @override
+  String get ideBottomJobs => 'المهام';
+
+  @override
+  String get jobsTitle => 'أوامر الخلفية';
+
+  @override
+  String get jobsStopAll => 'إيقاف الكل';
+
+  @override
+  String get jobsStop => 'إيقاف';
+
+  @override
+  String get jobsView => 'عرض';
+
+  @override
+  String get jobsRunning => 'قيد التشغيل';
+
+  @override
+  String get jobsEnded => 'انتهى';
+
+  @override
+  String get jobsStopConfirmTitle => 'إيقاف هذا الأمر في الخلفية؟';
+
+  @override
+  String get jobsStopFailed => 'تعذّر إيقاف الأمر. حاول مرة أخرى.';
+
+  @override
+  String get jobsNoWorkspace =>
+      'افتح مجلدًا ومحادثة مع المهندس لرؤية أوامر الخلفية الخاصة بها.';
+
+  @override
+  String get jobsEmpty => 'لا توجد أوامر في الخلفية في هذه المحادثة.';
+
+  @override
+  String get jobsLoadFailed =>
+      'تعذّر تحميل أوامر الخلفية. تجري المحاولة مرة أخرى…';
+
+  @override
+  String get jobsCloseOutput => 'إغلاق المخرجات';
+
+  @override
+  String get jobsWaitingForOutput => 'في انتظار المخرجات…';
+
+  @override
+  String get jobsNoOutput => 'لم يطبع هذا الأمر شيئًا.';
+
+  @override
+  String jobsRunningCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count أمر قيد التشغيل في الخلفية',
+      many: '$count أمرًا قيد التشغيل في الخلفية',
+      few: '$count أوامر قيد التشغيل في الخلفية',
+      two: 'أمران قيد التشغيل في الخلفية',
+      one: 'أمر واحد قيد التشغيل في الخلفية',
+      zero: 'لا أوامر قيد التشغيل',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String jobsExitCode(int code) {
+    return 'رمز الخروج $code';
+  }
+
+  @override
+  String jobsStopAllConfirmTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'إيقاف $count أمر قيد التشغيل؟',
+      many: 'إيقاف $count أمرًا قيد التشغيل؟',
+      few: 'إيقاف $count أوامر قيد التشغيل؟',
+      two: 'إيقاف الأمرين قيد التشغيل؟',
+      one: 'إيقاف الأمر قيد التشغيل؟',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loginResumingAs(String name) {
+    return 'بندخّلك تاني باسم $name';
+  }
+
+  @override
+  String get loginUseAnotherAccount => 'استخدم حساب تاني';
+
+  @override
+  String get loginKeepSignedIn => 'خلّيني مسجّل دخول على الكمبيوتر ده';
+
+  @override
+  String get loginKeepSignedInHint =>
+      'شيل العلامة لو الكمبيوتر مشترك، وهتسجّل دخول كل مرة تفتح فيها AURA.';
+
+  @override
+  String get loginSavedSessionRefused =>
+      'تسجيل الدخول المحفوظ على الكمبيوتر ده انتهى. ممكن يكون اتسجّل خروجه من جهاز تاني أو متستخدمش من 30 يوم. سجّل دخول تاني — كل حاجة على الجهاز ده لسه موجودة.';
+
+  @override
+  String get ideStatusUpdateReady => 'التحديث جاهز · أعد التشغيل';
+
+  @override
+  String get ideUpdateWhenQuitting => 'لما أقفل';
+
+  @override
+  String get ideUpdateWillInstallOnQuit => 'التحديث هيتثبت لما تقفل AURA.';
+
+  @override
+  String get ideSettingsUpdates => 'التحديثات';
+
+  @override
+  String appUpdateReadyTitle(String version) {
+    return 'AURA $version جاهز';
+  }
+
+  @override
+  String appUpdateReadyBody(int build) {
+    return 'الإصدار $build اتنزل من إصدارات AURA على GitHub واتراجع. Android هيطلب منك تأكد التثبيت، وبعدها AURA هيفتح تاني مكان ما كنت.';
+  }
+
+  @override
+  String get appUpdateInstall => 'ثبّت التحديث';
+
+  @override
+  String get appUpdateLater => 'بعدين';
+
+  @override
+  String appUpdateReadyMeta(String channel) {
+    return 'قناة $channel · التوقيع وSHA-256 اتراجعوا';
+  }
+
+  @override
+  String get appUpdateNeedsPermission =>
+      'اسمح لـ AURA بتثبيت التطبيقات في الصفحة اللي اتفتحت، وبعدين دوس ثبّت التحديث تاني.';
+
+  @override
+  String get appUpdateChecksumFailed =>
+      'الملف اللي اتنزل مطابقش الـ checksum بتاعه، فـ AURA مسحه. جرّب تاني بعدين.';
+
+  @override
+  String appUpdateFailed(String error) {
+    return 'معرفناش نحدّث: $error';
+  }
+
+  @override
+  String get updateRequiredTitle => 'حدّث AURA عشان تكمل';
+
+  @override
+  String updateRequiredBody(int build, int minBuild) {
+    return 'الإصدار ده ($build) مبقاش بيشتغل مع السيرفر بتاعك. محتاج الإصدار $minBuild أو أحدث.';
+  }
+
+  @override
+  String get updateRequiredDownload => 'نزّل وثبّت';
+
+  @override
+  String get updateRequiredOpenDownloads => 'افتح صفحة التنزيل';
+
+  @override
+  String get updateRequiredWhatChanged => 'إيه اللي اتغير';
+
+  @override
+  String get updateRequiredSafe =>
+      'محادثاتك وملفاتك محفوظة على السيرفر. التحديث جاي من إصدارات AURA على GitHub.';
+
+  @override
+  String get updatesTitle => 'التحديثات';
+
+  @override
+  String get updatesVersionLabel => 'الإصدار';
+
+  @override
+  String get updatesSourceBuild =>
+      'النسخة دي متعملة من الكود المصدري، فمش بتحدّث نفسها.';
+
+  @override
+  String get updatesUpToDate => 'محدّث';
+
+  @override
+  String updatesAvailable(int build) {
+    return 'الإصدار $build متاح';
+  }
+
+  @override
+  String updatesReady(int build) {
+    return 'الإصدار $build اتنزل وجاهز يتثبت';
+  }
+
+  @override
+  String get updatesChecking => 'بندوّر على تحديثات…';
+
+  @override
+  String updatesCheckFailed(String error) {
+    return 'معرفناش ندوّر على تحديثات: $error';
+  }
+
+  @override
+  String get updatesCheckNow => 'دوّر على تحديثات';
+
+  @override
+  String get updatesChannelLabel => 'قناة التحديث';
+
+  @override
+  String get updatesChannelStable => 'المستقرة';
+
+  @override
+  String get updatesChannelPreview => 'المعاينة';
+
+  @override
+  String get updatesChannelHelp =>
+      'المعاينة بتوصلها كل دمجة في main، وغالبًا كذا مرة في اليوم. المستقرة بتوصلها الإصدارات اللي بتتعتمد.';
+
+  @override
+  String get updatesAutoDownload => 'نزّل التحديثات لوحدها';
+
+  @override
+  String get updatesTrust =>
+      'التحديثات جاية من إصدارات AURA على GitHub، وAURA بيراجع توقيع كل واحد وSHA-256 بتاعه قبل ما يثبّت أي حاجة.';
+
+  @override
+  String get updatesDaemonLabel => 'الخدمة المحلية';
+
+  @override
+  String updatesDaemonBehind(int daemonBuild, int appBuild) {
+    return 'الإصدار $daemonBuild هو اللي شغال، بس التطبيق ده إصدار $appBuild. أعد تشغيل الخدمة عشان تستخدم الإصدار الجديد.';
+  }
+
+  @override
+  String get updatesDaemonUnknown => 'مش شغالة، أو قديمة ومش بتقول إصدارها';
+
+  @override
+  String get updatesDaemonRestart => 'أعد تشغيل الخدمة';
+
+  @override
+  String get skillsLead =>
+      'AURA بتختار المهارة المناسبة لوحدها. اضغط على أي مهارة عشان تشوفها أو تستخدمها.';
+
+  @override
+  String get skillsSearchHint => 'دوّر على مهارة';
+
+  @override
+  String get skillsGroupAll => 'الكل';
+
+  @override
+  String get skillsGroupEveryday => 'يومي';
+
+  @override
+  String get skillsGroupResearch => 'بحث';
+
+  @override
+  String get skillsGroupCode => 'كود';
+
+  @override
+  String get skillsGroupPlanning => 'تخطيط';
+
+  @override
+  String get skillsGroupMoney => 'فلوس';
+
+  @override
+  String get skillsGroupDecisions => 'قرارات';
+
+  @override
+  String get skillsGroupHealth => 'صحة';
+
+  @override
+  String get skillsGroupProduct => 'منتج';
+
+  @override
+  String skillsGroupHeading(String group, int count) {
+    return '$group ($count)';
+  }
+
+  @override
+  String get skillsNoResults => 'مفيش مهارة بالاسم ده.';
+
+  @override
+  String get skillsAnalyst => 'المحلل';
+
+  @override
+  String skillDetailMeta(String group) {
+    return 'مهارة من AURA · $group · في كل الباقات';
+  }
+
+  @override
+  String get skillWorksWithAny => 'بتشتغل مع أي وكيل';
+
+  @override
+  String skillWorksWith(String agents) {
+    return 'بتشتغل مع $agents';
+  }
+
+  @override
+  String get skillUseInNewChat => 'استخدمها في محادثة جديدة';
+
+  @override
+  String get skillUseHere => 'استخدمها في المحادثة دي';
+
+  @override
+  String skillPicked(String name) {
+    return '$name شغالة في المحادثة دي.';
+  }
+
+  @override
+  String skillChipLabel(String name) {
+    return 'المهارة: $name';
+  }
+
+  @override
+  String get skillChipRemove => 'شيل المهارة المختارة';
+
+  @override
+  String get skillChipHint => 'هتفضل شغالة لحد ما تشيلها';
 }

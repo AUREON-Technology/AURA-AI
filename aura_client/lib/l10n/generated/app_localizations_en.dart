@@ -4051,6 +4051,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatStepFallback => 'step';
 
   @override
+  String get chatStepWaitingForOk => 'Waiting for your OK';
+
+  @override
+  String get chatStepApprovedBelow => 'Approved, made below';
+
+  @override
   String chatStepBlocked(String detail) {
     return 'Blocked: $detail';
   }
@@ -11211,4 +11217,708 @@ class AppLocalizationsEn extends AppLocalizations {
   String failureTokensDayMessage(String when) {
     return 'You have used all the tokens this plan gives each member for today. They come back $when. Upgrade the plan to raise the limit.';
   }
+
+  @override
+  String get chatSourcesTitle => 'Sources';
+
+  @override
+  String chatSourcesMoreUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more read, not used',
+      one: '1 more read, not used',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatSourcesHideUnused => 'Hide the sources not used';
+
+  @override
+  String get chatSourceAttachedFile => 'Attached file';
+
+  @override
+  String get chatSourceAttachedToChat => 'Attached to this chat';
+
+  @override
+  String get chatSourceReadWhole => 'read whole';
+
+  @override
+  String get chatSourceReadParts => 'read in parts';
+
+  @override
+  String get chatSourceDocument => 'Document';
+
+  @override
+  String get chatSourceKnowledge => 'Your knowledge';
+
+  @override
+  String get chatSourcePublicLibrary => 'Public library';
+
+  @override
+  String get chatSourceWeb => 'Web page';
+
+  @override
+  String get chatSourceFromRequest => 'Sent with the request';
+
+  @override
+  String get chatAboutTitle => 'About this answer';
+
+  @override
+  String chatAboutReadFilesShort(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files',
+      one: 'Read 1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutReadFilesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count files from this chat',
+      one: 'Read 1 file from this chat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatAboutFileInParts(String name) {
+    return '$name (in parts)';
+  }
+
+  @override
+  String get chatAboutBackupShort => 'Backup model';
+
+  @override
+  String get chatAboutBackupTitle => 'A backup model answered';
+
+  @override
+  String get chatAboutBackupText =>
+      'Your usual model didn\'t respond, so AURA used another one.';
+
+  @override
+  String get chatAboutActionsShort => 'Actions need your OK';
+
+  @override
+  String get chatAboutActionsTitle => 'Actions need your OK';
+
+  @override
+  String get chatAboutReducedShort => 'Reduced mode';
+
+  @override
+  String get permModeAsk => 'Ask first';
+
+  @override
+  String get permModePlan => 'Approve the plan';
+
+  @override
+  String get permModeEdits => 'Accept edits';
+
+  @override
+  String get permModeAuto => 'Auto';
+
+  @override
+  String get permModeAskDesc => 'Asks before anything that needs your OK';
+
+  @override
+  String get permModePlanDesc => 'You approve the plan once, the steps run';
+
+  @override
+  String get permModeEditsDesc =>
+      'File edits in this workspace run without asking';
+
+  @override
+  String get permModeAutoDesc => 'Runs everything except what always asks';
+
+  @override
+  String get permModeSheetTitle => 'Permission mode';
+
+  @override
+  String get permModeSheetIntro =>
+      'For this chat only. Settings holds the default for new chats.';
+
+  @override
+  String get permModeProTeam => 'Pro and Team';
+
+  @override
+  String permModeChipTooltip(String mode) {
+    return 'Permission mode: $mode';
+  }
+
+  @override
+  String get permAllowOnce => 'Allow once';
+
+  @override
+  String get permAllowChat => 'Allow for this chat';
+
+  @override
+  String get permAlwaysAllow => 'Always allow';
+
+  @override
+  String get permDeny => 'Deny';
+
+  @override
+  String get permDenyExplain => 'Deny and explain';
+
+  @override
+  String get permNotCovered => 'Not covered by your rules for this chat.';
+
+  @override
+  String get permLockNote => 'AURA always asks for this. Rules can\'t skip it.';
+
+  @override
+  String get permRememberForChat => 'Remember for this chat';
+
+  @override
+  String permRuleWillSave(String rule) {
+    return 'Saves the rule $rule';
+  }
+
+  @override
+  String permPlanFor(String goal) {
+    return 'Plan for: $goal';
+  }
+
+  @override
+  String get permPlanTitle => 'Plan to approve';
+
+  @override
+  String get permPlanRuns => 'Runs';
+
+  @override
+  String get permPlanAsks => 'Asks';
+
+  @override
+  String get permPlanApprove => 'Approve plan and run';
+
+  @override
+  String get permPlanChange => 'Change plan';
+
+  @override
+  String get permRunningBanner => 'Running on your approval';
+
+  @override
+  String permRunningMode(String mode) {
+    return 'Mode: $mode';
+  }
+
+  @override
+  String get permStop => 'Stop';
+
+  @override
+  String get permLockPrivateContent => 'Private content leaving AURA';
+
+  @override
+  String get permLockMoney => 'Money';
+
+  @override
+  String get permLockDelete => 'Deleting';
+
+  @override
+  String get permLockOutside => 'Sending outside AURA';
+
+  @override
+  String get permLockDeploy => 'Deploys and live systems';
+
+  @override
+  String get permLockRemoteDevice => 'Your computer from a phone or the web';
+
+  @override
+  String get permLockSecret => 'Secrets';
+
+  @override
+  String get permLockOperatorRule => 'Operator rules that say confirm';
+
+  @override
+  String get permLockOther => 'Always asks';
+
+  @override
+  String get permTitle => 'Permissions';
+
+  @override
+  String get permTileSubtitle => 'Modes, saved rules and what ran';
+
+  @override
+  String get permDefaultMode => 'Default mode';
+
+  @override
+  String get permDefaultModeIntro =>
+      'New chats start in this mode. Each chat can change it from the chip beside the message box.';
+
+  @override
+  String get permDefaultModeSaved => 'Default mode saved';
+
+  @override
+  String get permRulesTitle => 'Rules';
+
+  @override
+  String get permAllowHeader => 'Allow';
+
+  @override
+  String get permAskHeader => 'Ask';
+
+  @override
+  String get permDenyHeader => 'Deny';
+
+  @override
+  String get permNoRules =>
+      'No rules yet. Answer an approval with Allow for this chat, or add one here.';
+
+  @override
+  String get permScopeChat => 'This chat';
+
+  @override
+  String get permScopeAlways => 'Always';
+
+  @override
+  String get permScopeScheduled => 'Scheduled runs';
+
+  @override
+  String get permRevoke => 'Revoke';
+
+  @override
+  String get permRevokeTitle => 'Revoke this rule?';
+
+  @override
+  String permRevokeBody(String rule) {
+    return 'AURA will ask again for $rule from the next call.';
+  }
+
+  @override
+  String get permRevoked => 'Rule revoked';
+
+  @override
+  String get permAddRule => 'Add rule';
+
+  @override
+  String get permAddRuleEffect => 'What AURA does';
+
+  @override
+  String get permAddRuleKind => 'Kind of action';
+
+  @override
+  String get permAddRulePattern => 'Pattern (optional)';
+
+  @override
+  String get permAddRulePatternHint => 'For example: npm test *';
+
+  @override
+  String get permAddRuleScope => 'Applies to';
+
+  @override
+  String get permAddRuleSave => 'Save rule';
+
+  @override
+  String get permRuleAdded => 'Rule saved';
+
+  @override
+  String get permChangeFailed => 'Couldn\'t save the change. Try again.';
+
+  @override
+  String get permAddRuleNeedsChat =>
+      'On your plan, rules last for one chat. Save them from that chat\'s approval card.';
+
+  @override
+  String get permKindCommand => 'Command';
+
+  @override
+  String get permKindEdit => 'Edit files';
+
+  @override
+  String get permKindClone => 'Clone a repository';
+
+  @override
+  String get permKindPush => 'Push';
+
+  @override
+  String get permKindOtherTool => 'Another tool';
+
+  @override
+  String get permToolName => 'Tool name';
+
+  @override
+  String get permAlwaysAsksTitle => 'Always asks';
+
+  @override
+  String get permAlwaysAsksIntro => 'No mode or rule can skip these.';
+
+  @override
+  String get permActivityTitle => 'Activity';
+
+  @override
+  String get permActivityEmpty => 'Nothing has run on a rule yet.';
+
+  @override
+  String permActivityRan(String tool) {
+    return 'Ran $tool';
+  }
+
+  @override
+  String get permActivityRuleAdded => 'Rule added';
+
+  @override
+  String get permActivityRuleRevoked => 'Rule revoked';
+
+  @override
+  String get permActivityDefaultMode => 'Default mode changed';
+
+  @override
+  String get permActivityOther => 'Permission change';
+
+  @override
+  String get permUnsupported =>
+      'This server doesn\'t offer permission modes yet. Every action asks, as before.';
+
+  @override
+  String permLimits(int hours, int days) {
+    return 'Chat rules last $hours hours. Always rules are asked again after $days days.';
+  }
+
+  @override
+  String permRunLimit(int actions, int minutes) {
+    return 'A run pauses and asks after $actions actions or $minutes minutes without asking.';
+  }
+
+  @override
+  String get chatStepStartingBackground => 'Starting a background command';
+
+  @override
+  String get chatStepStartedBackground => 'Started a background command';
+
+  @override
+  String get chatStepBackgroundFailed => 'Background command didn\'t start';
+
+  @override
+  String get chatStepReadingBackground => 'Reading background output';
+
+  @override
+  String get chatStepReadBackground => 'Read background output';
+
+  @override
+  String get chatStepListingBackground => 'Checking background commands';
+
+  @override
+  String get chatStepListedBackground => 'Checked background commands';
+
+  @override
+  String get chatStepStoppingBackground => 'Stopping a background command';
+
+  @override
+  String get chatStepStoppedBackground => 'Stopped a background command';
+
+  @override
+  String get ideBottomJobs => 'Jobs';
+
+  @override
+  String get jobsTitle => 'Background commands';
+
+  @override
+  String get jobsStopAll => 'Stop all';
+
+  @override
+  String get jobsStop => 'Stop';
+
+  @override
+  String get jobsView => 'View';
+
+  @override
+  String get jobsRunning => 'Running';
+
+  @override
+  String get jobsEnded => 'Ended';
+
+  @override
+  String get jobsStopConfirmTitle => 'Stop this background command?';
+
+  @override
+  String get jobsStopFailed => 'Couldn\'t stop the command. Try again.';
+
+  @override
+  String get jobsNoWorkspace =>
+      'Open a folder and an Engineer chat to see its background commands.';
+
+  @override
+  String get jobsEmpty => 'No background commands in this chat.';
+
+  @override
+  String get jobsLoadFailed =>
+      'Couldn\'t load background commands. Trying again…';
+
+  @override
+  String get jobsCloseOutput => 'Close output';
+
+  @override
+  String get jobsWaitingForOutput => 'Waiting for output…';
+
+  @override
+  String get jobsNoOutput => 'This command printed nothing.';
+
+  @override
+  String jobsRunningCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count background commands running',
+      one: '1 background command running',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String jobsExitCode(int code) {
+    return 'Exit $code';
+  }
+
+  @override
+  String jobsStopAllConfirmTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Stop $count running commands?',
+      one: 'Stop 1 running command?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String loginResumingAs(String name) {
+    return 'Signing you back in as $name';
+  }
+
+  @override
+  String get loginUseAnotherAccount => 'Use another account';
+
+  @override
+  String get loginKeepSignedIn => 'Keep me signed in on this computer';
+
+  @override
+  String get loginKeepSignedInHint =>
+      'Untick on a shared computer. You\'ll sign in each time you open AURA.';
+
+  @override
+  String get loginSavedSessionRefused =>
+      'Your saved sign-in on this computer has ended. It may have been signed out from another device or not used for 30 days. Sign in again — everything on this device is still here.';
+
+  @override
+  String get ideStatusUpdateReady => 'Update ready · restart';
+
+  @override
+  String get ideUpdateWhenQuitting => 'When I quit';
+
+  @override
+  String get ideUpdateWillInstallOnQuit =>
+      'The update installs when you quit AURA.';
+
+  @override
+  String get ideSettingsUpdates => 'Updates';
+
+  @override
+  String appUpdateReadyTitle(String version) {
+    return 'AURA $version is ready';
+  }
+
+  @override
+  String appUpdateReadyBody(int build) {
+    return 'Build $build is downloaded from AURA\'s GitHub releases and checked. Android asks you to confirm the install, then AURA reopens where you were.';
+  }
+
+  @override
+  String get appUpdateInstall => 'Install update';
+
+  @override
+  String get appUpdateLater => 'Later';
+
+  @override
+  String appUpdateReadyMeta(String channel) {
+    return '$channel channel · signature and SHA-256 checked';
+  }
+
+  @override
+  String get appUpdateNeedsPermission =>
+      'Allow AURA to install apps on the page that just opened, then tap Install update again.';
+
+  @override
+  String get appUpdateChecksumFailed =>
+      'The download didn\'t match its checksum, so AURA deleted it. Try again later.';
+
+  @override
+  String appUpdateFailed(String error) {
+    return 'Couldn\'t update: $error';
+  }
+
+  @override
+  String get updateRequiredTitle => 'Update AURA to keep going';
+
+  @override
+  String updateRequiredBody(int build, int minBuild) {
+    return 'This version (build $build) no longer works with your server. You need build $minBuild or newer.';
+  }
+
+  @override
+  String get updateRequiredDownload => 'Download and install';
+
+  @override
+  String get updateRequiredOpenDownloads => 'Open the download page';
+
+  @override
+  String get updateRequiredWhatChanged => 'What changed';
+
+  @override
+  String get updateRequiredSafe =>
+      'Your chats and files are safe on the server. The update comes from AURA\'s GitHub releases.';
+
+  @override
+  String get updatesTitle => 'Updates';
+
+  @override
+  String get updatesVersionLabel => 'Version';
+
+  @override
+  String get updatesSourceBuild =>
+      'This build was made from source, so it doesn\'t update itself.';
+
+  @override
+  String get updatesUpToDate => 'Up to date';
+
+  @override
+  String updatesAvailable(int build) {
+    return 'Build $build is available';
+  }
+
+  @override
+  String updatesReady(int build) {
+    return 'Build $build is downloaded and ready to install';
+  }
+
+  @override
+  String get updatesChecking => 'Checking for updates…';
+
+  @override
+  String updatesCheckFailed(String error) {
+    return 'Couldn\'t check for updates: $error';
+  }
+
+  @override
+  String get updatesCheckNow => 'Check for updates';
+
+  @override
+  String get updatesChannelLabel => 'Update channel';
+
+  @override
+  String get updatesChannelStable => 'Stable';
+
+  @override
+  String get updatesChannelPreview => 'Preview';
+
+  @override
+  String get updatesChannelHelp =>
+      'Preview gets every merge to main, often several a day. Stable gets the builds that are promoted.';
+
+  @override
+  String get updatesAutoDownload => 'Download updates automatically';
+
+  @override
+  String get updatesTrust =>
+      'Updates come from AURA\'s GitHub releases. AURA checks each one\'s signature and SHA-256 before it installs anything.';
+
+  @override
+  String get updatesDaemonLabel => 'Daemon';
+
+  @override
+  String updatesDaemonBehind(int daemonBuild, int appBuild) {
+    return 'Build $daemonBuild is running, but this app is build $appBuild. Restart the daemon to use the new build.';
+  }
+
+  @override
+  String get updatesDaemonUnknown =>
+      'Not running, or too old to report its build';
+
+  @override
+  String get updatesDaemonRestart => 'Restart daemon';
+
+  @override
+  String get skillsLead =>
+      'AURA picks the right skill for you. Tap one to read it or use it now.';
+
+  @override
+  String get skillsSearchHint => 'Search skills';
+
+  @override
+  String get skillsGroupAll => 'All';
+
+  @override
+  String get skillsGroupEveryday => 'Everyday';
+
+  @override
+  String get skillsGroupResearch => 'Research';
+
+  @override
+  String get skillsGroupCode => 'Code';
+
+  @override
+  String get skillsGroupPlanning => 'Planning';
+
+  @override
+  String get skillsGroupMoney => 'Money';
+
+  @override
+  String get skillsGroupDecisions => 'Decisions';
+
+  @override
+  String get skillsGroupHealth => 'Health';
+
+  @override
+  String get skillsGroupProduct => 'Product';
+
+  @override
+  String skillsGroupHeading(String group, int count) {
+    return '$group · $count';
+  }
+
+  @override
+  String get skillsNoResults => 'No skill matches that search.';
+
+  @override
+  String get skillsAnalyst => 'Analyst';
+
+  @override
+  String skillDetailMeta(String group) {
+    return 'AURA skill · $group · every plan';
+  }
+
+  @override
+  String get skillWorksWithAny => 'Works with any agent';
+
+  @override
+  String skillWorksWith(String agents) {
+    return 'Works with $agents';
+  }
+
+  @override
+  String get skillUseInNewChat => 'Use in a new chat';
+
+  @override
+  String get skillUseHere => 'Use in this chat';
+
+  @override
+  String skillPicked(String name) {
+    return '$name is on for this chat.';
+  }
+
+  @override
+  String skillChipLabel(String name) {
+    return 'Skill: $name';
+  }
+
+  @override
+  String get skillChipRemove => 'Remove the picked skill';
+
+  @override
+  String get skillChipHint => 'Stays on until you remove it';
 }

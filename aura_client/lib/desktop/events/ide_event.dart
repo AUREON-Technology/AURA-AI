@@ -235,7 +235,7 @@ class FocusTerminalRequested extends IdeEvent {
 
 /// The bottom panel's tabs, by what they are rather than where they are: the panel maps each to
 /// its position (`bottomTabIndex` in bottom_panel.dart), so reordering the tabs changes one place.
-enum BottomTab { terminal, problems, debugConsole, output }
+enum BottomTab { terminal, problems, debugConsole, output, jobs }
 
 /// Bring [tab] to the front of the bottom panel. Consumed by BottomPanel, the same way it handles
 /// [FocusTerminalRequested]; the caller shows the panel first (see `showBottomTab`).

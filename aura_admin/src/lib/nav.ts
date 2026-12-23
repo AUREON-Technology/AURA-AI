@@ -1,4 +1,4 @@
-import { Boxes, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, Factory, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 
 import type { MessageKey } from "@/lib/i18n";
 
@@ -64,6 +64,23 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   { href: "/knowledge", label: "nav.knowledge", icon: Library, paths: ["/knowledge", "/knowledge/"] },
   {
+    // Track AP, adaptation upgrade tier 3: every /admin/blueprint/{company}/... and
+    // /admin/companies route needs Super Admin.
+    href: "/adaptation",
+    label: "nav.projectFactory",
+    icon: Factory,
+    superAdminOnly: true,
+    paths: ["/adaptation", "/adaptation/"],
+    tabs: [
+      { href: "/adaptation", label: "nav.factorySources", exact: true },
+      { href: "/adaptation/blueprints", label: "nav.factoryBlueprints" },
+      { href: "/adaptation/drift", label: "nav.factoryDrift" },
+      // Companies plan, 2026-12-22: the chosen company's member list, and the list of companies.
+      { href: "/adaptation/members", label: "nav.factoryMembers" },
+      { href: "/adaptation/companies", label: "nav.factoryCompanies" },
+    ],
+  },
+  {
     href: "/people",
     label: "nav.peopleBilling",
     icon: Users,
@@ -103,6 +120,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/platform/vector", label: "settings.tab.vector" },
       { href: "/platform/aura", label: "settings.tab.aura" },
       { href: "/platform/keys", label: "settings.tab.keys" },
+      // 2026-12-21: the lowest installed app build each platform may use (GET/PUT /admin/client/update-policy).
+      { href: "/platform/app-versions", label: "settings.tab.appVersions" },
     ],
   },
 ];

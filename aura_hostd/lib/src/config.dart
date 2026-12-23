@@ -24,6 +24,7 @@ class DaemonConfig {
     this.remoteControl = false,
     this.remoteTerminal = false,
     this.remoteLocalApproval = false,
+    this.updateChannel,
   });
 
   final String backendUrl;
@@ -44,13 +45,26 @@ class DaemonConfig {
   /// computer, on top of the phone's own approval (which is never skipped). Off by default.
   final bool remoteLocalApproval;
 
-  DaemonConfig copyWith({String? backendUrl, String? authToken, bool? remoteControl, bool? remoteTerminal, bool? remoteLocalApproval}) =>
+  /// The self-update channel `aura_hostd update --channel` last chose (`update_channel`: `stable`
+  /// or `preview`), or `null` when none was chosen -- which means `stable`. Only a standalone
+  /// daemon uses it; one bundled with the desktop app is updated by the app.
+  final String? updateChannel;
+
+  DaemonConfig copyWith({
+    String? backendUrl,
+    String? authToken,
+    bool? remoteControl,
+    bool? remoteTerminal,
+    bool? remoteLocalApproval,
+    String? updateChannel,
+  }) =>
       DaemonConfig(
         backendUrl: backendUrl ?? this.backendUrl,
         authToken: authToken ?? this.authToken,
         remoteControl: remoteControl ?? this.remoteControl,
         remoteTerminal: remoteTerminal ?? this.remoteTerminal,
         remoteLocalApproval: remoteLocalApproval ?? this.remoteLocalApproval,
+        updateChannel: updateChannel ?? this.updateChannel,
       );
 
   /// The `wss://.../api/v3/host/agent` URL derived from [backendUrl], which is stored as the
@@ -70,6 +84,7 @@ class DaemonConfig {
         'remote_control': remoteControl,
         'remote_terminal': remoteTerminal,
         'remote_local_approval': remoteLocalApproval,
+        if (updateChannel != null) 'update_channel': updateChannel,
       };
 
   static DaemonConfig fromJson(Map<String, dynamic> json) => DaemonConfig(
@@ -80,6 +95,10 @@ class DaemonConfig {
         remoteControl: json['remote_control'] == true,
         remoteTerminal: json['remote_terminal'] == true,
         remoteLocalApproval: json['remote_local_approval'] == true,
+        // Only a channel this daemon knows; anything else falls back to stable.
+        updateChannel: const ['stable', 'preview'].contains(json['update_channel'])
+            ? json['update_channel'] as String
+            : null,
       );
 }
 
@@ -165,8 +184,13 @@ class ConfigStore {
       remoteControl: current.remoteControl,
       remoteTerminal: current.remoteTerminal,
       remoteLocalApproval: current.remoteLocalApproval,
+      updateChannel: current.updateChannel,
     ));
   }
+
+  /// Saves the self-update channel and keeps every other setting. An unreadable file throws
+  /// rather than being replaced: choosing a channel must not cost the pairing or other settings.
+  void saveUpdateChannel(String channel) => save(load().copyWith(updateChannel: channel));
 
   /// Whether remote control is on, read from disk now -- `TaskHandler` calls this on every RPC of
   /// a remote task, so turning it off in the desktop app stops the very next call. A file that

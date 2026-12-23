@@ -201,4 +201,39 @@ void main() {
       expect(find.text(en.chatStepsWorkedThrough(1, stepSeconds(0))), findsOneWidget);
     });
   });
+
+  group('a step held for the OK (2026-12-21 picture test)', () {
+    const held = TurnStep(
+      stepId: 's1',
+      status: 'blocked',
+      tool: 'create_image',
+      outcome: 'awaiting_approval',
+      label: 'Make the picture',
+      detail: "The 'create_image' tool requires the user's explicit confirmation before it can run "
+          '(prompt_leaves_aura_with_private_content). Ask the user to confirm.',
+    );
+
+    testWidgets('reads as waiting, never as trouble with the hold message', (tester) async {
+      await tester.pumpWidget(_app(const StepMessages(steps: [held])));
+      expect(find.text(en.chatStepWaitingForOk), findsOneWidget);
+      expect(find.byKey(const Key('step-messages-trouble')), findsNothing);
+      expect(find.textContaining('prompt_leaves_aura'), findsNothing);
+    });
+
+    testWidgets('reads as approved once the work went on below', (tester) async {
+      await tester.pumpWidget(_app(const StepMessages(steps: [held], approved: true)));
+      expect(find.text(en.chatStepApprovedBelow), findsOneWidget);
+    });
+
+    testWidgets('a reply saved before the outcome field is held too', (tester) async {
+      const old = TurnStep(
+        stepId: 's1',
+        status: 'blocked',
+        label: 'Make the picture',
+        detail: "The 'create_image' tool requires the user's explicit confirmation before it can run (x).",
+      );
+      expect(StepMessages.isHeld(old), isTrue);
+      expect(StepMessages.isHeld(_failed), isFalse);
+    });
+  });
 }

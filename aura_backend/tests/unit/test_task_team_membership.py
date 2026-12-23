@@ -233,3 +233,28 @@ class TestRoutes:
             refused = client.post(f"/api/v3/agents/tasks/{task.id}/retry", headers=ALICE, json={})
         assert refused.status_code == 403, refused.text
         assert (await container.agent_task_store.get("alice", task.id)).status == TaskStatus.FAILED
+
+
+class TestTheMemberIsToldWhenTheirTasksAreCancelled:
+    """FR-AG-04: the member is notified, once, in a generic notification (ids and a count)."""
+
+    async def _notices(self, container) -> list:
+        return list(await container.notification_store.list(UserId("alice"), kind="membership_ended"))
+
+    async def test_removal_cancels_the_team_task_and_raises_membership_ended(self, container) -> None:
+        ws = await _team(container.tenancy, "alice")
+        task = _task(TaskStatus.QUEUED, owner="alice", now=container.clock.now())
+        await container.agent_task_store.create(task, _spec(team=ws.id))
+        await container.tenancy.remove("owner", ws.id, "alice")
+        assert (await container.agent_task_store.get("alice", task.id)).status == TaskStatus.CANCELLED
+        notices = await self._notices(container)
+        assert len(notices) == 1
+        assert notices[0].params == {"workspace_id": ws.id, "tasks_cancelled": 1}
+
+    async def test_nothing_cancelled_means_nothing_to_report(self, container) -> None:
+        ws = await _team(container.tenancy, "alice")
+        personal = _task(TaskStatus.QUEUED, owner="alice", now=container.clock.now())
+        await container.agent_task_store.create(personal, _spec())
+        await container.tenancy.leave("alice", ws.id)
+        assert (await container.agent_task_store.get("alice", personal.id)).status == TaskStatus.QUEUED
+        assert await self._notices(container) == []

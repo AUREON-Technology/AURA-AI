@@ -43,6 +43,7 @@ from ..domain.tools import ToolSensitivity
 from ..observability.logging import get_logger
 from ..ports.runtime import AuditEvent
 from .factories.agents import AGENT_MAX_PLAN_ITERATIONS, build_agents
+from .exposure import ExposurePolicy
 from .factories.common import TwinView
 from .factories.evals import SUITE_GATES, build_suites
 from .factories.tools import CompiledTool, build_tool
@@ -73,9 +74,14 @@ def compile_blueprint(
     version: int,
     name: str = "Connected system",
     role_bindings: Mapping[str, Sequence[str]] | None = None,
+    allow_personal: Sequence[str] = (),
 ) -> Compiled:
     """``role_bindings``: AURA role -> the twin ROLE ids its holders act as (AP10). Empty or
-    ``None`` keeps every generated agent and tool open to all ``project_data`` holders."""
+    ``None`` keeps every generated agent and tool open to all ``project_data`` holders.
+
+    ``allow_personal``: ENTITY ids whose personal columns (contact, money, location) tools may
+    show. Secret columns are never shown. Every hidden column is listed in ``dropped`` as a
+    ``column`` item, so the review screen can say what the blueprint leaves out."""
     if (plan.project_id, plan.twin_version, plan.twin_digest) != (twin.project_id, twin.version, twin.digest):
         raise ValidationError("the plan was made from a different twin", details={"plan_twin": plan.twin_version})
     sources = sorted(e.source_id for e in twin.of_kind(ElementKind.SOURCE))
@@ -83,9 +89,15 @@ def compile_blueprint(
     missing = [s for s in sources if s not in refs]
     if missing:
         raise ValidationError("every twin source needs its connector", details={"missing": missing})
-    view = TwinView(twin, {s: refs[s].kind for s in sources})
+    entities = {e.id for e in twin.of_kind(ElementKind.ENTITY)}
+    unknown = sorted(set(allow_personal) - entities)
+    if unknown:
+        raise ValidationError("allow_personal names an element that is not an entity of this twin",
+                              details={"unknown": unknown[:10]})
+    view = TwinView(twin, {s: refs[s].kind for s in sources}, ExposurePolicy(allow_personal))
 
-    dropped: list[DroppedItem] = []
+    dropped: list[DroppedItem] = [DroppedItem("column", element.id, reason)
+                                  for element, reason in view.hidden()]
     tools: list[CompiledTool] = []
     # Reserved: a table called "project" must not compile a tool that shadows the knowledge tool.
     taken: set[str] = {PROJECT_KNOWLEDGE_TOOL}
@@ -183,7 +195,8 @@ class CompilerService:
         self._metrics = metrics
 
     async def compile(self, twin_version: int, *, by: str,
-                      role_bindings: Mapping[str, Sequence[str]] | None = None) -> BlueprintRecord:
+                      role_bindings: Mapping[str, Sequence[str]] | None = None,
+                      allow_personal: Sequence[str] = ()) -> BlueprintRecord:
         found = await self._twins.get(twin_version)
         if found is None:
             raise NotFoundError("twin version not found", details={"version": twin_version})
@@ -196,7 +209,7 @@ class CompilerService:
         latest = await self._store.latest(twin.project_id)
         version = (latest.version + 1) if latest else 1
         compiled = compile_blueprint(twin, plan, connectors=refs, version=version, name=self._name,
-                                     role_bindings=role_bindings)
+                                     role_bindings=role_bindings, allow_personal=allow_personal)
         record = BlueprintRecord(
             project_id=twin.project_id, version=version, state=BlueprintState.PROPOSED,
             digest=blueprint_digest(compiled.blueprint),

@@ -17,6 +17,7 @@ a time behind a flag.
 import asyncio
 import base64
 import binascii
+import copy
 from dataclasses import replace
 import json
 import os
@@ -186,7 +187,7 @@ class Principal:
 
     __slots__ = (
         "user_id", "email", "role", "capabilities", "service_key", "workspace", "client_platform",
-        "email_verified", "device_id",
+        "email_verified", "device_id", "project_id",
     )
 
     def __init__(
@@ -223,6 +224,17 @@ class Principal:
         # copies), or ``None`` for a token that names none. Lets the host-agent socket say which
         # computer is connected (``execution/runtime_presence.py``).
         self.device_id = device_id
+        # The company this request acts for (ADR-019 amended), set only by the company routes after
+        # membership was checked, and only on a copy (:meth:`for_company`); ``None`` everywhere else.
+        self.project_id: str | None = None
+
+    def for_company(self, project_id: str, capability: str) -> "Principal":
+        """A copy of this caller acting for one company, holding that company's capability. The
+        original is untouched, so nothing the company route grants outlives the request."""
+        scoped = copy.copy(self)
+        scoped.capabilities = (*self.capabilities, capability)
+        scoped.project_id = project_id
+        return scoped
 
     @property
     def origin(self) -> str:
@@ -301,6 +313,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: the chat's files. Optional: an unnamed image is "Image 1", "Image 2", ...
         name: str | None = Field(default=None, max_length=200)
 
+    class RememberApproval(BaseModel):
+        """ADR-085: what to remember with one approval -- a chat or always rule for the held call."""
+        approval_id: str = Field(min_length=1, max_length=200)
+        scope: Literal["chat", "always"]
+        pattern: str | None = Field(default=None, max_length=300)
+
     class ChatRequest(BaseModel):
         message: str = Field(min_length=1, max_length=32_000)
         session_id: str | None = None
@@ -308,6 +326,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: helper agents when the request has separate parts (ADR-079). Default ``orchestrator``,
         #: unchanged for clients that send nothing.
         agent: str = "orchestrator"
+        #: A skill the person picked for this message (2026-12-21): a library skill's id or one of
+        #: their approved skills' uuid. Used as it is instead of matching. A library skill that
+        #: names its agents moves the turn to the first of them unless the chosen agent is one.
+        #: Absent = AURA matches a skill itself, as before.
+        skill_id: str | None = Field(default=None, min_length=1, max_length=120, pattern=r"^[A-Za-z0-9._-]+$")
         #: With ``agent="auto"`` only: the agent that answered the previous turn of this chat (that
         #: turn's ``route.lead`` or ``resolved_agent``), so a short follow-up stays with it. A hint:
         #: it is used only when it names an agent this turn may be routed to.
@@ -359,6 +382,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: `confirmed_tools`/`confirmed_call_ids` fields confirmed by name or position; they are
         #: no longer read (an old client's field is ignored, so its call is simply held again).
         approval_ids: list[str] = Field(default_factory=list, max_length=32)
+        #: ADR-085: the chat's permission mode. ``ask`` (absent) is today's behaviour; ``plan`` approves the
+        #: plan once; ``edits`` lets file edits run; ``auto`` runs everything but the always-asks list (Pro
+        #: and Team; Free is answered as ``ask``).
+        permission_mode: Literal["ask", "plan", "edits", "auto"] | None = None
+        #: ADR-085: with ``approval_ids``, rules to save for some of the approved calls.
+        remember: list[RememberApproval] = Field(default_factory=list, max_length=32)
         max_output_tokens: int | None = Field(default=None, ge=16, le=8192)
         temperature: float | None = Field(default=None, ge=0.0, le=2.0)
         #: D8 (Desktop IDE only): ask the paired desktop daemon to isolate this task's writes into
@@ -499,6 +528,30 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             logger.warning("model override audit write failed", exc_info=True)
 
     plans = getattr(container, "plans", None)
+
+    async def permissions_paid(caller: Principal) -> bool:
+        """ADR-085 (owner pick 6): Auto and Always rules are Pro and Team. Unmetered callers and deployments
+        without plans count as paid; a plan lookup that fails counts as Free (the narrower choice)."""
+        if caller.is_service:
+            return False
+        if plans is None:
+            return True
+        try:
+            workspace = await plans.metered_workspace(caller)
+            if workspace is None:
+                return True
+            return (await plans.plan_id(workspace)) != "free"
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def default_permission_mode(caller: Principal) -> str | None:
+        store = getattr(container, "permission_rules", None)
+        if store is None or caller.is_service:
+            return None
+        try:
+            return await store.default_mode(caller.user_id.value)
+        except Exception:  # noqa: BLE001 -- no stored default: "ask", today's behaviour
+            return None
 
     async def notify_plan_limit(caller: Principal, exc: Exception) -> None:
         """Tell the person, in their inbox, that their plan's allowance is used up -- once per
@@ -719,7 +772,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     def granted(caller: Principal) -> tuple[str, ...]:
         """The caller's capabilities, plus what the live blueprint binds their role to (AP10)."""
-        deployment = getattr(container, "blueprint_deployment", None)
+        if caller.project_id is not None:
+            # A company route: that company's live blueprint binds the role, not the default one's.
+            runtimes = getattr(container, "runtimes", None)
+            runtime = runtimes.current(caller.project_id) if runtimes is not None else None
+            deployment = runtime.deployment if runtime is not None else None
+        else:
+            deployment = getattr(container, "blueprint_deployment", None)
         if deployment is None or caller.is_service:
             return tuple(caller.capabilities)
         return deployment.caller_capabilities(tuple(caller.capabilities), caller.role)
@@ -792,9 +851,31 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             container, caller, chat_session, message,
         )
         keep_descriptions = bool(
-            images and payload.session_id and not caller.is_service
+            images and payload.session_id and payload.use_chat_files and not caller.is_service
             and container.settings.chat_files.enabled and container.settings.chat_files.keep_image_descriptions
         )
+        # A kept description is a chat file like an attached one: the same per-plan count (3 on
+        # Free) and the same storage meter (review of #589, 2026-12-21).
+        description_limit, description_storage = 0, None
+        if keep_descriptions and plans is not None:
+            files_cfg = container.settings.chat_files
+            description_workspace = await plans.metered_workspace(caller)
+            if description_workspace is not None:
+                try:
+                    description_plan, _seats = await plans.entitlement(description_workspace)
+                    description_limit = (files_cfg.max_files_free if description_plan.id == "free"
+                                         else files_cfg.max_files)
+                except Exception:  # noqa: BLE001 -- a failed plan lookup is not "unlimited"
+                    logger.warning("image descriptions: plan lookup failed; using the Free limit", exc_info=True)
+                    description_limit = files_cfg.max_files_free
+
+                async def _admit_description(nbytes: int, _ws: str = description_workspace) -> None:
+                    await plans.admit_storage(_ws, nbytes)
+
+                async def _free_description(nbytes: int, _ws: str = description_workspace) -> None:
+                    await plans.free_storage(_ws, nbytes)
+
+                description_storage = (description_workspace, _admit_description, _free_description)
         # A custom agent is named by its id, which is only ever looked up under the caller's own
         # ownership: another person's id and a missing one both read as 404. The turn then runs
         # on its base persona (`agent`), narrowed by the custom agent (`custom_agent`).
@@ -808,6 +889,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if custom_agent is None:
                 raise NotFoundError("agent not found", details={"agent_id": agent_id})
             agent_id = custom_agent.base_agent_id
+        # A picked library skill that names its agents runs on one of them: the chosen agent when
+        # it is one of them (a custom agent counts by its base persona), else the skill's first.
+        skills_service = getattr(container, "skills", None)
+        if payload.skill_id and skills_service is not None:
+            picked = skills_service.library_skill(payload.skill_id)
+            if picked is not None and picked.agents and agent_id not in picked.agents:
+                agent_id, custom_agent = picked.agents[0], None
         # ADR-079: an "auto" turn may be routed to any of the caller's own custom agents, loaded
         # here under the caller's ownership, as a custom agent named by id is above.
         route_custom_agents: tuple[Any, ...] = ()
@@ -863,12 +951,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             # A message the phone sent runs under the phone's rules, never the desk's.
             origin = "remote"
         preferences = await standing_model_settings(caller)
+        permission_paid = await permissions_paid(caller)
+        permission_mode = payload.permission_mode or await default_permission_mode(caller)
+        if permission_mode == "auto" and not permission_paid:
+            permission_mode = "ask"  # owner pick 6: Auto is Pro and Team
         if payload.model is not None:
             if caller.is_service:
                 raise ValidationError("a service key cannot pin a model", details={"field": "model"})
             if payload.model not in container.router.provider_names:
                 raise ValidationError("model is not one this deployment serves",
                                       details={"field": "model", "see": "GET /api/v3/models"})
+        # KAN-335: remember the app's language so a push with no request behind it can use it.
+        notifier = getattr(container, "push_notifier", None)
+        if notifier is not None and not caller.is_service and hasattr(notifier, "remember_language"):
+            await notifier.remember_language(caller.user_id.value, _client_language(request))
         return TurnRequest(
             message=message,
             user_id=caller.user_id,
@@ -886,7 +982,13 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             use_memory=payload.use_memory and caller.knowledge_owner == caller.user_id,
             use_tools=payload.use_tools,
             plan=payload.plan,
-            plan_mode=payload.plan_mode,
+            # ADR-085: "approve the plan" plans and holds the plan for one approval (review), unless the
+            # request names its own plan mode or is that approval coming back.
+            plan_mode=payload.plan_mode or ("review" if permission_mode == "plan" and not payload.approval_ids
+                                            else None),
+            permission_mode=permission_mode,
+            permission_paid=permission_paid,
+            remember=tuple(item.model_dump() for item in payload.remember) if payload.approval_ids else (),
             success_criteria=success_criteria,
             strategy=_parse_enum(ReasoningStrategy, payload.strategy),
             # A value the request names wins; then the person's standing preference; then the
@@ -896,6 +998,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             ),
             require_local=_first(payload.require_local, preferences.require_local, SERVER_DEFAULTS["require_local"]),
             pinned_model=payload.model,
+            pinned_skill=payload.skill_id,
             confirm_model_override=bool(payload.model) and payload.confirm_model_override,
             capabilities=granted(caller),
             approval_ids=tuple(payload.approval_ids),
@@ -919,6 +1022,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             chat_files_prompt_tokens=chat_room if chat_entries else 0,
             keep_image_descriptions=keep_descriptions,
             image_names=tuple(i.name or "" for i in payload.images),
+            image_description_limit=description_limit,
+            image_description_storage=description_storage,
             # The app's display language (X-Client-Language), the fallback for a message with no
             # clear language of its own (prompts/language.py). A service key has no app.
             preferred_language=None if caller.is_service else _client_language(request),
@@ -1089,6 +1194,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             content={
                 "message": result.text,
                 "citations": list(result.citations),
+                # The citations as readable cards, cited first (2026-12-20); additive.
+                "sources": [src.as_dict() for src in getattr(result, "sources", ())],
                 "confidence": result.confidence,
                 "tools_used": list(result.tool_calls),
                 # UX-TL-01: what became of each call, in order -- one of done, failed, refused or
@@ -1297,6 +1404,128 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 "X-Correlation-Id": (turn.correlation_id or CorrelationId.new()).value,
             },
         )
+
+    # -- companies: one named blueprint project each (ADR-019 amended) --------------------------
+    # ``/blueprint/<company>/chat`` is ``/chat`` for one company's agents and tools. Membership is
+    # checked first and every refusal is the same 404; the turn then runs through the very same
+    # code as ``/chat`` with a copy of the caller that holds the company's capability and nothing else.
+
+    async def company_caller(company: str, caller: Principal) -> tuple[Principal, Any]:
+        """The caller acting for ``company`` and its runtime; ``NotFoundError`` for every refusal."""
+        registry = getattr(container, "companies", None)
+        if registry is None or caller.is_service:
+            raise NotFoundError("company not found")
+        found = await registry.access(company, email=caller.email, email_verified=caller.email_verified,
+                                      super_admin=caller.is_super_admin)
+        runtime = await container.runtimes.get(found.id)
+        return caller.for_company(found.id, found.capability), runtime
+
+    def company_agent(runtime: Any, requested: str | None) -> str:
+        """The registered id of one of the company's agents. The short name (``project``) works;
+        anything that is not the company's own -- ``orchestrator``, ``auto``, another company's
+        agent -- is refused, because an unknown id would silently fall back to the orchestrator."""
+        from ..adaptation.runtime import generated_agent_prefix
+
+        specs = {spec.id: spec for spec in container.agents.generated(runtime.project_id)}
+        if not specs:
+            raise ConflictError("this company has no live blueprint yet", details={"company": runtime.project_id})
+        prefix = generated_agent_prefix(runtime.project_id)
+        wanted = requested or "project"
+        for candidate in (wanted, f"{prefix}{wanted}"):
+            if candidate in specs:
+                return candidate
+        raise ValidationError(
+            "this company has no such agent",
+            details={"field": "agent", "agents": sorted(agent_id.removeprefix(prefix) for agent_id in specs)},
+        )
+
+    @router.post("/blueprint/{company}/chat", dependencies=idempotent)
+    async def company_chat(
+        company: str,
+        request: Request,
+        payload: ChatRequest,
+        caller: Principal = Depends(principal),
+    ) -> JSONResponse:
+        """One complete turn with the company's agents. ``agent`` defaults to ``project``."""
+        scoped, runtime = await company_caller(company, caller)
+        agent = company_agent(runtime, payload.agent if "agent" in payload.model_fields_set else None)
+        return await chat(request, payload.model_copy(update={"agent": agent}), scoped)
+
+    @router.post("/blueprint/{company}/chat/stream")
+    async def company_chat_stream(
+        company: str,
+        request: Request,
+        payload: ChatRequest,
+        caller: Principal = Depends(principal),
+    ) -> StreamingResponse:
+        """Server-sent events with typed frames, as ``/chat/stream``, for the company's agents."""
+        scoped, runtime = await company_caller(company, caller)
+        agent = company_agent(runtime, payload.agent if "agent" in payload.model_fields_set else None)
+        return await chat_stream(request, payload.model_copy(update={"agent": agent}), scoped)
+
+    class CompanyAgentView(BaseModel):
+        id: str
+        registered_id: str
+        name: str
+        tools: list[str]
+        available: bool
+
+    class CompanyAgentsReply(BaseModel):
+        agents: list[CompanyAgentView]
+
+    class CompanyToolParameter(BaseModel):
+        name: str
+        type: str
+        description: str
+        required: bool
+
+    class CompanyToolView(BaseModel):
+        name: str
+        description: str
+        parameters: list[CompanyToolParameter]
+
+    class CompanyToolsReply(BaseModel):
+        tools: list[CompanyToolView]
+
+    @router.get("/blueprint/{company}/agents", response_model=CompanyAgentsReply)
+    async def company_agents(company: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        """The company's agents: what ``agent`` may be on its chat routes, and the tools each holds."""
+        from ..adaptation.runtime import generated_agent_prefix
+
+        scoped, runtime = await company_caller(company, caller)
+        prefix = generated_agent_prefix(runtime.project_id)
+        held = frozenset(granted(scoped))
+        return JSONResponse(content={"agents": [
+            {
+                "id": spec.id.removeprefix(prefix), "registered_id": spec.id, "name": spec.name,
+                "tools": sorted(spec.allowed_tools or ()),
+                # An agent the caller's grants do not open would answer as the orchestrator.
+                "available": spec.required_capabilities.issubset(held),
+            }
+            for spec in container.agents.generated(runtime.project_id)
+        ]})
+
+    @router.get("/blueprint/{company}/tools", response_model=CompanyToolsReply)
+    async def company_tools(company: str, caller: Principal = Depends(principal)) -> JSONResponse:
+        """The tools the company's agents hold, as the model sees them."""
+        scoped, runtime = await company_caller(company, caller)
+        held = frozenset(granted(scoped))
+        names = sorted({name for spec in container.agents.generated(runtime.project_id)
+                        for name in (spec.allowed_tools or ())})
+        tools = []
+        for name in names:
+            try:
+                spec = container.tools.spec(name)
+            except Exception:  # a grant can name a tool this process has retired
+                continue
+            if spec.required_capability and spec.required_capability not in held:
+                continue
+            tools.append({
+                "name": spec.name, "description": spec.description,
+                "parameters": [{"name": p.name, "type": p.type, "description": p.description,
+                                "required": p.required} for p in spec.parameters],
+            })
+        return JSONResponse(content={"tools": tools})
 
     @router.post("/complete")
     async def complete_code(
@@ -1977,7 +2206,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 unavailable.append(entry)
             return usable, unavailable
 
-        agent_tools = {spec.id: _agent_tools(spec) for spec in container.agents}
+        from ..adaptation.runtime import visible_agents
+
+        # A company's agents name it and its tools: only a caller who may use them sees them.
+        visible = visible_agents(container.agents, caps)
+        agent_tools = {spec.id: _agent_tools(spec) for spec in visible}
         execution = await _execution_block(caller, by_role="engineer_agent" in granted(caller),
                                            entitled="engineer_agent" in caps)
         serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
@@ -2021,7 +2254,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                             else True
                         ),
                     }
-                    for spec in container.agents
+                    for spec in visible
                 ],
                 "engineer_workspaces": engineer_elsewhere,
                 "custom_agents": await _custom_agents_summary(caller),
@@ -3249,6 +3482,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         Request=Request,
     )
 
+    from .admin_companies import register_company_ops
+
+    register_company_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Query=Query,
+    )
+
     from .admin_control import register_control_ops
 
     register_control_ops(
@@ -3326,6 +3572,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
     )
 
+    from .client_updates import register_client_update_ops
+
+    # 2026-12-21: the lowest installed app build served per platform (public read, console edit).
+    register_client_update_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+    )
+
     from .admin_pricing import register_pricing_ops
 
     # WP-17: prices, VAT, sales and workspace discounts, edited from the console (D-BILL-18..25).
@@ -3359,7 +3618,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .agents import register_agent_ops
 
     register_agent_ops(
-        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
         JSONResponse=JSONResponse,
     )
 
@@ -3446,6 +3705,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
     )
 
+    from .engineering_jobs import register_engineering_job_routes
+
+    register_engineering_job_routes(
+        router, container, principal=principal, idempotent=idempotent, Depends=Depends, JSONResponse=JSONResponse,
+        enforce_rate_limit=enforce_rate_limit, Request=Request, granted=granted, TurnRequest=TurnRequest,
+    )
+
+    from .permissions import register_permission_routes
+
+    register_permission_routes(
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
+        JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request, paid=permissions_paid,
+    )
+
     from .tool_preapprovals import register_tool_preapproval_routes
 
     register_tool_preapproval_routes(
@@ -3526,6 +3799,12 @@ def build_app(
 
     # Innermost of the edge layers, so its 422 still carries the security headers and is counted.
     app.add_middleware(RejectNulMiddleware)
+
+    # An installed app older than its platform's minimum build gets 426 before any route runs; the
+    # policy route, health, metrics and sign-in stay open to it (api/client_updates.py).
+    from .client_updates import ClientVersionMiddleware
+
+    app.add_middleware(ClientVersionMiddleware, policy=container.client_updates.policy)
 
     # Fail closed where the app may be the edge: a production-like deployment without a token
     # hides the endpoint (token=None answers 404 to everyone) instead of publishing it.

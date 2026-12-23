@@ -4,7 +4,7 @@
 (Next 15.5.27). On Railway it moves to its own host, `https://console.aureon-ai.tech/`, served
 from the root; the VPS stacks keep `/console` (see "Domain move" below). The Flutter client's web
 target (`aura_client/web/`) is a different thing: it is built locally but deployed nowhere.
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-13** (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary; then the seven-section console layout, see Changed since 2026-10-01).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-23** (company switcher, Companies and Members pages; earlier: Project Factory screens, adaptation upgrade tier 3; 2026-12-13 (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary; then the seven-section console layout, see Changed since 2026-10-01)).
 
 ## Domain move to `console.aureon-ai.tech` (2026-11-18)
 
@@ -75,7 +75,7 @@ and both nginx server blocks. None of it is proven:
   (`aura-admin-production-03530311.up.railway.app/console/login` → 200), and it is moving to
   `console.aureon-ai.tech` (table above).
 - Admin CI has **never run**.
-- The Track AP Super-Admin screens (AP9) have not been started.
+- The Track AP Project Factory screens (AP9) are built (2026-12-21) but have not been opened against a live gateway or a real source.
 
 ## Capabilities
 
@@ -94,7 +94,8 @@ and both nginx server blocks. None of it is proven:
 | Customers: add customer and record an offline payment, Users directory, sign-in invitation (SaaS P1-G) | BUILT; TESTED locally 2026-12-04 (type check, lint, Playwright 140 passed on the mock gateway incl. 6 in `offline-payments.spec.ts`; 2026-12-05 "Void payment" added, suite 139 passed after rebasing on `main`, 7 in that spec), not CI-run, not deployed, not tried against a real gateway or real Google step-up | `record-payment-panel.tsx`, `invite-to-sign-in.tsx`, `customers/page.tsx`, `users/page.tsx` |
 | Access (operators, roles, session revoke, GDPR forget, last-SuperAdmin guard) | BUILT; e2e spec; backend TESTED at `dc87beb` | `access/page.tsx`; `tests/unit/test_admin_platform.py`. #188 (`3e4e0f5`, `0e27c51`): grant/remove roles, shows who granted each, and assignments now take effect in role resolution — needs migration `0015`, which production lacks (CB-43); not CI-run (CB-44) |
 | Knowledge, Models, Learning, Audit | BUILT; no spec | `knowledge/`, `models/`, `learning/`, `audit/` pages |
-| Track AP Project Factory (connectors, twin, blueprint evaluate / approve / deploy / rollback) | OPEN (not started) | AP9 / GAP-058 / CB-39. Backend routes exist (`admin_adaptation.py`) with no console caller. |
+| Blueprint companies: switcher in the shell, Companies and Members pages | BUILT 2026-12-23; lint and `next build` pass locally; Admin CI (with Playwright, `tests/e2e/companies.spec.ts`) passed on #619; not deployed, not opened against a live gateway | Branch `claude/blueprint-companies` (joins #619), plan [`blueprint-companies_plan.md`](../plans/blueprint-companies_plan.md), [ADR-086](../architecture/086-blueprint-companies.md). Super Admin only. `/adaptation/companies` (create, turn off or on), `/adaptation/members` (add or remove an email). Every Project Factory screen now acts on the chosen company, so the console needs the company routes to be live. |
+| Track AP Project Factory (connectors, twin, blueprint evaluate / approve / deploy / rollback, drift inbox) | BUILT; lint, `tsc` and `next build` pass locally 2026-12-21; e2e spec written (`tests/e2e/project-factory.spec.ts`), **not run** (no Playwright browser here); not CI-run, not deployed | Adaptation upgrade tier 3 (branch `claude/adaptation-upgrade`, plan [`adaptation-upgrade_plan.md`](../plans/adaptation-upgrade_plan.md)). Super Admin only: `/adaptation` (sources, overview, background jobs), `/adaptation/blueprints` (review with data read, hidden columns, checks, approve, deploy, go back), `/adaptation/drift`. |
 | Service keys, scorecard, CAG pin | OPEN | Backend routes exist with no console caller |
 | Egyptian Arabic, right to left (Arabic plan stage 3) | BUILT; TESTED locally 2026-11-17 (lint, tsc, build, e2e 32 passed), not CI-run (CB-44), branch `anas/kind-rubin-dpm0sq`, unmerged | `src/lib/i18n/{en,ar}.ts` (207 keys each), cookie `aura_console_lang` sets `<html lang dir>` on the server, EN / ع toggle in the header, logical CSS properties, Cairo via `next/font/local`; `tests/e2e/arabic.spec.ts`. Translations not yet reviewed by a native speaker |
 

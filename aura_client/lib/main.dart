@@ -20,6 +20,8 @@ import 'core/security/encryption_service.dart';
 import 'desktop/shell/title_bar.dart' show AppWindowFrame, isIdeLocation;
 import 'desktop/state/state_notifiers.dart' show editorNotifierProvider;
 import 'desktop/window/window_chrome.dart';
+import 'desktop/update/desktop_update_providers.dart' show installPendingUpdateOnQuit;
+import 'core/update/presentation/app_update_overlays.dart' show AppUpdateGate;
 import 'features/sync/signed_in_session.dart';
 import 'features/workspaces/presentation/store_purchase.dart';
 import 'l10n/l10n.dart';
@@ -60,7 +62,11 @@ void main() async {
   // throws and cannot hang: if window management fails, the system title bar stays.
   late final ProviderContainer container;
   final windowChrome = await initWindowChrome(
-    beforeClose: () => flushUnsavedBuffers(container),
+    beforeClose: () async {
+      await flushUnsavedBuffers(container);
+      // An update the person deferred with "When I quit" installs now, without reopening the app.
+      await installPendingUpdateOnQuit(container);
+    },
     hideSystemTitleBar: hidesSystemTitleBar(defaultTargetPlatform),
   );
   container = ProviderContainer(overrides: [
@@ -170,8 +176,10 @@ class AuraApp extends ConsumerWidget {
         setDocumentLanguage(languageCode);
         setCurrentL10n(AppLocalizations.of(context));
         final failure = ref.watch(authExchangeFailureProvider);
+        // The server's minimum build and the phone's update sheet sit above every screen.
+        final gated = AppUpdateGate(child: child);
         final content = failure != AuthExchangeFailure.deviceAttestationRejected
-            ? child
+            ? gated
             : Column(
                 children: [
                   MaterialBanner(
@@ -185,7 +193,7 @@ class AuraApp extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  Expanded(child: child),
+                  Expanded(child: gated),
                 ],
               );
         if (!isDesktopIde) return content;

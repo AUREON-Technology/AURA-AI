@@ -94,8 +94,11 @@ REFUSED_SAMPLES = {
     "chat_files_skipped": True,
     "keep_image_descriptions": True,
     "image_names": ("meter.jpg",),
+    "image_description_limit": 3,
+    "image_description_storage": ("ws-1", None, None),
     "response_schema": {"type": "object"},
     "pinned_model": "some-model",
+    "pinned_skill": "meeting-notes",
     "confirm_model_override": True,
     "retry_of": "run-1",
     "route": "voice",
@@ -216,6 +219,9 @@ class TestWhatATaskCannotKeepIsRefused:
             "connector_tokens": {"drive": object()},
             "previous_agent": "finance_advisor",
             "route_custom_agents": (object(),),
+            "permission_mode": "auto",
+            "permission_paid": False,
+            "remember": ({"approval_id": "apr.x.y", "scope": "chat", "pattern": None},),
         }[name]
         turn = dataclasses.replace(_full_turn(), **{name: sample})
         spec = turn_to_spec(turn)

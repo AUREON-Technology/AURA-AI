@@ -206,13 +206,45 @@ async def test_a_free_plan_file_expires(clock) -> None:
     assert await rig.store.list("u1", 10) == []
 
 
+async def test_an_expired_file_reads_as_gone_before_the_purge(clock) -> None:
+    """Review of #590 (2026-12-21): past its retention a file cannot be read, listed or counted,
+    even before the daily purge deletes it."""
+    rig = Rig(clock, allowance=CountingAllowance(days=30))
+    rig.store._clock = clock  # the rig's store, reading expiry by the test's clock
+    await rig.run("make_file", title="Kept a month", format="md", content="x")
+    (doc,) = await rig.store.list("u1", 10)
+    clock._now = clock.now() + timedelta(days=31)
+    assert await rig.store.list("u1", 10) == [] and await rig.store.read("u1", doc.id) is None
+    assert (await rig.store.usage("u1")).documents == 0
+    assert await rig.store.purge_expired(clock.now()) == 1
+
+
 async def test_create_image_is_marked_ai_made(clock) -> None:
     images = FakeImages()
     rig = Rig(clock, images=images)
     await rig.run("create_image", prompt="a lighthouse at dawn", shape="wide")
     (doc,) = await rig.store.list("u1", 10)
     assert doc.kind == "image" and doc.ai_generated and (doc.width, doc.height) == (1024, 576)
-    assert images.prompts == ["a lighthouse at dawn"]
+    # The model cannot spell, so every prompt asks for no words (2026-12-21 picture test).
+    assert images.prompts == ["a lighthouse at dawn No words, letters, numbers or labels anywhere in the picture."]
+
+
+async def test_make_diagram_draws_the_steps_as_a_chart_file(clock) -> None:
+    rig = Rig(clock)
+    text = await rig.run("make_diagram", title="Agentic AI workflow",
+                         steps=[{"label": "Goal", "detail": "What the person wants"}, "Plan", "Act", "Check"],
+                         loops=[{"from": 4, "to": 2, "label": "on a failure"}])
+    (doc,) = await rig.store.list("u1", 10)
+    assert doc.kind == "chart" and doc.media_type == "image/png" and not doc.ai_generated
+    assert doc.width == 1080  # phone width; it grows downward with each step
+    assert "Made" in text and rig.allowance.used["files"] == 1
+
+
+async def test_make_diagram_refuses_a_loop_forward(clock) -> None:
+    rig = Rig(clock)
+    with pytest.raises(ToolExecutionError):
+        await rig.run("make_diagram", title="W", steps=["a", "b"], loops=[{"from": 1, "to": 2}])
+    assert await rig.store.list("u1", 10) == []
 
 
 async def test_a_refused_prompt_makes_nothing_and_is_recorded_without_the_prompt(clock) -> None:
@@ -238,6 +270,20 @@ def test_a_turn_that_read_private_content_holds_the_image_prompt() -> None:
         escalate(DataClassification.SENSITIVE, "public_web_output")
         assert prompt_uses_private_content() is False
         escalate(DataClassification.SENSITIVE, "memory")
+        assert prompt_uses_private_content() is True
+
+
+def test_attached_files_and_earlier_private_turns_hold_the_image_prompt() -> None:
+    """Chat files reach the turn as caller evidence; an earlier private turn as session history.
+    Both are private, so a picture prompt from such a turn waits for the person (ADR-084 d7)."""
+    from aura_core.domain.llm import DataClassification
+    from aura_core.llm.sensitivity import data_scope, escalate
+
+    for reason in ("caller_evidence", "session_history", "image_input", "delegated_parent", "engineer_workspace"):
+        with data_scope(DataClassification.PUBLIC):
+            escalate(DataClassification.SENSITIVE, reason)
+            assert prompt_uses_private_content() is True, reason
+    with data_scope(DataClassification.SENSITIVE):
         assert prompt_uses_private_content() is True
 
 

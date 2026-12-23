@@ -1,0 +1,533 @@
+name: Release Train
+
+# Every merge to main that reaches production publishes new app builds to the PREVIEW update
+# channel, on GitHub Releases. Installed apps on the preview channel update themselves from it;
+# the stable channel gets a build only when the owner runs release-promote.yml.
+# Guide: docs/guides/app-updates.md. Plan: docs/plans/auto-update-on-merge_plan.md.
+#
+#   gate            decides whether this event is a train: Railway's production deploy of the
+#                   CURRENT main commit succeeded, the train is not paused, and no build exists for
+#                   this commit yet. Picks the build number and which apps changed.
+#   desktop-windows Flutter Windows app + aura_hostd + Inno Setup installer (Authenticode-signed
+#                   when the AURA_WINDOWS_SIGNING_* secrets exist).
+#   desktop-linux   Flutter Linux bundle + aura_hostd, tar.gz.
+#   hostd           aura_hostd on its own for Windows, Linux and macOS (headless machines).
+#   android         release APK, signed with the AURA_RELEASE_* upload key. Skipped (not failed)
+#                   while those secrets are missing: an APK signed with a throwaway key could never
+#                   be updated by the next one.
+#   publish         GitHub prerelease build-<N> with every file, a signed manifest per app kind,
+#                   then the same manifests on the `channel-preview` release the apps read.
+#
+# Why deployment_status and not push: Railway's "Wait for CI" holds the backend deploy until
+# every Actions run on the commit finishes. App builds take 20+ minutes, so they start only after
+# Railway reports the deploy as successful. That also means an app build never reaches people
+# before the backend it was built against is live.
+#
+# One-time setup (owner): see docs/guides/app-updates.md "Owner setup". In short: an environment
+# named `release-train` (no reviewers needed) holding the secret DESKTOP_UPDATE_SIGNING_KEY, and
+# the repository variable DESKTOP_UPDATE_PUBLIC_KEY with its public half. Without the public key
+# the train refuses to publish, because builds that cannot verify an update would never update.
+# Pause the train: repository variable AURA_AUTO_RELEASE=off.
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      all_apps:
+        description: "Build every app, even ones this commit did not change"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+# Queue, never cancel: a cancelled publish could leave a release without its manifests.
+concurrency:
+  group: release-train
+  cancel-in-progress: false
+
+env:
+  BACKEND_URL: https://api.aureon-ai.tech
+  APP_BASE_URL: ${{ vars.APP_BASE_URL || '' }}
+  FEED_BASE: https://github.com/${{ github.repository }}/releases/download
+  UPDATE_PUBLIC_KEY: ${{ vars.DESKTOP_UPDATE_PUBLIC_KEY || '' }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Cheap filter first: only successful deploys (or a manual run) go further.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.deployment_status.state == 'success'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EVENT: ${{ github.event_name }}
+      DEPLOY_ENV: ${{ github.event.deployment.environment }}
+      WANT_ENV: ${{ vars.RELEASE_TRAIN_DEPLOY_ENVIRONMENT || 'intuitive-adaptation / production' }}
+      SHA: ${{ github.event.deployment.sha || github.sha }}
+      PAUSED: ${{ vars.AURA_AUTO_RELEASE == 'off' }}
+      ALL_APPS: ${{ github.event.inputs.all_apps || 'false' }}
+      RUN_NUMBER: ${{ github.run_number }}
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      sha: ${{ steps.decide.outputs.sha }}
+      build: ${{ steps.decide.outputs.build }}
+      version: ${{ steps.decide.outputs.version }}
+      desktop: ${{ steps.decide.outputs.desktop }}
+      hostd: ${{ steps.decide.outputs.hostd }}
+      android: ${{ steps.decide.outputs.android }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+
+      - name: Decide
+        id: decide
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          no() { echo "::notice::No train: $1"; out run false; exit 0; }
+
+          [ "$PAUSED" = "true" ] && no "paused (repository variable AURA_AUTO_RELEASE=off)"
+          if [ "$EVENT" = "deployment_status" ]; then
+            [ "$DEPLOY_ENV" = "$WANT_ENV" ] || no "deploy to '$DEPLOY_ENV', not '$WANT_ENV'"
+            # Railway reports one success per service; older commits are superseded by newer ones.
+            head="$(gh api "repos/$repo/commits/main" --jq .sha)"
+            [ "$head" = "$SHA" ] || no "$SHA is not main's head ($head); the newer commit gets its own train"
+          fi
+          # One build per commit: Railway sends several successes for one deploy.
+          existing="$(gh api "repos/$repo/releases?per_page=50" \
+            --jq "[.[] | select(.tag_name | startswith(\"build-\")) | select(.target_commitish == \"$SHA\")] | length")"
+          [ "$existing" = "0" ] || no "build already published for $SHA"
+
+          version="$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' aura_client/pubspec.yaml | head -1)"
+          # One counter for every app: Android's versionCode, the desktop and daemon build. The
+          # offset keeps it above the versionCodes release-apk.yml's manual builds used.
+          build=$((1000 + RUN_NUMBER))
+
+          # What changed since the last published build. No earlier build, a manual run asking for
+          # everything, a too-large diff or a change to the train itself: build everything.
+          desktop=true; hostd=true; android=true
+          prev="$(gh api "repos/$repo/releases?per_page=50" \
+            --jq '[.[] | select(.tag_name | startswith("build-"))][0].target_commitish // ""')"
+          if [ "$ALL_APPS" != "true" ] && [ -n "$prev" ]; then
+            files="$(gh api "repos/$repo/compare/$prev...$SHA" --jq '[.files[].filename] | join("\n")' || echo "__all__")"
+            count="$(printf '%s\n' "$files" | grep -c . || true)"
+            if [ "$files" != "__all__" ] && [ "$count" -lt 300 ] && ! grep -Eq '^(\.github/workflows/release-train\.yml|scripts/desktop_update_manifest\.py)$' <<<"$files"; then
+              has() { grep -Eq "$1" <<<"$files"; }
+              has '^(aura_client/|aura_hostd/)' && desktop=true || desktop=false
+              has '^aura_hostd/' && hostd=true || hostd=false
+              # A change only under the desktop platform folders does not need a new phone build.
+              client_files="$(grep '^aura_client/' <<<"$files" || true)"
+              if [ -n "$client_files" ] && grep -Evq '^aura_client/(windows|linux|macos)/' <<<"$client_files"; then android=true; else android=false; fi
+            fi
+          fi
+          if [ "$desktop$hostd$android" = "falsefalsefalse" ]; then
+            no "this commit changes none of the apps"
+          fi
+          if [ -z "$UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::Repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set. Builds without it can never verify an update, so the train refuses to publish them. See docs/guides/app-updates.md, Owner setup."
+            exit 1
+          fi
+          out run true; out sha "$SHA"; out build "$build"; out version "$version"
+          out desktop "$desktop"; out hostd "$hostd"; out android "$android"
+          echo "Train build $build (AURA $version) for $SHA: desktop=$desktop hostd=$hostd android=$android"
+
+  desktop-windows:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.desktop == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      BUILD: ${{ needs.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Make sure unzip is available for flutter-action
+        shell: bash
+        run: command -v unzip || choco install unzip -y --no-progress
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.44.6"
+
+      - name: Compile aura_hostd
+        working-directory: aura_hostd
+        run: |
+          dart pub get
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          dart compile exe bin/aura_hostd.dart -o build/aura_hostd.exe `
+            --define=AURA_HOSTD_VERSION=$env:VERSION --define=AURA_HOSTD_BUILD=$env:BUILD `
+            --define=AURA_UPDATE_FEED_BASE=$env:FEED_BASE --define=AURA_UPDATE_PUBLIC_KEY=$env:UPDATE_PUBLIC_KEY
+
+      - name: Build the Windows release
+        working-directory: aura_client
+        run: |
+          flutter config --enable-windows-desktop
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          flutter build windows --release --build-number=$env:BUILD `
+            --dart-define=BACKEND_URL=$env:BACKEND_URL `
+            --dart-define=APP_BASE_URL=$env:APP_BASE_URL `
+            --dart-define=AURA_APP_VERSION=$env:VERSION `
+            --dart-define=AURA_APP_BUILD=$env:BUILD `
+            --dart-define=AURA_UPDATE_FEED_BASE=$env:FEED_BASE `
+            --dart-define=AURA_UPDATE_PUBLIC_KEY=$env:UPDATE_PUBLIC_KEY
+
+      - name: Bundle aura_hostd next to the app
+        run: Copy-Item aura_hostd/build/aura_hostd.exe aura_client/build/windows/x64/runner/Release/
+
+      - name: Check the bundled daemon runs
+        run: |
+          & aura_client/build/windows/x64/runner/Release/aura_hostd.exe *> $null
+          if ($LASTEXITCODE -ne 64) { throw "aura_hostd exited $LASTEXITCODE, expected 64 (usage)" }
+          $global:LASTEXITCODE = 0
+
+      - name: Detect signing secrets
+        id: signing
+        env:
+          CERT_B64: ${{ secrets.AURA_WINDOWS_SIGNING_CERT }}
+          CERT_PASSWORD: ${{ secrets.AURA_WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          if ($env:CERT_B64 -and $env:CERT_PASSWORD) { "enabled=true" >> $env:GITHUB_OUTPUT }
+          else { "enabled=false" >> $env:GITHUB_OUTPUT; Write-Host "::notice::No Windows signing certificate configured; building unsigned (Windows shows an unknown-publisher prompt)." }
+
+      - name: Sign the executables
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          CERT_B64: ${{ secrets.AURA_WINDOWS_SIGNING_CERT }}
+          CERT_PASSWORD: ${{ secrets.AURA_WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1
+          $release = 'aura_client/build/windows/x64/runner/Release'
+          foreach ($exe in "$release/aura_client.exe", "$release/aura_hostd.exe") {
+            & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $exe
+            if ($LASTEXITCODE -ne 0) { throw "signing $exe failed" }
+          }
+          Remove-Item $pfx
+
+      - name: Build the installer
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $release = (Resolve-Path aura_client/build/windows/x64/runner/Release).Path
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $dist = (Resolve-Path dist).Path
+          $name = "aura-desktop-windows-x64-b$env:BUILD-setup"
+          & $iscc "/DAppVersion=$env:VERSION-b$env:BUILD" "/DSourceDir=$release" "/DOutputDir=$dist" "/F$name" aura_client/windows/installer/aura.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          if (-not (Test-Path "dist/$name.exe")) { throw "ISCC did not write dist/$name.exe" }
+
+      - name: Sign the installer
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          CERT_B64: ${{ secrets.AURA_WINDOWS_SIGNING_CERT }}
+          CERT_PASSWORD: ${{ secrets.AURA_WINDOWS_SIGNING_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist/aura-desktop-windows-x64-b$env:BUILD-setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signing the installer failed" }
+          Remove-Item $pfx
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: train-desktop-windows
+          path: dist/
+          retention-days: 7
+
+  desktop-linux:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      BUILD: ${{ needs.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.44.6"
+
+      - name: Install Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsecret-1-dev libasound2-dev
+
+      - name: Compile aura_hostd
+        working-directory: aura_hostd
+        run: |
+          dart pub get
+          mkdir -p build
+          dart compile exe bin/aura_hostd.dart -o build/aura_hostd \
+            --define=AURA_HOSTD_VERSION="$VERSION" --define=AURA_HOSTD_BUILD="$BUILD" \
+            --define=AURA_UPDATE_FEED_BASE="$FEED_BASE" --define=AURA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
+
+      - name: Build the Linux release
+        working-directory: aura_client
+        run: |
+          flutter config --enable-linux-desktop
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          flutter build linux --release --build-number="$BUILD" \
+            --dart-define=BACKEND_URL="$BACKEND_URL" \
+            --dart-define=APP_BASE_URL="$APP_BASE_URL" \
+            --dart-define=AURA_APP_VERSION="$VERSION" \
+            --dart-define=AURA_APP_BUILD="$BUILD" \
+            --dart-define=AURA_UPDATE_FEED_BASE="$FEED_BASE" \
+            --dart-define=AURA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
+
+      - name: Bundle aura_hostd and package
+        run: |
+          set -euo pipefail
+          install -m 0755 aura_hostd/build/aura_hostd aura_client/build/linux/x64/release/bundle/aura_hostd
+          set +e; aura_client/build/linux/x64/release/bundle/aura_hostd > /dev/null 2>&1; code=$?; set -e
+          if [ "$code" -ne 64 ]; then echo "aura_hostd exited $code, expected 64 (usage)"; exit 1; fi
+          mkdir -p dist
+          name="aura-desktop-linux-x64-b${BUILD}"
+          tar -C aura_client/build/linux/x64/release -czf "dist/$name.tar.gz" --transform "s,^bundle,$name," bundle
+          ls -l dist
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: train-desktop-linux
+          path: dist/
+          retention-days: 7
+
+  hostd:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.hostd == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+            exe: ""
+          - os: windows-latest
+            platform: windows-x64
+            exe: ".exe"
+          - os: macos-14
+            platform: macos-arm64
+            exe: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      BUILD: ${{ needs.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      # The same Dart as Flutter 3.44.6 (hostd-ci.yml's pin).
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+        with:
+          sdk: "3.12.2"
+
+      - name: Compile aura_hostd
+        shell: bash
+        working-directory: aura_hostd
+        run: |
+          set -euo pipefail
+          dart pub get
+          mkdir -p ../dist
+          out="../dist/aura_hostd-${{ matrix.platform }}-b${BUILD}${{ matrix.exe }}"
+          dart compile exe bin/aura_hostd.dart -o "$out" \
+            --define=AURA_HOSTD_VERSION="$VERSION" --define=AURA_HOSTD_BUILD="$BUILD" \
+            --define=AURA_UPDATE_FEED_BASE="$FEED_BASE" --define=AURA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
+          "$out" version
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: train-hostd-${{ matrix.platform }}
+          path: dist/
+          retention-days: 7
+
+  android:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: aura_client
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+      BUILD: ${{ needs.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Detect signing secrets
+        id: signing
+        env:
+          STORE_B64: ${{ secrets.AURA_RELEASE_STORE_FILE }}
+          STORE_PASSWORD: ${{ secrets.AURA_RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.AURA_RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AURA_RELEASE_KEY_ALIAS }}
+        run: |
+          if [ -n "$STORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The AURA_RELEASE_* signing secrets are missing, so no Android build is published. Every update must be signed with the same key as the app it replaces."
+          fi
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: steps.signing.outputs.available == 'true'
+        with:
+          flutter-version: "3.44.6"
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        if: steps.signing.outputs.available == 'true'
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Decode upload keystore
+        if: steps.signing.outputs.available == 'true'
+        env:
+          STORE_B64: ${{ secrets.AURA_RELEASE_STORE_FILE }}
+        run: echo "$STORE_B64" | base64 -d > "$RUNNER_TEMP/aura-upload.jks"
+
+      - name: Build the signed APK
+        if: steps.signing.outputs.available == 'true'
+        env:
+          AURA_RELEASE_STORE_FILE: ${{ runner.temp }}/aura-upload.jks
+          AURA_RELEASE_STORE_PASSWORD: ${{ secrets.AURA_RELEASE_STORE_PASSWORD }}
+          AURA_RELEASE_KEY_PASSWORD: ${{ secrets.AURA_RELEASE_KEY_PASSWORD }}
+          AURA_RELEASE_KEY_ALIAS: ${{ secrets.AURA_RELEASE_KEY_ALIAS }}
+          AURA_REQUIRE_RELEASE_SIGNING: "true"
+        run: |
+          set -euo pipefail
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          flutter build apk --release --build-name="$VERSION" --build-number="$BUILD" \
+            --dart-define=BACKEND_URL="$BACKEND_URL" \
+            --dart-define=APP_BASE_URL="$APP_BASE_URL" \
+            --dart-define=AURA_APP_VERSION="$VERSION" \
+            --dart-define=AURA_APP_BUILD="$BUILD" \
+            --dart-define=AURA_UPDATE_FEED_BASE="$FEED_BASE" \
+            --dart-define=AURA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk "../dist/aura-android-b${BUILD}.apk"
+          rm -f "$RUNNER_TEMP/aura-upload.jks"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.signing.outputs.available == 'true'
+        with:
+          name: train-android
+          path: dist/
+          retention-days: 7
+
+  publish:
+    needs: [gate, desktop-windows, desktop-linux, hostd, android]
+    # Runs when the gate said go and no build job failed (skipped ones are fine).
+    if: >-
+      always() && needs.gate.outputs.run == 'true' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Holds DESKTOP_UPDATE_SIGNING_KEY. No reviewers: preview is meant to be automatic. Stable is
+    # behind release-promote.yml and the reviewed `release` environment.
+    environment: release-train
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ needs.gate.outputs.sha }}
+      BUILD: ${{ needs.gate.outputs.build }}
+      VERSION: ${{ needs.gate.outputs.version }}
+      DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the signing library (hash-checked)
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r deploy/ci/desktop-signing.lock
+
+      - name: Download this run's builds
+        run: |
+          mkdir -p artifacts
+          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --pattern 'train-*' --dir artifacts || true
+          find artifacts -type f -exec ls -l {} \;
+
+      - name: Write and sign the manifests
+        run: |
+          set -euo pipefail
+          if [ -z "$DESKTOP_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::DESKTOP_UPDATE_SIGNING_KEY is not set on the release-train environment, so nothing is published."
+            exit 1
+          fi
+          tag="build-${BUILD}"
+          common=(--version "$VERSION" --build "$BUILD" --channel preview --commit "$SHA" --repo "${{ github.repository }}" --tag "$tag")
+          mkdir -p out
+          one() { find artifacts -type f -name "$1" | head -1; }
+          win="$(one 'aura-desktop-windows-x64-*-setup.exe')"; lin="$(one 'aura-desktop-linux-x64-*.tar.gz')"
+          if [ -n "$win" ] && [ -n "$lin" ]; then
+            python scripts/desktop_update_manifest.py train --kind desktop "${common[@]}" \
+              --asset "windows-x64=$win" --asset "linux-x64=$lin" --output out/desktop-update.json
+          fi
+          h_args=()
+          for p in linux-x64 windows-x64 macos-arm64; do
+            f="$(one "aura_hostd-$p-*")"; [ -n "$f" ] && h_args+=(--asset "$p=$f")
+          done
+          if [ "${#h_args[@]}" -gt 0 ]; then
+            python scripts/desktop_update_manifest.py train --kind hostd "${common[@]}" "${h_args[@]}" --output out/hostd-update.json
+          fi
+          apk="$(one 'aura-android-*.apk')"
+          if [ -n "$apk" ]; then
+            python scripts/desktop_update_manifest.py train --kind android "${common[@]}" --asset "android=$apk" --output out/android-update.json
+          fi
+          ls out/*.json > /dev/null 2>&1 || { echo "::notice::Nothing was built to publish."; exit 0; }
+          for m in out/*.json; do
+            python scripts/desktop_update_manifest.py sign --manifest "$m"
+            # The key every build pins: a secret the apps don't know stops here, not on phones.
+            python scripts/desktop_update_manifest.py verify --manifest "$m" --public-key "$UPDATE_PUBLIC_KEY"
+          done
+          ls -l out
+
+      - name: Publish build-${{ needs.gate.outputs.build }} and point the preview channel at it
+        run: |
+          set -euo pipefail
+          ls out/*.json > /dev/null 2>&1 || exit 0
+          repo="${{ github.repository }}"
+          tag="build-${BUILD}"
+          mapfile -t files < <(find artifacts -type f)
+          gh release create "$tag" --repo "$repo" --target "$SHA" --prerelease --latest=false \
+            --title "AURA ${VERSION} build ${BUILD}" \
+            --notes "Automatic build of ${SHA} for the preview channel. Each file's SHA-256 is in the signed *-update.json manifests." \
+            "${files[@]}" out/*.json out/*.json.sig
+          # The channel release the apps read. Created once; its files are replaced per build.
+          if ! gh release view channel-preview --repo "$repo" > /dev/null 2>&1; then
+            gh release create channel-preview --repo "$repo" --target "$SHA" --prerelease --latest=false \
+              --title "Preview update channel" \
+              --notes "Signed update manifests for AURA's preview channel. Do not delete: installed apps read these files."
+          fi
+          gh release upload channel-preview --repo "$repo" --clobber out/*.json out/*.json.sig
+          echo "Published $tag and updated channel-preview."

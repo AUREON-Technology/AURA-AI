@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/features/chat/data/approval_gate.dart';
@@ -12,6 +13,8 @@ import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
+import 'package:aura_client/features/permissions/data/permissions_repository.dart';
+import 'package:aura_client/features/permissions/presentation/permission_labels.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'code_preview.dart';
@@ -65,7 +68,12 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
     this.expiresAt,
     this.approveBlock,
     this.runsOn,
+    this.planGoal,
   });
+
+  /// The request a plan held for review answers ("fix the login test"), for the plan card's title
+  /// ("Plan for: ..."). Null titles it "Plan to approve".
+  final String? planGoal;
 
   /// Where the approved calls run; null shows nothing (Copilot's card, live voice).
   final ApprovalRunsOn? runsOn;
@@ -106,6 +114,9 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
   static const _headlineCommandMax = 60;
 
   final Set<String> _deselected = {};
+
+  /// ADR-085: the calls of a several-call card whose "Remember for this chat" switch is on.
+  final Set<String> _rememberChat = {};
   final _feedback = TextEditingController();
   bool _giving = false;
   bool _sending = false;
@@ -149,6 +160,21 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     if (!delivered && messenger != null) {
       AuraSnackbar.showOn(messenger, palette: palette, message: message, kind: AuraSnackbarKind.error);
     }
+  }
+
+  /// Approves [calls], asking the server to remember [remember] with them (ADR-085).
+  void _approve(List<PendingToolCall> calls, {List<ApprovalRemember> remember = const []}) {
+    unawaited(ref
+        .read(chatViewModelProvider.notifier)
+        .confirmTools(calls, conversationId: widget.conversationId, remember: remember));
+  }
+
+  /// "Allow for this chat" / "Always allow" on a single call: approve it and save its rule.
+  void _approveRemembering(PendingToolCall call, String scope) {
+    final id = call.approvalId;
+    final suggestion = call.ruleSuggestion;
+    if (id == null || suggestion == null) return;
+    _approve([call], remember: [ApprovalRemember(approvalId: id, scope: scope, pattern: suggestion.pattern)]);
   }
 
   @override
@@ -234,6 +260,17 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
     // `_sending`: a plan revision is in flight, and an approve now would race it (audit C4).
     final canPress = toConfirm.isNotEmpty && !streaming && !expired && block == null && !_sending;
     final hideApprove = block == ApproveBlock.terminalNotAllowed;
+    // ADR-085: a plan held for review is approved as a whole; a single locked call (always asks) is
+    // offered only Allow once / Deny; a single call the server suggested a rule for is offered the
+    // remembered answers too. A caller with its own confirm path (live voice) keeps the old card.
+    final planReview = !ownsConfirm && pending.every((c) => c.review);
+    final single = pending.length == 1 ? pending.single : null;
+    final singleLocked = !ownsConfirm && !planReview && single != null && single.locked;
+    final suggestion =
+        !ownsConfirm && !planReview && single != null && !single.locked && single.canConfirm ? single.ruleSuggestion : null;
+    final newAnswers = singleLocked || suggestion != null;
+    final canAlways =
+        suggestion != null && (ref.watch(permissionsInfoProvider).asData?.value.canAlwaysAllow ?? false);
     final reason = expired
         ? context.l10n.engineerApprovalExpired
         : switch (block) {
@@ -278,13 +315,33 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                   onComputer: widget.runsOn is RunsOnComputer,
                 ),
               ],
-            ] else
+            ] else if (!planReview)
               Text(
                 pending.length > 1 ? context.l10n.chatConfirmActions : context.l10n.chatConfirmAction,
                 style: Theme.of(context).textTheme.titleSmall,
               ),
+            if (planReview) ...[
+              if (codeLook) const SizedBox(height: AuraSpacing.sm),
+              Text(
+                widget.planGoal == null || widget.planGoal!.trim().isEmpty
+                    ? context.l10n.permPlanTitle
+                    : context.l10n.permPlanFor(widget.planGoal!.trim()),
+                key: const Key('approval-plan-title'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ],
+            if (suggestion != null) ...[
+              const SizedBox(height: AuraSpacing.xs),
+              Text(
+                context.l10n.permNotCovered,
+                key: const Key('approval-not-covered'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+              ),
+            ],
             const SizedBox(height: AuraSpacing.sm),
-            if (!rowInHeadline)
+            if (planReview)
+              for (final call in pending) _PlanStepRow(call: call)
+            else if (!rowInHeadline)
             for (var i = 0; i < pending.length; i++) ...[
               if (i > 0) const SizedBox(height: AuraSpacing.md),
               _PendingCallRow(
@@ -301,7 +358,30 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                     _deselected.add(id);
                   }
                 }),
+                // ADR-085: on a several-call card, each call the server suggested a rule for can be
+                // remembered for this chat; a locked call says it always asks.
+                lock: pending.length > 1 && !ownsConfirm ? pending[i].permissionLock : null,
+                remember: pending.length > 1 &&
+                        !ownsConfirm &&
+                        !pending[i].locked &&
+                        pending[i].ruleSuggestion != null &&
+                        pending[i].approvalId != null
+                    ? _rememberChat.contains(pending[i].approvalId)
+                    : null,
+                onRemember: (value) => setState(() {
+                  final id = pending[i].approvalId;
+                  if (id == null) return;
+                  if (value) {
+                    _rememberChat.add(id);
+                  } else {
+                    _rememberChat.remove(id);
+                  }
+                }),
               ),
+            ],
+            if (singleLocked) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              _LockNote(lock: single.permissionLock),
             ],
             if (widget.runsOn case final runsOn?) ...[
               const SizedBox(height: AuraSpacing.sm),
@@ -350,11 +430,89 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
               ),
             ],
             const SizedBox(height: AuraSpacing.md),
+            if (planReview)
+              _AnswerColumn(children: [
+                if (!hideApprove)
+                  AuraButton(
+                    key: const Key('approval-plan-approve'),
+                    label: context.l10n.permPlanApprove,
+                    expand: true,
+                    onPressed: canPress ? () => _approve(toConfirm) : null,
+                  ),
+                if (!_giving)
+                  AuraButton(
+                    key: const Key('approval-plan-change'),
+                    label: context.l10n.permPlanChange,
+                    expand: true,
+                    variant: AuraButtonVariant.secondary,
+                    onPressed: _sending || streaming || confirmable.isEmpty ? null : () => setState(() => _giving = true),
+                  ),
+                AuraButton(
+                  key: const Key('approval-deny'),
+                  label: context.l10n.permDeny,
+                  expand: true,
+                  variant: AuraButtonVariant.ghost,
+                  onPressed: _sending ? null : (widget.onCancel ?? () => _reject(pending)),
+                ),
+              ])
+            else if (suggestion != null)
+              _AnswerColumn(children: [
+                if (!hideApprove) ...[
+                  _AllowForChatButton(
+                    pattern: suggestion.pattern ?? suggestion.label,
+                    onPressed: canPress ? () => _approveRemembering(single!, 'chat') : null,
+                  ),
+                  AuraButton(
+                    key: const Key('approval-allow-once'),
+                    label: context.l10n.permAllowOnce,
+                    expand: true,
+                    variant: AuraButtonVariant.secondary,
+                    onPressed: canPress ? () => _approve(toConfirm) : null,
+                  ),
+                  if (canAlways)
+                    AuraButton(
+                      key: const Key('approval-always'),
+                      label: context.l10n.permAlwaysAllow,
+                      expand: true,
+                      variant: AuraButtonVariant.secondary,
+                      onPressed: canPress ? () => _approveRemembering(single!, 'always') : null,
+                    ),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: AuraButton(
+                        key: const Key('approval-deny'),
+                        label: context.l10n.permDeny,
+                        expand: true,
+                        variant: AuraButtonVariant.secondary,
+                        onPressed: _sending ? null : (widget.onCancel ?? () => _reject(pending)),
+                      ),
+                    ),
+                    if (!_giving && !streaming) ...[
+                      const SizedBox(width: AuraSpacing.md),
+                      Expanded(
+                        child: AuraButton(
+                          key: const Key('approval-deny-explain'),
+                          label: context.l10n.permDenyExplain,
+                          expand: true,
+                          variant: AuraButtonVariant.ghost,
+                          onPressed: _sending ? null : () => setState(() => _giving = true),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ])
+            else
             Row(
               children: [
                 Expanded(
                   child: AuraButton(
-                    label: widget.approveDeny ? context.l10n.engineerDeny : context.l10n.cancel,
+                    key: newAnswers ? const Key('approval-deny') : null,
+                    label: newAnswers
+                        ? context.l10n.permDeny
+                        : (widget.approveDeny ? context.l10n.engineerDeny : context.l10n.cancel),
                     // Each takes half the card: a long label ends in an ellipsis, not an overflow.
                     expand: true,
                     variant: AuraButtonVariant.secondary,
@@ -366,24 +524,41 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                 Expanded(
                   child: AuraButton(
                     expand: true,
-                    label: toConfirm.length < pending.length
-                        ? context.l10n.chatConfirmSelected
-                        : (widget.approveDeny ? context.l10n.engineerApprove : context.l10n.commonConfirm),
+                    key: newAnswers ? const Key('approval-allow-once') : null,
+                    label: newAnswers
+                        ? context.l10n.permAllowOnce
+                        : toConfirm.length < pending.length
+                            ? context.l10n.chatConfirmSelected
+                            : (widget.approveDeny ? context.l10n.engineerApprove : context.l10n.commonConfirm),
                     onPressed: !canPress
                         ? null
                         : (widget.onConfirm ??
-                            () => ref
-                                .read(chatViewModelProvider.notifier)
-                                .confirmTools(toConfirm, conversationId: widget.conversationId)),
+                            () => _approve(toConfirm, remember: [
+                                  for (final c in toConfirm)
+                                    if (c.approvalId != null &&
+                                        !c.locked &&
+                                        c.ruleSuggestion != null &&
+                                        _rememberChat.contains(c.approvalId))
+                                      ApprovalRemember(
+                                        approvalId: c.approvalId!,
+                                        scope: 'chat',
+                                        pattern: c.ruleSuggestion!.pattern,
+                                      ),
+                                ])),
                   ),
                 ),
               ],
             ),
             // Free-text feedback goes to the server's plan reviser, which only a chat turn's held
             // plan has; a caller with its own confirm path (live voice) has none.
-            if (!ownsConfirm && confirmable.isNotEmpty && !streaming) ...[
+            // A locked call has nothing to explain to a planner: it is allowed once or denied.
+            if (!ownsConfirm && confirmable.isNotEmpty && !streaming && !singleLocked) ...[
               const SizedBox(height: AuraSpacing.sm),
-              if (!_giving)
+              // The plan card and the remembered answers have their own "Change plan" / "Deny and
+              // explain" button; the field below opens from it.
+              if (!_giving && (planReview || suggestion != null))
+                const SizedBox.shrink()
+              else if (!_giving)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: AuraButton(
@@ -500,6 +675,9 @@ class _PendingCallRow extends StatelessWidget {
     required this.selected,
     required this.selectable,
     required this.onToggle,
+    this.lock,
+    this.remember,
+    this.onRemember,
   });
 
   final PendingToolCall call;
@@ -507,11 +685,37 @@ class _PendingCallRow extends StatelessWidget {
   final bool selectable;
   final ValueChanged<bool> onToggle;
 
+  /// ADR-085: why this call always asks, shown under it; null for none.
+  final String? lock;
+
+  /// ADR-085: the state of this row's "Remember for this chat" switch; null shows no switch.
+  final bool? remember;
+  final ValueChanged<bool>? onRemember;
+
   @override
   Widget build(BuildContext context) {
-    final Widget summary = call.headline == null || call.headline!.isEmpty
+    Widget summary = call.headline == null || call.headline!.isEmpty
         ? _PendingCallSummary(call: call)
         : HeadlinedCall(call: call);
+    final suggestion = call.ruleSuggestion;
+    if (lock != null || (remember != null && suggestion != null)) {
+      summary = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          summary,
+          if (lock != null) ...[
+            const SizedBox(height: AuraSpacing.xs),
+            _LockNote(lock: lock, compact: true),
+          ] else if (remember != null && suggestion != null)
+            _RememberSwitch(
+              value: remember!,
+              rule: suggestion.label,
+              // Only a selected call is approved, so only its rule can be saved.
+              onChanged: selected ? onRemember : null,
+            ),
+        ],
+      );
+    }
     if (!selectable) return summary;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -519,6 +723,220 @@ class _PendingCallRow extends StatelessWidget {
         Checkbox(value: selected, onChanged: (v) => onToggle(v ?? true)),
         Expanded(child: summary),
       ],
+    );
+  }
+}
+
+/// "Remember for this chat", with the rule it saves in code type, left to right in either language.
+class _RememberSwitch extends StatelessWidget {
+  const _RememberSwitch({required this.value, required this.rule, required this.onChanged});
+
+  final bool value;
+  final String rule;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    return MergeSemantics(
+      child: Row(
+        key: Key('approval-remember-$rule'),
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.permRememberForChat, style: Theme.of(context).textTheme.bodySmall),
+                Semantics(
+                  label: l10n.permRuleWillSave(rule),
+                  excludeSemantics: true,
+                  child: LtrContent(
+                    child: Text(rule, style: AuraTypography.code(palette, fontSize: 12, color: palette.textSecondary)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+/// ADR-085: a call on the always-asks list. Says why and that no rule can skip it.
+class _LockNote extends StatelessWidget {
+  const _LockNote({required this.lock, this.compact = false});
+
+  final String? lock;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final note = Text(
+      compact ? '${permissionLockLabel(l10n, lock)}. ${l10n.permLockNote}' : l10n.permLockNote,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+    );
+    return Container(
+      key: const Key('approval-lock-note'),
+      padding: EdgeInsets.all(compact ? AuraSpacing.xs : AuraSpacing.sm),
+      decoration: BoxDecoration(
+        color: palette.danger.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AuraRadius.sm),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.lock_outline, size: 16, color: palette.danger),
+          const SizedBox(width: AuraSpacing.xs),
+          Expanded(
+            child: compact
+                ? note
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        permissionLockLabel(l10n, lock),
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      note,
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The answers stacked full width, one above the other, as the phone design has them.
+class _AnswerColumn extends StatelessWidget {
+  const _AnswerColumn({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const SizedBox(height: AuraSpacing.sm),
+            child,
+          ],
+        ],
+      );
+}
+
+/// "Allow for this chat" with the pattern it saves under it, the card's primary answer.
+class _AllowForChatButton extends StatelessWidget {
+  const _AllowForChatButton({required this.pattern, required this.onPressed});
+
+  final String pattern;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final enabled = onPressed != null;
+    final fg = enabled ? palette.onBrand : palette.textDisabled;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '${l10n.permAllowChat}, ${l10n.permRuleWillSave(pattern)}',
+      excludeSemantics: true,
+      child: Material(
+        color: enabled ? palette.brandFill : palette.surfaceVariant,
+        borderRadius: BorderRadius.circular(AuraRadius.md),
+        child: InkWell(
+          key: const Key('approval-allow-chat'),
+          borderRadius: BorderRadius.circular(AuraRadius.md),
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.sm),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    l10n.permAllowChat,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(color: fg),
+                  ),
+                  const SizedBox(height: 2),
+                  LtrContent(
+                    child: Text(
+                      pattern,
+                      key: const Key('approval-allow-chat-pattern'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AuraTypography.code(palette, fontSize: 12, color: fg),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One step of a plan held for review: what it does, and whether it runs once the plan is approved
+/// or still asks (a step on the always-asks list).
+class _PlanStepRow extends StatelessWidget {
+  const _PlanStepRow({required this.call});
+
+  final PendingToolCall call;
+
+  static String _describe(PendingToolCall call) {
+    final headline = call.headline?.trim();
+    if (headline != null && headline.isNotEmpty) return headline;
+    final command = call.arguments['command'] ?? call.arguments['path'] ?? call.arguments['repo'];
+    return command == null ? call.tool : '${call.tool}: $command';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final asks = call.locked;
+    final text = _describe(call);
+    return Padding(
+      key: Key('approval-plan-step-${call.approvalId ?? call.callId ?? call.tool}'),
+      padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            asks ? Icons.help_outline : Icons.check_circle_outline,
+            size: 18,
+            color: asks ? palette.warning : palette.success,
+          ),
+          const SizedBox(width: AuraSpacing.sm),
+          Expanded(
+            // A command or path reads left to right inside an Arabic card.
+            child: Text(
+              text,
+              textDirection: directionOfText(text) ?? Directionality.of(context),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          const SizedBox(width: AuraSpacing.sm),
+          Text(
+            asks ? l10n.permPlanAsks : l10n.permPlanRuns,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: asks ? palette.warning : palette.textSecondary,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }

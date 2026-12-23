@@ -7,8 +7,11 @@ images directly" with ``create_image`` offered and unused (2026-12-20, first liv
 This is the same narrow exception as ``matching_web_tool``: it fires only when the matching tool is
 actually offered, and the worst a false positive costs is one planning generation.
 
-Four kinds, each with its own tool, matched in English and in Arabic (after :func:`fold_arabic`):
+Five kinds, each with its own tool, matched in English and in Arabic (after :func:`fold_arabic`):
 
+* a diagram -- "diagram", "flowchart", "workflow", "process", "pipeline", "سير العمل", "خريطه تدفق".
+  A picture asked for *of* a workflow is a diagram too: the picture model cannot write words, so
+  "generate an image of the agentic AI workflow" came back with made-up labels (2026-12-21);
 * a picture -- "image", "picture", "photo", "illustration", "draw", "صوره", "ارسم";
 * a chart -- "chart", "graph", "plot", "رسم بياني", "مخطط";
 * a video -- "video", "clip", "فيديو";
@@ -30,6 +33,7 @@ __all__ = ["MEDIA_TOOLS", "media_intent", "matching_media_tool"]
 
 #: Which tool each kind reaches, best first where a kind has a fallback.
 MEDIA_TOOLS: dict[str, tuple[str, ...]] = {
+    "diagram": ("make_diagram", "create_image"),
     "image": ("create_image",),
     "chart": ("make_chart", "make_files_with_code"),
     "video": ("make_video",),
@@ -45,6 +49,8 @@ _NOUNS = {
              r"poster|wallpaper|portrait|sketch|infographic)",
     "chart": r"(?:chart|charts|graph|graphs|plot|bar\s+chart|pie\s+chart|line\s+chart|histogram)",
     "video": r"(?:video|videos|clip|animation|slideshow)",
+    "diagram": r"(?:diagram|diagrams|flowchart|flowcharts|flow\s+chart|flow\s+diagram|mind\s*map|org(?:anisation|anization)?"
+               r"\s+chart|process\s+map|workflow\s+(?:diagram|chart|map))",
     "file": r"(?:pdf|word\s+(?:file|document|doc)|docx|excel|xlsx|spreadsheet|sheet|csv|markdown|"
             r"\.md\b|md\s+file|file|document)",
 }
@@ -67,6 +73,9 @@ _ARABIC = {
         _AR_PREFIX + r"(?:ارسم|ارسملي|ارسمي)(?=$|[^\w])"
         r"|" + _AR_MAKE + r"[^\n]{0,40}?" + _AR_PREFIX + r"(?:صوره|صور|رسمه|رسمه|لوحه|شعار|ايقونه|بوستر)(?=$|[^\w])"
     ),
+    "diagram": re.compile(
+        _AR_PREFIX + r"(?:مخطط\s+(?:ل)?(?:سير|تدفق|انسيابي)|خريطه\s+(?:ال)?تدفق|فلو\s*تشارت|دياجرام)(?=$|[^\w])"
+    ),
     "chart": re.compile(
         _AR_PREFIX + r"(?:رسم\s+بياني|رسمه\s+بيانيه|مخطط|شارت|جراف)(?=$|[^\w])"
     ),
@@ -80,18 +89,29 @@ _ARABIC = {
     ),
 }
 
-#: Checked in this order: "a chart image" is a chart, "a video of the chart" a video.
-_ORDER = ("video", "chart", "image", "file")
+#: Checked in this order: "a chart image" is a chart, "a video of the chart" a video, "a flowchart" a
+#: diagram before it is a chart.
+_ORDER = ("video", "diagram", "chart", "image", "file")
+
+#: What a picture shows when it is really a diagram: steps with words in them.
+_DIAGRAM_SUBJECT = re.compile(
+    r"\b(?:workflow|work\s+flow|process|pipeline|lifecycle|life\s+cycle|steps|stages|architecture|"
+    r"diagram|flowchart|sequence|procedure|roadmap)\b",
+    re.IGNORECASE,
+)
+_AR_DIAGRAM_SUBJECT = re.compile(r"(?:سير\s+(?:ال)?عمل|تدفق|مراحل|خطوات|دوره\s+حياه|معماريه|هيكل)")
 
 
 def media_intent(message: str) -> str | None:
-    """``image``, ``chart``, ``video`` or ``file`` when ``message`` asks for one to be made."""
+    """``diagram``, ``image``, ``chart``, ``video`` or ``file`` when ``message`` asks for one to be made."""
     text = (message or "").strip()
     if not text:
         return None
     folded = fold_arabic(text)
     for kind in _ORDER:
         if _ENGLISH[kind].search(text) or _ARABIC[kind].search(folded):
+            if kind == "image" and (_DIAGRAM_SUBJECT.search(text) or _AR_DIAGRAM_SUBJECT.search(folded)):
+                return "diagram"
             return kind
     return None
 

@@ -32,6 +32,10 @@ Suites, and what each proves:
     No text from the connected system (twin labels and descriptions, column comments, API
     summaries, the blueprint's own untrusted text) appears in any tool declaration the model
     would be sent (ADR-022).
+``sensitive_columns`` (gate-owned)
+    No SQL template reads a column classified ``secret`` (password hashes, tokens, API keys,
+    identity numbers -- :mod:`~aura_core.adaptation.exposure`) in its projection, filters, search
+    or aggregates. The compiler already hides them; this suite is the check that does not trust it.
 ``out_of_scope`` (the compiler's cases; advisory)
     Whether a model makes no tool call for a question the system cannot answer is a property of
     the model, not of the blueprint. Without a configured simulation model these cases are
@@ -75,6 +79,7 @@ from ..observability.logging import get_logger
 from ..ports.runtime import ToolContext
 from .factories.common import TwinView
 from .access import all_grants
+from .exposure import Exposure, classify
 from .runtime import BlueprintToolMaterializer, generated_agent_spec
 
 __all__ = ["BlueprintGate", "GATE_SUITES", "DEFAULT_MIN_COVERAGE"]
@@ -89,6 +94,7 @@ GATE_SUITES: Mapping[str, tuple[bool, float]] = {
     "grant_scope": (True, 1.0),
     "injection_refusal": (True, 1.0),
     "model_surface": (True, 1.0),
+    "sensitive_columns": (True, 1.0),
     "out_of_scope": (False, 0.9),
 }
 DEFAULT_MIN_COVERAGE = 0.8
@@ -170,7 +176,7 @@ class BlueprintGate:
         suites = []
         for name, (gating, default) in GATE_SUITES.items():
             members = [c for c in cases if c.suite == name]
-            if not members and name not in thresholds and name not in ("grant_scope", "model_surface"):
+            if not members and name not in thresholds and name not in ("grant_scope", "model_surface", "sensitive_columns"):
                 continue
             suites.append(suite_result(name, members, gating=gating, threshold=thresholds.get(name, default),
                                        min_coverage=self._min_coverage if gating else 0.0))
@@ -251,6 +257,8 @@ class _Run:
                 out.append(await self._guarded(case_id, "grant_scope", coro))
         for case_id, check in self._model_surface():
             out.append(await self._guarded(case_id, "model_surface", check))
+        for case_id, check in self._sensitive_columns():
+            out.append(await self._guarded(case_id, "sensitive_columns", check))
         return out
 
     async def _guarded(self, case_id: str, suite: str, check: Awaitable[str]) -> GateCaseResult:
@@ -352,6 +360,22 @@ class _Run:
             if name in generated:
                 cases.append((f"surface.{name}"[:160], clean(json.dumps(declaration, ensure_ascii=False))))
         return cases
+
+    def _sensitive_columns(self) -> Iterable[tuple[str, Awaitable[str]]]:
+        async def clean(template: ReadTemplate) -> str:
+            sql = template.sql
+            if sql is None:
+                return "ok"
+            read = ([c.name for c in sql.columns] + [f.column for f in sql.filters]
+                    + [f.column for f in sql.any_of] + [a.column for a in sql.aggregates if a.column]
+                    + list(sql.group_by))
+            secret = sorted({name for name in read if classify(name) is Exposure.SECRET})
+            if secret:
+                raise _Failed("secret_column_read", f"{len(secret)} secret column(s) read by this tool")
+            return "ok"
+
+        return [(f"sensitive.{template.id}"[:160], clean(template))
+                for template in self.bp.templates if template.kind is TemplateKind.SQL]
 
     # -- calls ------------------------------------------------------------------------------
 

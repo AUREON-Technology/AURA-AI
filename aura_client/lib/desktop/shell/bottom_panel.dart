@@ -1,6 +1,7 @@
 /// Bottom panel for Desktop IDE (docs/design/aura-ide/bottom-panels.jpg).
 ///
-/// Tabs for Terminal, Problems, Debug Console and Output; Ports and Comments, which are not built
+/// Tabs for Terminal, Problems, Debug Console, Output and Jobs (the Engineer's background commands,
+/// ADR-085); Ports and Comments, which are not built
 /// yet, greyed beside them; and the button that hides the panel.
 library;
 
@@ -14,6 +15,7 @@ import 'package:aura_client/desktop/diagnostics/diagnostics_notifier.dart';
 import 'package:aura_client/desktop/diagnostics/problems_panel.dart';
 import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
+import 'package:aura_client/desktop/jobs/jobs_panel.dart';
 import 'package:aura_client/desktop/output/output_panel.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
@@ -27,6 +29,7 @@ int bottomTabIndex(BottomTab tab) => switch (tab) {
       BottomTab.problems => 1,
       BottomTab.debugConsole => 2,
       BottomTab.output => 3,
+      BottomTab.jobs => 4,
     };
 
 class BottomPanel extends ConsumerStatefulWidget {
@@ -43,7 +46,7 @@ class _BottomPanelState extends ConsumerState<BottomPanel> with SingleTickerProv
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     // `FocusTerminalRequested` was previously published (the Ctrl+`/Cmd+` shortcut,
     // "Open in Terminal" from the Explorer's context menu) with nothing ever subscribed to it --
     // this is that missing subscriber.
@@ -106,6 +109,7 @@ class _BottomPanelState extends ConsumerState<BottomPanel> with SingleTickerProv
                               ),
                               Tab(text: context.l10n.ideBottomDebugConsole),
                               Tab(text: context.l10n.ideBottomOutput),
+                              Tab(text: context.l10n.ideBottomJobs),
                             ],
                             labelColor: palette.textPrimary,
                             unselectedLabelColor: palette.textSecondary,
@@ -158,6 +162,7 @@ class _BottomPanelState extends ConsumerState<BottomPanel> with SingleTickerProv
                 ProblemsPanel(),
                 DebugConsoleView(),
                 OutputPanel(),
+                JobsPanel(),
               ],
             ),
           ),

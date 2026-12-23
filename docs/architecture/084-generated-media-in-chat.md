@@ -57,3 +57,22 @@ and short videos. The cheapest safe way differs per kind, and some cost money pe
 - `test_no_external_inference` now allows exactly two modules naming `/ai/run`: the extraction
   adapter (ADR-038) and the image adapter.
 - AI-made video (text to video) is not built; the console says so.
+
+## Amendment (2026-12-21): after the first live picture test
+
+- **Diagrams are drawn, not pictured.** `make_diagram` draws a workflow (2 to 12 numbered steps top
+  to bottom, arrows back for loops, the exact words, Arabic right to left) with Pillow on the render
+  path, as a `chart` file counted with files. `media_intent` reads a workflow, flowchart, process or
+  diagram request, and a picture asked for *of* one, as `diagram`, which reaches `make_diagram`
+  ahead of `create_image`.
+- **Pictures are kept whole.** FLUX.1 schnell on Workers AI takes only a prompt and draws a square;
+  the square is no longer cut to the shape asked for (it lost a fifth at the top and bottom), only
+  scaled down if larger. Every prompt ends with "No words, letters, numbers or labels anywhere in the
+  picture", and the approval card shows that prompt as sent.
+- **The answer around a made file.** Tool output is fenced as data, so the tool's "say in a sentence
+  what you made" was ignored and the model wrote the request out in text. The kernel now adds two
+  SYSTEM notes (`_media_notes`): one for a call held for the OK (one line, no work done in text) and
+  one naming the *kinds* of files made (a caption only). File names stay off the SYSTEM channel.
+- **A held call is waiting, not failed.** `TurnTelemetry.tool_failed` leaves out calls held for
+  confirmation, so "A tool AURA used failed" no longer shows under a turn that only asked. The app
+  shows a held step as "Waiting for your OK", then "Approved, made below".

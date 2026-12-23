@@ -9,6 +9,7 @@ import 'package:aura_client/features/auth/presentation/delete_account_confirmati
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show NotificationBellIcon;
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
+import 'package:aura_client/core/update/presentation/app_updates_card.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'settings_groups.dart';
@@ -111,6 +112,15 @@ class SettingsPage extends ConsumerWidget {
               subtitle: l10n.approvalsTileSubtitle,
               selected: isSettingsPageOpen(context, '/approvals'),
               onTap: () => openSettingsPage(context, '/approvals'),
+            ),
+            const SettingsRowDivider(),
+            AuraListTile(
+              key: const Key('permissions-tile'),
+              icon: Icons.verified_user_outlined,
+              title: l10n.permTitle,
+              subtitle: l10n.permTileSubtitle,
+              selected: isSettingsPageOpen(context, '/permissions'),
+              onTap: () => openSettingsPage(context, '/permissions'),
             ),
             const SettingsRowDivider(),
             AuraListTile(
@@ -319,6 +329,11 @@ class SettingsPage extends ConsumerWidget {
       // The terms, privacy and refund policies, there to read again after sign-up (the
       // stores and Fawry ask for them in the app). Each opens in the browser.
       ...settingsSection(l10n.settingsSectionLegal, settingsLegalRows(context, ref)),
+      // Release-train updates from GitHub Releases (the phone; the desktop IDE has its own page).
+      if (showsAppUpdates && !isDesktopIde) ...[
+        AuraSectionLabel(l10n.updatesTitle),
+        const AuraCard(child: AppUpdatesCard()),
+      ],
       AuraSectionLabel(l10n.settingsSectionAbout),
       const AuraCard(child: SettingsAboutCard()),
       // The design ends Settings with Sign out, in the danger colour. The profile page

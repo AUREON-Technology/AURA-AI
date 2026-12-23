@@ -20,6 +20,33 @@ void main() {
 
   tearDown(() => configDir.deleteSync(recursive: true));
 
+  group('update_channel (self-update)', () {
+    test('is unset by default, and only stable or preview is read back', () {
+      expect(store.load().updateChannel, isNull);
+      for (final value in <Object?>['beta', 1, true, null, '']) {
+        file.writeAsStringSync(jsonEncode({'backend_url': 'https://a.example', 'update_channel': value}));
+        expect(store.load().updateChannel, isNull, reason: '$value');
+      }
+    });
+
+    test('saveUpdateChannel keeps the pairing and every other setting, and survives re-pairing', () {
+      store.save(DaemonConfig(backendUrl: 'https://a.example', authToken: 't', remoteControl: true));
+      store.saveUpdateChannel('preview');
+      final loaded = store.load();
+      expect(loaded.updateChannel, 'preview');
+      expect(loaded.authToken, 't');
+      expect(loaded.remoteControl, isTrue);
+      store.saveCredentials(backendUrl: 'https://b.example', authToken: 'new');
+      expect(store.load().updateChannel, 'preview');
+    });
+
+    test('an unreadable config.json is not replaced by choosing a channel', () {
+      file.writeAsStringSync('{not json');
+      expect(() => store.saveUpdateChannel('preview'), throwsA(anything));
+      expect(file.readAsStringSync(), '{not json');
+    });
+  });
+
   group('remote_terminal (decision D2, spec 12-04 O8)', () {
     test('is off by default and when the key is absent or not a JSON true', () {
       expect(store.load().remoteTerminal, isFalse);

@@ -8,7 +8,8 @@ The order of a deploy is what keeps it safe:
 1. the stored version must be ``approved`` -- i.e. a ``BLUEPRINT_DEPLOYMENT`` approval bound to
    **its digest** was granted (:meth:`approve`); a blueprint edited after review would carry a
    different digest and is refused;
-2. its tools are registered under ``bp<version>_*`` -- beside the old ones, not over them;
+2. its tools are registered under ``bp<version>_*`` (``bpc_<tag>_v<version>_*`` for a company) --
+   beside the old ones, not over them;
 3. the store moves the pointer (new version ``active``, old ``superseded``) in one transaction;
    if that fails the new tools are unregistered and nothing else changed;
 4. the agent snapshot is swapped in one assignment;
@@ -153,15 +154,42 @@ class BlueprintDeployment:
     async def deploy(self, version: int, *, by: str) -> ActivePointer:
         """Make an ``approved`` version live (see the module docstring for the order)."""
         record = await self._require(version, BlueprintState.APPROVED)
+        self._refuse_failed_evaluation(record)
         await self._recheck_approval(record)
         return await self._go_live(record, by=by, action="deploy")
 
-    async def rollback(self, *, by: str, version: int | None = None) -> ActivePointer:
-        """Return to ``version`` (default: the previously active one), which must be superseded."""
+    def _refuse_failed_evaluation(self, record: BlueprintRecord) -> None:
+        """A version whose gate run failed does not go live while the gate enforces.
+
+        Advisory mode lets a failing version reach ``approved``; switching back to ``enforce``
+        must not leave it deployable on the strength of that earlier, weaker run."""
+        report = record.evaluation
+        if (report is not None and not report.passed and self._gate is not None
+                and getattr(self._gate, "mode", None) is GateMode.ENFORCE):
+            raise ConflictError("this version failed its evaluation and the gate is enforcing; "
+                                "compile and evaluate a new version",
+                                details={"version": record.version, "blocking": list(report.blocking())})
+
+    async def rollback(self, *, by: str, version: int | None = None,
+                       expected_active_version: int | None = None) -> ActivePointer:
+        """Return to ``version`` (default: the previously active one), which must be superseded.
+
+        ``expected_active_version``: the version the caller saw live; refused if it is not. With
+        no ``version``, a pointer that is itself the result of a rollback (its previous version is
+        newer) is refused: a second, unnamed rollback would bring back the version that was just
+        rolled back for a reason. Going forward again names that version explicitly."""
         pointer = await self._store.active(self._project_id)
+        if expected_active_version is not None and (pointer is None or pointer.version != expected_active_version):
+            raise ConflictError("the live blueprint version changed; reload and try again",
+                                details={"active": pointer.version if pointer else None,
+                                         "expected": expected_active_version})
         if version is None:
             if pointer is None or pointer.previous_version is None:
                 raise ConflictError("there is no previous blueprint version to roll back to")
+            if pointer.previous_version > pointer.version:
+                raise ConflictError("the live version is already the result of a rollback; name the "
+                                    "version to go to", details={"active": pointer.version,
+                                                                 "previous": pointer.previous_version})
             version = pointer.previous_version
         record = await self._require(version, BlueprintState.SUPERSEDED)
         await self._recheck_approval(record, allow_expired=True)
@@ -175,7 +203,7 @@ class BlueprintDeployment:
 
         Read from this process's loaded snapshot, the same one its agents and tools come from,
         so a caller is never granted against a version this worker is not serving."""
-        return expand_capabilities(capabilities, aura_role, self._grants)
+        return expand_capabilities(capabilities, aura_role, self._grants, project_id=self._project_id)
 
     # -- startup and readiness --------------------------------------------------------------
 
@@ -206,11 +234,25 @@ class BlueprintDeployment:
                 self._materializer.retire(previous)
             return True
 
+    async def unload(self) -> None:
+        """Stop serving this company: its agents leave the registry at once and its tools are
+        retired after the usual grace period. Nothing stored changes -- switching the company back
+        on reloads the live version at the next :meth:`sync`."""
+        async with self._lock:
+            previous = self._loaded_version
+            self._agents.reset(self._project_id)
+            self._grants = {}
+            self._set_loaded(None)
+            self._status = {"state": "disabled"}
+            if previous is not None:
+                self._materializer.retire(previous)
+                self._observe_active(0)
+
     async def _load(self) -> None:
         try:
             pointer = await self._store.active(self._project_id)
             if pointer is None:
-                self._agents.reset()
+                self._agents.reset(self._project_id)
                 self._grants = {}
                 self._set_loaded(None)
                 self._status = {"state": "core_only"}
@@ -232,7 +274,7 @@ class BlueprintDeployment:
             # readiness reports the degradation so an operator notices.
             logger.warning("active blueprint failed to load; running core-only",
                            extra={"error": type(exc).__name__})
-            self._agents.reset()
+            self._agents.reset(self._project_id)
             self._grants = {}
             self._set_loaded(None)
             self._status = {"state": "degraded", "reason": type(exc).__name__}
@@ -260,10 +302,15 @@ class BlueprintDeployment:
             else:  # reused a retiring version's tools: put its retirement back
                 self._materializer.retire(record.version)
             raise
+        loaded = self._loaded_version
         self._swap_agents(record)
         self._set_loaded(record.version)
         if previous is not None and previous.version != record.version:
             self._materializer.retire(previous.version)
+        # A worker that had not caught up yet still holds the version it last loaded, which may
+        # not be the store's previous one: retire that too, or its tools would stay callable here.
+        if loaded is not None and loaded != record.version and (previous is None or loaded != previous.version):
+            self._materializer.retire(loaded)
         self._status = {"state": "active", "version": record.version, "digest": record.digest}
         seconds = time.perf_counter() - started
         if self._metrics is not None:
@@ -305,7 +352,7 @@ class BlueprintDeployment:
         bp = record.blueprint
         names = self._materializer.registry_names(bp)
         specs = [generated_agent_spec(agent, names, blueprint=bp) for agent in bp.agents]
-        self._agents.swap(specs, version=record.version, digest=record.digest)
+        self._agents.swap(specs, version=record.version, digest=record.digest, project_id=self._project_id)
         self._grants = grants_by_aura_role(bp)
 
     async def _require(self, version: int, state: BlueprintState) -> BlueprintRecord:

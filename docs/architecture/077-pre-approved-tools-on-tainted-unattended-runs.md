@@ -189,3 +189,16 @@ approvals and team-scoped runs (R13a, WP-TL-09), and the agent-setup screen. A c
 
 Section 5 is enforced as written: no deletes, nothing declared to always ask, no Engineer tools. To widen it, edit
 `preapproval_refusal` and the pinned set in `tests/unit/test_tool_preapprovals_domain.py`.
+
+**Update 2026-12-22 (WP-TL-03, FR-TL-04).** `tests/architecture/test_unattended_flag_producers.py` pins who may pass
+`unattended=`: a list of modules, empty today, that the runner for schedules and triggers must add itself to in the
+same change. A new producer anywhere else fails it. What exists on `main` and what does not: the task queue
+(`tasks/runner.py`) runs one-off background tasks and can hold a call as `AWAITING_APPROVAL` with a push, but it is
+not a recurring schedule or trigger run (condition 1 of section 1), so it deliberately does not pass the flag, and
+`TurnRequest` has no such field (pinned by `test_tool_preapprovals_scope.py`). Still not built, and blocked on the
+schedule/trigger runner (KAN-284): the flag's real producer, expiry of held calls (before the next occurrence, 24 h
+for triggers; a late approval refused), and the run-summary flag (UX-TL-04).
+
+**Owner decision, 2026-12-22:** the one-off task queue is not an unattended run and does not get the flag. It waits for the real
+runner for schedules and triggers (KAN-284). Until then the pre-approval branch stays dormant in production.
+

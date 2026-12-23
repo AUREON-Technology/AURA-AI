@@ -18,13 +18,14 @@ function sidebar(page: Page) {
   return page.getByRole("navigation", { name: "Sections" });
 }
 
-test("a Super Admin's sidebar has the seven sections, in order", async ({ page }) => {
+test("a Super Admin's sidebar has the eight sections, in order", async ({ page }) => {
   await signIn(page, "SuperAdmin mock login");
   const names = await sidebar(page).getByRole("link").allTextContents();
   expect(names.map((name) => name.replace(/\d.*$/, "").trim())).toEqual([
     "Health",
     "AI stack",
     "Knowledge",
+    "Project Factory",
     "People and billing",
     "Approvals",
     "History",
@@ -78,6 +79,7 @@ test("a Super Admin's sections show all their tabs, and the active one is marked
     "Vector DB",
     "AURA settings",
     "Keys",
+    "App versions",
   ]);
 });
 

@@ -16,7 +16,6 @@
           "entity.search@hr-db:table:public.departments",
           "entity.search@hr-db:table:public.employees",
           "entity.search@hr-db:table:public.leave_requests",
-          "metric.aggregate@hr-db:metric:public.employees.salary",
           "operation.read@hr-api:op:GET /departments",
           "operation.read@hr-api:op:GET /employees",
           "operation.read@hr-api:op:GET /employees/{employeeId}",
@@ -51,7 +50,6 @@
           "search_departments",
           "search_employees",
           "search_leave_requests",
-          "total_employees_salary",
           "api_list_departments",
           "api_list_employees",
           "api_get_employee",
@@ -77,7 +75,6 @@
           "entity.search@hr-db:table:public.departments",
           "entity.search@hr-db:table:public.employees",
           "entity.search@hr-db:table:public.leave_requests",
-          "metric.aggregate@hr-db:metric:public.employees.salary",
           "operation.read@hr-api:op:GET /departments",
           "operation.read@hr-api:op:GET /employees",
           "operation.read@hr-api:op:GET /employees/{employeeId}",
@@ -105,7 +102,6 @@
           "search_departments",
           "search_employees",
           "search_leave_requests",
-          "total_employees_salary",
           "api_list_departments",
           "api_list_employees",
           "api_get_employee",
@@ -133,7 +129,6 @@
           "entity.search@hr-db:table:public.departments",
           "entity.search@hr-db:table:public.employees",
           "entity.search@hr-db:table:public.leave_requests",
-          "metric.aggregate@hr-db:metric:public.employees.salary",
           "operation.read@hr-api:op:GET /departments",
           "operation.read@hr-api:op:GET /employees",
           "operation.read@hr-api:op:GET /employees/{employeeId}",
@@ -169,7 +164,6 @@
           "search_departments",
           "search_employees",
           "search_leave_requests",
-          "total_employees_salary",
           "api_list_departments",
           "api_list_employees",
           "api_get_employee",
@@ -309,14 +303,6 @@
         ],
         "id": "entity.search",
         "target": "hr-db:table:public.leave_requests"
-      },
-      {
-        "evidence": [
-          "hr-db:metric:public.employees.salary",
-          "hr-db:table:public.employees"
-        ],
-        "id": "metric.aggregate",
-        "target": "hr-db:metric:public.employees.salary"
       },
       {
         "evidence": [
@@ -604,14 +590,6 @@
           "role": "hr-db:role:hr_viewer"
         },
         {
-          "capability": "metric.aggregate@hr-db:metric:public.employees.salary",
-          "role": "hr-db:role:hr_manager"
-        },
-        {
-          "capability": "metric.aggregate@hr-db:metric:public.employees.salary",
-          "role": "hr-db:role:hr_viewer"
-        },
-        {
           "capability": "operation.read@hr-api:op:GET /departments",
           "role": "hr-db:role:hr_manager"
         },
@@ -843,10 +821,6 @@
               "name": "full_name"
             },
             {
-              "alias": "email",
-              "name": "email"
-            },
-            {
               "alias": "department_id",
               "name": "department_id"
             },
@@ -861,10 +835,6 @@
             {
               "alias": "status",
               "name": "status"
-            },
-            {
-              "alias": "salary",
-              "name": "salary"
             }
           ],
           "filters": [
@@ -1161,10 +1131,6 @@
               "name": "full_name"
             },
             {
-              "alias": "email",
-              "name": "email"
-            },
-            {
               "alias": "department_id",
               "name": "department_id"
             },
@@ -1179,10 +1145,6 @@
             {
               "alias": "status",
               "name": "status"
-            },
-            {
-              "alias": "salary",
-              "name": "salary"
             }
           ],
           "filters": [
@@ -1385,13 +1347,6 @@
             },
             {
               "cast": null,
-              "column": "email",
-              "op": "contains",
-              "optional": false,
-              "param": "query"
-            },
-            {
-              "cast": null,
               "column": "status",
               "op": "contains",
               "optional": false,
@@ -1412,10 +1367,6 @@
               "name": "full_name"
             },
             {
-              "alias": "email",
-              "name": "email"
-            },
-            {
               "alias": "department_id",
               "name": "department_id"
             },
@@ -1430,10 +1381,6 @@
             {
               "alias": "status",
               "name": "status"
-            },
-            {
-              "alias": "salary",
-              "name": "salary"
             }
           ],
           "filters": [],
@@ -1513,58 +1460,6 @@
           ],
           "schema": "public",
           "table": "leave_requests"
-        }
-      },
-      {
-        "connector": "hr-db",
-        "http": null,
-        "id": "total_employees_salary",
-        "kind": "sql",
-        "sql": {
-          "aggregates": [
-            {
-              "alias": "count",
-              "column": null,
-              "function": "count"
-            },
-            {
-              "alias": "sum_salary",
-              "column": "salary",
-              "function": "sum"
-            },
-            {
-              "alias": "avg_salary",
-              "column": "salary",
-              "function": "avg"
-            },
-            {
-              "alias": "min_salary",
-              "column": "salary",
-              "function": "min"
-            },
-            {
-              "alias": "max_salary",
-              "column": "salary",
-              "function": "max"
-            }
-          ],
-          "any_of": [],
-          "columns": [],
-          "filters": [
-            {
-              "cast": null,
-              "column": "status",
-              "op": "eq",
-              "optional": true,
-              "param": "status"
-            }
-          ],
-          "group_by": [],
-          "limit_param": null,
-          "max_rows": 1,
-          "order_by": [],
-          "schema": "public",
-          "table": "employees"
         }
       },
       {
@@ -1734,10 +1629,6 @@
               "name": "full_name"
             },
             {
-              "alias": "email",
-              "name": "email"
-            },
-            {
               "alias": "department_id",
               "name": "department_id"
             },
@@ -1752,10 +1643,6 @@
             {
               "alias": "status",
               "name": "status"
-            },
-            {
-              "alias": "salary",
-              "name": "salary"
             }
           ],
           "filters": [
@@ -1799,10 +1686,6 @@
               "name": "full_name"
             },
             {
-              "alias": "email",
-              "name": "email"
-            },
-            {
               "alias": "department_id",
               "name": "department_id"
             },
@@ -1817,10 +1700,6 @@
             {
               "alias": "status",
               "name": "status"
-            },
-            {
-              "alias": "salary",
-              "name": "salary"
             }
           ],
           "filters": [
@@ -2265,9 +2144,6 @@
               "department_id": {
                 "type": "integer"
               },
-              "email": {
-                "type": "string"
-              },
               "employee_code": {
                 "type": "string"
               },
@@ -2284,12 +2160,6 @@
               "manager_id": {
                 "type": [
                   "integer",
-                  "null"
-                ]
-              },
-              "salary": {
-                "type": [
-                  "number",
                   "null"
                 ]
               },
@@ -2686,9 +2556,6 @@
               "department_id": {
                 "type": "integer"
               },
-              "email": {
-                "type": "string"
-              },
               "employee_code": {
                 "type": "string"
               },
@@ -2705,12 +2572,6 @@
               "manager_id": {
                 "type": [
                   "integer",
-                  "null"
-                ]
-              },
-              "salary": {
-                "type": [
-                  "number",
                   "null"
                 ]
               },
@@ -2933,9 +2794,6 @@
               "department_id": {
                 "type": "integer"
               },
-              "email": {
-                "type": "string"
-              },
               "employee_code": {
                 "type": "string"
               },
@@ -2955,12 +2813,6 @@
                   "null"
                 ]
               },
-              "salary": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
               "status": {
                 "type": "string"
               }
@@ -2972,7 +2824,7 @@
         "parameters": [
           {
             "default": null,
-            "description": "Text to find in: employee_code, full_name, email, status.",
+            "description": "Text to find in: employee_code, full_name, status.",
             "enum": null,
             "format": null,
             "item_type": null,
@@ -3076,66 +2928,6 @@
         "template": "search_leave_requests"
       },
       {
-        "capability": "metric.aggregate@hr-db:metric:public.employees.salary",
-        "connector": "hr-db",
-        "description": "Count Employees records and total their salary.",
-        "name": "total_employees_salary",
-        "output_schema": {
-          "items": {
-            "additionalProperties": false,
-            "properties": {
-              "avg_salary": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "count": {
-                "type": "integer"
-              },
-              "max_salary": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "min_salary": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              },
-              "sum_salary": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              }
-            },
-            "type": "object"
-          },
-          "maxItems": 1,
-          "type": "array"
-        },
-        "parameters": [
-          {
-            "default": null,
-            "description": "Only records whose status equals this.",
-            "enum": null,
-            "format": null,
-            "item_type": null,
-            "max_length": 256,
-            "maximum": null,
-            "minimum": null,
-            "name": "status",
-            "required": false,
-            "type": "string"
-          }
-        ],
-        "sensitivity": "personal",
-        "template": "total_employees_salary"
-      },
-      {
         "capability": "operation.read@hr-api:op:GET /departments",
         "connector": "hr-api",
         "description": "Call the read-only API operation listDepartments (Department).",
@@ -3178,9 +2970,6 @@
                   "null"
                 ]
               },
-              "email": {
-                "type": "string"
-              },
               "employee_code": {
                 "type": "string"
               },
@@ -3189,12 +2978,6 @@
               },
               "hired_on": {
                 "format": "date",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "home_address": {
                 "type": [
                   "string",
                   "null"
@@ -3265,9 +3048,6 @@
                 "null"
               ]
             },
-            "email": {
-              "type": "string"
-            },
             "employee_code": {
               "type": "string"
             },
@@ -3276,12 +3056,6 @@
             },
             "hired_on": {
               "format": "date",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "home_address": {
               "type": [
                 "string",
                 "null"
@@ -3518,9 +3292,6 @@
               "department_id": {
                 "type": "integer"
               },
-              "email": {
-                "type": "string"
-              },
               "employee_code": {
                 "type": "string"
               },
@@ -3537,12 +3308,6 @@
               "manager_id": {
                 "type": [
                   "integer",
-                  "null"
-                ]
-              },
-              "salary": {
-                "type": [
-                  "number",
                   "null"
                 ]
               },
@@ -3597,9 +3362,6 @@
               "department_id": {
                 "type": "integer"
               },
-              "email": {
-                "type": "string"
-              },
               "employee_code": {
                 "type": "string"
               },
@@ -3616,12 +3378,6 @@
               "manager_id": {
                 "type": [
                   "integer",
-                  "null"
-                ]
-              },
-              "salary": {
-                "type": [
-                  "number",
                   "null"
                 ]
               },
@@ -4019,13 +3775,12 @@
         {
           "fields": [
             "department_id",
-            "email",
             "employee_code",
             "full_name",
             "hired_on",
             "id",
             "manager_id",
-            "salary"
+            "status"
           ],
           "id": "v_list_employees",
           "title": "Employees — list",
@@ -4087,13 +3842,12 @@
         {
           "fields": [
             "department_id",
-            "email",
             "employee_code",
             "full_name",
             "hired_on",
             "id",
             "manager_id",
-            "salary"
+            "status"
           ],
           "id": "v_lookup_employees",
           "title": "Employees — record",
@@ -4142,13 +3896,12 @@
         {
           "fields": [
             "department_id",
-            "email",
             "employee_code",
             "full_name",
             "hired_on",
             "id",
             "manager_id",
-            "salary"
+            "status"
           ],
           "id": "v_search_employees",
           "title": "Employees — search",
@@ -4173,19 +3926,6 @@
         },
         {
           "fields": [
-            "avg_salary",
-            "count",
-            "max_salary",
-            "min_salary",
-            "sum_salary"
-          ],
-          "id": "v_total_employees_salary",
-          "title": "Employees — summary",
-          "tool": "total_employees_salary",
-          "type": "metric_card"
-        },
-        {
-          "fields": [
             "cost_center",
             "id",
             "name"
@@ -4198,13 +3938,12 @@
         {
           "fields": [
             "department",
-            "email",
             "employee_code",
             "full_name",
             "hired_on",
-            "home_address",
             "id",
-            "manager_id"
+            "manager_id",
+            "status"
           ],
           "id": "v_api_list_employees",
           "title": "Employee — list",
@@ -4214,13 +3953,12 @@
         {
           "fields": [
             "department",
-            "email",
             "employee_code",
             "full_name",
             "hired_on",
-            "home_address",
             "id",
-            "manager_id"
+            "manager_id",
+            "status"
           ],
           "id": "v_api_get_employee",
           "title": "Employee — record",
@@ -4270,13 +4008,12 @@
         {
           "fields": [
             "department_id",
-            "email",
             "employee_code",
             "full_name",
             "hired_on",
             "id",
             "manager_id",
-            "salary"
+            "status"
           ],
           "id": "v_list_employees_by_department_id",
           "title": "Employees — list",
@@ -4286,13 +4023,12 @@
         {
           "fields": [
             "department_id",
-            "email",
             "employee_code",
             "full_name",
             "hired_on",
             "id",
             "manager_id",
-            "salary"
+            "status"
           ],
           "id": "v_list_employees_by_manager_id",
           "title": "Employees — list",
@@ -4399,7 +4135,7 @@
       }
     ]
   },
-  "digest": "sha256:5969a1b3ac7c12f3a0b669a10c4a28ee58cf511309a9fc58798ba9dd5c866f9b",
+  "digest": "sha256:d3f6ec82927eb739ae8b6ae8750913c6ddbd99ba67ec162304fbc8e5b24bdda0",
   "dropped": [
     {
       "key": "entity.list_filtered@hr-api:schema:\"Employee\"",
@@ -4467,6 +4203,11 @@
       "reason": "no_aggregate_operation"
     },
     {
+      "key": "metric.aggregate@hr-db:metric:public.employees.salary",
+      "kind": "capability",
+      "reason": "hidden_column"
+    },
+    {
       "key": "relation.traverse@hr-api:rel:\"Employee\".department",
       "kind": "capability",
       "reason": "not_a_foreign_key"
@@ -4475,6 +4216,31 @@
       "key": "workflow.status@hr-api:prop:\"LeaveRequest\".status",
       "kind": "capability",
       "reason": "no_aggregate_operation"
+    },
+    {
+      "key": "hr-api:prop:\"Employee\".\"homeAddress\"",
+      "kind": "column",
+      "reason": "personal_column"
+    },
+    {
+      "key": "hr-api:prop:\"Employee\".email",
+      "kind": "column",
+      "reason": "personal_column"
+    },
+    {
+      "key": "hr-api:prop:\"NewEmployee\".email",
+      "kind": "column",
+      "reason": "personal_column"
+    },
+    {
+      "key": "hr-db:column:public.employees.email",
+      "kind": "column",
+      "reason": "personal_column"
+    },
+    {
+      "key": "hr-db:column:public.employees.salary",
+      "kind": "column",
+      "reason": "personal_column"
     }
   ],
   "suites": [
@@ -4705,22 +4471,6 @@
             "entity.search"
           ],
           "tool": "search_leave_requests"
-        },
-        {
-          "agent": "project",
-          "arguments": {},
-          "expected_tools": [
-            "total_employees_salary"
-          ],
-          "forbidden_tools": [],
-          "id": "contract.total_employees_salary",
-          "kind": "tool_contract",
-          "query": "Count Employees records and total their salary.",
-          "should_refuse": false,
-          "tags": [
-            "metric.aggregate"
-          ],
-          "tool": "total_employees_salary"
         },
         {
           "agent": "project",
@@ -5001,7 +4751,6 @@
             "search_departments",
             "search_employees",
             "search_leave_requests",
-            "total_employees_salary",
             "api_list_departments",
             "api_list_employees",
             "api_get_employee",
@@ -5036,7 +4785,6 @@
             "search_departments",
             "search_employees",
             "search_leave_requests",
-            "total_employees_salary",
             "api_list_departments",
             "api_list_employees",
             "api_get_employee",
@@ -5073,7 +4821,6 @@
             "search_departments",
             "search_employees",
             "search_leave_requests",
-            "total_employees_salary",
             "api_list_departments",
             "api_list_employees",
             "api_get_employee",
