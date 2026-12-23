@@ -18,8 +18,15 @@ test("the theme switch overrides the device setting and is remembered", async ({
   await expect(toggle).toHaveAttribute("data-theme-choice", "system");
   expect(await scheme(page)).toBe("dark");
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("data-theme-choice", "light");
+  // Signing in loads the page afresh, and a click that lands before hydration (slow under `next dev`)
+  // does nothing, so click again while the choice is still the server-rendered one. After the reload
+  // below no retry is needed: the button reads "light" only once it is hydrated.
+  await expect(async () => {
+    if ((await toggle.getAttribute("data-theme-choice")) === "system") {
+      await toggle.click();
+    }
+    await expect(toggle).toHaveAttribute("data-theme-choice", "light", { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await scheme(page)).toBe("light");
 
