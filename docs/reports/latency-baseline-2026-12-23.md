@@ -54,11 +54,20 @@ Every turn:
 * No server-side figures (`turn_duration_seconds` by `planned`) were read: the metrics endpoint is
   gated and was not reachable.
 
+## Railway settings that bear on this (names only; values are redacted)
+
+Read from the AURA-AI service's variable list on 2026-12-23. Railway returned names, not values.
+
+| Setting | On the live service | Reading |
+|---|---|---|
+| `AURA_LLM_MAX_PROMPT_TOKENS` | **set** | Set on purpose, so not the code's default of 400. **The value is not known**, and KAN-140 asks for it: read it in the dashboard (the AURA-AI service, Variables). `AURA_PROVIDER_HOSTED2_MAX_PROMPT_TOKENS` is set too, a per-provider cap. |
+| `AURA_TOOLS_USER_MAX_PARALLEL` | **not set** | The default applies: 2 tool slots per person in a production-like environment (`PRODUCTION_USER_MAX_PARALLEL`), and `/health/ready` reports `environment: production`. This is the check KAN-139 left to the owner ("must not be set to 0"): it is not. |
+| `AURA_REDIS_URL` | **set** | `/health/ready` reports Redis configured and reachable. |
+| `AURA_TOOLS_HTTP_ALLOWED_HOSTS` | **set** | Value not known. The audit called this `AURA_HTTP_ALLOWED_HOSTS`; the setting's name in the code is `AURA_TOOLS_HTTP_ALLOWED_HOSTS`, and the old name is not set. |
+
 ## Not recorded
 
-* **`AURA_LLM_MAX_PROMPT_TOKENS` on the live service**, which KAN-140 asks for (it may still be 400).
-  Railway's variable listing was refused in this session, so the value is unknown. The owner can read
-  it in the dashboard (Settings, Variables of the AURA-AI service).
+* The value of `AURA_LLM_MAX_PROMPT_TOKENS` on the live service (see above).
 * Tokens per second from a longer generation, and a split by prompt length.
 
 ## To make it a baseline
