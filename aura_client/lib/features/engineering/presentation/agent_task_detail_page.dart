@@ -436,7 +436,8 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
       });
 
   Future<void> _retry() => _run(() async {
-        await ref.read(agentTaskRepositoryProvider).retry(widget.taskId);
+        final task = ref.read(agentTaskProvider(widget.taskId)).value;
+        await ref.read(agentTaskRepositoryProvider).retry(widget.taskId, clientRequestId: task?.retryKey);
         ref.invalidate(agentTaskProvider(widget.taskId));
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.agentTaskRetriedSnack)));
