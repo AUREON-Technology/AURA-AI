@@ -23,6 +23,7 @@ from dataclasses import replace
 from datetime import timedelta
 from typing import Any, Mapping, Sequence
 
+from ..domain.companies import LEGACY_PROJECT_ID
 from ..domain.connectors import (
     ConnectorDescriptor,
     ConnectorHealth,
@@ -39,7 +40,7 @@ from ..observability.logging import get_logger
 from ..ports.connectors import Connector, ConnectorFactory, ConnectorStore, CredentialVault
 from ..ports.runtime import AuditEvent, Clock
 
-__all__ = ["ConnectorRegistry", "REGISTRATION_APPROVAL_TTL"]
+__all__ = ["ConnectorRegistry", "ScopedConnectors", "REGISTRATION_APPROVAL_TTL"]
 
 logger = get_logger("adaptation.connectors")
 
@@ -86,8 +87,14 @@ class ConnectorRegistry:
             raise NotFoundError(f"unknown connector {connector_id!r}")
         return record
 
-    async def list(self, *, state: ConnectorState | None = None) -> Sequence[ConnectorRecord]:
-        return await self._store.list(state=state)
+    async def list(self, *, state: ConnectorState | None = None,
+                   project_id: str | None = None) -> Sequence[ConnectorRecord]:
+        """Connectors, optionally of one state and of one company (``None``: every company)."""
+        return await self._store.list(state=state, project_id=project_id)
+
+    def scoped(self, project_id: str) -> "ScopedConnectors":
+        """This registry as one company sees it: only its own connectors, whatever id is asked for."""
+        return ScopedConnectors(self, project_id)
 
     # ------------------------------------------------------------------------------ lifecycle
 
@@ -97,6 +104,7 @@ class ConnectorRegistry:
         *,
         secret: Credential | None,
         requested_by: str,
+        project_id: str = LEGACY_PROJECT_ID,
     ) -> tuple[ConnectorRecord, ApprovalRequest]:
         """Store the credential, record the connector and request its approval."""
         if not requested_by.strip():
@@ -123,7 +131,7 @@ class ConnectorRegistry:
                     kind=ApprovalKind.CONNECTOR_REGISTRATION,
                     summary=f"Connect {descriptor.kind} source {descriptor.id!r} ({descriptor.display_name})",
                     artefact_digest=descriptor.digest,
-                    payload=_approval_payload(descriptor),
+                    payload=_approval_payload(descriptor, project_id),
                     ttl=REGISTRATION_APPROVAL_TTL,
                     requested_by=requested_by,
                 )
@@ -133,6 +141,7 @@ class ConnectorRegistry:
                     registered_by=requested_by,
                     registered_at=self._clock.now(),
                     approval_id=approval.id,
+                    project_id=project_id,
                 )
                 await self._store.put(record)
             except BaseException:
@@ -160,7 +169,7 @@ class ConnectorRegistry:
             approval = await self._approvals.require(approval_id, expected_digest=record.descriptor.digest)
             if approval.kind is not ApprovalKind.CONNECTOR_REGISTRATION or approval.payload.get(
                 "connector_id"
-            ) != connector_id:
+            ) != connector_id or approval.payload.get("project_id", LEGACY_PROJECT_ID) != record.project_id:
                 raise ConflictError(
                     "that approval was not granted for this connector",
                     details={"approval": approval_id, "kind": str(approval.kind)},
@@ -206,7 +215,7 @@ class ConnectorRegistry:
                 kind=ApprovalKind.CONNECTOR_REGISTRATION,
                 summary=f"Reconnect {descriptor.kind} source {descriptor.id!r} ({descriptor.display_name})",
                 artefact_digest=descriptor.digest,
-                payload=_approval_payload(descriptor),
+                payload=_approval_payload(descriptor, record.project_id),
                 ttl=REGISTRATION_APPROVAL_TTL,
                 requested_by=by,
             )
@@ -314,9 +323,10 @@ class ConnectorRegistry:
             logger.debug("connector audit write failed", exc_info=True)
 
 
-def _approval_payload(descriptor: ConnectorDescriptor) -> dict[str, Any]:
+def _approval_payload(descriptor: ConnectorDescriptor, project_id: str = LEGACY_PROJECT_ID) -> dict[str, Any]:
     """What the approver sees. Everything here is non-secret by construction of the descriptor."""
     return {
+        "project_id": project_id,
         "connector_id": descriptor.id,
         "kind": str(descriptor.kind),
         "identity_mode": str(descriptor.identity_mode),
@@ -325,3 +335,70 @@ def _approval_payload(descriptor: ConnectorDescriptor) -> dict[str, Any]:
         "options": dict(descriptor.options),
         "has_credential": descriptor.secret_ref is not None,
     }
+
+
+class ScopedConnectors:
+    """One company's view of the :class:`ConnectorRegistry`.
+
+    Every read and every lifecycle step goes through the registry, but a connector that belongs to
+    another company is reported exactly as one that does not exist -- the same ``NotFoundError`` a
+    wrong id gets -- so a company's services (twin, discovery, compiler, gate, tools) can only ever
+    reach its own connectors. It offers the registry's surface for exactly that reason: it can be
+    handed to any service that took the registry.
+    """
+
+    def __init__(self, registry: ConnectorRegistry, project_id: str) -> None:
+        self._registry = registry
+        self._project_id = project_id
+
+    @property
+    def project_id(self) -> str:
+        return self._project_id
+
+    @property
+    def supported_kinds(self) -> frozenset[ConnectorKind]:
+        return self._registry.supported_kinds
+
+    async def _own(self, connector_id: str) -> ConnectorRecord:
+        record = await self._registry.get(connector_id)
+        if record.project_id != self._project_id:
+            raise NotFoundError(f"unknown connector {connector_id!r}")
+        return record
+
+    async def get(self, connector_id: str) -> ConnectorRecord:
+        return await self._own(connector_id)
+
+    async def list(self, *, state: ConnectorState | None = None) -> Sequence[ConnectorRecord]:
+        return await self._registry.list(state=state, project_id=self._project_id)
+
+    async def register(self, descriptor: ConnectorDescriptor, *, secret: Credential | None,
+                       requested_by: str) -> tuple[ConnectorRecord, ApprovalRequest]:
+        return await self._registry.register(descriptor, secret=secret, requested_by=requested_by,
+                                             project_id=self._project_id)
+
+    async def activate(self, connector_id: str, *, approval_id: str, by: str) -> ConnectorRecord:
+        await self._own(connector_id)
+        return await self._registry.activate(connector_id, approval_id=approval_id, by=by)
+
+    async def request_approval(self, connector_id: str, *, by: str) -> ApprovalRequest:
+        await self._own(connector_id)
+        return await self._registry.request_approval(connector_id, by=by)
+
+    async def disable(self, connector_id: str, *, by: str) -> ConnectorRecord:
+        await self._own(connector_id)
+        return await self._registry.disable(connector_id, by=by)
+
+    async def remove(self, connector_id: str, *, by: str) -> bool:
+        try:
+            await self._own(connector_id)
+        except NotFoundError:
+            return False
+        return await self._registry.remove(connector_id, by=by)
+
+    async def health(self, connector_id: str) -> ConnectorHealth:
+        await self._own(connector_id)
+        return await self._registry.health(connector_id)
+
+    async def open_active(self, connector_id: str) -> Connector:
+        await self._own(connector_id)
+        return await self._registry.open_active(connector_id)

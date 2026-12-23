@@ -120,7 +120,7 @@ def blueprint_impact(bp: Blueprint, base: ProjectTwin, latest: ProjectTwin) -> d
     affected: list[dict[str, Any]] = []
     for tool, deps in sorted(_tool_dependencies(bp, base).items()):
         missing = {d for d in deps if d.startswith("missing:")}
-        registry = generated_tool_name(bp.project.version, tool)
+        registry = generated_tool_name(bp.project.version, tool, bp.project.id)
         capability = next((t.capability for t in bp.tools if t.name == tool), "")
         if deps & broken or missing:
             affected.append({"tool": registry, "capability": capability, "effect": "paused"})
