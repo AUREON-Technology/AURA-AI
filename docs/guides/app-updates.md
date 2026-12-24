@@ -78,7 +78,7 @@ Nothing publishes until these exist (repository Settings):
    no reviewers, so preview publishes by itself) and `release` (give it a required reviewer).
    Put its public half (`DESKTOP_UPDATE_SIGNING_KEY=... python3 scripts/desktop_update_manifest.py
    public-key`) in the repository **variable** `DESKTOP_UPDATE_PUBLIC_KEY`. Every build bakes that
-   key in; the train refuses to publish without it.
+   key in. Without it a deploy's train is skipped with a notice, and a manual run fails.
 2. **Android keystore** (for Android builds): the four secrets `AURA_RELEASE_STORE_FILE` (base64
    of the `.jks`), `AURA_RELEASE_STORE_PASSWORD`, `AURA_RELEASE_KEY_PASSWORD`,
    `AURA_RELEASE_KEY_ALIAS`. Keep a backup of the keystore: losing it means people must uninstall
