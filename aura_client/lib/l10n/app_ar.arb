@@ -3352,5 +3352,6 @@
   "skillPicked": "{name} شغالة في المحادثة دي.",
   "skillChipLabel": "المهارة: {name}",
   "skillChipRemove": "شيل المهارة المختارة",
-  "skillChipHint": "هتفضل شغالة لحد ما تشيلها"
+  "skillChipHint": "هتفضل شغالة لحد ما تشيلها",
+  "chatContinueLast": "كمّل آخر محادثة"
 }

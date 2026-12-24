@@ -11788,5 +11788,7 @@
   "skillChipLabel": "Skill: {name}",
   "@skillChipLabel": {"placeholders": {"name": {"type": "String"}}},
   "skillChipRemove": "Remove the picked skill",
-  "skillChipHint": "Stays on until you remove it"
+  "skillChipHint": "Stays on until you remove it",
+  "chatContinueLast": "Continue your last chat",
+  "@chatContinueLast": {"description": "Card on the empty chat (Home) screen of a phone: opens the most recent conversation, whose title is shown under it"}
 }

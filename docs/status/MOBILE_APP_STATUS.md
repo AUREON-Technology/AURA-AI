@@ -8,7 +8,17 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-24 (a new chat on every opening, branch `claude/new-chat-on-open`, draft PR)
+
+Plan and manual checklist: [`new-chat-on-open_plan.md`](../plans/new-chat-on-open_plan.md). Built and tested locally; not run on a device.
+
+- The app and the web app open on a new, empty chat instead of "Default Workspace", which stays in the list with its
+  messages and is no longer listed when it has none. Nothing is stored until the first message.
+- On a phone, coming back after 5 minutes away also opens a new chat, unless something in the open one is unfinished.
+  Refreshing the web page keeps its chat.
+- Home on a phone has "Continue your last chat", which also says when that chat needs approval or was stopped.
 
 ## Update 2026-12-24 (sources under a reply, branch `claude/chat-sources-relevance`, draft PR)
 

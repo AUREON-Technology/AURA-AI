@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:aura_client/core/ai/chat_model_choice.dart';
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
@@ -13,6 +12,7 @@ import '../../finance/data/finance_repository.dart';
 import '../../health/data/health_repository.dart';
 import '../../sync/sync_engine.dart';
 import '../../tasks/data/task_repository.dart';
+import '../data/chat_opening.dart';
 import '../data/chat_repository.dart';
 import '../data/turn_meta.dart';
 import 'pending_actions_executor.dart';
@@ -81,6 +81,7 @@ class ChatViewModel extends Notifier<ChatUiState> {
   ChatUiState build() => const ChatUiState();
 
   void _startSending(String conversationId) {
+    noteChatUsed(ref, conversationId);
     state = state.copyWith(sendingIn: {...state.sendingIn, conversationId});
   }
 
@@ -100,12 +101,7 @@ class ChatViewModel extends Notifier<ChatUiState> {
     state = state.copyWith(useTools: value);
   }
 
-  void startNewSession() {
-    final newId = 'session_${DateTime.now().millisecondsSinceEpoch}';
-    // "Use for new chats too": written before the first message can be sent (the store waits for it).
-    unawaited(ref.read(chatModelChoiceStoreProvider).start(newId));
-    ref.read(activeConversationIdProvider.notifier).setSession(newId);
-  }
+  void startNewSession() => ref.read(activeConversationIdProvider.notifier).startNew();
 
   void selectSession(String sessionId) {
     ref.read(activeConversationIdProvider.notifier).setSession(sessionId);

@@ -20211,6 +20211,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stays on until you remove it'**
   String get skillChipHint;
+
+  /// Card on the empty chat (Home) screen of a phone: opens the most recent conversation, whose title is shown under it
+  ///
+  /// In en, this message translates to:
+  /// **'Continue your last chat'**
+  String get chatContinueLast;
 }
 
 class _AppLocalizationsDelegate
