@@ -698,7 +698,8 @@ class TestHistory:
 
 class TestStatusAndLogs:
     def test_status_is_small_and_says_whether_to_keep_polling(self, client) -> None:
-        live, done = _run(minutes=0, status="running"), _run(minutes=1, status="cancelled")
+        live = _run(minutes=0, status="running", updated=datetime.now(timezone.utc))
+        done = _run(minutes=1, status="cancelled")
         _seed(client, live, done)
         body = client.get(f"/api/v3/agents/runs/{live.id.value}/status", headers=ALICE).json()
         assert body["status"] == "running" and body["terminal"] is False and body["finished_at"] is None
@@ -706,7 +707,7 @@ class TestStatusAndLogs:
         assert "steps" not in body and "goal_digest" not in body
 
     def test_logs_follow_a_run_from_where_the_caller_left_off(self, client) -> None:
-        run = _run(minutes=0, status="running")
+        run = _run(minutes=0, status="running", updated=datetime.now(timezone.utc))
         _seed(client, run, steps=[_step(run, i, tool="calculator", status="ok", arguments_digest="abc123") for i in range(5)])
         first = client.get(f"/api/v3/agents/runs/{run.id.value}/logs?limit=2", headers=ALICE).json()
         assert [s["seq"] for s in first["logs"]] == [0, 1] and first["next_after_seq"] == 1 and first["terminal"] is False
