@@ -163,7 +163,7 @@ def register_run_ops(
     @router.post("/agents/runs/{run_id}/cancel", dependencies=idempotent)
     async def cancel_run(request: Request, run_id: str, caller: Any = Depends(principal)) -> Any:
         """Ask a live run to stop. Takes effect at the next step boundary (see the module notes)."""
-        await enforce_rate_limit(request, caller, "read")
+        await enforce_rate_limit(request, caller, "cancel")
         run = await owned_run(caller, run_id)
         if run.is_terminal:
             raise ConflictError(
