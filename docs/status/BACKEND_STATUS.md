@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-24, only relevant, safe sources under chat replies (branch `claude/chat-sources-relevance`, draft PR; plan [`chat-sources-relevance_plan.md`](../plans/chat-sources-relevance_plan.md); BUILT, TESTED locally (torch not installed), not deployed; no migration).** A passage must share two of a message's content words (one for a one-word question), and greetings and thanks are not looked up. Adult articles of the public library are held back by the refresh and hidden from every search, the stored ones too; nothing is deleted, and a Super Admin allows or removes them. Wikipedia sources read topics, not the most-read pages. `sources[]` says what the answer `used`, pinned documents have their title, and `done` carries `elapsed_ms`. New admin routes: source topics, and the held list with allow and remove. **Open:** the cross-encoder's slow first check (KAN-365).
 
 **Update 2026-12-24, people pick any affordable model (branch `claude/model-picker-1798113`, draft PR on top of the chat backups; plan [`chat-model-picker_plan.md`](../plans/chat-model-picker_plan.md); ADR-030 amendment 4, ADR-033 amendment 2; BUILT, TESTED locally (torch not installed), not deployed; migration `0069`).** `GET /models` lists, and `/chat` accepts, only models at or under a price line ($2 in, $10 out per million tokens) that a Super Admin can change, or hide a model from, at `/admin/model-choices`. `AURA_PICKER_MODELS` adds models on an account already set up (`LIKE`); only a pick reaches them. A pick is never swapped, gets plain chats only on a slot kept to other work, and may use at most half of that provider's daily cap. An unknown model is now `409 not_offered` instead of `422`.
 

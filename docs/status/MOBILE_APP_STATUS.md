@@ -8,7 +8,15 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-24 (sources under a reply, branch `claude/chat-sources-relevance`, draft PR)
+
+Plan [`chat-sources-relevance_plan.md`](../plans/chat-sources-relevance_plan.md). Checked by CI only; not run on a device.
+
+- Only sources the answer cited or used show, with the chat's own files; the rest fold, and nothing shows when nothing matched. Older answers no longer list public articles they never cited.
+- "Actions need your OK" shows only while an action waits. The notes about an empty library and missing sources are gone.
+- The folded steps line gives the whole wait, and is absent when no tool, search or helper ran.
 
 ## Update 2026-12-24 (choosing the model, second version, branch `claude/model-picker-1798113`, draft PR)
 

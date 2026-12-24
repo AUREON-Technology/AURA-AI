@@ -37,7 +37,7 @@ per response, DOCTYPE/ENTITY refused in XML. Site reader: 100 pages, 4 at a time
 | `api:europepmc` | europepmc.org, pmc.ncbi.nlm.nih.gov | open-access articles with abstracts; PMC sources limited to `IN_PMC:y` | 500 |
 | `api:arxiv` | arxiv.org, info.arxiv.org | newest papers; default categories cs.AI, cs.CL, cs.LG, cs.SE | 200 |
 | `api:pubmed` | pubmed.ncbi.nlm.nih.gov, ncbi.nlm.nih.gov/pubmed and /home/develop | E-utilities: newest abstracts | 200 |
-| `api:wikipedia` | *.wikipedia.org, *.wikibooks.org (www.wikibooks.org = en) | plain-text extracts: the named page, a category, a search, else most read | 100 |
+| `api:wikipedia` | *.wikipedia.org, *.wikibooks.org (www.wikibooks.org = en) | plain-text extracts: the named page, a category, a search, else the source's topics (`metadata.topics`, or defaults; since 2026-12-24, was most read) | 100 |
 | `api:openalex` | openalex.org | newest open-access works with abstracts | 200 |
 | `api:github` | github.com/owner/repo | README and docs files | 150 |
 | `api:stackexchange` | stackoverflow.com, *.stackexchange.com, api.stackexchange.com | top-voted questions with their top two answers (CC BY-SA) | 100 |

@@ -4,7 +4,7 @@
 (Next 15.5.27). On Railway it moves to its own host, `https://console.aureon-ai.tech/`, served
 from the root; the VPS stacks keep `/console` (see "Domain move" below). The Flutter client's web
 target (`aura_client/web/`) is a different thing: it is built locally but deployed nowhere.
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (Chat models page; before that, company switcher, Companies and Members pages; earlier: Project Factory screens, adaptation upgrade tier 3; 2026-12-13 (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary; then the seven-section console layout, see Changed since 2026-10-01)).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (source topics and held-back articles; Chat models page; before that, company switcher, Companies and Members pages; earlier: Project Factory screens, adaptation upgrade tier 3; 2026-12-13 (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary; then the seven-section console layout, see Changed since 2026-10-01)).
 
 ## Domain move to `console.aureon-ai.tech` (2026-11-18)
 
@@ -52,6 +52,8 @@ were clean and Playwright gave 91 passed, 28 of them in `control-center.spec.ts`
 same checks were clean and Playwright gave 95 passed, 32 of them in `control-center.spec.ts`.
 
 ## Summary
+
+**Update 2026-12-24, Knowledge: topics and held-back articles (branch `claude/chat-sources-relevance`, draft PR; plan [`chat-sources-relevance_plan.md`](../plans/chat-sources-relevance_plan.md); checked by CI only, not deployed).** A Wikipedia source shows the topics it reads, and a Super Admin edits them. "Held back for adult content" lists the public articles hidden from every search; a Super Admin allows one, holds it again, or removes a stored one after typing the word. An Admin sees the list only.
 
 **Update 2026-12-24, Chat models page (branch `claude/model-picker-1798113`, draft PR; plan [`chat-model-picker_plan.md`](../plans/chat-model-picker_plan.md); BUILT; typecheck, lint and build pass locally; its browser test `tests/e2e/chat-models.spec.ts` runs in CI, no browser was available locally).** AI, Chat models (`/ai/chat-models`, Super Admin): the price line, each model with "Shown" or the reason it is not, Hide and Show, and what picks have spent of each provider's cap today. The dialog names the models a new line would add or remove before it is saved.
 
