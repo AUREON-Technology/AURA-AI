@@ -582,6 +582,8 @@ AURA_PROVIDER_HAIKU_LABEL=Claude Haiku 5.5
 AURA_PROVIDER_HAIKU_MAKER=Anthropic
 AURA_PROVIDER_HAIKU_HOSTED_BY=Anthropic
 AURA_PROVIDER_HAIKU_GOOD_FOR=quick_writing
+AURA_PROVIDER_HAIKU_SPEED_TIER=3
+AURA_PROVIDER_HAIKU_TOKENS_PER_SECOND=100
 
 AURA_PROVIDER_SONNET_LIKE=claude1
 AURA_PROVIDER_SONNET_MODEL=claude-sonnet-5-6
@@ -593,6 +595,8 @@ AURA_PROVIDER_SONNET_LABEL=Claude Sonnet 5.6
 AURA_PROVIDER_SONNET_MAKER=Anthropic
 AURA_PROVIDER_SONNET_HOSTED_BY=Anthropic
 AURA_PROVIDER_SONNET_GOOD_FOR=careful_writing
+AURA_PROVIDER_SONNET_QUALITY_TIER=3
+AURA_PROVIDER_SONNET_TOKENS_PER_SECOND=60
 
 AURA_PROVIDER_OSS20_LIKE=hosted1
 AURA_PROVIDER_OSS20_MODEL=openai/gpt-oss-20b
@@ -602,6 +606,8 @@ AURA_PROVIDER_OSS20_CONTEXT_WINDOW=32768
 AURA_PROVIDER_OSS20_LABEL=GPT-OSS 20B
 AURA_PROVIDER_OSS20_MAKER=OpenAI
 AURA_PROVIDER_OSS20_GOOD_FOR=short_questions
+AURA_PROVIDER_OSS20_SPEED_TIER=3
+AURA_PROVIDER_OSS20_TOKENS_PER_SECOND=200
 
 AURA_PROVIDER_DEEPSEEK_LIKE=hosted2
 AURA_PROVIDER_DEEPSEEK_MODEL=deepseek/deepseek-v4-flash
@@ -611,6 +617,7 @@ AURA_PROVIDER_DEEPSEEK_CONTEXT_WINDOW=65536
 AURA_PROVIDER_DEEPSEEK_LABEL=DeepSeek V4 Flash
 AURA_PROVIDER_DEEPSEEK_MAKER=DeepSeek
 AURA_PROVIDER_DEEPSEEK_GOOD_FOR=reasoning
+AURA_PROVIDER_DEEPSEEK_TOKENS_PER_SECOND=50
 
 AURA_PROVIDER_QWEN_LIKE=hosted2
 AURA_PROVIDER_QWEN_MODEL=qwen/qwen3.8-27b
@@ -620,6 +627,7 @@ AURA_PROVIDER_QWEN_CONTEXT_WINDOW=65536
 AURA_PROVIDER_QWEN_LABEL=Qwen3.8 27B
 AURA_PROVIDER_QWEN_MAKER=Alibaba
 AURA_PROVIDER_QWEN_GOOD_FOR=languages
+AURA_PROVIDER_QWEN_TOKENS_PER_SECOND=50
 
 # Defaults; the console's own prices win once somebody sets them there.
 # AURA_PICKER_MAX_INPUT_USD_PER_M=2
@@ -637,6 +645,9 @@ AURA_PROVIDER_QWEN_GOOD_FOR=languages
 - **Groq counts requests per model.** GPT-OSS 20B has its own count for the day, separate from the 120B one.
 - **A model that is set up wrong is left out**, and the console names it with the reason. It cannot stop the server from starting.
 - **To check it:** the console's Chat models page lists each model with "Shown" or why not, and what picks have spent today.
+- **`TOKENS_PER_SECOND`** is what lets a model be asked for a longer answer (1,200 tokens instead of 700). The figures
+  are cautious guesses: correct them from the first test messages. `SPEED_TIER=3` shows as Fast and `QUALITY_TIER=3` as
+  Strong in the app.
 - **`GOOD_FOR`** takes `all_round`, `short_questions`, `quick_writing`, `careful_writing`, `reasoning`, `languages`, `coding`.
 
 ### Optional: per-user GitHub connect
