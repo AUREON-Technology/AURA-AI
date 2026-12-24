@@ -9,6 +9,7 @@ racing for the last slot cannot both get it.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from ..domain.custom_agents import CustomAgent
@@ -30,9 +31,11 @@ class CustomAgentStore(Protocol):
         """Store ``agent``. Raises ``CustomAgentConflict`` (``limit`` / ``name``)."""
         ...
 
-    async def update(self, agent: CustomAgent) -> CustomAgent | None:
+    async def update(self, agent: CustomAgent, *, expected_updated_at: datetime | None = None) -> CustomAgent | None:
         """Replace the owner's agent with the same id. ``None`` if the owner has none. Raises
-        ``CustomAgentConflict`` (``name``) if the new name belongs to another of the owner's."""
+        ``CustomAgentConflict`` (``name``) if the new name belongs to another of the owner's, and
+        (``stale``) if ``expected_updated_at`` is given and the stored agent has another: the
+        comparison and the write are one step."""
         ...
 
     async def delete(self, owner_id: UserId, agent_id: str) -> bool:

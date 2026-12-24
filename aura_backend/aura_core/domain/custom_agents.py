@@ -85,7 +85,8 @@ class CustomAgentError(ValueError):
 
 class CustomAgentConflict(Exception):
     """A store refused a write: the owner is at the limit (``reason="limit"``) or already has an
-    agent of that name (``reason="name"``). Not a validation error: nothing about the input is
+    agent of that name (``reason="name"``), or the agent changed since it was read
+    (``reason="stale"``). Not a validation error: nothing about the input is
     malformed, so the API answers 409 rather than 422."""
 
     def __init__(self, reason: str, message: str) -> None:
