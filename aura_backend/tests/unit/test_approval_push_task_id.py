@@ -21,6 +21,8 @@ from tests.unit.test_agent_task_gateway import (  # noqa: E402
 from tests.unit.test_push_notifications import RecordingPushSender, _notifier  # noqa: E402
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 class TestNotifier:
     async def test_the_push_carries_the_task_id_when_there_is_one(self) -> None:
         sender = RecordingPushSender()
@@ -55,7 +57,8 @@ class TestHeldTaskPush:
         container.tools.register_all([_gated_tool(_Ran())])
         container.router.get("echo").queue(_plan("A"), ScriptedTurn(text="I need your approval."))
         with TestClient(_app(container)) as client:
-            tid = client.post(TASKS, json={"goal": "delete A", "plan": True}, headers=AUTH_A).json()["task"]["id"]
+            tid = client.post(TASKS, json={"goal": "delete A", "plan": True, "persona": task_persona(client, AUTH_A)},
+                             headers=AUTH_A).json()["task"]["id"]
             task = _wait(client, tid, AUTH_A, {"awaiting_approval", "succeeded", "failed"})
         assert task["status"] == "awaiting_approval", task
         assert [p.get("task_id") for p in pushes] == [tid]

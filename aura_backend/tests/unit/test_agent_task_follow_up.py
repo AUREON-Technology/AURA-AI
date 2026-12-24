@@ -40,6 +40,8 @@ A todo API.
 medium: two resources"""
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _app(container):
     people = {ALICE: (), BOB: (), ENG: ("engineer_agent",)}
 
@@ -67,7 +69,7 @@ def _wait(client, task_id, headers, want=DONE, timeout=15.0):
 
 def _finished(container, client, goal="Build a Todo API", reply="Built it.", headers=AUTH_A, **extra):
     container.router.get("echo").queue(ScriptedTurn(text=reply))
-    created = client.post(TASKS, json={"goal": goal, "plan": False, "use_tools": False, **extra},
+    created = client.post(TASKS, json={"persona": task_persona(client, headers), "goal": goal, "plan": False, "use_tools": False, **extra},
                           headers=headers)
     assert created.status_code == 202, created.text
     return _wait(client, created.json()["task"]["id"], headers)
