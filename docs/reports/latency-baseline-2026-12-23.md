@@ -109,16 +109,17 @@ flatters the figures; the pauses differed; n is small, so read it as a range, no
 * Planned turns ran 8 plan step frames (6 in several), unplanned ones 2, in the runs whose detail was
   read (2 and 3; run 4's steps were not read): planning works on the live target.
 
-### Not looked into (so, not claimed)
+### Looked into afterwards
 
-* **Why a turn takes about 30 s or more.** The clustering near 30 to 37 s could be a provider call that
-  waits out a timeout before the router moves to another provider, but nothing here measured that. To
-  find out: the live per-provider timeouts and limits (`AURA_PROVIDER_*_TIMEOUT_S`, `*_RPM`), the
-  server-side `turn_duration_seconds` by `planned` (the metrics endpoint is gated and was not
-  reachable), and the logs of one slow turn.
-* **Whether the pace changes the latency itself**, or only the failures. The `chat` median was 6.2 s
-  with 1 s pauses, 19.0 s with 12 s and 6.4 s with 8 s, so the pause does not obviously explain the
-  spread.
+The cause was investigated the next day and is written up in
+`latency-variability-audit-2026-12-24.md`. In short: the spread is mostly **not the model**. A turn
+that never reached a model took up to 31 s, and the production logs put that time in the retrieval
+stage on a worker process that had just started (two torch models loaded lazily on the first request,
+and a reranker that times out at 10 s: 31 times in the test hour). The workers kept dying, with the
+service at its 8 GB limit. The `all_providers_failed` of run 2 were `hosted1` being rate limited, and
+chat then refused every turn because nothing else can answer an ordinary chat. The guess that a
+provider waits out a timeout before failing over, made in an earlier version of this section, was
+wrong: there is nothing to fail over to.
 
 ## Railway settings that bear on this (names only; values are redacted)
 
