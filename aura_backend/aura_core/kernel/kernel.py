@@ -139,6 +139,7 @@ from ..agents.routing import (
 from .team import helper_entry, helper_failed, helper_request
 from ..planning.feedback import PlanFeedbackService
 from ..planning.modes import PlanDecision, decide_plan, normalise_mode
+from ..planning.private_intent import asks_for_private
 from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
 from ..text import supports
@@ -645,6 +646,26 @@ PRIVATE_TOOLS_SKIPPED_NOTE = (
     "message alone."
 )
 
+#: The same, when it is only this turn's model that may not read them: the person picked it, or it stands
+#: in for the ones that may (``TurnLookups.private_limit``). The first said something false for both. Each
+#: opens on what matters, because a small prompt cuts a note at its end.
+PRIVATE_NOT_SEEN_NOTE = (
+    "You can't see the user's files, memories or private tools in this turn. Do not say or imply that you "
+    "read or changed any of them."
+)
+_PRIVATE_ASKED_NOTES = {
+    "picked": (
+        "The user picked you, and you aren't allowed to read their files, memories or private tools. Say so "
+        "in one sentence and that Automatic can. Then help from the message alone. Do not say you read them, "
+        "and do not ask for a URL, file or screenshot instead."
+    ),
+    "busy": (
+        "The models allowed to read the user's files, memories and private tools can't answer right now. Say "
+        "so in one sentence and that they can ask again later. Then help from the message alone. Do not say "
+        "you read them, and do not ask for a URL, file or screenshot instead."
+    ),
+}
+
 
 #: Told to the model when a ``review``-mode turn stopped at the approval gate (ADR-040).
 PLAN_REVIEW_NOTE = (
@@ -1106,7 +1127,7 @@ class AIKernel:
 
         tool_declarations = await self._tool_declarations(request)
         if self._private_tools_skipped():
-            execution_notes.append(PRIVATE_TOOLS_SKIPPED_NOTE)
+            execution_notes.append(self._private_tools_note())
         plan_decision = self._plan_decision(
             request, tool_declarations, resumed=resume is not None, previous_reply=previous_reply
         )
@@ -1624,7 +1645,7 @@ class AIKernel:
                 execution_notes: list[str] = []
                 planning_failed = False
                 if self._private_tools_skipped():
-                    execution_notes.append(PRIVATE_TOOLS_SKIPPED_NOTE)
+                    execution_notes.append(self._private_tools_note())
                 outcome: ExecutionOutcome | None = None
                 plan_decision = self._plan_decision(
                     request, tool_declarations, resumed=resume is not None,
@@ -2024,10 +2045,7 @@ class AIKernel:
                 if answer_from_tools:
                     degraded_reasons.append("generation_failed")
                 lookups = current_turn_lookups()
-                if lookups is not None and lookups.skipped_private_context:
-                    degraded_reasons.append("private_context_skipped")
-                if lookups is not None and lookups.skipped_private_tools:
-                    degraded_reasons.append("private_tools_skipped")
+                degraded_reasons.extend(self._private_skip_reasons(lookups))
                 if request.chat_files_skipped:
                     degraded_reasons.append("chat_files_skipped")
                 yield {
@@ -2966,6 +2984,34 @@ class AIKernel:
         lookups = current_turn_lookups()
         return bool(lookups is not None and lookups.skipped_private_tools)
 
+    @staticmethod
+    def _private_tools_note() -> str:
+        """What the model is told about the private tools this turn left out, and whose limit it is."""
+        lookups = current_turn_lookups()
+        if lookups is None or lookups.private_limit == "server":
+            return PRIVATE_TOOLS_SKIPPED_NOTE
+        return _PRIVATE_ASKED_NOTES[lookups.private_limit] if lookups.private_asked else PRIVATE_NOT_SEEN_NOTE
+
+    @staticmethod
+    def _private_skip_reasons(lookups: Any) -> list[str]:
+        """The ``done`` frame's reasons for what this turn left out.
+
+        ``private_tools_skipped`` reads "no model on this server is allowed to", so it is sent only where
+        that is true. A picked model or a backup sends ``private_context_skipped``, which every app version
+        words for that case, and only when the message asked for something private: a plain question missed
+        nothing (2026-12-24).
+        """
+        if lookups is None or not (lookups.skipped_private_context or lookups.skipped_private_tools):
+            return []
+        if lookups.private_limit == "server":
+            return [
+                reason for reason, skipped in (
+                    ("private_context_skipped", lookups.skipped_private_context),
+                    ("private_tools_skipped", lookups.skipped_private_tools),
+                ) if skipped
+            ]
+        return ["private_context_skipped"] if lookups.private_asked else []
+
     def _restricts_data(self) -> bool:
         return bool(getattr(self._deps.router, "restricts_data_classification", False))
 
@@ -3039,6 +3085,12 @@ class AIKernel:
         lookups = current_turn_lookups()
         if lookups is not None:
             lookups.private_unservable = True
+            if getattr(self._deps.router, "serves_sensitive", False):
+                lookups.private_limit = "picked" if request.pinned_model else "busy"
+                tools = self._deps.tools
+                lookups.private_asked = asks_for_private(
+                    request.message, tools.names() if request.use_tools and tools is not None else ()
+                )
         skipped = tuple(
             name for name, wanted in (
                 ("memory", request.use_memory and self._deps.memory is not None),
@@ -3828,7 +3880,7 @@ class AIKernel:
         with no provider for SENSITIVE content, planning such a tool held it for approval, and
         the approved call then failed the resumed turn ``capability_unavailable``: an approval
         card that could never lead anywhere. Leaving those tools out answers the turn as plain
-        chat and marks it (``private_tools_skipped``) so the person is told why.
+        chat and marks it (:meth:`_private_skip_reasons`) so the person is told why.
         """
         lookups = current_turn_lookups()
         if lookups is None or not lookups.private_unservable or not declarations:
