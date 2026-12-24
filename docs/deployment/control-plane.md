@@ -462,7 +462,7 @@ Why each value:
 
 When `hosted1` is out of requests or down, the providers named here answer chats instead, in order
 (`aura_core/llm/backups.py`, [plan](../plans/chat-backups_plan.md)). Deploy the code first: an older
-release ignores both settings.
+release ignores both settings, and would use `vps` as an ordinary provider for all work.
 
 ```
 AURA_CHAT_BACKUPS=hosted2,claude1,vps     # names from AURA_LLM_PROVIDERS; leave vps out until it runs
@@ -490,8 +490,8 @@ AURA_PROVIDER_VPS_TIMEOUT_S=180
 AURA_PROVIDER_VPS_HEALTH_PROBE=passive
 ```
 
-- **Prompt cap 700, output 300.** One shared CPU reads and writes slowly; the speed there has not been
-  measured. The cap applies only when this model is all that is left, so other chats keep theirs.
+- **Prompt cap 700, output 300.** One shared CPU: about 16 to 20 tokens/s read and 7 to 8 written
+  (three runs, 2026-12-24), so a full turn should take about 75 to 85 s. The cap applies only when this model is all that is left, so other chats keep theirs.
 - **`MAX_CONCURRENCY=1`** is one per worker process, so four workers can send four chats. The server
   answers them one at a time, and a chat that waits past `TIMEOUT_S` fails.
 - **To check it:** `GET /admin/status` → `chat_backups` lists the order, today's spending, the reset time

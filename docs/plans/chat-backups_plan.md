@@ -59,14 +59,31 @@ main provider at its limit and look at `chat_backups` in `GET /admin/status`. Re
 
 The server model: [`deploy/chat-backup-model/docker-compose.yml`](../../deploy/chat-backup-model/docker-compose.yml).
 It publishes no port. A Cloudflare Tunnel is the only way in, and the model refuses calls without its key.
-The owner makes the tunnel (public hostname to `http://model:8080`) and enters both secrets. Pin the two
-image digests before deploying. Add `vps` to the settings only after one English and one Arabic question
-have been answered and timed, memory has stayed under 2 GB, and the other product there was not slowed.
+The owner makes the tunnel (public hostname to `http://model:8080`) and enters both secrets. Both images are
+pinned by digest; the model's is the one tested.
+
+Add `vps` to `AURA_LLM_PROVIDERS` and `AURA_CHAT_BACKUPS` **together, and only once this code is live**. An
+older release ignores the backup list, so there `vps` would be an ordinary provider for every kind of work,
+private content included. Set its API key first: a listed provider whose key is missing stops the boot.
+
+**Tested on that server, 2026-12-24** (0.7 CPU, 2 GB, three single runs, short prompts):
+
+| Prompt | Result |
+| --- | --- |
+| English, 133 tokens out | 18.9 s, 7.4 tokens/s, a good answer |
+| Egyptian Arabic thank-you note, 160 tokens out | 21.7 s, 7.9 tokens/s, not usable: one sentence repeated until the limit |
+| Arabic gold price, told it cannot look things up | 16.4 s, correctly said it had no live price |
+
+Prompts are read at about 16 to 20 tokens/s, so a full 700 in and 300 out should take about 75 to 85 s
+(calculated, not run). The process used about 0.75 GB; the container's peak, file cache included, touched the
+2 GB cap with no out-of-memory stop. The server file now sets a repeat penalty for the Arabic; run the
+Arabic prompt again with it before adding `vps`.
 
 ## Not proven
 
-Nothing here has run live. `hosted2` has never answered a real AURA turn. The small model's speed on that
-server, and its Arabic, are not measured.
+Nothing here has run live. `hosted2` has never answered a real AURA turn. The small model has answered
+only from inside its own container: not through the tunnel, not through AURA, and not with the other
+product under load. Its Egyptian Arabic was poor, and the repeat penalty meant to help is untested.
 
 ## Out of scope
 
