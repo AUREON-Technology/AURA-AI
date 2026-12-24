@@ -1342,6 +1342,7 @@ class AIKernel:
             # Every generation of the turn the router served from a fallback (audit C2);
             # `_generate`'s own count was a hard-coded 0.
             fallback_count=max(fallbacks, budget.fallbacks),
+            backup=budget.backup,
             cache=CacheOutcome(hit=cached, tier=cache_tier),
             # Every generation the turn made -- planning, reasoning, the answer, a repair --
             # was charged to its budget (F30): its cost and, since KAN-106, its tokens.
@@ -1785,6 +1786,11 @@ class AIKernel:
                     timeout_s=self._completion_timeout_s(),
                 )
 
+                if self._only_last_resort(completion):
+                    # AURA's own small model needs a minute or two before its first word. Said now,
+                    # so the wait does not look like a hang; older apps skip the unknown frame.
+                    yield {"type": "backup", "role": "small"}
+
                 provider = model = None
                 ttft_ms: float | None = None
                 stage_start = time.perf_counter()
@@ -1965,6 +1971,7 @@ class AIKernel:
                     model=model,
                     # A failover before the first token is invisible in the frames (audit C2).
                     fallback_count=budget.fallbacks,
+                    backup=budget.backup,
                     **usage_fields,
                     cost_usd=budget.cost_used_usd,
                     total_ms=(time.perf_counter() - started) * 1000.0,
@@ -2988,11 +2995,17 @@ class AIKernel:
             data_classification=DataClassification.SENSITIVE,
         )
         try:
-            if plan(probe).candidates:
+            private = plan(probe)
+            small = getattr(private, "last_resort", ())
+            if any(name not in small for name in private.candidates):
                 return False
             # Skip only when it changes the outcome: with nothing serving the turn even as it
-            # is, it fails either way, and the failure should be the router's usual one.
-            return bool(plan(replace(probe, data_classification=None)).candidates)
+            # is, it fails either way, and the failure should be the router's usual one. AURA's
+            # own small backup may read private content, but a plain answer from a hosted backup
+            # is better than minutes of waiting for a small model: it is not a reason to gather it
+            # unless it is all that is left.
+            plain = plan(replace(probe, data_classification=None))
+            return any(name not in small for name in plain.candidates)
         except Exception:
             logger.debug("serviceability probe failed; gathering context as usual", exc_info=True)
             return False
@@ -5266,6 +5279,9 @@ class AIKernel:
         classification, ``require_local`` and open circuits all exclude a provider exactly as
         they would for the real generation. Falls back to every provider when the router
         cannot plan or excludes them all, which sizes to the old all-provider minimum.
+
+        AURA's own last-resort chat backup counts only when it is the only one left: its small
+        window would otherwise shrink every chat, for a provider that almost never serves one.
         """
         router = self._deps.router
         names = tuple(getattr(router, "provider_names", ()) or ())
@@ -5281,11 +5297,28 @@ class AIKernel:
                 policy=request.routing_policy if request is not None else None,
                 require_local=bool(request is not None and request.require_local),
             )
-            candidates = tuple(plan(probe).candidates)
+            decision = plan(probe)
+            candidates = tuple(decision.candidates)
+            last_resort = getattr(decision, "last_resort", ())
+            candidates = tuple(n for n in candidates if n not in last_resort) or candidates
         except Exception:
             logger.debug("routing plan for context sizing failed", exc_info=True)
             return names
         return candidates or names
+
+    def _only_last_resort(self, completion: CompletionRequest) -> bool:
+        """Whether nothing but AURA's own small backup can answer ``completion`` right now."""
+        plan = getattr(self._deps.router, "plan", None)
+        if plan is None:
+            return False
+        try:
+            decision = plan(completion)
+            return bool(decision.candidates) and decision.candidates == getattr(
+                decision, "last_resort", ()
+            )
+        except Exception:
+            logger.debug("last-resort probe failed", exc_info=True)
+            return False
 
     def _context_window(self, request: TurnRequest | None = None) -> int:
         """Smallest context window among the providers healthy and eligible for this turn.

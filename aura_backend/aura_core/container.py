@@ -69,6 +69,7 @@ from .knowledge.refresh_gate import RefreshContentGate
 from .knowledge.reranking import build_reranker
 from .kernel.kernel import AIKernel, KernelDependencies
 from .kernel.turn_scope import current_turn_lookups
+from .llm.backups import ChatBackups
 from .llm.cache import InMemoryCache, LLMCache, semantic_tier_useful
 from .llm.embeddings import HashEmbeddingProvider
 from .llm.quota import QuotaTracker
@@ -312,6 +313,17 @@ class Container:
             ),
             # ADR-030 Phase 4: every generation a third-party provider serves is audited.
             audit=self.audit,
+            # Chat backups (2026-12-24): who answers a chat when the main provider cannot. Off
+            # unless AURA_CHAT_BACKUPS names them; the paid ones also need a daily limit.
+            backups=ChatBackups(
+                settings.llm.chat_backups,
+                daily_usd=settings.llm.chat_backup_daily_usd,
+                timeouts={p.name: p.timeout_s for p in settings.llm.enabled_providers},
+                wall=lambda: self.clock.now().timestamp(),
+                store=self.cache_backend,
+                processes=settings.llm.admission_processes,
+                metrics=self.metrics,
+            ),
         )
 
         self.llm_cache = LLMCache(

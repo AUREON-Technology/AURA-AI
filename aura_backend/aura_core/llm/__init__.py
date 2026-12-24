@@ -7,6 +7,7 @@ local-only deployment never loads the cloud vendor modules.
 """
 
 from .admission import AdmissionController, AdmissionTicket, PoolLimits
+from .backups import ChatBackups
 from .cache import CacheHit, InMemoryCache, LLMCache
 from .circuit import CircuitBreaker, CircuitState, LatencyTracker, ProviderStats
 from .embeddings import (
@@ -32,6 +33,7 @@ __all__ = [
     "TurnBudget",
     "AdmissionController",
     "AdmissionTicket",
+    "ChatBackups",
     "PoolLimits",
     "admission_limits_from_settings",
     "current_workload",

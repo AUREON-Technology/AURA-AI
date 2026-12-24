@@ -980,6 +980,14 @@ class LLMSettings:
     #: and is off by default: off, the ceiling is absolute exactly as before. A provider that may
     #: train on prompts is refused either way. AURA_ALLOW_USER_MODEL_OVERRIDE.
     allow_user_model_override: bool = False
+    #: Providers that may answer a person's chat when the ordinary ones cannot, in order
+    #: (``llm/backups.py``, owner decision 2026-12-24). A hosted one gets plain chats only, never
+    #: private content; AURA's own model, wherever it stands in the list, is tried last. The slots
+    #: keep their own ``WORKLOADS``/``POOLS``. AURA_CHAT_BACKUPS, e.g. ``hosted2,claude1,vps``.
+    chat_backups: tuple[str, ...] = ()
+    #: The most the hosted backups may cost together in one UTC day. 0, the default, keeps them
+    #: off, so naming them spends nothing until an amount is chosen. AURA_CHAT_BACKUP_DAILY_USD.
+    chat_backup_daily_usd: float = 0.0
 
     #: Used when nothing is configured, so ``aura_core`` is importable and testable out of the
     #: box. ``validate()`` refuses to let it run in staging/production.
@@ -1053,6 +1061,8 @@ class LLMSettings:
             turn_generation_budget_s=_float("LLM_TURN_GENERATION_BUDGET_S", 0.0, minimum=0.0),
             stream_max_s=_float("LLM_STREAM_MAX_S", 0.0, minimum=0.0),
             allow_user_model_override=_bool("ALLOW_USER_MODEL_OVERRIDE", False),
+            chat_backups=_list("CHAT_BACKUPS"),
+            chat_backup_daily_usd=_float("CHAT_BACKUP_DAILY_USD", 0.0, minimum=0.0),
         )
 
     @property
