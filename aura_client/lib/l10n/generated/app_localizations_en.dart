@@ -8016,11 +8016,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String chatTurnPickedWithoutPrivate(String model) {
-    return 'Written without your documents and memories. $model isn\'t allowed to read them.';
+    return '$model answered without your files, memories or personal tools, because it isn\'t allowed to see them.';
   }
 
   @override
   String get chatTurnAskAutomatic => 'Ask Automatic instead';
+
+  @override
+  String get chatFormulaWaiting => 'A formula is being written';
 
   @override
   String get ideRemotePairTile => 'Pair a phone';

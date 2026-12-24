@@ -102,7 +102,8 @@ void main() {
       degraded: true, degradedReasons: ['private_context_skipped'], pickedModel: 'Claude Haiku 5.5',
     );
     await show(tester, TurnStatusRow(meta: meta, onAskAutomatic: () => asked++));
-    expect(find.text("Written without your documents and memories. Claude Haiku 5.5 isn't allowed to read them."),
+    expect(find.text("Claude Haiku 5.5 answered without your files, memories or personal tools, because it isn't allowed "
+            'to see them.'),
         findsOneWidget);
     await tester.tap(find.byKey(const Key('turn-ask-automatic')));
     expect(asked, 1);

@@ -8028,11 +8028,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String chatTurnPickedWithoutPrivate(String model) {
-    return 'الإجابة دي اتكتبت من غير مستنداتك وذكرياتك، لأن $model مش مسموح له يقراهم.';
+    return '$model رد من غير ملفاتك وذكرياتك وأدواتك الشخصية، لأنه مش مسموح له يشوفها.';
   }
 
   @override
   String get chatTurnAskAutomatic => 'اسأل التلقائي بدالها';
+
+  @override
+  String get chatFormulaWaiting => 'فيه معادلة بتتكتب';
 
   @override
   String get ideRemotePairTile => 'إقران هاتف';
