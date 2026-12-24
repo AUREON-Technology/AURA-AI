@@ -208,6 +208,20 @@ class TestWhatACallReallyCost:
         # $4 and $20 per million: 0.004 fresh + 0.04 read + 0.05 written + 0.02 out.
         assert usage.billed_usd == pytest.approx(0.114)
 
+    def test_a_declined_request_counts_both_attempts(self) -> None:
+        """The top-level counts leave the declined attempt out, but it is billed too."""
+        def attempt(kind, output):
+            return SimpleNamespace(type=kind, input_tokens=1_000, cache_read_input_tokens=0,
+                                   cache_creation_input_tokens=0, output_tokens=output)
+
+        final = attempt("fallback_message", 200)
+        final.iterations = [attempt("message", 100), attempt("fallback_message", 200)]
+        message = SimpleNamespace(content=[], stop_reason="end_turn", usage=final)
+        _, _, usage, _ = self._claude()._parse(message)
+        assert usage.total_tokens == 1_200
+        # $4/$20 per million declined, then $5/$25 for the model that answered.
+        assert usage.billed_usd == pytest.approx(0.006 + 0.010)
+
     def test_the_estimate_covers_thinking(self) -> None:
         most = self._claude().most_it_can_cost_usd(_request(), 1_000)
         assert most == pytest.approx((1_250 * 0.004 + (100 + THINKING_HEADROOM_TOKENS) * 0.02) / 1000)

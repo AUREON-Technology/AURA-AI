@@ -67,6 +67,9 @@ THINKING_HEADROOM_TOKENS = 8000
 #: rate any current model charges for reading it (some charge less, so a cap errs on the safe side).
 _CACHE_WRITE_RATE = 1.25
 _CACHE_READ_RATE = 0.1
+#: The models that may answer a declined request are older and cost up to a quarter more
+#: ($5/$25 against $4/$20 per million, 2026-12-24).
+_FALLBACK_RATE = 1.25
 
 #: Beta that enables server-side refusal fallback with ``fallbacks: "default"``.
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -300,21 +303,32 @@ class ClaudeProvider(BaseProvider):
             fresh = int(getattr(usage_raw, "input_tokens", 0) or 0)
             read = int(getattr(usage_raw, "cache_read_input_tokens", 0) or 0)
             written = int(getattr(usage_raw, "cache_creation_input_tokens", 0) or 0)
-            output = int(getattr(usage_raw, "output_tokens", 0) or 0)
-            caps = self._capabilities
+            # The top-level counts describe only the attempt that answered. When a declined request
+            # was answered by a fallback model, `iterations` holds every attempt, each one billed.
+            attempts = getattr(usage_raw, "iterations", None) or (usage_raw,)
             usage = TokenUsage(
                 prompt_tokens=fresh + read + written,
-                completion_tokens=output,
-                billed_usd=(
-                    (fresh + read * _CACHE_READ_RATE + written * _CACHE_WRITE_RATE)
-                    * caps.cost_per_1k_input_usd + output * caps.cost_per_1k_output_usd
-                ) / 1000.0,
+                completion_tokens=int(getattr(usage_raw, "output_tokens", 0) or 0),
+                billed_usd=sum(self._attempt_usd(attempt) for attempt in attempts),
             )
         stop = getattr(message, "stop_reason", None) or "end_turn"
         finish = _STOP_REASONS.get(stop, FinishReason.STOP)
         if calls and finish is FinishReason.STOP:
             finish = FinishReason.TOOL_CALLS
         return "".join(texts), tuple(calls), usage, finish
+
+    def _attempt_usd(self, counts: Any) -> float:
+        """What one attempt cost, at the declared prices."""
+        fresh = int(getattr(counts, "input_tokens", 0) or 0)
+        read = int(getattr(counts, "cache_read_input_tokens", 0) or 0)
+        written = int(getattr(counts, "cache_creation_input_tokens", 0) or 0)
+        caps = self._capabilities
+        usd = (
+            (fresh + read * _CACHE_READ_RATE + written * _CACHE_WRITE_RATE)
+            * caps.cost_per_1k_input_usd
+            + int(getattr(counts, "output_tokens", 0) or 0) * caps.cost_per_1k_output_usd
+        ) / 1000.0
+        return usd * (_FALLBACK_RATE if getattr(counts, "type", "") == "fallback_message" else 1.0)
 
     # -- completion --------------------------------------------------------------------
 

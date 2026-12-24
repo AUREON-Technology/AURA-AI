@@ -507,6 +507,12 @@ AURA_PROVIDER_VPS_HEALTH_PROBE=passive
 - **The caps need Redis** (`AURA_REDIS_URL`, `AURA_CACHE_BACKEND=redis`) on both services: it holds the shared
   count. At a cap, a coding step moves to another provider whose slot may receive private code, or the task
   ends with the time it can continue.
+- **To keep coding from moving to a slot** without changing what chats may use it for, fence that slot to
+  everything else: `AURA_PROVIDER_<NAME>_WORKLOADS=interactive,voice,background_insight,rag_indexing,training`.
+  Coding then also stops when its own provider is down. Lowering `MAX_DATA_CLASSIFICATION` to `internal` stops
+  it too, but it also takes documents and memories out of ordinary chats there.
+- **When a price or model changes**, change `COST_INPUT`/`COST_OUTPUT` with it: Claude's cost is worked out
+  from them. A slot that reports its own charge is counted by that charge.
 
 What these do not fix: sensitive turns (memory, documents, tools, images, Engineer) still have
 no eligible model while only `hosted1` is healthy, because its ceiling is `internal`. For the
