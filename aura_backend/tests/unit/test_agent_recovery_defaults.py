@@ -159,8 +159,12 @@ class TestAFailureThatCarriesATimestampIsStillTheSameFailure:
     the minute it ran, so no two runs looked alike, the detector never saw a repeat, and the plan
     ran to the iteration limit (nine times). Same failure, different text; it has to count as one."""
 
-    NOISY = ("sh -c 'echo \"build failed at $(date +%s%N) pid $$\"; "
-             "echo \"log: /tmp/run-$$/x-$(date +%Y-%m-%dT%H_%M_%S).log (took 0.$(date +%N | cut -c1-3)s)\"; exit 2'")
+    # Plain commands with no shell expansion: one the server cannot read exactly is held for approval
+    # (ADR-085), so it would never run here and there would be no repeated failure to detect.
+    NOISY = ("python3 -c 'import os, sys, time; n = time.time_ns(); pid = os.getpid(); "
+             "stamp = time.strftime(\"%Y-%m-%dT%H_%M_%S\"); "
+             "print(f\"build failed at {n} pid {pid}\"); "
+             "print(f\"log: /tmp/run-{pid}/x-{stamp}.log (took 0.{n % 1000:03d}s)\"); sys.exit(2)'")
 
     async def test_a_failing_command_with_changing_text_is_stopped_as_stuck(self, monkeypatch) -> None:
         container = make_container(monkeypatch, CRITIC_ENABLED="false", LLM_MAX_PROMPT_TOKENS="8000")
@@ -176,13 +180,16 @@ class TestAFailureThatCarriesATimestampIsStillTheSameFailure:
         container = make_container(monkeypatch, CRITIC_ENABLED="false", LLM_MAX_PROMPT_TOKENS="8000")
         echo = await ready_engineer(container)
         plan = [tool_step("s1", "run_command", "test", {
-            "command": "sh -c 'echo \"npm error A complete log of this run can be found in: "
-                       "/root/.npm/_logs/$(date +%Y-%m-%dT%H_%M_%S_%NZ)-debug-0.log\" >&2; "
-                       "echo \"FAIL tests\"; exit 1' # npm test",
+            "command": "python3 -c 'import sys, time; stamp = time.strftime(\"%Y-%m-%dT%H_%M_%S\"); "
+                       "print(f\"npm error A complete log of this run can be found in: "
+                       "/root/.npm/_logs/{stamp}_{time.time_ns() % 1000000000:09d}Z-debug-0.log\", file=sys.stderr); "
+                       "print(\"FAIL tests\"); sys.exit(1)' npm test",
             "timeout_s": 30})]
         script = script_model(echo, [plan], final_text="Green.")
         frames = await collect_stream(container, engineer_turn("run npm test"))
         assert script.planning_calls <= 3
+        reason = frames_of(frames, "done")[0]["agent_loop"]["stop_reason"]
+        assert reason == "stuck" or reason.startswith("escalated"), f"the command ran and failed the same way ({reason})"
 
 
 class TestStableText:

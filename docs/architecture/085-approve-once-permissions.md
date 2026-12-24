@@ -19,6 +19,8 @@ approvals entirely. The owner asked for Claude Code style permissions: approve o
    (today's approval id), chat (24 hours), always (per agent, 90 days, Pro and Team). Free: chat rules only,
    ten per chat. Order: deny, always-asks list, ask, read-only command, allow rule or approved plan step or
    mode, then today's rules unchanged.
+   A command the server cannot read exactly as the shell would (variables, groups, substitutions, loops) always
+   asks, in every mode; a deny rule is still checked against it first (2026-12-24).
 3. **Rules come only from the person**: the `remember` field of an approval (server re-derives the call from
    the stored turn; the pattern must cover that call and pass `pattern_refusal`) or `/permissions/rules`.
    Nothing a tool returns or the model writes can create one.

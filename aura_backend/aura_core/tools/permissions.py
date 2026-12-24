@@ -32,6 +32,7 @@ from ..domain.permissions import (
     is_read_only_command,
     kind_of,
     rule_matches,
+    split_command,
     suggest_pattern,
     target_of,
 )
@@ -169,6 +170,12 @@ class PermissionDecider:
                 return PermissionVerdict("ask", f"permission_rule_ask:{rule.id}", rule.id, None, suggestion)
         if not spec.side_effecting:
             return PermissionVerdict(None, "", None, None, suggestion)
+
+        if kind_of(spec.name) == "command" and split_command(str((arguments or {}).get("command") or "")) is None:
+            # A command the parser cannot read (a substitution, a stray quote, a line continuation) is one
+            # nothing can promise about: no read-only list, allow rule, approved plan or mode covers it.
+            # It asks, whatever the mode (KAN-364); a deny rule above has already had its say.
+            return PermissionVerdict("ask", "permission_unreadable_command", None, None, suggestion)
 
         why: str | None = None
         rule_id: str | None = None

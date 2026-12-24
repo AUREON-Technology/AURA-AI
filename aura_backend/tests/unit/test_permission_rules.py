@@ -110,6 +110,201 @@ class TestCommands:
             assert not is_read_only_command(no), no
 
 
+class TestCommandReadingMatchesTheShell:
+    """KAN-364. The classifier must read a command the way the shell does, or a command nobody approved runs.
+
+    These tests only hand strings to the classifier; nothing here is ever executed."""
+
+    @pytest.mark.parametrize("command", ["ls\nrm -rf x", "ls;\nrm -rf x", "ls\n\nrm x"])
+    def test_a_newline_separates_commands(self, command) -> None:
+        parts = split_command(command)
+        assert parts is not None and len(parts) == 2 and parts[1][0] == "rm"
+        assert not is_read_only_command(command)
+
+    @pytest.mark.parametrize("command", ["ls\r\nrm -rf x", "ls\rrm -rf x", "rg foo\rls --pre=./x src", "uniq f\rls out"])
+    def test_a_carriage_return_is_unreadable(self, command) -> None:
+        # Not a separator to the shell: "foo\rls" is one word there, and what follows still belongs to rg.
+        assert split_command(command) is None
+        assert not is_read_only_command(command)
+        assert not rule_matches(rule(pattern="*"), "run_command", {"command": command})
+
+    def test_a_deny_rule_sees_past_a_carriage_return(self) -> None:
+        deny = rule(effect="deny", pattern="rm *")
+        assert rule_matches(deny, "run_command", {"command": "ls\r\nrm -rf x"})
+        assert rule_matches(deny, "run_command", {"command": "ls\rrm -rf x"})
+
+    def test_a_newline_inside_quotes_stays_inside_the_word(self) -> None:
+        assert split_command("echo 'a\nb' && ls") == [["echo", "a\nb"], ["ls"]]
+        assert split_command("ls\n") == [["ls"]]
+        assert is_read_only_command("ls\ngit status")
+
+    def test_an_allow_rule_does_not_cover_a_second_line(self) -> None:
+        allow = rule()
+        assert not rule_matches(allow, "run_command", {"command": "npm test\nrm -rf x"})
+        assert not rule_matches(allow, "run_command", {"command": "npm test\r\nrm -rf x"})
+        assert rule_matches(allow, "run_command", {"command": "npm test\nnpm test -- x"})
+
+    def test_a_deny_rule_sees_a_second_line(self) -> None:
+        assert rule_matches(rule(effect="deny", pattern="rm *"), "run_command", {"command": "npm test\nrm -rf x"})
+
+    def test_a_line_continuation_is_unreadable(self) -> None:
+        # The shell joins "a \<newline>b"; reading it as one word would hide the flag from every check.
+        assert split_command("sort \\\n-ofile f") is None
+        assert not is_read_only_command("sort \\\n-ofile f")
+
+
+ASSIGNED = ["FOO=1 ls", "env FOO=1 ls", "PAGER=sh ls", "GIT_EXTERNAL_DIFF=x git diff", "A=1 B=2 ls",
+            "FOO=1 nohup env ls", "PAGER=sh; git log", "ls && PAGER=sh cat f", "PAGER=sh\ngit log"]
+
+
+class TestLeadingAssignments:
+    @pytest.mark.parametrize("command", ASSIGNED)
+    def test_a_command_that_sets_variables_is_never_read_only(self, command) -> None:
+        assert not is_read_only_command(command)
+
+    @pytest.mark.parametrize("command", ["FOO=1 npm test", "env FOO=1 npm test", "LD_PRELOAD=x npm test",
+                                         "npm test && FOO=1 npm test", "FOO=1; npm test", "FOO=1 nohup env npm test"])
+    def test_an_allow_rule_never_covers_a_command_that_sets_variables(self, command) -> None:
+        assert not rule_matches(rule(pattern="npm test *"), "run_command", {"command": command})
+
+    @pytest.mark.parametrize("effect", ["deny", "ask"])
+    def test_a_deny_or_ask_rule_still_sees_through_the_assignment(self, effect) -> None:
+        r = rule(effect=effect, pattern="rm *")
+        assert rule_matches(r, "run_command", {"command": "FOO=1 rm -rf x"})
+        assert rule_matches(r, "run_command", {"command": "env FOO=1 rm -rf x"})
+
+    def test_stripping_for_the_real_command_is_unchanged(self) -> None:
+        assert split_command("FOO=1 nohup env npm test") == [["npm", "test"]]
+
+    def test_no_rule_is_suggested_for_a_command_no_allow_rule_could_cover(self) -> None:
+        assert suggest_pattern("run_command", {"command": "FOO=1 npm test"}) is None
+        assert suggest_pattern("run_command", {"command": "npm test\nrm -rf x"}) is None
+        assert suggest_pattern("run_command", {"command": "npm test"}) == "npm test *"
+
+    def test_an_equals_sign_further_along_is_just_an_argument(self) -> None:
+        assert is_read_only_command("grep a=b f")
+        assert is_read_only_command("echo FOO=1")
+
+
+class TestReadOnlyAllowlist:
+    @pytest.mark.parametrize("command", [
+        "./ls", "/tmp/x/cat f", "../ls", "~/bin/cat f", "/bin/ls", "./git status", "/tmp/x --version", "./x --version",
+        "ls | ./cat",
+    ])
+    def test_only_a_bare_command_name_is_read_only(self, command) -> None:
+        assert not is_read_only_command(command)
+
+    @pytest.mark.parametrize("command", [
+        "rg --pre ./x foo", "rg --pre=./x foo", "rg --pre-glob '*.x' --pre y foo", "rg --hostname-bin ./x foo",
+        "rg --hostname-bin=./x foo", "rg -z foo", "rg --search-zip foo", "rg --unknown-flag foo",
+        "sort -ofile f", "sort -o file f", "sort --output=file f", "sort --output file f",
+        "sort --compress-program=./x f", "sort --compress-prog=./x f", "sort --compress ./x f", "sort -T /tmp f",
+        "sort --files0-from=f", "sort -k1 -ofile f", "sort -rofile f",
+        "uniq in out", "uniq -c in out", "uniq --unknown f",
+        "file -C -m x", "file -m magic f", "tree -o out", "tree --fromfile f",
+        "date -f f", "date -s x", "date --set=x", "date --file=f", "date 010100002026",
+        "find . -fls out", "find . -fprint out", "find . -exec rm {} ;",
+    ])
+    def test_flags_that_run_write_or_read_a_list_are_refused(self, command) -> None:
+        assert not is_read_only_command(command)
+
+    def test_a_dangerous_command_is_refused_wherever_it_sits_in_a_pipeline(self) -> None:
+        assert not is_read_only_command("cat f | sort -ofile")
+        assert not is_read_only_command("ls | uniq in out")
+        assert not is_read_only_command("ls && rg --pre ./x foo")
+
+    @pytest.mark.parametrize("command", [
+        "ls", "ls -la src", "pwd", "git status", "git log --oneline | head -5", "git diff --stat", "cat a.txt",
+        "cat f | wc -l", "grep -rn foo src | wc -l", "ls | sort", "ls | sort -u", "cat f | sort -rn | uniq -c",
+        "cat f | sort | uniq", "uniq f", "sort -n f", "sort -r -u f", "sort --reverse --numeric-sort f",
+        "rg foo", "rg -n foo src", "rg -i --glob '*.py' foo src", "rg -A3 -B 2 foo", "rg --files", "rg -t py foo",
+        "date", "date -u", "date +%s", "date -u +%Y-%m-%d", "find . -name '*.py'", "find src -type f",
+        "git branch -a", "node --version", "echo hi", "which python", "head -n 5 f", "tail -n 20 f", "stat f",
+        "du -sh .", "df -h", "diff a b", "basename a/b", "dirname a/b", "realpath .", "whoami",
+    ])
+    def test_the_intended_read_only_commands_still_pass(self, command) -> None:
+        assert is_read_only_command(command), command
+
+    @pytest.mark.parametrize("command", ["uniq i*", "sort *", "rg foo *", "date +*", "find *", "git diff *",
+                                         "sort f?", "uniq [ab]", "ls | sort *"])
+    def test_a_glob_that_could_become_a_flag_or_a_second_file_is_not_read_only(self, command) -> None:
+        # The shell replaces a glob with file names, so the words judged here are not the words that run.
+        assert not is_read_only_command(command)
+
+    @pytest.mark.parametrize("command", ["ls *.py", "cat src/*.py | wc -l", "grep -n foo *.py", "head -n 1 *.md",
+                                         "rg 'a.*b' src", "find . -name \"*.py\""])
+    def test_a_glob_stays_fine_where_no_flag_can_write_and_where_it_is_quoted(self, command) -> None:
+        assert is_read_only_command(command), command
+
+
+#: Strings the shell reads differently from a word-by-word split: each hides a flag, a command or the rest of
+#: a line from the classifier unless it is called unreadable (so it asks, and never counts as read-only).
+SHELL_DIFFERENTIALS = [
+    "ls # '\nrm -rf x # '",           # a comment ends the line; the quote after it is not a quote
+    "rg foo $IFS--pre=./x",           # an unquoted expansion splits into a new word
+    "sort f $IFS-ofile",
+    "git log --out${Z}put=x",
+    'git log "--out$Z"put=x',
+    "sort -{o,x}file f",              # brace expansion writes flags
+    "X=rm; $X -rf d",
+    "sort ';' -ofile f",              # a quoted ; is a word, not a separator
+    "rg ';' --pre ./x foo",
+    "ls; (rm x)", "(rm x)", "{ rm x; }", "! rm x", "if true; then rm x; fi", "for i in 1; do rm x; done",
+    "nice -n 5 rm x", "env -i rm x", "command -p rm x", "time -p rm x",
+    ">/dev/null rm x", "2>/dev/null rm x",
+]
+
+
+class TestShellDifferentials:
+    @pytest.mark.parametrize("command", SHELL_DIFFERENTIALS)
+    def test_a_command_the_shell_reads_differently_is_unreadable_and_never_read_only(self, command) -> None:
+        assert split_command(command) is None, command
+        assert not is_read_only_command(command), command
+        assert not rule_matches(rule(pattern="*", tool="command"), "run_command", {"command": command})
+
+    @pytest.mark.parametrize("command", [
+        "echo '$HOME'", "grep 'a;b' f", "echo 'a && b' && ls", "rg 'foo|bar' src", "git log --format='%h %s'",
+        "echo '# not a comment'", "grep 'x{1}' f", "ls a#b", "echo \\$HOME", "ls 2>&1", "echo '(x)'",
+    ])
+    def test_quoting_that_keeps_these_characters_literal_is_still_readable(self, command) -> None:
+        assert split_command(command) is not None, command
+
+    @pytest.mark.parametrize("command", [
+        "echo '$HOME'", "grep 'a;b' f", "rg 'foo|bar' src", "git log --format='%h %s'", "echo '# not a comment'",
+    ])
+    def test_a_literal_special_character_does_not_stop_a_read_only_command(self, command) -> None:
+        assert is_read_only_command(command), command
+
+    @pytest.mark.parametrize("command", ["ls; (rm x)", "{ rm x; }", "if true; then rm x; fi", "nice -n 5 rm x",
+                                         "env -i rm x", "command -p rm x", ">/dev/null rm x", "2>/dev/null rm x",
+                                         "ls # '\nrm -rf x # '", "for i in 1; do rm x; done"])
+    def test_a_deny_rule_still_sees_the_command_inside(self, command) -> None:
+        for effect in ("deny", "ask"):
+            assert rule_matches(rule(effect=effect, pattern="rm *"), "run_command", {"command": command}), command
+
+    @pytest.mark.parametrize("command", ["echo ok", "echo $(date)", "nice -n 5 make", "ls; (cd x)"])
+    def test_a_deny_rule_does_not_fire_on_what_it_never_names(self, command) -> None:
+        assert not rule_matches(rule(effect="deny", pattern="rm *"), "run_command", {"command": command}), command
+
+
+class TestUnreadableCommands:
+    @pytest.mark.parametrize("command", ["echo $(rm -rf x)", "echo `rm -rf x`", "echo 'unclosed; rm -rf x",
+                                         "cat <(rm -rf x)", "ls && echo $(rm x)"])
+    def test_a_deny_rule_still_sees_a_command_the_parser_cannot_read(self, command) -> None:
+        assert split_command(command) is None
+        assert rule_matches(rule(effect="deny", pattern="rm *"), "run_command", {"command": command})
+        assert rule_matches(rule(effect="ask", pattern="rm *"), "run_command", {"command": command})
+        assert not rule_matches(rule(effect="allow", pattern="echo *"), "run_command", {"command": command})
+
+    def test_a_deny_rule_does_not_fire_on_an_unreadable_command_that_never_names_it(self) -> None:
+        deny = rule(effect="deny", pattern="rm *")
+        assert not rule_matches(deny, "run_command", {"command": "echo $(date)"})
+        assert not rule_matches(deny, "run_command", {"command": "echo `date`"})
+
+    def test_quotes_cannot_hide_the_command_from_a_deny_rule(self) -> None:
+        assert rule_matches(rule(effect="deny", pattern="rm *"), "run_command", {"command": 'echo $(r""m -rf x)'})
+
+
 class TestPathsAndRepos:
     def test_a_folder_rule_covers_files_below_it_only(self) -> None:
         r = rule(tool="edit", pattern="src/**")
@@ -269,6 +464,42 @@ class TestDecider:
         assert v.effect == "ask" and v.reason == "permission_run_limit"
         d.continue_run("c1")
         assert (await d.decide(spec(), {"command": "npm test"}, ctx, host_routed=False)).effect == "allow"
+
+    async def test_a_deny_rule_stops_a_command_hidden_in_a_substitution(self, store) -> None:
+        await store.add(rule(effect="deny", pattern="rm *", scope="always"), limit=10)
+        v = await decider(store).decide(spec(), {"command": "echo $(rm -rf x)"},
+                                        context(metadata={"permission_mode": "auto"}), host_routed=False)
+        assert v.effect == "deny" and v.reason.startswith("permission_rule_deny:")
+
+    @pytest.mark.parametrize("command", ["echo $(date)", "echo `date`", "echo 'unclosed", "ls \\\n-la"])
+    async def test_a_command_the_parser_cannot_read_always_asks(self, store, command) -> None:
+        # Not read-only, not covered by a rule, not waved through by auto mode or an approved plan step.
+        await store.add(rule(pattern="echo *"), limit=10)
+        d = decider(store)
+        for meta in ({}, {"permission_mode": "auto"}):
+            v = await d.decide(spec(), {"command": command}, context(metadata=meta), host_routed=False, plan_step=True)
+            assert v.effect == "ask" and v.reason == "permission_unreadable_command", (command, meta, v)
+
+    async def test_an_unreadable_command_does_not_change_other_tools(self, store) -> None:
+        v = await decider(store).decide(spec("write_file", workspace_local=True), {"path": "a.py"},
+                                        context(metadata={"permission_mode": "edits"}), host_routed=False)
+        assert v.effect == "allow"
+
+    async def test_a_second_line_is_not_waved_through_by_a_rule_or_read_only(self, store) -> None:
+        await store.add(rule(), limit=10)
+        d = decider(store)
+        for command in ("npm test\nrm -rf x", "ls\nrm -rf x", "FOO=1 npm test", "PAGER=sh ls"):
+            v = await d.decide(spec(), {"command": command}, context(), host_routed=False)
+            assert v.effect is None, (command, v)
+
+    @pytest.mark.parametrize("command", SHELL_DIFFERENTIALS)
+    async def test_auto_mode_never_runs_a_command_the_shell_reads_differently(self, store, command) -> None:
+        await store.add(rule(effect="deny", pattern="rm *", scope="always"), limit=10)
+        await store.add(rule(pattern="*", tool="command"), limit=10)
+        v = await decider(store).decide(spec(), {"command": command},
+                                        context(metadata={"permission_mode": "auto"}), host_routed=False,
+                                        plan_step=True)
+        assert v.effect in ("deny", "ask"), (command, v)
 
     async def test_a_store_outage_means_no_rules(self) -> None:
         class Broken:
