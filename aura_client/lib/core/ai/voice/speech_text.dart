@@ -22,6 +22,8 @@
 /// abbreviation expansions are skipped so the text is not Latinized.
 library;
 
+import 'package:aura_client/core/markdown/math_words.dart';
+
 import 'speech_language.dart';
 
 export 'speech_language.dart';
@@ -43,6 +45,8 @@ String prepareSpeechText(String raw, {int maxChars = maxSpeakChars}) {
   var text = raw.replaceAll('\r\n', '\n').trim();
   if (text.isEmpty) return '';
 
+  // Before the markup goes: a formula's `_` and `*` are not markdown's.
+  text = speakMaths(text);
   text = _stripMarkup(text);
   text = _punctuateStructure(text);
   if (detectSpeechLanguage(text) == 'en') {
