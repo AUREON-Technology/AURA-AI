@@ -139,6 +139,21 @@ void main() {
       });
     }
 
+    testWidgets('says how long task records and run history are kept, in both views and locales', (tester) async {
+      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
+      await tester.pumpAndSettle();
+      const english = 'Task records are kept for 7 days, run history for 90 days.';
+      expect(find.text(english), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text(english), findsOneWidget);
+
+      await tester.pumpWidget(_app(const RunHistoryPage(), gateway(), locale: const Locale('ar')));
+      await tester.pumpAndSettle();
+      expect(find.text('تُحفظ سجلات المهام ٧ أيام، وسجل التشغيل ٩٠ يومًا.'), findsOneWidget);
+    });
+
     testWidgets('lists the newest runs, then searches with the typed words', (tester) async {
       await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
       await tester.pumpAndSettle();

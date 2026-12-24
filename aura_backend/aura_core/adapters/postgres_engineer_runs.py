@@ -112,6 +112,16 @@ class PostgresEngineerRunStore:
             raise _unavailable(f"could not erase agent runs: {exc}") from exc
         return removed
 
+    async def purge_runs_before(self, cutoff: datetime) -> int:
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                # Steps cascade from their run (revision 0008).
+                tag = str(await conn.execute("DELETE FROM aura_agent_runs WHERE created_at < $1", cutoff))
+        except Exception as exc:
+            raise _unavailable(f"could not purge agent runs: {exc}") from exc
+        return int(tag.rsplit(" ", 1)[-1])
+
     async def record(self, run: EngineerRun) -> None:
         pool = await self._pool._get_pool()
         try:

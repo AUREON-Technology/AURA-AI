@@ -9816,6 +9816,12 @@ abstract class AppLocalizations {
   /// **'Pass {n}'**
   String runTimelineIteration(int n);
 
+  /// Run history page: how long records are kept
+  ///
+  /// In en, this message translates to:
+  /// **'Task records are kept for 7 days, run history for 90 days.'**
+  String get runRetentionNote;
+
   /// Run timeline: step failed
   ///
   /// In en, this message translates to:

@@ -258,6 +258,12 @@ class _RunHistoryPageState extends ConsumerState<RunHistoryPage> {
               ),
             ),
             ],
+            const SizedBox(height: AuraSpacing.md),
+            Text(
+              l10n.runRetentionNote,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: AuraPalette.of(context).textSecondary),
+            ),
           ],
         ),
       ),

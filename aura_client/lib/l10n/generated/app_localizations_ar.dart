@@ -5926,6 +5926,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get runRetentionNote =>
+      'تُحفظ سجلات المهام ٧ أيام، وسجل التشغيل ٩٠ يومًا.';
+
+  @override
   String get runTimelineStepFailed => 'فشلت';
 
   @override
