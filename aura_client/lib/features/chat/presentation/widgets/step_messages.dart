@@ -22,8 +22,9 @@ import 'step_log_panel.dart';
 /// The folded line counts the work only: picking the agent and the skill, and thinking and writing,
 /// are shown when opened but are not counted. A reply with no other step has no line, and one that
 /// only looked in the person's documents says so ("Searched your documents · 6 s"), if the answer
-/// used them. Its time is the whole wait, not the sum of the steps (2026-12-24). While the plan waits for the person's OK, the line says how many steps
-/// were planned ("Planned 5 steps · waiting for your OK") rather than how few ran before it stopped.
+/// used them. Its time is the whole wait, not the sum of the steps (2026-12-24). While the plan
+/// waits for the person's OK, the line says how many steps were planned ("Planned 5 steps · waiting
+/// for your OK") rather than how few ran before it stopped.
 class StepMessages extends StatefulWidget {
   const StepMessages({
     super.key,

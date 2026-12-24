@@ -120,8 +120,9 @@ def sparse_terms(
 _INTERROGATIVES = frozenset("what which who whom whose when where why how".split())
 
 #: How a person asks, and the fillers around it, rather than what they ask about ("explain
-#: photosynthesis", "اشرح الجاذبية"), in the folded, light-stemmed form ``tokenize`` gives. Dropped from the *query* only, and only
-#: when something else is left: one of these words in a passage says nothing about its subject.
+#: photosynthesis", "اشرح الجاذبية"), in the folded, light-stemmed form ``tokenize`` gives. Dropped
+#: from the *query* only, and only when something else is left: one of these words in a passage says
+#: nothing about its subject.
 _REQUEST_WORDS = frozenset(
     "tell explain describe define show give me about please "
     "اشرح اشرحلي عرف وضح احكي احكيلي قولي كلمني عايز عاوز ابغي ممكن مين ايه ازاي ليه امتي فين "

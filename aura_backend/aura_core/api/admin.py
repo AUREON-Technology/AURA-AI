@@ -260,6 +260,30 @@ def register_admin_ops(
     class HeldArticleRemoveRequest(BaseModel):
         document_id: str = Field(min_length=1, max_length=512)
 
+    class SourceReply(BaseModel):
+        source: dict[str, Any]
+
+    class HeldArticle(BaseModel):
+        document_id: str
+        title: str
+        uri: str | None = None
+        source_id: str
+        # Stored and hidden from every search, or left out by the last refresh.
+        stored: bool
+        can_allow: bool
+
+    class HeldBackReply(BaseModel):
+        articles: list[HeldArticle]
+        allowed: list[HeldArticle]
+
+    class HeldArticleAllowReply(BaseModel):
+        document_id: str
+        allowed: bool
+
+    class HeldArticleRemoveReply(BaseModel):
+        document_id: str
+        removed: bool
+
     class RefreshTriggerRequest(BaseModel):
         # A dry run is the default: it fetches and gates every source and reports what would be
         # applied, and writes nothing. Changing the corpus has to be asked for.
@@ -693,10 +717,10 @@ def register_admin_ops(
             "retirement": retirement.as_dict(),
         })
 
-    @router.put("/admin/sources/{source_id}/topics")
+    @router.put("/admin/sources/{source_id}/topics", response_model=SourceReply)
     async def set_source_topics(
         request: Request, source_id: str, payload: SourceTopicsRequest, caller=Depends(principal),
-    ) -> JSONResponse:
+    ) -> dict[str, Any]:
         """Choose what a Wikipedia source reads. Takes effect at the next refresh; articles already
         stored stay."""
         require_super_admin(caller)
@@ -711,9 +735,7 @@ def register_admin_ops(
         await container.sources.update_metadata(source_id, {"topics": topics})
         await audit_admin(request, caller, "admin.source.topics", source_id, "ok", detail={"topics": topics})
         updated = await container.sources.get(source_id)
-        return JSONResponse(content={
-            "source": _source_payload(updated, container.settings.knowledge.allowed_licenses)
-        })
+        return {"source": _source_payload(updated, container.settings.knowledge.allowed_licenses)}
 
     # -- adult articles held back (knowledge/content_policy.py, 2026-12-24) ----------------
 
@@ -721,8 +743,8 @@ def register_admin_ops(
         listing = getattr(container.sources, "list_all", None)
         return list(await (listing() if listing else container.sources.list_enabled()))
 
-    @router.get("/admin/knowledge/held-back")
-    async def held_back(caller=Depends(principal)) -> JSONResponse:
+    @router.get("/admin/knowledge/held-back", response_model=HeldBackReply)
+    async def held_back(caller=Depends(principal)) -> dict[str, Any]:
         """The public library's adult articles: stored ones, hidden from every search, and ones the
         last refresh did not store. ``allowed`` lists those a Super Admin let through."""
         require_admin(caller)
@@ -745,15 +767,15 @@ def register_admin_ops(
                         "uri": entry.get("uri"), "source_id": source.id, "stored": False, "can_allow": True,
                     })
         rows = sorted(articles.values(), key=lambda a: (a["source_id"], a["title"]))
-        return JSONResponse(content={
+        return {
             "articles": [a for a in rows if a["document_id"] not in allow],
             "allowed": [a for a in rows if a["document_id"] in allow],
-        })
+        }
 
-    @router.post("/admin/knowledge/held-back/allow", dependencies=list(idempotent))
+    @router.post("/admin/knowledge/held-back/allow", dependencies=list(idempotent), response_model=HeldArticleAllowReply)
     async def allow_held_article(
         request: Request, payload: HeldArticleAllowRequest, caller=Depends(principal),
-    ) -> JSONResponse:
+    ) -> dict[str, Any]:
         """Let one held article into search (every worker follows within a minute), or hold it again.
         One the refresh did not store is stored by its next run."""
         require_super_admin(caller)
@@ -768,12 +790,12 @@ def register_admin_ops(
             request, caller, "admin.library.allow" if payload.allowed else "admin.library.hold",
             payload.document_id, "ok", detail={"source_id": source.id},
         )
-        return JSONResponse(content={"document_id": payload.document_id, "allowed": payload.allowed})
+        return {"document_id": payload.document_id, "allowed": payload.allowed}
 
-    @router.post("/admin/knowledge/held-back/remove", dependencies=list(idempotent))
+    @router.post("/admin/knowledge/held-back/remove", dependencies=list(idempotent), response_model=HeldArticleRemoveReply)
     async def remove_held_article(
         request: Request, payload: HeldArticleRemoveRequest, caller=Depends(principal),
-    ) -> JSONResponse:
+    ) -> dict[str, Any]:
         """Delete one held article from the library. Only a held one: this is not a way to delete
         any document by id."""
         require_super_admin(caller)
@@ -789,7 +811,7 @@ def register_admin_ops(
             request, caller, "admin.library.remove", document.id.value, "ok",
             detail={"title": document.title, "chunks_removed": chunks},
         )
-        return JSONResponse(content={"document_id": document.id.value, "removed": True})
+        return {"document_id": document.id.value, "removed": True}
 
     @router.post("/admin/knowledge/documents/{document_id}/cag-pin")
     async def admin_pin_cag(
