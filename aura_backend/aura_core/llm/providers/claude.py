@@ -38,6 +38,7 @@ Choices that differ from the OpenAI-compatible adapter, and why:
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from typing import Any, AsyncIterator, Mapping
@@ -61,6 +62,14 @@ __all__ = ["ClaudeProvider", "THINKING_HEADROOM_TOKENS", "to_claude_messages"]
 
 #: Added to the visible-answer budget so adaptive thinking cannot starve the answer.
 THINKING_HEADROOM_TOKENS = 8000
+
+#: What cached input costs next to ordinary input: writing it to the 5-minute cache, and the highest
+#: rate any current model charges for reading it (some charge less, so a cap errs on the safe side).
+_CACHE_WRITE_RATE = 1.25
+_CACHE_READ_RATE = 0.1
+#: The models that may answer a declined request are older and cost up to a quarter more
+#: ($5/$25 against $4/$20 per million, 2026-12-24).
+_FALLBACK_RATE = 1.25
 
 #: Beta that enables server-side refusal fallback with ``fallbacks: "default"``.
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -221,6 +230,13 @@ class ClaudeProvider(BaseProvider):
         answer = self._effective_max_output(request)
         return min(answer + THINKING_HEADROOM_TOKENS, self._capabilities.max_output_tokens)
 
+    def most_it_can_cost_usd(self, request: CompletionRequest, prompt_tokens: int) -> float:
+        """The whole prompt written to the cache, and every token this request may produce,
+        thinking included."""
+        return self._capabilities.projected_cost_usd(
+            math.ceil(prompt_tokens * _CACHE_WRITE_RATE), self._max_tokens(request)
+        )
+
     def _kwargs(self, request: CompletionRequest) -> dict[str, Any]:
         system, messages = to_claude_messages(request.conversation)
         output_config = dict(self._output_config)
@@ -284,20 +300,35 @@ class ClaudeProvider(BaseProvider):
         usage_raw = getattr(message, "usage", None)
         usage = None
         if usage_raw is not None:
-            prompt = (
-                int(getattr(usage_raw, "input_tokens", 0) or 0)
-                + int(getattr(usage_raw, "cache_read_input_tokens", 0) or 0)
-                + int(getattr(usage_raw, "cache_creation_input_tokens", 0) or 0)
-            )
+            fresh = int(getattr(usage_raw, "input_tokens", 0) or 0)
+            read = int(getattr(usage_raw, "cache_read_input_tokens", 0) or 0)
+            written = int(getattr(usage_raw, "cache_creation_input_tokens", 0) or 0)
+            # The top-level counts describe only the attempt that answered. When a declined request
+            # was answered by a fallback model, `iterations` holds every attempt, each one billed.
+            attempts = getattr(usage_raw, "iterations", None) or (usage_raw,)
             usage = TokenUsage(
-                prompt_tokens=prompt,
+                prompt_tokens=fresh + read + written,
                 completion_tokens=int(getattr(usage_raw, "output_tokens", 0) or 0),
+                billed_usd=sum(self._attempt_usd(attempt) for attempt in attempts),
             )
         stop = getattr(message, "stop_reason", None) or "end_turn"
         finish = _STOP_REASONS.get(stop, FinishReason.STOP)
         if calls and finish is FinishReason.STOP:
             finish = FinishReason.TOOL_CALLS
         return "".join(texts), tuple(calls), usage, finish
+
+    def _attempt_usd(self, counts: Any) -> float:
+        """What one attempt cost, at the declared prices."""
+        fresh = int(getattr(counts, "input_tokens", 0) or 0)
+        read = int(getattr(counts, "cache_read_input_tokens", 0) or 0)
+        written = int(getattr(counts, "cache_creation_input_tokens", 0) or 0)
+        caps = self._capabilities
+        usd = (
+            (fresh + read * _CACHE_READ_RATE + written * _CACHE_WRITE_RATE)
+            * caps.cost_per_1k_input_usd
+            + int(getattr(counts, "output_tokens", 0) or 0) * caps.cost_per_1k_output_usd
+        ) / 1000.0
+        return usd * (_FALLBACK_RATE if getattr(counts, "type", "") == "fallback_message" else 1.0)
 
     # -- completion --------------------------------------------------------------------
 

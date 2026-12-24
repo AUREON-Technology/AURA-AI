@@ -308,6 +308,9 @@ class TokenUsage:
     #: estimated when any part of it is: an estimate presented as a measurement is worse than
     #: no number.
     estimated: bool = False
+    #: What the provider billed for it in USD, where that is known better than tokens times list
+    #: price (a reported charge, cached input). ``None`` otherwise.
+    billed_usd: float | None = None
 
     @property
     def total_tokens(self) -> int:

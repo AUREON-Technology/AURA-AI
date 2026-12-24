@@ -53,7 +53,7 @@ Proposed values; numbers are for you to adjust:
 | `…_SUPPORTS_TOOLS` / `…_SUPPORTS_REASONING` | `true` / `true` | reasoning is mandatory in Ergo |
 | `…_TIMEOUT_S` | `120` | ~180 tok/s measured by HF; 8k tokens ≈ 45 s, margin for queueing |
 | `…_POOLS` / `…_WORKLOADS` | `coder` / `engineer` | the fence |
-| `…_COST_INPUT` / `…_COST_OUTPUT` | `0.9` / `2.7` | per million tokens |
+| `…_COST_INPUT` / `…_COST_OUTPUT` | `0.0009` / `0.0027` | USD per **1,000** tokens ($0.90 / $2.70 per million). Corrected 2026-12-24: this row said 0.9 / 2.7, 1,000 times too high |
 | `…_TPD` | `5000000` | global cap |
 | `…_USER_TPD` | `500000` | per-person cap, shared through Redis |
 | `…_MAX_DATA_CLASSIFICATION` | `internal` | a third party reads prompts; not `sensitive` |
@@ -106,7 +106,11 @@ general chat routing; client changes.
   `{"provider":{"allow_fallbacks":true,"data_collection":"deny"},"reasoning":{"effort":"low"}}`.
   A direct probe with that body was answered by Reka: 53 prompt + 20 completion tokens (17 of them
   reasoning), cost $0.000113, i.e. exactly $1 / $3 per million. `COST_INPUT`/`COST_OUTPUT` are
-  therefore `1.0` / `3.0`, not the pinned 0.9 / 2.7. Price depends on whichever provider answers.
+  therefore `0.001` / `0.003` (the settings are USD per 1,000 tokens), not the pinned
+  0.0009 / 0.0027. Price depends on whichever provider answers. *Corrected 2026-12-24:* this said
+  `1.0` / `3.0`, which AURA reads as $1,000 / $3,000 per million. Check the live values.
+- **Chat backup (2026-12-24):** the owner made this slot the first chat backup
+  ([`chat-backups_plan.md`](chat-backups_plan.md)). It keeps `POOLS=coder`, `WORKLOADS=engineer`.
 - **Lesson:** enabling the slot before the merged code was deployed made the gateway refuse to
   boot (`amazon/ergo-1.0` not yet recognised as open-weight). Deploy the code first.
 - **Still unproven:** a real Engineer turn through the gateway. `/health/ready` shows the slot

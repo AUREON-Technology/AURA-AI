@@ -29,7 +29,11 @@ class TurnStatusRow extends StatelessWidget {
     if (reasons.contains('private_tools_skipped')) return l10n.chatTurnPrivateToolsSkipped;
     // ADR-082: the chat's own files are what the person attached for this very question.
     if (reasons.contains('chat_files_skipped')) return l10n.chatTurnFilesSkipped;
-    if (reasons.contains('private_context_skipped')) return l10n.chatTurnPrivateContextSkipped;
+    if (reasons.contains('private_context_skipped')) {
+      return reasons.any(_backupReasons.contains)
+          ? l10n.chatTurnBackupWithoutPrivateContext
+          : l10n.chatTurnPrivateContextSkipped;
+    }
     if (reasons.contains('knowledge_unavailable')) return l10n.chatTurnKnowledgeUnavailable;
     return null;
   }
@@ -141,7 +145,11 @@ class TurnStatusRow extends StatelessWidget {
     'unbacked_action_claim', 'planning_failed', 'tool_failure', 'empty_generation_fallback',
     'tool_output_dropped', 'private_tools_skipped', 'chat_files_skipped', 'private_context_skipped',
     'knowledge_unavailable', 'empty_retrieval', 'tainted_context', 'provider_fallback', 'low_confidence',
+    ..._backupReasons,
   };
+
+  /// A chat backup wrote the answer: a hosted provider standing in, or AURA's own small model.
+  static const _backupReasons = {'chat_backup', 'chat_backup_small'};
 
   /// The facts about a turn that are worth knowing but are not warnings (2026-12-20): which of
   /// the chat's files it read, that a backup model answered, that actions wait for the person's
@@ -159,7 +167,7 @@ class TurnStatusRow extends StatelessWidget {
         text: read.map((f) => f.mode == ChatFileMode.parts ? l10n.chatAboutFileInParts(f.name) : f.name).join(', '),
       ));
     }
-    if (meta.degradedReasons.contains('provider_fallback')) {
+    if (meta.degradedReasons.contains('provider_fallback') || meta.degradedReasons.any(_backupReasons.contains)) {
       lines.add(AboutLine(
         icon: Icons.cloud_queue,
         short: l10n.chatAboutBackupShort,

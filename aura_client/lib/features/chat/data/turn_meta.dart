@@ -45,6 +45,9 @@ class TurnMeta {
   // settles in this session. A row still carrying it after a restart was cut off by a reload or
   // a closed tab, and startup recovery marks it [interrupted].
   final bool inProgress;
+  // Client-side only: the server said its own small model is answering this turn, which takes a
+  // minute or two, so the wait can say why. Gone once `done` replaces the meta.
+  final bool smallBackup;
   // Client-side only (G-14a): the user answered this turn's held calls (approved or declined),
   // so they are not offered again after a restart and the bubble no longer asks to confirm.
   final bool confirmationResolved;
@@ -114,6 +117,7 @@ class TurnMeta {
     this.loopNotes = const [],
     this.interrupted = false,
     this.inProgress = false,
+    this.smallBackup = false,
     this.confirmationResolved = false,
     this.workspaceRoot,
     this.desktopTaskIsolation = false,
@@ -170,6 +174,7 @@ class TurnMeta {
     List<String>? loopNotes,
     bool? interrupted,
     bool? inProgress,
+    bool? smallBackup,
     bool? confirmationResolved,
     String? workspaceRoot,
     bool? desktopTaskIsolation,
@@ -206,6 +211,7 @@ class TurnMeta {
       loopNotes: loopNotes ?? this.loopNotes,
       interrupted: interrupted ?? this.interrupted,
       inProgress: inProgress ?? this.inProgress,
+      smallBackup: smallBackup ?? this.smallBackup,
       confirmationResolved: confirmationResolved ?? this.confirmationResolved,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
       desktopTaskIsolation: desktopTaskIsolation ?? this.desktopTaskIsolation,
@@ -246,6 +252,7 @@ class TurnMeta {
         if (loopNotes.isNotEmpty) 'loop_notes': loopNotes,
         'interrupted': interrupted,
         if (inProgress) 'in_progress': true,
+        if (smallBackup) 'small_backup': true,
         if (confirmationResolved) 'confirmation_resolved': true,
         'workspace_root': ?workspaceRoot,
         if (desktopTaskIsolation) 'desktop_task_isolation': true,
@@ -317,6 +324,7 @@ class TurnMeta {
           : const [],
       interrupted: json['interrupted'] == true,
       inProgress: json['in_progress'] == true,
+      smallBackup: json['small_backup'] == true,
       confirmationResolved: json['confirmation_resolved'] == true,
       workspaceRoot: json['workspace_root']?.toString(),
       desktopTaskIsolation: json['desktop_task_isolation'] == true,

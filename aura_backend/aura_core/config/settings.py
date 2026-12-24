@@ -473,6 +473,11 @@ class ProviderConfig:
     #: smallest cap among the providers that are healthy and eligible for it.
     #: AURA_PROVIDER_<NAME>_MAX_PROMPT_TOKENS.
     max_prompt_tokens: int = 0
+    #: The most this provider may cost per UTC day over everything it serves, in every process that
+    #: shares the cache (``llm/spend.py``). 0 = no cap. Needs ``COST_INPUT`` and ``COST_OUTPUT``: with a
+    #: cap and no price the provider is not used. AURA_PROVIDER_<NAME>_DAILY_USD, set to the same value on
+    #: every service that lists the provider.
+    daily_usd: float = 0.0
 
     #: Request-body fields an ``extra_body`` may not set. See :attr:`extra_body`.
     _RESERVED_BODY_FIELDS: ClassVar[frozenset[str]] = frozenset({
@@ -889,6 +894,7 @@ class ProviderConfig:
             extra_body=(_env(f"{p}_EXTRA_BODY", "") or "").strip(),
             allow_prompt_training=_bool(f"{p}_ALLOW_PROMPT_TRAINING", False),
             tokenizer=(_env(f"{p}_TOKENIZER", "") or "").strip(),
+            daily_usd=_float(f"{p}_DAILY_USD", 0.0, minimum=0.0),
             max_prompt_tokens=_int(
                 f"{p}_MAX_PROMPT_TOKENS", 0, minimum=0, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
@@ -980,6 +986,12 @@ class LLMSettings:
     #: and is off by default: off, the ceiling is absolute exactly as before. A provider that may
     #: train on prompts is refused either way. AURA_ALLOW_USER_MODEL_OVERRIDE.
     allow_user_model_override: bool = False
+    #: Providers that may answer a person's chat when the ordinary ones cannot, in order
+    #: (``llm/backups.py``, owner decision 2026-12-24). A hosted one gets plain chats only, never
+    #: private content; AURA's own model, wherever it stands in the list, is tried last. The slots
+    #: keep their own ``WORKLOADS``/``POOLS``, and a hosted one needs a daily cap (``daily_usd``).
+    #: AURA_CHAT_BACKUPS, e.g. ``hosted2,claude1,vps``.
+    chat_backups: tuple[str, ...] = ()
 
     #: Used when nothing is configured, so ``aura_core`` is importable and testable out of the
     #: box. ``validate()`` refuses to let it run in staging/production.
@@ -1053,6 +1065,7 @@ class LLMSettings:
             turn_generation_budget_s=_float("LLM_TURN_GENERATION_BUDGET_S", 0.0, minimum=0.0),
             stream_max_s=_float("LLM_STREAM_MAX_S", 0.0, minimum=0.0),
             allow_user_model_override=_bool("ALLOW_USER_MODEL_OVERRIDE", False),
+            chat_backups=_list("CHAT_BACKUPS"),
         )
 
     @property

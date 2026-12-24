@@ -51,6 +51,7 @@ from ..observability.logging import get_logger
 
 __all__ = [
     "EVIDENCE_KINDS",
+    "EVIDENCE_REQUEST_SCHEMA",
     "EVIDENCE_SCHEMA",
     "EvidenceAssessor",
     "EvidenceDecision",
@@ -80,6 +81,16 @@ EVIDENCE_SCHEMA: Mapping[str, Any] = {
         "query": {"type": "string", "description": "what to search for, or empty"},
     },
     "required": ["freshness", "evidence_sufficient", "conversation_sufficient", "kind", "reason"],
+}
+
+#: The same shape as it is *asked for*: every property required and no other allowed, because a strict
+#: structured-output API refuses any looser schema. With ``public`` and ``query`` optional the live
+#: provider answered assessments with a 400, and no question was judged to need research (2026-12-24).
+#: The answer is still checked against :data:`EVIDENCE_SCHEMA`, so a model that omits one is accepted.
+EVIDENCE_REQUEST_SCHEMA: Mapping[str, Any] = {
+    **EVIDENCE_SCHEMA,
+    "required": list(EVIDENCE_SCHEMA["properties"]),
+    "additionalProperties": False,
 }
 
 _MAX_QUERY_CHARS = 200
@@ -398,7 +409,7 @@ class EvidenceAssessor:
             rendered = self._prompts.render("task.evidence_assessment", {
                 "message": _clip(message, 600), "evidence": evidence.render(), "today": today,
             })
-            hint = self._schema_hint(EVIDENCE_SCHEMA) if self._schema_hint else None
+            hint = self._schema_hint(EVIDENCE_REQUEST_SCHEMA) if self._schema_hint else None
             request = CompletionRequest(
                 conversation=Conversation.of([Message.user(rendered.text)]),
                 sampling=SamplingParams(temperature=0.0, max_output_tokens=160),

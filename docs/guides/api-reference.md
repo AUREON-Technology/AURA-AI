@@ -221,6 +221,10 @@ help. It covers two cases:
 A local provider that is configured but down is a different answer: `503 all_providers_failed` with
 `"retryable": true`.
 
+When a provider could have answered but is at its request limit, or the chat backups are at their daily
+amount, the kind is the same and `details` says so: `"reason": "limit_reached"`, with `retry_at` (UTC) and
+`retry_after` (seconds) for the first of them to be free again. The app shows the time and offers Retry then.
+
 `POST /chat/stream` has already answered `200` by then, so the same `error`, `retryable` and
 `details.reason` arrive in its terminal `error` frame. Its `details` also lists the providers it
 excluded.
@@ -318,8 +322,9 @@ data: {"type":"done","tainted":false,"guards_complete":true,"citations":[…],"t
 | `step` | `step_id`, `status`, `description` | Plan progress on an agentic turn |
 | `actions` | `actions` | Personal-OS proposals (`add_task`, `add_event`, …) for client confirmation |
 | `revision` | `reason`, `text` | The answer was redacted *after* streaming — replace what you displayed |
-| `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`, `private_context_skipped` (no provider could take the person's documents or memories at their sensitivity, so the turn answered without them; `aura_core/kernel/kernel.py`). Use `turn_id` for `POST /feedback`. |
+| `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`, `private_context_skipped` (no provider could take the person's documents or memories at their sensitivity, so the turn answered without them; `aura_core/kernel/kernel.py`), `chat_backup` (a hosted chat backup wrote the answer), `chat_backup_small` (AURA's own small model did). Use `turn_id` for `POST /feedback`. |
 | `error` | `error`, `message`, `retryable`, `post_hoc` | Terminal, failure |
+| `backup` | `role` | Only when AURA's own small model is about to answer (`role: "small"`), before the first `token`: it needs a minute or two. |
 
 **Agent-loop frames** (ADR-039). An agentic turn also sends these between `step` frames and `done`; a
 client that does not know one must ignore it, and a plain chat turn never sends them. Field names are read

@@ -14,6 +14,36 @@ const kChatConnectionErrorPrefix = 'Connection Error';
 const kChatConnectionErrorMessage =
     'Connection Error: Failed to retrieve response from active AI agent.';
 
+/// What follows the prefix on the row of a turn refused because every provider that could answer was
+/// at its request limit or today's budget (`details.reason: limit_reached`), before the UTC moment
+/// one is free again. It keeps [kChatConnectionErrorPrefix], so an app without the limit card
+/// (the row syncs to every device) still shows its Retry card.
+const _kChatLimitMarker = '$kChatConnectionErrorPrefix: limit_reached';
+
+/// The row text for a turn that failed with server error [code]. A machine code, never server prose:
+/// the bubble has its own words for it.
+String chatConnectionErrorText(String? code, [Object? details]) {
+  if (details is Map && details['reason'] == 'limit_reached') {
+    final at = _utc(details['retry_at']);
+    return at == null ? _kChatLimitMarker : '$_kChatLimitMarker@${at.toIso8601String()}';
+  }
+  return code == null || code.isEmpty ? kChatConnectionErrorMessage : '$kChatConnectionErrorPrefix: $code';
+}
+
+bool isChatLimitText(String text) => text.startsWith(_kChatLimitMarker);
+
+/// When a provider is free again, from a row [isChatLimitText] accepts; null when it does not say.
+DateTime? chatLimitRetryAt(String text) =>
+    text.length > _kChatLimitMarker.length ? _utc(text.substring(_kChatLimitMarker.length + 1)) : null;
+
+/// The contract says UTC. Dart parses any offset into a UTC DateTime, so a non-UTC result means the
+/// timestamp had none: read it as UTC, not as this device's local time.
+DateTime? _utc(Object? raw) {
+  final at = raw is String ? DateTime.tryParse(raw) : null;
+  if (at == null || at.isUtc) return at;
+  return DateTime.utc(at.year, at.month, at.day, at.hour, at.minute, at.second, at.millisecond, at.microsecond);
+}
+
 /// Assistant-row text for a turn the backend refused for its content class
 /// (`capability_unavailable`). Deliberately does not start with
 /// [kChatConnectionErrorPrefix], so the transcript shows no Retry card.
@@ -77,15 +107,8 @@ final String kChatModelUnavailableText = _en.chatModelUnavailableNotice;
 /// the reset moment from `details.reset_at` in this device's local time. No Retry card: the
 /// same turn is refused until then.
 String engineerLimitReachedText(Object? details, {DateTime? now}) {
-  final raw = details is Map ? details['reset_at'] : null;
-  var reset = raw is String ? DateTime.tryParse(raw) : null;
+  final reset = _utc(details is Map ? details['reset_at'] : null);
   if (reset == null) return _en.engineerLimitReachedNoTime;
-  // The contract says UTC. Dart parses any offset into a UTC DateTime, so a non-UTC result means
-  // the timestamp had none: read it as UTC, not as this device's local time.
-  if (!reset.isUtc) {
-    reset = DateTime.utc(reset.year, reset.month, reset.day, reset.hour, reset.minute,
-        reset.second, reset.millisecond, reset.microsecond);
-  }
   return _en.engineerLimitReached(formatLimitReset(reset.toLocal(), now: now ?? DateTime.now()));
 }
 
