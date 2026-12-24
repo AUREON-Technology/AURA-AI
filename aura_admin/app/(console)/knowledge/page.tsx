@@ -7,13 +7,13 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, Input, Select } from "@/components/ui/input";
+import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import { api, fetchMe, runInBackground } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
-import type { KnowledgeSource, Me, Retirement, SourceDocument } from "@/lib/types";
+import type { HeldArticle, KnowledgeSource, Me, Retirement, SourceDocument } from "@/lib/types";
 
 /** The latest triggered refresh, as `GET /admin/refresh/latest` returns it (shared across workers). */
 type RefreshRun = {
@@ -176,6 +176,147 @@ function ProvenanceAction({ source, onDone }: { source: KnowledgeSource; onDone:
     >
       {t("knowledge.provenance")}
     </ConfirmDialog>
+  );
+}
+
+/**
+ * PUT /admin/sources/{id}/topics (Super Admin): what a Wikipedia source reads, one topic per line.
+ * An empty list puts the defaults back. Takes effect at the next refresh; stored articles stay.
+ */
+function TopicsAction({ source, onDone }: { source: KnowledgeSource; onDone: () => void }) {
+  const { t } = useI18n();
+  const [topics, setTopics] = useState((source.topics ?? []).join("\n"));
+  return (
+    <ConfirmDialog
+      title={t("knowledge.topicsTitle", { id: source.id })}
+      confirmText={t("knowledge.provenanceWord")}
+      label={t("knowledge.topicsFor", { id: source.id })}
+      body={
+        <Field>
+          {t("knowledge.topicsHelp")}
+          <Textarea
+            dir="auto"
+            rows={8}
+            value={topics}
+            onChange={(e) => setTopics(e.target.value)}
+          />
+        </Field>
+      }
+      onConfirm={async () => {
+        await api(`/admin/sources/${encodeURIComponent(source.id)}/topics`, {
+          method: "PUT",
+          body: JSON.stringify({ topics: topics.split("\n").map((topic) => topic.trim()).filter(Boolean) }),
+        });
+        onDone();
+      }}
+    >
+      {t("knowledge.topicsEdit")}
+    </ConfirmDialog>
+  );
+}
+
+/**
+ * GET /admin/knowledge/held-back (Admin): the public library's adult articles, hidden from every
+ * search. A Super Admin can allow one the word list got wrong, take that back, or remove a stored one
+ * for good. Loaded on its own, because the gateway reads the whole library to answer.
+ */
+function HeldBack({ canDecide }: { canDecide: boolean }) {
+  const { t, errorText } = useI18n();
+  const [lists, setLists] = useState<{ articles: HeldArticle[]; allowed: HeldArticle[] } | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  async function load() {
+    setLists(await api<{ articles: HeldArticle[]; allowed: HeldArticle[] }>("/admin/knowledge/held-back"));
+  }
+
+  useEffect(() => {
+    load().catch((err: unknown) => setError(err));
+  }, []);
+
+  async function decide(article: HeldArticle, allowed: boolean) {
+    setError(null);
+    try {
+      await api("/admin/knowledge/held-back/allow", {
+        method: "POST",
+        body: JSON.stringify({ source_id: article.source_id, document_id: article.document_id, allowed }),
+      });
+      await load();
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  const rows = lists
+    ? [...lists.articles.map((article) => ({ article, allowed: false })), ...lists.allowed.map((article) => ({ article, allowed: true }))]
+    : [];
+  return (
+    <Card className="mt-4" data-testid="held-back">
+      <CardHeader>
+        <div>
+          <CardTitle>{t("knowledge.held")}</CardTitle>
+          <CardDescription>{t("knowledge.heldHelp")}</CardDescription>
+        </div>
+      </CardHeader>
+      {error ? <Alert>{errorText(error)}</Alert> : null}
+      <Table flush>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("knowledge.heldArticle")}</TableHead>
+            <TableHead>{t("knowledge.cagSource")}</TableHead>
+            <TableHead>{t("knowledge.heldState")}</TableHead>
+            <TableHead></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ article, allowed }) => (
+            <TableRow key={article.document_id}>
+              <TableCell className="font-medium" dir="auto">{article.title || article.document_id}</TableCell>
+              <TableCell className="text-muted">{article.source_id || "—"}</TableCell>
+              <TableCell>
+                <Badge tone={allowed ? "ok" : "warn"} dot>
+                  {t(allowed ? "knowledge.heldAllowed" : article.stored ? "knowledge.heldHidden" : "knowledge.heldNotStored")}
+                </Badge>
+              </TableCell>
+              <TableCell>
+                {canDecide ? (
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    {article.can_allow ? (
+                      <Button
+                        size="sm"
+                        aria-label={t(allowed ? "knowledge.heldHoldFor" : "knowledge.heldAllowFor", { title: article.title })}
+                        onClick={() => void decide(article, !allowed)}
+                      >
+                        {t(allowed ? "knowledge.heldHold" : "knowledge.heldAllow")}
+                      </Button>
+                    ) : null}
+                    {article.stored && !allowed ? (
+                      <ConfirmDialog
+                        danger
+                        title={t("knowledge.heldRemoveTitle", { title: article.title })}
+                        confirmText={t("knowledge.heldRemoveWord")}
+                        label={t("knowledge.heldRemoveFor", { title: article.title })}
+                        body={<p className="text-[13px]">{t("knowledge.heldRemoveBody")}</p>}
+                        onConfirm={async () => {
+                          await api("/admin/knowledge/held-back/remove", {
+                            method: "POST",
+                            body: JSON.stringify({ document_id: article.document_id }),
+                          });
+                          await load();
+                        }}
+                      >
+                        {t("knowledge.heldRemove")}
+                      </ConfirmDialog>
+                    ) : null}
+                  </div>
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ))}
+          {!lists && !error ? <TableSkeleton cols={4} rows={2} /> : null}
+          {lists && rows.length === 0 ? <TableEmpty colSpan={4}>{t("knowledge.heldEmpty")}</TableEmpty> : null}
+        </TableBody>
+      </Table>
+    </Card>
   );
 }
 
@@ -566,6 +707,11 @@ export default function KnowledgePage() {
                       {t("knowledge.fetcherLabel", { fetcher: fetcherName(t, source.fetcher) })}
                     </div>
                   ) : null}
+                  {source.topics ? (
+                    <div className="text-[12px]" dir="auto" data-testid="source-topics">
+                      {t("knowledge.topics", { topics: source.topics.join(" · ") })}
+                    </div>
+                  ) : null}
                 </TableCell>
                 <TableCell>
                   {source.license_status ? (
@@ -632,6 +778,13 @@ export default function KnowledgePage() {
                           source.id, source.name, source.publisher, source.domains, source.language,
                           source.license_spdx, source.license_status, source.attribution,
                         ])}
+                        source={source}
+                        onDone={() => load().catch((err: unknown) => setError(err))}
+                      />
+                    ) : null}
+                    {me?.is_super_admin && source.topics ? (
+                      <TopicsAction
+                        key={source.topics.join("\n")}
                         source={source}
                         onDone={() => load().catch((err: unknown) => setError(err))}
                       />
@@ -762,6 +915,8 @@ export default function KnowledgePage() {
           </div>
         ) : null}
       </Card>
+      {/* Remounted when a refresh ends, so the list is the new run's. */}
+      {loaded ? <HeldBack key={run?.finished_at ?? "none"} canDecide={me?.is_super_admin === true} /> : null}
       <CagPins sources={sources} />
       <Card className="mt-4">
         <CardHeader>

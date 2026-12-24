@@ -11,6 +11,8 @@ type Ops = {
   force_alls: Record<string, unknown>[];
   takedowns: { id: string; reason: string; idempotency_key: string | null }[];
   pins: Record<string, boolean>;
+  topic_writes: string[][];
+  held_articles: { document_id: string; allowed: boolean }[];
 };
 
 async function ops(request: APIRequestContext) {
@@ -193,4 +195,53 @@ test("an Admin can pin and unpin handbook documents but sees no takedown or prov
   await page.getByLabel("Type pin").fill("pin");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText("global CAG pins require VERIFIED or INTERNAL trust")).toBeVisible();
+});
+
+test("a Wikipedia source shows the topics it reads and a Super Admin changes them", async ({ page, request }) => {
+  await openKnowledge(page, "SuperAdmin mock login");
+  const wiki = row(page, "arabic-wiki").first();
+  await expect(wiki.getByTestId("source-topics")).toContainText("العلوم · التاريخ");
+  await expect(row(page, "handbook").getByTestId("source-topics")).toHaveCount(0);
+
+  await wiki.getByRole("button", { name: "Edit the topics of arabic-wiki" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/One topic per line/).fill("الفيزياء\n\n الأدب العربي ");
+  await page.getByLabel("Type save").fill("save");
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(wiki.getByTestId("source-topics")).toContainText("الفيزياء · الأدب العربي");
+  expect((await ops(request)).topic_writes).toEqual([["الفيزياء", "الأدب العربي"]]);
+});
+
+test("a Super Admin allows a held article, holds it again, and removes it only after confirming", async ({ page, request }) => {
+  await openKnowledge(page, "SuperAdmin mock login");
+  const card = page.getByTestId("held-back");
+  const article = card.getByRole("row").filter({ has: page.getByRole("cell", { name: "Adult article", exact: true }) });
+  await expect(article).toContainText("hidden from every search");
+  // The refresh never stored this one, so there is nothing to remove.
+  await expect(card.getByRole("row").filter({ hasText: "Another adult article" })).toContainText("not stored");
+  await expect(card.getByRole("button", { name: "Remove Another adult article" })).toHaveCount(0);
+
+  await card.getByRole("button", { name: "Allow Adult article", exact: true }).click();
+  await expect(article).toContainText("allowed");
+  await card.getByRole("button", { name: "Hold back Adult article again", exact: true }).click();
+  await expect(article).toContainText("hidden from every search");
+
+  await card.getByRole("button", { name: "Remove Adult article", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText("Type remove to confirm")).toBeVisible();
+  expect((await ops(request)).held_articles).toHaveLength(2);
+  await page.getByLabel("Type remove").fill("remove");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(card.getByRole("cell", { name: "Adult article", exact: true })).toHaveCount(0);
+  expect((await ops(request)).held_articles).toHaveLength(1);
+});
+
+test("an Admin sees the held articles but cannot decide on them", async ({ page }) => {
+  await openKnowledge(page, "Developer mock login");
+  const card = page.getByTestId("held-back");
+  await expect(card.getByText("Another adult article")).toBeVisible();
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Edit the topics/ })).toHaveCount(0);
 });

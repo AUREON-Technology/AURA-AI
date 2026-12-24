@@ -557,9 +557,15 @@ function sourceWithProvenance(id) {
   };
 }
 
+// DEFAULT_TOPICS in aura_core/learning/open_apis.py, shortened.
+const DEFAULT_WIKI_TOPICS = ["العلوم", "التاريخ"];
+
 // A global source with no licence stated: the licence checks keep it out until it is forced
 // (ADR-078). Only tests/e2e/knowledge-ops.spec.ts's Force all test changes it.
 function opsSource(id) {
+  if (id === "arabic-wiki") {
+    return { ...sourceWithProvenance(id), uri: "https://ar.wikipedia.org/", language: "ar", fetcher: "api:wikipedia", topics: [...DEFAULT_WIKI_TOPICS] };
+  }
   if (id !== "unlicensed-feed") return sourceWithProvenance(id);
   return { ...sourceWithProvenance(id), license_spdx: null, license_status: "unknown", attribution: "", ingestible: false };
 }
@@ -661,8 +667,8 @@ const state = {
     // The three below carry provenance, as aura_core/api/admin.py _source_payload returns it. They are
     // only touched by tests/e2e/knowledge-ops.spec.ts (reset by /__test/reset-ops): provenance and
     // CAG pins on "handbook", takedown on "legacy-feed", a partial takedown on "stubborn-feed",
-    // Force all on "unlicensed-feed".
-    ...["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed"].map((id) => opsSource(id)),
+    // Force all on "unlicensed-feed", topics and held articles on "arabic-wiki".
+    ...["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed", "arabic-wiki"].map((id) => opsSource(id)),
   ],
   sourceDocumentCounts: { "old-wiki": 3 },
   companies: freshCompanies(),
@@ -817,7 +823,7 @@ function userPlans(subject) {
 // -- Operator operations added with the gateway/console gap fixes: service keys (ADR-029), source
 // provenance, takedown and CAG pins, the scorecard, the model monitor, cloud retention and the
 // billing cycle. Reset by /__test/reset-ops?area=...; each area is read by its own spec.
-const OPS_SOURCES = ["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed"];
+const OPS_SOURCES = ["handbook", "legacy-feed", "stubborn-feed", "unlicensed-feed", "arabic-wiki"];
 // SERVICE_ROUTES in aura_core/domain/service_keys.py.
 const SERVICE_ROUTES = ["POST /api/v3/chat", "POST /api/v3/knowledge/documents"];
 const ALLOWED_LICENCES = ["cc0-1.0", "cc-by-4.0", "mit", "apache-2.0"];
@@ -838,6 +844,12 @@ function freshOps() {
     forceAlls: [],
     takedowns: [],
     pins: {},
+    topicWrites: [],
+    // Adult articles of the public library (GET /admin/knowledge/held-back).
+    heldArticles: [
+      { document_id: "doc-held-1", title: "Adult article", uri: "https://ar.wikipedia.org/wiki/x", source_id: "arabic-wiki", stored: true, can_allow: true, allowed: false },
+      { document_id: "doc-held-2", title: "Another adult article", uri: "https://ar.wikipedia.org/wiki/y", source_id: "arabic-wiki", stored: false, can_allow: true, allowed: false },
+    ],
     // Documents a source "has contributed" (GET /admin/sources/{id}/documents lists the first 20).
     documents: {
       handbook: [
@@ -871,7 +883,7 @@ state.ops = freshOps();
 // resets only its own area (POST /__test/reset-ops?area=...).
 const OPS_AREAS = {
   "service-keys": ["serviceKeys", "issuedTokens", "issueHeaders"],
-  knowledge: ["provenanceWrites", "forceAlls", "takedowns", "pins", "documents"],
+  knowledge: ["provenanceWrites", "forceAlls", "takedowns", "pins", "documents", "topicWrites", "heldArticles"],
   operations: ["monitor", "rebaselines", "retention"],
   billing: ["billing"],
 };
@@ -1210,6 +1222,7 @@ const server = http.createServer(async (request, response) => {
     json(response, 200, {
       issued_tokens: state.ops.issuedTokens, issue_headers: state.ops.issueHeaders,
       provenance_writes: state.ops.provenanceWrites, force_alls: state.ops.forceAlls, takedowns: state.ops.takedowns, pins: state.ops.pins,
+      topic_writes: state.ops.topicWrites, held_articles: state.ops.heldArticles,
       rebaselines: state.ops.rebaselines, retention_runs: state.ops.retention.runs, billing_cycles: state.ops.billing.cycles,
     });
     return;
@@ -2547,6 +2560,50 @@ const server = http.createServer(async (request, response) => {
       if (state.ops.documents[id]) state.ops.documents[id] = [];
     }
     json(response, 200, { source, retirement });
+    return;
+  }
+
+  // aura_core/api/admin.py set_source_topics: Super Admin; an empty list puts the defaults back.
+  const topics = path.match(/^\/api\/v3\/admin\/sources\/([^/]+)\/topics$/);
+  if (method === "PUT" && topics) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const source = state.sources.find((row) => row.id === decodeURIComponent(topics[1]));
+    const body = await readBody(request);
+    if (!source?.topics) {
+      auraError(response, 422, "validation_error", "only a Wikipedia source with no article, category or search reads topics");
+      return;
+    }
+    state.ops.topicWrites.push(body.topics);
+    source.topics = body.topics.length ? body.topics : [...DEFAULT_WIKI_TOPICS];
+    json(response, 200, { source });
+    return;
+  }
+
+  // aura_core/api/admin.py held_back / allow_held_article / remove_held_article: reading is Admin,
+  // deciding is Super Admin, and only a stored article can be removed.
+  if (method === "GET" && path === "/api/v3/admin/knowledge/held-back") {
+    if (!coreGate(response, who, "Admin")) return;
+    json(response, 200, {
+      articles: state.ops.heldArticles.filter((row) => !row.allowed), allowed: state.ops.heldArticles.filter((row) => row.allowed),
+    });
+    return;
+  }
+  const heldAction = path.match(/^\/api\/v3\/admin\/knowledge\/held-back\/(allow|remove)$/);
+  if (method === "POST" && heldAction) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const article = state.ops.heldArticles.find((row) => row.document_id === body.document_id);
+    if (!article || (heldAction[1] === "remove" && !article.stored)) {
+      auraError(response, 404, "not_found", "that article is not in the public library");
+      return;
+    }
+    if (heldAction[1] === "allow") {
+      article.allowed = body.allowed !== false;
+      json(response, 200, { document_id: article.document_id, allowed: article.allowed });
+    } else {
+      state.ops.heldArticles = state.ops.heldArticles.filter((row) => row !== article);
+      json(response, 200, { document_id: article.document_id, removed: true });
+    }
     return;
   }
 
