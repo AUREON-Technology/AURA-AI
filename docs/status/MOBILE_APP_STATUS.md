@@ -8,7 +8,18 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-24 (maths formulas, branch `claude/maths-formulas`, draft PR)
+
+Plan and manual checklist: [`maths-formulas_plan.md`](../plans/maths-formulas_plan.md). Built and tested locally; not run on a device.
+
+- LaTeX in an answer is drawn as maths (`core/markdown/math_markdown.dart`, new package `flutter_math_fork`): in the
+  chat, its tables, file previews, agent task results and team shared chats, which now also draw the rest of an
+  answer's markdown. Wide formulas slide sideways; Arabic lines and Arabic words inside a formula are kept right.
+- Prices and code stay text. A formula that cannot be read shows as code; one still being written is a quiet block.
+- Reading aloud and screen readers say a formula in words, in English and Arabic.
+- The note under a picked model's answer names that model and covers files, memories and personal tools.
 
 ## Update 2026-12-24 (a new chat on every opening, branch `claude/new-chat-on-open`, draft PR)
 

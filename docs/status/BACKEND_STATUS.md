@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (true note under a picked model's answer, formulas read aloud; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-24, a true note under a picked model's answer, and formulas read as words (branch `claude/maths-formulas`, draft PR; plan [`maths-formulas_plan.md`](../plans/maths-formulas_plan.md); BUILT, TESTED locally (torch not installed), not deployed; no migration, no setting).** `private_tools_skipped` ("no model on this server is allowed to") is sent only when that is true. When a person picks a model that may not read private content, or a backup answers, the turn sends `private_context_skipped`, and only if the message asked for something private (`planning/private_intent.py`); the model is told the same. Spoken answers say a LaTeX formula in words, English or Arabic (`text/maths.py`; the app's `math_words.dart` has the same cases).
 
 **Update 2026-12-24, only relevant, safe sources under chat replies (branch `claude/chat-sources-relevance`, draft PR; plan [`chat-sources-relevance_plan.md`](../plans/chat-sources-relevance_plan.md); BUILT, TESTED locally (torch not installed), not deployed; no migration).** A passage must share two of a message's content words (one for a one-word question), and greetings and thanks are not looked up. Adult articles of the public library are held back by the refresh and hidden from every search, the stored ones too; nothing is deleted, and a Super Admin allows or removes them. Wikipedia sources read topics, not the most-read pages. `sources[]` says what the answer `used`, pinned documents have their title, and `done` carries `elapsed_ms`. New admin routes: source topics, and the held list with allow and remove. **Open:** the cross-encoder's slow first check (KAN-365).
 

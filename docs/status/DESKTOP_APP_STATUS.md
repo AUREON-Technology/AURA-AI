@@ -3,11 +3,13 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-24** (a new chat on every start).
+[README.md](README.md). **Last updated 2026-12-24** (maths formulas; a new chat on every start).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-24, maths formulas (branch `claude/maths-formulas`, draft PR; BUILT, TESTED locally, not run on a desktop).** Answers in the chat panel and agent task results draw LaTeX as maths, and the note under a picked model's answer names that model. Plan: [`maths-formulas_plan.md`](../plans/maths-formulas_plan.md).
 
 **Update 2026-12-24, a new chat on every start (branch `claude/new-chat-on-open`, draft PR; BUILT, TESTED locally, not run on a desktop).** The IDE's chat panel starts on a new chat instead of the fixed "Default Workspace"; history holds the earlier ones. A new chat nobody used is opened again next time, so a linked phone lists no empty sessions, and "Install and restart" comes back to the open chat. A linked phone reaches the chat that is open on the computer, as before. Plan: [`new-chat-on-open_plan.md`](../plans/new-chat-on-open_plan.md).
 
