@@ -130,8 +130,8 @@ void main() {
     final sqlRow = find.byKey(const ValueKey('chat-row-chat_sql'));
     expect(find.descendant(of: sqlRow, matching: find.text('Nov 17')), findsOneWidget);
     expect(find.descendant(of: sqlRow, matching: find.text('Optimise a slow query')), findsOneWidget);
-    // The default chat has no message on this device, so it is under Earlier with no time.
-    expect(top(tester, find.byKey(const ValueKey('chat-row-default_session'))), greaterThan(earlier));
+    // The chat every start used to open on has no message here, so there is no empty row for it.
+    expect(find.byKey(const ValueKey('chat-row-default_session')), findsNothing);
 
     // Every row keeps its menu.
     expect(find.byKey(const ValueKey('chat-actions-chat_loop')), findsOneWidget);

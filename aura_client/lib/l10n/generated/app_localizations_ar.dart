@@ -12117,4 +12117,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get skillChipHint => 'هتفضل شغالة لحد ما تشيلها';
+
+  @override
+  String get chatContinueLast => 'كمّل آخر محادثة';
 }

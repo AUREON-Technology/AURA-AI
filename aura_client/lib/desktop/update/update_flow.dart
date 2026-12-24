@@ -11,6 +11,8 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/update/desktop_update.dart';
 import 'package:aura_client/desktop/update/desktop_update_providers.dart';
+import 'package:aura_client/features/chat/data/chat_opening.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart' show activeConversationIdProvider;
 import 'package:aura_client/l10n/l10n.dart';
 
 /// What [update] offers, in a sentence.
@@ -74,6 +76,7 @@ Future<void> confirmDesktopUpdate(BuildContext context, WidgetRef ref, Available
     return;
   }
 
+  final opening = ref.read(desktopChatOpeningProvider);
   final downloads = ref.read(desktopUpdateDownloadProvider.notifier);
   final ready = ref.read(desktopUpdateDownloadProvider);
   final alreadyDownloaded = ready is DesktopUpdateReady && ready.update.asset.url == update.asset.url;
@@ -104,9 +107,12 @@ Future<void> confirmDesktopUpdate(BuildContext context, WidgetRef ref, Available
       return;
     }
     await ref.read(editorNotifierProvider.notifier).flushBackups();
+    // Restarting to update is not an opening: the app comes back to the chat that is open now.
+    await opening.reopenAfterRestart(ref.read(activeConversationIdProvider));
     await updater.install(installer);
     exit(0);
   } catch (error) {
+    await opening.cancelReopen();
     if (!context.mounted) return;
     if (!alreadyDownloaded) Navigator.of(context, rootNavigator: true).pop();
     AuraSnackbar.show(

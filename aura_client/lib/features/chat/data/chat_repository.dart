@@ -17,9 +17,11 @@ import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
+import 'package:aura_client/core/platform/open_chat_memory.dart';
 import 'package:aura_client/core/platform/page_lifecycle.dart';
 import 'active_agent.dart';
 import 'chat_connection_error.dart';
+import 'chat_opening.dart';
 import 'live_command_output.dart';
 import 'pending_action_types.dart';
 import 'server_approvals.dart';
@@ -1759,11 +1761,33 @@ final latestAssistantMessageIdProvider = StreamProvider.autoDispose.family<Strin
   retry: (_, _) => null,
 );
 
-// Active Conversation session ID
+/// The open conversation. An app start opens a new, empty one ([newConversationId]), unless it is a
+/// page refresh or a restart that goes back to a chat ([chatToReopenProvider]). Signing out calls
+/// [startNew], so whoever signs in next starts on a new one.
+///
+/// It used to start on one fixed chat, `default_session` ("Default Workspace"), which is now a chat
+/// like any other.
 class ActiveConversation extends Notifier<String> {
   @override
-  String build() => 'default_session';
-  void setSession(String id) => state = id;
+  String build() {
+    final start = ref.read(chatToReopenProvider).take();
+    final id = start?.id ?? newConversationId();
+    if (start == null || start.isNew) startNewChat(ref, id);
+    rememberOpenChat(id);
+    return id;
+  }
+
+  void setSession(String id) {
+    rememberOpenChat(id);
+    state = id;
+  }
+
+  /// Opens a new, empty chat.
+  void startNew() {
+    final id = newConversationId();
+    startNewChat(ref, id);
+    setSession(id);
+  }
 }
 
 final activeConversationIdProvider = NotifierProvider<ActiveConversation, String>(() {

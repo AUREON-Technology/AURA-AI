@@ -12091,4 +12091,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get skillChipHint => 'Stays on until you remove it';
+
+  @override
+  String get chatContinueLast => 'Continue your last chat';
 }

@@ -12,7 +12,12 @@ import 'package:aura_client/l10n/l10n.dart';
 /// an empty conversation is an invitation, not an absence.
 class EmptyStateChat extends StatelessWidget {
   final Function(String) onSuggestionSelected;
-  const EmptyStateChat({super.key, required this.onSuggestionSelected});
+
+  /// The way back to the chat before this one, above the suggestions. Null where the list of chats
+  /// is already on screen.
+  final Widget? lastChat;
+
+  const EmptyStateChat({super.key, required this.onSuggestionSelected, this.lastChat});
 
   /// How many of Copilot's suggestions the Home shows, as the design does: the first ones of the
   /// list below, in its order.
@@ -99,6 +104,7 @@ class EmptyStateChat extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AuraSpacing.xl),
+              ?lastChat,
               for (final (i, s) in suggestions.take(shownSuggestions).indexed) ...[
                 if (i > 0) const SizedBox(height: AuraSpacing.md),
                 AuraEntrance(

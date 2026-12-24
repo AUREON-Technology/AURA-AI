@@ -6,6 +6,7 @@
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
+import 'package:aura_client/features/chat/data/chat_opening.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/pending_actions_card.dart';
@@ -36,7 +37,11 @@ void main() {
   tearDown(() async => db.close());
 
   ProviderContainer scope() {
-    final container = ProviderContainer(overrides: [databaseProvider.overrideWith((ref) => db)]);
+    final container = ProviderContainer(overrides: [
+      databaseProvider.overrideWith((ref) => db),
+      // The open chat is the one the actions wait in.
+      chatToReopenProvider.overrideWithValue(ChatToReopen((id: 'default_session', isNew: false))),
+    ]);
     addTearDown(container.dispose);
     container.read(pendingActionsProvider('default_session').notifier).setActions(List.of(_actions));
     return container;

@@ -5,13 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/auth_provider.dart';
 import '../../features/chat/data/chat_repository.dart';
 import '../../features/chat/presentation/chat_view_model.dart';
-import '../../features/chat/presentation/widgets/chat_sidebar.dart' show shortSessionId;
+import '../../features/chat/presentation/widgets/chat_sidebar.dart' show conversationLabel;
 import '../../features/command_palette/command_palette.dart';
 import '../../features/inbox/data/inbox_items.dart';
 import '../../l10n/l10n.dart';
 import '../database/database.dart' show ChatConversation;
 import '../design_system/design_system.dart';
-import '../security/encryption_service.dart';
 import 'app_destinations.dart';
 
 /// How many recent conversations the side menu lists. The full list, with search, pins and the
@@ -320,20 +319,6 @@ class _Recents extends ConsumerWidget {
   /// Whether the Chats page is open, so the conversation it shows is marked.
   final bool onChatsPage;
 
-  /// The name the Chats list gives a conversation: the person's own title, else its first
-  /// message, else a short id.
-  static String _label(
-    AppLocalizations l10n,
-    String session,
-    Map<String, String?> titles,
-    Map<String, ChatConversation> settings,
-  ) {
-    final custom = settings[session]?.title;
-    if (custom != null && !EncryptionService.isEnvelope(custom)) return custom;
-    if (session == 'default_session') return l10n.chatDefaultSession;
-    return titles[session] ?? l10n.chatSessionLabel(shortSessionId(session));
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
@@ -375,7 +360,7 @@ class _Recents extends ConsumerWidget {
             final selected = onChatsPage && session == active;
             return _RecentRow(
               key: ValueKey('side-menu-recent-$session'),
-              label: _label(l10n, session, titles, settings),
+              label: conversationLabel(l10n, session, titles, settings),
               selected: selected,
               onTap: () {
                 ref.read(chatViewModelProvider.notifier).selectSession(session);
