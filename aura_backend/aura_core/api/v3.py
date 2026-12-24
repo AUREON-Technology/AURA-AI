@@ -3205,8 +3205,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 # Circuit-breaker state above is this worker's own (INT-004); pins below are
                 # shared, re-read here so every worker reports the same thing.
                 "providers_scope": "worker",
-                # Who answers a chat when the main provider cannot, and today's spending.
+                # Who answers a chat when the main provider cannot, and each daily cap's use.
                 "chat_backups": container.router.backups.snapshot(),
+                "daily_spend": container.router.spend.snapshot(),
                 "worker_pid": os.getpid(),
                 "prompts": await _shared_prompt_inventory(),
                 "tools": container.tools.describe(),

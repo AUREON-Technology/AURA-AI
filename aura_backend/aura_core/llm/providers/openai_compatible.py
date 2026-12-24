@@ -233,9 +233,14 @@ class OpenAICompatibleProvider(BaseProvider):
     def _usage(raw: Mapping[str, Any] | None) -> TokenUsage | None:
         if not raw:
             return None
+        # Some hosted APIs report the charge itself, which beats tokens times list price when
+        # several upstreams with different prices may answer. 0 is "not billed here", not a price.
+        charge = raw.get("cost")
+        billed = float(charge) if isinstance(charge, (int, float)) and charge > 0 else None
         return TokenUsage(
             prompt_tokens=int(raw.get("prompt_tokens", 0) or 0),
             completion_tokens=int(raw.get("completion_tokens", 0) or 0),
+            billed_usd=billed,
         )
 
     @staticmethod

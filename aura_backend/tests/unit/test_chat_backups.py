@@ -6,7 +6,8 @@ rules that let them stand in without opening them to anything else:
 
 * the order is main, then the paid backups sharing their cost, then AURA's own small model;
 * only a person's chat, and only the answer, reaches a backup, and never private content;
-* the paid ones stop at one daily amount, counted once for every process;
+* a paid one needs a daily cap, and the caps set how chats divide between them (the caps themselves,
+  over all of a provider's work, are in ``test_daily_spend.py``);
 * helper steps leave the main provider's last requests to answers;
 * when nothing can answer, the error says so and when to try again.
 
@@ -30,7 +31,7 @@ from aura_core.domain.llm import (
     WorkloadClass,
     WorkloadHint,
 )
-from aura_core.llm import ChatBackups, InMemoryCache, ProviderRouter, QuotaTracker, TurnBudget
+from aura_core.llm import ChatBackups, DailySpend, InMemoryCache, ProviderRouter, QuotaTracker, TurnBudget
 from aura_core.llm.providers.echo import EchoProvider, ScriptedTurn
 from aura_core.llm.quota import rate_limit_kind
 from aura_core.llm.workload import workload_scope
@@ -71,7 +72,7 @@ def _own(**overrides) -> EchoProvider:
 class _Bed:
     """A router with its providers and clock. ``cheap`` costs a fifth of ``dear``, as in life."""
 
-    def __init__(self, *, daily_usd=1.0, store=None, clock=None, main=None, own=True, names=None,
+    def __init__(self, *, caps=(1.0, 1.0), store=None, clock=None, main=None, own=True, names=None,
                  processes=1, **router):
         self.clock = clock or FrozenClock()
         wall = lambda: self.clock.now().timestamp()  # noqa: E731
@@ -79,15 +80,18 @@ class _Bed:
         self.cheap = _hosted("cheap", 0.001)
         self.dear = _hosted("dear", 0.005)
         self.vps = _own()
+        self.spend = DailySpend(
+            {"cheap": caps[0], "dear": caps[1]}, wall=wall, store=store, processes=processes,
+        )
         self.backups = ChatBackups(
             names if names is not None else ("cheap", "dear", "vps"),
-            daily_usd=daily_usd, timeouts={"vps": 180.0}, wall=wall, store=store, processes=processes,
+            spend=self.spend, timeouts={"vps": 180.0},
         )
         self.quota = QuotaTracker({}, wall=wall, default_cooldown_s=60.0, store=store)
         self.router = ProviderRouter(
             [self.main, self.cheap, self.dear, *([self.vps] if own else [])],
             default_policy=RoutingPolicy.QUALITY_FIRST, clock=self.clock.monotonic,
-            quota=self.quota, backups=self.backups, **router,
+            quota=self.quota, backups=self.backups, spend=self.spend, **router,
         )
 
     def main_is_out(self, seconds: float = 3600.0) -> None:
@@ -181,7 +185,7 @@ class TestOrder:
         assert bed.cheap.calls[0].model is None
 
     async def test_our_own_model_keeps_its_own_longer_deadline(self) -> None:
-        bed = _Bed(daily_usd=0.0)
+        bed = _Bed(caps=(0.0, 0.0))
         bed.main_is_out()
         with workload_scope(CHAT):
             await _answer(bed.router, _request(timeout_s=20.0))
@@ -229,7 +233,7 @@ class TestWhatReachesABackup:
         assert bed.router.restricts_data_classification
 
     async def test_voice_does_not_wait_for_the_small_model(self) -> None:
-        bed = _Bed(daily_usd=0.0)
+        bed = _Bed(caps=(0.0, 0.0))
         bed.main_is_out()
         with workload_scope(VOICE):
             assert bed.router.plan(_request()).excluded["vps"] == "backup_text_only"
@@ -241,7 +245,7 @@ class TestWhatReachesABackup:
         assert not {"cheap", "dear"} & set(decision.candidates)
 
 
-# -- the split and the limit -----------------------------------------------------------------
+# -- the split -------------------------------------------------------------------------------
 
 
 async def _chat(bed: _Bed) -> str:
@@ -251,105 +255,56 @@ async def _chat(bed: _Bed) -> str:
         provider._cursor = 0
     with workload_scope(CHAT):
         response = await _answer(bed.router, _request("word" * 900))
-    await bed.backups.flush()
+    await bed.spend.flush()
     bed.clock.advance(2)
     return response.provider
 
 
-class TestCost:
-    async def test_the_two_paid_backups_end_the_day_near_half_each(self) -> None:
-        bed = _Bed()
+def _spent(bed: _Bed) -> dict[str, float]:
+    return {n: p["spent_today_usd"] for n, p in bed.spend.snapshot()["providers"].items()}
+
+
+class TestTheSplit:
+    async def test_the_money_divides_as_the_caps_do(self) -> None:
+        """The owner's $2 and $3, scaled down: two dollars on the first for every three on the second."""
+        bed = _Bed(caps=(0.2, 0.3))
         bed.main_is_out(80_000)
         served = [await _chat(bed) for _ in range(60)]
-        spent = {n: p["spent_today_usd"] for n, p in bed.backups.snapshot()["providers"].items()}
+        spent = _spent(bed)
         assert served[0] == "cheap"
-        assert spent["cheap"] == pytest.approx(spent["dear"], abs=0.01)  # under two dear chats
-        assert served.count("cheap") > 3 * served.count("dear")
+        assert spent["dear"] / spent["cheap"] == pytest.approx(1.5, rel=0.15)
 
-    async def test_one_may_use_the_whole_limit_when_the_other_is_down(self) -> None:
-        bed = _Bed(daily_usd=0.02)
+    async def test_the_other_takes_every_chat_while_one_is_down(self) -> None:
+        bed = _Bed()
         bed.main_is_out(80_000)
-        bed.quota.cooldown("dear", 80_000)
-        served = [await _chat(bed) for _ in range(25)]
-        assert served.count("cheap") >= 15
-        assert served[-1] == "vps"
+        bed.quota.cooldown("cheap", 80_000)
+        assert {await _chat(bed) for _ in range(10)} == {"dear"}
 
-    async def test_the_day_stops_at_the_limit_and_starts_again_at_midnight(self) -> None:
-        bed = _Bed(daily_usd=0.01, own=False, names=("cheap", "dear"))
-        bed.main_is_out(200_000)
-        served = 0
-        with pytest.raises(AllProvidersFailedError) as excinfo:
-            for _ in range(50):
-                await _chat(bed)
-                served += 1
-        assert 0 < served < 50
-        assert bed.backups.snapshot()["spent_today_usd"] <= 0.01
-        assert excinfo.value.details["reason"] == "limit_reached"
-        bed.clock.advance(86_400)
-        assert await _chat(bed) in ("cheap", "dear")
+    async def test_coding_work_counts_towards_the_split(self) -> None:
+        """A provider that has already done a lot of coding today gets the chats last."""
+        bed = _Bed()
+        bed.main_is_out(80_000)
+        bed.spend.settle(await bed.spend.reserve("cheap", 0.5), 0.5)
+        assert await _chat(bed) == "dear"
 
-    async def test_zero_dollars_keeps_the_paid_backups_off(self) -> None:
-        bed = _Bed(daily_usd=0.0)
+    async def test_at_both_caps_our_own_model_is_what_is_left(self) -> None:
+        bed = _Bed(caps=(0.004, 0.004))
+        bed.main_is_out(80_000)
+        served = [await _chat(bed) for _ in range(12)]
+        assert served[0] == "cheap" and served[-1] == "vps"
+
+    async def test_no_cap_keeps_a_paid_backup_off(self) -> None:
+        bed = _Bed(caps=(0.0, 0.0))
         bed.main_is_out()
         with workload_scope(CHAT):
             assert (await _answer(bed.router, _request())).provider == "vps"
-        assert "cheap" in bed.backups.problems
-
-    @pytest.mark.parametrize("usd", [0.0, 1.0])
-    async def test_a_missing_or_per_million_price_keeps_a_backup_out(self, usd) -> None:
-        """1.0 per 1,000 tokens is $1,000 per million: a per-million price in the wrong unit."""
-        backups = ChatBackups(("cheap",), daily_usd=5.0)
-        backups.bind({"cheap": _hosted("cheap", usd).capabilities})
-        assert not backups.third_party_in_use
-        assert "cheap" in backups.problems
+        assert "DAILY_USD" in bed.backups.problems["cheap"]
 
     async def test_an_unknown_name_is_reported_and_harmless(self) -> None:
         bed = _Bed(names=("chaep", "dear"))
         assert "chaep" in bed.backups.problems
         with workload_scope(CHAT):
             assert bed.router.plan(_request()).backups == ("dear",)
-
-    async def test_a_refused_request_costs_nothing(self) -> None:
-        bed = _Bed(names=("cheap",), own=False)
-        bed.main_is_out()
-        bed.cheap.queue(ScriptedTurn(raise_error=_error(429, retryable=True)))
-        with workload_scope(CHAT), pytest.raises(AllProvidersFailedError):
-            await _answer(bed.router, _request())
-        assert bed.backups.snapshot()["spent_today_usd"] == 0
-
-    async def test_two_workers_share_one_limit(self) -> None:
-        store, clock = InMemoryCache(), FrozenClock()
-        beds = [
-            _Bed(store=store, clock=clock, daily_usd=0.01, own=False, names=("cheap",), processes=2)
-            for _ in range(2)
-        ]
-        for bed in beds:
-            bed.main_is_out(80_000)
-        served = 0
-        for turn in range(40):
-            try:
-                await _chat(beds[turn % 2])
-                served += 1
-            except AllProvidersFailedError:
-                pass
-        assert 5 <= served <= 10
-        for bed in beds:
-            await bed.backups.refresh()
-            assert bed.backups.snapshot()["spent_today_usd"] <= 0.01
-
-    async def test_an_unreachable_store_leaves_each_worker_its_part(self) -> None:
-        class _Down(InMemoryCache):
-            async def incr(self, *args, **kwargs):
-                raise ConnectionError("down")
-
-        bed = _Bed(store=_Down(), daily_usd=0.01, own=False, names=("cheap",), processes=2)
-        bed.main_is_out(80_000)
-        served = 0
-        with pytest.raises(AllProvidersFailedError):
-            for _ in range(40):
-                await _chat(bed)
-                served += 1
-        assert 1 <= served <= 5
 
 
 # -- the main provider's last requests -------------------------------------------------------

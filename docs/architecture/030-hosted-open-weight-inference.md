@@ -339,7 +339,11 @@ model AURA runs itself. `llm/backups.py` holds the rules and
 - **Private content stays out.** For a chat a hosted backup receives at most INTERNAL content, whatever
   ceiling its slot was given for the Engineer. A chat that carries documents, memories or private tool
   output goes to AURA's own model or fails.
-- **One daily amount.** `AURA_CHAT_BACKUP_DAILY_USD` caps what the hosted backups cost together per UTC
-  day, counted in the shared cache before each request is sent. The default, 0, keeps them off.
+- **A daily cap per provider, over all its work.** `AURA_PROVIDER_<NAME>_DAILY_USD` caps what a slot costs
+  per UTC day, coding and background work included, counted in the shared cache before each request is sent
+  (`llm/spend.py`). A hosted slot without a cap is not a chat backup. Chats divide between the capped slots
+  by the share of its cap each has used. A cap that cannot be kept (no price) refuses the provider rather
+  than spending uncounted. At its cap a slot is skipped like one that is down, so the ceilings above still
+  decide who may take over.
 
 Every generation a backup serves is audited like any other third-party generation (Phase 4).

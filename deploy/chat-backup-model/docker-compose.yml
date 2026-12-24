@@ -34,8 +34,8 @@ services:
       - "0"
       - --reasoning-budget
       - "0"
-      # In the Dec 24 test an Egyptian Arabic note repeated one sentence until its limit. These two
-      # are the remedy to try; they were added after that test and have not been run.
+      # In the Dec 24 test an Egyptian Arabic note repeated one sentence until its limit. With these
+      # two it no longer did. Its Arabic is still weak.
       - --repeat-penalty
       - "1.1"
       - --repeat-last-n

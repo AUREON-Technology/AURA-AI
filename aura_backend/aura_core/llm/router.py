@@ -51,6 +51,7 @@ import asyncio
 import contextlib
 import copy
 import logging
+import math
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -89,14 +90,13 @@ from .backups import (
     ANSWER_PURPOSES,
     CHAT_WORKLOADS,
     OWN,
-    BackupReservation,
     ChatBackups,
-    seconds_to_utc_midnight,
 )
 from .circuit import CircuitBreaker, CircuitState, LatencyTracker, ProviderStats
 from .deadline import time_left
 from .quota import QuotaReservation, QuotaTracker
 from .sensitivity import effective_classification
+from .spend import DailySpend
 from .workload import effective_workload
 
 __all__ = [
@@ -627,6 +627,7 @@ class ProviderRouter:
         stream_max_s: float = 0.0,
         allow_classification_override: bool = False,
         backups: ChatBackups | None = None,
+        spend: DailySpend | None = None,
     ) -> None:
         """``default_max_queue``/``default_queue_timeout_s``/``user_max_concurrent`` default to
         the pre-P2.4 behaviour (unbounded wait, no per-user quota). Each capacity group's slot
@@ -705,7 +706,11 @@ class ProviderRouter:
         self._quota.track(self._providers)
         #: Who may answer a chat when none of the ordinary candidates can (none by default).
         self._backups = backups or ChatBackups()
-        self._backups.bind({name: p.capabilities for name, p in self._providers.items()})
+        #: Each paid provider's daily dollar cap, over all its work (none by default).
+        self._spend = spend or DailySpend()
+        declared = {name: p.capabilities for name, p in self._providers.items()}
+        self._spend.bind(declared)
+        self._backups.bind(declared)
         for provider in self._providers.values():
             observe = getattr(provider, "observe_rate_limits", None)
             if callable(observe):
@@ -1052,6 +1057,10 @@ class ProviderRouter:
             if refusal is not None:
                 excluded[name] = refusal
                 continue
+            refusal = self._spend.refusal(name, self._worst_case_usd(name, request))
+            if refusal is not None:
+                excluded[name] = refusal
+                continue
             if helper and chatting and self._quota.kept_for_answers(name):
                 excluded[name] = "kept_for_answers"
                 continue
@@ -1094,8 +1103,7 @@ class ProviderRouter:
         """Why chat backup ``name`` cannot take this request now, or ``None``.
 
         Not tiered by pool: the pools say what a provider is for on an ordinary day. The person's
-        own daily allowance is not charged either; it is their coding allowance, and the chat
-        backups have a limit of their own.
+        own daily allowance is not charged either: it is their coding allowance.
         """
         provider = self._providers[name]
         reason = self._capability_filter(request, provider, hint, classification, chat_backup=True)
@@ -1103,15 +1111,22 @@ class ProviderRouter:
             return reason
         if self._stats[name].breaker.state is CircuitState.OPEN:
             return "circuit_open"
-        reason = self._quota.refusal(name, self._estimated_tokens(request, provider))
-        return reason or self._backups.refusal(
-            name, hint=hint, purpose=purpose, worst_case_usd=self._worst_case_usd(name, request)
+        return (
+            self._backups.refusal(name, hint=hint, purpose=purpose)
+            or self._quota.refusal(name, self._estimated_tokens(request, provider))
+            or self._spend.refusal(name, self._worst_case_usd(name, request))
         )
 
     def _worst_case_usd(self, name: str, request: CompletionRequest) -> float:
-        """The most this request can cost at ``name``: its prompt plus the whole answer allowed."""
+        """The most this request can cost at ``name``: its prompt plus the whole answer allowed,
+        by the provider's own account where it has one. 0 for a provider with no daily cap."""
+        if not self._spend.capped(name):
+            return 0.0
         provider = self._providers[name]
         prompt = self.prompt_tokens(request, provider)
+        ask = getattr(provider, "most_it_can_cost_usd", None)
+        if callable(ask):
+            return ask(request, prompt)
         return provider.capabilities.projected_cost_usd(
             prompt, self._estimated_tokens(request, provider) - prompt
         )
@@ -1149,7 +1164,7 @@ class ProviderRouter:
             )
         now = self._quota.now()
         waits = [
-            seconds_to_utc_midnight(now) if reason == "backup_budget"
+            self._spend.wait_s() if reason == "daily_budget"
             else self._quota.wait_s(name, reason)
             for name, reason in reasons.items()
         ]
@@ -1160,23 +1175,17 @@ class ProviderRouter:
         return {
             "reason": "limit_reached",
             "retry_after": int(wait) + 1,
-            "retry_at": datetime.fromtimestamp(now + wait, tz=timezone.utc).isoformat(),
+            # Whole seconds, rounded up: 23:59:59.999 would be shown as 23:59, not midnight.
+            "retry_at": datetime.fromtimestamp(math.ceil(now + wait), tz=timezone.utc).isoformat(),
         }
 
-    async def _reserve_backup(
-        self, name: str, request: CompletionRequest, decision: RoutingDecision
-    ) -> tuple[BackupReservation | None, bool]:
-        """Count this attempt against the backups' daily limit: ``(reservation, may be sent)``."""
-        if name not in decision.backups:
-            return None, True
-        reservation = await self._backups.reserve(name, self._worst_case_usd(name, request))
-        return reservation, reservation is not None
-
-    def _backup_cost(
+    def _billed_usd(
         self, name: str, usage: TokenUsage | None, billed: bool
     ) -> float | None:
-        """What a backup attempt really cost, or ``None`` when that is not known (cut off before
+        """What an attempt really cost, or ``None`` when that is not known (cut off before
         the provider reported it). A request the provider refused cost nothing (``billed``)."""
+        if usage is not None and usage.billed_usd is not None:
+            return usage.billed_usd
         if usage is not None and usage.total_tokens > 0:
             caps = self._providers[name].capabilities
             return usage.cost_usd(caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd)
@@ -1453,7 +1462,7 @@ class ProviderRouter:
         request = self._with_timeout(request)
         purpose = _purpose_of(request, explicit)
         await self._quota.refresh()
-        await self._backups.refresh()
+        await self._spend.refresh()
         decision = self.plan(request, purpose=purpose)
         if not decision.candidates:
             raise _exhausted(
@@ -1505,17 +1514,17 @@ class ProviderRouter:
                 attempts.append({"provider": name, "error": refusal})
                 continue
             try:
-                spend, affordable = await self._reserve_backup(name, request, decision)
+                spend = await self._spend.reserve(name, self._worst_case_usd(name, request))
             except BaseException:
                 self._quota.settle(reservation, 0)
                 self._admission.release(ticket)
                 self._release_probe(stats, probe)
                 raise
-            if not affordable:
+            if spend is None:
                 self._quota.settle(reservation, 0)
                 self._admission.release(ticket)
                 self._release_probe(stats, probe)
-                attempts.append({"provider": name, "error": "backup_budget"})
+                attempts.append({"provider": name, "error": "daily_budget"})
                 continue
             started = self._clock()
             stats.inflight += 1
@@ -1603,9 +1612,9 @@ class ProviderRouter:
                     # about the provider's health, but a held probe slot must be given back.
                     self._release_probe(stats, probe)
                 self._quota.settle(reservation, used_tokens)
-                self._backups.settle(
+                self._spend.settle(
                     spend,
-                    self._backup_cost(name, response.usage if response is not None else None, billed),
+                    self._billed_usd(name, response.usage if response is not None else None, billed),
                 )
                 stats.inflight -= 1
                 self._admission.release(ticket)
@@ -1690,7 +1699,7 @@ class ProviderRouter:
         request = self._with_timeout(request)
         purpose = _purpose_of(request, explicit)
         await self._quota.refresh()
-        await self._backups.refresh()
+        await self._spend.refresh()
         decision = self.plan(request, purpose=purpose)
         if not decision.candidates:
             raise _exhausted(
@@ -1740,17 +1749,17 @@ class ProviderRouter:
                 attempts.append({"provider": name, "error": refusal})
                 continue
             try:
-                spend, affordable = await self._reserve_backup(name, request, decision)
+                spend = await self._spend.reserve(name, self._worst_case_usd(name, request))
             except BaseException:
                 self._quota.settle(reservation, 0)
                 self._admission.release(ticket)
                 self._release_probe(stats, probe)
                 raise
-            if not affordable:
+            if spend is None:
                 self._quota.settle(reservation, 0)
                 self._admission.release(ticket)
                 self._release_probe(stats, probe)
-                attempts.append({"provider": name, "error": "backup_budget"})
+                attempts.append({"provider": name, "error": "daily_budget"})
                 continue
             verdict = False
             billed = True
@@ -1899,7 +1908,7 @@ class ProviderRouter:
                     # request: see `complete`.
                     self._release_probe(stats, probe)
                 self._quota.settle(reservation, used_tokens)
-                self._backups.settle(spend, self._backup_cost(name, usage, billed))
+                self._spend.settle(spend, self._billed_usd(name, usage, billed))
                 stats.inflight -= 1
                 self._admission.release(ticket)
                 if self._metrics is not None:
@@ -2013,6 +2022,10 @@ class ProviderRouter:
     @property
     def backups(self) -> ChatBackups:
         return self._backups
+
+    @property
+    def spend(self) -> DailySpend:
+        return self._spend
 
     async def health(self, *, max_age_s: float | None = None) -> dict[str, Any]:
         """Every provider's health, updating the health gauge.

@@ -5,15 +5,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pytest
 
 from aura_core.config.settings import AuraSettings, LLMSettings, ProviderConfig
 from aura_core.domain import ProviderCapabilities
+from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
 from aura_core.domain.identifiers import DocumentId, UserId
-from aura_core.domain.llm import DataClassification, RoutingPolicy, WorkloadClass
+from aura_core.domain.llm import DataClassification, ModelPool, RoutingPolicy, WorkloadClass
 from aura_core.kernel import TurnRequest
 from aura_core.kernel.kernel import AIKernel, KernelDependencies
-from aura_core.llm import ChatBackups, ProviderRouter
+from aura_core.llm import ChatBackups, DailySpend, ProviderRouter
 from aura_core.llm.providers.echo import EchoProvider
 from aura_core.llm.workload import workload_scope
 
@@ -40,9 +43,10 @@ def _fleet() -> tuple[EchoProvider, EchoProvider, EchoProvider]:
 
 
 def _router(providers, *, daily_usd: float = 1.0) -> ProviderRouter:
+    spend = DailySpend({"paid": daily_usd})
     return ProviderRouter(
-        list(providers), default_policy=RoutingPolicy.QUALITY_FIRST,
-        backups=ChatBackups(("paid", "vps"), daily_usd=daily_usd, timeouts={"vps": 180.0}),
+        list(providers), default_policy=RoutingPolicy.QUALITY_FIRST, spend=spend,
+        backups=ChatBackups(("paid", "vps"), spend=spend, timeouts={"vps": 180.0}),
     )
 
 
@@ -148,3 +152,50 @@ class TestTheSmallModelDoesNotShrinkOtherChats:
             assert (kernel._context_window(request), kernel._max_prompt_tokens(request)) == (8192, 3000)
             router.quota.cooldown("main", 600)
             assert (kernel._context_window(request), kernel._max_prompt_tokens(request)) == (4096, 700)
+
+
+class TestACodingTurnAtItsProvidersCap:
+    """What a person sees when the provider that does the coding has spent its day's amount."""
+
+    @staticmethod
+    def _fleet(main_ceiling):
+        main = _provider("main", quality_tier=2, third_party=True, max_data_classification=main_ceiling)
+        coder = _provider(
+            "coder", quality_tier=3, third_party=True, context_window=128_000,
+            max_data_classification=DataClassification.SENSITIVE,
+            workloads=frozenset({WorkloadClass.ENGINEER}), pools=frozenset({ModelPool.CODER}),
+            cost_per_1k_input_usd=0.004, cost_per_1k_output_usd=0.02,
+        )
+        return main, coder
+
+    async def _frames(self, container, main, coder, *, cap):
+        await container.startup()
+        await container.engineer_consent.accept(
+            USER, ENGINEER_CONSENT_NOTICE_VERSION, at=datetime.now(timezone.utc)
+        )
+        _use(container, ProviderRouter(
+            [main, coder], default_policy=RoutingPolicy.QUALITY_FIRST, spend=DailySpend({"coder": cap}),
+        ))
+        turn = _turn("Explain what this function does", agent="engineer", use_knowledge=False,
+                     capabilities=("engineer_agent",))
+        return [f async for f in container.kernel.stream(turn)]
+
+    async def test_below_the_cap_it_does_the_work(self, container) -> None:
+        main, coder = self._fleet(DataClassification.INTERNAL)
+        frames = await self._frames(container, main, coder, cap=3.0)
+        assert frames[-1]["type"] == "done" and frames[-1]["provider"] == "coder"
+
+    async def test_at_the_cap_it_stops_and_says_when_it_starts_again(self, container) -> None:
+        """No other provider may read private code, so nothing is sent anywhere."""
+        main, coder = self._fleet(DataClassification.INTERNAL)
+        frames = await self._frames(container, main, coder, cap=0.000001)
+        assert frames[-1]["type"] == "error"
+        assert frames[-1]["details"]["reason"] == "limit_reached"
+        assert frames[-1]["details"]["retry_at"].endswith("00:00:00+00:00")
+        assert not main.calls and not coder.calls
+
+    async def test_a_provider_that_may_read_private_code_takes_over(self, container) -> None:
+        main, coder = self._fleet(DataClassification.SENSITIVE)
+        frames = await self._frames(container, main, coder, cap=0.000001)
+        assert frames[-1]["type"] == "done" and frames[-1]["provider"] == "main"
+        assert not coder.calls

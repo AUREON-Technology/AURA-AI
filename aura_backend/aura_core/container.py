@@ -79,6 +79,7 @@ from .llm.registry import (
     quota_limits_from_settings,
 )
 from .llm.router import ProviderRouter
+from .llm.spend import DailySpend
 from .agents import build_default_agent_registry
 from .memory.engine import MemoryEngine
 from .memory.checkpoint import build_session_checkpointer
@@ -283,6 +284,15 @@ class Container:
             settings.llm, model_allowlist=settings.security.model_allowlist
         )
         shared_admission = self._build_shared_admission()
+        # What each paid provider may cost per day over all its work, counted across every
+        # process on the same cache (AURA_PROVIDER_<NAME>_DAILY_USD).
+        spend = DailySpend(
+            {p.name: p.daily_usd for p in settings.llm.enabled_providers},
+            wall=lambda: self.clock.now().timestamp(),
+            store=self.cache_backend,
+            processes=settings.llm.admission_processes,
+            metrics=self.metrics,
+        )
         self.router = ProviderRouter(
             self.providers,
             default_policy=settings.llm.default_policy,
@@ -314,16 +324,13 @@ class Container:
             # ADR-030 Phase 4: every generation a third-party provider serves is audited.
             audit=self.audit,
             # Chat backups (2026-12-24): who answers a chat when the main provider cannot. Off
-            # unless AURA_CHAT_BACKUPS names them; the paid ones also need a daily limit.
+            # unless AURA_CHAT_BACKUPS names them; the paid ones also need a daily cap.
             backups=ChatBackups(
                 settings.llm.chat_backups,
-                daily_usd=settings.llm.chat_backup_daily_usd,
+                spend=spend,
                 timeouts={p.name: p.timeout_s for p in settings.llm.enabled_providers},
-                wall=lambda: self.clock.now().timestamp(),
-                store=self.cache_backend,
-                processes=settings.llm.admission_processes,
-                metrics=self.metrics,
             ),
+            spend=spend,
         )
 
         self.llm_cache = LLMCache(

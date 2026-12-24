@@ -462,15 +462,22 @@ Why each value:
 
 When `hosted1` is out of requests or down, the providers named here answer chats instead, in order
 (`aura_core/llm/backups.py`, [plan](../plans/chat-backups_plan.md)). Deploy the code first: an older
-release ignores both settings, and would use `vps` as an ordinary provider for all work.
+release ignores the list and the caps, and would use `vps` as an ordinary provider for all work.
 
 ```
 AURA_CHAT_BACKUPS=hosted2,claude1,vps     # names from AURA_LLM_PROVIDERS; leave vps out until it runs
-AURA_CHAT_BACKUP_DAILY_USD=<amount>       # hosted2 and claude1 together, per UTC day; 0 = off
 
-# USD per 1,000 tokens. Without a price, or with a per-million price, a paid backup is left out.
+# The most each may cost per UTC day over ALL its work, coding included (aura_core/llm/spend.py). A paid
+# provider is a chat backup only with a cap, and chats divide in the same proportion. Set these, and the
+# prices, to the same values on every service that lists the provider: AURA-AI and aura-worker.
+AURA_PROVIDER_HOSTED2_DAILY_USD=2
+AURA_PROVIDER_CLAUDE1_DAILY_USD=3
+
+# USD per 1,000 tokens. A capped provider with no price, or a per-million price, is not used at all.
 AURA_PROVIDER_HOSTED2_COST_INPUT=0.001
 AURA_PROVIDER_HOSTED2_COST_OUTPUT=0.003
+AURA_PROVIDER_CLAUDE1_COST_INPUT=0.004
+AURA_PROVIDER_CLAUDE1_COST_OUTPUT=0.02
 
 # AURA's own small model on the VPS (deploy/chat-backup-model/docker-compose.yml). Also add `vps` to
 # AURA_LLM_PROVIDERS. No WORKLOADS or POOLS: being a backup already keeps it from all other work.
@@ -491,11 +498,15 @@ AURA_PROVIDER_VPS_HEALTH_PROBE=passive
 ```
 
 - **Prompt cap 700, output 300.** One shared CPU: about 16 to 20 tokens/s read and 7 to 8 written
-  (three runs, 2026-12-24), so a full turn should take about 75 to 85 s. The cap applies only when this model is all that is left, so other chats keep theirs.
+  (five runs, 2026-12-24), so a full turn should take about 75 to 85 s. The cap applies only when this
+  model is all that is left, so other chats keep theirs. Its Arabic is weak.
 - **`MAX_CONCURRENCY=1`** is one per worker process, so four workers can send four chats. The server
   answers them one at a time, and a chat that waits past `TIMEOUT_S` fails.
-- **To check it:** `GET /admin/status` → `chat_backups` lists the order, today's spending, the reset time
-  and, for a name that is not in use, why.
+- **To check it:** `GET /admin/status` → `chat_backups` lists the order and, for a name that is not in use, why;
+  `daily_spend` lists each cap, what today has used of it and when it starts again.
+- **The caps need Redis** (`AURA_REDIS_URL`, `AURA_CACHE_BACKEND=redis`) on both services: it holds the shared
+  count. At a cap, a coding step moves to another provider whose slot may receive private code, or the task
+  ends with the time it can continue.
 
 What these do not fix: sensitive turns (memory, documents, tools, images, Engineer) still have
 no eligible model while only `hosted1` is healthy, because its ceiling is `internal`. For the
