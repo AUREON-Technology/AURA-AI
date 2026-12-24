@@ -19,10 +19,12 @@ except the pre-approval store and policy branch of ADR-077, which stay dormant u
 ## 1. One execution path (*Decided*)
 
 An unattended run is an ordinary agent task in the existing queue, executed only by `AIKernel`. Schedules and
-triggers only create tasks. One function, `fire_occurrence`, creates every unattended task and is the only producer of
-`ToolContext(unattended=True)`.
-*Tests:* `tests/architecture/test_unattended_flag_producers.py` lists that one module; an architecture test shows
-unattended runs reach tools only through `ExecutionEngine`.
+triggers only create tasks. One function, `fire_occurrence`, creates every unattended task and is the only place a task
+is marked unattended. The worker carries that mark to `AIKernel`, which sets `ToolContext.unattended` from it and from
+nothing a client can send. The turn request has no such field today; KAN-284 adds it.
+*Tests:* `tests/architecture/test_unattended_flag_producers.py` lists the module that marks a task and the one that
+builds the tool context from the mark; an architecture test shows unattended runs reach tools only through
+`ExecutionEngine`.
 
 ## 2. Schedules (*Decided*, R9b)
 
@@ -36,8 +38,9 @@ outage over three due times gives no catch-up run and three skips.
 ## 3. Triggers and event sources (*Decided*, R9a; BR-AG-07, BR-AG-08)
 
 Sources: document added, agent task or run finished or failed, memory saved, and GitHub events on repositories the
-user has connected. Mail and calendar are refused. Events inside one window coalesce into one occurrence that lists
-all their references. *Proposed:* the window is 10 minutes per trigger.
+user has connected. Mail and calendar are refused. An agent's triggers are rate-limited together (BR-AG-07): events
+inside one window, from any of its triggers, coalesce into one occurrence that lists all their references, so more
+triggers do not mean more runs. *Proposed:* the window is 10 minutes per agent.
 GitHub intake verifies the signature, deduplicates by delivery id, and ignores repositories the user has not
 connected. Event content reaches the agent on the DATA channel and taints the run where ADR-006 says so; a person's
 own upload does not (D-8).
@@ -58,17 +61,22 @@ every time is as broken as one that fails.
 
 An event produced inside a trigger-started run never starts a trigger-started run. This covers task and run finished,
 memory saved and document added, so no chain of agents can feed itself. An agent's own run events never re-trigger
-it, whatever started the run. GitHub events caused by AURA's own writes arrive from outside and are bounded by the
+it, whatever started the run. Taint crosses the event: a run started by another run finishing, or by a saved memory or
+document, is tainted when the producer was, and when that cannot be established. Otherwise third-party text read by one
+run would reach the next as clean. GitHub events caused by AURA's own writes arrive from outside and are bounded by the
 coalescing window and the plan's tool caps.
 *Tests:* an agent subscribed to run-finished does not fire on its own run; two agents subscribed to each other produce
-one occurrence, not a chain.
+one occurrence, not a chain; a tainted run's finished event starts a tainted run.
 
 ## 6. Pre-approvals and approval inside a run (*Decided*, R9c, R9c-taint)
 
 ADR-077 is the rule and is not restated here. What this ADR adds: a non-pre-approved confirm-gated call sets the task
 `awaiting_approval`, sends one push, and expires at the next due time (schedule) or after 24 hours (trigger). An
 expired task reads `failed: approval_expired` and counts as a failed occurrence. A late approval is refused.
-*Tests:* the hold and its expiry with `FrozenClock`; a tainted pre-approved call writes its audit row and sets
+*Proposed (SEC-AG-04 leaves the exact rule to this ADR):* any change to an agent's tool list, base or risk ceiling
+revokes all of that agent's pre-approvals, and the owner approves again. The pre-approval code shipped for ADR-077 does
+not do this yet; it must before anything sets `ToolContext.unattended`.
+*Tests:* each of the three edits revokes; an edit to the name or description does not; the hold and its expiry with `FrozenClock`; a tainted pre-approved call writes its audit row and sets
 `tainted_preapproved_calls` on the run.
 
 ## 7. Principal re-derivation (*Decided*, SEC-AG-03)
@@ -103,8 +111,10 @@ agent's instruction already goes, under the base persona's prompt, inside the sa
 rules above" fence, worded as written by the team's admins. A member can read it before running the agent.
 It can narrow and steer, never widen: tools, risk ceiling, taint and confirmations are structural, and a confirm-gated
 call still asks the member who is running it.
+Approving this amends ADR-006: text written by another user would sit on the system channel.
 *Accepted risk if approved:* an admin can steer a member's run within tools the member already holds, including reads
-of the member's own data in that run. The alternative is to send the instruction on the DATA channel, which the model
+of the member's own data in that run, and, where the agent holds a network tool that runs without confirmation, can
+direct it to send that data out. The alternative is to send the instruction on the DATA channel, which the model
 is told not to obey, so team instructions would mostly have no effect.
 *Tests:* the fence and the wording; a team instruction naming a tool outside the list changes nothing.
 
@@ -124,4 +134,5 @@ auto-pause as other triggers. No route exists for it.
 | 2 | May an agent's runs re-trigger agents? (OQ-AG-3) | No event from a trigger-started run starts another; never its own |
 | 3 | Where does a team agent's instruction go? (SEC-AG-07) | With the persona notes, section 10 |
 | 4 | How late is "missed"? | 5 minutes |
-| 5 | Coalescing window | 10 minutes |
+| 5 | Coalescing window, shared by all of an agent's triggers | 10 minutes |
+| 6 | What does editing an agent do to its pre-approvals? (SEC-AG-04) | A change to tools, base or risk ceiling revokes all |
