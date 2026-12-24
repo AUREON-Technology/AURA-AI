@@ -84,6 +84,26 @@ def _is_copied_reasoning(content: str | None, reasoning: str | None) -> bool:
     return bool(content and reasoning and content.strip() == reasoning.strip())
 
 
+def _meets_strict_rules(schema: Any) -> bool:
+    """Whether ``schema`` may be sent with ``strict: true``.
+
+    Hosted APIs that offer strict structured output refuse, with a 400, a schema in which any
+    object leaves a property optional or does not forbid others. Sending ``strict`` with such a
+    schema loses the call; sending it without still asks for the shape.
+    """
+    if isinstance(schema, Mapping):
+        properties = schema.get("properties")
+        if schema.get("type") == "object" or properties is not None:
+            if schema.get("additionalProperties") is not False:
+                return False
+            if set(properties or {}) != set(schema.get("required") or ()):
+                return False
+        return all(
+            _meets_strict_rules(sub) for sub in ((properties or {}).values())
+        ) and _meets_strict_rules(schema.get("items"))
+    return True
+
+
 class OpenAICompatibleProvider(BaseProvider):
     def __init__(
         self,
@@ -167,7 +187,7 @@ class OpenAICompatibleProvider(BaseProvider):
                 "json_schema": {
                     "name": "aura_response",
                     "schema": dict(request.response_schema),
-                    "strict": True,
+                    "strict": _meets_strict_rules(request.response_schema),
                 },
             }
         return payload
@@ -264,6 +284,7 @@ class OpenAICompatibleProvider(BaseProvider):
                 response = await client.post("/chat/completions", json=payload)
             except Exception as exc:
                 raise self._translate(exc, operation="complete") from exc
+            self._note_rate_limits(response)
             try:
                 await self._raise_for_status(response, operation="complete")
             except ProviderError as exc:
@@ -330,6 +351,7 @@ class OpenAICompatibleProvider(BaseProvider):
                 response = await context.__aenter__()
             except Exception as exc:
                 raise self._translate(exc, operation="stream") from exc
+            self._note_rate_limits(response)
             try:
                 await self._raise_for_status(response, operation="stream")
             except ProviderError as exc:
