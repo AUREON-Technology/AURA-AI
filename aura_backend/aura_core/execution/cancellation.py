@@ -13,6 +13,10 @@ is the honest guarantee: it stops *further* work, not the work being done this i
 synchronous. A small background task per live run polls the cache and sets it; a poll that fails
 leaves it as it was (a cache outage must not cancel, or fail to cancel, a run by accident).
 
+The same task also renews an **alive** key (``agent_run_alive:<owner>:<run>``) for as long as the run
+is being executed, cancelled or not. The run row is only saved between passes, so it is this key
+that tells another worker a quiet run still has one (:meth:`RunCancellation.is_alive`).
+
 The key is scoped by the owner, so naming another person's run id cancels nothing of theirs; the
 API also checks ownership before it asks.
 """
@@ -28,6 +32,10 @@ __all__ = ["RunCancellation", "RunWatch"]
 logger = logging.getLogger(__name__)
 
 _PREFIX = "agent_run_cancel:"
+_ALIVE_PREFIX = "agent_run_alive:"
+#: How often a live run renews its alive key, and how long the key outlasts the last renewal.
+_BEAT_S = 15.0
+_ALIVE_TTL_S = 180
 
 
 class RunWatch:
@@ -79,6 +87,19 @@ class RunCancellation:
         """Whether this process is running that run right now."""
         return bool(self._live.get(self._key(user_id, run_id)))
 
+    async def is_alive(self, user_id: str, run_id: str) -> bool:
+        """Whether any worker is running that run. ``True`` when the cache cannot say: closing a
+        run that is still working is worse than showing a dead one as running a little longer."""
+        if self.is_live(user_id, run_id):
+            return True
+        if self._cache is None:
+            return False
+        try:
+            return bool(await self._cache.get(f"{_ALIVE_PREFIX}{user_id}:{run_id}"))
+        except Exception:
+            logger.warning("could not read whether an agent run is alive", exc_info=True)
+            return True
+
     async def request(self, user_id: str, run_id: str) -> None:
         """Ask for the run to stop. Visible to every worker; instant in this one."""
         key = self._key(user_id, run_id)
@@ -93,7 +114,8 @@ class RunCancellation:
         watch = RunWatch(self, key)
         self._live.setdefault(key, []).append(watch)
         if self._cache is not None:
-            watch._task = asyncio.get_running_loop().create_task(self._poll(key, watch))
+            alive = f"{_ALIVE_PREFIX}{user_id}:{run_id}"
+            watch._task = asyncio.get_running_loop().create_task(self._poll(key, alive, watch))
         return watch
 
     def _forget(self, key: str, watch: RunWatch) -> None:
@@ -107,13 +129,18 @@ class RunCancellation:
         if not watches:
             self._live.pop(key, None)
 
-    async def _poll(self, key: str, watch: RunWatch) -> None:
-        # Check at once (a cancel may have been requested before the run began) and then on a beat.
-        while not watch.cancelled:
+    async def _poll(self, key: str, alive: str, watch: RunWatch) -> None:
+        # Check at once (a cancel may have been requested before the run began) and then on a beat,
+        # until the watch is closed: a cancelled run is still executing its current step.
+        loop = asyncio.get_running_loop()
+        beat_due = loop.time()
+        while True:
             try:
-                if await self._cache.get(key):
+                if loop.time() >= beat_due:
+                    await self._cache.set(alive, b"1", ttl_s=_ALIVE_TTL_S)
+                    beat_due = loop.time() + _BEAT_S
+                if not watch.cancelled and await self._cache.get(key):
                     watch.cancelled = True
-                    return
             except Exception:  # pragma: no cover - a cache blip changes nothing
                 logger.debug("cancel poll failed", exc_info=True)
             await asyncio.sleep(self._poll_interval_s)

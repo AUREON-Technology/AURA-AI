@@ -925,6 +925,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 earlier = None
             if earlier is None:
                 raise NotFoundError("run not found", details={"retry_of": payload.retry_of})
+            from .agent_runs import reconciled
+
+            earlier = await reconciled(container, earlier)
             if earlier.status not in AgentRunStatus.RETRYABLE:
                 raise ConflictError(
                     f"a run that is {earlier.status} cannot be retried",
@@ -3136,7 +3139,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         for other filters is a 422). ``agent`` is a built-in id or ``custom:<id>``."""
         await enforce_rate_limit(request, caller, "read")
         from ..domain.agent_runs import run_metrics
-        from .agent_runs import decode_run_cursor, encode_run_cursor, run_list_fingerprint
+        from .agent_runs import decode_run_cursor, encode_run_cursor, reconciled, run_list_fingerprint
 
         store = getattr(container, "agent_runs", None)
         if store is None or caller.is_service:
@@ -3147,7 +3150,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             caller.user_id, agent_id=agent, status=status, limit=limit + 1, since=since, until=until,
             retry_of=retry_of, before=before,
         ))
-        page, more = runs[:limit], len(runs) > limit
+        page, more = [await reconciled(container, r) for r in runs[:limit]], len(runs) > limit
         next_cursor = (
             encode_run_cursor(fingerprint, created_at=page[-1].created_at, run_id=page[-1].id.value)
             if more else None
@@ -3175,6 +3178,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         run = await store.get_run(ident, user_id=caller.user_id) if store is not None else None
         if run is None:
             raise HTTPException(status_code=404, detail="run not found")
+        from .agent_runs import reconciled
+
+        run = await reconciled(container, run)
         steps = await store.list_steps(ident, user_id=caller.user_id)
         return JSONResponse(
             content={

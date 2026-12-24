@@ -76,13 +76,16 @@ def parse_bound(value: str | None, *, name: str, end: bool = False) -> datetime 
 class RunSearchIndex:
     def __init__(
         self, cache: Any, runs: Any, *, store_preview: bool = False,
-        preview_ttl_s: int = 30 * 86_400, scan: int = 300,
+        preview_ttl_s: int = 30 * 86_400, scan: int = 300, reconcile: Any = None,
     ) -> None:
         self._cache = cache
         self._runs = runs
         self._store_preview = bool(store_preview)
         self._ttl = int(preview_ttl_s)
         self._scan = int(scan)
+        #: ``async (run) -> run``: closes a run whose worker died, so history reads it as the other
+        #: run routes do (FR-AG-10). ``None`` reads the rows as they are.
+        self._reconcile = reconcile
 
     @property
     def store_preview(self) -> bool:
@@ -139,6 +142,10 @@ class RunSearchIndex:
             user_id, agent_id=agent, status=status, limit=self._scan
         ))
         truncated = len(rows) >= self._scan
+        if self._reconcile is not None:
+            rows = [await self._reconcile(r) for r in rows]
+            if status is not None:  # a run just closed no longer matches what the store filtered on
+                rows = [r for r in rows if r.status == status]
         out = [
             r for r in rows
             if (since is None or r.created_at >= since) and (until is None or r.created_at < until)
