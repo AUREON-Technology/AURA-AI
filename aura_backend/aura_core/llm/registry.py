@@ -77,6 +77,7 @@ def capabilities_from_config(config: ProviderConfig) -> ProviderCapabilities:
         workloads=frozenset(WorkloadClass(w) for w in config.workloads),
         passive_health=config.health_probe == "passive",
         tokenizer=config.tokenizer or ("claude" if config.kind == "claude" else ""),
+        pick_only=config.pick_only,
     )
 
 
@@ -110,6 +111,8 @@ def admission_limits_from_settings(
     for config in settings.enabled_providers:
         group = config.capacity_group or config.name
         current = limits.get(group)
+        if config.pick_only and current is not None:
+            continue  # runs on that provider's account, whose limits stand
         cap = config.max_concurrency if current is None else min(
             current.max_concurrent, config.max_concurrency
         )

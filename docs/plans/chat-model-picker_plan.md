@@ -1,6 +1,7 @@
 # Plan: choose the model from the chat
 
-Status: **PLAN, awaiting approval (2026-12-05). Nothing built.** Branch `anas/laughing-sagan-89ys6g`.
+Status: first version (2026-12-05) built and merged. **Second version (2026-12-24), any affordable model: built and
+tested locally, draft PR, not deployed; see [the section at the end](#second-version-2026-12-24-any-affordable-model).**
 
 ## Goal
 
@@ -93,3 +94,74 @@ providers. The Docker stack cannot be run in this environment, so the pinned-mod
 
 Syncing the choice across devices; per-message (rather than per-conversation) model switching;
 changing the settings page; admin-side model catalog changes.
+
+# Second version (2026-12-24): any affordable model
+
+Branch `claude/model-picker-1798113`, on top of the chat backups ([`chat-backups_plan.md`](chat-backups_plan.md), PR #633),
+which it needs: the daily caps are the same ones.
+
+## User decisions (do not re-ask) -- 2026-12-24
+
+1. People may choose **any model they prefer**. High-cost models are **neither shown nor selectable**.
+2. **Seven models**: GPT-OSS 120B, GPT-OSS 20B, DeepSeek V4 Flash, Qwen3.8 27B, Amazon Ergo 1.0, Claude Haiku 5.5
+   and Claude Sonnet 5.6 ("Build and add Sonnet"). Claude Opus and Claude Fable are not on offer.
+3. So the price line is **$2.00 in and $10.00 out per million tokens**: exactly Sonnet's price.
+4. The daily caps stay as they are, over all use: OpenRouter $2, Claude $3. Picks may use **at most half** of
+   each ($1 and $1.50), so that picks cannot use up what coding and the chat backups need.
+
+## How it works
+
+- **One rule, read in two places.** `llm/choices.py` decides whether a model is on offer. The router refuses by it
+  and `GET /models` lists by it, so nothing is shown that would be refused. A model is on offer when nobody hid it,
+  its price is known, and both prices are at or under the line. One whose slot is kept to other work also
+  needs a daily cap.
+- **Models on an account we already have.** `AURA_PICKER_MODELS` names extra models. Each says which provider it is
+  set up `LIKE`, and takes its address, key, data rules and extra body from there. Its spending counts towards that
+  provider's cap. Such a model answers only a person who picked it: Automatic and the backups never use it. One that
+  is set up wrong is left out and named in the console; it cannot stop the server from starting.
+- **A pick is kept.** AURA never swaps the model for another. When it cannot answer, a card says why and offers
+  "Send with Automatic" or "Pick another model". At the picks' share of a cap the reason is
+  `limit_reached` with the time it comes back.
+- **Private content.** A chat that uses the person's documents or memories reaches only a model that may read them. A slot
+  kept to other work gets plain chats only, whatever its ceiling is for the Engineer. The app says so under the model, and
+  answers without them.
+- **The line and the hidden list** are in the console (AI, Chat models; Super Admin; audited as `models.choices`) and
+  stored in one row (`aura_model_choice_policy`, migration `0069`). Every worker follows a change within 15 seconds.
+
+## Contract (additive)
+
+- `GET /models`: `name`, `maker`, `hosted_by`, `good_for`, `pace`, `reads_documents`, `coding` and `limit.retry_at` per
+  model. The list holds only models on offer.
+- `POST /chat`, `/chat/stream`: an unknown, hidden or too costly `model` is `409 model_unavailable` with
+  `details.reason: not_offered`. The first version answered an unknown one with `422`.
+- `GET|PUT /admin/model-choices` (Super Admin).
+- An app version from before this shows the shorter list with its old labels, and its usual "model unavailable" card.
+
+## Rollout order
+
+1. Merge #633, then this. Migration `0069` adds one table and changes no data.
+2. On Railway, on `AURA-AI`, set Groq's price (without it GPT-OSS 120B leaves the list) and the names, then the five
+   models one at a time, with a test message after each. The block is in
+   [`control-plane.md`](../deployment/control-plane.md#models-people-can-pick).
+3. Build the app for the new screens. The console page comes with the deploy.
+
+To go back: empty `AURA_PICKER_MODELS`, or hide the models in the console. Chats that had picked one say that it is no longer on
+offer.
+
+## Checks to do by hand (phone, and once in the browser)
+
+1. Tap the model name in the message box. The seven models show, with no Opus and no Fable.
+2. Pick Claude Haiku 5.5 and ask something. The answer names Haiku.
+3. Close the app, open that chat again: it still says Haiku. A new chat says Automatic.
+4. Turn on "Use for new chats too", start a new chat: it says Haiku.
+5. With Haiku picked, ask about a file you uploaded. The answer says that it was written without your documents, or a card
+   says that Haiku isn't allowed to read them. Either way a button lets Automatic answer.
+6. In the console, hide Haiku, wait 15 seconds and send in that chat: the card says that Haiku is no longer offered
+   and the chat is back on Automatic. "Send with Automatic" answers. Show Haiku again.
+7. In the console, set the output price to 5: Sonnet leaves the list. Set it back to 10.
+8. Switch the app to Arabic and repeat 1 and 2: the list reads right to left.
+9. Open an older app version: chats still work.
+
+## Out of scope
+
+Different models per plan; a price shown to people; choosing a model by voice; syncing the choice across devices.

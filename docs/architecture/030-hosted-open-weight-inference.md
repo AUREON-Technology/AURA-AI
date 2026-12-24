@@ -347,3 +347,21 @@ model AURA runs itself. `llm/backups.py` holds the rules and
   decide who may take over.
 
 Every generation a backup serves is audited like any other third-party generation (Phase 4).
+
+## Amendment 4 (2026-12-24): people pick any affordable model
+
+**Context.** The picker (amendment of 2026-12-05) listed every configured slot, the costly ones included, and most
+of them could not answer a chat because they are fenced to the Engineer.
+
+**Decision (owner, 2026-12-24).** People may pick any model whose price is at or under a line ($2.00 in, $10.00 out per million
+tokens). A costlier one is neither listed nor accepted. `llm/choices.py` holds the rule and
+[`chat-model-picker_plan.md`](../plans/chat-model-picker_plan.md) the owner's words.
+
+- **A pick is the second thing that lets a fenced slot answer a chat**, after `AURA_CHAT_BACKUPS`. It is held to the same
+  conditions: a daily cap, plain chats only, and the answer only. A pick may use at most `AURA_PICKER_CAP_SHARE` of the cap.
+- **`AURA_PICKER_MODELS`** adds models on an account that is already configured (`LIKE`). They inherit its data rules, so the
+  open-weight allowlist, the training refusal and the provider's own "do not keep prompts" instruction hold for them too. No
+  automatic choice ever reaches them.
+- **A model without a declared price is not on offer**: nobody can say that it is cheap enough.
+
+Not changed: nothing fails over from a picked model, and every generation a third party serves is audited (Phase 4).

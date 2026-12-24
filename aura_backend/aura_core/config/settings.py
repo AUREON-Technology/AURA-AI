@@ -35,6 +35,11 @@ from ..domain.generated_documents import (
 )
 from ..domain.knowledge import DEFAULT_ALLOWED_LICENSES
 from ..domain.llm import DataClassification, Modality, ModelPool, RoutingPolicy, WorkloadClass
+from ..domain.model_choices import (
+    DEFAULT_PICKER_MAX_INPUT_USD_PER_M,
+    DEFAULT_PICKER_MAX_OUTPUT_USD_PER_M,
+    MODEL_USES,
+)
 from ..domain.tool_usage import parse_daily_caps
 from .external_inference import (
     CLAUDE_PROVIDER_KIND,
@@ -482,6 +487,18 @@ class ProviderConfig:
     #: cap and no price the provider is not used. AURA_PROVIDER_<NAME>_DAILY_USD, set to the same value on
     #: every service that lists the provider.
     daily_usd: float = 0.0
+    #: The provider this one is set up like, for a model offered in the model picker
+    #: (``AURA_PICKER_MODELS``): it takes that provider's address, key, data rules and limits, and its
+    #: spending counts towards that provider's ``daily_usd``. AURA_PROVIDER_<NAME>_LIKE. Set only for a
+    #: name in ``AURA_PICKER_MODELS``; such a slot answers only a person who picked it.
+    like: str = ""
+    #: How the model picker shows this model: its everyday name, who made it, who runs it, and what it
+    #: is good for (codes the app translates: ``MODEL_USES``). Empty = the app works out what it can.
+    #: AURA_PROVIDER_<NAME>_{LABEL,MAKER,HOSTED_BY,GOOD_FOR}.
+    label: str = ""
+    maker: str = ""
+    hosted_by: str = ""
+    good_for: tuple[str, ...] = ()
 
     #: Request-body fields an ``extra_body`` may not set. See :attr:`extra_body`.
     _RESERVED_BODY_FIELDS: ClassVar[frozenset[str]] = frozenset({
@@ -530,6 +547,12 @@ class ProviderConfig:
                 details={"provider": self.name, "health_probe": self.health_probe},
             )
         self._validate_extra_body()
+        unknown_uses = sorted(set(self.good_for) - MODEL_USES)
+        if unknown_uses:
+            raise ConfigurationError(
+                f"provider {self.name!r} good_for has unknown values {unknown_uses}",
+                details={"provider": self.name, "supported": sorted(MODEL_USES)},
+            )
         known_classes = {c.value for c in DataClassification}
         if self.max_data_classification and self.max_data_classification not in known_classes:
             raise ConfigurationError(
@@ -665,6 +688,11 @@ class ProviderConfig:
     def extra_body_fields(self) -> dict[str, Any]:
         """:attr:`extra_body` parsed (validated at construction)."""
         return json.loads(self.extra_body) if self.extra_body else {}
+
+    @property
+    def pick_only(self) -> bool:
+        """Whether this slot exists only for people who pick it (``AURA_PICKER_MODELS``)."""
+        return bool(self.like)
 
     @property
     def third_party(self) -> bool:
@@ -846,26 +874,51 @@ class ProviderConfig:
         return os.environ.get(self.api_key_env, "") if self.api_key_env else ""
 
     @classmethod
-    def from_env(cls, name: str) -> "ProviderConfig":
+    def picker_from_env(cls, name: str, providers: Mapping[str, "ProviderConfig"]) -> "ProviderConfig":
+        """One model of ``AURA_PICKER_MODELS``: :meth:`from_env`, starting from the provider its
+        ``LIKE`` names. The model id, prices, sizes and names are its own and never copied."""
+        if name in providers:
+            raise ConfigurationError(f"{name!r} is already in AURA_LLM_PROVIDERS; a picker model needs its own name")
+        like = (_env(f"PROVIDER_{name.upper().replace('-', '_')}_LIKE", "") or "").strip()
+        parent = providers.get(like)
+        if parent is None:
+            raise ConfigurationError(
+                f"picker model {name!r} must name a provider of AURA_LLM_PROVIDERS in "
+                f"AURA_PROVIDER_{name.upper()}_LIKE",
+                details={"provider": name, "like": like, "known": sorted(providers)},
+            )
+        return cls.from_env(name, like=parent)
+
+    @classmethod
+    def from_env(cls, name: str, like: "ProviderConfig | None" = None) -> "ProviderConfig":
         p = f"PROVIDER_{name.upper().replace('-', '_')}"
+
+        def base(field_name: str, default: Any) -> Any:
+            return getattr(like, field_name) if like is not None else default
+
         return cls(
             name=name,
-            kind=_env(f"{p}_KIND", "openai_compatible") or "openai_compatible",
-            base_url=_env(f"{p}_BASE_URL", "") or "",
+            like=like.name if like is not None else "",
+            label=(_env(f"{p}_LABEL", "") or "").strip()[:60],
+            maker=(_env(f"{p}_MAKER", "") or "").strip()[:60],
+            hosted_by=(_env(f"{p}_HOSTED_BY", "") or base("hosted_by", "")).strip()[:60],
+            good_for=tuple(v.lower() for v in _list(f"{p}_GOOD_FOR")),
+            kind=_env(f"{p}_KIND") or base("kind", "openai_compatible"),
+            base_url=_env(f"{p}_BASE_URL") or base("base_url", ""),
             model=_env(f"{p}_MODEL", "") or "",
-            api_key_env=_env(f"{p}_API_KEY_ENV", "") or "",
-            is_local=_bool(f"{p}_IS_LOCAL", False),
+            api_key_env=_env(f"{p}_API_KEY_ENV") or base("api_key_env", ""),
+            is_local=_bool(f"{p}_IS_LOCAL", base("is_local", False)),
             quality_tier=_int(f"{p}_QUALITY_TIER", 2, minimum=1, maximum=3),
             context_window=_int(f"{p}_CONTEXT_WINDOW", 8192, minimum=512),
             max_output_tokens=_int(f"{p}_MAX_OUTPUT_TOKENS", 2048, minimum=16),
-            supports_tools=_bool(f"{p}_SUPPORTS_TOOLS", True),
-            supports_json_mode=_bool(f"{p}_SUPPORTS_JSON_MODE", False),
-            supports_streaming=_bool(f"{p}_SUPPORTS_STREAMING", True),
+            supports_tools=_bool(f"{p}_SUPPORTS_TOOLS", base("supports_tools", True)),
+            supports_json_mode=_bool(f"{p}_SUPPORTS_JSON_MODE", base("supports_json_mode", False)),
+            supports_streaming=_bool(f"{p}_SUPPORTS_STREAMING", base("supports_streaming", True)),
             cost_per_1k_input_usd=_float(f"{p}_COST_INPUT", 0.0, minimum=0.0),
             cost_per_1k_output_usd=_float(f"{p}_COST_OUTPUT", 0.0, minimum=0.0),
-            max_concurrency=_int(f"{p}_MAX_CONCURRENCY", 8, minimum=1),
-            timeout_s=_float(f"{p}_TIMEOUT_S", 60.0, minimum=1.0),
-            health_timeout_s=_float(f"{p}_HEALTH_TIMEOUT_S", 5.0, minimum=0.5),
+            max_concurrency=_int(f"{p}_MAX_CONCURRENCY", base("max_concurrency", 8), minimum=1),
+            timeout_s=_float(f"{p}_TIMEOUT_S", base("timeout_s", 60.0), minimum=1.0),
+            health_timeout_s=_float(f"{p}_HEALTH_TIMEOUT_S", base("health_timeout_s", 5.0), minimum=0.5),
             weight=_int(f"{p}_WEIGHT", 1, minimum=1),
             enabled=_bool(f"{p}_ENABLED", True),
             pools=tuple(v.lower() for v in _list(f"{p}_POOLS")),
@@ -876,33 +929,95 @@ class ProviderConfig:
             supports_reasoning=_bool(f"{p}_SUPPORTS_REASONING", False),
             languages=tuple(v.lower() for v in _list(f"{p}_LANGUAGES")),
             model_revision=_env(f"{p}_MODEL_REVISION", "") or "",
-            capacity_group=_env(f"{p}_CAPACITY_GROUP", "") or "",
-            workloads=tuple(v.lower() for v in _list(f"{p}_WORKLOADS")),
+            # A picker model runs on its provider's account, so the two share one queue.
+            capacity_group=_env(f"{p}_CAPACITY_GROUP")
+            or base("capacity_group", "") or base("name", ""),
+            workloads=tuple(v.lower() for v in _list(f"{p}_WORKLOADS", base("workloads", ()))),
             max_queue=(
-                _int(f"{p}_MAX_QUEUE", -1, minimum=-1) if _env(f"{p}_MAX_QUEUE") else None
+                _int(f"{p}_MAX_QUEUE", -1, minimum=-1)
+                if _env(f"{p}_MAX_QUEUE") else base("max_queue", None)
             ),
             queue_timeout_s=(
                 _float(f"{p}_QUEUE_TIMEOUT_S", 0.0, minimum=0.0)
                 if _env(f"{p}_QUEUE_TIMEOUT_S")
-                else None
+                else base("queue_timeout_s", None)
             ),
-            rpm=_int(f"{p}_RPM", 0, minimum=0),
-            rpd=_int(f"{p}_RPD", 0, minimum=0),
-            tpm=_int(f"{p}_TPM", 0, minimum=0),
-            tpd=_int(f"{p}_TPD", 0, minimum=0),
-            user_tpd=_int(f"{p}_USER_TPD", 0, minimum=0),
-            health_path=_env(f"{p}_HEALTH_PATH", "/models") or "/models",
-            health_probe=(_env(f"{p}_HEALTH_PROBE", "active") or "active").strip().lower(),
-            max_data_classification=(_env(f"{p}_MAX_DATA_CLASSIFICATION", "") or "").lower(),
+            # Hosts publish these per model, so a picker model has its own count of the same size.
+            rpm=_int(f"{p}_RPM", base("rpm", 0), minimum=0),
+            rpd=_int(f"{p}_RPD", base("rpd", 0), minimum=0),
+            tpm=_int(f"{p}_TPM", base("tpm", 0), minimum=0),
+            tpd=_int(f"{p}_TPD", base("tpd", 0), minimum=0),
+            user_tpd=_int(f"{p}_USER_TPD", base("user_tpd", 0), minimum=0),
+            health_path=_env(f"{p}_HEALTH_PATH") or base("health_path", "/models"),
+            health_probe=(_env(f"{p}_HEALTH_PROBE") or base("health_probe", "active")).strip().lower(),
+            max_data_classification=(
+                _env(f"{p}_MAX_DATA_CLASSIFICATION") or base("max_data_classification", "")
+            ).lower(),
             tokens_per_second=_float(f"{p}_TOKENS_PER_SECOND", 0.0, minimum=0.0),
-            extra_body=(_env(f"{p}_EXTRA_BODY", "") or "").strip(),
-            allow_prompt_training=_bool(f"{p}_ALLOW_PROMPT_TRAINING", False),
+            extra_body=_merged_extra_body(
+                base("extra_body", ""), (_env(f"{p}_EXTRA_BODY", "") or "").strip()
+            ),
+            allow_prompt_training=_bool(
+                f"{p}_ALLOW_PROMPT_TRAINING", base("allow_prompt_training", False)
+            ),
             tokenizer=(_env(f"{p}_TOKENIZER", "") or "").strip(),
             daily_usd=_float(f"{p}_DAILY_USD", 0.0, minimum=0.0),
             max_prompt_tokens=_int(
                 f"{p}_MAX_PROMPT_TOKENS", 0, minimum=0, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
         )
+
+
+def _merged_extra_body(inherited: str, own: str) -> str:
+    """``own`` laid over ``inherited``, both JSON objects as text; ``null`` in ``own`` removes a field.
+
+    Objects merge field by field, so a picker model that only changes one field keeps the rest: a
+    provider's instruction not to keep or train on prompts lives here and must not get lost.
+    """
+    if not inherited or not own:
+        return own or inherited
+    try:
+        merged = _overlay(json.loads(inherited), json.loads(own))
+    except (json.JSONDecodeError, TypeError):
+        return own  # reported by the provider's own validation
+    return json.dumps(merged)
+
+
+def _overlay(under: Any, over: Any) -> Any:
+    if not isinstance(under, dict) or not isinstance(over, dict):
+        return over
+    out = dict(under)
+    for key, value in over.items():
+        if value is None:
+            out.pop(key, None)
+        else:
+            out[key] = _overlay(out[key], value) if key in out else value
+    return out
+
+
+def _picker_models(
+    providers: Mapping[str, ProviderConfig],
+) -> tuple[tuple[ProviderConfig, ...], tuple[tuple[str, str], ...]]:
+    """``AURA_PICKER_MODELS``, and the ones left out with the reason.
+
+    One that is set up wrong is left out, never raised: an extra model on offer must not be able to
+    stop the service that everyone's chats run on.
+    """
+    models: list[ProviderConfig] = []
+    problems: list[tuple[str, str]] = []
+    for name in dict.fromkeys(_list("PICKER_MODELS")):
+        try:
+            model = ProviderConfig.picker_from_env(name, providers)
+            if model.max_output_tokens > model.context_window:
+                raise ConfigurationError(f"picker model {name!r} has MAX_OUTPUT_TOKENS above its CONTEXT_WINDOW")
+            if model.api_key_env and not os.environ.get(model.api_key_env):
+                raise ConfigurationError(f"picker model {name!r} references {model.api_key_env}, which is unset")
+            models.append(model)
+        except (ConfigurationError, ValueError) as exc:
+            problem = getattr(exc, "message", None) or str(exc)
+            problems.append((name, problem))
+            logger.error("picker model left out", extra={"provider": name, "problem": problem})
+    return tuple(models), tuple(problems)
 
 
 @dataclass(frozen=True, slots=True)
@@ -996,6 +1111,17 @@ class LLMSettings:
     #: keep their own ``WORKLOADS``/``POOLS``, and a hosted one needs a daily cap (``daily_usd``).
     #: AURA_CHAT_BACKUPS, e.g. ``hosted2,claude1,vps``.
     chat_backups: tuple[str, ...] = ()
+    #: What the model picker may offer (``llm/choices.py``, owner decision 2026-12-24). A model that
+    #: costs more than either price, in USD per million tokens, is neither listed nor accepted. The
+    #: console can change both; these apply until it does. AURA_PICKER_MAX_INPUT_USD_PER_M,
+    #: AURA_PICKER_MAX_OUTPUT_USD_PER_M.
+    picker_max_input_usd_per_m: float = DEFAULT_PICKER_MAX_INPUT_USD_PER_M
+    picker_max_output_usd_per_m: float = DEFAULT_PICKER_MAX_OUTPUT_USD_PER_M
+    #: The part of a provider's daily cap that models people picked may use. AURA_PICKER_CAP_SHARE.
+    picker_cap_share: float = 0.5
+    #: Models of AURA_PICKER_MODELS that could not be set up, and why. The rest of the service runs
+    #: without them; the boot log and the console's page name them.
+    picker_problems: tuple[tuple[str, str], ...] = ()
 
     #: Used when nothing is configured, so ``aura_core`` is importable and testable out of the
     #: box. ``validate()`` refuses to let it run in staging/production.
@@ -1015,6 +1141,7 @@ class LLMSettings:
         providers = (
             tuple(ProviderConfig.from_env(n) for n in names) if names else (cls.ECHO_PROVIDER,)
         )
+        picker, picker_problems = _picker_models({p.name: p for p in providers})
         policy_raw = (_env("LLM_ROUTING_POLICY", "balanced") or "balanced").lower()
         try:
             policy = RoutingPolicy(policy_raw)
@@ -1024,7 +1151,15 @@ class LLMSettings:
                 details={"value": policy_raw, "supported": [p.value for p in RoutingPolicy]},
             ) from exc
         return cls(
-            providers=providers,
+            providers=(*providers, *picker),
+            picker_problems=picker_problems,
+            picker_max_input_usd_per_m=_float(
+                "PICKER_MAX_INPUT_USD_PER_M", DEFAULT_PICKER_MAX_INPUT_USD_PER_M, minimum=0.0
+            ),
+            picker_max_output_usd_per_m=_float(
+                "PICKER_MAX_OUTPUT_USD_PER_M", DEFAULT_PICKER_MAX_OUTPUT_USD_PER_M, minimum=0.0
+            ),
+            picker_cap_share=_float("PICKER_CAP_SHARE", 0.5, minimum=0.0, maximum=1.0),
             default_policy=policy,
             embedding_provider=_env("EMBEDDING_PROVIDER", "local-embeddings") or "local-embeddings",
             embedding_model=_env("EMBEDDING_MODEL", "hash-embed-v1") or "hash-embed-v1",

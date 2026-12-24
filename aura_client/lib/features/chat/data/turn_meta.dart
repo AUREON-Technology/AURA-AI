@@ -82,6 +82,9 @@ class TurnMeta {
   // the agent that led the held turn -- so the reply is labelled with it ("<agent> · after your
   // approval") rather than the generic name the resend was asked under.
   final String? continuesAgent;
+  // Client-side only: what the model the person picked for this turn is called. Null when AURA
+  // chose, so a note about what the answer left out can say whose limit it was.
+  final String? pickedModel;
   // Client-side only: on the held turn's own reply, set once the person approved its calls and the
   // server carried the turn on in a new reply below. The plan was not left unfinished.
   final bool continuedBelow;
@@ -130,6 +133,7 @@ class TurnMeta {
     this.route,
     this.contextSnapshot,
     this.continuesAgent,
+    this.pickedModel,
     this.continuedBelow = false,
     this.files = const [],
     this.chatFiles = const [],
@@ -187,6 +191,7 @@ class TurnMeta {
     TurnRoute? route,
     ContextSnapshot? contextSnapshot,
     String? continuesAgent,
+    String? pickedModel,
     bool? continuedBelow,
     List<GeneratedFile>? files,
   }) {
@@ -224,6 +229,7 @@ class TurnMeta {
       route: route ?? this.route,
       contextSnapshot: contextSnapshot ?? this.contextSnapshot,
       continuesAgent: continuesAgent ?? this.continuesAgent,
+      pickedModel: pickedModel ?? this.pickedModel,
       continuedBelow: continuedBelow ?? this.continuedBelow,
       files: files ?? this.files,
       chatFiles: chatFiles,
@@ -264,6 +270,7 @@ class TurnMeta {
         if (route != null) 'route': route!.toJson(),
         if (contextSnapshot != null) 'context': contextSnapshot!.toJson(),
         'continues_agent': ?continuesAgent,
+        'picked_model': ?pickedModel,
         if (continuedBelow) 'continued_below': true,
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
@@ -342,6 +349,7 @@ class TurnMeta {
       route: TurnRoute.tryParse(json['route']),
       contextSnapshot: ContextSnapshot.tryParse(json['context']),
       continuesAgent: json['continues_agent']?.toString(),
+      pickedModel: json['picked_model']?.toString(),
       continuedBelow: json['continued_below'] == true,
       files: GeneratedFile.listFrom(json['files']),
       chatFiles: json['chat_files'] is List

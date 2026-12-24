@@ -103,6 +103,66 @@ final String kChatEngineerConsentNeededText = _en.engineerConsentNeededNotice;
 final String kChatModelOverrideNeededText = _en.chatModelOverrideNeededNotice;
 final String kChatModelUnavailableText = _en.chatModelUnavailableNotice;
 
+/// What the row of a turn refused by the model the person chose says beyond its sentence, so the chat
+/// can show a card with a way on. It is the last part of the row's text ([toText]): the row syncs to
+/// every device, and an app without the card still shows the sentence.
+class ChatModelRefusal {
+  const ChatModelRefusal({required this.reason, required this.provider, required this.name, this.retryAt});
+
+  /// The server's reason: `limit_reached`, `not_offered`, `circuit_open`, ...; [private] for a chat
+  /// whose content the model may not read.
+  final String reason;
+
+  /// The catalog id the person chose, and what they saw it called.
+  final String provider;
+  final String name;
+
+  /// For `limit_reached`: when the model can answer again.
+  final DateTime? retryAt;
+
+  static const private = 'private_content';
+  static const _dot = ' \u00b7 ';
+  static final _suffix = RegExp(r' \[([a-z0-9_]+) \u00b7 ([^\[\]]*?) \u00b7 ([^\[\]]*?)(?: \u00b7 (\d[^\[\] ]*))?\]$');
+
+  /// From a refusal's `details`, which carry only ids and labels, never content.
+  factory ChatModelRefusal.from({
+    required bool needsConfirmation,
+    required String provider,
+    String? name,
+    Object? details,
+  }) {
+    final map = details is Map ? details : const {};
+    String? text(String key) => map[key] is String && (map[key] as String).isNotEmpty ? map[key] as String : null;
+    final id = text('provider') ?? provider;
+    return ChatModelRefusal(
+      reason: needsConfirmation ? private : text('reason') ?? 'unavailable',
+      provider: id,
+      name: name ?? id,
+      retryAt: _utc(map['retry_at']),
+    );
+  }
+
+  /// The refusal [content] holds, or null for any other row (an older app's row has only the sentence).
+  static ChatModelRefusal? parse(String content) {
+    if (!_isModelRefusal(content)) return null;
+    final match = _suffix.firstMatch(content);
+    if (match == null) return null;
+    return ChatModelRefusal(
+      reason: match[1]!, provider: match[2]!, name: match[3]!, retryAt: _utc(match[4]),
+    );
+  }
+
+  String toText() {
+    String clean(String value) => value.replaceAll(RegExp(r'[\[\]\u00b7]'), ' ').trim();
+    final parts = [clean(reason), clean(provider), clean(name), if (retryAt != null) retryAt!.toIso8601String()];
+    final sentence = reason == private ? _en.chatModelOverrideRefusedNotice : kChatModelUnavailableText;
+    return '$sentence [${parts.join(_dot)}]';
+  }
+}
+
+bool _isModelRefusal(String content) =>
+    content.startsWith(kChatModelUnavailableText) || content.startsWith(_en.chatModelOverrideRefusedNotice);
+
 /// Assistant-row text for an Engineer turn refused with `user_quota_exhausted` (D-05), naming
 /// the reset moment from `details.reset_at` in this device's local time. No Retry card: the
 /// same turn is refused until then.
@@ -144,7 +204,8 @@ const _legacyPrivateContentUnavailableText =
 String? localizedEngineerRefusal(String content, AppLocalizations l10n) {
   if (content == kChatEngineerConsentNeededText) return l10n.engineerConsentNeededNotice;
   if (content == kChatModelOverrideNeededText) return l10n.chatModelOverrideNeededNotice;
-  if (content == kChatModelUnavailableText) return l10n.chatModelUnavailableNotice;
+  if (content.startsWith(kChatModelUnavailableText)) return l10n.chatModelUnavailableNotice;
+  if (_isModelRefusal(content)) return l10n.chatModelOverrideRefusedNotice;
   if (content == _en.engineerUnavailableNotice || content == _legacyEngineerUnavailableText) {
     return l10n.engineerUnavailableNotice;
   }

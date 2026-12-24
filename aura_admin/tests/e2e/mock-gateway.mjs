@@ -605,6 +605,8 @@ const COMPANY_CONNECTORS = {
 const state = {
   toolCaps: {},
   planLimits: {},
+  // 2026-12-24: the model picker's price line and hidden models; null follows the server's own settings.
+  modelChoices: { input: null, output: null, hidden: [], by: null },
   planLimitWrites: [],
   clientMinBuilds: {},
   clientMinBuildWrites: [],
@@ -3100,6 +3102,63 @@ const server = http.createServer(async (request, response) => {
       };
     }),
   });
+  // 2026-12-24: which models people may pick (aura_core/api/model_choices.py).
+  const CHOICE_MODELS = [
+    ["hosted1", "GPT-OSS 120B", "openai/gpt-oss-120b", 0.33, 0.71, "hosted1", true],
+    ["haiku", "Claude Haiku 5.5", "claude-haiku-5-5", 0.1, 0.5, "claude1", false],
+    ["sonnet", "Claude Sonnet 5.6", "claude-sonnet-5-6", 2, 10, "claude1", false],
+    ["claude1", "Claude Opus 5.5", "claude-opus-5-5", 4, 20, "claude1", false],
+    ["vps", "qwen3.5-4b", "qwen3.5-4b", null, null, "vps", true],
+  ];
+  const choicesView = () => {
+    const set = state.modelChoices;
+    const [maxIn, maxOut] = [set.input ?? 2, set.output ?? 10];
+    return {
+      max_input_usd_per_m: maxIn, max_output_usd_per_m: maxOut,
+      max_input_source: set.input === null ? "environment" : "console",
+      max_output_source: set.output === null ? "environment" : "console",
+      default_input_usd_per_m: 2, default_output_usd_per_m: 10,
+      models: CHOICE_MODELS.map(([id, name, model, input, output, account, reads]) => {
+        const reason = id === "vps" ? "backup_only" : set.hidden.includes(id) ? "hidden"
+          : input > maxIn || output > maxOut ? "above_price_line" : null;
+        return {
+          id, name, model, maker: null, hosted_by: null, input_usd_per_m: input, output_usd_per_m: output,
+          offered: reason === null, reason, hidden: set.hidden.includes(id), reads_documents: reads,
+          coding: true, account, pick_only: account !== id,
+        };
+      }),
+      problems: [{ id: "broken", problem: "picker model 'broken' must declare a model" }],
+      spend: [{
+        account: "claude1", daily_cap_usd: 3, spent_today_usd: 0.42, picks_cap_usd: 1.5, picks_spent_today_usd: 0.12,
+      }],
+      spend_resets_at: "2026-12-25T00:00:00+00:00",
+      updated_at: set.by ? "2026-12-24T18:00:00+00:00" : null, updated_by: set.by, cache_seconds: 15,
+    };
+  };
+  if (method === "GET" && path === "/api/v3/admin/model-choices") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    json(response, 200, choicesView());
+    return;
+  }
+  if (method === "PUT" && path === "/api/v3/admin/model-choices") {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const body = await readBody(request);
+    const price = (value) => value === null || (typeof value === "number" && value >= 0 && value <= 1000);
+    const known = ["max_input_usd_per_m", "max_output_usd_per_m", "hidden"];
+    if (Object.keys(body).length === 0 || Object.keys(body).some((k) => !known.includes(k))
+      || !price(body.max_input_usd_per_m ?? null) || !price(body.max_output_usd_per_m ?? null)
+      || (body.hidden && body.hidden.some((id) => !CHOICE_MODELS.some(([known_id]) => known_id === id)))) {
+      json(response, 422, { error: "validation_error", message: "invalid model choices" });
+      return;
+    }
+    const set = state.modelChoices;
+    if ("max_input_usd_per_m" in body) set.input = body.max_input_usd_per_m;
+    if ("max_output_usd_per_m" in body) set.output = body.max_output_usd_per_m;
+    if (body.hidden) set.hidden = body.hidden;
+    set.by = who.email;
+    json(response, 200, choicesView());
+    return;
+  }
   if (method === "GET" && path === "/api/v3/admin/plans/limits") {
     if (!coreGate(response, who, "SuperAdmin")) return;
     json(response, 200, limitsView());

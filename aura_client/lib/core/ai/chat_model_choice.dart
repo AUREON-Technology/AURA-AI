@@ -1,26 +1,32 @@
 // The model a person chose for one chat (chat model picker).
 //
 // Applies to that conversation only and is remembered on this device, keyed by the conversation
-// id; the saved preferences in Settings (`/me/model-settings`) are never touched, and a new chat
-// starts from them ("Automatic"). Nothing here is synced: it is a per-device choice.
+// id; the saved preferences in Settings (`/me/model-settings`) are never touched. A new chat starts
+// from them ("Automatic"), or from the choice the person asked to use for new chats too. Nothing here
+// is synced: it is a per-device choice.
 //
 // A choice is one of: automatic, a routing policy (+ "only this server's own hardware"), or one
 // named model. A named model is sent as `model` and the server then uses that model and no
 // other; the policy fields are for the automatic modes and are not sent alongside a model.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ChatModelChoice {
-  const ChatModelChoice({this.model, this.routingPolicy, this.requireLocal = false});
+  const ChatModelChoice({this.model, this.name, this.routingPolicy, this.requireLocal = false});
 
   /// Nothing chosen: the server applies the person's saved preferences.
   static const automatic = ChatModelChoice();
 
   /// A catalog id from `GET /models`. When set, nothing else is sent.
   final String? model;
+
+  /// What the picker called [model] when it was chosen, so a chat can still name it once it is no
+  /// longer offered. For showing only: never sent, and not part of what makes two choices equal.
+  final String? name;
 
   /// One of the server's routing policies, for an automatic choice.
   final String? routingPolicy;
@@ -42,6 +48,7 @@ class ChatModelChoice {
 
   Map<String, dynamic> toJson() => {
         if (model != null) 'model': model,
+        if (model != null && name != null) 'name': name,
         if (routingPolicy != null) 'routing_policy': routingPolicy,
         if (requireLocal) 'require_local': true,
       };
@@ -54,9 +61,11 @@ class ChatModelChoice {
       final json = jsonDecode(raw);
       if (json is! Map) return automatic;
       final model = json['model'];
+      final name = json['name'];
       final policy = json['routing_policy'];
       return ChatModelChoice(
         model: model is String && model.isNotEmpty ? model : null,
+        name: name is String && name.isNotEmpty ? name : null,
         routingPolicy: policy is String && policy.isNotEmpty ? policy : null,
         requireLocal: json['require_local'] == true,
       );
@@ -76,13 +85,45 @@ class ChatModelChoice {
   int get hashCode => Object.hash(model, routingPolicy, requireLocal);
 }
 
+/// New conversations whose first choice is still being written ([ChatModelChoiceStore.start]).
+final _starting = <String, Future<void>>{};
+
 /// Reads and writes the per-conversation choice on this device.
 class ChatModelChoiceStore {
   const ChatModelChoiceStore();
 
+  static const _newChatsKey = 'chat.model_choice_for_new_chats';
   static String _key(String conversationId) => 'chat.model_choice.$conversationId';
 
+  /// The choice new chats start with; [ChatModelChoice.automatic] unless the person set one.
+  Future<ChatModelChoice> loadForNewChats() async {
+    final prefs = await SharedPreferences.getInstance();
+    return ChatModelChoice.fromStored(prefs.getString(_newChatsKey));
+  }
+
+  Future<void> saveForNewChats(ChatModelChoice choice) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (choice.isAutomatic) {
+      await prefs.remove(_newChatsKey);
+    } else {
+      await prefs.setString(_newChatsKey, jsonEncode(choice.toJson()));
+    }
+  }
+
+  /// Gives a conversation that was just created the choice for new chats. A chat that already
+  /// existed never changes: only the place that creates one calls this. [load] waits for it, so a
+  /// message sent at once goes to the right model.
+  Future<void> start(String conversationId) => _starting[conversationId] = () async {
+        try {
+          final choice = await loadForNewChats();
+          if (!choice.isAutomatic) await save(conversationId, choice);
+        } finally {
+          unawaited(_starting.remove(conversationId));
+        }
+      }();
+
   Future<ChatModelChoice> load(String conversationId) async {
+    await _starting[conversationId];
     final prefs = await SharedPreferences.getInstance();
     return ChatModelChoice.fromStored(prefs.getString(_key(conversationId)));
   }
@@ -131,6 +172,31 @@ class ChatModelChoiceNotifier extends Notifier<ChatModelChoice> {
   }
 }
 
+/// The choice new chats start with ("Use for new chats too"), as the picker shows it.
+class ChatModelForNewChats extends Notifier<ChatModelChoice> {
+  bool _set = false;
+
+  @override
+  ChatModelChoice build() {
+    _load();
+    return ChatModelChoice.automatic;
+  }
+
+  Future<void> _load() async {
+    final stored = await ref.read(chatModelChoiceStoreProvider).loadForNewChats();
+    if (ref.mounted && !_set) state = stored;
+  }
+
+  Future<void> set(ChatModelChoice choice) async {
+    _set = true;
+    state = choice;
+    await ref.read(chatModelChoiceStoreProvider).saveForNewChats(choice);
+  }
+}
+
+final chatModelForNewChatsProvider =
+    NotifierProvider<ChatModelForNewChats, ChatModelChoice>(ChatModelForNewChats.new);
+
 final chatModelChoiceProvider =
     NotifierProvider.family<ChatModelChoiceNotifier, ChatModelChoice, String>(ChatModelChoiceNotifier.new);
 
@@ -155,67 +221,31 @@ class ChatModelConfirmations extends Notifier<Set<String>> {
 final chatModelConfirmationsProvider =
     NotifierProvider<ChatModelConfirmations, Set<String>>(ChatModelConfirmations.new);
 
-/// Why a turn did not run on the model the person chose.
-enum ChatModelPromptKind {
-  /// `model_override_required`: the model may not receive this content unless the person confirms.
-  overrideRequired,
-
-  /// `model_unavailable`: the model cannot answer; nothing else was tried.
-  unavailable,
-}
-
-/// A refusal the chat surface that is showing turns into a question for the person.
+/// The one question a refusal asks before the chat can go on: `model_override_required` from a server
+/// that lets the person confirm sending this content to the model they chose. Every other refusal is
+/// a card in the chat (`chat_model_refusal_card.dart`).
 class ChatModelPrompt {
   const ChatModelPrompt({
-    required this.kind,
     required this.conversationId,
     required this.messageId,
     required this.provider,
+    required this.name,
     this.ceiling,
     this.classification,
-    this.overrideAllowed = false,
-    this.reason,
   });
 
-  final ChatModelPromptKind kind;
   final String conversationId;
 
   /// The assistant row holding the refusal notice; resending replaces it.
   final String messageId;
 
-  /// The catalog id the person chose.
+  /// The catalog id the person chose, and what they saw it called.
   final String provider;
+  final String name;
 
-  /// For [ChatModelPromptKind.overrideRequired]: the most sensitive content the model is set up
-  /// to receive, what this conversation holds, and whether this server lets the person confirm.
+  /// The most sensitive content the model is set up to receive, and what this conversation holds.
   final String? ceiling;
   final String? classification;
-  final bool overrideAllowed;
-
-  /// For [ChatModelPromptKind.unavailable]: the server's reason (`circuit_open`, ...).
-  final String? reason;
-
-  /// From the refusal's `details`, which carry only ids and labels, never content.
-  static ChatModelPrompt fromRefusal({
-    required ChatModelPromptKind kind,
-    required String conversationId,
-    required String messageId,
-    required String fallbackProvider,
-    Object? details,
-  }) {
-    final map = details is Map ? details : const {};
-    String? text(String key) => map[key] is String ? map[key] as String : null;
-    return ChatModelPrompt(
-      kind: kind,
-      conversationId: conversationId,
-      messageId: messageId,
-      provider: text('provider') ?? fallbackProvider,
-      ceiling: text('ceiling'),
-      classification: text('data_classification'),
-      overrideAllowed: map['override_allowed'] == true,
-      reason: text('reason'),
-    );
-  }
 }
 
 /// The pending [ChatModelPrompt], if any. One surface handles it: whoever [take]s it first.

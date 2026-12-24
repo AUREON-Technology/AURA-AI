@@ -13149,7 +13149,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatModelAutomaticDesc.
   ///
   /// In en, this message translates to:
-  /// **'AURA chooses, using your saved preferences.'**
+  /// **'AURA chooses for each message'**
   String get chatModelAutomaticDesc;
 
   /// No description provided for @chatModelSheetTitle.
@@ -13161,20 +13161,8 @@ abstract class AppLocalizations {
   /// No description provided for @chatModelSheetIntro.
   ///
   /// In en, this message translates to:
-  /// **'Applies to this conversation only. Your saved preferences in Settings do not change.'**
+  /// **'You can change it at any time.'**
   String get chatModelSheetIntro;
-
-  /// No description provided for @chatModelSectionRouting.
-  ///
-  /// In en, this message translates to:
-  /// **'How AURA chooses'**
-  String get chatModelSectionRouting;
-
-  /// No description provided for @chatModelSectionModels.
-  ///
-  /// In en, this message translates to:
-  /// **'A specific model'**
-  String get chatModelSectionModels;
 
   /// No description provided for @chatModelPinnedNote.
   ///
@@ -13206,6 +13194,12 @@ abstract class AppLocalizations {
   /// **'Not answered: the model you chose cannot answer right now.'**
   String get chatModelUnavailableNotice;
 
+  /// No description provided for @chatModelOverrideRefusedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: the model you chose isn\'t allowed to read this chat\'s documents or memories.'**
+  String get chatModelOverrideRefusedNotice;
+
   /// No description provided for @chatModelOverrideTitle.
   ///
   /// In en, this message translates to:
@@ -13228,34 +13222,10 @@ abstract class AppLocalizations {
   /// **'Send anyway'**
   String get chatModelOverrideSend;
 
-  /// No description provided for @chatModelOverrideRefusedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'This model cannot be used here'**
-  String get chatModelOverrideRefusedTitle;
-
-  /// No description provided for @chatModelOverrideRefusedBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.'**
-  String chatModelOverrideRefusedBody(String model);
-
-  /// No description provided for @chatModelUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'That model cannot answer right now'**
-  String get chatModelUnavailableTitle;
-
-  /// No description provided for @chatModelUnavailableBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} did not answer ({reason}). AURA did not switch to another model.'**
-  String chatModelUnavailableBody(String model, String reason);
-
   /// No description provided for @chatModelRetry.
   ///
   /// In en, this message translates to:
-  /// **'Retry'**
+  /// **'Try again'**
   String get chatModelRetry;
 
   /// No description provided for @chatModelUseAutomatic.
@@ -13287,6 +13257,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'sensitive (your documents, memory or tool results)'**
   String get chatModelClassSensitive;
+
+  /// No description provided for @chatModelTagDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get chatModelTagDefault;
+
+  /// No description provided for @chatModelTagFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast'**
+  String get chatModelTagFast;
+
+  /// No description provided for @chatModelTagBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get chatModelTagBalanced;
+
+  /// No description provided for @chatModelTagStrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Strong'**
+  String get chatModelTagStrong;
+
+  /// No description provided for @chatModelByOn.
+  ///
+  /// In en, this message translates to:
+  /// **'{maker}, on {host}'**
+  String chatModelByOn(String maker, String host);
+
+  /// No description provided for @chatModelBy.
+  ///
+  /// In en, this message translates to:
+  /// **'{maker}'**
+  String chatModelBy(String maker);
+
+  /// No description provided for @chatModelOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On {host}'**
+  String chatModelOn(String host);
+
+  /// No description provided for @chatModelUseAllRound.
+  ///
+  /// In en, this message translates to:
+  /// **'Good all-rounder'**
+  String get chatModelUseAllRound;
+
+  /// No description provided for @chatModelUseShortQuestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Short questions'**
+  String get chatModelUseShortQuestions;
+
+  /// No description provided for @chatModelUseQuickWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick, clear writing'**
+  String get chatModelUseQuickWriting;
+
+  /// No description provided for @chatModelUseCarefulWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Careful, detailed writing'**
+  String get chatModelUseCarefulWriting;
+
+  /// No description provided for @chatModelUseReasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning and maths'**
+  String get chatModelUseReasoning;
+
+  /// No description provided for @chatModelUseLanguages.
+  ///
+  /// In en, this message translates to:
+  /// **'Many languages'**
+  String get chatModelUseLanguages;
+
+  /// No description provided for @chatModelUseCoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Coding'**
+  String get chatModelUseCoding;
+
+  /// No description provided for @chatModelReadsDocuments.
+  ///
+  /// In en, this message translates to:
+  /// **'Can use your documents'**
+  String get chatModelReadsDocuments;
+
+  /// No description provided for @chatModelNoDocuments.
+  ///
+  /// In en, this message translates to:
+  /// **'Doesn\'t see your documents'**
+  String get chatModelNoDocuments;
+
+  /// No description provided for @chatModelAtLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'At its limit, back at {time}'**
+  String chatModelAtLimit(String time);
+
+  /// No description provided for @chatModelUseForNewChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Use for new chats too'**
+  String get chatModelUseForNewChats;
+
+  /// No description provided for @chatModelHowAutomaticChooses.
+  ///
+  /// In en, this message translates to:
+  /// **'How Automatic chooses'**
+  String get chatModelHowAutomaticChooses;
+
+  /// No description provided for @chatModelNoneForCoding.
+  ///
+  /// In en, this message translates to:
+  /// **'No model can be chosen for coding here. Automatic still works.'**
+  String get chatModelNoneForCoding;
+
+  /// No description provided for @chatModelLimitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is at its limit'**
+  String chatModelLimitTitle(String model);
+
+  /// No description provided for @chatModelLimitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s back at {time}. Your message is saved, and no other model has seen it.'**
+  String chatModelLimitBody(String time);
+
+  /// No description provided for @chatModelDownTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} isn\'t answering'**
+  String chatModelDownTitle(String model);
+
+  /// No description provided for @chatModelSavedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message is saved, and no other model has seen it.'**
+  String get chatModelSavedBody;
+
+  /// No description provided for @chatModelPrivateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat uses your documents or memories'**
+  String get chatModelPrivateTitle;
+
+  /// No description provided for @chatModelPrivateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} isn\'t allowed to read them. You can ask it in a new chat, or stay here with Automatic.'**
+  String chatModelPrivateBody(String model);
+
+  /// No description provided for @chatModelPrivateBodyHere.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} isn\'t allowed to read them. Automatic can answer here.'**
+  String chatModelPrivateBodyHere(String model);
+
+  /// No description provided for @chatModelGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is no longer offered'**
+  String chatModelGoneTitle(String model);
+
+  /// No description provided for @chatModelGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat is back on Automatic. Your message is saved.'**
+  String get chatModelGoneBody;
+
+  /// No description provided for @chatModelCantTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} can\'t answer this message'**
+  String chatModelCantTitle(String model);
+
+  /// No description provided for @chatModelCantPictures.
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t look at pictures. Your message is saved.'**
+  String get chatModelCantPictures;
+
+  /// No description provided for @chatModelCantLength.
+  ///
+  /// In en, this message translates to:
+  /// **'The chat is too long for it. Your message is saved.'**
+  String get chatModelCantLength;
+
+  /// No description provided for @chatModelCantWork.
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be used for this kind of work. Your message is saved.'**
+  String get chatModelCantWork;
+
+  /// No description provided for @chatModelNewChat.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat with {model}'**
+  String chatModelNewChat(String model);
+
+  /// No description provided for @chatModelSendAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Send with Automatic'**
+  String get chatModelSendAutomatic;
+
+  /// No description provided for @chatModelPickAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick another model'**
+  String get chatModelPickAnother;
+
+  /// No description provided for @chatTurnPickedWithoutPrivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Written without your documents and memories. {model} isn\'t allowed to read them.'**
+  String chatTurnPickedWithoutPrivate(String model);
+
+  /// No description provided for @chatTurnAskAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Automatic instead'**
+  String get chatTurnAskAutomatic;
 
   /// Settings > Remote Control: opens the pairing key dialog
   ///

@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-24, people pick any affordable model (branch `claude/model-picker-1798113`, draft PR on top of the chat backups; plan [`chat-model-picker_plan.md`](../plans/chat-model-picker_plan.md); ADR-030 amendment 4, ADR-033 amendment 2; BUILT, TESTED locally (torch not installed), not deployed; migration `0069`).** `GET /models` lists, and `/chat` accepts, only models at or under a price line ($2 in, $10 out per million tokens) that a Super Admin can change, or hide a model from, at `/admin/model-choices`. `AURA_PICKER_MODELS` adds models on an account already set up (`LIKE`); only a pick reaches them. A pick is never swapped, gets plain chats only on a slot kept to other work, and may use at most half of that provider's daily cap. An unknown model is now `409 not_offered` instead of `422`.
 
 **Update 2026-12-24, chat backups and an honest limit error (branch `claude/chat-backups-1798076`, draft PR; plan [`chat-backups_plan.md`](../plans/chat-backups_plan.md); ADR-030 amendment 3; BUILT, TESTED locally (new and related tests; full suite left to CI; torch not installed), not deployed; no migration; off by default).** `AURA_CHAT_BACKUPS` names providers that answer a chat when the main one cannot: each paid one needs a daily cap over all its work, coding included (`AURA_PROVIDER_<NAME>_DAILY_USD`, `llm/spend.py`), and chats divide in proportion to the caps; AURA's own small model is last. Backups get answers only and never private content. Helpers leave the main provider's last requests to answers, cooldowns reach every process, a `429` is logged with the limit it names, `strict` is sent only with a schema that meets the strict rules (the evidence check had failed on every call), and `all_providers_failed` carries `details.reason: limit_reached` with `retry_at`.
 

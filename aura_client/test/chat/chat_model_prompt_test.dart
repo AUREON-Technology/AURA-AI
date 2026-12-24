@@ -1,4 +1,6 @@
-// Chat model picker: the dialog a refusal opens, and that each button does what it says.
+// Chat model picker: the question before sending a chat to a model above its limit, where the server lets
+// the person confirm, and that each button does what it says. Every other refusal is a card
+// (chat_model_refusal_card_test.dart).
 import 'package:aura_client/core/account/account_client.dart';
 import 'package:aura_client/core/ai/chat_model_choice.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
@@ -63,7 +65,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(EncryptionService.init);
-  setUp(() => SharedPreferences.setMockInitialValues({'chat.model_choice.conv-1': '{"model":"hosted1"}'}));
+  setUp(() => SharedPreferences.setMockInitialValues({'chat.model_choice.conv-1': '{"model":"hosted1","name":"gpt-oss-120b"}'}));
 
   const hosted = CatalogModel(id: 'hosted1', model: 'gpt-oss-120b', local: false, available: true, thirdParty: true);
 
@@ -167,28 +169,5 @@ void main() {
     expect(client.sends.last, (false, ChatModelChoice.automatic));
     expect(container.read(chatModelChoiceProvider('conv-1')).isAutomatic, isTrue);
     expect(await const ChatModelChoiceStore().load('conv-2'), const ChatModelChoice(model: 'hosted1'));
-  });
-
-  testWidgets('override not allowed by the server: it says so and offers no way past', (tester) async {
-    await open(tester, _refusal('model_override_required', {
-      'provider': 'hosted1', 'ceiling': 'internal', 'data_classification': 'sensitive', 'override_allowed': false,
-    }));
-
-    expect(find.text('This model cannot be used here'), findsOneWidget);
-    expect(find.byKey(const Key('chat-model-prompt-confirm')), findsNothing);
-    expect(find.byKey(const Key('chat-model-prompt-automatic')), findsOneWidget);
-  });
-
-  testWidgets('unavailable: names the model and the reason and offers Retry or Automatic', (tester) async {
-    final (_, client, _) = await open(tester, _refusal('model_unavailable', {
-      'provider': 'hosted1', 'reason': 'circuit_open',
-    }));
-
-    expect(find.text('That model cannot answer right now'), findsOneWidget);
-    expect(find.textContaining('circuit_open'), findsOneWidget);
-    expect(find.textContaining('did not switch to another model'), findsOneWidget);
-    expect(find.byKey(const Key('chat-model-prompt-retry')), findsOneWidget);
-    expect(find.byKey(const Key('chat-model-prompt-confirm')), findsNothing);
-    expect(client.sends, hasLength(1));
   });
 }

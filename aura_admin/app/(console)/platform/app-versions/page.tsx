@@ -56,12 +56,16 @@ export default function AppVersionsPage() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    // React runs this twice in development: a late first answer must not clear what was typed since.
+    let live = true;
     api<ClientUpdatePolicyView>("/admin/client/update-policy")
       .then((body) => {
+        if (!live) return;
         setView(body);
         setDrafts(draftsFrom(body));
       })
-      .catch((err: unknown) => setError(err));
+      .catch((err: unknown) => { if (live) setError(err); });
+    return () => { live = false; };
   }, []);
 
   // What Save would send: only the platforms whose box differs from the console's figure.

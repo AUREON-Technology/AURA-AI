@@ -109,6 +109,47 @@ export type GeneratedMediaOverview = {
   reports: GeneratedMediaReport[];
 };
 
+/** GET|PUT /admin/model-choices: one model people could pick, and why it is or is not on offer. */
+export type ChoiceModelRow = {
+  id: string;
+  name: string;
+  model: string;
+  maker: string | null;
+  hosted_by: string | null;
+  /** USD per million tokens; null when the server has no price for it. */
+  input_usd_per_m: number | null;
+  output_usd_per_m: number | null;
+  offered: boolean;
+  reason: string | null;
+  hidden: boolean;
+  reads_documents: boolean;
+  coding: boolean;
+  account: string;
+  pick_only: boolean;
+};
+
+export type ModelChoicesView = {
+  max_input_usd_per_m: number;
+  max_output_usd_per_m: number;
+  max_input_source: "console" | "environment";
+  max_output_source: "console" | "environment";
+  default_input_usd_per_m: number;
+  default_output_usd_per_m: number;
+  models: ChoiceModelRow[];
+  problems: { id: string; problem: string }[];
+  spend: {
+    account: string;
+    daily_cap_usd: number;
+    spent_today_usd: number;
+    picks_cap_usd: number | null;
+    picks_spent_today_usd: number | null;
+  }[];
+  spend_resets_at: string;
+  updated_at: string | null;
+  updated_by: string | null;
+  cache_seconds: number;
+};
+
 /** The five figures of a plan's limits (2026-12-20). 0 means no limit for that window. */
 export type PlanLimitFigures = {
   messages_per_day: number;

@@ -549,6 +549,96 @@ Two differences from the VPS:
   is the Space sends every document, memory and tool-output turn there (ADR-030 §8). If that
   provider is down, those turns fail rather than going to the hosted slot.
 
+### Models people can pick
+
+What the app's model list offers (`aura_core/llm/choices.py`, [plan](../plans/chat-model-picker_plan.md)): every model at
+or under the price line, less the ones hidden in the console (AI, Chat models). Set these on AURA-AI only: nobody picks a
+model for the worker's jobs.
+
+```
+# The two models already in AURA_LLM_PROVIDERS: names for the list, and Groq's price (without one it is hidden).
+AURA_PROVIDER_HOSTED1_COST_INPUT=0.00033
+AURA_PROVIDER_HOSTED1_COST_OUTPUT=0.00071
+AURA_PROVIDER_HOSTED1_LABEL=GPT-OSS 120B
+AURA_PROVIDER_HOSTED1_MAKER=OpenAI
+AURA_PROVIDER_HOSTED1_HOSTED_BY=Groq
+AURA_PROVIDER_HOSTED1_GOOD_FOR=all_round
+AURA_PROVIDER_HOSTED2_LABEL=Amazon Ergo 1.0
+AURA_PROVIDER_HOSTED2_MAKER=Amazon
+AURA_PROVIDER_HOSTED2_HOSTED_BY=OpenRouter
+AURA_PROVIDER_HOSTED2_GOOD_FOR=coding
+
+# Five more, each on the account of the provider in LIKE. Set a model's variables first and add its name
+# to AURA_PICKER_MODELS last: haiku, then haiku,sonnet, and so on, with one test message after each.
+AURA_PICKER_MODELS=haiku,sonnet,oss20,deepseek,qwen
+
+AURA_PROVIDER_HAIKU_LIKE=claude1
+AURA_PROVIDER_HAIKU_MODEL=claude-haiku-5-5
+AURA_PROVIDER_HAIKU_COST_INPUT=0.0001
+AURA_PROVIDER_HAIKU_COST_OUTPUT=0.0005
+AURA_PROVIDER_HAIKU_CONTEXT_WINDOW=100000
+AURA_PROVIDER_HAIKU_EXTRA_BODY={"output_config": {"effort": "low"}}
+AURA_PROVIDER_HAIKU_LABEL=Claude Haiku 5.5
+AURA_PROVIDER_HAIKU_MAKER=Anthropic
+AURA_PROVIDER_HAIKU_HOSTED_BY=Anthropic
+AURA_PROVIDER_HAIKU_GOOD_FOR=quick_writing
+
+AURA_PROVIDER_SONNET_LIKE=claude1
+AURA_PROVIDER_SONNET_MODEL=claude-sonnet-5-6
+AURA_PROVIDER_SONNET_COST_INPUT=0.002
+AURA_PROVIDER_SONNET_COST_OUTPUT=0.01
+AURA_PROVIDER_SONNET_CONTEXT_WINDOW=200000
+AURA_PROVIDER_SONNET_EXTRA_BODY={"output_config": {"effort": "low"}}
+AURA_PROVIDER_SONNET_LABEL=Claude Sonnet 5.6
+AURA_PROVIDER_SONNET_MAKER=Anthropic
+AURA_PROVIDER_SONNET_HOSTED_BY=Anthropic
+AURA_PROVIDER_SONNET_GOOD_FOR=careful_writing
+
+AURA_PROVIDER_OSS20_LIKE=hosted1
+AURA_PROVIDER_OSS20_MODEL=openai/gpt-oss-20b
+AURA_PROVIDER_OSS20_COST_INPUT=0.00017
+AURA_PROVIDER_OSS20_COST_OUTPUT=0.00036
+AURA_PROVIDER_OSS20_CONTEXT_WINDOW=32768
+AURA_PROVIDER_OSS20_LABEL=GPT-OSS 20B
+AURA_PROVIDER_OSS20_MAKER=OpenAI
+AURA_PROVIDER_OSS20_GOOD_FOR=short_questions
+
+AURA_PROVIDER_DEEPSEEK_LIKE=hosted2
+AURA_PROVIDER_DEEPSEEK_MODEL=deepseek/deepseek-v4-flash
+AURA_PROVIDER_DEEPSEEK_COST_INPUT=0.00021
+AURA_PROVIDER_DEEPSEEK_COST_OUTPUT=0.00056
+AURA_PROVIDER_DEEPSEEK_CONTEXT_WINDOW=65536
+AURA_PROVIDER_DEEPSEEK_LABEL=DeepSeek V4 Flash
+AURA_PROVIDER_DEEPSEEK_MAKER=DeepSeek
+AURA_PROVIDER_DEEPSEEK_GOOD_FOR=reasoning
+
+AURA_PROVIDER_QWEN_LIKE=hosted2
+AURA_PROVIDER_QWEN_MODEL=qwen/qwen3.8-27b
+AURA_PROVIDER_QWEN_COST_INPUT=0.00099
+AURA_PROVIDER_QWEN_COST_OUTPUT=0.0032
+AURA_PROVIDER_QWEN_CONTEXT_WINDOW=65536
+AURA_PROVIDER_QWEN_LABEL=Qwen3.8 27B
+AURA_PROVIDER_QWEN_MAKER=Alibaba
+AURA_PROVIDER_QWEN_GOOD_FOR=languages
+
+# Defaults; the console's own prices win once somebody sets them there.
+# AURA_PICKER_MAX_INPUT_USD_PER_M=2
+# AURA_PICKER_MAX_OUTPUT_USD_PER_M=10
+# AURA_PICKER_CAP_SHARE=0.5     # the part of each provider's DAILY_USD that picks may use
+```
+
+- **`LIKE`** names a provider of `AURA_LLM_PROVIDERS`. The model takes its address, key, data rules, extra body and limits
+  from there, and any of them can be set for the model itself. Its spending counts towards that provider's `DAILY_USD`.
+- **`EXTRA_BODY` is laid over the parent's**, field by field: OpenRouter's instruction not to keep prompts stays. A field set to
+  `null` is removed.
+- **Prices are the highest a host charges** (checked 2026-12-24), so the caps are never undercounted. DeepSeek and Qwen run on several
+  hosts through OpenRouter; a slot that reports its own charge is counted by that charge.
+- **Haiku's context stays at 100000**: above that its price goes up.
+- **Groq counts requests per model.** GPT-OSS 20B has its own count for the day, separate from the 120B one.
+- **A model that is set up wrong is left out**, and the console names it with the reason. It cannot stop the server from starting.
+- **To check it:** the console's Chat models page lists each model with "Shown" or why not, and what picks have spent today.
+- **`GOOD_FOR`** takes `all_round`, `short_questions`, `quick_writing`, `careful_writing`, `reasoning`, `languages`, `coding`.
+
 ### Optional: per-user GitHub connect
 
 Setting up the GitHub App, its callback URL (`https://api.aureon-ai.tech/api/v3/integrations/github/callback`

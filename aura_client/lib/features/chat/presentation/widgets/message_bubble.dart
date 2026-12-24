@@ -8,6 +8,8 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:aura_client/core/ai/chat_model_choice.dart';
+import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart' show kEngineerAgentId;
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -27,6 +29,8 @@ import '../../data/chat_repository.dart';
 import '../../data/turn_meta.dart';
 import 'chat_image_attachments.dart';
 import 'chat_limit_card.dart';
+import 'chat_model_chip.dart' show showChatModelSheet;
+import 'chat_model_refusal_card.dart';
 import 'answer_sources_view.dart';
 import 'answer_table.dart';
 import 'empty_answer_retry_card.dart';
@@ -142,6 +146,45 @@ class MessageBubble extends ConsumerWidget {
     );
   }
 
+  /// What the person chose on the card of a turn their picked model did not answer.
+  Future<void> _wayOn(BuildContext context, WidgetRef ref, ChatModelRefusal refusal, ChatModelWayOn way) async {
+    final id = message.conversationId;
+    final choice = ref.read(chatModelChoiceProvider(id).notifier);
+    final repository = ref.read(chatRepositoryProvider);
+    Future<void> resend() => repository.retryLastFailedTurn(conversationId: id, errorMessageId: message.id);
+    switch (way) {
+      case ChatModelWayOn.retry:
+        await resend();
+      case ChatModelWayOn.automatic:
+        await choice.choose(ChatModelChoice.automatic);
+        await resend();
+      case ChatModelWayOn.another:
+        final store = ref.read(chatModelChoiceStoreProvider);
+        await showChatModelSheet(context, id, coding: message.agentId == kEngineerAgentId);
+        // Picking one is the answer to "who should answer this?". Closing without a new pick is not.
+        final picked = await store.load(id);
+        if (picked.model != null && picked.model != refusal.provider) await resend();
+      case ChatModelWayOn.newChat:
+        final chat = ref.read(chatViewModelProvider.notifier);
+        final store = ref.read(chatModelChoiceStoreProvider);
+        chat.startNewSession();
+        final fresh = ref.read(activeConversationIdProvider);
+        final freshChoice = ref.read(chatModelChoiceProvider(fresh).notifier);
+        await store.load(fresh); // the choice for new chats is written first, then replaced
+        await freshChoice.choose(ChatModelChoice(model: refusal.provider, name: refusal.name));
+        await chat.sendMessage(userPrompt!, conversationId: fresh);
+    }
+  }
+
+  /// The same question again, to be answered by Automatic: a new message, so the answer that was
+  /// written without the person's documents stays.
+  Future<void> _askAutomatic(WidgetRef ref) async {
+    final id = message.conversationId;
+    final chat = ref.read(chatViewModelProvider.notifier);
+    await ref.read(chatModelChoiceProvider(id).notifier).choose(ChatModelChoice.automatic);
+    await chat.sendMessage(userPrompt!, conversationId: id, agentId: message.agentId);
+  }
+
   Future<void> _reportIssue(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     final recorded = context.l10n.chatIssueRecorded;
@@ -217,6 +260,23 @@ class MessageBubble extends ConsumerWidget {
           margin: const EdgeInsets.only(bottom: AuraSpacing.lg),
           constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * maxWidthFraction),
           child: PlanLimitCard(text: message.content.substring(kChatPlanLimitPrefix.length + 2)),
+        ),
+      );
+    }
+
+    final refusal = isUser ? null : ChatModelRefusal.parse(message.content);
+    if (refusal != null) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: AuraSpacing.lg),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * maxWidthFraction),
+          child: ChatModelRefusalCard(
+            refusal: refusal,
+            canRetry: _isLatestTurn(ref),
+            offerNewChat: !engineerLayout && userPrompt != null,
+            onWayOn: (way) => unawaited(_wayOn(context, ref, refusal, way)),
+          ),
         ),
       );
     }
@@ -573,7 +633,13 @@ class MessageBubble extends ConsumerWidget {
                       AnswerSourcesView(sources: sources, chatFiles: turnMeta.chatFiles),
                     ],
                     if (!isStreaming)
-                      TurnStatusRow(meta: turnMeta, hasCitations: citations.isNotEmpty),
+                      TurnStatusRow(
+                        meta: turnMeta,
+                        hasCitations: citations.isNotEmpty,
+                        onAskAutomatic: userPrompt != null && _isLatestTurn(ref)
+                            ? () => unawaited(_askAutomatic(ref))
+                            : null,
+                      ),
                     if (!isStreaming && turnMeta.loopNotes.isNotEmpty)
                       LoopNotesRow(notes: turnMeta.loopNotes),
                     const SizedBox(height: AuraSpacing.sm),

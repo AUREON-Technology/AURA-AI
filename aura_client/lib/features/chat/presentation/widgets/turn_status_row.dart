@@ -10,11 +10,28 @@ class TurnStatusRow extends StatelessWidget {
   final TurnMeta meta;
   final bool hasCitations;
 
+  /// Asks the same question again with Automatic, for an answer the picked model wrote without the
+  /// person's documents. Null where it cannot (an older turn, a reply still streaming).
+  final VoidCallback? onAskAutomatic;
+
   const TurnStatusRow({
     super.key,
     required this.meta,
     required this.hasCitations,
+    this.onAskAutomatic,
   });
+
+  /// The person's documents were left out because the model they picked may not read them, and nothing
+  /// more serious happened: said in its own words, with a way to ask again.
+  static bool pickedWithoutPrivate(TurnMeta meta) =>
+      meta.pickedModel != null &&
+      meta.degradedReasons.contains('private_context_skipped') &&
+      !meta.degradedReasons.any(_beforePrivate.contains);
+
+  static const _beforePrivate = {
+    'unbacked_action_claim', 'planning_failed', 'tool_failure', 'empty_generation_fallback',
+    'tool_output_dropped', 'private_tools_skipped', 'chat_files_skipped',
+  };
 
   /// The one note a degraded turn's reasons call for (audit C3), most consequential first:
   /// an answer that claimed an action, then tools that could not run, then a failed tool.
@@ -111,7 +128,23 @@ class TurnStatusRow extends StatelessWidget {
             color: palette.warning,
             text: l10n.chatTurnLowConfidence((meta.confidence! * 100).round()),
           ),
-        if (degradedNote(l10n, meta.degradedReasons) case final note?)
+        if (pickedWithoutPrivate(meta)) ...[
+          _Note(
+            key: const Key('turn-picked-without-private'),
+            icon: Icons.info_outline,
+            color: palette.textSecondary,
+            text: l10n.chatTurnPickedWithoutPrivate(meta.pickedModel!),
+          ),
+          if (onAskAutomatic != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const Key('turn-ask-automatic'),
+                onPressed: onAskAutomatic,
+                child: Text(l10n.chatTurnAskAutomatic),
+              ),
+            ),
+        ] else if (degradedNote(l10n, meta.degradedReasons) case final note?)
           _Note(
             icon: Icons.info_outline,
             color: palette.warning,

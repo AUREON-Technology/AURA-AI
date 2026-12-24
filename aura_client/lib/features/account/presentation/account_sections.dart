@@ -421,6 +421,46 @@ String routingPolicyLabel(BuildContext context, String policy) {
   };
 }
 
+/// When a model is back, as a person reads it: "2:00 AM", with the day when that is not today.
+String modelBackAt(BuildContext context, DateTime at, {DateTime? now}) {
+  final local = at.toLocal();
+  final today = (now ?? DateTime.now()).toLocal();
+  final words = MaterialLocalizations.of(context);
+  final time = words.formatTimeOfDay(TimeOfDay.fromDateTime(local));
+  final sameDay = local.year == today.year && local.month == today.month && local.day == today.day;
+  return sameDay ? time : '${words.formatShortMonthDay(local)}, $time';
+}
+
+/// One line about a model: who makes and runs it, what it is good for, and whether it may use the
+/// person's documents. What stops it right now comes first and replaces the rest.
+String catalogModelLine(BuildContext context, CatalogModel m) {
+  final l10n = context.l10n;
+  final who = switch ((m.maker, m.hostedBy)) {
+    (final maker?, final host?) => l10n.chatModelByOn(maker, host),
+    (final maker?, null) => l10n.chatModelBy(maker),
+    (null, final host?) => l10n.chatModelOn(host),
+    _ => m.local ? l10n.modelLocal : l10n.modelThirdParty,
+  };
+  if (m.backAt case final at?) return '$who · ${l10n.chatModelAtLimit(modelBackAt(context, at))}';
+  if (!m.available) return '$who · ${l10n.modelUnavailable}';
+  final use = switch (m.goodFor.firstOrNull) {
+    'all_round' => l10n.chatModelUseAllRound,
+    'short_questions' => l10n.chatModelUseShortQuestions,
+    'quick_writing' => l10n.chatModelUseQuickWriting,
+    'careful_writing' => l10n.chatModelUseCarefulWriting,
+    'reasoning' => l10n.chatModelUseReasoning,
+    'languages' => l10n.chatModelUseLanguages,
+    'coding' => l10n.chatModelUseCoding,
+    _ => null,
+  };
+  return [
+    who,
+    ?use,
+    if (m.readsDocuments case final reads?) reads ? l10n.chatModelReadsDocuments : l10n.chatModelNoDocuments,
+    if (m.mayTrainOnPrompts) l10n.modelTrainsOnPrompts,
+  ].join(' · ');
+}
+
 class ModelPreferencesSection extends ConsumerStatefulWidget {
   const ModelPreferencesSection({super.key});
 
@@ -550,13 +590,9 @@ class _ModelPreferencesSectionState extends ConsumerState<ModelPreferencesSectio
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(m.model.isEmpty ? m.id : m.model, style: Theme.of(context).textTheme.bodyMedium),
+                                Text(m.displayName, style: Theme.of(context).textTheme.bodyMedium),
                                 Text(
-                                  [
-                                    m.local ? l10n.modelLocal : l10n.modelThirdParty,
-                                    if (!m.available) l10n.modelUnavailable,
-                                    if (m.mayTrainOnPrompts) l10n.modelTrainsOnPrompts,
-                                  ].join(' · '),
+                                  catalogModelLine(context, m),
                                   style: TextStyle(fontSize: 12, color: palette.textSecondary),
                                 ),
                               ],

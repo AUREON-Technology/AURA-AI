@@ -229,6 +229,13 @@ amount, the kind is the same and `details` says so: `"reason": "limit_reached"`,
 `details.reason` arrive in its terminal `error` frame. Its `details` also lists the providers it
 excluded.
 
+#### When the picked model cannot answer
+
+`model` on `POST /chat` takes an `id` from `GET /models`, which lists only the models on offer. No other model answers in its
+place. `409 model_unavailable` with `details.reason: not_offered` means that the model is unknown, hidden or above
+the price line: read the list again. `503 model_unavailable` means that it is on offer but cannot answer now; with
+`details.reason: limit_reached` it also carries `retry_at`.
+
 #### Caller context (`context`)
 
 Send the evidence an answer must rest on here, never in `message`. `message` is the USER channel
@@ -563,6 +570,8 @@ attestation). That path is fail-closed: only Developer+ receive a session. Mobil
 | `GET /admin/models` | Admin+ | Model registry |
 | `POST /admin/models/{id}/transition` | Admin+ | Stage change (production still needs an approval) |
 | `POST /admin/models/{id}/rollback` | Admin+ | Restore a previous production version |
+| `GET /admin/model-choices` | SuperAdmin | The models people can pick, the price line, and why each other model is not on offer |
+| `PUT /admin/model-choices` | SuperAdmin | Change the line (`max_input_usd_per_m`, `max_output_usd_per_m`, USD per million tokens; `null` = the deployment's own) or the whole `hidden` list |
 | `GET /admin/local-models` | Admin+ | Installed Ollama weights |
 | `POST /admin/local-models/pull` | SuperAdmin | Allowlisted pull |
 | `DELETE /admin/local-models/{name}` | SuperAdmin | Delete installed weights; `name` may contain `/` (namespaced tags) |

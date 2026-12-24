@@ -101,6 +101,7 @@ GET /api/v3/admin/learning/jobs/{job_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/learning/recommendation  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/local-models  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/memory/index  query=-  body=-  ok=200=MemoryIndexStatus
+GET /api/v3/admin/model-choices  query=-  body=-  ok=200=ModelChoicesView
 GET /api/v3/admin/model-monitor  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/models  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/operations/{operation_id}  query=-  body=-  ok=200=untyped
@@ -397,6 +398,7 @@ POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=Share
 POST /api/v3/workspaces/{workspace_id}/transfer  query=-  body=TransferRequest  ok=200=untyped
 PUT /api/v3/admin/client/update-policy  query=-  body=ClientUpdatePolicyRequest  ok=200=ClientUpdatePolicyView
 PUT /api/v3/admin/companies/{slug}/members/{email}  query=-  body=-  ok=200=MemberAddedReply
+PUT /api/v3/admin/model-choices  query=-  body=ModelChoicesRequest  ok=200=ModelChoicesView
 PUT /api/v3/admin/plans/{plan_id}/limits  query=-  body=PlanLimitsRequest  ok=200=PlanLimitsView
 PUT /api/v3/admin/plans/{plan_id}/tool-caps/{tool}  query=-  body=ToolCapRequest  ok=200=ToolCapsView
 PUT /api/v3/admin/pricing/plans/{plan_id}  query=-  body=PriceRequest  ok=200=PricingView

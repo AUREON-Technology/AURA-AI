@@ -381,12 +381,15 @@ class TestTheSettingsView:
 
         mapped = variable_map()
         defaults = AuraSettings()
+        # The provider slots have a view of their own; picker_problems reports on AURA_PICKER_MODELS
+        # and sets nothing.
+        elsewhere = {"llm.providers", "llm.picker_problems"}
         unmapped = [
             f"{top.name}.{f.name}"
             for top in fields(AuraSettings)
             if is_dataclass(getattr(defaults, top.name)) and top.name != "release"
             for f in fields(getattr(defaults, top.name))
-            if f"{top.name}.{f.name}" not in mapped and f"{top.name}.{f.name}" != "llm.providers"
+            if f"{top.name}.{f.name}" not in mapped and f"{top.name}.{f.name}" not in elsewhere
         ]
         assert unmapped == []
 

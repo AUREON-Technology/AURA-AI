@@ -8,7 +8,17 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-24 (choosing the model, second version, branch `claude/model-picker-1798113`, draft PR)
+
+Plan: [`chat-model-picker_plan.md`](../plans/chat-model-picker_plan.md). Built and tested locally; not run on a device.
+
+- The model list names each model, who made it and runs it, what it is good for, and whether it can use documents and
+  memories. On a wide screen it opens beside the chip instead of from the bottom.
+- "Use for new chats too" keeps a choice for chats started later on this device.
+- When the picked model cannot answer, a card says why (no longer on offer, at its limit with the time, needs documents)
+  and offers "Send with Automatic" or "Pick another model". An answer written without the person's documents says so.
 
 ## Update 2026-12-24 (chat limit card and backup notes, branch `claude/chat-backups-1798076`, draft PR)
 

@@ -73,13 +73,15 @@ class TestPinnedChat:
         assert response.status_code == 200, response.text
         assert response.json()["provider"] == "local"
 
-    def test_an_unknown_model_is_a_validation_error_listing_nothing_else(self, container) -> None:
+    def test_an_unknown_model_is_not_on_offer_and_nothing_else_is_listed(self, container) -> None:
         from fastapi.testclient import TestClient
 
         client = TestClient(_app(container, allow_override=False))
         response = _chat(client, "alice", model="gpt-9")
-        assert response.status_code == 422
-        assert "gpt-9" not in response.text or "not one this deployment serves" in response.text
+        # Not a malformed request: a model taken off after the app kept it says the same (2026-12-24).
+        assert response.status_code == 409
+        assert response.json()["error"] == "model_unavailable"
+        assert response.json()["details"] == {"provider": "gpt-9", "reason": "not_offered"}
 
     def test_a_malformed_model_id_is_refused(self, container) -> None:
         from fastapi.testclient import TestClient

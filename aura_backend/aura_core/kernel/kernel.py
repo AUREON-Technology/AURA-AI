@@ -2991,6 +2991,9 @@ class AIKernel:
             ),
             policy=request.routing_policy,
             require_local=request.require_local,
+            # A model the person picked is the only one that can answer, so it alone decides.
+            pinned_provider=request.pinned_model,
+            classification_override=request.confirm_model_override,
             tools=(),
             data_classification=DataClassification.SENSITIVE,
         )
@@ -4978,7 +4981,9 @@ class AIKernel:
         return (f"{message}\n\nReply with only one JSON value that conforms to this JSON Schema -- "
                 f"no prose, no code fence:\n{rendered}")
 
-    def _json_mode_hint(self, schema: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
+    def _json_mode_hint(
+        self, schema: Mapping[str, Any] | None, pinned: str | None = None
+    ) -> Mapping[str, Any] | None:
         """The schema as a provider JSON-mode request, only if some provider can honour it.
 
         On a ``CompletionRequest`` a schema is a hard routing requirement (``no_json_mode``
@@ -4989,7 +4994,7 @@ class AIKernel:
         if schema is None:
             return None
         router = self._deps.router
-        for name in router.provider_names:
+        for name in router.provider_names if pinned is None else (pinned,):
             provider = router.get(name)
             caps = getattr(provider, "capabilities", None)
             if caps is not None and caps.supports_json_mode:
@@ -5032,7 +5037,7 @@ class AIKernel:
             classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
-            response_schema=self._json_mode_hint(schema),
+            response_schema=self._json_mode_hint(schema, request.pinned_model),
             metadata={"purpose": "repair"},
         )
         response = await deps.router.complete(repair, budget=budget)
@@ -5285,6 +5290,8 @@ class AIKernel:
         """
         router = self._deps.router
         names = tuple(getattr(router, "provider_names", ()) or ())
+        if request is not None and request.pinned_model is not None:
+            names = (request.pinned_model,)
         plan = getattr(router, "plan", None)
         if plan is None:
             return names
@@ -5296,6 +5303,7 @@ class AIKernel:
                 ),
                 policy=request.routing_policy if request is not None else None,
                 require_local=bool(request is not None and request.require_local),
+                pinned_provider=request.pinned_model if request is not None else None,
             )
             decision = plan(probe)
             candidates = tuple(decision.candidates)
@@ -5591,7 +5599,7 @@ class AIKernel:
             classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
-            response_schema=self._json_mode_hint(request.response_schema),
+            response_schema=self._json_mode_hint(request.response_schema, request.pinned_model),
         )
 
         if cache is not None:
