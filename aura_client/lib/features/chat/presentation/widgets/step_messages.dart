@@ -19,8 +19,10 @@ import 'step_log_panel.dart';
 /// opens them again. A step that failed, was blocked or only partly worked stays in view in its
 /// own card ("1 step needs a look"): a short view never hides trouble.
 ///
-/// The folded line counts the work only: picking the agent and the skill are shown when opened but
-/// are not steps of the plan. While the plan waits for the person's OK, the line says how many steps
+/// The folded line counts the work only: picking the agent and the skill, and thinking and writing,
+/// are shown when opened but are not counted. A reply with no other step has no line, and one that
+/// only looked in the person's documents says so ("Searched your documents · 6 s"), if the answer
+/// used them. Its time is the whole wait, not the sum of the steps (2026-12-24). While the plan waits for the person's OK, the line says how many steps
 /// were planned ("Planned 5 steps · waiting for your OK") rather than how few ran before it stopped.
 class StepMessages extends StatefulWidget {
   const StepMessages({
@@ -31,9 +33,18 @@ class StepMessages extends StatefulWidget {
     this.awaitingApproval = false,
     this.approved = false,
     this.outputScope,
+    this.elapsedMs,
+    this.usedDocuments = false,
   });
 
   final List<TurnStep> steps;
+
+  /// How long the person waited for the whole reply (`TurnMeta.elapsedMs`). Null for a reply saved
+  /// before the server sent it: the steps' own times are added up instead.
+  final double? elapsedMs;
+
+  /// Whether the answer shows a source it used.
+  final bool usedDocuments;
 
   /// The reply these steps belong to (its message id), where a running command's output is read
   /// from while it runs (`LiveCommandOutputs`). Null: no live output is shown.
@@ -62,8 +73,20 @@ class StepMessages extends StatefulWidget {
   /// Frames that say how the turn was set up, not work it did.
   static const setupKinds = {'route', 'skill'};
 
-  /// How many [steps] were work, leaving out the setup frames.
-  static int workCount(List<TurnStep> steps) => steps.where((s) => !setupKinds.contains(s.kind)).length;
+  /// Kinds of plan step in which AURA only thinks or writes (`StepKind`, `domain/planning.py`).
+  static const quietKinds = {'recall', 'generate', 'reflect', 'verify', 'respond'};
+
+  static bool _isWork(TurnStep s) =>
+      s.tool != null || !(setupKinds.contains(s.kind) || quietKinds.contains(s.kind));
+
+  /// How many [steps] were work, leaving out the setup, thinking and writing.
+  static int workCount(List<TurnStep> steps) => steps.where(_isWork).length;
+
+  /// Whether the only work was looking in the person's documents and the library.
+  static bool onlySearched(List<TurnStep> steps) {
+    final work = steps.where(_isWork);
+    return work.isNotEmpty && work.every((s) => s.tool == null && s.kind == 'retrieve');
+  }
 
   @override
   State<StepMessages> createState() => _StepMessagesState();
@@ -84,19 +107,24 @@ class _StepMessagesState extends State<StepMessages> {
     final fold = !widget.live && !_expanded;
     final trouble = fold ? steps.where(_isTrouble).toList() : const <TurnStep>[];
     final held = fold ? steps.where(StepMessages.isHeld).toList() : const <TurnStep>[];
-    final totalMs = steps.fold<double>(0, (t, s) => t + (s.elapsedMs ?? 0));
+    final waited = stepSeconds(widget.elapsedMs ?? steps.fold<double>(0, (t, s) => t + (s.elapsedMs ?? 0)));
     final work = StepMessages.workCount(steps);
+    final onlySearched = StepMessages.onlySearched(steps);
     final foldText = widget.awaitingApproval && widget.plannedSteps > 0
         ? l10n.chatStepsPlannedWaiting(widget.plannedSteps)
-        // A turn that only picked its agent still says something true rather than "0 steps".
-        : l10n.chatStepsWorkedThrough(work > 0 ? work : steps.length, stepSeconds(totalMs));
+        : work == 0 || (onlySearched && !widget.usedDocuments)
+            ? null
+            : onlySearched
+                ? l10n.chatStepsSearchedDocuments(waited)
+                : l10n.chatStepsWorkedThrough(work, waited);
+    if (fold && foldText == null && trouble.isEmpty && held.isEmpty) return const SizedBox.shrink();
 
     return Column(
       key: const Key('step-messages'),
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (fold)
+        if (fold && foldText != null)
           InkWell(
             key: const Key('step-messages-fold'),
             borderRadius: BorderRadius.circular(AuraRadius.sm),

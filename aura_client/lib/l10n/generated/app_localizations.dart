@@ -6632,23 +6632,11 @@ abstract class AppLocalizations {
   /// **'Low confidence ({percent}%).'**
   String chatTurnLowConfidence(int percent);
 
-  /// Chat: note when knowledge search found nothing relevant
-  ///
-  /// In en, this message translates to:
-  /// **'Searched your library — nothing relevant was found.'**
-  String get chatTurnLibraryEmpty;
-
   /// Chat: note under an answer produced in degraded mode
   ///
   /// In en, this message translates to:
   /// **'AURA ran this turn in a reduced mode.'**
   String get chatTurnReducedMode;
-
-  /// Chat: note under an answer with no citations
-  ///
-  /// In en, this message translates to:
-  /// **'Ungrounded — no sources attached.'**
-  String get chatTurnUngrounded;
 
   /// Chat: note when the answer claimed an action but no tool ran
   ///
@@ -18346,6 +18334,12 @@ abstract class AppLocalizations {
   /// **'You approved this, and the work continued below.'**
   String get chatApprovedContinuedBelow;
 
+  /// Chat reply: the folded steps line when the only step was a search of the person's documents and the answer used one
+  ///
+  /// In en, this message translates to:
+  /// **'Searched your documents · {seconds} s'**
+  String chatStepsSearchedDocuments(String seconds);
+
   /// Chat reply: the folded steps line while the plan's calls wait for the person's approval
   ///
   /// In en, this message translates to:
@@ -19035,6 +19029,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 more read, not used} other{{count} more read, not used}}'**
   String chatSourcesMoreUnused(int count);
+
+  /// Button that opens the sources the answer read, when it used none of them
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 source read, not used} other{{count} sources read, not used}}'**
+  String chatSourcesOnlyUnused(int count);
 
   /// Button that folds the unused sources again
   ///

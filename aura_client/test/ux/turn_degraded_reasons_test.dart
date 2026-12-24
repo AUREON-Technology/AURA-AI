@@ -53,7 +53,6 @@ void main() {
     testWidgets('an unbacked action claim says no action was taken', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['unbacked_action_claim']),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnNoActionTaken), findsOneWidget);
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
@@ -65,7 +64,6 @@ void main() {
           degraded: true,
           degradedReasons: ['tool_failure', 'planning_failed', 'provider_fallback'],
         ),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnToolsUnavailable), findsOneWidget);
       expect(find.text(_l10n.chatTurnToolFailed), findsNothing);
@@ -74,13 +72,11 @@ void main() {
     testWidgets('an empty reply and a trimmed tool result are named', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['empty_generation_fallback']),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnEmptyReply), findsOneWidget);
 
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['tool_output_dropped']),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnToolOutputTrimmed), findsOneWidget);
     });
@@ -90,7 +86,6 @@ void main() {
     testWidgets('skipped documents and memories are named', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['private_context_skipped']),
-        hasCitations: false,
       )));
       expect(find.text(_l10n.chatTurnPrivateContextSkipped), findsOneWidget);
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
@@ -99,7 +94,6 @@ void main() {
     testWidgets('a provider fallback is named in About this answer (2026-12-20)', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['provider_fallback']),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
       expect(find.textContaining(_l10n.chatAboutBackupShort), findsOneWidget);
@@ -108,7 +102,6 @@ void main() {
     testWidgets('no reasons, no degradation: nothing new appears', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnNoActionTaken), findsNothing);
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);

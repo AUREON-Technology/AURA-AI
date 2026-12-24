@@ -37,8 +37,9 @@ const _answer = 'These details come from the Netflix screenshot you attached 【
 const _serverSources = [
   TurnSource(n: 1, kind: 'chat_file', title: 'Netflix screenshot.jpg',
       refs: ['chat-file-dbd4dd91-4d3-h', 'chat-file-dbd4dd91-4d3-0'], cited: true),
-  TurnSource(n: 2, kind: 'knowledge', title: 'Weekend watchlist', refs: ['doc-8634af49324d0e1d46b9@v1']),
-  TurnSource(n: 3, kind: 'library', title: 'Film ratings explained', refs: ['GD-001:117f2cc2d45f4d9d@v1 (chunk 41)']),
+  TurnSource(n: 2, kind: 'knowledge', title: 'Weekend watchlist', refs: ['doc-8634af49324d0e1d46b9@v1'], used: false),
+  TurnSource(n: 3, kind: 'library', title: 'Film ratings explained',
+      refs: ['GD-001:117f2cc2d45f4d9d@v1 (chunk 41)'], used: false),
 ];
 
 void main() {
@@ -75,9 +76,24 @@ void main() {
       final split = splitSources(_serverSources);
       expect(split.shown.map((s) => s.n), [1]);
       expect(split.folded.map((s) => s.n), [2, 3]);
-      const uncited = [TurnSource(n: 1, kind: 'knowledge', title: 'A'), TurnSource(n: 2, kind: 'library', title: 'B')];
-      expect(splitSources(uncited).shown, hasLength(2));
-      expect(splitSources(uncited).folded, isEmpty);
+    });
+
+    test('a source the answer used shows without being cited; when none was, all fold', () {
+      const used = TurnSource(n: 1, kind: 'knowledge', title: 'A', used: true);
+      const unused = TurnSource(n: 2, kind: 'library', title: 'B', used: false);
+      expect(splitSources(const [used, unused]).shown, [used]);
+      expect(splitSources(const [used, unused]).folded, [unused]);
+      expect(splitSources(const [unused]).shown, isEmpty);
+      expect(splitSources(const [unused]).folded, [unused]);
+    });
+
+    test('an answer saved before `used`: own documents fold, public articles it never cited go', () {
+      const own = TurnSource(n: 1, kind: 'knowledge', title: 'A');
+      const public = TurnSource(n: 2, kind: 'library', title: 'B');
+      const cited = TurnSource(n: 3, kind: 'library', title: 'C', cited: true);
+      final split = splitSources(const [own, public, cited]);
+      expect(split.shown, [cited]);
+      expect(split.folded, [own]);
     });
 
     test('markers link to their card, never inside code', () {
@@ -90,6 +106,12 @@ void main() {
       final back = TurnMeta.decode(meta.encode());
       expect(back.sources.map((s) => s.title), ['Netflix screenshot.jpg', 'Weekend watchlist', 'Film ratings explained']);
       expect(back.sources.first.cited, isTrue);
+      expect([for (final s in back.sources) s.used], [null, false, false]);
+    });
+
+    test('the whole wait survives the stored turn meta', () {
+      expect(TurnMeta.decode(TurnMeta.fromJson(const {'elapsed_ms': 46012.5}).encode()).elapsedMs, 46012.5);
+      expect(TurnMeta.fromJson(const {}).elapsedMs, isNull);
     });
   });
 
@@ -107,6 +129,22 @@ void main() {
       await tester.pump();
       expect(find.text('Weekend watchlist'), findsOneWidget);
       expect(find.text('Film ratings explained'), findsOneWidget);
+    });
+
+    testWidgets('an answer that used nothing shows only the fold, without a heading', (tester) async {
+      await tester.pumpWidget(_wrap(const AnswerSourcesView(
+        sources: [TurnSource(n: 1, kind: 'library', title: 'Some article', used: false)],
+      )));
+      expect(find.text(_l10n.chatSourcesTitle), findsNothing);
+      expect(find.text('Some article'), findsNothing);
+      expect(find.text(_l10n.chatSourcesOnlyUnused(1)), findsOneWidget);
+    });
+
+    testWidgets('an older answer with only uncited public articles shows nothing', (tester) async {
+      await tester.pumpWidget(_wrap(const AnswerSourcesView(
+        sources: [TurnSource(n: 1, kind: 'library', title: 'Some article')],
+      )));
+      expect(find.byKey(const Key('answer-sources')), findsNothing);
     });
 
     testWidgets('an older answer shows words, not ids', (tester) async {
@@ -155,23 +193,22 @@ void main() {
           tainted: true,
           chatFiles: [TurnChatFile(name: 'Netflix screenshot.jpg', mode: ChatFileMode.whole)],
         ),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnQuarantined), findsNothing);
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
       expect(find.text(_l10n.chatTurnFilesRead(1)), findsNothing);
       expect(find.byKey(const Key('turn-about')), findsOneWidget);
       expect(find.textContaining(_l10n.chatAboutReadFilesShort(1)), findsOneWidget);
+      expect(find.textContaining(_l10n.chatAboutActionsShort), findsNothing);
       await tester.tap(find.byKey(const Key('turn-about')));
       await tester.pumpAndSettle();
       expect(find.text(_l10n.chatAboutReadFilesTitle(1)), findsOneWidget);
-      expect(find.text(_l10n.chatTurnQuarantined), findsOneWidget);
+      expect(find.text(_l10n.chatTurnQuarantined), findsNothing);
     });
 
     testWidgets('a held action keeps the untrusted warning as its own line', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(tainted: true, needsConfirmation: true),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnQuarantined), findsOneWidget);
     });
@@ -179,7 +216,6 @@ void main() {
     testWidgets('a backup model is named in the sheet', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true, degradedReasons: ['provider_fallback']),
-        hasCitations: true,
       )));
       await tester.tap(find.byKey(const Key('turn-about')));
       await tester.pumpAndSettle();

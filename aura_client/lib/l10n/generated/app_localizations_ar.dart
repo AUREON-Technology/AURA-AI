@@ -3988,14 +3988,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get chatTurnLibraryEmpty =>
-      'دوّرنا في مكتبتك — ملقيناش حاجة ليها علاقة.';
-
-  @override
   String get chatTurnReducedMode => 'AURA اشتغل في الدور ده بوضع محدود.';
-
-  @override
-  String get chatTurnUngrounded => 'من غير مصادر — مفيش مصادر مرفقة.';
 
   @override
   String get chatTurnNoActionTaken =>
@@ -10889,6 +10882,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatApprovedContinuedBelow => 'وافقت على ده، والشغل كمّل تحت.';
 
   @override
+  String chatStepsSearchedDocuments(String seconds) {
+    return 'بحث في مستنداتك · $seconds ث';
+  }
+
+  @override
   String chatStepsPlannedWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -11400,6 +11398,20 @@ class AppLocalizationsAr extends AppLocalizations {
       few: '$count مصادر تانية اتقرت ومااتستخدمتش',
       two: 'مصدرين تانيين اتقروا ومااتستخدموش',
       one: 'مصدر تاني اتقرا ومااتستخدمش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatSourcesOnlyUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مصدر اتقرا ومااتستخدمش',
+      many: '$count مصدر اتقرا ومااتستخدمش',
+      few: '$count مصادر اتقرت ومااتستخدمتش',
+      two: 'مصدرين اتقروا ومااتستخدموش',
+      one: 'مصدر واحد اتقرا ومااتستخدمش',
     );
     return '$_temp0';
   }

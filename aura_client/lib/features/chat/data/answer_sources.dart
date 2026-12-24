@@ -15,6 +15,7 @@ class TurnSource {
     this.detail = '',
     this.refs = const [],
     this.cited = false,
+    this.used,
   });
 
   final int n;
@@ -34,6 +35,10 @@ class TurnSource {
   /// Whether the answer pointed at it.
   final bool cited;
 
+  /// Whether the answer used it: pointed at it, or its words come from it. Null for an answer
+  /// saved before the server said so (2026-12-24).
+  final bool? used;
+
   bool get isChatFile => kind == 'chat_file';
 
   factory TurnSource.fromJson(Map<String, dynamic> json) => TurnSource(
@@ -43,6 +48,7 @@ class TurnSource {
         detail: json['detail']?.toString() ?? '',
         refs: json['refs'] is List ? [for (final r in json['refs'] as List) r.toString()] : const [],
         cited: json['cited'] == true,
+        used: json['used'] is bool ? json['used'] as bool : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -52,6 +58,7 @@ class TurnSource {
         if (detail.isNotEmpty) 'detail': detail,
         if (refs.isNotEmpty) 'refs': refs,
         if (cited) 'cited': true,
+        'used': ?used,
       };
 
   static List<TurnSource> listFrom(Object? raw) {
@@ -169,12 +176,23 @@ List<TurnSource> legacySources(List<String> citations, {String answer = ''}) {
   ];
 }
 
-/// Which cards show and which fold under "N more read, not used": the cited ones and the chat's
-/// own files show; the rest fold. When that would show nothing, everything shows.
+/// Which cards show and which fold under "N more read, not used": what the answer used and the
+/// chat's own files show, the rest folds, even when that leaves nothing to show (2026-12-24: an
+/// answer that used no source listed every one of them).
+///
+/// An answer saved before the server said what was used shows what it cited. Its other passages of
+/// the public library are left out altogether: they were matched on as little as one shared word.
 ({List<TurnSource> shown, List<TurnSource> folded}) splitSources(List<TurnSource> sources) {
-  final shown = [for (final s in sources) if (s.cited || s.isChatFile) s];
-  if (shown.isEmpty) return (shown: sources, folded: const <TurnSource>[]);
-  return (shown: shown, folded: [for (final s in sources) if (!(s.cited || s.isChatFile)) s]);
+  final shown = <TurnSource>[];
+  final folded = <TurnSource>[];
+  for (final s in sources) {
+    if (s.cited || s.isChatFile || (s.used ?? s.kind == 'context')) {
+      shown.add(s);
+    } else if (s.used != null || s.kind != 'library') {
+      folded.add(s);
+    }
+  }
+  return (shown: shown, folded: folded);
 }
 
 /// `[n]` markers in [text] as markdown links the bubble can open (`aura-source:n`), for the

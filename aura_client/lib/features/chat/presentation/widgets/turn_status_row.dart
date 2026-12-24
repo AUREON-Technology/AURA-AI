@@ -8,7 +8,6 @@ import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMod
 
 class TurnStatusRow extends StatelessWidget {
   final TurnMeta meta;
-  final bool hasCitations;
 
   /// Asks the same question again with Automatic, for an answer the picked model wrote without the
   /// person's documents. Null where it cannot (an older turn, a reply still streaming).
@@ -17,7 +16,6 @@ class TurnStatusRow extends StatelessWidget {
   const TurnStatusRow({
     super.key,
     required this.meta,
-    required this.hasCitations,
     this.onAskAutomatic,
   });
 
@@ -35,7 +33,7 @@ class TurnStatusRow extends StatelessWidget {
 
   /// The one note a degraded turn's reasons call for (audit C3), most consequential first:
   /// an answer that claimed an action, then tools that could not run, then a failed tool.
-  /// `null` leaves the generic notes below in charge (fallback, taint, empty library).
+  /// `null` leaves "About this answer" in charge (fallback, taint, reduced mode).
   static String? degradedNote(AppLocalizations l10n, List<String> reasons) {
     if (reasons.contains('unbacked_action_claim')) return l10n.chatTurnNoActionTaken;
     if (reasons.contains('planning_failed')) return l10n.chatTurnToolsUnavailable;
@@ -149,19 +147,9 @@ class TurnStatusRow extends StatelessWidget {
             icon: Icons.info_outline,
             color: palette.warning,
             text: note,
-          )
-        else if (meta.degraded && meta.searchedButEmpty)
-          _Note(
-            icon: Icons.link_off,
-            color: palette.textSecondary,
-            text: l10n.chatTurnLibraryEmpty,
-          )
-        else if (!meta.degraded && !hasCitations && meta.chatFiles.isEmpty)
-          _Note(
-            icon: Icons.link_off,
-            color: palette.textSecondary,
-            text: meta.searchedButEmpty ? l10n.chatTurnLibraryEmpty : l10n.chatTurnUngrounded,
           ),
+        // Nothing matched, or nothing was looked up: the answer stands without a line about it
+        // (owner decision, 2026-12-24; it stood under every "thanks").
         if (aboutLines(l10n, meta) case final lines when lines.isNotEmpty)
           _AboutRow(lines: lines),
       ],
@@ -208,7 +196,9 @@ class TurnStatusRow extends StatelessWidget {
         text: l10n.chatAboutBackupText,
       ));
     }
-    if (meta.tainted && !meta.needsConfirmation) {
+    // Only while an action waits (owner decision 2026-12-20): every answer that read a public article
+    // is tainted, and nothing about it needs an OK.
+    if (meta.tainted && meta.needsConfirmation && !meta.confirmationResolved) {
       lines.add(AboutLine(
         icon: Icons.gpp_maybe_outlined,
         short: l10n.chatAboutActionsShort,

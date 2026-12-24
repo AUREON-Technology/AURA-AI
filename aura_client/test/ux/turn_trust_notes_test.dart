@@ -25,24 +25,34 @@ Widget _wrap(Widget child) => MaterialApp(
 
 void main() {
   group('quarantined context', () {
-    testWidgets('is reported when the backend says the turn was tainted',
+    testWidgets('says nothing when no action waits, and nothing once it was answered',
         (tester) async {
-      // 2026-12-20: with nothing held for the person's OK it is a fact about the turn, in
-      // "About this answer", not a warning under every answer that read a file.
+      // Owner decision, 2026-12-20: "Actions need your OK" shows only when an action was held.
+      // Every answer that read a public article is tainted, and it needs no OK.
+      await tester.pumpWidget(_wrap(const TurnStatusRow(meta: TurnMeta(tainted: true))));
+      expect(find.byKey(const Key('turn-about')), findsNothing);
       await tester.pumpWidget(_wrap(const TurnStatusRow(
-        meta: TurnMeta(tainted: true),
-        hasCitations: true,
+        meta: TurnMeta(tainted: true, needsConfirmation: true, confirmationResolved: true),
       )));
-      expect(find.text(_l10n.chatTurnQuarantined), findsNothing);
+      expect(find.textContaining(_l10n.chatAboutActionsShort), findsNothing);
+    });
+
+    testWidgets('names the wait in About this answer while an action is held', (tester) async {
+      await tester.pumpWidget(_wrap(const TurnStatusRow(
+        meta: TurnMeta(tainted: true, needsConfirmation: true),
+      )));
+      expect(find.textContaining(_l10n.chatAboutActionsShort), findsOneWidget);
       await tester.tap(find.byKey(const Key('turn-about')));
       await tester.pumpAndSettle();
-      expect(find.text(_l10n.chatTurnQuarantined), findsOneWidget);
+      expect(find.descendant(
+        of: find.byKey(const Key('turn-about-sheet')),
+        matching: find.text(_l10n.chatTurnQuarantined),
+      ), findsOneWidget);
     });
 
     testWidgets('is silent on an ordinary turn', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(),
-        hasCitations: true,
       )));
       expect(find.text(_l10n.chatTurnQuarantined), findsNothing);
     });
@@ -54,7 +64,6 @@ void main() {
       // the user with nothing to do about it.
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(tainted: true, needsConfirmation: true),
-        hasCitations: true,
       )));
       expect(find.textContaining('without your confirmation'), findsOneWidget);
     });
@@ -64,7 +73,6 @@ void main() {
       // it is allowed to do, so it should not be read last.
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(tainted: true, needsConfirmation: true, revised: true, degraded: true),
-        hasCitations: false,
       )));
 
       final quarantine = tester.getTopLeft(
@@ -88,7 +96,6 @@ void main() {
       // the prerequisite; this test pins the restraint until then.
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(),
-        hasCitations: true,
       )));
       expect(find.textContaining('safety check'), findsNothing);
       expect(find.textContaining('guard'), findsNothing);
