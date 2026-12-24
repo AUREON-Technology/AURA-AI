@@ -235,7 +235,7 @@ discarding on back or barrier tap.
 - **Source:** UX-005.
 
 ### FR-UX-13 Remote-control pairing record (SHOULD)
-- **Acceptance criteria:** `docs/architecture/073-remote-control-pairing.md` is Accepted with R3's accepted risk
+- **Acceptance criteria:** `docs/architecture/088-remote-control-pairing.md` is Accepted with R3's accepted risk
   (owner: product owner) recorded; the duplicate ADR number 073 is resolved. No UI change.
 - **Source:** R3; UX-006.
 
