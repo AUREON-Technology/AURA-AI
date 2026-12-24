@@ -13,9 +13,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from aura_core.adapters.postgres_audit import PostgresAuditSink
+from aura_core.adapters.postgres_engineer_runs import PostgresAgentRunStore
 from aura_core.adapters.postgres_store import PostgresPool
 from aura_core.adapters.postgres_telemetry import PostgresTelemetrySink
-from aura_core.domain.identifiers import CorrelationId, SessionId, TurnId
+from aura_core.domain.agent_runs import AgentPhase, AgentRun, AgentRunStatus, AgentStep, AgentStepKind
+from aura_core.domain.identifiers import AgentRunId, AgentStepId, CorrelationId, SessionId, TurnId, UserId
 from aura_core.domain.telemetry import TurnTelemetry
 from aura_core.ports.runtime import AuditEvent
 from tests.postgres_migrations import migrated_database
@@ -84,5 +86,31 @@ async def test_audit_events_page_back_with_before(database_url) -> None:
         assert [e.at for e in second] == [NOW - timedelta(minutes=2), NOW - timedelta(minutes=3)]
         last = await sink.query(action="admin.page", limit=2, before=second[-1].at)
         assert [e.at for e in last] == [NOW - timedelta(minutes=4)]
+    finally:
+        await pool.close()
+
+
+async def test_agent_runs_purge_at_the_cutoff_with_their_steps(database_url) -> None:
+    pool = PostgresPool(database_url, min_size=1, max_size=2)
+    store = PostgresAgentRunStore(database_url, pool=pool)
+    alice = UserId("alice")
+    try:
+        ids = {}
+        for days in (91, 89):
+            at = NOW - timedelta(days=days)
+            run = AgentRun(id=AgentRunId.new(), user_id=alice, agent_id="engineer", turn_id="t", correlation_id="c",
+                           status=AgentRunStatus.COMPLETED, created_at=at, updated_at=at)
+            await store.save_run(run)
+            await store.append_step(AgentStep(
+                id=AgentStepId.new(), run_id=run.id, user_id=alice, seq=0, iteration=1, phase=AgentPhase.EXECUTE,
+                kind=AgentStepKind.TOOL_CALL, created_at=at, status="succeeded", tool="git_status"))
+            ids[days] = run.id
+
+        assert await store.purge_runs_before(NOW - timedelta(days=90)) == 1
+
+        assert await store.get_run(ids[91], user_id=alice) is None
+        assert await store.get_run(ids[89], user_id=alice) is not None
+        async with (await pool._get_pool()).acquire() as conn:
+            assert await conn.fetchval("SELECT count(*) FROM aura_agent_steps") == 1
     finally:
         await pool.close()

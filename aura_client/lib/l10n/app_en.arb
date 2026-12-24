@@ -234,7 +234,7 @@
   "@onboardingPrivacyTitle": {
     "description": "Onboarding page 2 title: where requests are processed. Must not claim that everything stays with AURA: Engineer turns go to Anthropic after consent (D-02, D-03)"
   },
-  "onboardingPrivacyBody": "Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.",
+  "onboardingPrivacyBody": "Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by hosted AI providers (Groq, OpenRouter or Claude), if the server’s operator allows it.",
   "@onboardingPrivacyBody": {
     "description": "Onboarding page 2 body. Must match the backend's routing: sensitive content stays on self-hosted models (ADR-030), except Engineer turns, which go to Claude (Anthropic) only after the user's in-app consent (ADR-033 amendment, D-02/D-03); hosted open-weight providers are opt-in and see only internal-classified requests"
   },
@@ -461,7 +461,7 @@
   "@settingsAboutTitle": {
     "description": "About card title"
   },
-  "settingsAboutBody": "Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by an approved hosted AI provider.",
+  "settingsAboutBody": "Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by hosted AI providers: Groq, OpenRouter or Claude.",
   "@settingsAboutBody": {
     "description": "About card body (\"Where AURA runs\"). Same routing facts as onboardingPrivacyBody: Engineer turns go to Anthropic only after consent"
   },
@@ -952,6 +952,18 @@
   "@chatCloudUnavailableBody": {
     "description": "Connection error card body"
   },
+  "chatLimitTitle": "AURA is at its limit for now",
+  "@chatLimitTitle": {"description": "Chat card title: every AI provider that could answer is at its request limit"},
+  "chatLimitBody": "Too many requests reached the AI service. Your message is saved, and you can try again at {time}.",
+  "@chatLimitBody": {"description": "Chat limit card, while waiting; time is like 3:19 AM", "placeholders": {"time": {"type": "String"}}},
+  "chatLimitBodyOn": "Too many requests reached the AI service. Your message is saved, and you can try again on {day} at {time}.",
+  "@chatLimitBodyOn": {"description": "Chat limit card, while waiting past today; day is like Dec 25, time like 2:00 AM", "placeholders": {"day": {"type": "String"}, "time": {"type": "String"}}},
+  "chatLimitBodyReady": "Too many requests reached the AI service. Your message is saved, and you can try again now.",
+  "@chatLimitBodyReady": {"description": "Chat limit card, once the wait is over"},
+  "chatLimitTryAgainAt": "Try again at {time}",
+  "@chatLimitTryAgainAt": {"description": "Chat limit card button, disabled until then", "placeholders": {"time": {"type": "String"}}},
+  "chatSmallBackupAnswering": "AURA's small backup model is answering. It can take a minute or two, and it can't look things up online.",
+  "@chatSmallBackupAnswering": {"description": "Chat: shown while the last-resort model AURA runs itself prepares its answer"},
   "chatReportIssue": "Report Issue",
   "@chatReportIssue": {
     "description": "Connection error card report button"
@@ -5261,6 +5273,8 @@
   "@chatTurnPrivateContextSkipped": {
     "description": "Chat: note when the server left the person's documents, memories and goals out of the turn because no eligible model may receive them (degraded reason private_context_skipped)"
   },
+  "chatTurnBackupWithoutPrivateContext": "A backup AI model wrote this answer, without your documents or memories.",
+  "@chatTurnBackupWithoutPrivateContext": {"description": "Chat: note when a backup provider answered and the person's documents and memories were left out (chat_backup with private_context_skipped)"},
   "chatMoreLines": "… {count, plural, =1{1 more line} other{{count} more lines}}",
   "@chatMoreLines": {
     "description": "Chat: note under a truncated code, file, diff or terminal preview",
@@ -7802,6 +7816,10 @@
         "type": "int"
       }
     }
+  },
+  "runRetentionNote": "Task records are kept for 7 days, run history for 90 days.",
+  "@runRetentionNote": {
+    "description": "Run history page: how long records are kept"
   },
   "runTimelineStepFailed": "Failed",
   "@runTimelineStepFailed": {

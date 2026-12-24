@@ -182,7 +182,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'مفيش حاجة بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد، لو مشغّل السيرفر سامح بكده.';
+      'مفيش حاجة بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّدين ذكاء اصطناعي خارجيين (Groq أو OpenRouter أو Claude)، لو مشغّل السيرفر سامح بكده.';
 
   @override
   String get onboardingTourTitle => 'المحادثات والكود والمهام والإعدادات';
@@ -355,7 +355,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsAboutBody =>
-      'الطلبات بتتعالج على سيرفرات AURA، عمرها ما بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك ونتايج الأدوات مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، اللي بيقراه واللي بيشغّله بيروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. لو مشغّل السيرفر فعّل الخاصية دي، رسايلك التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد.';
+      'الطلبات بتتعالج على سيرفرات AURA، عمرها ما بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك ونتايج الأدوات مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، اللي بيقراه واللي بيشغّله بيروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. لو مشغّل السيرفر فعّل الخاصية دي، رسايلك التانية ممكن يرد عليها مزوّدين ذكاء اصطناعي خارجيين: Groq أو OpenRouter أو Claude.';
 
   @override
   String get themeSystem => 'زي الجهاز';
@@ -715,6 +715,32 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatCloudUnavailableBody =>
       'AURA مقدرش يوصل للمساعد السحابي. تقدر تجرّب تاني أو تبلّغ عن المشكلة.';
+
+  @override
+  String get chatLimitTitle => 'AURA وصل للحد المسموح دلوقتي';
+
+  @override
+  String chatLimitBody(String time) {
+    return 'فيه طلبات كتير على خدمة الذكاء الاصطناعي. رسالتك محفوظة، وتقدر تجرّب تاني الساعة $time.';
+  }
+
+  @override
+  String chatLimitBodyOn(String day, String time) {
+    return 'فيه طلبات كتير على خدمة الذكاء الاصطناعي. رسالتك محفوظة، وتقدر تجرّب تاني يوم $day الساعة $time.';
+  }
+
+  @override
+  String get chatLimitBodyReady =>
+      'فيه طلبات كتير وصلت لخدمة الذكاء الاصطناعي. رسالتك محفوظة، وتقدر تجرّب تاني دلوقتي.';
+
+  @override
+  String chatLimitTryAgainAt(String time) {
+    return 'جرّب تاني $time';
+  }
+
+  @override
+  String get chatSmallBackupAnswering =>
+      'نموذج AURA الاحتياطي الصغير بيجاوب. ممكن ياخد دقيقة أو اتنين، ومش بيقدر يدوّر على الإنترنت.';
 
   @override
   String get chatReportIssue => 'بلّغ عن مشكلة';
@@ -4017,6 +4043,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.';
 
   @override
+  String get chatTurnBackupWithoutPrivateContext =>
+      'نموذج احتياطي كتب الإجابة دي من غير مستنداتك ولا ذكرياتك.';
+
+  @override
   String chatMoreLines(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5924,6 +5954,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String runTimelineIteration(int n) {
     return 'الدورة $n';
   }
+
+  @override
+  String get runRetentionNote =>
+      'تُحفظ سجلات المهام ٧ أيام، وسجل التشغيل ٩٠ يومًا.';
 
   @override
   String get runTimelineStepFailed => 'فشلت';

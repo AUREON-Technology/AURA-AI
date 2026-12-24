@@ -116,6 +116,15 @@ class TestAPrivateQuestionIsNeverSearched:
     def test_the_schema_offers_the_field_but_does_not_require_it(self) -> None:
         assert "public" in EVIDENCE_SCHEMA["properties"] and "public" not in EVIDENCE_SCHEMA["required"]
 
+    async def test_it_is_asked_for_in_a_shape_strict_providers_accept(self) -> None:
+        """2026-12-24: the lenient schema above, sent as `strict`, got a 400 on every live call, so no
+        question was ever judged to need research."""
+        from aura_core.llm.providers.openai_compatible import _meets_strict_rules
+        from aura_core.planning.evidence import EVIDENCE_REQUEST_SCHEMA
+
+        assert _meets_strict_rules(EVIDENCE_REQUEST_SCHEMA)
+        assert EVIDENCE_REQUEST_SCHEMA["properties"] == EVIDENCE_SCHEMA["properties"]
+
 
 class TestTheQueryLeavesTheBuilding:
     def test_words_that_only_private_context_contains_are_dropped(self) -> None:

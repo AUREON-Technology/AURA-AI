@@ -322,3 +322,28 @@ one turn is SENSITIVE.
 **Accepted risk.** A "capability link" -- a document shared as "anyone with the link" -- read with
 `fetch_url` is treated as public, because to this server it is: anyone holding the address can read
 it, and the person gave the address in a message that already goes to the hosted provider.
+
+## Amendment 3 (2026-12-24): hosted slots as chat backups
+
+**Context.** Chat had one provider. On 2026-12-24 its key had used up its requests for the day and
+every chat failed, although two more hosted slots were configured: both are fenced to the Engineer.
+
+**Decision (owner, 2026-12-24).** The slots named in `AURA_CHAT_BACKUPS` may answer a person's chat
+when no ordinary provider can: the hosted open-weight slot first, then Claude (ADR-033), then a small
+model AURA runs itself. `llm/backups.py` holds the rules and
+[`chat-backups_plan.md`](../plans/chat-backups_plan.md) the owner's words.
+
+- **The fences stay.** `WORKLOADS` and `POOLS` are not edited. Being named in the list is the only
+  thing that lets a fenced slot answer a chat, and only the answer: a helper step (which agent, which
+  skill, a plan) never reaches a backup.
+- **Private content stays out.** For a chat a hosted backup receives at most INTERNAL content, whatever
+  ceiling its slot was given for the Engineer. A chat that carries documents, memories or private tool
+  output goes to AURA's own model or fails.
+- **A daily cap per provider, over all its work.** `AURA_PROVIDER_<NAME>_DAILY_USD` caps what a slot costs
+  per UTC day, coding and background work included, counted in the shared cache before each request is sent
+  (`llm/spend.py`). A hosted slot without a cap is not a chat backup. Chats divide between the capped slots
+  by the share of its cap each has used. A cap that cannot be kept (no price) refuses the provider rather
+  than spending uncounted. At its cap a slot is skipped like one that is down, so the ceilings above still
+  decide who may take over.
+
+Every generation a backup serves is audited like any other third-party generation (Phase 4).

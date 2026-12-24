@@ -425,7 +425,7 @@ abstract class AppLocalizations {
   /// Onboarding page 2 body. Must match the backend's routing: sensitive content stays on self-hosted models (ADR-030), except Engineer turns, which go to Claude (Anthropic) only after the user's in-app consent (ADR-033 amendment, D-02/D-03); hosted open-weight providers are opt-in and see only internal-classified requests
   ///
   /// In en, this message translates to:
-  /// **'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.'**
+  /// **'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by hosted AI providers (Groq, OpenRouter or Claude), if the server’s operator allows it.'**
   String get onboardingPrivacyBody;
 
   /// Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings
@@ -743,7 +743,7 @@ abstract class AppLocalizations {
   /// About card body ("Where AURA runs"). Same routing facts as onboardingPrivacyBody: Engineer turns go to Anthropic only after consent
   ///
   /// In en, this message translates to:
-  /// **'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by an approved hosted AI provider.'**
+  /// **'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by hosted AI providers: Groq, OpenRouter or Claude.'**
   String get settingsAboutBody;
 
   /// Theme mode option
@@ -1393,6 +1393,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AURA could not connect to the cloud assistant. You can retry or report this issue.'**
   String get chatCloudUnavailableBody;
+
+  /// Chat card title: every AI provider that could answer is at its request limit
+  ///
+  /// In en, this message translates to:
+  /// **'AURA is at its limit for now'**
+  String get chatLimitTitle;
+
+  /// Chat limit card, while waiting; time is like 3:19 AM
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests reached the AI service. Your message is saved, and you can try again at {time}.'**
+  String chatLimitBody(String time);
+
+  /// Chat limit card, while waiting past today; day is like Dec 25, time like 2:00 AM
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests reached the AI service. Your message is saved, and you can try again on {day} at {time}.'**
+  String chatLimitBodyOn(String day, String time);
+
+  /// Chat limit card, once the wait is over
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests reached the AI service. Your message is saved, and you can try again now.'**
+  String get chatLimitBodyReady;
+
+  /// Chat limit card button, disabled until then
+  ///
+  /// In en, this message translates to:
+  /// **'Try again at {time}'**
+  String chatLimitTryAgainAt(String time);
+
+  /// Chat: shown while the last-resort model AURA runs itself prepares its answer
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s small backup model is answering. It can take a minute or two, and it can\'t look things up online.'**
+  String get chatSmallBackupAnswering;
 
   /// Connection error card report button
   ///
@@ -6686,6 +6722,12 @@ abstract class AppLocalizations {
   /// **'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.'**
   String get chatTurnPrivateContextSkipped;
 
+  /// Chat: note when a backup provider answered and the person's documents and memories were left out (chat_backup with private_context_skipped)
+  ///
+  /// In en, this message translates to:
+  /// **'A backup AI model wrote this answer, without your documents or memories.'**
+  String get chatTurnBackupWithoutPrivateContext;
+
   /// Chat: note under a truncated code, file, diff or terminal preview
   ///
   /// In en, this message translates to:
@@ -9815,6 +9857,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pass {n}'**
   String runTimelineIteration(int n);
+
+  /// Run history page: how long records are kept
+  ///
+  /// In en, this message translates to:
+  /// **'Task records are kept for 7 days, run history for 90 days.'**
+  String get runRetentionNote;
 
   /// Run timeline: step failed
   ///

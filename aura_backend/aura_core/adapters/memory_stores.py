@@ -672,6 +672,14 @@ class InMemoryEngineerRunStore:
             for step in steps:
                 self._agent_steps.setdefault(step.run_id.value, []).append(step)
 
+    async def purge_runs_before(self, cutoff: datetime) -> int:
+        async with self._lock:
+            old = [ident for ident, run in self._agent_runs.items() if run.created_at < cutoff]
+            for ident in old:
+                del self._agent_runs[ident]
+                self._agent_steps.pop(ident, None)
+            return len(old)
+
     async def get_run(self, run_id: Any, *, user_id: UserId) -> AgentRun | None:
         run = self._agent_runs.get(run_id.value)
         if run is None or run.user_id != user_id:

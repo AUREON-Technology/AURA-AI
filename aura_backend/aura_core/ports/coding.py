@@ -702,6 +702,11 @@ class AgentRunStore(EngineerRunStore, Protocol):
     async def get_run(self, run_id: AgentRunId, *, user_id: UserId) -> AgentRun | None:
         ...
 
+    async def purge_runs_before(self, cutoff: datetime) -> int:
+        """Delete every agent run created before ``cutoff``, with its steps; returns the run count.
+        Retention (DATA-AG-01), and so the one call here that is not scoped to an owner."""
+        ...
+
     async def list_runs(
         self,
         user_id: UserId,

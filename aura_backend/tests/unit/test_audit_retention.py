@@ -107,7 +107,7 @@ class TestTheRetentionTask:
 
         monkeypatch.setattr(tasks, "_ensure_worker_container", cached)
         result = await tasks._run_retention_purge()
-        assert result == {"status": "ok", "audit_purged": 1, "telemetry_purged": 1}
+        assert result == {"status": "ok", "audit_purged": 1, "telemetry_purged": 1, "runs_purged": 0}
         assert len(await container.audit.query()) == 1
         assert len(container.telemetry_sink) == 1
 

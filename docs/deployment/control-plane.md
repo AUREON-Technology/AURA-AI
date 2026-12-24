@@ -427,6 +427,23 @@ Why each value:
   worker and the boot log says so. The per-minute arithmetic below still has to account for every
   worker, because each worker's slot is independently busy. Daily and per-minute quotas
   (`RPM`/`RPD`/`TPM`/`TPD`) are shared counters in Redis across every process.
+- **Why a worker died: `AURA_PROCESS_HEALTH` (KAN-365).** uvicorn logs `Child process [N] died` and
+  nothing more, and a process the platform kills for memory cannot log its own death. With this on
+  (the default in staging and production; `AURA_PROCESS_HEALTH=false` turns it off), each worker
+  writes a small beacon file every `AURA_PROCESS_HEALTH_INTERVAL_S` (15 s) under
+  `AURA_PROCESS_HEALTH_DIR` (`/tmp/aura-process-health`, inside the container, so a redeploy starts
+  clean) with its memory, the container's memory against its limit, and whether the embedder and
+  reranker are loaded. A worker that stops cleanly removes its file. The next worker to start
+  looks for beacons whose process is gone and logs each as `worker N is gone without a clean exit`
+  with its last reading, and logs `the container's memory limit killed N process(es)` when the
+  kernel's `oom_kill` counter grew. Read the log lines by their `event` field: `worker_gone`,
+  `oom_kill`, `memory_near_limit` (at 85% of the limit, at most once a minute), `worker_memory`
+  (every `AURA_PROCESS_HEALTH_LOG_EVERY_S`, 300 s) and `worker_started` / `worker_stopping`.
+  Reading it: a `worker_gone` with `container_oom_kills_new > 0` and a last reading near the limit
+  is a memory kill; one with neither is a crash or a restart, and its last reading says how long it
+  had lived. It records memory and the counter, not the signal that ended the process, so a worker
+  killed by something else shows as the second kind. The cgroup files are read from
+  `/sys/fs/cgroup`; where the platform does not expose them the readings are empty, not zero.
 - **`AURA_PROVIDER_HOSTED1_MAX_CONCURRENCY`.** A generation that takes `d` seconds, held at
   concurrency `c`, sends `c × 60 / d` requests a minute. To stay under the provider's `RPM`, use
   `c ≤ RPM × d / (60 × AURA_WORKERS)`, rounded down, and never below 1.
@@ -457,6 +474,62 @@ Why each value:
   ceiling; a provider can narrow it with `AURA_PROVIDER_<NAME>_MAX_PROMPT_TOKENS`, and a turn is
   sized to the smallest cap among the providers eligible for it (KAN-98). A mixed deployment with a
   CPU model therefore raises the global value and sets the small cap on the CPU provider.
+
+### Chat backups
+
+When `hosted1` is out of requests or down, the providers named here answer chats instead, in order
+(`aura_core/llm/backups.py`, [plan](../plans/chat-backups_plan.md)). Deploy the code first: an older
+release ignores the list and the caps, and would use `vps` as an ordinary provider for all work.
+
+```
+AURA_CHAT_BACKUPS=hosted2,claude1,vps     # names from AURA_LLM_PROVIDERS; leave vps out until it runs
+
+# The most each may cost per UTC day over ALL its work, coding included (aura_core/llm/spend.py). A paid
+# provider is a chat backup only with a cap, and chats divide in the same proportion. Set these, and the
+# prices, to the same values on every service that lists the provider: AURA-AI and aura-worker.
+AURA_PROVIDER_HOSTED2_DAILY_USD=2
+AURA_PROVIDER_CLAUDE1_DAILY_USD=3
+
+# USD per 1,000 tokens. A capped provider with no price, or a per-million price, is not used at all.
+AURA_PROVIDER_HOSTED2_COST_INPUT=0.001
+AURA_PROVIDER_HOSTED2_COST_OUTPUT=0.003
+AURA_PROVIDER_CLAUDE1_COST_INPUT=0.004
+AURA_PROVIDER_CLAUDE1_COST_OUTPUT=0.02
+
+# AURA's own small model on the VPS (deploy/chat-backup-model/docker-compose.yml). Also add `vps` to
+# AURA_LLM_PROVIDERS. No WORKLOADS or POOLS: being a backup already keeps it from all other work.
+AURA_PROVIDER_VPS_KIND=openai_compatible
+AURA_PROVIDER_VPS_BASE_URL=https://<tunnel hostname>/v1
+AURA_PROVIDER_VPS_MODEL=qwen3.5-2b
+AURA_PROVIDER_VPS_API_KEY_ENV=AURA_PROVIDER_VPS_API_KEY
+AURA_PROVIDER_VPS_IS_LOCAL=false
+AURA_PROVIDER_VPS_QUALITY_TIER=1
+AURA_PROVIDER_VPS_CONTEXT_WINDOW=4096
+AURA_PROVIDER_VPS_MAX_OUTPUT_TOKENS=300
+AURA_PROVIDER_VPS_MAX_PROMPT_TOKENS=700
+AURA_PROVIDER_VPS_SUPPORTS_TOOLS=false
+AURA_PROVIDER_VPS_MAX_CONCURRENCY=1
+AURA_PROVIDER_VPS_MAX_QUEUE=2
+AURA_PROVIDER_VPS_TIMEOUT_S=180
+AURA_PROVIDER_VPS_HEALTH_PROBE=passive
+```
+
+- **Prompt cap 700, output 300.** One shared CPU: about 16 to 20 tokens/s read and 7 to 8 written
+  (five runs, 2026-12-24), so a full turn should take about 75 to 85 s. The cap applies only when this
+  model is all that is left, so other chats keep theirs. Its Arabic is weak.
+- **`MAX_CONCURRENCY=1`** is one per worker process, so four workers can send four chats. The server
+  answers them one at a time, and a chat that waits past `TIMEOUT_S` fails.
+- **To check it:** `GET /admin/status` → `chat_backups` lists the order and, for a name that is not in use, why;
+  `daily_spend` lists each cap, what today has used of it and when it starts again.
+- **The caps need Redis** (`AURA_REDIS_URL`, `AURA_CACHE_BACKEND=redis`) on both services: it holds the shared
+  count. At a cap, a coding step moves to another provider whose slot may receive private code, or the task
+  ends with the time it can continue.
+- **To keep coding from moving to a slot** without changing what chats may use it for, fence that slot to
+  everything else: `AURA_PROVIDER_<NAME>_WORKLOADS=interactive,voice,background_insight,rag_indexing,training`.
+  Coding then also stops when its own provider is down. Lowering `MAX_DATA_CLASSIFICATION` to `internal` stops
+  it too, but it also takes documents and memories out of ordinary chats there.
+- **When a price or model changes**, change `COST_INPUT`/`COST_OUTPUT` with it: Claude's cost is worked out
+  from them. A slot that reports its own charge is counted by that charge.
 
 What these do not fix: sensitive turns (memory, documents, tools, images, Engineer) still have
 no eligible model while only `hosted1` is healthy, because its ceiling is `internal`. For the

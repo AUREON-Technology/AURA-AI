@@ -182,7 +182,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.';
+      'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by hosted AI providers (Groq, OpenRouter or Claude), if the server’s operator allows it.';
 
   @override
   String get onboardingTourTitle => 'Chats, Code, Tasks and Settings';
@@ -355,7 +355,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAboutBody =>
-      'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by an approved hosted AI provider.';
+      'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by hosted AI providers: Groq, OpenRouter or Claude.';
 
   @override
   String get themeSystem => 'System';
@@ -718,6 +718,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatCloudUnavailableBody =>
       'AURA could not connect to the cloud assistant. You can retry or report this issue.';
+
+  @override
+  String get chatLimitTitle => 'AURA is at its limit for now';
+
+  @override
+  String chatLimitBody(String time) {
+    return 'Too many requests reached the AI service. Your message is saved, and you can try again at $time.';
+  }
+
+  @override
+  String chatLimitBodyOn(String day, String time) {
+    return 'Too many requests reached the AI service. Your message is saved, and you can try again on $day at $time.';
+  }
+
+  @override
+  String get chatLimitBodyReady =>
+      'Too many requests reached the AI service. Your message is saved, and you can try again now.';
+
+  @override
+  String chatLimitTryAgainAt(String time) {
+    return 'Try again at $time';
+  }
+
+  @override
+  String get chatSmallBackupAnswering =>
+      'AURA\'s small backup model is answering. It can take a minute or two, and it can\'t look things up online.';
 
   @override
   String get chatReportIssue => 'Report Issue';
@@ -3964,6 +3990,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
 
   @override
+  String get chatTurnBackupWithoutPrivateContext =>
+      'A backup AI model wrote this answer, without your documents or memories.';
+
+  @override
   String chatMoreLines(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5888,6 +5918,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String runTimelineIteration(int n) {
     return 'Pass $n';
   }
+
+  @override
+  String get runRetentionNote =>
+      'Task records are kept for 7 days, run history for 90 days.';
 
   @override
   String get runTimelineStepFailed => 'Failed';

@@ -155,16 +155,20 @@ def _env(key: str, default: str | None = None) -> str | None:
 PRODUCTION_USER_MAX_PARALLEL = 2
 
 
-def _default_user_max_parallel() -> int:
-    """The per-user tool-slot default when ``AURA_TOOLS_USER_MAX_PARALLEL`` is unset: R15's 2 in a
-    staging or production environment, 0 (one shared pool) anywhere else. An unknown
-    ``AURA_ENVIRONMENT`` is left to ``AuraSettings.from_env`` to refuse."""
+def _production_like_environment() -> bool:
+    """Whether ``AURA_ENVIRONMENT`` names a staging or production environment. An unknown value is
+    left to ``AuraSettings.from_env`` to refuse; here it reads as "not"."""
     raw = (_env("ENVIRONMENT", "local") or "local").lower()
     try:
-        production_like = Environment(raw).is_production_like
+        return Environment(raw).is_production_like
     except ValueError:
-        production_like = False
-    return PRODUCTION_USER_MAX_PARALLEL if production_like else 0
+        return False
+
+
+def _default_user_max_parallel() -> int:
+    """The per-user tool-slot default when ``AURA_TOOLS_USER_MAX_PARALLEL`` is unset: R15's 2 in a
+    staging or production environment, 0 (one shared pool) anywhere else."""
+    return PRODUCTION_USER_MAX_PARALLEL if _production_like_environment() else 0
 
 
 def _parse_daily_caps_setting(raw: str) -> tuple[tuple[str, int], ...]:
@@ -473,6 +477,11 @@ class ProviderConfig:
     #: smallest cap among the providers that are healthy and eligible for it.
     #: AURA_PROVIDER_<NAME>_MAX_PROMPT_TOKENS.
     max_prompt_tokens: int = 0
+    #: The most this provider may cost per UTC day over everything it serves, in every process that
+    #: shares the cache (``llm/spend.py``). 0 = no cap. Needs ``COST_INPUT`` and ``COST_OUTPUT``: with a
+    #: cap and no price the provider is not used. AURA_PROVIDER_<NAME>_DAILY_USD, set to the same value on
+    #: every service that lists the provider.
+    daily_usd: float = 0.0
 
     #: Request-body fields an ``extra_body`` may not set. See :attr:`extra_body`.
     _RESERVED_BODY_FIELDS: ClassVar[frozenset[str]] = frozenset({
@@ -889,6 +898,7 @@ class ProviderConfig:
             extra_body=(_env(f"{p}_EXTRA_BODY", "") or "").strip(),
             allow_prompt_training=_bool(f"{p}_ALLOW_PROMPT_TRAINING", False),
             tokenizer=(_env(f"{p}_TOKENIZER", "") or "").strip(),
+            daily_usd=_float(f"{p}_DAILY_USD", 0.0, minimum=0.0),
             max_prompt_tokens=_int(
                 f"{p}_MAX_PROMPT_TOKENS", 0, minimum=0, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
@@ -980,6 +990,12 @@ class LLMSettings:
     #: and is off by default: off, the ceiling is absolute exactly as before. A provider that may
     #: train on prompts is refused either way. AURA_ALLOW_USER_MODEL_OVERRIDE.
     allow_user_model_override: bool = False
+    #: Providers that may answer a person's chat when the ordinary ones cannot, in order
+    #: (``llm/backups.py``, owner decision 2026-12-24). A hosted one gets plain chats only, never
+    #: private content; AURA's own model, wherever it stands in the list, is tried last. The slots
+    #: keep their own ``WORKLOADS``/``POOLS``, and a hosted one needs a daily cap (``daily_usd``).
+    #: AURA_CHAT_BACKUPS, e.g. ``hosted2,claude1,vps``.
+    chat_backups: tuple[str, ...] = ()
 
     #: Used when nothing is configured, so ``aura_core`` is importable and testable out of the
     #: box. ``validate()`` refuses to let it run in staging/production.
@@ -1053,6 +1069,7 @@ class LLMSettings:
             turn_generation_budget_s=_float("LLM_TURN_GENERATION_BUDGET_S", 0.0, minimum=0.0),
             stream_max_s=_float("LLM_STREAM_MAX_S", 0.0, minimum=0.0),
             allow_user_model_override=_bool("ALLOW_USER_MODEL_OVERRIDE", False),
+            chat_backups=_list("CHAT_BACKUPS"),
         )
 
     @property
@@ -1622,6 +1639,13 @@ class ObservabilitySettings:
     log_format: str = "json"
     metrics_enabled: bool = True
     metrics_path: str = "/metrics"
+    #: ``AURA_PROCESS_HEALTH``: each worker records its memory and the container's, and the next one
+    #: reports a worker that died without a clean exit (``observability/process_health.py``). On in
+    #: a staging or production environment, off elsewhere (the tests start containers by the dozen).
+    process_health: bool = False
+    process_health_dir: str = "/tmp/aura-process-health"
+    process_health_interval_s: float = 15.0
+    process_health_log_every_s: float = 300.0
     tracing_enabled: bool = False
     otlp_endpoint: str = ""
     service_name: str = "aura-core"
@@ -1660,6 +1684,9 @@ class ObservabilitySettings:
     #: and drops the user's conversations' telemetry regardless of age.
     audit_retention_days: int = 365
     telemetry_retention_days: int = 90
+    #: How long an agent run and its steps are kept (DATA-AG-01). Applied by the same nightly
+    #: task; ``0`` keeps them. Erasure removes a user's runs at once regardless of age.
+    agent_run_retention_days: int = 90
     #: This deployment runs Celery beat and workers (ADR-074). It changes no behaviour here: it is
     #: published as ``aura_background_jobs_expected`` so the background alerts (beat absent, a job
     #: stale) fire only where a plane is supposed to exist. Off until the services are created --
@@ -1671,11 +1698,16 @@ class ObservabilitySettings:
         return cls(
             audit_retention_days=_int("AUDIT_RETENTION_DAYS", 365, minimum=0),
             telemetry_retention_days=_int("TELEMETRY_RETENTION_DAYS", 90, minimum=0),
+            agent_run_retention_days=_int("AGENT_RUN_RETENTION_DAYS", 90, minimum=0),
             background_jobs_expected=_bool("BACKGROUND_JOBS_EXPECTED", False),
             log_level=(_env("LOG_LEVEL", "INFO") or "INFO").upper(),
             log_format=(_env("LOG_FORMAT", "json") or "json").lower(),
             metrics_enabled=_bool("METRICS_ENABLED", True),
             metrics_path=_env("METRICS_PATH", "/metrics") or "/metrics",
+            process_health=_bool("PROCESS_HEALTH", _production_like_environment()),
+            process_health_dir=_env("PROCESS_HEALTH_DIR", "/tmp/aura-process-health") or "/tmp/aura-process-health",
+            process_health_interval_s=_float("PROCESS_HEALTH_INTERVAL_S", 15.0, minimum=1.0, maximum=600.0),
+            process_health_log_every_s=_float("PROCESS_HEALTH_LOG_EVERY_S", 300.0, minimum=15.0, maximum=3600.0),
             tracing_enabled=_bool("TRACING_ENABLED", False),
             otlp_endpoint=_env("OTLP_ENDPOINT", "") or "",
             service_name=_env("SERVICE_NAME", "aura-core") or "aura-core",

@@ -21,7 +21,7 @@ import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
 import 'llm_timeouts.dart';
 
-enum SseEventKind { token, toolCalls, step, toolOutput, actions, citations, revision, loop, done, error, unknown }
+enum SseEventKind { token, toolCalls, step, toolOutput, actions, citations, revision, loop, backup, done, error, unknown }
 
 /// The agent loop's own frames (ADR-039, `aura_core/execution/loop_events.py`): the run stopped
 /// because it was going in circles (`stuck`), the budget moved (`budget`), the context is filling
@@ -123,6 +123,9 @@ class SseChatEvent {
           text: data['text'] as String?,
           reason: data['reason'] as String?,
         );
+      case 'backup':
+        // AURA's own small model is about to answer, because nothing faster can: a minute or two.
+        return const SseChatEvent._(kind: SseEventKind.backup);
       case 'error':
         return SseChatEvent._(
           kind: SseEventKind.error,

@@ -492,6 +492,8 @@ class ChatRepository {
   /// otherwise whether the turn got an answer: false too when it ended as a connection failure
   /// ([kChatConnectionErrorPrefix], the bubble with Retry). [onAccepted] runs once the send has
   /// passed the in-flight gate and saved its rows, before the request goes out.
+  /// [replacing] names the rows this turn takes the place of (a retry's failed turn); they go in the
+  /// same transaction that saves its own.
   Future<bool> sendChatMessage({
     required String conversationId,
     required String userContent,
@@ -523,6 +525,7 @@ class ChatRepository {
     // "Always allow"). One send only, like [remoteLinkId].
     List<ApprovalRemember> remember = const [],
     Future<void> Function()? onAccepted,
+    List<String> replacing = const [],
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
       debugPrint("[ChatRepository] ignoring send while a stream is already in flight");
@@ -544,57 +547,65 @@ class ChatRepository {
       // here -- a new message must not silently discard a still-unresolved earlier turn's pending
       // calls. `confirmPendingCalls`/`rejectPendingCalls` remove entries as they resolve.
 
-      if (persistUserMessage) {
-        final userMsgId = _uuid.v4();
-        // Before the insert, so the bubble's first frame already has its thumbnails.
-        _ref.read(sentChatImagesProvider.notifier).remember(userMsgId, images);
+      assistantMsgId = _uuid.v4();
+      activeAgentId = agentId ?? _ref.read(activeAgentIdProvider);
+      // One transaction, so a retry swaps the failed turn for its resend in a single step: written
+      // apart, the transcript showed the question twice and the old error card beside the new reply.
+      await _db.transaction(() async {
+        for (final id in replacing) {
+          await (_db.delete(_db.messages)..where((m) => m.id.equals(id))).go();
+          await _enqueueDelete(id);
+        }
+        if (persistUserMessage) {
+          final userMsgId = _uuid.v4();
+          // Before the insert, so the bubble's first frame already has its thumbnails.
+          _ref.read(sentChatImagesProvider.notifier).remember(userMsgId, images);
+          await _db.into(_db.messages).insert(
+            MessagesCompanion.insert(
+              id: userMsgId,
+              conversationId: conversationId,
+              role: "user",
+              // The bytes stay in memory for this one request (ADR-031); the transcript keeps the
+              // same marker the server's session history does.
+              content: images.isEmpty
+                  ? userContent
+                  : '$userContent\n${imagesAttachedNote(images.length)}',
+              createdAt: DateTime.now(),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+          await _enqueueUpsert(userMsgId);
+          // Writing in an archived chat brings it back to the list, where the conversation now is.
+          await _unarchiveOnActivity(conversationId);
+        }
+
+        // 2. Save Placeholder Assistant Message
         await _db.into(_db.messages).insert(
           MessagesCompanion.insert(
-            id: userMsgId,
+            id: assistantMsgId,
             conversationId: conversationId,
-            role: "user",
-            // The bytes stay in memory for this one request (ADR-031); the transcript keeps the
-            // same marker the server's session history does.
-            content: images.isEmpty
-                ? userContent
-                : '$userContent\n${imagesAttachedNote(images.length)}',
+            role: "assistant",
+            content: "",
+            modelUsed: Value(activeAgentId),
+            agentId: Value(activeAgentId),
+            // Where the turn runs, from the start: a turn that fails before `done` is retried in the
+            // same folder and worktree, after a restart too (F2).
+            // Always written (W-10): `inProgress` is what lets a restart tell a reply that was cut
+            // off by a closed tab from one that finished.
+            turnMetaJson: Value(
+              TurnMeta(
+                workspaceRoot: effectiveRoot,
+                desktopTaskIsolation: effectiveIsolation,
+                inProgress: true,
+                continuesAgent: continuesAgent,
+              ).encode(),
+            ),
             createdAt: DateTime.now(),
             updatedAt: Value(DateTime.now()),
           ),
         );
-        await _enqueueUpsert(userMsgId);
-        // Writing in an archived chat brings it back to the list, where the conversation now is.
-        await _unarchiveOnActivity(conversationId);
-      }
-
-      // 2. Save Placeholder Assistant Message
-      assistantMsgId = _uuid.v4();
-      activeAgentId = agentId ?? _ref.read(activeAgentIdProvider);
-      await _db.into(_db.messages).insert(
-        MessagesCompanion.insert(
-          id: assistantMsgId,
-          conversationId: conversationId,
-          role: "assistant",
-          content: "",
-          modelUsed: Value(activeAgentId),
-          agentId: Value(activeAgentId),
-          // Where the turn runs, from the start: a turn that fails before `done` is retried in the
-          // same folder and worktree, after a restart too (F2).
-          // Always written (W-10): `inProgress` is what lets a restart tell a reply that was cut
-          // off by a closed tab from one that finished.
-          turnMetaJson: Value(
-            TurnMeta(
-              workspaceRoot: effectiveRoot,
-              desktopTaskIsolation: effectiveIsolation,
-              inProgress: true,
-              continuesAgent: continuesAgent,
-            ).encode(),
-          ),
-          createdAt: DateTime.now(),
-          updatedAt: Value(DateTime.now()),
-        ),
-      );
-      await _enqueueUpsert(assistantMsgId);
+        await _enqueueUpsert(assistantMsgId);
+      });
 
       // 3. Stream against the v3 kernel. Conversation history is loaded server-side
       // from episodic memory keyed by session_id. SSE errors stay a retry bubble;
@@ -712,11 +723,7 @@ class ChatRepository {
         // A machine code, never exception or server prose (W-12): this row is synced to every
         // device, and the bubble renders its own localized copy. `message` here is the error's
         // code (`unreachable`, `http_503`, `user_concurrency_limit`); the prose is in telemetry.
-        final code = sseOutcome.message;
-        await _updateMessageText(
-          assistantMsgId,
-          code == null || code.isEmpty ? kChatConnectionErrorMessage : '$kChatConnectionErrorPrefix: $code',
-        );
+        await _updateMessageText(assistantMsgId, chatConnectionErrorText(sseOutcome.message, sseOutcome.details));
       }
     } finally {
       await _settleTurn(assistantMsgId);
@@ -778,15 +785,8 @@ class ChatRepository {
         workspaceRoot: meta.workspaceRoot,
         desktopTaskIsolation: meta.desktopTaskIsolation,
         confirmModelOverride: confirmModelOverride,
-        onAccepted: () async {
-          accepted = true;
-          await (_db.delete(_db.messages)..where((m) => m.id.equals(errorMessageId))).go();
-          await _enqueueDelete(errorMessageId);
-          if (ownUser != null) {
-            await (_db.delete(_db.messages)..where((m) => m.id.equals(ownUser.id))).go();
-            await _enqueueDelete(ownUser.id);
-          }
-        },
+        replacing: [errorMessageId, if (ownUser != null) ownUser.id],
+        onAccepted: () async => accepted = true,
       );
       return accepted;
     } finally {
@@ -1359,7 +1359,7 @@ class ChatRepository {
               modelUsed: "server-sse",
               errorMessage: event.message,
             );
-            return _SseResult(_SseSendOutcome.failed, event.errorKind ?? 'stream_error');
+            return _SseResult(_SseSendOutcome.failed, event.errorKind ?? 'stream_error', event.details);
           case SseEventKind.done:
             sawDone = true;
             if (citations.isEmpty && (event.citations ?? []).isNotEmpty) {
@@ -1415,6 +1415,10 @@ class ChatRepository {
               await _updateMessageTurnMeta(assistantMsgId, meta);
             }
             break;
+          case SseEventKind.backup:
+            meta = meta.copyWith(smallBackup: true);
+            await _updateMessageTurnMeta(assistantMsgId, meta);
+            break;
           case SseEventKind.unknown:
             debugPrint("[ChatRepository] ignoring unrecognised SSE frame type: ${event.unknownType}");
             break;
@@ -1464,7 +1468,7 @@ class ChatRepository {
         modelUsed: "server-sse",
         errorMessage: e.message,
       );
-      return _SseResult(_SseSendOutcome.failed, e.error);
+      return _SseResult(_SseSendOutcome.failed, e.error, e.details);
     } catch (e) {
       debugPrint("[ChatRepository] SSE path failed: $e");
       // Includes the idle timeout (`ChatStreamIdleTimeoutException`) after a partial answer.
