@@ -820,6 +820,7 @@ class Container:
         self.run_index = RunSearchIndex(
             self.cache_backend, self.agent_runs, store_preview=usage.runs_store_preview,
             preview_ttl_s=usage.runs_preview_ttl_s, scan=usage.runs_search_scan,
+            reconcile=self._reconcile_agent_run,
         )
 
         # ADR-076: which skill fits each turn. Built after the router, which the matcher calls.
@@ -1860,6 +1861,11 @@ class Container:
         from .adapters.skills import InMemorySkillStore
 
         return InMemorySkillStore()
+
+    async def _reconcile_agent_run(self, run: Any) -> Any:
+        from .api.agent_runs import reconciled
+
+        return await reconciled(self, run)
 
     def _build_skill_service(self) -> Any:
         """The per-turn skill decision (ADR-076). ``AURA_SKILL_MATCH=off`` leaves it unwired, and no

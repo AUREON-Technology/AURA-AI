@@ -99,3 +99,21 @@ async def test_a_run_stays_running_when_the_cache_cannot_answer(client, containe
     monkeypatch.setattr(container.cache_backend, "get", down)
 
     assert await container.run_cancellation.is_alive("alice", run.id.value) is True
+
+
+@pytest.mark.parametrize("path", ["search", "timeline"])
+async def test_history_reads_an_orphaned_run_as_cancelled(client, container, path) -> None:
+    await _running(container, silent_for_s=STALE_RUN_S + 60)
+
+    body = client.get(f"/api/v3/agents/runs/{path}", headers=ALICE).json()
+
+    found = body["runs"][0] if path == "search" else body["days"][0]["items"][0]
+    assert found["status"] == "cancelled", body
+
+
+async def test_an_orphaned_run_can_be_retried(client, container) -> None:
+    run = await _running(container, silent_for_s=STALE_RUN_S + 60)
+
+    answer = client.post("/api/v3/chat", headers=ALICE, json={"message": "again", "retry_of": run.id.value})
+
+    assert answer.status_code == 200, answer.text
