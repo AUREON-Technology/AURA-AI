@@ -133,6 +133,9 @@ test("signed in, an old Settings > Changes link opens History on the settings ch
   await expect(page).toHaveURL(/\/history\?source=changes$/);
   await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
   await expect(page.getByLabel("Source")).toHaveValue("changes");
+  // The page arrives already drawn by the server, and a choice made before React takes over is lost.
+  // The changes are loaded by the browser, so once they (or that there are none) show, the page is live.
+  await expect(page.getByTestId("change-row").or(page.getByText("No changes yet.")).first()).toBeVisible();
   await expect(page.getByTestId("audit-row")).toHaveCount(0);
 
   await page.getByLabel("Source").selectOption("audit");
