@@ -1,0 +1,66 @@
+# AURA's last chat backup: one small model on the Hostinger server (docs/plans/chat-backups_plan.md).
+# DRAFT: the file parses, but it has not been deployed or tried. The server also runs another live
+# product on one CPU and 4 GB, which is what every limit below is for.
+# No port is published. The only way in is the outbound Cloudflare tunnel, and the model
+# itself refuses calls without LLAMA_API_KEY. Both secrets are entered by the owner in the
+# project's environment, never written in this file.
+# Before deploying: replace the two image tags with the digests that were tested.
+name: aura-last-backup
+
+services:
+  model:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    restart: unless-stopped
+    environment:
+      LLAMA_API_KEY: ${LLAMA_API_KEY:?set LLAMA_API_KEY}
+      LLAMA_CACHE: /models
+    command:
+      - --hf-repo
+      - unsloth/Qwen3.5-2B-GGUF:Q4_K_M
+      - --no-mmproj
+      - --alias
+      - qwen3.5-2b
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "4096"
+      - --parallel
+      - "1"
+      - --threads
+      - "1"
+      - --cache-ram      # its default is 8192 MiB, more than the whole server has
+      - "0"
+      - --reasoning-budget
+      - "0"
+      - --no-webui
+    volumes:
+      - models:/models
+    networks: [inside]
+    # Velvet runs on the same single CPU. The low weight lets it go first when both are busy.
+    cpus: 0.7
+    cpu_shares: 128
+    mem_limit: 2g
+    memswap_limit: 2g
+    oom_score_adj: 800   # if memory runs out, this stops before Velvet
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "2"}}
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN}
+    networks: [inside]
+    cpus: 0.2
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "2"}}
+
+volumes:
+  models:
+
+networks:
+  inside:

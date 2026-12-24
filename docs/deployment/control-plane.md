@@ -458,6 +458,45 @@ Why each value:
   sized to the smallest cap among the providers eligible for it (KAN-98). A mixed deployment with a
   CPU model therefore raises the global value and sets the small cap on the CPU provider.
 
+### Chat backups
+
+When `hosted1` is out of requests or down, the providers named here answer chats instead, in order
+(`aura_core/llm/backups.py`, [plan](../plans/chat-backups_plan.md)). Deploy the code first: an older
+release ignores both settings.
+
+```
+AURA_CHAT_BACKUPS=hosted2,claude1,vps     # names from AURA_LLM_PROVIDERS; leave vps out until it runs
+AURA_CHAT_BACKUP_DAILY_USD=<amount>       # hosted2 and claude1 together, per UTC day; 0 = off
+
+# USD per 1,000 tokens. Without a price, or with a per-million price, a paid backup is left out.
+AURA_PROVIDER_HOSTED2_COST_INPUT=0.001
+AURA_PROVIDER_HOSTED2_COST_OUTPUT=0.003
+
+# AURA's own small model on the VPS (deploy/chat-backup-model/docker-compose.yml). Also add `vps` to
+# AURA_LLM_PROVIDERS. No WORKLOADS or POOLS: being a backup already keeps it from all other work.
+AURA_PROVIDER_VPS_KIND=openai_compatible
+AURA_PROVIDER_VPS_BASE_URL=https://<tunnel hostname>/v1
+AURA_PROVIDER_VPS_MODEL=qwen3.5-2b
+AURA_PROVIDER_VPS_API_KEY_ENV=AURA_PROVIDER_VPS_API_KEY
+AURA_PROVIDER_VPS_IS_LOCAL=false
+AURA_PROVIDER_VPS_QUALITY_TIER=1
+AURA_PROVIDER_VPS_CONTEXT_WINDOW=4096
+AURA_PROVIDER_VPS_MAX_OUTPUT_TOKENS=300
+AURA_PROVIDER_VPS_MAX_PROMPT_TOKENS=700
+AURA_PROVIDER_VPS_SUPPORTS_TOOLS=false
+AURA_PROVIDER_VPS_MAX_CONCURRENCY=1
+AURA_PROVIDER_VPS_MAX_QUEUE=2
+AURA_PROVIDER_VPS_TIMEOUT_S=180
+AURA_PROVIDER_VPS_HEALTH_PROBE=passive
+```
+
+- **Prompt cap 700, output 300.** One shared CPU reads and writes slowly; the speed there has not been
+  measured. The cap applies only when this model is all that is left, so other chats keep theirs.
+- **`MAX_CONCURRENCY=1`** is one per worker process, so four workers can send four chats. The server
+  answers them one at a time, and a chat that waits past `TIMEOUT_S` fails.
+- **To check it:** `GET /admin/status` → `chat_backups` lists the order, today's spending, the reset time
+  and, for a name that is not in use, why.
+
 What these do not fix: sensitive turns (memory, documents, tools, images, Engineer) still have
 no eligible model while only `hosted1` is healthy, because its ceiling is `internal`. For the
 Engineer, the owner's decision (D-02, ADR-033 amendment 2026-11-17) is a Claude slot fenced to

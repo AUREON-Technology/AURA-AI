@@ -151,3 +151,13 @@ for Engineer turns once the slot exists.
 **Not proven.** No Engineer turn has reached Anthropic from a deployed gateway; WP6 configures
 the slot only after WP1, WP2 and WP6a are deployed. The notice text (version `2026-11-17`) is
 awaiting the owner's review against Anthropic's data terms (open item O-03).
+
+## Amendment (2026-12-24): Claude as the second chat backup
+
+The owner made the Claude slot the second chat backup, after the hosted open-weight one
+([ADR-030](030-hosted-open-weight-inference.md) amendment 3,
+[`chat-backups_plan.md`](../plans/chat-backups_plan.md)). This amends the 2026-11-17 decision above that
+the slot serves the Engineer only. The fence and `USER_TPD` still govern Engineer work. A chat reaches
+Claude only when it is named in `AURA_CHAT_BACKUPS`, only with a daily dollar limit set, only when the
+ordinary provider cannot answer, and never with private content. No Engineer consent is involved,
+because no code, file or command output is sent.

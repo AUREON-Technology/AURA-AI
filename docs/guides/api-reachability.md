@@ -229,19 +229,19 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/agents/subtasks` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:112` | — | — | called |  |
 | GET | `/api/v3/agents/subtasks/{task_id}` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:128`, `aura_client/lib/features/engineering/presentation/agent_activity_center_page.dart:498` | — | — | called |  |
 | POST | `/api/v3/agents/subtasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:145` | — | — | called |  |
-| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:54`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:350` (+1) | — | — | called |  |
-| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:54`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:350` (+1) | — | — | called |  |
-| POST | `/api/v3/agents/tasks/attachments` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:290` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:406`, `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:128` (+2) | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:482` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:539` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:524`, `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:145` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/follow-up` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:434` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:414` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:422` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:451` | — | — | called |  |
-| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:493` | — | — | called |  |
-| GET | `/api/v3/agents/tasks/{task_id}/thread` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:442` | — | — | called |  |
+| GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:54`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:360` (+1) | — | — | called |  |
+| POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:54`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:360` (+1) | — | — | called |  |
+| POST | `/api/v3/agents/tasks/attachments` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:300` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:416`, `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:128` (+2) | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:492` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}/artifact` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:552` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:537`, `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:145` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/follow-up` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:444` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/approve` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:424` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/feedback` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:432` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:461` | — | — | called |  |
+| POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:505` | — | — | called |  |
+| GET | `/api/v3/agents/tasks/{task_id}/thread` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:452` | — | — | called |  |
 | DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:136`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+6) | — | — | called |  |
 | GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:89`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+8) | — | — | called |  |
 | PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+5) | — | — | called |  |
@@ -253,7 +253,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:73`, `aura_admin/app/(console)/adaptation/page.tsx:149` | — | called |  |
 | GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:931` | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:71` | — | called |  |
 | GET | `/api/v3/approvals/{approval_id}/preview` | `aura_client/lib/features/chat/data/server_approvals.dart:116` | — | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:908`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:506` | — | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:908`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:519` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:114`, `aura_client/lib/core/auth/token_manager.dart:710` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |

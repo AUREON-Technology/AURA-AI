@@ -8,7 +8,17 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-16** (chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-24 (chat limit card and backup notes, branch `claude/chat-backups-1798076`, draft PR)
+
+Plan: [`chat-backups_plan.md`](../plans/chat-backups_plan.md). Built and tested locally; not run on a device.
+
+- A turn refused at a provider's request limit shows "AURA is at its limit for now" with the time, and its
+  button wakes then. Older apps show the same row as their usual Retry card.
+- An answer from a backup model says so, and says when documents or memories were left out.
+- Retry replaces the failed turn in one step; the question no longer shows twice.
+- The privacy text names Groq, OpenRouter and Claude.
 
 ## Update 2026-12-16 (chat design polish, branch `claude/chat-design-polish`, draft PR)
 
