@@ -377,6 +377,7 @@ class Container:
         self.project_knowledge = None
         self._blueprint_sync_task = None
         self._stt_warm_task = None
+        self._process_health = None
 
         self.safety = SafetyPipeline.from_settings(
             settings.safety, metrics=self.metrics, event_bus=self.events, audit=self.audit
@@ -3825,7 +3826,44 @@ class Container:
             # In the background: readiness must not wait on a Hub download, but the first
             # live-voice turn of a fresh container should not pay for it either (audit FSA-110).
             self._stt_warm_task = asyncio.get_running_loop().create_task(self._warm_stt())
+        self._start_process_health()
         logger.info("container startup complete")
+
+    def _start_process_health(self) -> None:
+        """Record this worker's memory and report workers that died before it (KAN-365).
+
+        uvicorn logs only ``Child process died``. This adds what the container knows: its memory
+        against its limit, the kernel's OOM-kill counter, and each worker's last reading. Off
+        outside staging and production; it never stops the gateway from starting."""
+        obs = self.settings.observability
+        if not obs.process_health or self._process_health is not None:
+            return
+        try:
+            from .observability.process_health import ProcessHealth
+
+            self._process_health = ProcessHealth(
+                obs.process_health_dir,
+                interval_s=obs.process_health_interval_s,
+                log_every_s=obs.process_health_log_every_s,
+                extra=self._process_health_extra,
+            )
+            self._process_health.start_background()
+        except Exception:
+            logger.warning("process health could not be started", exc_info=True)
+
+    def _process_health_extra(self) -> dict[str, Any]:
+        """What this worker holds that costs memory: the lazily loaded torch models."""
+        def loaded(owner: Any) -> bool | None:
+            # A reranker may wrap the cross-encoder; look one level down for the model.
+            for candidate in (owner, getattr(owner, "_cross_encoder", None)):
+                if candidate is not None and hasattr(candidate, "_model"):
+                    return candidate._model is not None
+            return None
+
+        return {"models": {
+            "embedder_loaded": loaded(getattr(self, "embedder", None)),
+            "reranker_loaded": loaded(getattr(getattr(self, "knowledge", None), "_reranker", None)),
+        }}
 
     async def _start_blueprints(self) -> None:
         """Load the live blueprint of every serving company.
@@ -3978,6 +4016,8 @@ class Container:
             # first, before the cache they report to (and the providers they call) are closed.
             await self._close_quietly("agent tasks", self.agent_tasks.shutdown)
         await self._stop_control_reconciler()
+        if self._process_health is not None:
+            await self._close_quietly("process health", self._process_health.stop)
         await self._close_quietly("provider health refresh", self.router.stop_health_refresh)
         if getattr(self, "cloud_sandbox_runner", None) is not None:
             # Before the closers: a boot or save still in progress records its result in
