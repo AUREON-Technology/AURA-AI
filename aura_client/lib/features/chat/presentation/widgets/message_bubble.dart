@@ -26,6 +26,7 @@ import '../../data/chat_connection_error.dart';
 import '../../data/chat_repository.dart';
 import '../../data/turn_meta.dart';
 import 'chat_image_attachments.dart';
+import 'chat_limit_card.dart';
 import 'answer_sources_view.dart';
 import 'answer_table.dart';
 import 'empty_answer_retry_card.dart';
@@ -141,6 +142,17 @@ class MessageBubble extends ConsumerWidget {
     );
   }
 
+  Future<void> _reportIssue(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final recorded = context.l10n.chatIssueRecorded;
+    final success = AuraPalette.of(context).success;
+    await ref.read(chatRepositoryProvider).reportConnectionIssue(
+          conversationId: message.conversationId,
+          messageId: message.id,
+        );
+    messenger.showSnackBar(SnackBar(content: Text(recorded), backgroundColor: success));
+  }
+
   /// The approval card for this reply. In the Engineer tab it also says when the call expires and
   /// withholds Approve while the computer that must run it cannot take it (see [approveBlockFor]).
   Widget _engineerApprovalCard(BuildContext context, WidgetRef ref, TurnMeta turnMeta) {
@@ -209,6 +221,22 @@ class MessageBubble extends ConsumerWidget {
       );
     }
 
+    if (!isUser && isChatLimitText(message.content)) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: AuraSpacing.lg),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * maxWidthFraction),
+          child: ChatLimitCard(
+            retryAt: chatLimitRetryAt(message.content),
+            canRetry: _isLatestTurn(ref),
+            onRetry: () => _retry(ref),
+            onReport: () => unawaited(_reportIssue(context, ref)),
+          ),
+        ),
+      );
+    }
+
     if (!isUser && isChatConnectionErrorText(message.content)) {
       final canRetry = _isLatestTurn(ref);
       return Align(
@@ -264,22 +292,7 @@ class MessageBubble extends ConsumerWidget {
                       label: context.l10n.chatReportIssue,
                       icon: Icons.bug_report_outlined,
                       variant: AuraButtonVariant.secondary,
-                      onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        final recorded = context.l10n.chatIssueRecorded;
-                        await ref
-                            .read(chatRepositoryProvider)
-                            .reportConnectionIssue(
-                              conversationId: message.conversationId,
-                              messageId: message.id,
-                            );
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(recorded),
-                            backgroundColor: palette.success,
-                          ),
-                        );
-                      },
+                      onPressed: () => unawaited(_reportIssue(context, ref)),
                     ),
                   ],
                 ),
@@ -437,7 +450,20 @@ class MessageBubble extends ConsumerWidget {
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
-                    if (showSkeleton)
+                    if (showSkeleton && turnMeta.smallBackup)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const StreamingMessageSkeleton(),
+                          const SizedBox(height: AuraSpacing.sm),
+                          Text(
+                            context.l10n.chatSmallBackupAnswering,
+                            key: const Key('chat-small-backup'),
+                            style: TextStyle(color: palette.textSecondary, fontSize: 13, height: 1.4),
+                          ),
+                        ],
+                      )
+                    else if (showSkeleton)
                       const StreamingMessageSkeleton()
                     else if (!isStreaming &&
                         message.content.trim().isEmpty &&
