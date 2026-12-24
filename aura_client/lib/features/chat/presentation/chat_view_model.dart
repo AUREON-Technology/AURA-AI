@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_model_choice.dart';
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
@@ -101,6 +102,8 @@ class ChatViewModel extends Notifier<ChatUiState> {
 
   void startNewSession() {
     final newId = 'session_${DateTime.now().millisecondsSinceEpoch}';
+    // "Use for new chats too": written before the first message can be sent (the store waits for it).
+    unawaited(ref.read(chatModelChoiceStoreProvider).start(newId));
     ref.read(activeConversationIdProvider.notifier).setSession(newId);
   }
 

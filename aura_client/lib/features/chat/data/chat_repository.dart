@@ -540,6 +540,7 @@ class ChatRepository {
     final effectiveIsolation = desktopTaskIsolation || _isolatedConversations.contains(conversationId);
     final String assistantMsgId;
     final String activeAgentId;
+    final ChatModelChoice picked;
 
     try {
       _ref.read(pendingActionsProvider(conversationId).notifier).clear();
@@ -549,6 +550,7 @@ class ChatRepository {
 
       assistantMsgId = _uuid.v4();
       activeAgentId = agentId ?? _ref.read(activeAgentIdProvider);
+      picked = await _ref.read(chatModelChoiceStoreProvider).load(conversationId);
       // One transaction, so a retry swaps the failed turn for its resend in a single step: written
       // apart, the transcript showed the question twice and the old error card beside the new reply.
       await _db.transaction(() async {
@@ -660,6 +662,7 @@ class ChatRepository {
         workspaceRoot: effectiveRoot,
         desktopTaskIsolation: effectiveIsolation,
         continuesAgent: continuesAgent,
+        pickedModel: picked.model == null ? null : picked.name ?? picked.model,
       );
 
       if (approvalIds.isNotEmpty) {
@@ -698,19 +701,27 @@ class ChatRepository {
         );
       } else if (sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired ||
           sseOutcome.outcome == _SseSendOutcome.modelUnavailable) {
-        final needsConfirm = sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired;
-        await _updateMessageText(
-          assistantMsgId,
-          needsConfirm ? kChatModelOverrideNeededText : kChatModelUnavailableText,
+        final details = sseOutcome.details;
+        final refusal = ChatModelRefusal.from(
+          needsConfirmation: sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired,
+          provider: picked.model ?? '',
+          name: picked.name,
+          details: details,
         );
-        modelPrompt = ChatModelPrompt.fromRefusal(
-          kind: needsConfirm ? ChatModelPromptKind.overrideRequired : ChatModelPromptKind.unavailable,
-          conversationId: conversationId,
-          messageId: assistantMsgId,
-          fallbackProvider:
-              (await _ref.read(chatModelChoiceStoreProvider).load(conversationId)).model ?? '',
-          details: sseOutcome.details,
-        );
+        if (refusal.reason == ChatModelRefusal.private && details is Map && details['override_allowed'] == true) {
+          await _updateMessageText(assistantMsgId, kChatModelOverrideNeededText);
+          modelPrompt = ChatModelPrompt(
+            conversationId: conversationId,
+            messageId: assistantMsgId,
+            provider: refusal.provider,
+            name: refusal.name,
+            ceiling: details['ceiling']?.toString(),
+            classification: details['data_classification']?.toString(),
+          );
+        } else {
+          await _updateMessageText(assistantMsgId, refusal.toText());
+          if (refusal.reason == 'not_offered') await _forgetModel(conversationId, refusal.provider);
+        }
       } else if (sseOutcome.outcome == _SseSendOutcome.quotaExhausted) {
         await _updateMessageText(assistantMsgId, engineerLimitReachedText(sseOutcome.details));
       } else if (sseOutcome.outcome == _SseSendOutcome.approvalExpired) {
@@ -1166,6 +1177,15 @@ class ChatRepository {
     }
   }
 
+  /// The model this chat was set to is not offered any more: the chat goes back to Automatic, and so
+  /// do new chats if they were set to start with it. Nothing is sent; the card asks first.
+  Future<void> _forgetModel(String conversationId, String model) async {
+    await _ref.read(chatModelChoiceProvider(conversationId).notifier).choose(ChatModelChoice.automatic);
+    if ((await _ref.read(chatModelChoiceStoreProvider).loadForNewChats()).model == model) {
+      await _ref.read(chatModelForNewChatsProvider.notifier).set(ChatModelChoice.automatic);
+    }
+  }
+
   Future<_SseResult> _sendViaSse({
     required String message,
     required String sessionId,
@@ -1179,6 +1199,7 @@ class ChatRepository {
     String? workspaceRoot,
     bool desktopTaskIsolation = false,
     String? continuesAgent,
+    String? pickedModel,
   }) async {
     final stopwatch = Stopwatch()..start();
     String displayText = "";
@@ -1190,6 +1211,7 @@ class ChatRepository {
       desktopTaskIsolation: desktopTaskIsolation,
       inProgress: true,
       continuesAgent: continuesAgent,
+      pickedModel: pickedModel,
     );
     final steps = <TurnStep>[];
     final loopNotes = <String>[];
@@ -1381,6 +1403,7 @@ class ChatRepository {
               workspaceRoot: workspaceRoot,
               desktopTaskIsolation: desktopTaskIsolation,
               continuesAgent: continuesAgent,
+              pickedModel: pickedModel,
               // The message id doubles as this turn's scoping key for pending confirmations --
               // stable even when the backend's own `turn_id` is absent (an un-upgraded backend).
               turnId: done.turnId ?? assistantMsgId,

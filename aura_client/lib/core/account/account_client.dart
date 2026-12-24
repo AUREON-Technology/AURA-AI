@@ -69,10 +69,42 @@ class CatalogModel {
     this.vision = false,
     this.tools = false,
     this.reasoning = false,
+    this.name,
+    this.maker,
+    this.hostedBy,
+    this.goodFor = const [],
+    this.pace,
+    this.readsDocuments,
+    this.coding = true,
+    this.backAt,
   });
 
   final String id;
+
+  /// The model's technical id. For showing, use [displayName].
   final String model;
+
+  /// Its everyday name, who made it and who runs it. Null from an older server.
+  final String? name;
+  final String? maker;
+  final String? hostedBy;
+
+  /// What it is good for, as codes the app translates (`all_round`, `short_questions`, ...).
+  final List<String> goodFor;
+
+  /// `fast`, `balanced` or `strong`; null from an older server.
+  final String? pace;
+
+  /// Whether a chat that uses the person's documents or memories may go to it. Null: not said.
+  final bool? readsDocuments;
+
+  /// Whether it can be chosen for coding work.
+  final bool coding;
+
+  /// When a model that is out of requests or budget can answer again; null when it is not.
+  final DateTime? backAt;
+
+  String get displayName => name ?? (model.isEmpty ? id : model);
   final bool local;
   final bool available;
   final int? contextWindow;
@@ -98,8 +130,18 @@ class CatalogModel {
       vision: supports['vision'] == true,
       tools: supports['tools'] == true,
       reasoning: supports['reasoning'] == true,
+      name: _text(json['name']),
+      maker: _text(json['maker']),
+      hostedBy: _text(json['hosted_by']),
+      goodFor: [for (final use in json['good_for'] is List ? json['good_for'] as List : const []) use.toString()],
+      pace: _text(json['pace']),
+      readsDocuments: json['reads_documents'] as bool?,
+      coding: json['coding'] != false,
+      backAt: DateTime.tryParse(_text(_map(json['limit'])['retry_at']) ?? ''),
     );
   }
+
+  static String? _text(Object? value) => value is String && value.isNotEmpty ? value : null;
 }
 
 /// A person's standing preferences. A null field means "no preference": the server default

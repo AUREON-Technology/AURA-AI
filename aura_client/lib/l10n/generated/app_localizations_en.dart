@@ -7809,21 +7809,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatModelAutomatic => 'Automatic';
 
   @override
-  String get chatModelAutomaticDesc =>
-      'AURA chooses, using your saved preferences.';
+  String get chatModelAutomaticDesc => 'AURA chooses for each message';
 
   @override
   String get chatModelSheetTitle => 'Model for this chat';
 
   @override
-  String get chatModelSheetIntro =>
-      'Applies to this conversation only. Your saved preferences in Settings do not change.';
-
-  @override
-  String get chatModelSectionRouting => 'How AURA chooses';
-
-  @override
-  String get chatModelSectionModels => 'A specific model';
+  String get chatModelSheetIntro => 'You can change it at any time.';
 
   @override
   String get chatModelPinnedNote =>
@@ -7847,6 +7839,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not answered: the model you chose cannot answer right now.';
 
   @override
+  String get chatModelOverrideRefusedNotice =>
+      'Not sent: the model you chose isn\'t allowed to read this chat\'s documents or memories.';
+
+  @override
   String chatModelOverrideTitle(String model) {
     return 'Send this chat to $model?';
   }
@@ -7864,23 +7860,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatModelOverrideSend => 'Send anyway';
 
   @override
-  String get chatModelOverrideRefusedTitle => 'This model cannot be used here';
-
-  @override
-  String chatModelOverrideRefusedBody(String model) {
-    return '$model is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.';
-  }
-
-  @override
-  String get chatModelUnavailableTitle => 'That model cannot answer right now';
-
-  @override
-  String chatModelUnavailableBody(String model, String reason) {
-    return '$model did not answer ($reason). AURA did not switch to another model.';
-  }
-
-  @override
-  String get chatModelRetry => 'Retry';
+  String get chatModelRetry => 'Try again';
 
   @override
   String get chatModelUseAutomatic => 'Use Automatic';
@@ -7897,6 +7877,153 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatModelClassSensitive =>
       'sensitive (your documents, memory or tool results)';
+
+  @override
+  String get chatModelTagDefault => 'Default';
+
+  @override
+  String get chatModelTagFast => 'Fast';
+
+  @override
+  String get chatModelTagBalanced => 'Balanced';
+
+  @override
+  String get chatModelTagStrong => 'Strong';
+
+  @override
+  String chatModelByOn(String maker, String host) {
+    return '$maker, on $host';
+  }
+
+  @override
+  String chatModelBy(String maker) {
+    return '$maker';
+  }
+
+  @override
+  String chatModelOn(String host) {
+    return 'On $host';
+  }
+
+  @override
+  String get chatModelUseAllRound => 'Good all-rounder';
+
+  @override
+  String get chatModelUseShortQuestions => 'Short questions';
+
+  @override
+  String get chatModelUseQuickWriting => 'Quick, clear writing';
+
+  @override
+  String get chatModelUseCarefulWriting => 'Careful, detailed writing';
+
+  @override
+  String get chatModelUseReasoning => 'Reasoning and maths';
+
+  @override
+  String get chatModelUseLanguages => 'Many languages';
+
+  @override
+  String get chatModelUseCoding => 'Coding';
+
+  @override
+  String get chatModelReadsDocuments => 'Can use your documents';
+
+  @override
+  String get chatModelNoDocuments => 'Doesn\'t see your documents';
+
+  @override
+  String chatModelAtLimit(String time) {
+    return 'At its limit, back at $time';
+  }
+
+  @override
+  String get chatModelUseForNewChats => 'Use for new chats too';
+
+  @override
+  String get chatModelHowAutomaticChooses => 'How Automatic chooses';
+
+  @override
+  String get chatModelNoneForCoding =>
+      'No model can be chosen for coding here. Automatic still works.';
+
+  @override
+  String chatModelLimitTitle(String model) {
+    return '$model is at its limit';
+  }
+
+  @override
+  String chatModelLimitBody(String time) {
+    return 'It\'s back at $time. Your message is saved, and no other model has seen it.';
+  }
+
+  @override
+  String chatModelDownTitle(String model) {
+    return '$model isn\'t answering';
+  }
+
+  @override
+  String get chatModelSavedBody =>
+      'Your message is saved, and no other model has seen it.';
+
+  @override
+  String get chatModelPrivateTitle =>
+      'This chat uses your documents or memories';
+
+  @override
+  String chatModelPrivateBody(String model) {
+    return '$model isn\'t allowed to read them. You can ask it in a new chat, or stay here with Automatic.';
+  }
+
+  @override
+  String chatModelPrivateBodyHere(String model) {
+    return '$model isn\'t allowed to read them. Automatic can answer here.';
+  }
+
+  @override
+  String chatModelGoneTitle(String model) {
+    return '$model is no longer offered';
+  }
+
+  @override
+  String get chatModelGoneBody =>
+      'This chat is back on Automatic. Your message is saved.';
+
+  @override
+  String chatModelCantTitle(String model) {
+    return '$model can\'t answer this message';
+  }
+
+  @override
+  String get chatModelCantPictures =>
+      'It can\'t look at pictures. Your message is saved.';
+
+  @override
+  String get chatModelCantLength =>
+      'The chat is too long for it. Your message is saved.';
+
+  @override
+  String get chatModelCantWork =>
+      'It can\'t be used for this kind of work. Your message is saved.';
+
+  @override
+  String chatModelNewChat(String model) {
+    return 'New chat with $model';
+  }
+
+  @override
+  String get chatModelSendAutomatic => 'Send with Automatic';
+
+  @override
+  String get chatModelPickAnother => 'Pick another model';
+
+  @override
+  String chatTurnPickedWithoutPrivate(String model) {
+    return 'Written without your documents and memories. $model isn\'t allowed to read them.';
+  }
+
+  @override
+  String get chatTurnAskAutomatic => 'Ask Automatic instead';
 
   @override
   String get ideRemotePairTile => 'Pair a phone';

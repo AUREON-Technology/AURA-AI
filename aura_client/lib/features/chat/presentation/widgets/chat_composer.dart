@@ -9,6 +9,7 @@ import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
+import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart' show kEngineerAgentId;
 import 'package:aura_client/features/engineering/presentation/engineer_composer.dart';
 import 'package:aura_client/features/permissions/presentation/permission_mode_chip.dart';
 
@@ -197,7 +198,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
         keyword: 'model',
         label: l10n.chatSlashModel,
         icon: Icons.memory,
-        run: () => showChatModelSheet(context, id),
+        run: () => showChatModelSheet(context, id, coding: widget.agentId == kEngineerAgentId),
       ),
       ChatSlashCommand(
         keyword: 'sources',
@@ -657,7 +658,9 @@ extension on _ChatComposerState {
         ContextOptionsButton(enabled: !locked, conversationId: id),
         // ADR-085: the chat's permission mode, icon only in this row of small buttons.
         PermissionModeChip(conversationId: id, enabled: !locked, compact: true),
-        ChatModelChip(conversationId: id, enabled: !locked, compact: true),
+        ChatModelChip(
+          conversationId: id, enabled: !locked, compact: true, coding: widget.agentId == kEngineerAgentId,
+        ),
         AttachImageButton(conversationId: id, enabled: !locked),
         AttachDocumentButton(key: _documentButton, enabled: !locked),
       ],
