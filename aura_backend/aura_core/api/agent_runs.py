@@ -20,9 +20,11 @@ chose, and it is why a log line cannot leak a prompt.
 **Cancel is cooperative.** It stops *further* work: the run's budget gate refuses the next tool
 dispatch and the loop ends at the next pass boundary. A model call or tool already running
 finishes first. The turn then answers with what completed; a client that wants the stream gone
-also closes it. A run still ``running`` that no worker has touched for ``STALE_RUN_S`` was
-orphaned (its worker died): cancelling it closes it directly instead of waiting for a poll that
-will never come.
+also closes it.
+
+**Orphaned runs.** A run still ``running`` that no worker has touched for ``STALE_RUN_S`` lost its
+worker. Every read and the cancel route close it (:func:`reconcile_run`), so a client following
+``/logs`` stops instead of waiting for a step that will never come (FR-AG-10).
 
 **Ownership.** Every read and write takes the caller's user id; another person's run id is
 indistinguishable from one that does not exist (404). A service key has no runs.
@@ -37,7 +39,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from ..domain.agent_runs import AgentRunStatus
+from ..domain.agent_runs import AgentRun, AgentRunStatus
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..domain.identifiers import AgentRunId
 from ..kernel.active_turns import MAX_PAUSE_S
@@ -53,9 +55,27 @@ __all__ = [
     "STALE_RUN_S",
     "decode_run_cursor",
     "encode_run_cursor",
+    "reconcile_run",
+    "reconciled",
     "register_run_ops",
     "run_list_fingerprint",
 ]
+
+
+async def reconcile_run(run: AgentRun, *, store: Any, now: datetime, live_here: bool) -> AgentRun:
+    """``run`` unchanged, unless its worker died: then it is closed, saved and returned closed."""
+    if run.status != AgentRunStatus.RUNNING or live_here or now - run.updated_at <= timedelta(seconds=STALE_RUN_S):
+        return run
+    closed = run.with_(status=AgentRunStatus.CANCELLED, stop_reason="orphaned", finished_at=now, updated_at=now)
+    await store.save_run(closed)
+    return closed
+
+
+async def reconciled(container: Any, run: AgentRun) -> AgentRun:
+    """:func:`reconcile_run` as of now, with this process's knowledge of what it is executing."""
+    cancellation = getattr(container, "run_cancellation", None)
+    live_here = cancellation is not None and cancellation.is_live(run.user_id.value, run.id.value)
+    return await reconcile_run(run, store=container.agent_runs, now=datetime.now(timezone.utc), live_here=live_here)
 
 
 def run_list_fingerprint(
@@ -125,11 +145,14 @@ def register_run_ops(
             raise NotFoundError("run not found", details={"run_id": run_id})
         return run
 
+    async def read_run(caller: Any, run_id: str) -> Any:
+        return await reconciled(container, await owned_run(caller, run_id))
+
     @router.get("/agents/runs/{run_id}/status")
     async def run_status(request: Request, run_id: str, caller: Any = Depends(principal)) -> Any:
         """Just enough to poll: the status and what moved, without the steps."""
         await enforce_rate_limit(request, caller, "read")
-        run = await owned_run(caller, run_id)
+        run = await read_run(caller, run_id)
         return JSONResponse(content={
             "id": run.id.value, "status": run.status, "terminal": run.is_terminal,
             "agent_id": run.agent_id, "iterations": run.iterations, "tool_calls": run.tool_calls,
@@ -151,7 +174,7 @@ def register_run_ops(
         """The run's steps, oldest first. Pass the last ``seq`` back as ``after_seq`` to follow a
         live run; stop when ``terminal`` is true and ``next_after_seq`` is null."""
         await enforce_rate_limit(request, caller, "read")
-        run = await owned_run(caller, run_id)
+        run = await read_run(caller, run_id)
         steps = list(await store().list_steps(run.id, user_id=caller.user_id, limit=limit + 1, after_seq=after_seq))
         page, more = steps[:limit], len(steps) > limit
         return JSONResponse(content={
@@ -170,15 +193,11 @@ def register_run_ops(
                 f"this run already finished ({run.status})",
                 details={"reason": "already_finished", "status": run.status},
             )
-        cancellation = getattr(container, "run_cancellation", None)
-        now = datetime.now(timezone.utc)
-        live_here = cancellation is not None and cancellation.is_live(caller.user_id.value, run.id.value)
-        if not live_here and now - run.updated_at > timedelta(seconds=STALE_RUN_S):
-            # No worker has written this run for longer than any live run goes between saves: its
-            # worker died. There is nothing to signal, so close it.
-            closed = run.with_(status=AgentRunStatus.CANCELLED, stop_reason="orphaned", finished_at=now, updated_at=now)
-            await store().save_run(closed)
+        closed = await reconciled(container, run)
+        if closed.is_terminal:
+            # Its worker died: there is nothing to signal, and it is closed now.
             return JSONResponse(content={"id": run.id.value, "status": closed.status, "orphaned": True})
+        cancellation = getattr(container, "run_cancellation", None)
         if cancellation is None:
             raise ConflictError("runs cannot be cancelled on this deployment", details={"reason": "unavailable"})
         await cancellation.request(caller.user_id.value, run.id.value)
