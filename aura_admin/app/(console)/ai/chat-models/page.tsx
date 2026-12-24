@@ -154,7 +154,11 @@ export default function ChatModelsPage() {
 
   useEffect(() => {
     if (!isSuper) return;
-    api<ModelChoicesView>("/admin/model-choices").then(setView).catch((err: unknown) => setError(err));
+    let live = true;
+    api<ModelChoicesView>("/admin/model-choices")
+      .then((body) => { if (live) setView(body); })
+      .catch((err: unknown) => { if (live) setError(err); });
+    return () => { live = false; };
   }, [isSuper]);
 
   return (

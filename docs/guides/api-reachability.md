@@ -66,8 +66,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/blueprints/{version}/evaluate` | — | — | — | none | not needed by the console: it calls the same route per company, /admin/blueprint/{company}/...; this path is the default company's alias, kept for scripts and for a console older than companies (ADR-086) |
 | GET | `/api/v3/admin/blueprints/{version}/evaluation` | — | — | — | none | not needed by the console: it calls the same route per company, /admin/blueprint/{company}/...; this path is the default company's alias, kept for scripts and for a console older than companies (ADR-086) |
 | POST | `/api/v3/admin/blueprints/{version}/request-approval` | — | — | — | none | not needed by the console: it calls the same route per company, /admin/blueprint/{company}/...; this path is the default company's alias, kept for scripts and for a console older than companies (ADR-086) |
-| GET | `/api/v3/admin/client/update-policy` | — | `aura_admin/app/(console)/platform/app-versions/page.tsx:59` | — | called |  |
-| PUT | `/api/v3/admin/client/update-policy` | — | `aura_admin/app/(console)/platform/app-versions/page.tsx:159` | — | called |  |
+| GET | `/api/v3/admin/client/update-policy` | — | `aura_admin/app/(console)/platform/app-versions/page.tsx:61` | — | called |  |
+| PUT | `/api/v3/admin/client/update-policy` | — | `aura_admin/app/(console)/platform/app-versions/page.tsx:163` | — | called |  |
 | GET | `/api/v3/admin/cloud-retention` | — | `aura_admin/src/components/cloud-retention-card.tsx:52` | — | called |  |
 | POST | `/api/v3/admin/cloud-retention/run` | — | `aura_admin/src/components/cloud-retention-card.tsx:66` | — | called |  |
 | GET | `/api/v3/admin/companies` | — | `aura_admin/src/components/company-context.tsx:78` | — | called |  |
@@ -159,7 +159,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/admin/me` | — | `aura_admin/app/(console)/layout.tsx:24`, `aura_admin/app/api/auth/login/route.ts:47` (+2) | — | called |  |
 | GET | `/api/v3/admin/memory/index` | — | — | — | none | to wire: admin console page missing for this route |
 | POST | `/api/v3/admin/memory/reindex` | — | — | — | none | to wire: admin console page missing for this route |
-| GET | `/api/v3/admin/model-choices` | — | `aura_admin/app/(console)/ai/chat-models/page.tsx:157` | — | called |  |
+| GET | `/api/v3/admin/model-choices` | — | `aura_admin/app/(console)/ai/chat-models/page.tsx:158` | — | called |  |
 | PUT | `/api/v3/admin/model-choices` | — | `aura_admin/app/(console)/ai/chat-models/page.tsx:39` | — | called |  |
 | GET | `/api/v3/admin/model-monitor` | — | `aura_admin/src/components/model-monitor-card.tsx:34` | — | called |  |
 | POST | `/api/v3/admin/model-monitor/rebaseline` | — | `aura_admin/src/components/model-monitor-card.tsx:78` | — | called |  |
