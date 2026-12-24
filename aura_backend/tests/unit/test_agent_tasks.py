@@ -698,7 +698,8 @@ class TestHistory:
 
 class TestStatusAndLogs:
     def test_status_is_small_and_says_whether_to_keep_polling(self, client) -> None:
-        live, done = _run(minutes=0, status="running"), _run(minutes=1, status="cancelled")
+        live = _run(minutes=0, status="running", updated=datetime.now(timezone.utc))
+        done = _run(minutes=1, status="cancelled")
         _seed(client, live, done)
         body = client.get(f"/api/v3/agents/runs/{live.id.value}/status", headers=ALICE).json()
         assert body["status"] == "running" and body["terminal"] is False and body["finished_at"] is None
