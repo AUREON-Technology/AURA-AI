@@ -53,6 +53,8 @@ export const NAV_SECTIONS: NavSection[] = [
     tabs: [
       { href: "/ai/providers", label: "nav.providers" },
       { href: "/ai/models", label: "nav.models" },
+      // What people may pick for their chats, and its price line: GET /admin/model-choices needs Super Admin.
+      { href: "/ai/chat-models", label: "nav.chatModels", superAdminOnly: true },
       // The gateway's Cloudflare providers and the Workers AI catalog: control-center calls.
       { href: "/ai/workers-ai", label: "nav.workersAi", superAdminOnly: true },
       { href: "/ai/prompts", label: "nav.prompts" },
