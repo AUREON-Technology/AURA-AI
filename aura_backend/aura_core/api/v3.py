@@ -925,6 +925,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 earlier = None
             if earlier is None:
                 raise NotFoundError("run not found", details={"retry_of": payload.retry_of})
+            from .agent_runs import reconciled
+
+            earlier = await reconciled(container, earlier)
             if earlier.status not in AgentRunStatus.RETRYABLE:
                 raise ConflictError(
                     f"a run that is {earlier.status} cannot be retried",
