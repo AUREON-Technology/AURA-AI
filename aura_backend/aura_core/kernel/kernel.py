@@ -57,7 +57,7 @@ from ..domain.errors import (
 )
 from ..domain.events import TurnCompleted, TurnFailed, TurnStarted
 from ..domain.caller_context import CallerContext, split_context_text
-from ..domain.answer_sources import AnswerSource, answer_sources, rewrite_source_tags
+from ..domain.answer_sources import AnswerSource, PinnedSource, answer_sources, rewrite_source_tags
 from ..domain.skills import Skill, SkillDecision
 from ..domain.images import ImageInput
 from ..domain.connectors import Credential, connector_token_key
@@ -141,13 +141,15 @@ from ..planning.feedback import PlanFeedbackService
 from ..planning.modes import PlanDecision, decide_plan, normalise_mode
 from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
+from ..text import supports
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
 from ..tools.web_intent import has_strong_web_intent
 from .active_turns import ActiveTurns
 from ..planning.engine import follow_up_goal
 from ..planning.evidence import (
-    EvidenceDecision, EvidenceInput, has_freshness_cue, looks_self_contained, results_support_query,
+    EvidenceDecision, EvidenceInput, has_freshness_cue, is_small_talk, looks_self_contained,
+    results_support_query,
 )
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
 from .research_handoff import lacking_steps
@@ -1376,7 +1378,7 @@ class AIKernel:
         # are packing bookkeeping, and a caller validating citations (AR-5) must only ever
         # see documents and the context ids it sent.
         user_citations = self._resolve_citations(assembled, retrieval, user_facing=True)
-        sources = self._answer_sources(request, user_citations, retrieval, answer)
+        sources = self._answer_sources(request, user_citations, retrieval, cag_prefix, answer)
         return TurnResult(
             text=rewrite_source_tags(answer, sources),
             telemetry=telemetry,
@@ -2070,8 +2072,12 @@ class AIKernel:
                     # first; `refs` lets the app turn a copied source label in the text into [n].
                     "sources": [
                         src.as_dict()
-                        for src in self._answer_sources(request, visible_citations, retrieval, answer)
+                        for src in self._answer_sources(
+                            request, visible_citations, retrieval, cag_prefix, answer)
                     ],
+                    # 2026-12-24: how long the person waited, for the "N steps" line; the steps'
+                    # own times leave out searching, planning and writing the answer.
+                    "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
                     # ADR-076: the skill this turn used, and one found online awaiting approval.
                     "skill": _skill_summary(skill_decision),
                     "skill_proposal": _proposal_summary(skill_decision),
@@ -2258,6 +2264,8 @@ class AIKernel:
         async def retrieve() -> RetrievalResult | None:
             if skip_private or not (request.use_knowledge and deps.knowledge is not None):
                 return None
+            if is_small_talk(message):
+                return None  # "thanks" has no answer in a library, only chance word matches
             try:
                 return await deps.knowledge.retrieve(message, owner_id=request.knowledge_owner or request.user_id)
             except Exception:
@@ -2785,14 +2793,28 @@ class AIKernel:
 
     @staticmethod
     def _answer_sources(
-        request: TurnRequest, citations: Sequence[str], retrieval: RetrievalResult | None, answer: str,
+        request: TurnRequest, citations: Sequence[str], retrieval: RetrievalResult | None,
+        cag_prefix: Any, answer: str,
     ) -> tuple[AnswerSource, ...]:
         try:
+            answer = answer or ""
+            chunks = [getattr(c, "chunk", c) for c in retrieval.chunks] if retrieval is not None else []
+            small_talk = is_small_talk(request.message)
             return answer_sources(
                 list(citations),
-                chunks=retrieval.chunks if retrieval is not None else (),
+                chunks=chunks,
                 chat_files=request.chat_files_report,
-                answer=answer or "",
+                answer=answer,
+                supported={c.citation(): supports(answer, c.content) for c in chunks},
+                pinned=[
+                    PinnedSource(
+                        citation=citation, title=doc.title, is_global=doc.is_global,
+                        # A greeting is answered from no document, whatever language it is in.
+                        supported=False if small_talk else supports(answer, text),
+                    )
+                    for citation, doc, text in zip(
+                        cag_prefix.citations, cag_prefix.docs, cag_prefix.doc_texts())
+                ] if cag_prefix is not None else (),
             )
         except Exception:  # noqa: BLE001 -- the cards are presentation; never fail a turn for them
             logger.warning("answer sources could not be built", exc_info=True)

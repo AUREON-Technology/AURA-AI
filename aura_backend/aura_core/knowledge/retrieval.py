@@ -119,6 +119,20 @@ def sparse_terms(
 #: from the index too, and the IDF term already discounts them there.
 _INTERROGATIVES = frozenset("what which who whom whose when where why how".split())
 
+#: How a person asks, and the fillers around it, rather than what they ask about ("explain
+#: photosynthesis", "اشرح الجاذبية"), in the folded, light-stemmed form ``tokenize`` gives. Dropped from the *query* only, and only
+#: when something else is left: one of these words in a passage says nothing about its subject.
+_REQUEST_WORDS = frozenset(
+    "tell explain describe define show give me about please "
+    "اشرح اشرحلي عرف وضح احكي احكيلي قولي كلمني عايز عاوز ابغي ممكن مين ايه ازاي ليه امتي فين "
+    "ما ماذا كيف لماذا متي اين "
+    "كده كدا خلاص".split()
+)
+
+#: Words that stand in nearly every document, so never enough as the *only* shared word. The light
+#: stemmer turns "بعدين" (later) into "بعد" (after).
+_TOO_COMMON = frozenset("بعد قبل كل يوم after before more all day time".split())
+
 _ASCII_WORD = re.compile(r"[a-z]+")
 _VOWELS = frozenset("aeiouy")
 
@@ -395,9 +409,21 @@ class HeuristicReranker:
 
     Signals: proportion of query terms present (coverage), how tightly they cluster in the text
     (proximity), and a mild penalty for very long passages, which trivially contain more terms.
+
+    **One shared word is not a match** (2026-12-24). A three-word message that shared one word with a
+    passage scored about 0.41 against the engine's 0.35 floor, so "I finished the exams" listed
+    articles that merely say a study "finished with" a result. A passage now has to share two of
+    the message's content words. One is enough when the message has only one, or when it has two
+    and the passage keeps coming back to the shared one (``_REPEATS``), which is what a passage
+    *about* that word does. Anything less keeps its order but scores under the floor.
     """
 
     name = "heuristic"
+
+    #: How often a passage must repeat the only word it shares with a two-word message.
+    _REPEATS = 3
+    #: Keeps a one-word coincidence below the default floor: at most (0.3 + 0.15 + 0.1) / 2.
+    _COINCIDENCE = 0.5
 
     def __init__(self, *, coverage_weight: float = 0.6, proximity_weight: float = 0.3,
                  brevity_weight: float = 0.1) -> None:
@@ -411,6 +437,7 @@ class HeuristicReranker:
         # Question words dropped and English words light-stemmed on both sides (``_rerank_terms``);
         # the lexical index is untouched by this, so changing it needs no reindex.
         query_terms = set(_rerank_terms(query))
+        query_terms = (query_terms - _REQUEST_WORDS) or query_terms
         if not query_terms:
             return [(i, 0.0) for i in range(len(documents))][: top_k or len(documents)]
 
@@ -435,17 +462,25 @@ class HeuristicReranker:
                 proximity = 0.5
 
             brevity = 1.0 / (1.0 + math.log1p(len(tokens) / 100.0))
-            scored.append(
-                (
-                    index,
-                    self._coverage * coverage
-                    + self._proximity * min(proximity, 1.0)
-                    + self._brevity * brevity,
-                )
+            score = (
+                self._coverage * coverage
+                + self._proximity * min(proximity, 1.0)
+                + self._brevity * brevity
             )
+            if not self._is_match(len(query_terms), present, tokens):
+                score *= self._COINCIDENCE
+            scored.append((index, score))
 
         scored.sort(key=lambda item: item[1], reverse=True)
         return scored[: top_k] if top_k else scored
+
+    @classmethod
+    def _is_match(cls, query_size: int, present: set[str], tokens: Sequence[str]) -> bool:
+        if len(present) >= 2 or query_size == 1:
+            return True
+        if not present or query_size != 2 or present <= _TOO_COMMON:
+            return False
+        return tokens.count(next(iter(present))) >= cls._REPEATS
 
 
 def maximal_marginal_relevance(

@@ -16,6 +16,7 @@ from ..domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from ..domain.identifiers import DocumentId
 from ..domain.knowledge import (
     DEFAULT_ALLOWED_LICENSES,
     IndexIdentity,
@@ -24,8 +25,10 @@ from ..domain.knowledge import (
     SourceType,
     TrustTier,
 )
-from ..knowledge.source_retirement import documents_of_source, retire_source_documents
+from ..knowledge.content_policy import ALLOWED_KEY, HELD_KEY, is_adult_content
+from ..knowledge.source_retirement import active_documents, documents_of_source, retire_source_documents
 from ..learning.approval import ApprovalKind
+from ..learning.open_apis import MAX_TOPIC_CHARS, MAX_TOPICS, reads_topics, wikipedia_topics
 from ..learning.refresh_runs import RefreshRunTracker
 from ..mlops.model_registry import ModelStage
 from ..observability.logging import get_logger
@@ -73,6 +76,9 @@ def _source_payload(
             else None
         ),
     }
+    if source.owner_id is None and reads_topics(source):
+        # The topics a Wikipedia source reads, its own or the defaults (2026-12-24).
+        payload["topics"] = list(wikipedia_topics(source))
     if fetcher is not None:
         # Which reader the refresh uses for it: an official API ("api:arxiv"), the site reader
         # ("site": feed, sitemap or links) or the single page ("page"). Learning/source_router.py.
@@ -240,6 +246,19 @@ def register_admin_ops(
 
     class SourceTakedownRequest(BaseModel):
         reason: str = Field(min_length=3, max_length=500)
+
+    class SourceTopicsRequest(BaseModel):
+        # Empty puts the source back on the default topics.
+        topics: list[str] = Field(max_length=MAX_TOPICS)
+
+    class HeldArticleAllowRequest(BaseModel):
+        source_id: str = Field(min_length=1, max_length=128)
+        document_id: str = Field(min_length=1, max_length=512)
+        # False takes an earlier Allow back, so the article is held again.
+        allowed: bool = True
+
+    class HeldArticleRemoveRequest(BaseModel):
+        document_id: str = Field(min_length=1, max_length=512)
 
     class RefreshTriggerRequest(BaseModel):
         # A dry run is the default: it fetches and gates every source and reports what would be
@@ -673,6 +692,104 @@ def register_admin_ops(
             "source": _source_payload(updated, allowed) if updated else {"id": source_id},
             "retirement": retirement.as_dict(),
         })
+
+    @router.put("/admin/sources/{source_id}/topics")
+    async def set_source_topics(
+        request: Request, source_id: str, payload: SourceTopicsRequest, caller=Depends(principal),
+    ) -> JSONResponse:
+        """Choose what a Wikipedia source reads. Takes effect at the next refresh; articles already
+        stored stay."""
+        require_super_admin(caller)
+        source = await container.sources.get(source_id)
+        if source is None:
+            raise NotFoundError(f"unknown source {source_id!r}")
+        if source.owner_id is not None or not reads_topics(source):
+            raise ValidationError("only a Wikipedia source with no article, category or search reads topics")
+        topics = list(dict.fromkeys(" ".join(t.split()) for t in payload.topics if t.strip()))
+        if any(len(t) > MAX_TOPIC_CHARS or "\x00" in t for t in topics):
+            raise ValidationError(f"a topic is at most {MAX_TOPIC_CHARS} characters")
+        await container.sources.update_metadata(source_id, {"topics": topics})
+        await audit_admin(request, caller, "admin.source.topics", source_id, "ok", detail={"topics": topics})
+        updated = await container.sources.get(source_id)
+        return JSONResponse(content={
+            "source": _source_payload(updated, container.settings.knowledge.allowed_licenses)
+        })
+
+    # -- adult articles held back (knowledge/content_policy.py, 2026-12-24) ----------------
+
+    async def _all_sources() -> list[KnowledgeSource]:
+        listing = getattr(container.sources, "list_all", None)
+        return list(await (listing() if listing else container.sources.list_enabled()))
+
+    @router.get("/admin/knowledge/held-back")
+    async def held_back(caller=Depends(principal)) -> JSONResponse:
+        """The public library's adult articles: stored ones, hidden from every search, and ones the
+        last refresh did not store. ``allowed`` lists those a Super Admin let through."""
+        require_admin(caller)
+        sources = {s.id: s for s in await _all_sources() if s.owner_id is None}
+        allow = {str(d) for s in sources.values() for d in (s.metadata or {}).get(ALLOWED_KEY) or ()}
+        articles: dict[str, dict[str, Any]] = {}
+        async for document in active_documents(container.documents, owner_id=None):
+            if document.id.value in allow or is_adult_content(document.title, document.content):
+                source_id = str(document.metadata.get("source_id") or "")
+                articles[document.id.value] = {
+                    "document_id": document.id.value, "title": document.title,
+                    "uri": document.source_uri, "source_id": source_id, "stored": True,
+                    "can_allow": source_id in sources,
+                }
+        for source in sources.values():
+            for entry in (source.metadata or {}).get(HELD_KEY) or ():
+                if isinstance(entry, dict) and entry.get("id"):
+                    articles.setdefault(str(entry["id"]), {
+                        "document_id": str(entry["id"]), "title": str(entry.get("title") or ""),
+                        "uri": entry.get("uri"), "source_id": source.id, "stored": False, "can_allow": True,
+                    })
+        rows = sorted(articles.values(), key=lambda a: (a["source_id"], a["title"]))
+        return JSONResponse(content={
+            "articles": [a for a in rows if a["document_id"] not in allow],
+            "allowed": [a for a in rows if a["document_id"] in allow],
+        })
+
+    @router.post("/admin/knowledge/held-back/allow", dependencies=list(idempotent))
+    async def allow_held_article(
+        request: Request, payload: HeldArticleAllowRequest, caller=Depends(principal),
+    ) -> JSONResponse:
+        """Let one held article into search (every worker follows within a minute), or hold it again.
+        One the refresh did not store is stored by its next run."""
+        require_super_admin(caller)
+        source = await container.sources.get(payload.source_id)
+        if source is None or source.owner_id is not None:
+            raise NotFoundError(f"unknown library source {payload.source_id!r}")
+        allowed = [str(d) for d in (source.metadata or {}).get(ALLOWED_KEY) or () if str(d) != payload.document_id]
+        if payload.allowed:
+            allowed.append(payload.document_id)
+        await container.sources.update_metadata(source.id, {ALLOWED_KEY: allowed})
+        await audit_admin(
+            request, caller, "admin.library.allow" if payload.allowed else "admin.library.hold",
+            payload.document_id, "ok", detail={"source_id": source.id},
+        )
+        return JSONResponse(content={"document_id": payload.document_id, "allowed": payload.allowed})
+
+    @router.post("/admin/knowledge/held-back/remove", dependencies=list(idempotent))
+    async def remove_held_article(
+        request: Request, payload: HeldArticleRemoveRequest, caller=Depends(principal),
+    ) -> JSONResponse:
+        """Delete one held article from the library. Only a held one: this is not a way to delete
+        any document by id."""
+        require_super_admin(caller)
+        document = await container.documents.get(DocumentId(payload.document_id))
+        if document is None or document.owner_id is not None:
+            raise NotFoundError("that article is not in the public library")
+        if not is_adult_content(document.title, document.content):
+            raise ValidationError("that article is not held back")
+        chunks = await container.knowledge.delete_document(document.id, owner_id=None)
+        if container.cag is not None:
+            await container.cag.invalidate(None)
+        await audit_admin(
+            request, caller, "admin.library.remove", document.id.value, "ok",
+            detail={"title": document.title, "chunks_removed": chunks},
+        )
+        return JSONResponse(content={"document_id": document.id.value, "removed": True})
 
     @router.post("/admin/knowledge/documents/{document_id}/cag-pin")
     async def admin_pin_cag(

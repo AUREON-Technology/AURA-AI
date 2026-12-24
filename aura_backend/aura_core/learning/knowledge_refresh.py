@@ -5,7 +5,7 @@ that source passes the content gates; the index is rebuilt and gated only when t
 (or the index layout) has changed.**
 
 ```
-per source (3 at a time):  fetch -> validate -> dedupe -> assess (writes nothing)
+per source (3 at a time):  fetch -> adult content left out (global sources) -> validate -> dedupe -> assess (writes nothing)
                            -> content gate: quarantine rate, shrink      <- a failing source is HELD
                            -> apply: ingest (clean, guard, embed, index, graph)
 once, afterwards:          index current for the embedder?  yes -> done
@@ -46,6 +46,8 @@ from ..domain.knowledge import (
     SourceType,
     TrustTier,
 )
+from ..knowledge.content_policy import ALLOWED_KEY, HELD_KEY, is_adult_content
+from ..knowledge.engine import derive_document_id
 from ..knowledge.index_manager import GateResult
 from ..knowledge.refresh_gate import RefreshContentGate
 from ..observability.logging import LogContext, get_logger
@@ -58,6 +60,9 @@ logger = get_logger("learning.refresh")
 #: The outcome error of a global source refused before any fetch because nobody has approved its
 #: licence for the global corpus. An administrator's pending decision, not a failure of the job.
 LICENSE_NOT_APPROVED = "license_not_approved"
+
+#: How many held articles a source's console list keeps.
+_MAX_ADULT_LISTED = 200
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +84,8 @@ class SourceOutcome:
     #: Which reader fetched it (``api:arxiv``, ``site:sitemap``, ``page``...), so the report
     #: shows how each source was read (learning/source_router.py, 2026-12-14).
     fetcher: str | None = None
+    #: Articles not stored because they are adult content (``knowledge/content_policy.py``).
+    adult: int = 0
 
     @property
     def ok(self) -> bool:
@@ -183,6 +190,7 @@ class RefreshReport:
                     "skipped_duplicate": s.skipped_duplicate,
                     "quarantined": s.quarantined, "failed": s.failed, "error": s.error,
                     "held": list(s.held), "would_apply": s.would_apply, "fetcher": s.fetcher,
+                    "adult": s.adult,
                 }
                 for s in self.sources
             ],
@@ -198,6 +206,8 @@ class _Staged:
     duplicate: int = 0
     error: str | None = None
     fetcher: str | None = None
+    #: ``{"id", "title", "uri"}`` of each adult article left out.
+    adult: list[dict[str, str]] = field(default_factory=list)
     items: list[tuple[FetchedDocument, Any]] = field(default_factory=list)
 
     @property
@@ -351,6 +361,8 @@ class KnowledgeRefreshPipeline:
         staged = await self._stage_source(source, budget)
         if staged.error is not None:
             return SourceOutcome(source_id=source.id, error=staged.error, fetcher=staged.fetcher)
+        if not dry_run:
+            await self._note_adult(source, staged)
 
         verdict = self._gate_source(staged)
         if not verdict.passed:
@@ -362,7 +374,7 @@ class KnowledgeRefreshPipeline:
                 source_id=source.id, fetched=staged.fetched,
                 skipped_unchanged=staged.unchanged, skipped_duplicate=staged.duplicate,
                 quarantined=staged.quarantined, failed=staged.failed, held=verdict.failures,
-                fetcher=staged.fetcher,
+                fetcher=staged.fetcher, adult=len(staged.adult),
             )
 
         if dry_run:
@@ -370,9 +382,21 @@ class KnowledgeRefreshPipeline:
                 source_id=source.id, fetched=staged.fetched,
                 skipped_unchanged=staged.unchanged, skipped_duplicate=staged.duplicate,
                 quarantined=staged.quarantined, failed=staged.failed,
-                would_apply=len(staged.items) - staged.unchanged, fetcher=staged.fetcher,
+                would_apply=len(staged.items) - staged.unchanged, fetcher=staged.fetcher, adult=len(staged.adult),
             )
         return await self._apply_source(source, staged)
+
+    async def _note_adult(self, source: KnowledgeSource, staged: _Staged) -> None:
+        """Keep the list of what was held back on the source, where the console shows it. The list
+        is the last run's: an article a later run no longer meets drops off it."""
+        held = staged.adult[:_MAX_ADULT_LISTED]
+        if held == list((source.metadata or {}).get(HELD_KEY) or []):
+            return
+        try:
+            await self._registry.update_metadata(source.id, {HELD_KEY: held})
+        except Exception as exc:  # noqa: BLE001 -- the articles are out either way
+            logger.warning("could not record the held articles",
+                           extra={"source": source.id, "error": type(exc).__name__})
 
     @staticmethod
     def _ingest_arguments(source: KnowledgeSource, document: FetchedDocument) -> dict[str, Any]:
@@ -421,7 +445,19 @@ class KnowledgeRefreshPipeline:
             # The reader's own, more exact name: "site" becomes "site:sitemap" once it has run.
             staged.fetcher = str(documents[0].metadata["fetcher"])
 
+        # Only the library everyone reads: a person's or a project's own documents are theirs.
+        judged = source.owner_id is None
+        allowed = set((source.metadata or {}).get(ALLOWED_KEY) or ())
+
         for document in documents:
+            if judged and is_adult_content(document.title, document.content):
+                document_id = (document.document_id or derive_document_id(document.title, None)).value
+                if document_id not in allowed:
+                    staged.fetched += 1
+                    staged.adult.append({
+                        "id": document_id, "title": document.title, "uri": document.uri or source.uri,
+                    })
+                    continue
             if not budget.take():
                 logger.warning("refresh document budget exhausted", extra={"source": source.id})
                 break
@@ -492,7 +528,7 @@ class KnowledgeRefreshPipeline:
         # A source whose every document failed to validate or ingest has not been refreshed, so its
         # timestamp must not say it was: `last_success_at` is what an operator reads to decide
         # whether a source is alive. Nothing to apply at all is not a failure.
-        if not (staged.fetched > 0 and ingested + unchanged == 0):
+        if not (staged.fetched > len(staged.adult) and ingested + unchanged == 0):
             await self._registry.record_success(source.id, cursor=None, at=datetime.now(timezone.utc))
         return SourceOutcome(
             source_id=source.id,
@@ -502,7 +538,7 @@ class KnowledgeRefreshPipeline:
             skipped_duplicate=staged.duplicate,
             quarantined=quarantined,
             failed=staged.failed + failed,
-            fetcher=staged.fetcher,
+            fetcher=staged.fetcher, adult=len(staged.adult),
         )
 
     # -- index phase -------------------------------------------------------------------

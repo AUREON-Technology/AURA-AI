@@ -20,13 +20,13 @@ Depends on the ``DocumentStore`` port and an engine's ``delete_document`` only.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, AsyncIterator
 
 from ..domain.identifiers import UserId
 from ..domain.knowledge import Document
 from ..observability.logging import get_logger
 
-__all__ = ["RetirementReport", "documents_of_source", "retire_source_documents"]
+__all__ = ["RetirementReport", "active_documents", "documents_of_source", "retire_source_documents"]
 
 logger = get_logger("knowledge.retirement")
 
@@ -65,6 +65,19 @@ def _belongs_to(document: Document, source_id: str) -> bool:
     return document.id.value == f"{source_id}:root"
 
 
+async def active_documents(store: Any, *, owner_id: UserId | None) -> AsyncIterator[Document]:
+    """Every active document of one corpus (``None``: global), a page at a time, so a caller that
+    only looks never holds the whole corpus in memory."""
+    offset = 0
+    while offset < _MAX_DOCUMENTS:
+        page = await store.list_active(owner_id=owner_id, limit=_PAGE, offset=offset)
+        for document in page:
+            yield document
+        if len(page) < _PAGE:
+            return
+        offset += _PAGE
+
+
 async def documents_of_source(
     store: Any, source_id: str, *, owner_id: UserId | None
 ) -> list[Document]:
@@ -73,17 +86,10 @@ async def documents_of_source(
     Every page is read before the caller deletes anything, because deleting while paging would
     shift the offsets and skip documents.
     """
-    found: list[Document] = []
-    offset = 0
-    while offset < _MAX_DOCUMENTS:
-        page = await store.list_active(owner_id=owner_id, limit=_PAGE, offset=offset)
-        if not page:
-            break
-        found.extend(document for document in page if _belongs_to(document, source_id))
-        if len(page) < _PAGE:
-            break
-        offset += _PAGE
-    return found
+    return [
+        document async for document in active_documents(store, owner_id=owner_id)
+        if _belongs_to(document, source_id)
+    ]
 
 
 async def retire_source_documents(

@@ -62,6 +62,7 @@ from .execution.confirmations import PendingConfirmationStore
 from .execution.engine import ExecutionEngine
 from .history import RunSearchIndex, UsageLedger
 from .knowledge.chunking import ChunkingConfig
+from .knowledge.content_policy import ALLOWED_KEY, LibraryPolicy
 from .knowledge.engine import KnowledgeEngine
 from .knowledge.extraction import RuleEntityExtractor
 from .knowledge.index_manager import IndexManager, PromotionGate
@@ -423,6 +424,7 @@ class Container:
         self.global_corpus = self._build_global_corpus()
         self.knowledge = KnowledgeEngine(
             global_corpus=self.global_corpus,
+            library_policy=LibraryPolicy(documents=self.documents, allowed=self._allowed_articles),
             documents=self.documents,
             vectors=self.vectors,
             embedder=self.embedder,
@@ -1157,6 +1159,15 @@ class Container:
             f"embedding provider {name!r} is not configured",
             details={"known": [p.name for p in self.settings.llm.providers]},
         )
+
+    async def _allowed_articles(self) -> list[str]:
+        """The held articles a Super Admin let back into search (``knowledge/content_policy.py``)."""
+        listing = getattr(self.sources, "list_all", None)
+        sources = await (listing() if listing else self.sources.list_enabled())
+        return [
+            str(document_id) for source in sources if source.owner_id is None
+            for document_id in (source.metadata or {}).get(ALLOWED_KEY) or ()
+        ]
 
     def _build_global_corpus(self) -> Any:
         """The global corpus on Qdrant Cloud Inference, or ``None`` in the default local mode
