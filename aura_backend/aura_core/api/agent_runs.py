@@ -44,9 +44,10 @@ from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..domain.identifiers import AgentRunId
 from ..kernel.active_turns import MAX_PAUSE_S
 
-#: A ``running`` run untouched for this long has lost its worker. The loop saves on every step and
-#: its own deadline defaults to 600 s, so a live run is rewritten far more often than this.
-#: A run held by a pause is not saved either, for up to ``MAX_PAUSE_S``, so that is added (AG-025).
+#: A ``running`` run untouched for this long, that no worker reports alive, has lost its worker. The
+#: loop saves only between passes and a pause holds it for up to ``MAX_PAUSE_S`` (AG-025), so age alone
+#: proves nothing: ``RunCancellation.is_alive`` is what protects a long run. The age is the grace for a
+#: run no alive key was ever written for.
 STALE_RUN_S = 900 + int(MAX_PAUSE_S)
 DEFAULT_LOGS_LIMIT = 200
 MAX_LOGS_LIMIT = 500
@@ -62,9 +63,9 @@ __all__ = [
 ]
 
 
-async def reconcile_run(run: AgentRun, *, store: Any, now: datetime, live_here: bool) -> AgentRun:
+async def reconcile_run(run: AgentRun, *, store: Any, now: datetime, live: bool) -> AgentRun:
     """``run`` unchanged, unless its worker died: then it is closed, saved and returned closed."""
-    if run.status != AgentRunStatus.RUNNING or live_here or now - run.updated_at <= timedelta(seconds=STALE_RUN_S):
+    if run.status != AgentRunStatus.RUNNING or live or now - run.updated_at <= timedelta(seconds=STALE_RUN_S):
         return run
     closed = run.with_(status=AgentRunStatus.CANCELLED, stop_reason="orphaned", finished_at=now, updated_at=now)
     await store.save_run(closed)
@@ -72,10 +73,12 @@ async def reconcile_run(run: AgentRun, *, store: Any, now: datetime, live_here: 
 
 
 async def reconciled(container: Any, run: AgentRun) -> AgentRun:
-    """:func:`reconcile_run` as of now, with this process's knowledge of what it is executing."""
+    """:func:`reconcile_run` as of now, asking which runs any worker is still executing."""
+    if run.status != AgentRunStatus.RUNNING:
+        return run
     cancellation = getattr(container, "run_cancellation", None)
-    live_here = cancellation is not None and cancellation.is_live(run.user_id.value, run.id.value)
-    return await reconcile_run(run, store=container.agent_runs, now=datetime.now(timezone.utc), live_here=live_here)
+    live = cancellation is not None and await cancellation.is_alive(run.user_id.value, run.id.value)
+    return await reconcile_run(run, store=container.agent_runs, now=datetime.now(timezone.utc), live=live)
 
 
 def run_list_fingerprint(

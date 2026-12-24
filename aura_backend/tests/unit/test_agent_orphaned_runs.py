@@ -5,6 +5,7 @@ Before, only *cancel* closed such a run, so a client following ``/logs`` never s
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -14,6 +15,7 @@ from aura_core.api import Principal, build_app
 from aura_core.api.agent_runs import STALE_RUN_S
 from aura_core.domain.agent_runs import AgentRun, AgentRunStatus
 from aura_core.domain.identifiers import AgentRunId, UserId
+from aura_core.execution.cancellation import RunCancellation
 
 ALICE = {"Authorization": "Bearer alice"}
 
@@ -70,3 +72,30 @@ async def test_a_quiet_run_this_server_is_executing_stays_running(client, contai
         assert _read(client, run.id.value, "status")["status"] == "running"
     finally:
         await watch.close()
+
+
+@pytest.mark.parametrize("cancel_asked", [False, True])
+async def test_a_quiet_run_another_server_is_executing_stays_running(client, container, cancel_asked) -> None:
+    # A long tool or a pause can leave the run row unsaved past STALE_RUN_S (the loop saves once a pass).
+    run = await _running(container, silent_for_s=STALE_RUN_S + 60)
+    other_server = RunCancellation(container.cache_backend, poll_interval_s=0.01)
+    if cancel_asked:  # a cancelled run still finishes its current step
+        await other_server.request("alice", run.id.value)
+
+    watch = other_server.watch("alice", run.id.value)
+    try:
+        await asyncio.sleep(0.05)
+        assert _read(client, run.id.value, "status")["status"] == "running"
+    finally:
+        await watch.close()
+
+
+async def test_a_run_stays_running_when_the_cache_cannot_answer(client, container, monkeypatch) -> None:
+    run = await _running(container, silent_for_s=STALE_RUN_S + 60)
+
+    async def down(key):
+        raise ConnectionError("cache is down")
+
+    monkeypatch.setattr(container.cache_backend, "get", down)
+
+    assert await container.run_cancellation.is_alive("alice", run.id.value) is True
