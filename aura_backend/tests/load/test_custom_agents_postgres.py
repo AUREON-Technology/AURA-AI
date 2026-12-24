@@ -180,3 +180,18 @@ async def test_the_two_stores_agree_on_the_rules(database_url) -> None:
         assert await drive(real) == await drive(memory)
     finally:
         await pool.close()
+
+
+async def test_an_update_compares_and_sets_on_updated_at(store) -> None:
+    pg, _ = store
+    from datetime import timedelta
+
+    agent = await pg.create(_agent(), limit=5)
+    later = NOW + timedelta(seconds=1)
+    edits = [pg.update(replace(agent, instruction=text, updated_at=later), expected_updated_at=NOW)
+             for text in ("one", "two")]
+
+    outcomes = await asyncio.gather(*edits, return_exceptions=True)
+
+    refused = [o for o in outcomes if isinstance(o, CustomAgentConflict)]
+    assert len(refused) == 1 and refused[0].reason == "stale", outcomes

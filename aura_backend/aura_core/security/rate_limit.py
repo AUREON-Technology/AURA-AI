@@ -45,6 +45,7 @@ ROUTE_COSTS: Mapping[str, int] = {
     "voice_live": 12,  # STT + full chat turn + N synthesis subprocesses
     "agent": 20,     # planning and tool execution can multiply generations
     "admin": 2,
+    "cancel": 2,     # a state change with its own budget, see SlidingWindowRateLimiter.check_cancel
 }
 
 
@@ -171,6 +172,18 @@ class SlidingWindowRateLimiter:
         return RateLimitDecision(
             allowed=True, limit=policy.limit, remaining=remaining, scope=scope
         )
+
+    async def check_cancel(self, *, user_key: str) -> RateLimitDecision:
+        """Stopping one's own work draws on a budget of its own (AG-110).
+
+        Every class in :meth:`check_all` counts against the same per-user window, so a client that
+        had polled its way to the limit could not stop the run it was polling. Sized like the
+        ``user`` budget, so it stays bounded."""
+        policy = self._policies.get("user")
+        if policy is None:
+            return RateLimitDecision(allowed=True, limit=0, remaining=0, scope="cancel")
+        return await self.check_limit(key=user_key, scope="cancel", limit=policy.limit,
+                                      cost=ROUTE_COSTS["cancel"], window_s=policy.window_s)
 
     async def check_all(
         self, *, user_key: str | None, ip_key: str | None, route_class: str

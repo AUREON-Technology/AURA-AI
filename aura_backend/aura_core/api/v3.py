@@ -701,11 +701,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             return
         if rate_limiter is None or not settings.security.rate_limit_enabled:
             return
-        decision = await rate_limiter.check_all(
-            user_key=caller.user_id.value,
-            ip_key=client_ip(request),
-            route_class=route_class,
-        )
+        if route_class == "cancel":
+            decision = await rate_limiter.check_cancel(user_key=caller.user_id.value)
+        else:
+            decision = await rate_limiter.check_all(
+                user_key=caller.user_id.value,
+                ip_key=client_ip(request),
+                route_class=route_class,
+            )
         if not decision.allowed:
             raise HTTPException(
                 status_code=429,
@@ -2778,6 +2781,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         """Cancel one background sub-task. A finished one is returned unchanged; another person's id is
         indistinguishable from one that does not exist."""
         _refuse_service_key(caller, "cancel a person's background task")
+        await enforce_rate_limit(request, caller, "cancel")
         task = await _subtasks().cancel(caller.user_id.value, task_id)
         if task is None:
             raise NotFoundError("no such background task")

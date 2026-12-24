@@ -964,7 +964,7 @@ def register_agent_task_ops(
         """Cancel a task. Idempotent: cancelling a finished task changes nothing and says so.
         A running task is stopped (``cancelled`` once its turn unwinds, normally at once; on a
         different server it is flagged ``cancel_requested`` and stops within a few seconds)."""
-        await enforce_rate_limit(request, caller, "read")
+        await enforce_rate_limit(request, caller, "cancel")
         queue = _queue()
         task = await _owned(caller, task_id)
         if task.is_terminal:

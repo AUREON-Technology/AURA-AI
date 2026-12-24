@@ -8,6 +8,8 @@ against each other: names are unique per owner ignoring case, and the limit is c
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from ..domain.custom_agents import CustomAgent, CustomAgentConflict
 from ..domain.identifiers import UserId
 
@@ -39,10 +41,12 @@ class InMemoryCustomAgentStore:
         self._rows[(agent.owner_id.value, agent.id)] = agent
         return agent
 
-    async def update(self, agent: CustomAgent) -> CustomAgent | None:
+    async def update(self, agent: CustomAgent, *, expected_updated_at: datetime | None = None) -> CustomAgent | None:
         key = (agent.owner_id.value, agent.id)
         if key not in self._rows:
             return None
+        if expected_updated_at is not None and self._rows[key].updated_at != expected_updated_at:
+            raise CustomAgentConflict("stale", "the agent was changed since you read it")
         if any(a.id != agent.id and a.name.casefold() == agent.name.casefold() for a in self._owned(agent.owner_id)):
             raise CustomAgentConflict("name", "you already have an agent with this name")
         self._rows[key] = agent

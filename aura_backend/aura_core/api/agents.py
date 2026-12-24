@@ -74,6 +74,7 @@ def register_agent_ops(
     Depends: Any,
     JSONResponse: Any,
 ) -> None:
+    from fastapi import Header
     from pydantic import BaseModel, ConfigDict, Field
 
     from ..security.rate_limit import SlidingWindowRateLimiter
@@ -250,12 +251,25 @@ def register_agent_ops(
         ))
         return JSONResponse(status_code=201, content=agent.as_dict())
 
-    async def rewrite(caller: Any, agent_id: str, *, fields: dict[str, Any]) -> Any:
+    def expected_version(if_match: str | None, current: CustomAgent) -> datetime | None:
+        """The ``updated_at`` the client read (``If-Match``), or ``None`` when it sent no header."""
+        if if_match is None:
+            return None
+        try:
+            seen = datetime.fromisoformat(if_match.strip().strip('"').replace("Z", "+00:00"))
+        except ValueError:
+            seen = None
+        if seen != current.updated_at:
+            raise ConflictError("the agent was changed since you read it", details={"reason": "stale"})
+        return seen
+
+    async def rewrite(caller: Any, agent_id: str, *, fields: dict[str, Any], if_match: str | None) -> Any:
         """Apply ``fields`` (already the new values) to the caller's custom agent and store it."""
         refuse_builtin(caller, agent_id)
         user = person_only(caller)
         await write_budget(caller)
         current = await owned(caller, agent_id)
+        expected = expected_version(if_match, current)
         base = builtin(caller, current.base_agent_id)
         if base is None:  # the persona it was built on no longer exists: it cannot run, so it cannot be edited into health
             raise ConflictError("this agent's base persona no longer exists", details={"base_agent": current.base_agent_id})
@@ -271,7 +285,7 @@ def register_agent_ops(
             created_at=current.created_at, updated_at=datetime.now(timezone.utc), **merged,
         )
         try:
-            stored = await store.update(replacement)
+            stored = await store.update(replacement, expected_updated_at=expected)
         except CustomAgentConflict as exc:
             raise ConflictError(exc.message, details={"reason": exc.reason}) from None
         if stored is None:
@@ -279,7 +293,10 @@ def register_agent_ops(
         return JSONResponse(content=stored.as_dict())
 
     @router.patch("/agents/{agent_id}", dependencies=idempotent)
-    async def update_agent(agent_id: str, payload: UpdateAgent, caller: Any = Depends(principal)) -> Any:
+    async def update_agent(
+        agent_id: str, payload: UpdateAgent, caller: Any = Depends(principal),
+        if_match: str | None = Header(default=None, max_length=64),
+    ) -> Any:
         sent = payload.model_fields_set
         if not sent:
             raise ValidationError("send at least one field", details={"field": None})
@@ -294,11 +311,14 @@ def register_agent_ops(
             fields["allowed_tools"] = check_field(lambda: clean_tools(payload.allowed_tools))
         if "risk_ceiling" in sent:
             fields["risk_ceiling"] = payload.risk_ceiling
-        return await rewrite(caller, agent_id, fields=fields)
+        return await rewrite(caller, agent_id, fields=fields, if_match=if_match)
 
     @router.put("/agents/{agent_id}/config", dependencies=idempotent)
-    async def configure_agent(agent_id: str, payload: ConfigureAgent, caller: Any = Depends(principal)) -> Any:
-        return await rewrite(caller, agent_id, fields={
+    async def configure_agent(
+        agent_id: str, payload: ConfigureAgent, caller: Any = Depends(principal),
+        if_match: str | None = Header(default=None, max_length=64),
+    ) -> Any:
+        return await rewrite(caller, agent_id, if_match=if_match, fields={
             "instruction": check_field(lambda: clean_instruction(payload.instruction)),
             "allowed_tools": check_field(lambda: clean_tools(payload.allowed_tools)),
             "risk_ceiling": payload.risk_ceiling,
