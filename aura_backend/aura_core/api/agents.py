@@ -58,6 +58,7 @@ from ..domain.errors import (
     ValidationError,
 )
 from ..domain.tools import ToolSensitivity
+from .agent_audit import audit_agent_action
 
 #: Writes per person per minute. Small on purpose: a person edits an agent by hand.
 WRITES_PER_MINUTE = 30
@@ -74,7 +75,7 @@ def register_agent_ops(
     Depends: Any,
     JSONResponse: Any,
 ) -> None:
-    from fastapi import Header
+    from fastapi import Header, Request
     from pydantic import BaseModel, ConfigDict, Field
 
     from ..security.rate_limit import SlidingWindowRateLimiter
@@ -221,6 +222,12 @@ def register_agent_ops(
         except CustomAgentConflict as exc:
             raise ConflictError(exc.message, details={"reason": exc.reason}) from None
 
+    async def audit(request: Any, caller: Any, action: str, agent_id: str, fields: Any = (), **extra: Any) -> None:
+        await audit_agent_action(
+            container, request, caller, action, resource=f"custom_agent:{agent_id}",
+            detail={"agent_id": agent_id, "fields": sorted(fields), **extra},
+        )
+
     # -- routes ----------------------------------------------------------------------------
     # Registered after `/agents/runs`, which is a literal path and must keep winning over `{agent_id}`.
 
@@ -233,7 +240,7 @@ def register_agent_ops(
         return JSONResponse(content=agent.as_dict())
 
     @router.post("/agents", status_code=201, dependencies=idempotent)
-    async def create_agent(payload: CreateAgent, caller: Any = Depends(principal)) -> Any:
+    async def create_agent(request: Request, payload: CreateAgent, caller: Any = Depends(principal)) -> Any:
         user = person_only(caller)
         await write_budget(caller)
         base = check_base(caller, payload.base_agent)
@@ -249,6 +256,7 @@ def register_agent_ops(
             base_agent_id=base.id, instruction=instruction, allowed_tools=tools, risk_ceiling=risk,
             created_at=now, updated_at=now,
         ))
+        await audit(request, caller, "create", agent.id, payload.model_fields_set)
         return JSONResponse(status_code=201, content=agent.as_dict())
 
     def expected_version(if_match: str | None, current: CustomAgent) -> datetime | None:
@@ -263,7 +271,9 @@ def register_agent_ops(
             raise ConflictError("the agent was changed since you read it", details={"reason": "stale"})
         return seen
 
-    async def rewrite(caller: Any, agent_id: str, *, fields: dict[str, Any], if_match: str | None) -> Any:
+    async def rewrite(
+        request: Any, caller: Any, agent_id: str, *, action: str, fields: dict[str, Any], if_match: str | None,
+    ) -> Any:
         """Apply ``fields`` (already the new values) to the caller's custom agent and store it."""
         refuse_builtin(caller, agent_id)
         user = person_only(caller)
@@ -290,11 +300,12 @@ def register_agent_ops(
             raise ConflictError(exc.message, details={"reason": exc.reason}) from None
         if stored is None:
             raise NotFoundError("agent not found", details={"agent_id": agent_id})
+        await audit(request, caller, action, agent_id, fields)
         return JSONResponse(content=stored.as_dict())
 
     @router.patch("/agents/{agent_id}", dependencies=idempotent)
     async def update_agent(
-        agent_id: str, payload: UpdateAgent, caller: Any = Depends(principal),
+        request: Request, agent_id: str, payload: UpdateAgent, caller: Any = Depends(principal),
         if_match: str | None = Header(default=None, max_length=64),
     ) -> Any:
         sent = payload.model_fields_set
@@ -311,30 +322,31 @@ def register_agent_ops(
             fields["allowed_tools"] = check_field(lambda: clean_tools(payload.allowed_tools))
         if "risk_ceiling" in sent:
             fields["risk_ceiling"] = payload.risk_ceiling
-        return await rewrite(caller, agent_id, fields=fields, if_match=if_match)
+        return await rewrite(request, caller, agent_id, action="update", fields=fields, if_match=if_match)
 
     @router.put("/agents/{agent_id}/config", dependencies=idempotent)
     async def configure_agent(
-        agent_id: str, payload: ConfigureAgent, caller: Any = Depends(principal),
+        request: Request, agent_id: str, payload: ConfigureAgent, caller: Any = Depends(principal),
         if_match: str | None = Header(default=None, max_length=64),
     ) -> Any:
-        return await rewrite(caller, agent_id, if_match=if_match, fields={
+        return await rewrite(request, caller, agent_id, action="configure", if_match=if_match, fields={
             "instruction": check_field(lambda: clean_instruction(payload.instruction)),
             "allowed_tools": check_field(lambda: clean_tools(payload.allowed_tools)),
             "risk_ceiling": payload.risk_ceiling,
         })
 
     @router.delete("/agents/{agent_id}", dependencies=idempotent)
-    async def delete_agent(agent_id: str, caller: Any = Depends(principal)) -> Any:
+    async def delete_agent(request: Request, agent_id: str, caller: Any = Depends(principal)) -> Any:
         refuse_builtin(caller, agent_id)
         user = person_only(caller)
         await write_budget(caller)
         if not (is_custom_agent_id(agent_id) and await store.delete(user, agent_id)):
             raise NotFoundError("agent not found", details={"agent_id": agent_id})
+        await audit(request, caller, "delete", agent_id)
         return JSONResponse(content={"deleted": True, "id": agent_id})
 
     @router.post("/agents/{agent_id}/clone", status_code=201, dependencies=idempotent)
-    async def clone_agent(agent_id: str, payload: CloneAgent | None = None, caller: Any = Depends(principal)) -> Any:
+    async def clone_agent(request: Request, agent_id: str, payload: CloneAgent | None = None, caller: Any = Depends(principal)) -> Any:
         user = person_only(caller)
         await write_budget(caller)
         requested = check_field(lambda: clean_name(payload.name)) if payload is not None and payload.name is not None else None
@@ -368,5 +380,6 @@ def register_agent_ops(
                 if exc.reason == "name" and index + 1 < len(candidates):
                     continue  # a default name that is taken: try the next suffix
                 raise ConflictError(exc.message, details={"reason": exc.reason}) from None
+            await audit(request, caller, "clone", created.id, source_agent_id=agent_id)
             return JSONResponse(status_code=201, content=created.as_dict())
         raise ConflictError("could not find a free name for the copy; send one", details={"reason": "name"})

@@ -43,6 +43,7 @@ from ..domain.agent_runs import AgentRun, AgentRunStatus
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..domain.identifiers import AgentRunId
 from ..kernel.active_turns import MAX_PAUSE_S
+from .agent_audit import audit_agent_action
 
 #: A ``running`` run untouched for this long has lost its worker. The loop saves on every step and
 #: its own deadline defaults to 600 s, so a live run is rewritten far more often than this.
@@ -193,14 +194,22 @@ def register_run_ops(
                 f"this run already finished ({run.status})",
                 details={"reason": "already_finished", "status": run.status},
             )
+        async def audit(**extra: Any) -> None:
+            await audit_agent_action(
+                container, request, caller, "run_cancel", resource=f"agent_run:{run.id.value}",
+                detail={"run_id": run.id.value, **extra},
+            )
+
         closed = await reconciled(container, run)
         if closed.is_terminal:
             # Its worker died: there is nothing to signal, and it is closed now.
+            await audit(orphaned=True)
             return JSONResponse(content={"id": run.id.value, "status": closed.status, "orphaned": True})
         cancellation = getattr(container, "run_cancellation", None)
         if cancellation is None:
             raise ConflictError("runs cannot be cancelled on this deployment", details={"reason": "unavailable"})
         await cancellation.request(caller.user_id.value, run.id.value)
+        await audit()
         return JSONResponse(status_code=202, content={
             "id": run.id.value, "status": "cancel_requested", "current_status": run.status,
             "effective": "at the next step boundary",
