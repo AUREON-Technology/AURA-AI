@@ -95,6 +95,7 @@ GET /api/v3/admin/customers/{workspace_id}/payments  query=before,limit  body=- 
 GET /api/v3/admin/engineer/activity  query=hours,limit  body=-  ok=200=untyped
 GET /api/v3/admin/generated-media  query=-  body=-  ok=200=GeneratedMediaOverview
 GET /api/v3/admin/indexes  query=-  body=-  ok=200=untyped
+GET /api/v3/admin/knowledge/held-back  query=-  body=-  ok=200=HeldBackReply
 GET /api/v3/admin/learning/datasets/{digest}  query=format  body=-  ok=200=untyped
 GET /api/v3/admin/learning/jobs  query=-  body=-  ok=200=untyped
 GET /api/v3/admin/learning/jobs/{job_id}  query=-  body=-  ok=200=untyped
@@ -297,6 +298,8 @@ POST /api/v3/admin/index/rebuild  query=background  body=-  ok=200=untyped
 POST /api/v3/admin/index/reconcile  query=background,repair,store  body=-  ok=200=VectorReconcileResult
 POST /api/v3/admin/index/rollback  query=-  body=IndexRollbackRequest  ok=200=untyped
 POST /api/v3/admin/knowledge/documents/{document_id}/cag-pin  query=-  body=-  ok=200=untyped
+POST /api/v3/admin/knowledge/held-back/allow  query=-  body=HeldArticleAllowRequest  ok=200=HeldArticleAllowReply
+POST /api/v3/admin/knowledge/held-back/remove  query=-  body=HeldArticleRemoveRequest  ok=200=HeldArticleRemoveReply
 POST /api/v3/admin/learning/jobs  query=-  body=FineTuneJobRequest  ok=200=untyped
 POST /api/v3/admin/learning/request-approval  query=-  body=LearningApprovalRequest  ok=200=untyped
 POST /api/v3/admin/local-models/pull  query=background  body=LocalModelPullRequest  ok=200=untyped
@@ -404,6 +407,7 @@ PUT /api/v3/admin/plans/{plan_id}/tool-caps/{tool}  query=-  body=ToolCapRequest
 PUT /api/v3/admin/pricing/plans/{plan_id}  query=-  body=PriceRequest  ok=200=PricingView
 PUT /api/v3/admin/pricing/vat  query=-  body=VatRequest  ok=200=PricingView
 PUT /api/v3/admin/sources/{source_id}/provenance  query=-  body=SourceProvenanceRequest  ok=200=untyped
+PUT /api/v3/admin/sources/{source_id}/topics  query=-  body=SourceTopicsRequest  ok=200=SourceReply
 PUT /api/v3/admin/users/{user_id}/token-limit  query=-  body=TokenLimitRequest  ok=200=untyped
 PUT /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=DiscountRequest  ok=200=PricingView
 PUT /api/v3/admin/workspaces/{workspace_id}/plan  query=-  body=SetPlanRequest  ok=200=untyped

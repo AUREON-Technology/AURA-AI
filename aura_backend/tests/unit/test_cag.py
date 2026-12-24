@@ -276,3 +276,18 @@ async def test_cag_pin_cap_enforced(container):
     assert result.document is not None
     with pytest.raises(ValidationError):
         await container.cag.set_pin(result.document.id, owner_id=user, pinned=True)
+
+
+@pytest.mark.asyncio
+async def test_each_pinned_documents_own_text_is_known_fresh_and_from_the_cache(container):
+    user = UserId("user-parts")
+    for name, content in (("leave", "Annual leave is twenty one days."), ("travel", "Travel needs a manager's approval.")):
+        await _ingest_and_pin(container, title=name.title(), content=content, owner_id=user, document_id=name)
+
+    first = await container.cag.prefix_for(user)
+    again = await container.cag.prefix_for(user)
+    assert again.cache_hit
+    for prefix in (first, again):
+        texts = dict(zip((d.title for d in prefix.docs), prefix.doc_texts()))
+        assert "twenty one days" in texts["Leave"] and "approval" not in texts["Leave"]
+        assert "approval" in texts["Travel"] and "twenty one" not in texts["Travel"]

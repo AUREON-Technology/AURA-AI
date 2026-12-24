@@ -58,6 +58,7 @@ __all__ = [
     "EvidenceInput",
     "derive_decision",
     "has_freshness_cue",
+    "is_small_talk",
     "looks_self_contained",
     "results_support_query",
     "safe_query",
@@ -285,6 +286,29 @@ _TRANSFORM = re.compile(
     r"ترجم|اعد صياغة|أعد صياغة|لخص|لخّص|اكتب|اكتبلي|صحح)\b",
     re.IGNORECASE,
 )
+
+
+#: One courtesy phrase, in the folded form :func:`fold_arabic` gives. English, MSA and Egyptian.
+_COURTESY = (
+    r"(?:hi|hello|hey(?: there)?|thanks?(?: a lot| so much)?|thank you(?: (?:so|very) much)?|"
+    r"ok(?:ay)?|sure|great|perfect|cool|nice|bye|good ?bye|see you(?: (?:later|soon|tomorrow))?|"
+    r"good (?:morning|afternoon|evening|night)|how are you(?: doing)?(?: today)?|you too|welcome|"
+    r"مرحبا|اهلا(?: وسهلا| بيك)?|هلا|هاي|سلام|السلام عليكم(?: ورحمه الله(?: وبركاته)?)?|وعليكم السلام|"
+    r"صباح (?:الخير|النور|الفل)|مساء (?:الخير|النور|الفل)|تصبح علي خير|مع السلامه|"
+    r"شكرا(?: (?:جزيلا|جدا|ليك|لك|اوي|قوي))?|متشكر(?:ه)?(?: (?:جدا|اوي|قوي))?|تسلم(?: ايدك)?|"
+    r"تمام(?: كده)?|اوكي|حاضر|ماشي|طيب|عفوا|العفو|حلو|جميل|ممتاز|"
+    r"عامل(?:ه)? ايه|ازيك|اخبارك(?: ايه)?|كيف حالك|كيفك|الحمد لله|"
+    r"aura|اورا|يا باشا|يا صديقي)"
+)
+_SMALL_TALK = re.compile(rf"^\W*{_COURTESY}(?:[\W_]+(?:و)?{_COURTESY})*\W*$", re.IGNORECASE)
+
+
+def is_small_talk(message: str) -> bool:
+    """Whether ``message`` is nothing but greetings, thanks and the like, so nothing in a library
+    could help answer it. Every word has to belong to such a phrase: "thanks, what is a nonce?" and
+    "تمام، اشرح لي الدرس" are not small talk. ``False`` only means "search as usual"."""
+    text = (message or "").strip()
+    return len(text) <= 120 and bool(_SMALL_TALK.match(fold_arabic(text)))
 
 
 def looks_self_contained(message: str) -> bool:

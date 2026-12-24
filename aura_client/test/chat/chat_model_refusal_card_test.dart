@@ -101,7 +101,7 @@ void main() {
     const meta = TurnMeta(
       degraded: true, degradedReasons: ['private_context_skipped'], pickedModel: 'Claude Haiku 5.5',
     );
-    await show(tester, TurnStatusRow(meta: meta, hasCitations: false, onAskAutomatic: () => asked++));
+    await show(tester, TurnStatusRow(meta: meta, onAskAutomatic: () => asked++));
     expect(find.text("Written without your documents and memories. Claude Haiku 5.5 isn't allowed to read them."),
         findsOneWidget);
     await tester.tap(find.byKey(const Key('turn-ask-automatic')));
@@ -109,7 +109,7 @@ void main() {
     expect(TurnMeta.decode(meta.encode()).pickedModel, 'Claude Haiku 5.5');
 
     await show(tester, const TurnStatusRow(
-        meta: TurnMeta(degraded: true, degradedReasons: ['private_context_skipped']), hasCitations: false));
+        meta: TurnMeta(degraded: true, degradedReasons: ['private_context_skipped'])));
     expect(find.byKey(const Key('turn-ask-automatic')), findsNothing);
     expect(find.textContaining("this server can't send them"), findsOneWidget);
   });

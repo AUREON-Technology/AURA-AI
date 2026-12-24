@@ -205,6 +205,7 @@ class CagEngine:
                 break
             body = _heading_aware_body(doc)
             clipped, used = _clip_to_tokens(body, remaining, count=self._count)
+            clipped = clipped.strip()
             if not clipped:
                 continue
             parts.append(clipped)
@@ -228,6 +229,7 @@ class CagEngine:
                 break
             body = _heading_aware_body(doc)
             clipped, used = _clip_to_tokens(body, remaining, count=self._count)
+            clipped = clipped.strip()
             if not clipped:
                 continue
             parts.append(clipped)
@@ -245,7 +247,7 @@ class CagEngine:
             )
             user_used += used
 
-        text = "\n\n".join(parts).strip()
+        text = "\n\n".join(parts)
         tokens = self._count(text) if text else 0
         return CagPrefix(
             identity=identity,
@@ -258,6 +260,7 @@ class CagEngine:
             global_tokens=global_used,
             user_tokens=user_used,
             budget=self._max_tokens,
+            doc_chars=tuple(len(part) for part in parts),
         )
 
     async def _load_cached(self, identity: CagPrefixIdentity) -> CagPrefix | None:
@@ -293,6 +296,7 @@ class CagEngine:
                 global_tokens=int(data.get("global_tokens", 0)),
                 user_tokens=int(data.get("user_tokens", 0)),
                 budget=int(data.get("budget", self._max_tokens)),
+                doc_chars=tuple(int(n) for n in data.get("doc_chars", ())),
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError):
             return None
@@ -308,6 +312,7 @@ class CagEngine:
             "global_tokens": prefix.global_tokens,
             "user_tokens": prefix.user_tokens,
             "budget": prefix.budget,
+            "doc_chars": list(prefix.doc_chars),
             "docs": [
                 {
                     "document_id": d.document_id.value,

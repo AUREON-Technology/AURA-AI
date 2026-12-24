@@ -331,7 +331,7 @@ void main() {
 
     testWidgets('under an answer: Fast raised to planning, an unfulfilled plan, and the verdict', (tester) async {
       Future<void> show(TurnMeta meta) =>
-          pump(tester, SingleChildScrollView(child: TurnStatusRow(meta: meta, hasCitations: true)));
+          pump(tester, SingleChildScrollView(child: TurnStatusRow(meta: meta)));
 
       await show(const TurnMeta(
         planMode: PlanModeDecision(requested: 'fast', effective: 'plan', planned: true, escalatedFrom: 'fast'),

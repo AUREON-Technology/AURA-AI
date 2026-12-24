@@ -3936,14 +3936,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatTurnLibraryEmpty =>
-      'Searched your library — nothing relevant was found.';
-
-  @override
   String get chatTurnReducedMode => 'AURA ran this turn in a reduced mode.';
-
-  @override
-  String get chatTurnUngrounded => 'Ungrounded — no sources attached.';
 
   @override
   String get chatTurnNoActionTaken =>
@@ -10891,6 +10884,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'You approved this, and the work continued below.';
 
   @override
+  String chatStepsSearchedDocuments(String seconds) {
+    return 'Searched your documents · $seconds s';
+  }
+
+  @override
   String chatStepsPlannedWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -11389,6 +11387,17 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$count more read, not used',
       one: '1 more read, not used',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatSourcesOnlyUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sources read, not used',
+      one: '1 source read, not used',
     );
     return '$_temp0';
   }

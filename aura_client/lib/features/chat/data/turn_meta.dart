@@ -98,6 +98,9 @@ class TurnMeta {
   // The answer's sources as readable cards (`done.sources`, 2026-12-20). Empty from an older
   // backend; the bubble then builds them from the citations (answer_sources.dart).
   final List<TurnSource> sources;
+  // How long the person waited for the whole reply (`done.elapsed_ms`, 2026-12-24): the steps' own
+  // times leave out searching, planning and writing. Null from an older backend.
+  final double? elapsedMs;
 
   const TurnMeta({
     this.turnId,
@@ -138,6 +141,7 @@ class TurnMeta {
     this.files = const [],
     this.chatFiles = const [],
     this.sources = const [],
+    this.elapsedMs,
   });
 
   /// The files to draw under the answer: the done frame's list, or -- while the turn still runs,
@@ -234,6 +238,7 @@ class TurnMeta {
       files: files ?? this.files,
       chatFiles: chatFiles,
       sources: sources,
+      elapsedMs: elapsedMs,
     );
   }
 
@@ -275,6 +280,7 @@ class TurnMeta {
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
         if (sources.isNotEmpty) 'sources': [for (final s in sources) s.toJson()],
+        'elapsed_ms': ?elapsedMs,
       };
 
   String encode() => jsonEncode(toJson());
@@ -359,6 +365,7 @@ class TurnMeta {
               .toList()
           : const [],
       sources: TurnSource.listFrom(json['sources']),
+      elapsedMs: _asDouble(json['elapsed_ms']),
     );
   }
 

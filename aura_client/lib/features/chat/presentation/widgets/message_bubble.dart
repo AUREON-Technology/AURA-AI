@@ -507,6 +507,8 @@ class MessageBubble extends ConsumerWidget {
                         awaitingApproval: awaitingHere,
                         approved: turnMeta.continuedBelow,
                         outputScope: message.id,
+                        elapsedMs: turnMeta.elapsedMs,
+                        usedDocuments: splitSources(sources).shown.any((s) => !s.isChatFile),
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
@@ -635,7 +637,6 @@ class MessageBubble extends ConsumerWidget {
                     if (!isStreaming)
                       TurnStatusRow(
                         meta: turnMeta,
-                        hasCitations: citations.isNotEmpty,
                         onAskAutomatic: userPrompt != null && _isLatestTurn(ref)
                             ? () => unawaited(_askAutomatic(ref))
                             : null,

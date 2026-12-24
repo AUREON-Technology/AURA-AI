@@ -5208,17 +5208,9 @@
       }
     }
   },
-  "chatTurnLibraryEmpty": "Searched your library — nothing relevant was found.",
-  "@chatTurnLibraryEmpty": {
-    "description": "Chat: note when knowledge search found nothing relevant"
-  },
   "chatTurnReducedMode": "AURA ran this turn in a reduced mode.",
   "@chatTurnReducedMode": {
     "description": "Chat: note under an answer produced in degraded mode"
-  },
-  "chatTurnUngrounded": "Ungrounded — no sources attached.",
-  "@chatTurnUngrounded": {
-    "description": "Chat: note under an answer with no citations"
   },
   "chatTurnNoActionTaken": "No action was taken — nothing was created, changed or sent.",
   "@chatTurnNoActionTaken": {
@@ -11188,6 +11180,8 @@
   "@chatAfterYourApproval": {"description": "Chat reply: added after the agent's name on the reply that carries on a turn once the person approved its held calls (starts with a separator)"},
   "chatApprovedContinuedBelow": "You approved this, and the work continued below.",
   "@chatApprovedContinuedBelow": {"description": "Chat reply: line on a reply whose held calls the person approved; the work went on in the next reply"},
+  "chatStepsSearchedDocuments": "Searched your documents · {seconds} s",
+  "@chatStepsSearchedDocuments": {"description": "Chat reply: the folded steps line when the only step was a search of the person's documents and the answer used one", "placeholders": {"seconds": {"type": "String"}}},
   "chatStepsPlannedWaiting": "{count, plural, =1{Planned 1 step · waiting for your OK} other{Planned {count} steps · waiting for your OK}}",
   "@chatStepsPlannedWaiting": {"description": "Chat reply: the folded steps line while the plan's calls wait for the person's approval", "placeholders": {"count": {"type": "int"}}},
   "chatTurnPrivateToolsSkipped": "This answer didn't read your files or use tools, because no model on this server is allowed to see private content yet.",
@@ -11418,6 +11412,8 @@
   "@chatSourcesTitle": {"description": "Heading over the cards of what an answer read (2026-12-20)"},
   "chatSourcesMoreUnused": "{count, plural, =1{1 more read, not used} other{{count} more read, not used}}",
   "@chatSourcesMoreUnused": {"description": "Button that opens the sources the answer read but did not use", "placeholders": {"count": {"type": "int"}}},
+  "chatSourcesOnlyUnused": "{count, plural, =1{1 source read, not used} other{{count} sources read, not used}}",
+  "@chatSourcesOnlyUnused": {"description": "Button that opens the sources the answer read, when it used none of them", "placeholders": {"count": {"type": "int"}}},
   "chatSourcesHideUnused": "Hide the sources not used",
   "@chatSourcesHideUnused": {"description": "Button that folds the unused sources again"},
   "chatSourceAttachedFile": "Attached file",
