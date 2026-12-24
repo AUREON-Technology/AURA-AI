@@ -67,6 +67,7 @@ from ..kernel.kernel import TurnRequest
 from ..tools.cloud_gate import ENGINEER_VIA_PLAN
 from ..tools.policy import AUTONOMY_PROFILES
 from ..observability.logging import get_logger
+from .models import require_offered
 from ..ports.cloud_gate import CloudSubject
 from ..ports.runtime import AuditEvent
 from ..prompts import PIN_SYNC_INTERVAL_S
@@ -367,8 +368,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         require_local: bool | None = None
         #: Chat model picker: the catalog ``id`` (``GET /models``) of the model this chat's answer
         #: must come from. No other model is tried: if it cannot answer, the turn fails with
-        #: ``model_unavailable`` (503) or, when its data ceiling is below the content's
-        #: classification, ``model_override_required`` (409). Absent = normal routing.
+        #: ``model_unavailable`` (503; ``details.reason`` is ``limit_reached`` with ``retry_at`` when
+        #: it is only out of requests or budget) or, when its data ceiling is below the content's
+        #: classification, ``model_override_required`` (409). A model that is not on offer is
+        #: ``model_unavailable`` with reason ``not_offered`` (409). Absent = normal routing.
         model: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
         #: The person confirmed sending this turn's content to ``model`` although its data ceiling
         #: is below the content's classification. Honoured only when the operator allows it
@@ -958,9 +961,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         if payload.model is not None:
             if caller.is_service:
                 raise ValidationError("a service key cannot pin a model", details={"field": "model"})
-            if payload.model not in container.router.provider_names:
-                raise ValidationError("model is not one this deployment serves",
-                                      details={"field": "model", "see": "GET /api/v3/models"})
+            await require_offered(container.router, payload.model)
         # KAN-335: remember the app's language so a push with no request behind it can use it.
         notifier = getattr(container, "push_notifier", None)
         if notifier is not None and not caller.is_service and hasattr(notifier, "remember_language"):
@@ -1145,13 +1146,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 # Nothing was sent to any model. Neither clears by sending the same request: the
                 # first needs the person's confirmation (details.override_allowed says whether this
                 # deployment lets them give it), the second a different choice of model.
+                details = dict(result.error_details or {})
                 return JSONResponse(
-                    status_code=409 if result.telemetry.error_kind == "model_override_required" else 503,
+                    status_code=409 if result.telemetry.error_kind == "model_override_required"
+                    or details.get("reason") == "not_offered" else 503,
                     content={
                         "error": result.telemetry.error_kind,
                         "message": "The turn did not run.",
                         "retryable": False,
-                        "details": dict(result.error_details or {}),
+                        "details": details,
                         "correlation_id": result.telemetry.correlation_id.value,
                     },
                 )
@@ -3586,6 +3589,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         idempotent=idempotent,
         Depends=Depends,
         JSONResponse=JSONResponse,
+    )
+
+    from .model_choices import register_model_choice_ops
+
+    # 2026-12-24: the model picker's price line and hidden models (console, Super Admin).
+    register_model_choice_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
     )
 
     from .admin_pricing import register_pricing_ops

@@ -18,13 +18,21 @@ off by default) and they send ``confirm_model_override``; a model that may train
 overridden. ``GET /models`` tells the person what each model can do and who runs it
 (``privacy.third_party``, ``max_data_classification``), so the choice is an informed one.
 
+**Only models on offer are listed, and only those are accepted** (``llm/choices.py``): one that costs more
+than the price line a SuperAdmin set, or that was hidden by hand, is in neither. ``GET /models/{id}`` is a
+404 for it, and a chat that names it (one kept since before the change, say) is refused with
+``model_unavailable`` / ``not_offered``. Each entry says how to show it (``name``, ``maker``,
+``hosted_by``, ``good_for``, ``pace``), whether a chat that uses the person's documents or memories may
+go to it (``reads_documents``), whether it can be picked for coding work (``coding``), and when it is
+only out of requests or budget, until when (``limit``).
+
 **Preferences are defaults.** A chat request that names ``routing_policy``, ``require_local``,
 ``temperature`` or ``max_output_tokens`` wins over them; a field left unset there falls back to the
 stored preference, then to the server default. ``require_local: true`` is refused while no local
 model is configured, so a preference can never make every chat fail.
 
 **What the catalog leaves out:** endpoints, keys, costs, capacity and pool settings (administrators'
-``/admin/status``). ``state`` and ``available`` are this worker's circuit view, like that route's.
+``/admin/status`` and ``/admin/model-choices``), and that a costlier model exists. ``state`` and ``available`` are this worker's circuit view, like that route's.
 
 No ``from __future__ import annotations``: the request model below is resolved by FastAPI by name.
 """
@@ -32,13 +40,62 @@ No ``from __future__ import annotations``: the request model below is resolved b
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from ..domain.errors import NotFoundError, ValidationError
+from ..domain.errors import ModelNotOfferedError, NotFoundError, ValidationError
 from ..domain.model_settings import (
     MAX_OUTPUT_TOKENS, MAX_TEMPERATURE, MIN_OUTPUT_TOKENS, MIN_TEMPERATURE, ROUTING_POLICIES, SERVER_DEFAULTS,
     ModelSettings,
 )
 
-__all__ = ["register_model_ops"]
+__all__ = ["offered_models", "register_model_ops", "require_offered"]
+
+
+async def require_offered(router: Any, model_id: str) -> None:
+    """Refuse a chat that names a model which is not on offer, before anything is spent on it."""
+    if router.get(model_id) is not None:
+        if router.choices is None:
+            return
+        await router.choices.refresh()
+        if router.choices.refusal(model_id) is None:
+            return
+    raise ModelNotOfferedError(
+        "the model this chat asks for is not on offer", details={"provider": model_id, "reason": "not_offered"}
+    )
+
+
+def _pace(entry: dict[str, Any]) -> str:
+    """One word for how a model works, from what its slot declares: the strong ones are worth waiting for."""
+    if entry["quality_tier"] >= 3:
+        return "strong"
+    return "fast" if entry["speed_tier"] >= 3 else "balanced"
+
+
+async def offered_models(container: Any) -> list[dict[str, Any]]:
+    """The catalog a person sees: the models on offer, and how to show each."""
+    router = container.router
+    await router.refresh_limits()
+    choices = router.choices
+    declared = {p.name: p for p in container.settings.llm.providers}
+    out: list[dict[str, Any]] = []
+    for entry in router.catalog():
+        name = entry["id"]
+        if choices is not None and choices.refusal(name) is not None:
+            continue
+        config = declared.get(name)
+        limit = router.pick_limit(name)
+        out.append({
+            **entry,
+            "name": getattr(config, "label", "") or entry["model"],
+            "maker": getattr(config, "maker", "") or None,
+            "hosted_by": getattr(config, "hosted_by", "") or None,
+            "good_for": list(getattr(config, "good_for", ())),
+            "pace": _pace(entry),
+            "reads_documents": choices.reads_private_chat(name) if choices is not None else (
+                entry["privacy"]["max_data_classification"] == "sensitive"
+            ),
+            "coding": choices.writes_code(name) if choices is not None else entry["supports"]["tools"],
+            "limit": {"retry_at": limit["retry_at"]} if limit is not None else None,
+        })
+    return out
 
 
 def register_model_ops(
@@ -62,9 +119,6 @@ def register_model_ops(
         temperature: float | None = Field(default=None, ge=MIN_TEMPERATURE, le=MAX_TEMPERATURE)
         max_output_tokens: int | None = Field(default=None, ge=MIN_OUTPUT_TOKENS, le=MAX_OUTPUT_TOKENS)
 
-    def catalog() -> list[dict[str, Any]]:
-        return container.router.catalog()
-
     def store() -> Any:
         found = getattr(container, "model_settings", None)
         if found is None:
@@ -86,7 +140,7 @@ def register_model_ops(
     async def list_models(request: Request, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
         return JSONResponse(content={
-            "models": catalog(),
+            "models": await offered_models(container),
             "routing_policies": list(ROUTING_POLICIES),
             # Whether a person may confirm sending content above a pinned model's data ceiling
             # (AURA_ALLOW_USER_MODEL_OVERRIDE). Off: pinning a model for content above its ceiling is refused.
@@ -97,7 +151,7 @@ def register_model_ops(
     @router.get("/models/{model_id}")
     async def get_model(request: Request, model_id: str, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
-        for entry in catalog():
+        for entry in await offered_models(container):
             if entry["id"] == model_id:
                 return JSONResponse(content=entry)
         raise NotFoundError("model not found", details={"model_id": model_id})
@@ -125,7 +179,7 @@ def register_model_ops(
             routing_policy=payload.routing_policy, require_local=payload.require_local,
             temperature=payload.temperature, max_output_tokens=payload.max_output_tokens,
         )
-        if wanted.require_local and not any(m["local"] for m in catalog()):
+        if wanted.require_local and not any(m["local"] for m in container.router.catalog()):
             raise ValidationError(
                 "require_local needs a local model, and none is configured on this deployment",
                 details={"field": "require_local"},

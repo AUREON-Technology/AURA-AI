@@ -46,6 +46,7 @@ __all__ = [
     "UserConcurrencyLimitError",
     "ConsentRequiredError",
     "ModelUnavailableError",
+    "ModelNotOfferedError",
     "ModelOverrideRequiredError",
     "UserQuotaExhaustedError",
     "EmbeddingError",
@@ -455,6 +456,16 @@ class ModelUnavailableError(AuraError):
     kind = "model_unavailable"
     http_status = 503
     retryable = False
+
+
+class ModelNotOfferedError(ModelUnavailableError):
+    """The model a chat asked for is not on offer: unknown here, taken off, hidden or above the price
+    line (``llm/choices.py``). The person is told only that; the console says why.
+
+    **409**, with ``details["reason"] == "not_offered"``: another model, or automatic, has to be chosen.
+    """
+
+    http_status = 409
 
 
 class ModelOverrideRequiredError(AuraError):

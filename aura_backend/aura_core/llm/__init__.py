@@ -25,6 +25,7 @@ from .registry import (
 )
 from .quota import QuotaLimits, QuotaTracker, retry_after_seconds
 from .router import ProviderRouter, RoutingDecision, TurnBudget
+from .choices import ModelChoices
 from .spend import DailySpend
 from .workload import current_workload, effective_workload, workload_for_turn, workload_scope
 
@@ -35,6 +36,7 @@ __all__ = [
     "AdmissionController",
     "AdmissionTicket",
     "ChatBackups",
+    "ModelChoices",
     "DailySpend",
     "PoolLimits",
     "admission_limits_from_settings",

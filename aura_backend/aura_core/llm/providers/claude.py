@@ -263,7 +263,9 @@ class ClaudeProvider(BaseProvider):
             kwargs["tool_choice"] = {
                 "type": "none" if request.tool_choice is ToolChoice.NONE else "auto"
             }
-        if self._fallbacks is not None:
+        # A person who chose this model gets this model or an honest failure, never one Anthropic
+        # picks in its place (and at that one's price).
+        if self._fallbacks is not None and request.pinned_provider is None:
             kwargs["fallbacks"] = self._fallbacks
             kwargs["betas"] = [_FALLBACK_BETA]
         if self._extra_body:

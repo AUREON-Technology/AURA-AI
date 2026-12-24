@@ -70,6 +70,7 @@ from .knowledge.reranking import build_reranker
 from .kernel.kernel import AIKernel, KernelDependencies
 from .kernel.turn_scope import current_turn_lookups
 from .llm.backups import ChatBackups
+from .llm.choices import ModelChoices
 from .llm.cache import InMemoryCache, LLMCache, semantic_tier_useful
 from .llm.embeddings import HashEmbeddingProvider
 from .llm.quota import QuotaTracker
@@ -292,6 +293,9 @@ class Container:
             store=self.cache_backend,
             processes=settings.llm.admission_processes,
             metrics=self.metrics,
+            # A model offered in the picker is billed to the provider it is set up like.
+            accounts={p.name: p.like for p in settings.llm.enabled_providers if p.pick_only},
+            picks_share=settings.llm.picker_cap_share,
         )
         self.router = ProviderRouter(
             self.providers,
@@ -331,6 +335,12 @@ class Container:
                 timeouts={p.name: p.timeout_s for p in settings.llm.enabled_providers},
             ),
             spend=spend,
+            # Which models a person may pick by name: the console's price line and hidden list.
+            choices=ModelChoices(
+                max_input_usd_per_m=settings.llm.picker_max_input_usd_per_m,
+                max_output_usd_per_m=settings.llm.picker_max_output_usd_per_m,
+                store=self._build_model_choice_store(), audit=self.audit, clock=self.clock,
+            ),
         )
 
         self.llm_cache = LLMCache(
@@ -2390,6 +2400,18 @@ class Container:
             token_limits=token_limits, tool_caps=tool_caps, plan_limits=plan_limits,
             day_tz=self.settings.tenancy.limits_day_tz,
         )
+
+    def _build_model_choice_store(self) -> Any:
+        """What the console set for the model picker: Postgres with the other stores, so every
+        gateway worker follows the same line."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_model_choices import PostgresModelChoiceStore
+
+            return PostgresModelChoiceStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.model_choices import InMemoryModelChoiceStore
+
+        return InMemoryModelChoiceStore()
 
     def _build_client_updates(self) -> Any:
         """The minimum app build per platform: the console's figures (Postgres with the other stores,

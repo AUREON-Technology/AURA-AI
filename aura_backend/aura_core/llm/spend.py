@@ -13,6 +13,11 @@ would have cost less. A cut-off request keeps its estimate: it may still have be
 **A cap that cannot be kept refuses.** With no price declared, or one that is plainly in the wrong unit,
 nothing can be counted, so a capped provider is not used at all and says why on the status page. When the
 shared store is unreachable, each process keeps to its own part of the cap.
+
+**One account, several models.** A model offered in the picker (``AURA_PICKER_MODELS``) is billed to the
+provider it is set up like, so it counts towards that provider's cap (``accounts``) and has none of its
+own. What people pick by name is also counted by itself and may use at most ``picks_share`` of the cap,
+so a day of picks can never leave coding and the chat backups with nothing.
 """
 
 from __future__ import annotations
@@ -37,6 +42,8 @@ _IMPLAUSIBLE_USD_PER_1K = 0.1
 _KEY_PREFIX = "llm:spend:v1"
 _KEY_TTL_S = 2 * 86_400
 _REFRESH_S = 1.0
+#: Suffix of the counter for the part of a provider's cap that people's picks used.
+_PICKS = ":picks"
 
 
 def _micros(usd: float) -> int:
@@ -56,6 +63,8 @@ class SpendReservation:
     micros: int
     shared: bool = False
     settled: bool = False
+    #: The same request's count against the part of the cap that picks may use.
+    picks: "SpendReservation | None" = None
 
 
 @dataclass(slots=True)
@@ -78,8 +87,16 @@ class DailySpend:
         store: Any = None,
         processes: int = 1,
         metrics: Any = None,
+        accounts: Mapping[str, str] | None = None,
+        picks_share: float = 1.0,
     ) -> None:
         self._caps = {name: _micros(usd) for name, usd in (caps_usd or {}).items() if usd > 0}
+        #: Which provider's cap each picker model counts towards. Any other provider is its own.
+        self._accounts = dict(accounts or {})
+        if picks_share < 1.0:
+            self._caps |= {
+                f"{name}{_PICKS}": int(cap * max(0.0, picks_share)) for name, cap in self._caps.items()
+            }
         self._wall = wall or time.time
         self._store = store
         self._processes = max(1, processes)
@@ -93,9 +110,8 @@ class DailySpend:
     def bind(self, capabilities: Mapping[str, ProviderCapabilities]) -> None:
         """Check the capped providers' prices. Called once, by the router that owns them."""
         self.problems.clear()
-        for name in self._caps:
-            caps = capabilities.get(name)
-            if caps is None:
+        for name, caps in capabilities.items():
+            if not self.capped(name):
                 continue
             prices = (caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd)
             if min(prices) <= 0:
@@ -108,24 +124,39 @@ class DailySpend:
 
     # -- decisions -------------------------------------------------------------------------
 
-    def capped(self, name: str) -> bool:
-        return name in self._caps
+    def _account(self, name: str) -> str:
+        return self._accounts.get(name, name)
 
-    def refusal(self, name: str, worst_case_usd: float) -> str | None:
-        """Why ``name`` may not be sent a request that can cost this much, or ``None``."""
-        cap = self._caps.get(name)
-        if cap is None:
+    def _counters(self, name: str, pick: bool) -> tuple[str, ...]:
+        """The counts a request to ``name`` goes against: its account's, and for a pick also the
+        part of that account picks may use. Empty for a provider with no cap."""
+        account = self._account(name)
+        if account not in self._caps:
+            return ()
+        picks = f"{account}{_PICKS}"
+        return (account, picks) if pick and picks in self._caps else (account,)
+
+    def capped(self, name: str) -> bool:
+        return self._account(name) in self._caps
+
+    def refusal(self, name: str, worst_case_usd: float, *, pick: bool = False) -> str | None:
+        """Why ``name`` may not be sent a request that can cost this much, or ``None``. ``pick``:
+        a person chose this model by name."""
+        counters = self._counters(name, pick)
+        if not counters:
             return None
         if name in self.problems:
             return "daily_budget_unpriced"
         self._roll()
-        if self._day.spent.get(name, 0) + _micros(worst_case_usd) > cap:
+        micros = _micros(worst_case_usd)
+        if any(self._day.spent.get(c, 0) + micros > self._caps[c] for c in counters):
             return "daily_budget"
         return None
 
     def share_used(self, name: str, extra_usd: float = 0.0) -> float:
         """How much of its cap ``name`` has used today, 0 to 1, after ``extra_usd`` more."""
         self._roll()
+        name = self._account(name)
         cap = self._caps.get(name)
         return (self._day.spent.get(name, 0) + _micros(extra_usd)) / cap if cap else 0.0
 
@@ -165,13 +196,30 @@ class DailySpend:
         except Exception:  # the Cache port's contract: never fail a turn on it
             return
 
-    async def reserve(self, name: str, worst_case_usd: float) -> SpendReservation | None:
+    async def reserve(
+        self, name: str, worst_case_usd: float, *, pick: bool = False
+    ) -> SpendReservation | None:
         """Count the most this request can cost, or ``None`` when the cap has no room for it."""
-        cap = self._caps.get(name)
-        if cap is None:
+        counters = self._counters(name, pick)
+        if not counters:
             return SpendReservation(provider=name, day="", micros=0, settled=True)
         if name in self.problems:
             return None
+        whole = await self._reserve(counters[0], worst_case_usd)
+        if whole is None or len(counters) == 1:
+            return whole
+        try:
+            whole.picks = await self._reserve(counters[1], worst_case_usd)
+        finally:
+            if whole.picks is None:
+                self.settle(whole, 0.0)
+        if whole.picks is None:
+            await self.flush()  # given back before anyone is told, so the next request sees the room
+            return None
+        return whole
+
+    async def _reserve(self, name: str, worst_case_usd: float) -> SpendReservation | None:
+        cap = self._caps[name]
         self._roll()
         state = self._day
         micros = _micros(worst_case_usd)
@@ -214,6 +262,7 @@ class DailySpend:
         if reservation is None or reservation.settled:
             return
         reservation.settled = True
+        self.settle(reservation.picks, actual_usd)
         if actual_usd is None:
             return
         delta = _micros(actual_usd) - reservation.micros
@@ -268,16 +317,26 @@ class DailySpend:
                     "daily_cap_usd": cap / 1_000_000,
                     "spent_today_usd": round(self._day.spent.get(name, 0) / 1_000_000, 6),
                     "problem": self.problems.get(name),
+                    **self._picks_view(name),
                 }
                 for name, cap in self._caps.items()
+                if not name.endswith(_PICKS)
             },
         }
+
+    def _picks_view(self, name: str) -> dict[str, float]:
+        """The part of ``name``'s cap that people's picks may use, and have used, when it is limited."""
+        cap = self._caps.get(f"{name}{_PICKS}")
+        if cap is None:
+            return {}
+        spent = self._day.spent.get(f"{name}{_PICKS}", 0)
+        return {"picks_cap_usd": cap / 1_000_000, "picks_spent_today_usd": round(spent / 1_000_000, 6)}
 
     def _count(self, name: str) -> None:
         counter = getattr(self._metrics, "llm_quota_events_total", None)
         if counter is None:
             return
         try:
-            counter.labels(provider=name, reason="daily_budget").inc()
+            counter.labels(provider=name.removesuffix(_PICKS), reason="daily_budget").inc()
         except Exception:  # pragma: no cover - a metric never fails a routing decision
             pass
