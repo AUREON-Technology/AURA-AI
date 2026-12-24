@@ -5920,6 +5920,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get runRetentionNote =>
+      'Task records are kept for 7 days, run history for 90 days.';
+
+  @override
   String get runTimelineStepFailed => 'Failed';
 
   @override

@@ -7817,6 +7817,10 @@
       }
     }
   },
+  "runRetentionNote": "Task records are kept for 7 days, run history for 90 days.",
+  "@runRetentionNote": {
+    "description": "Run history page: how long records are kept"
+  },
   "runTimelineStepFailed": "Failed",
   "@runTimelineStepFailed": {
     "description": "Run timeline: step failed"

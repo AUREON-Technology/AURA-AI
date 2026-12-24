@@ -1626,6 +1626,7 @@
   "runTimelineTitle": "خط سير التشغيلة",
   "runTimelineNoSteps": "مفيش خطوات اتسجلت للتشغيلة دي.",
   "runTimelineIteration": "الدورة {n}",
+  "runRetentionNote": "تُحفظ سجلات المهام ٧ أيام، وسجل التشغيل ٩٠ يومًا.",
   "runTimelineStepFailed": "فشلت",
   "runMetricElapsed": "المدة",
   "runMetricTokens": "التوكنز",
