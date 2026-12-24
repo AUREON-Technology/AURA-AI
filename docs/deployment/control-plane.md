@@ -427,6 +427,23 @@ Why each value:
   worker and the boot log says so. The per-minute arithmetic below still has to account for every
   worker, because each worker's slot is independently busy. Daily and per-minute quotas
   (`RPM`/`RPD`/`TPM`/`TPD`) are shared counters in Redis across every process.
+- **Why a worker died: `AURA_PROCESS_HEALTH` (KAN-365).** uvicorn logs `Child process [N] died` and
+  nothing more, and a process the platform kills for memory cannot log its own death. With this on
+  (the default in staging and production; `AURA_PROCESS_HEALTH=false` turns it off), each worker
+  writes a small beacon file every `AURA_PROCESS_HEALTH_INTERVAL_S` (15 s) under
+  `AURA_PROCESS_HEALTH_DIR` (`/tmp/aura-process-health`, inside the container, so a redeploy starts
+  clean) with its memory, the container's memory against its limit, and whether the embedder and
+  reranker are loaded. A worker that stops cleanly removes its file. The next worker to start
+  looks for beacons whose process is gone and logs each as `worker N is gone without a clean exit`
+  with its last reading, and logs `the container's memory limit killed N process(es)` when the
+  kernel's `oom_kill` counter grew. Read the log lines by their `event` field: `worker_gone`,
+  `oom_kill`, `memory_near_limit` (at 85% of the limit, at most once a minute), `worker_memory`
+  (every `AURA_PROCESS_HEALTH_LOG_EVERY_S`, 300 s) and `worker_started` / `worker_stopping`.
+  Reading it: a `worker_gone` with `container_oom_kills_new > 0` and a last reading near the limit
+  is a memory kill; one with neither is a crash or a restart, and its last reading says how long it
+  had lived. It records memory and the counter, not the signal that ended the process, so a worker
+  killed by something else shows as the second kind. The cgroup files are read from
+  `/sys/fs/cgroup`; where the platform does not expose them the readings are empty, not zero.
 - **`AURA_PROVIDER_HOSTED1_MAX_CONCURRENCY`.** A generation that takes `d` seconds, held at
   concurrency `c`, sends `c × 60 / d` requests a minute. To stay under the provider's `RPM`, use
   `c ≤ RPM × d / (60 × AURA_WORKERS)`, rounded down, and never below 1.

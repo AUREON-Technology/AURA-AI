@@ -155,16 +155,20 @@ def _env(key: str, default: str | None = None) -> str | None:
 PRODUCTION_USER_MAX_PARALLEL = 2
 
 
-def _default_user_max_parallel() -> int:
-    """The per-user tool-slot default when ``AURA_TOOLS_USER_MAX_PARALLEL`` is unset: R15's 2 in a
-    staging or production environment, 0 (one shared pool) anywhere else. An unknown
-    ``AURA_ENVIRONMENT`` is left to ``AuraSettings.from_env`` to refuse."""
+def _production_like_environment() -> bool:
+    """Whether ``AURA_ENVIRONMENT`` names a staging or production environment. An unknown value is
+    left to ``AuraSettings.from_env`` to refuse; here it reads as "not"."""
     raw = (_env("ENVIRONMENT", "local") or "local").lower()
     try:
-        production_like = Environment(raw).is_production_like
+        return Environment(raw).is_production_like
     except ValueError:
-        production_like = False
-    return PRODUCTION_USER_MAX_PARALLEL if production_like else 0
+        return False
+
+
+def _default_user_max_parallel() -> int:
+    """The per-user tool-slot default when ``AURA_TOOLS_USER_MAX_PARALLEL`` is unset: R15's 2 in a
+    staging or production environment, 0 (one shared pool) anywhere else."""
+    return PRODUCTION_USER_MAX_PARALLEL if _production_like_environment() else 0
 
 
 def _parse_daily_caps_setting(raw: str) -> tuple[tuple[str, int], ...]:
@@ -1622,6 +1626,13 @@ class ObservabilitySettings:
     log_format: str = "json"
     metrics_enabled: bool = True
     metrics_path: str = "/metrics"
+    #: ``AURA_PROCESS_HEALTH``: each worker records its memory and the container's, and the next one
+    #: reports a worker that died without a clean exit (``observability/process_health.py``). On in
+    #: a staging or production environment, off elsewhere (the tests start containers by the dozen).
+    process_health: bool = False
+    process_health_dir: str = "/tmp/aura-process-health"
+    process_health_interval_s: float = 15.0
+    process_health_log_every_s: float = 300.0
     tracing_enabled: bool = False
     otlp_endpoint: str = ""
     service_name: str = "aura-core"
@@ -1676,6 +1687,10 @@ class ObservabilitySettings:
             log_format=(_env("LOG_FORMAT", "json") or "json").lower(),
             metrics_enabled=_bool("METRICS_ENABLED", True),
             metrics_path=_env("METRICS_PATH", "/metrics") or "/metrics",
+            process_health=_bool("PROCESS_HEALTH", _production_like_environment()),
+            process_health_dir=_env("PROCESS_HEALTH_DIR", "/tmp/aura-process-health") or "/tmp/aura-process-health",
+            process_health_interval_s=_float("PROCESS_HEALTH_INTERVAL_S", 15.0, minimum=1.0, maximum=600.0),
+            process_health_log_every_s=_float("PROCESS_HEALTH_LOG_EVERY_S", 300.0, minimum=15.0, maximum=3600.0),
             tracing_enabled=_bool("TRACING_ENABLED", False),
             otlp_endpoint=_env("OTLP_ENDPOINT", "") or "",
             service_name=_env("SERVICE_NAME", "aura-core") or "aura-core",
