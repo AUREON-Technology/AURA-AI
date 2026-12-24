@@ -823,6 +823,8 @@ class TestRetry:
             assert client.post("/api/v3/chat", headers=ALICE, json={"message": "hi", "plan": True, "retry_of": run.id.value}).status_code == 200, status
         for status in ("completed", "running", "awaiting_approval"):
             run = _run(minutes=-5, status=status)
+            if status == "running":  # one a worker is still writing, not an orphan
+                run = run.with_(updated_at=datetime.now(timezone.utc))
             _seed(client, run)
             refused = client.post("/api/v3/chat", headers=ALICE, json={"message": "hi", "plan": True, "retry_of": run.id.value})
             assert refused.status_code == 409 and refused.json()["details"]["reason"] == "not_retryable", status
