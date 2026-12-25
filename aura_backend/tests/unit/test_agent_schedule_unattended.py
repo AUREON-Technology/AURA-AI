@@ -16,6 +16,7 @@ from aura_core.api import Principal  # noqa: E402
 from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION  # noqa: E402
 from aura_core.domain.custom_agents import CustomAgentConflict  # noqa: E402
 from aura_core.domain.identifiers import ToolCallId, UserId  # noqa: E402
+from aura_core.domain.plans import PlanLimitError  # noqa: E402
 from aura_core.domain.messages import ToolCall  # noqa: E402
 from aura_core.ports.runtime import ToolContext  # noqa: E402
 from aura_core.domain.tool_preapprovals import ToolPreapproval  # noqa: E402
@@ -231,3 +232,65 @@ def test_revocation_is_audited_even_when_the_edit_is_then_refused(container, clo
         assert refused.status_code == 409, refused.text
         assert preapprovals(c, container, agent) == []
         assert "agents.preapprovals_revoked" in [e.action for e in container.audit._events]
+
+
+def held(c, container, clock, made) -> str:
+    """Fire once, then leave the task as a run that stopped for approval."""
+    fire(c, container, clock)
+    (occurrence,) = c.portal.call(lambda: container.agent_schedules.occurrences("alice", made["id"], limit=1))
+    wait_for(c, occurrence.task_id)
+
+    async def park():
+        store = container.task_queue._store
+        task = await store.get("alice", occurrence.task_id)
+        await store.save(task.with_(status="awaiting_approval", finished_at=None, result={}))
+
+    c.portal.call(park)
+    return occurrence.task_id
+
+
+def test_a_held_call_waits_until_the_next_due_time_then_counts_as_a_failure(container, clock, identity) -> None:
+    with app(container) as c:
+        consent(c, container, clock)
+        made = schedule(c)
+        task_id = held(c, container, clock, made)
+        task = c.get(f"/api/v3/agents/tasks/{task_id}", headers=h()).json()["task"]
+        assert task["status"] == "awaiting_approval"
+        deadline = datetime.fromisoformat(task["approval_deadline"])
+        assert deadline == datetime.fromisoformat(made["next_due_at"]) + timedelta(hours=2)
+
+        clock.advance((deadline - clock.now()).total_seconds() + 1)
+        c.portal.call(container.agent_schedule_firer.reconcile)
+        task = c.get(f"/api/v3/agents/tasks/{task_id}", headers=h()).json()["task"]
+        assert (task["status"], task["error"]["kind"]) == ("failed", "approval_expired")
+        (occurrence,) = occurrences(c, made)
+        assert (occurrence["status"], occurrence["reason"]) == ("failed", "approval_expired")
+        late = c.post(f"/api/v3/agents/tasks/{task_id}/approve", headers=h(), json={"approval_ids": ["a.b"]})
+        assert late.status_code == 409, late.text
+
+
+@pytest.mark.parametrize("window,reason", [("day", "plan_allowance"), (None, "plan_limit")])
+def test_a_used_up_allowance_is_told_apart_from_a_plan_that_lacks_the_agent(
+    container, clock, identity, window, reason
+) -> None:
+    async def refuse(turn, *args, **kwargs):
+        raise PlanLimitError("no", limit="messages", plan="free", used=10, allowed=10, window=window)
+
+    with app(container) as c:
+        made = schedule(c)
+        container.kernel.preflight = refuse
+        fire(c, container, clock)
+        assert [(o["status"], o["reason"]) for o in occurrences(c, made)] == [("refused", reason)]
+
+
+def test_the_owner_is_told_when_a_schedule_pauses_itself(container, clock, identity) -> None:
+    with app(container) as c:
+        made = schedule(c)
+        identity.active = False
+        for _ in range(3):
+            fire(c, container, clock)
+        stored = c.portal.call(lambda: container.agent_schedules.get("alice", made["id"]))
+        assert stored.state == "auto_paused"
+        inbox = c.get("/api/v3/notifications", headers=h()).json()["notifications"]
+        assert [(n["kind"], n["params"]["schedule_id"], n["params"]["status"]) for n in inbox] == [
+            ("run_failed", made["id"], "auto_paused")]

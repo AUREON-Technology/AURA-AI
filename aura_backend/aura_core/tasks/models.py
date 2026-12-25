@@ -146,6 +146,8 @@ class AgentTask:
     origin: str | None = None
     source_id: str | None = None
     occurrence_at: datetime | None = None
+    #: A held call of an unattended run can be approved until then: the next due time (ADR-087 section 6).
+    approval_deadline: datetime | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -177,6 +179,7 @@ class AgentTask:
             "orphaned": self.orphaned, "recoveries": self.recoveries,
             "side_effects": self.side_effects, "auto_retries": self.auto_retries,
             "origin": self.origin, "source_id": self.source_id, "occurrence_at": iso(self.occurrence_at),
+            "approval_deadline": iso(self.approval_deadline),
         }
 
     @classmethod
@@ -206,6 +209,7 @@ class AgentTask:
             side_effects=bool(data.get("side_effects")), auto_retries=int(data.get("auto_retries") or 0),
             origin=data.get("origin"), source_id=data.get("source_id"),
             occurrence_at=when(data.get("occurrence_at")),
+            approval_deadline=when(data.get("approval_deadline")),
         )
 
     def public(self) -> dict[str, Any]:

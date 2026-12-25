@@ -53,6 +53,9 @@ from ..domain.errors import (
 )
 from ..domain.caller_context import CallerContext, safe_context_source, split_context_text
 from ..domain.custom_agents import is_custom_agent_id
+from ..domain.agent_schedules import PLAN_ALLOWANCE, next_due
+from ..domain.notifications import NotificationKind
+from ..domain.plans import PlanLimitError
 from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
 from ..domain.project import plan_complexity
 from ..domain.identifiers import CorrelationId
@@ -324,6 +327,11 @@ def register_agent_task_ops(
         retryable ``approval_expired`` instead of claiming to wait for six more days. Fails open on
         anything but the store saying the hold is gone: an unreadable spec or a store error leaves
         the task as it was."""
+        if task.approval_deadline is not None and _now() >= task.approval_deadline:
+            queue = getattr(container, "task_queue", None)
+            if queue is not None:
+                await queue.revoke_pending(task)
+            return await _expire(task)
         confirmations = getattr(container, "tool_confirmations", None)
         ids = [
             str(p.get("approval_id")) for p in (task.result or {}).get("pending_tool_calls", [])
@@ -357,6 +365,10 @@ def register_agent_task_ops(
             except Exception:
                 logger.debug("could not persist a refused approval", exc_info=True)
             return refused
+        return await _expire(task)
+
+    async def _expire(task: AgentTask) -> AgentTask:
+        now = _now()
         expired = task.with_(
             status=TaskStatus.FAILED, finished_at=now, updated_at=now,
             error={"kind": "approval_expired", "retryable": True, "details": {},
@@ -547,6 +559,7 @@ def register_agent_task_ops(
         attachments: tuple[dict[str, Any], ...] = (),
         workspace_files: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
         unattended: tuple[str, str, datetime] | None = None,
+        approval_deadline: datetime | None = None,
     ) -> AgentTask:
         """Validate, admit and queue one task -- the path every new task takes, whether a person
         submitted it or an approved plan created it, so the checks are the same for both."""
@@ -601,6 +614,7 @@ def register_agent_task_ops(
                 correlation_id=CorrelationId.new().value, attempts=1,
                 session_id=session_id,
                 origin=origin, source_id=source_id, occurrence_at=occurrence_at,
+                approval_deadline=approval_deadline,
             )
             await queue.submit(task, turn_to_spec(turn), reservation=reservation,
                                release=release_turn)
@@ -618,7 +632,7 @@ def register_agent_task_ops(
 
     async def fire_occurrence(
         *, agent_ref: str, owner: str, origin: str, source_id: str, occurrence_at: datetime,
-        prompt: str, context: list[dict[str, Any]] | None = None,
+        prompt: str, context: list[dict[str, Any]] | None = None, approval_deadline: datetime | None = None,
     ) -> AgentTask:
         """The only way a task no person started is created (ADR-087 section 1), and the only place
         one is marked. The owner's identity is derived now; nothing stored grants anything. Raises
@@ -635,9 +649,13 @@ def register_agent_task_ops(
                 request, caller, goal=prompt, persona=agent_ref, priority=TaskPriority.NORMAL,
                 session_id=None, run_at=None, fields={}, extra_context=context,
                 unattended=(origin, source_id, occurrence_at),
+                approval_deadline=approval_deadline or occurrence_at + timedelta(hours=24),
             )
         except NotFoundError as exc:
             raise OccurrenceRefused("agent_missing") from exc
+        except PlanLimitError as exc:
+            # A window means an allowance that refills by itself: it must not pause anything (ADR-087 4).
+            raise OccurrenceRefused(PLAN_ALLOWANCE if exc.details.get("window") else exc.kind) from exc
         except AuraError as exc:
             if exc.retryable:  # a full queue or a store that is down: a failure, not a refusal
                 raise
@@ -646,15 +664,36 @@ def register_agent_task_ops(
         return task
 
     async def fire_schedule(schedule: Any, due_at: datetime) -> str:
+        following = next_due(schedule.rule, schedule.timezone, after=due_at, anchor=schedule.created_at,
+                             previous=due_at)
         task = await fire_occurrence(
+            approval_deadline=following,
             agent_ref=schedule.agent_ref, owner=schedule.owner_id, origin="schedule",
             source_id=schedule.id, occurrence_at=due_at, prompt=schedule.prompt,
         )
         return task.id
 
+    async def read_task(owner: str, task_id: str) -> AgentTask | None:
+        task = await store.get(owner, task_id)
+        return None if task is None else await _fresh(task)
+
+    async def tell_paused(schedule: Any) -> None:
+        inbox = getattr(container, "inbox", None)
+        if inbox is None:
+            return
+        stored = await inbox.notify(
+            schedule.owner_id, NotificationKind.RUN_FAILED,
+            {"schedule_id": schedule.id, "agent_id": schedule.agent_ref, "status": "auto_paused"},
+            dedupe_key=f"schedule_paused:{schedule.id}:{schedule.updated_at.isoformat()}",
+        )
+        notifier = getattr(container, "push_notifier", None)
+        if stored and notifier is not None:
+            await notifier.notify_agent_paused(schedule.owner_id, agent_id=schedule.agent_ref)
+
     container.fire_occurrence = fire_occurrence
     container.agent_schedule_firer = ScheduleFirer(
-        container.agent_schedules, container.clock, fire_schedule)
+        container.agent_schedules, container.clock, fire_schedule,
+        read_task=read_task, on_auto_pause=tell_paused)
 
     #: Attachment text one turn may carry (ADR-064): 60 entries of MAX_UNTRUSTED_CHARS.
     max_attachment_entries = 60
@@ -1189,7 +1228,7 @@ def register_agent_task_ops(
                 now = _now()
                 queued = task.with_(
                     status=TaskStatus.QUEUED, updated_at=now, heartbeat_at=now, finished_at=None,
-                    attempts=task.attempts + 1, result=None, error=None, cancel_requested=False,
+                    attempts=task.attempts + 1, result=None, error=None, cancel_requested=False, approval_deadline=None,
                 )
                 await queue.requeue(queued, turn_to_spec(turn), reservation=reservation,
                                     release=release_turn, expected_status=task.status)
