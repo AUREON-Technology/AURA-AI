@@ -119,7 +119,7 @@ Rules that apply to every package (from `CLAUDE.md`):
 ### WP-ST-13: Plan quotas (R20)
 
 - **Gaps / requirements:** ST-021; DATA-011, FR-003.
-- **Changes:** quotas for files-root bytes, memories, Engineer workspaces, run history in `plans/service.py`, enforced at write with a typed error; usage endpoint; client messages.
+- **Changes:** quotas for files-root bytes, memories, Engineer workspaces, run history in `plans/service.py`, enforced at write with a typed error (run history: delete the oldest finished runs instead, owner decision 2026-12-25); usage endpoint; client messages.
 - **Blocks production:** no.
 
 ## After launch
