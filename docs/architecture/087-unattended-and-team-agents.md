@@ -123,8 +123,9 @@ without asking (today `fetch_url`) opens only an address that AURA's own search 
 Today that limit starts only once a turn has read outside content, so an instruction could name a site and put a member's
 data in its address. The cost: a member who pastes a link into a team agent's run is told to use another agent for it.
 *Accepted risk that remains:* an admin can steer a member's run within tools the member already holds, including reads
-of the member's own data in that run, and what the run searches for still reaches the search engines. The alternative is to send the instruction on the DATA channel, which the model
-is told not to obey, so team instructions would mostly have no effect.
+of the member's own data in that run, and what the run searches for still reaches the search engines. The alternative
+is to send the instruction on the DATA channel, which the model is told not to obey, so team instructions would mostly
+have no effect.
 *Tests:* the fence and the wording; a team instruction naming a tool outside the list changes nothing; an address named by
 the instruction is refused on the first step of a clean run, and one the search returned opens.
 
