@@ -143,10 +143,12 @@ class PostgresAgentScheduleStore:
             "WHERE owner_id = $1 AND schedule_id = $2 AND due_at = $3 AND status = 'claimed'",
             owner_id, schedule_id, due_at, status, reason))
 
-    async def open_occurrences(self, *, limit: int) -> list[Occurrence]:
+    async def open_occurrences(self, *, limit: int, after: Occurrence | None = None) -> list[Occurrence]:
+        past = "" if after is None else "AND (created_at, schedule_id, due_at) > ($2, $3, $4) "
         rows = await self._fetch(
-            f"SELECT {_OCC} FROM aura_agent_schedule_occurrences WHERE status = 'claimed' "
-            "ORDER BY created_at, schedule_id, due_at LIMIT $1", limit)
+            f"SELECT {_OCC} FROM aura_agent_schedule_occurrences WHERE status = 'claimed' {past}"
+            "ORDER BY created_at, schedule_id, due_at LIMIT $1", limit,
+            *(() if after is None else (after.created_at, after.schedule_id, after.due_at)))
         return [_occurrence(r) for r in rows]
 
     async def occurrences(self, owner_id: str, schedule_id: str, *, limit: int) -> list[Occurrence]:

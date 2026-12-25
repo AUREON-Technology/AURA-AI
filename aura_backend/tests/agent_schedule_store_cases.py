@@ -115,6 +115,13 @@ class AgentScheduleStoreCases:
         (row,) = await store.occurrences("u1", first.id, limit=5)
         assert (row.status, row.reason, row.task_id) == ("failed", "boom", "t1")
         assert [o.owner_id for o in await store.open_occurrences(limit=10)] == ["u2"]
+        third = schedule(owner="u3")
+        await store.create(third)
+        assert await store.claim(occurrence(third, due=T0 + timedelta(hours=1)))
+        (page,) = await store.open_occurrences(limit=1)
+        (following,) = await store.open_occurrences(limit=1, after=page)
+        assert [page.owner_id, following.owner_id] == ["u2", "u3"]
+        assert await store.open_occurrences(limit=1, after=following) == []
 
     async def test_deleting_takes_the_history_with_it(self, store) -> None:
         made = schedule()

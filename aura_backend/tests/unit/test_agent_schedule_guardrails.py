@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from aura_core.adapters.agent_schedules import InMemoryAgentScheduleStore
-from aura_core.domain.agent_schedules import PLAN_ALLOWANCE, AgentSchedule, ScheduleRule, ScheduleState
+from aura_core.domain.agent_schedules import (
+    PLAN_ALLOWANCE,
+    AgentSchedule,
+    Occurrence,
+    OccurrenceStatus,
+    ScheduleRule,
+    ScheduleState,
+)
+from aura_core.adapters.runtime import FrozenClock
 from aura_core.tasks import TaskStatus
 from aura_core.tasks.schedules import OccurrenceRefused, ScheduleFirer
 
@@ -133,3 +143,37 @@ async def test_a_claim_left_by_a_crash_is_settled_as_interrupted(clock) -> None:
     found = (await world.store.occurrences("u1", schedule.id, limit=1))[0]
     assert (found.status, found.reason) == ("failed", "interrupted")
     assert (await world.current()).consecutive_failures == 1
+
+
+async def test_occurrences_that_stay_open_do_not_hide_the_ones_behind_them(monkeypatch) -> None:
+    monkeypatch.setattr("aura_core.tasks.schedules._OPEN_LIMIT", 2)
+    store = InMemoryAgentScheduleStore()
+    clock = FrozenClock(datetime(2026, 12, 25, 9, tzinfo=timezone.utc))
+    made = []
+    for index in range(5):
+        one = AgentSchedule(id=f"sch_{index:024d}", owner_id="u1", agent_ref="analyst", prompt="p",
+                            rule=ScheduleRule.every(60), timezone="UTC", created_at=clock.now(),
+                            updated_at=clock.now(), next_due_at=None)
+        await store.create(one)
+        await store.claim(Occurrence(schedule_id=one.id, owner_id="u1", due_at=clock.now(),
+                                     created_at=clock.now() + timedelta(seconds=index)))
+        await store.finish("u1", one.id, clock.now(), status=OccurrenceStatus.CLAIMED, task_id=f"t{index}")
+        made.append(one)
+
+    async def read_task(owner, task_id):
+        status = TaskStatus.SUCCEEDED if task_id == "t4" else TaskStatus.AWAITING_APPROVAL
+        return SimpleNamespace(status=status, error=None)
+
+    async def never(schedule, due):
+        raise AssertionError("nothing is due")
+
+    await ScheduleFirer(store, clock, never, read_task=read_task).reconcile()
+    (last,) = await store.occurrences("u1", made[4].id, limit=1)
+    assert last.status == "succeeded"
+
+
+@pytest.mark.parametrize("acted_on", [TaskStatus.PLAN_APPROVED, TaskStatus.PLAN_REVISED, TaskStatus.PLAN_REJECTED])
+async def test_a_plan_someone_already_acted_on_still_counts_as_done(acted_on) -> None:
+    from aura_core.tasks.schedules import _ENDED_AS
+
+    assert _ENDED_AS[acted_on] == OccurrenceStatus.SUCCEEDED

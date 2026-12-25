@@ -40,7 +40,7 @@ from ..domain.caller_context import MAX_CALLER_CONTEXT, CallerContext
 from ..domain.connectors import CONNECTOR_ID_PATTERN, Credential
 from ..domain.agent_runs import AgentRunStatus
 from ..domain.custom_agents import is_custom_agent_id
-from ..tasks.schedules import pause_all
+from ..tasks.schedules import pause_all, stop_mark_key
 from ..domain.identifiers import AgentRunId, CorrelationId, SessionId, TurnId, UserId
 from .chat_files import chat_files_capability, release_chat_files, turn_chat_files
 from ..domain.cloud_sandbox import (
@@ -2672,6 +2672,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         except Exception:
             schedules_failed = True
             logger.warning("pausing schedules failed", exc_info=True)
+        # After the pause, before the cancellations: a firing that is mid-admission then cancels its own task.
+        await container.cache_backend.incr(stop_mark_key(user_id.value), ttl_s=3600)
 
         # The HTTP task queue (ADR-043) is a separate system: its queued, scheduled, waiting and
         # running tasks of this person all end up cancelled (owner decision D-5). Swept first, so a

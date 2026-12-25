@@ -86,9 +86,13 @@ class InMemoryAgentScheduleStore:
         self._occurrences[(schedule_id, due_at)] = replace(found, status=status, reason=reason)
         return True
 
-    async def open_occurrences(self, *, limit: int) -> list[Occurrence]:
-        claimed = [o for o in self._occurrences.values() if o.status == OccurrenceStatus.CLAIMED]
-        return sorted(claimed, key=lambda o: (o.created_at, o.schedule_id, o.due_at))[:limit]
+    async def open_occurrences(self, *, limit: int, after: Occurrence | None = None) -> list[Occurrence]:
+        def key(o: Occurrence) -> tuple:
+            return (o.created_at, o.schedule_id, o.due_at)
+
+        claimed = [o for o in self._occurrences.values()
+                   if o.status == OccurrenceStatus.CLAIMED and (after is None or key(o) > key(after))]
+        return sorted(claimed, key=key)[:limit]
 
     async def occurrences(self, owner_id: str, schedule_id: str, *, limit: int) -> list[Occurrence]:
         mine = [o for o in self._occurrences.values()

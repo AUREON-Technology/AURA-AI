@@ -5,6 +5,7 @@ The principal of an occurrence is derived when it fires, never taken from the sc
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -17,6 +18,7 @@ from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION  # noqa
 from aura_core.domain.custom_agents import CustomAgentConflict  # noqa: E402
 from aura_core.domain.identifiers import ToolCallId, UserId  # noqa: E402
 from aura_core.domain.plans import PlanLimitError  # noqa: E402
+from aura_core.domain.agent_schedules import ScheduleRule  # noqa: E402
 from aura_core.domain.messages import ToolCall  # noqa: E402
 from aura_core.ports.runtime import ToolContext  # noqa: E402
 from aura_core.domain.tool_preapprovals import ToolPreapproval  # noqa: E402
@@ -312,3 +314,60 @@ def test_stop_all_pauses_the_callers_schedules_and_nobody_elses(container, clock
         assert c.post("/api/v3/agents/stop-all", headers=h()).json()["schedules_paused"] == 0
         fire(c, container, clock)
         assert occurrences(c, made) == []
+
+
+def test_stop_all_catches_a_firing_that_is_already_in_flight(container, clock, identity) -> None:
+    """The person pressed stop while the occurrence was being admitted: no task may survive it."""
+    with app(container) as c:
+        consent(c, container, clock)
+        made = schedule(c)
+        real = container.kernel.preflight
+        stopped = []
+
+        async def stop_meanwhile(turn, *args, **kwargs):
+            if not stopped:
+                stopped.append(True)
+                await asyncio.to_thread(lambda: c.post("/api/v3/agents/stop-all", headers=h()))
+            return await real(turn, *args, **kwargs)
+
+        container.kernel.preflight = stop_meanwhile
+        fire(c, container, clock)
+        assert stopped
+        (occurrence,) = c.portal.call(lambda: container.agent_schedules.occurrences("alice", made["id"], limit=1))
+        task = wait_for(c, occurrence.task_id)
+        assert task["status"] == "cancelled", task
+        c.portal.call(container.agent_schedule_firer.reconcile)
+        assert [o["status"] for o in occurrences(c, made)] == ["cancelled"]
+
+
+def test_a_week_long_wait_is_still_read_as_expired_not_as_a_vanished_task(container, clock, identity) -> None:
+    with app(container) as c:
+        consent(c, container, clock)
+        made = schedule(c)
+        stored = c.portal.call(lambda: container.agent_schedules.get("alice", made["id"]))
+        c.portal.call(lambda: container.agent_schedules.save(
+            stored.with_(rule=ScheduleRule.every(30 * 24 * 60), updated_at=stored.updated_at + timedelta(seconds=1)),
+            expected_updated_at=stored.updated_at))
+        fire(c, container, clock)
+        (occurrence,) = c.portal.call(lambda: container.agent_schedules.occurrences("alice", made["id"], limit=1))
+        task = wait_for(c, occurrence.task_id)
+        lasts = datetime.fromisoformat(task["approval_deadline"]) - datetime.fromisoformat(task["occurrence_at"])
+        record_ttl = timedelta(seconds=container.settings.agent_tasks.record_ttl_s)
+        assert record_ttl - timedelta(hours=1) < lasts <= record_ttl - timedelta(minutes=10)
+
+
+def test_an_approval_that_races_the_deadline_is_not_overwritten(container, clock, identity) -> None:
+    with app(container) as c:
+        consent(c, container, clock)
+        made = schedule(c)
+        task_id = held(c, container, clock, made)
+        clock.advance(timedelta(days=1).total_seconds())
+        store = container.task_queue._store
+
+        async def approved_meanwhile(task):
+            current = await store.get("alice", task.id)
+            await store.save(current.with_(status="queued"))
+
+        container.task_queue.revoke_pending = approved_meanwhile
+        task = c.get(f"/api/v3/agents/tasks/{task_id}", headers=h()).json()["task"]
+        assert task["status"] == "queued", task

@@ -63,8 +63,9 @@ class AgentScheduleStore(Protocol):
         so only one of the processes that saw it end counts it."""
         ...
 
-    async def open_occurrences(self, *, limit: int) -> list[Occurrence]:
-        """Every owner's ``claimed`` occurrences, oldest first: the other cross-owner read."""
+    async def open_occurrences(self, *, limit: int, after: Occurrence | None = None) -> list[Occurrence]:
+        """Every owner's ``claimed`` occurrences, oldest first: the other cross-owner read. ``after`` is the
+        last one of the previous page, so rows that stay open never hide the ones behind them."""
         ...
 
     async def occurrences(self, owner_id: str, schedule_id: str, *, limit: int) -> list[Occurrence]:

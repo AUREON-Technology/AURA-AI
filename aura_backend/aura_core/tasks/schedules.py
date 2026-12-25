@@ -33,18 +33,21 @@ from ..domain.agent_schedules import (
 from ..domain.errors import AuraError, ConflictError
 from .models import TaskStatus
 
-__all__ = ["MAX_SKIPS_PER_TICK", "OccurrenceRefused", "ScheduleFirer", "pause_all"]
+__all__ = ["MAX_SKIPS_PER_TICK", "OccurrenceRefused", "ScheduleFirer", "pause_all", "stop_mark_key"]
 
 logger = logging.getLogger("aura.tasks.schedules")
 
 #: Missed occurrences recorded for one schedule in one tick; a longer outage jumps to the present.
 MAX_SKIPS_PER_TICK = 100
 _DUE_LIMIT = 100
-#: Claimed occurrences looked at in one tick. One waits for approval no longer than until the next due time.
+#: Claimed occurrences read per page; every page is read each tick.
 _OPEN_LIMIT = 500
 _ENDED_AS = {
     TaskStatus.SUCCEEDED: OccurrenceStatus.SUCCEEDED,
     TaskStatus.PLAN_READY: OccurrenceStatus.SUCCEEDED,  # the run did its work: the plan waits for the person
+    TaskStatus.PLAN_APPROVED: OccurrenceStatus.SUCCEEDED,
+    TaskStatus.PLAN_REVISED: OccurrenceStatus.SUCCEEDED,
+    TaskStatus.PLAN_REJECTED: OccurrenceStatus.SUCCEEDED,
     TaskStatus.FAILED: OccurrenceStatus.FAILED,
     TaskStatus.CANCELLED: OccurrenceStatus.CANCELLED,
 }
@@ -58,9 +61,15 @@ class OccurrenceRefused(Exception):
         self.reason = reason
 
 
+def stop_mark_key(owner: str) -> str:
+    """The cache counter stop-all bumps, so a firing already under way can see it happened."""
+    return f"agent-schedules:stops:{owner}"
+
+
 async def pause_all(store: Any, clock: Any, owner: str, *, reason: str) -> int:
-    """Pause every active schedule of ``owner`` (stop-all, ADR-087 section 8). Returns how many."""
-    paused = 0
+    """Pause every active schedule of ``owner`` (stop-all, ADR-087 section 8). Returns how many; raises
+    ``ConflictError`` if one kept changing and may still be active."""
+    paused, stuck = 0, False
     for listed in await store.list_for_owner(owner):
         current: AgentSchedule | None = listed
         for _attempt in range(5):
@@ -76,6 +85,10 @@ async def pause_all(store: Any, clock: Any, owner: str, *, reason: str) -> int:
                 continue
             paused += 1
             break
+        else:
+            stuck = True
+    if stuck:
+        raise ConflictError("a schedule kept changing and could not be paused")
     return paused
 
 
@@ -84,7 +97,11 @@ class ScheduleFirer:
         self, store: Any, clock: Any, fire: Callable[[AgentSchedule, datetime], Awaitable[str]], *,
         read_task: Callable[[str, str], Awaitable[Any]] | None = None,
         on_auto_pause: Callable[[AgentSchedule], Awaitable[None]] | None = None,
+        stop_mark: Callable[[str], Awaitable[Any]] | None = None,
+        cancel_task: Callable[[str, str], Awaitable[None]] | None = None,
     ) -> None:
+        #: ``async stop_mark(owner)`` changes each time the owner presses stop-all.
+        self._stop_mark, self._cancel_task = stop_mark, cancel_task
         #: ``async read_task(owner, task_id)`` -> the task, settled if its process or approval window is gone.
         self._read_task = read_task
         self._on_auto_pause = on_auto_pause
@@ -118,28 +135,37 @@ class ScheduleFirer:
             await asyncio.sleep(interval_s)
 
     async def reconcile(self) -> None:
+        after = None
+        while True:
+            page = await self._store.open_occurrences(limit=_OPEN_LIMIT, after=after)
+            for open_ in page:
+                await self._look_at(open_)
+            if len(page) < _OPEN_LIMIT:
+                return
+            after = page[-1]
+
+    async def _look_at(self, open_: Any) -> None:
         now = self._clock.now()
-        for open_ in await self._store.open_occurrences(limit=_OPEN_LIMIT):
-            try:
-                if open_.task_id is None:
-                    if now - open_.created_at < timedelta(seconds=INTERRUPTED_AFTER_S):
-                        continue
-                    status, reason = OccurrenceStatus.FAILED, "interrupted"
-                elif self._read_task is None:
-                    continue
+        try:
+            if open_.task_id is None:
+                if now - open_.created_at < timedelta(seconds=INTERRUPTED_AFTER_S):
+                    return
+                status, reason = OccurrenceStatus.FAILED, "interrupted"
+            elif self._read_task is None:
+                return
+            else:
+                task = await self._read_task(open_.owner_id, open_.task_id)
+                if task is None:  # deleted or expired: nothing says how it ended
+                    status, reason = OccurrenceStatus.CANCELLED, "task_gone"
+                elif task.status in _ENDED_AS:
+                    status = _ENDED_AS[task.status]
+                    reason = (task.error or {}).get("kind") if status == OccurrenceStatus.FAILED else None
                 else:
-                    task = await self._read_task(open_.owner_id, open_.task_id)
-                    if task is None:  # deleted or expired: nothing says how it ended
-                        status, reason = OccurrenceStatus.CANCELLED, "task_gone"
-                    elif task.status in _ENDED_AS:
-                        status = _ENDED_AS[task.status]
-                        reason = (task.error or {}).get("kind") if status == OccurrenceStatus.FAILED else None
-                    else:
-                        continue
-                await self._settle(open_.owner_id, open_.schedule_id, open_.due_at, status, reason)
-            except Exception:  # noqa: BLE001
-                logger.warning("an occurrence could not be settled", exc_info=True,
-                               extra={"schedule": open_.schedule_id})
+                    return
+            await self._settle(open_.owner_id, open_.schedule_id, open_.due_at, status, reason)
+        except Exception:  # noqa: BLE001
+            logger.warning("an occurrence could not be settled", exc_info=True,
+                           extra={"schedule": open_.schedule_id})
 
     async def _settle(self, owner: str, schedule_id: str, due: datetime, status: str, reason: str | None) -> None:
         if await self._store.settle(owner, schedule_id, due, status=status, reason=reason):
@@ -202,6 +228,8 @@ class ScheduleFirer:
         return fired
 
     async def _run_one(self, listed: AgentSchedule, due: datetime, ended: list) -> int:
+        # Read before the state: a stop-all that pauses after this point changes it (it bumps after pausing).
+        mark = None if self._stop_mark is None else await self._stop_mark(listed.owner_id)
         current = await self._store.get(listed.owner_id, listed.id)
         # ENDED is not a reason to drop it: another process saw no later occurrence and closed the
         # schedule while this one still held the claim on this one.
@@ -223,6 +251,9 @@ class ScheduleFirer:
             logger.warning("a scheduled run could not be started", exc_info=True, extra={"schedule": listed.id})
             ended.append((due, OccurrenceStatus.FAILED, "internal_error"))
             return 0
+        if self._stop_mark is not None and await self._stop_mark(listed.owner_id) != mark:
+            # Pressed while this was being admitted: stop-all may have cancelled before the task existed.
+            await self._cancel_task(listed.owner_id, task_id)
         # Stays "claimed" until the task ends.
         await self._finish(listed, due, OccurrenceStatus.CLAIMED, task_id=task_id)
         return 1

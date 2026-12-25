@@ -65,7 +65,7 @@ from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
 from ..ports.runtime import AuditEvent
 from ..security.rate_limit import extract_client_ip
-from ..tasks.schedules import OccurrenceRefused, ScheduleFirer
+from ..tasks.schedules import OccurrenceRefused, ScheduleFirer, stop_mark_key
 from ..tasks import (
     AgentTask,
     CustomAgentGone,
@@ -368,7 +368,11 @@ def register_agent_task_ops(
         return await _expire(task)
 
     async def _expire(task: AgentTask) -> AgentTask:
-        now = _now()
+        # Only over the record as it is now: an approval or a cancel that got there first stands.
+        current, version = await store.get_versioned(task.owner, task.id)
+        if current is None or current.status != TaskStatus.AWAITING_APPROVAL:
+            return current or task
+        task, now = current, _now()
         expired = task.with_(
             status=TaskStatus.FAILED, finished_at=now, updated_at=now,
             error={"kind": "approval_expired", "retryable": True, "details": {},
@@ -376,7 +380,8 @@ def register_agent_task_ops(
                               "run the task again"},
         )
         try:
-            await store.save(expired)
+            if not await store.save_if(expired, version):
+                return await store.get(task.owner, task.id) or expired
         except Exception:
             logger.debug("could not persist an expired approval", exc_info=True)
         return expired
@@ -649,9 +654,11 @@ def register_agent_task_ops(
                 request, caller, goal=prompt, persona=agent_ref, priority=TaskPriority.NORMAL,
                 session_id=None, run_at=None, fields={}, extra_context=context,
                 unattended=(origin, source_id, occurrence_at),
-                # Never past the task record's own life: an approval of a forgotten task cannot resume it.
-                approval_deadline=min(approval_deadline or occurrence_at + timedelta(hours=24),
-                                      occurrence_at + timedelta(seconds=min(settings.record_ttl_s, 7 * 86_400))),
+                # Inside the task record's own life, with room for the ticker to read the expiry before the
+                # record is gone: a vanished task could not be counted.
+                approval_deadline=min(
+                    approval_deadline or occurrence_at + timedelta(hours=24),
+                    occurrence_at + timedelta(seconds=min(settings.record_ttl_s, 7 * 86_400) - 900)),
             )
         except NotFoundError as exc:
             raise OccurrenceRefused("agent_missing") from exc
@@ -675,6 +682,14 @@ def register_agent_task_ops(
         )
         return task.id
 
+    async def stop_mark(owner: str) -> bytes | None:
+        return await container.cache_backend.get(stop_mark_key(owner))
+
+    async def cancel_task(owner: str, task_id: str) -> None:
+        task, queue = await store.get(owner, task_id), getattr(container, "task_queue", None)
+        if task is not None and queue is not None:
+            await queue.cancel(task)
+
     async def read_task(owner: str, task_id: str) -> AgentTask | None:
         task = await store.get(owner, task_id)
         return None if task is None else await _fresh(task)
@@ -695,7 +710,8 @@ def register_agent_task_ops(
     container.fire_occurrence = fire_occurrence
     container.agent_schedule_firer = ScheduleFirer(
         container.agent_schedules, container.clock, fire_schedule,
-        read_task=read_task, on_auto_pause=tell_paused)
+        read_task=read_task, on_auto_pause=tell_paused,
+        stop_mark=stop_mark, cancel_task=cancel_task)
 
     #: Attachment text one turn may carry (ADR-064): 60 entries of MAX_UNTRUSTED_CHARS.
     max_attachment_entries = 60
