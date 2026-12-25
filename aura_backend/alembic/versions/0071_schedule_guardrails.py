@@ -14,6 +14,7 @@ the column.
 from typing import Sequence, Union
 
 from alembic import op
+from infrastructure.db.migration_safety import create_index_concurrently, drop_index_concurrently
 
 revision: str = "0071"
 down_revision: Union[str, None] = "0070"
@@ -22,13 +23,8 @@ depends_on: Union[str, Sequence[str], None] = None
 
 UPGRADE_STATEMENTS = (
     "ALTER TABLE aura_agent_runs ADD COLUMN IF NOT EXISTS tainted_preapproved_calls INTEGER NOT NULL DEFAULT 0",
-    """
-    CREATE INDEX IF NOT EXISTS aura_agent_schedule_occurrences_open
-        ON aura_agent_schedule_occurrences (created_at, schedule_id, due_at) WHERE status = 'claimed'
-    """,
 )
 DOWNGRADE_STATEMENTS = (
-    "DROP INDEX IF EXISTS aura_agent_schedule_occurrences_open",
     "ALTER TABLE aura_agent_runs DROP COLUMN IF EXISTS tainted_preapproved_calls",
 )
 
@@ -36,8 +32,12 @@ DOWNGRADE_STATEMENTS = (
 def upgrade() -> None:
     for statement in UPGRADE_STATEMENTS:
         op.execute(statement)
+    # Outside the transaction, so the previous release keeps claiming occurrences while it builds.
+    create_index_concurrently("aura_agent_schedule_occurrences_open", "aura_agent_schedule_occurrences",
+                              ("created_at", "schedule_id", "due_at"), where="status = 'claimed'")
 
 
 def downgrade() -> None:
+    drop_index_concurrently("aura_agent_schedule_occurrences_open")
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)
