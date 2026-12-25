@@ -307,6 +307,7 @@ class TestBackgroundWorkKeepsTheZone:
             id = "task-1"
             correlation_id = None
             origin = None
+            approval_deadline = occurrence_at = None
 
         assert spec_to_turn(spec, task=_Task()).timezone == RIYADH
 
@@ -320,6 +321,7 @@ class TestBackgroundWorkKeepsTheZone:
             id = "task-1"
             correlation_id = None
             origin = None
+            approval_deadline = occurrence_at = None
 
         assert spec_to_turn(spec, task=_Task()).timezone is None
 

@@ -281,6 +281,7 @@ class PostgresEngineerRunStore:
             plan_steps_total=int(row["plan_steps_total"]),
             plan_steps_succeeded=int(row["plan_steps_succeeded"]),
             retry_of=row["retry_of"],
+            tainted_preapproved_calls=int(row["tainted_preapproved_calls"]),
             stop_reason=row["stop_reason"],
             exhausted_budget=row["exhausted_budget"],
             finished_at=_utc(row["finished_at"]),
@@ -317,9 +318,9 @@ class PostgresEngineerRunStore:
                          goal_chars, budget, iterations, replans, replans_recovered, tokens_used,
                          tool_calls, tool_calls_ok, risk_spent, elapsed_s, unsafe_prevented,
                          plan_steps_total, plan_steps_succeeded, stop_reason, exhausted_budget,
-                         created_at, updated_at, finished_at, retry_of)
+                         created_at, updated_at, finished_at, retry_of, tainted_preapproved_calls)
                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14,
-                            $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
+                            $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
                     ON CONFLICT (id) DO UPDATE SET
                         status = EXCLUDED.status, budget = EXCLUDED.budget,
                         iterations = EXCLUDED.iterations, replans = EXCLUDED.replans,
@@ -332,7 +333,8 @@ class PostgresEngineerRunStore:
                         plan_steps_succeeded = EXCLUDED.plan_steps_succeeded,
                         stop_reason = EXCLUDED.stop_reason,
                         exhausted_budget = EXCLUDED.exhausted_budget,
-                        updated_at = EXCLUDED.updated_at, finished_at = EXCLUDED.finished_at
+                        updated_at = EXCLUDED.updated_at, finished_at = EXCLUDED.finished_at,
+                        tainted_preapproved_calls = EXCLUDED.tainted_preapproved_calls
                     WHERE aura_agent_runs.user_id = EXCLUDED.user_id
                     """,
                     run.id.value, run.user_id.value, run.agent_id, run.turn_id,
@@ -342,7 +344,7 @@ class PostgresEngineerRunStore:
                     run.risk_spent, float(run.elapsed_s), run.unsafe_prevented,
                     run.plan_steps_total, run.plan_steps_succeeded, run.stop_reason,
                     run.exhausted_budget, run.created_at, run.updated_at, run.finished_at,
-                    run.retry_of,
+                    run.retry_of, run.tainted_preapproved_calls,
                 )
         except Exception as exc:
             raise _unavailable(f"could not write agent run: {exc}") from exc

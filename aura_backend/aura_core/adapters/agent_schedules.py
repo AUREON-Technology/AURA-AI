@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime
 
-from ..domain.agent_schedules import AgentSchedule, Occurrence, ScheduleState
+from ..domain.agent_schedules import AgentSchedule, Occurrence, OccurrenceStatus, ScheduleState
 from ..domain.errors import ConflictError
 
 __all__ = ["InMemoryAgentScheduleStore"]
@@ -76,6 +76,23 @@ class InMemoryAgentScheduleStore:
             return False
         self._occurrences[(schedule_id, due_at)] = replace(found, status=status, reason=reason, task_id=task_id)
         return True
+
+    async def settle(
+        self, owner_id: str, schedule_id: str, due_at: datetime, *, status: str, reason: str | None = None,
+    ) -> bool:
+        found = self._occurrences.get((schedule_id, due_at))
+        if found is None or found.owner_id != owner_id or found.status != OccurrenceStatus.CLAIMED:
+            return False
+        self._occurrences[(schedule_id, due_at)] = replace(found, status=status, reason=reason)
+        return True
+
+    async def open_occurrences(self, *, limit: int, after: Occurrence | None = None) -> list[Occurrence]:
+        def key(o: Occurrence) -> tuple:
+            return (o.created_at, o.schedule_id, o.due_at)
+
+        claimed = [o for o in self._occurrences.values()
+                   if o.status == OccurrenceStatus.CLAIMED and (after is None or key(o) > key(after))]
+        return sorted(claimed, key=key)[:limit]
 
     async def occurrences(self, owner_id: str, schedule_id: str, *, limit: int) -> list[Occurrence]:
         mine = [o for o in self._occurrences.values()
