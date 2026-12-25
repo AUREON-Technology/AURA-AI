@@ -84,6 +84,8 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_engineer_consents", ERASE_STEP, "engineer_consent"),
     _t("aura_sandbox_usage", ERASE_STEP, "sandbox_usage"),
     _t("aura_custom_agents", ERASE_STEP, "custom_agents"),
+    _t("aura_agent_schedules", ERASE_STEP, "agent_schedules"),
+    _t("aura_agent_schedule_occurrences", ERASE_STEP, "agent_schedules"),
     _t("aura_chat_files", ERASE_STEP, "chat_files"),
     _t("aura_notifications", ERASE_STEP, "notifications"),
     _t("aura_notification_settings", ERASE_STEP, "notification_settings"),
@@ -192,6 +194,8 @@ _EXPORT: dict[str, tuple[str, str]] = {
     "aura_engineer_consents": (_S, "consents"),
     "aura_sandbox_usage": (_X, "usage figures: GET /me/usage"),
     "aura_custom_agents": (_S, "custom_agents"),
+    "aura_agent_schedules": (_S, "agent_schedules"),
+    "aura_agent_schedule_occurrences": (_S, "agent_schedules"),
     "aura_chat_files": (_X, "text read from files the person attached to a chat; the person keeps "
                         "the files themselves, and the chat's messages are exported from the "
                         "app"),
