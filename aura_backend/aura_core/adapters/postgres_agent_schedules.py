@@ -60,10 +60,22 @@ class PostgresAgentScheduleStore:
             status = await conn.execute(sql, *args)
         return int(status.rsplit(" ", 1)[-1])
 
-    async def create(self, schedule: AgentSchedule) -> None:
-        await self._execute(
-            f"INSERT INTO aura_agent_schedules ({_COLS}) "
-            "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)", *_values(schedule))
+    async def create(self, schedule: AgentSchedule, *, limit: int | None = None) -> None:
+        pool = await self._pool._get_pool()
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                if limit is not None:
+                    # One person's creates queue here, so two cannot both slip under the limit.
+                    await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                                       f"agentsched:{schedule.owner_id}")
+                    held = await conn.fetchval(
+                        "SELECT count(*) FROM aura_agent_schedules WHERE owner_id = $1", schedule.owner_id)
+                    if int(held) >= limit:
+                        raise ConflictError("you already have the most schedules you may have",
+                                            details={"limit": limit})
+                await conn.execute(
+                    f"INSERT INTO aura_agent_schedules ({_COLS}) "
+                    "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)", *_values(schedule))
 
     async def get(self, owner_id: str, schedule_id: str) -> AgentSchedule | None:
         rows = await self._fetch(

@@ -15,7 +15,9 @@ __all__ = ["AgentScheduleStore"]
 
 
 class AgentScheduleStore(Protocol):
-    async def create(self, schedule: AgentSchedule) -> None: ...
+    async def create(self, schedule: AgentSchedule, *, limit: int | None = None) -> None:
+        """Raises ``ConflictError`` when the owner already has ``limit`` schedules."""
+        ...
 
     async def get(self, owner_id: str, schedule_id: str) -> AgentSchedule | None: ...
 

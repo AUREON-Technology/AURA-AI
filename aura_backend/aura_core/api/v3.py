@@ -3754,6 +3754,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
     )
 
+    from .agent_schedules import register_agent_schedule_routes
+
+    register_agent_schedule_routes(
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
+        engineer_granted=engineer_granted, JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit,
+        Request=Request,
+    )
+
     from .approvals import register_approval_ops
 
     register_approval_ops(

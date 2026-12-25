@@ -20,7 +20,9 @@ class InMemoryAgentScheduleStore:
         found = self._schedules.get(schedule_id)
         return found if found is not None and found.owner_id == owner_id else None
 
-    async def create(self, schedule: AgentSchedule) -> None:
+    async def create(self, schedule: AgentSchedule, *, limit: int | None = None) -> None:
+        if limit is not None and len(await self.list_for_owner(schedule.owner_id)) >= limit:
+            raise ConflictError("you already have the most schedules you may have", details={"limit": limit})
         self._schedules[schedule.id] = schedule
 
     async def get(self, owner_id: str, schedule_id: str) -> AgentSchedule | None:
