@@ -6,6 +6,8 @@
 /// builds the same cards from those, so older chats read the same way.
 library;
 
+import 'package:aura_client/core/markdown/math_spans.dart';
+
 /// One thing the answer was given to read.
 class TurnSource {
   const TurnSource({
@@ -196,16 +198,23 @@ List<TurnSource> legacySources(List<String> citations, {String answer = ''}) {
 }
 
 /// `[n]` markers in [text] as markdown links the bubble can open (`aura-source:n`), for the
-/// numbers that name one of [sources]. Inside code, nothing changes.
+/// numbers that name one of [sources]. Inside code and formulas (`\sqrt[3]{x}`), nothing changes.
 String linkSourceMarkers(String text, List<TurnSource> sources) {
   if (sources.isEmpty) return text;
   final numbers = {for (final s in sources) s.n};
-  final parts = text.split('`');
+  String link(String prose) => prose.replaceAllMapped(RegExp(r'\[(\d{1,2})\](?![(\[:])'), (m) {
+        final n = int.parse(m.group(1)!);
+        return numbers.contains(n) ? '[[$n]](aura-source:$n)' : m.group(0)!;
+      });
+  // Formulas are found in the whole text, because they never cross a code span.
+  final held = <String>[];
+  final prose = mapMaths(text, math: (span) {
+    held.add(text.substring(span.start, span.end));
+    return '\u0000${held.length - 1}\u0000';
+  });
+  final parts = prose.split('`');
   for (var i = 0; i < parts.length; i += 2) {
-    parts[i] = parts[i].replaceAllMapped(RegExp(r'\[(\d{1,2})\](?![(\[:])'), (m) {
-      final n = int.parse(m.group(1)!);
-      return numbers.contains(n) ? '[[$n]](aura-source:$n)' : m.group(0)!;
-    });
+    parts[i] = link(parts[i]);
   }
-  return parts.join('`');
+  return parts.join('`').replaceAllMapped(RegExp('\u0000(\\d+)\u0000'), (m) => held[int.parse(m[1]!)]);
 }

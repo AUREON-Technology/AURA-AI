@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import re
 
+from ..text.maths import speak_maths
 from .speech_language import detect_speech_language
 
 __all__ = ["prepare_spoken_text"]
@@ -213,6 +214,8 @@ def prepare_spoken_text(raw: str) -> str:
     if not text:
         return ""
 
+    # Before the markup goes: a formula's ``_`` and ``*`` are not markdown's.
+    text = speak_maths(text)
     text = _strip_markup(text)
     text = _punctuate_structure(text)
     language = detect_speech_language(text)

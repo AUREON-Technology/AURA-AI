@@ -1,3 +1,4 @@
+import 'package:aura_client/core/markdown/math_spans.dart';
 import 'package:flutter/widgets.dart';
 
 /// Text direction for content whose language is not the UI's
@@ -21,13 +22,13 @@ final _rtlStrong = RegExp(
 final _ltrStrong = RegExp(r'[A-Za-zÀ-ɏͰ-ϿЀ-ӿ]');
 
 /// Markdown and code that say nothing about the language a message is written in: fenced and
-/// inline code, link targets, and URLs.
+/// inline code, link targets, and URLs. Formulas are taken out by [directionOfText].
 final _notProse = RegExp(r'```[\s\S]*?```|`[^`\n]*`|\]\([^)]*\)|https?://\S+');
 
 /// The direction of [text]'s first strong character outside code and URLs, or null when it has
 /// none (empty, digits, emoji) and the ambient direction should stand.
 TextDirection? directionOfText(String text) {
-  final prose = text.replaceAll(_notProse, ' ');
+  final prose = mapMaths(text, math: (_) => ' ').replaceFirst(openMath, ' ').replaceAll(_notProse, ' ');
   for (final rune in prose.runes) {
     final char = String.fromCharCode(rune);
     if (_rtlStrong.hasMatch(char)) return TextDirection.rtl;

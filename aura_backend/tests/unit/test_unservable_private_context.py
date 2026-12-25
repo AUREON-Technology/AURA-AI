@@ -224,3 +224,53 @@ class TestPrivateOutputTools:
         assert done["type"] == "done"
         assert "private_tools_skipped" in done["degraded_reasons"]
         assert done["pending_tool_calls"] == []
+
+
+class TestWhoseLimitItIs:
+    """2026-12-24: "no model on this server is allowed to see private content" stood under a sum answered
+    by a picked model, on a server whose own models may. It is now said only where it is true."""
+
+    PLAIN = "solve this equation: the integration of tanh(x)"
+    PRIVATE = "Summarise my contract file"
+
+    async def _done(self, container, router: ProviderRouter, **overrides) -> dict:
+        _use(container, router)
+        frames = [f async for f in container.kernel.stream(_turn(use_tools=True, **overrides))]
+        assert frames[-1]["type"] == "done", frames[-1]
+        return frames[-1]
+
+    async def test_a_plain_question_to_a_picked_model_says_nothing(self, handbook_container) -> None:
+        hosted = _hosted()
+        router = ProviderRouter([hosted, _local()], default_policy=RoutingPolicy.QUALITY_FIRST)
+        done = await self._done(handbook_container, router, message=self.PLAIN, pinned_model="hosted")
+        assert done["provider"] == "hosted"
+        assert not {"private_tools_skipped", "private_context_skipped"} & set(done["degraded_reasons"])
+        told = _shown(hosted)
+        assert "No model on this server" not in told and "You can't see the user's files" in told
+        assert "Automatic can" not in told
+
+    async def test_a_private_question_to_a_picked_model_blames_that_model(self, handbook_container) -> None:
+        hosted = _hosted()
+        router = ProviderRouter([hosted, _local()], default_policy=RoutingPolicy.QUALITY_FIRST)
+        done = await self._done(handbook_container, router, message=self.PRIVATE, pinned_model="hosted")
+        assert "private_context_skipped" in done["degraded_reasons"]
+        assert "private_tools_skipped" not in done["degraded_reasons"]
+        assert "The user picked you" in _shown(hosted)
+
+    @pytest.mark.parametrize(("message", "said"), [(PLAIN, False), (PRIVATE, True)])
+    async def test_a_stand_in_while_the_others_are_down(self, handbook_container, message, said) -> None:
+        hosted, local = _hosted(), _local()
+        router = ProviderRouter([hosted, local], default_policy=RoutingPolicy.QUALITY_FIRST)
+        await _open_breaker(router, local)
+        done = await self._done(handbook_container, router, message=message)
+        assert done["provider"] == "hosted"
+        assert ("private_context_skipped" in done["degraded_reasons"]) is said
+        assert "private_tools_skipped" not in done["degraded_reasons"]
+        assert ("can't answer right now" in _shown(hosted)) is said
+
+    async def test_a_server_with_no_such_model_still_says_so(self, handbook_container) -> None:
+        hosted = _hosted()
+        router = ProviderRouter([hosted], default_policy=RoutingPolicy.QUALITY_FIRST)
+        done = await self._done(handbook_container, router, message=self.PLAIN)
+        assert {"private_tools_skipped", "private_context_skipped"} <= set(done["degraded_reasons"])
+        assert "No model on this server" in _shown(hosted)

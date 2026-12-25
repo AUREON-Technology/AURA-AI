@@ -17,6 +17,7 @@ import 'package:aura_client/core/markdown/answer_segments.dart';
 import 'package:aura_client/core/markdown/code_highlight.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 import 'package:aura_client/core/markdown/gated_markdown_link.dart';
+import 'package:aura_client/core/markdown/math_markdown.dart';
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import '../../data/step_view_mode.dart';
@@ -546,30 +547,13 @@ class MessageBubble extends ConsumerWidget {
                       // code); its fenced code blocks stay left-to-right (text_direction.dart).
                       Directionality(
                         textDirection: directionOfText(message.content) ?? Directionality.of(context),
-                        child: _MarkdownWithLtrCode(
+                        child: AnswerMarkdown(
                           data: linkSourceMarkers(_answerText(context, message.content, sources), sources),
                           onSource: (n) {
                             final source = sources.where((s) => s.n == n).firstOrNull;
                             if (source != null) showAnswerSource(context, source, turnMeta.chatFiles);
                           },
-                          styleSheet: MarkdownStyleSheet(
-                            p: TextStyle(
-                              color: palette.textPrimary,
-                              fontSize: 15,
-                              height: 1.4,
-                            ),
-                            // A real monospace stack (Courier is missing on Android and most
-                            // Linux, where columns fell back to a proportional font), in the
-                            // body colour: amber read as "something is wrong".
-                            code: AuraTypography.code(palette, fontSize: 13).copyWith(
-                              backgroundColor: palette.surfaceVariant,
-                            ),
-                            codeblockDecoration: BoxDecoration(
-                              color: palette.background,
-                              borderRadius: BorderRadius.circular(AuraRadius.sm),
-                              border: Border.all(color: palette.border),
-                            ),
-                          ),
+                          streaming: isStreaming,
                         ),
                       ),
                     if (toolCalls.isNotEmpty && !toolsAsSteps) ...[
@@ -780,16 +764,18 @@ class _AwaitingConfirmationHint extends StatelessWidget {
 }
 
 
-/// Markdown whose closed fenced code blocks are laid out left-to-right whatever the message's
-/// direction: in a right-to-left paragraph a line like `foo();` would show its trailing
+/// An answer's markdown as the chat draws it: formulas as maths, and closed fenced code blocks
+/// left-to-right whatever the message's direction: in a right-to-left paragraph a line like `foo();` would show its trailing
 /// punctuation on the wrong side (docs/plans/arabic-language_plan.md, stage 2). Prose between
 /// the blocks renders through [MarkdownBody] as before; an unclosed fence (mid-stream) is a code
 /// block to the end. Tables get [AnswerTable], which stacks rows on a phone.
-class _MarkdownWithLtrCode extends StatelessWidget {
-  const _MarkdownWithLtrCode({required this.data, required this.styleSheet, this.onSource});
+class AnswerMarkdown extends StatelessWidget {
+  const AnswerMarkdown({super.key, required this.data, this.streaming = false, this.onSource});
 
   final String data;
-  final MarkdownStyleSheet styleSheet;
+
+  /// Whether more of [data] is on its way (a formula with no end yet is not shown as code).
+  final bool streaming;
 
   /// A tapped `[n]` source marker (`aura-source:n`, answer_sources.dart).
   final void Function(int n)? onSource;
@@ -803,21 +789,38 @@ class _MarkdownWithLtrCode extends StatelessWidget {
     openGatedMarkdownLink(context, text, href);
   }
 
+  static MarkdownStyleSheet _style(AuraPalette palette) => MarkdownStyleSheet(
+        p: TextStyle(color: palette.textPrimary, fontSize: 15, height: 1.4),
+        // A real monospace stack (Courier is missing on Android and most Linux, where columns fell
+        // back to a proportional font), in the body colour: amber read as "something is wrong".
+        code: AuraTypography.code(palette, fontSize: 13).copyWith(backgroundColor: palette.surfaceVariant),
+        codeblockDecoration: BoxDecoration(
+          color: palette.background,
+          borderRadius: BorderRadius.circular(AuraRadius.sm),
+          border: Border.all(color: palette.border),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     void tap(String text, String? href, String _) => _tapLink(context, text, href);
+    final styleSheet = _style(AuraPalette.of(context));
+    Widget prose(String text) => MathMarkdownBody(
+          data: text,
+          styleSheet: styleSheet,
+          streaming: streaming,
+          sizedImageBuilder: gatedMarkdownImage,
+          onTapLink: tap,
+        );
     final segments = splitAnswer(data);
-    if (segments.length == 1 && segments.single is ProseSegment) {
-      return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: tap);
-    }
+    if (segments.length == 1 && segments.single is ProseSegment) return prose(data);
 
     // Fences are read line by line (answer_segments.dart), so a four-backtick block that shows
     // markdown with code inside stays one block instead of spilling its inner code as prose.
     final children = <Widget>[
       for (final segment in segments)
         switch (segment) {
-          ProseSegment(:final text) =>
-            MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: tap),
+          ProseSegment(:final text) => prose(text),
           TableSegment() => Padding(
               padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
               child: AnswerTable(
@@ -827,6 +830,9 @@ class _MarkdownWithLtrCode extends StatelessWidget {
                 onTapLink: tap,
               ),
             ),
+          // A fence named "math" holds a formula, as on GitHub.
+          CodeSegment(language: 'math', :final code) when code.trim().isNotEmpty =>
+            DisplayMath(tex: code.trim(), style: styleSheet.p!),
           CodeSegment(:final language, :final code) => Padding(
               padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
               child: LtrContent(

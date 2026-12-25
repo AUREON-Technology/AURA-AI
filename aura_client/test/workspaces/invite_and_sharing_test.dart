@@ -4,12 +4,14 @@ import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/chat/data/chat_connection_error.dart';
+import 'package:aura_client/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:aura_client/features/workspaces/data/workspace_models.dart';
 import 'package:aura_client/features/workspaces/presentation/invite_accept_page.dart';
 import 'package:aura_client/features/workspaces/presentation/pending_invite.dart';
 import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 import 'package:aura_client/features/workspaces/presentation/shared_chats_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -112,6 +114,9 @@ void main() {
     await tester.tap(find.text('Deploys'));
     await tester.pumpAndSettle();
     expect(find.text('How do we deploy?'), findsOneWidget);
+    // The answer is drawn as in the chat, not shown as its markdown.
+    expect(find.descendant(of: find.byType(AnswerMarkdown), matching: find.byType(Math)), findsOneWidget);
+    expect(find.textContaining('**', findRichText: true), findsNothing);
     expect(find.byKey(const Key('unshare')), findsNothing); // amy's, and bob is a member
 
     await pumpScreen(tester, const SharedChatsPage(), uid: 'bob', active: team(role: 'member'),

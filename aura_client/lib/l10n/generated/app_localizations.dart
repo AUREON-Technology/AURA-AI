@@ -13465,7 +13465,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatTurnPickedWithoutPrivate.
   ///
   /// In en, this message translates to:
-  /// **'Written without your documents and memories. {model} isn\'t allowed to read them.'**
+  /// **'{model} answered without your files, memories or personal tools, because it isn\'t allowed to see them.'**
   String chatTurnPickedWithoutPrivate(String model);
 
   /// No description provided for @chatTurnAskAutomatic.
@@ -13473,6 +13473,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ask Automatic instead'**
   String get chatTurnAskAutomatic;
+
+  /// Chat, screen reader only: the block that stands for a formula whose end has not arrived yet
+  ///
+  /// In en, this message translates to:
+  /// **'A formula is being written'**
+  String get chatFormulaWaiting;
 
   /// Settings > Remote Control: opens the pairing key dialog
   ///
