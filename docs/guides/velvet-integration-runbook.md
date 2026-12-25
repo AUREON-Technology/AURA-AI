@@ -176,6 +176,11 @@ connector does not detect those.
 
 ## 2a. Make VELVET's Postgres reachable from AURA over TLS
 
+**Since 2026-12-24 the owner's choice is the private tunnel in [`deploy/velvet-link`](../../deploy/velvet-link/README.md)**,
+because Railway gives AURA no fixed outgoing address on the current plan. It replaces steps 1, 4 and 5 below: the port stays
+closed, the address is `velvet-link.railway.internal:5432`, and `sslmode` is `require`. Steps 2 and 3 still apply, without
+the published port, and with the override named `docker-compose.override.yml` so that Velvet's own deploys keep it.
+
 VELVET's compose file publishes no database port, and the connector only talks to Postgres through
 Postgres's own TLS (the driver negotiates it inside the protocol), so a generic TLS proxy in front of
 the port does not work. Nothing here changes VELVET's code or its `docker-compose.yml`. **Not yet run
