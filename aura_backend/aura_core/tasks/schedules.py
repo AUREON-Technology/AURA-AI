@@ -4,6 +4,10 @@
 queue a task (a Celery worker runs no user turn: ``tests/architecture/test_celery_workers_run_no_user_tools.py``).
 Every gateway process ticks; the store's ``claim`` on ``(schedule_id, due_at)`` makes one of them the winner.
 
+Each tick also settles the occurrences still ``claimed``: the task is read and, once it has ended, the
+occurrence takes its outcome. That one path covers every way a task ends, including a process that died.
+A schedule that fails or is refused three times in a row pauses itself (BR-AG-06).
+
 The order is claim, fire, then advance: a process that dies in between leaves the occurrence claimed, so the
 next tick cannot run it a second time, and moves the schedule on.
 """
@@ -16,7 +20,10 @@ from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable
 
 from ..domain.agent_schedules import (
+    INTERRUPTED_AFTER_S,
+    MAX_CONSECUTIVE_FAILURES,
     MISSED_AFTER_S,
+    PLAN_ALLOWANCE,
     AgentSchedule,
     Occurrence,
     OccurrenceStatus,
@@ -24,6 +31,7 @@ from ..domain.agent_schedules import (
     next_due,
 )
 from ..domain.errors import AuraError, ConflictError
+from .models import TaskStatus
 
 __all__ = ["MAX_SKIPS_PER_TICK", "OccurrenceRefused", "ScheduleFirer"]
 
@@ -32,6 +40,14 @@ logger = logging.getLogger("aura.tasks.schedules")
 #: Missed occurrences recorded for one schedule in one tick; a longer outage jumps to the present.
 MAX_SKIPS_PER_TICK = 100
 _DUE_LIMIT = 100
+#: Claimed occurrences looked at in one tick. One waits for approval no longer than until the next due time.
+_OPEN_LIMIT = 500
+_ENDED_AS = {
+    TaskStatus.SUCCEEDED: OccurrenceStatus.SUCCEEDED,
+    TaskStatus.PLAN_READY: OccurrenceStatus.SUCCEEDED,  # the run did its work: the plan waits for the person
+    TaskStatus.FAILED: OccurrenceStatus.FAILED,
+    TaskStatus.CANCELLED: OccurrenceStatus.CANCELLED,
+}
 
 
 class OccurrenceRefused(Exception):
@@ -43,7 +59,14 @@ class OccurrenceRefused(Exception):
 
 
 class ScheduleFirer:
-    def __init__(self, store: Any, clock: Any, fire: Callable[[AgentSchedule, datetime], Awaitable[str]]) -> None:
+    def __init__(
+        self, store: Any, clock: Any, fire: Callable[[AgentSchedule, datetime], Awaitable[str]], *,
+        read_task: Callable[[str, str], Awaitable[Any]] | None = None,
+        on_auto_pause: Callable[[AgentSchedule], Awaitable[None]] | None = None,
+    ) -> None:
+        #: ``async read_task(owner, task_id)`` -> the task, settled if its process or approval window is gone.
+        self._read_task = read_task
+        self._on_auto_pause = on_auto_pause
         self._store = store
         self._clock = clock
         #: ``async fire(schedule, due_at) -> task_id``; raises :class:`OccurrenceRefused`.
@@ -52,6 +75,10 @@ class ScheduleFirer:
     async def tick(self) -> int:
         """Handle every schedule that is due now. Returns how many tasks were created."""
         now = self._clock.now()
+        try:
+            await self.reconcile()
+        except Exception:  # noqa: BLE001 -- firing must not wait on bookkeeping
+            logger.warning("scheduled occurrences could not be settled", exc_info=True)
         fired = 0
         for schedule in await self._store.due(now, limit=_DUE_LIMIT):
             try:
@@ -69,9 +96,71 @@ class ScheduleFirer:
                 logger.warning("the schedule tick failed", exc_info=True)
             await asyncio.sleep(interval_s)
 
+    async def reconcile(self) -> None:
+        now = self._clock.now()
+        for open_ in await self._store.open_occurrences(limit=_OPEN_LIMIT):
+            try:
+                if open_.task_id is None:
+                    if now - open_.created_at < timedelta(seconds=INTERRUPTED_AFTER_S):
+                        continue
+                    status, reason = OccurrenceStatus.FAILED, "interrupted"
+                elif self._read_task is None:
+                    continue
+                else:
+                    task = await self._read_task(open_.owner_id, open_.task_id)
+                    if task is None:  # deleted or expired: nothing says how it ended
+                        status, reason = OccurrenceStatus.CANCELLED, "task_gone"
+                    elif task.status in _ENDED_AS:
+                        status = _ENDED_AS[task.status]
+                        reason = (task.error or {}).get("kind") if status == OccurrenceStatus.FAILED else None
+                    else:
+                        continue
+                await self._settle(open_.owner_id, open_.schedule_id, open_.due_at, status, reason)
+            except Exception:  # noqa: BLE001
+                logger.warning("an occurrence could not be settled", exc_info=True,
+                               extra={"schedule": open_.schedule_id})
+
+    async def _settle(self, owner: str, schedule_id: str, due: datetime, status: str, reason: str | None) -> None:
+        if await self._store.settle(owner, schedule_id, due, status=status, reason=reason):
+            await self._count(owner, schedule_id, status, reason)
+
+    async def _count(self, owner: str, schedule_id: str, status: str, reason: str | None) -> None:
+        """Success resets the run of failures; cancelled, skipped and a used-up allowance leave it."""
+        failed = status == OccurrenceStatus.FAILED or (
+            status == OccurrenceStatus.REFUSED and reason != PLAN_ALLOWANCE)
+        if not failed and status != OccurrenceStatus.SUCCEEDED:
+            return
+        for _attempt in range(5):
+            current = await self._store.get(owner, schedule_id)
+            if current is None:
+                return
+            count = current.consecutive_failures + 1 if failed else 0
+            pause = count >= MAX_CONSECUTIVE_FAILURES and current.state == ScheduleState.ACTIVE
+            if count == current.consecutive_failures and not pause:
+                return
+            changes: dict[str, Any] = {
+                "consecutive_failures": count,
+                "updated_at": max(self._clock.now(), current.updated_at + timedelta(microseconds=1)),
+            }
+            if pause:
+                changes.update(state=ScheduleState.AUTO_PAUSED, pause_reason="consecutive_failures",
+                               next_due_at=None)
+            try:
+                await self._store.save(current.with_(**changes), expected_updated_at=current.updated_at)
+            except ConflictError:
+                continue
+            if pause and self._on_auto_pause is not None:
+                try:
+                    await self._on_auto_pause(current.with_(**changes))
+                except Exception:  # noqa: BLE001
+                    logger.warning("could not tell the owner a schedule paused", exc_info=True)
+            return
+        logger.warning("a schedule kept changing; an outcome was not counted", extra={"schedule": schedule_id})
+
     async def _advance(self, schedule: AgentSchedule, now: datetime) -> int:
         late_before = now - timedelta(seconds=MISSED_AFTER_S)
         due, skipped, fired = schedule.next_due_at, 0, 0
+        ended: list[tuple[datetime, str, str]] = []
         while due is not None and due <= now:
             missed = due < late_before
             if missed and skipped >= MAX_SKIPS_PER_TICK:
@@ -84,12 +173,14 @@ class ScheduleFirer:
                 if won:
                     await self._finish(schedule, due, OccurrenceStatus.SKIPPED, reason="missed")
             elif won:
-                fired += await self._run_one(schedule, due)
+                fired += await self._run_one(schedule, due, ended)
             due = self._next(schedule, after=due, previous=due)
         await self._move_on(schedule, due)
+        for at, status, reason in ended:
+            await self._settle(schedule.owner_id, schedule.id, at, status, reason)
         return fired
 
-    async def _run_one(self, listed: AgentSchedule, due: datetime) -> int:
+    async def _run_one(self, listed: AgentSchedule, due: datetime, ended: list) -> int:
         current = await self._store.get(listed.owner_id, listed.id)
         # ENDED is not a reason to drop it: another process saw no later occurrence and closed the
         # schedule while this one still held the claim on this one.
@@ -99,17 +190,17 @@ class ScheduleFirer:
         try:
             task_id = await self._fire(current, due)
         except OccurrenceRefused as refused:
-            await self._finish(listed, due, OccurrenceStatus.REFUSED, reason=refused.reason)
+            ended.append((due, OccurrenceStatus.REFUSED, refused.reason))
             return 0
         except asyncio.CancelledError:  # shutting down: say so rather than leave a silent claim
-            await self._finish(listed, due, OccurrenceStatus.FAILED, reason="interrupted")
+            await self._settle(listed.owner_id, listed.id, due, OccurrenceStatus.FAILED, "interrupted")
             raise
         except AuraError as error:
-            await self._finish(listed, due, OccurrenceStatus.FAILED, reason=error.kind)
+            ended.append((due, OccurrenceStatus.FAILED, error.kind))
             return 0
         except Exception:  # noqa: BLE001
             logger.warning("a scheduled run could not be started", exc_info=True, extra={"schedule": listed.id})
-            await self._finish(listed, due, OccurrenceStatus.FAILED, reason="internal_error")
+            ended.append((due, OccurrenceStatus.FAILED, "internal_error"))
             return 0
         # Stays "claimed" until the task ends.
         await self._finish(listed, due, OccurrenceStatus.CLAIMED, task_id=task_id)

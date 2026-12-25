@@ -56,6 +56,17 @@ class AgentScheduleStore(Protocol):
         reason: str | None = None, task_id: str | None = None,
     ) -> bool: ...
 
+    async def settle(
+        self, owner_id: str, schedule_id: str, due_at: datetime, *, status: str, reason: str | None = None,
+    ) -> bool:
+        """End a ``claimed`` occurrence, keeping its task id. ``False`` when it is not claimed any more,
+        so only one of the processes that saw it end counts it."""
+        ...
+
+    async def open_occurrences(self, *, limit: int) -> list[Occurrence]:
+        """Every owner's ``claimed`` occurrences, oldest first: the other cross-owner read."""
+        ...
+
     async def occurrences(self, owner_id: str, schedule_id: str, *, limit: int) -> list[Occurrence]:
         """Newest due time first."""
         ...

@@ -21,6 +21,7 @@ from .errors import ValidationError
 
 __all__ = [
     "MAX_SCHEDULES_PER_OWNER",
+    "INTERRUPTED_AFTER_S", "MAX_CONSECUTIVE_FAILURES", "PLAN_ALLOWANCE",
     "MISSED_AFTER_S", "MIN_GAP_MINUTES", "AgentSchedule", "Occurrence", "OccurrenceStatus", "ScheduleRule",
     "ScheduleState", "new_schedule_id", "next_due", "zone",
 ]
@@ -32,6 +33,12 @@ MAX_PROMPT_CHARS = 8000
 MAX_SCHEDULES_PER_OWNER = 50
 #: An occurrence more than this late is skipped, never caught up (ADR-087 section 2).
 MISSED_AFTER_S = 300
+#: Failed or refused occurrences in a row that pause a schedule (BR-AG-06).
+MAX_CONSECUTIVE_FAILURES = 3
+#: A claim with no task after this long was left by a process that died while firing it.
+INTERRUPTED_AFTER_S = 600
+#: The refusal reason for a plan's used-up message or token allowance, which refills by itself.
+PLAN_ALLOWANCE = "plan_allowance"
 _WEEK = 7 * 24 * 60
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
