@@ -14,7 +14,10 @@ pytest.importorskip("fastapi")
 
 from aura_core.api import Principal  # noqa: E402
 from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION  # noqa: E402
-from aura_core.domain.identifiers import UserId  # noqa: E402
+from aura_core.domain.custom_agents import CustomAgentConflict  # noqa: E402
+from aura_core.domain.identifiers import ToolCallId, UserId  # noqa: E402
+from aura_core.domain.messages import ToolCall  # noqa: E402
+from aura_core.ports.runtime import ToolContext  # noqa: E402
 from aura_core.domain.tool_preapprovals import ToolPreapproval  # noqa: E402
 from tests.unit.test_agent_schedule_routes import BODY, app, h, url  # noqa: E402
 from tests.unit.test_tool_preapproval_routes import make_agent  # noqa: E402
@@ -195,3 +198,36 @@ def test_the_gateway_ticks_only_when_schedules_are_switched_on(container, identi
         container.settings.agent_tasks, schedules_enabled=enabled))
     with app(container) as c:
         assert (getattr(c.app.state, "schedule_ticker", None) is not None) is enabled
+
+
+async def test_a_delegated_child_of_an_unattended_run_does_not_inherit_the_mark(container) -> None:
+    """ADR-077: a child is held. Its pre-approvals are another agent's, which the person never approved
+    for this run."""
+    seen: list = []
+
+    async def run(turn, *args, **kwargs):
+        seen.append(turn)
+        raise RuntimeError("stop here")
+
+    container.kernel.run = run
+    context = ToolContext(user_id=UserId("alice"), correlation_id="c", deadline_s=30.0, unattended=True,
+                          agent_id="orchestrator", capabilities=())
+    await container.tools.execute(ToolCall(id=ToolCallId.new(), name="delegate_to_agent",
+                                           arguments={"target_agent_id": "task_planner", "subtask": "add a task"}),
+                                  context, capabilities=())
+    assert [t.unattended for t in seen] == [False]
+
+
+def test_revocation_is_audited_even_when_the_edit_is_then_refused(container, clock, identity) -> None:
+    with app(container) as c:
+        agent = c.portal.call(make_agent, container, "alice")
+        approve(c, container, clock, agent)
+
+        async def conflict(*args, **kwargs):
+            raise CustomAgentConflict("version", "changed meanwhile")
+
+        container.custom_agents.update = conflict
+        refused = c.patch(f"/api/v3/agents/{agent}", headers=h(), json={"allowed_tools": ["create_task"]})
+        assert refused.status_code == 409, refused.text
+        assert preapprovals(c, container, agent) == []
+        assert "agents.preapprovals_revoked" in [e.action for e in container.audit._events]

@@ -20,7 +20,6 @@ UNATTENDED_PRODUCERS: frozenset[str] = frozenset({
     "api/agent_tasks.py",     # fire_occurrence -> _submit_task
     "tasks/runner.py",        # spec_to_turn: the turn of a task whose record has an origin
     "kernel/kernel.py",       # that turn's tool context
-    "tools/delegation.py",    # its child turns
 })
 
 #: Where the field is declared and read, not produced.

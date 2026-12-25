@@ -142,23 +142,19 @@ def _build_authenticator(settings: Any, *, service_keys: Any = None, tenancy: An
 def _build_unattended_principal(settings: Any):
     """Who an owner is when a scheduled run fires and no request carries a token (ADR-087 section 7).
 
-    The role comes from the operator's own sources -- the Access page assignment and roles.json by
-    uid. With no verified token there is no verified email, so the email lists match nothing
-    (SEC-08): the result is never more than the person has. ``None`` for an erased account.
+    Always the baseline role ``User``. A consumer web or desktop session of the same uid is capped
+    there because it has no device attestation (services/rbac.py), and a schedule does not record
+    which session wrote it, so an operator's role must not come back through a scheduled prompt.
+    What a plan grants is added at admission, as for any turn. ``None`` for an erased account.
     """
 
     async def resolve(owner: str) -> Principal | None:
-        from infrastructure.db import user_repo  # type: ignore
         from services import jwt_auth  # type: ignore
-        from services.rbac import get_user_role  # type: ignore
 
         if is_reserved_principal(owner) or jwt_auth.account_erased_and_not_reinstated(owner):
             return None
-        with user_repo.role_lookup_must_succeed():
-            assigned = await user_repo.assigned_role(owner)
-        role = get_user_role({"uid": owner}, assigned_role=assigned)
-        return Principal(user_id=UserId(owner), email="", role=role,
-                         capabilities=capabilities_for_role(settings.security, role))
+        return Principal(user_id=UserId(owner), email="", role="User",
+                         capabilities=capabilities_for_role(settings.security, "User"))
 
     return resolve
 

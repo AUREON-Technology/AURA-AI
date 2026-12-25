@@ -23,7 +23,7 @@ from ..domain.agent_schedules import (
     ScheduleState,
     next_due,
 )
-from ..domain.errors import ConflictError
+from ..domain.errors import AuraError, ConflictError
 
 __all__ = ["MAX_SKIPS_PER_TICK", "OccurrenceRefused", "ScheduleFirer"]
 
@@ -91,13 +91,21 @@ class ScheduleFirer:
 
     async def _run_one(self, listed: AgentSchedule, due: datetime) -> int:
         current = await self._store.get(listed.owner_id, listed.id)
-        if current is None or current.state != ScheduleState.ACTIVE:
+        # ENDED is not a reason to drop it: another process saw no later occurrence and closed the
+        # schedule while this one still held the claim on this one.
+        if current is None or current.state not in (ScheduleState.ACTIVE, ScheduleState.ENDED):
             await self._finish(listed, due, OccurrenceStatus.SKIPPED, reason="paused")
             return 0
         try:
             task_id = await self._fire(current, due)
         except OccurrenceRefused as refused:
             await self._finish(listed, due, OccurrenceStatus.REFUSED, reason=refused.reason)
+            return 0
+        except asyncio.CancelledError:  # shutting down: say so rather than leave a silent claim
+            await self._finish(listed, due, OccurrenceStatus.FAILED, reason="interrupted")
+            raise
+        except AuraError as error:
+            await self._finish(listed, due, OccurrenceStatus.FAILED, reason=error.kind)
             return 0
         except Exception:  # noqa: BLE001
             logger.warning("a scheduled run could not be started", exc_info=True, extra={"schedule": listed.id})

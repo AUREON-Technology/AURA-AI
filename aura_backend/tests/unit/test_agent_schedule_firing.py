@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
+
+import pytest
 
 from aura_core.adapters.agent_schedules import InMemoryAgentScheduleStore
 from aura_core.domain.agent_schedules import AgentSchedule, ScheduleRule, ScheduleState
+from aura_core.domain.errors import RateLimitedError
 from aura_core.tasks.schedules import MAX_SKIPS_PER_TICK, OccurrenceRefused, ScheduleFirer
 
 
 class Fired:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(self, error: BaseException | None = None) -> None:
         self.calls: list = []
         self.error = error
 
@@ -145,3 +149,35 @@ async def test_a_schedule_past_its_end_is_marked_ended(clock) -> None:
     after = await store.get("u1", schedule.id)
     assert after.state == ScheduleState.ENDED and after.next_due_at is None
     assert len(fire.calls) == 1
+
+
+async def test_the_last_occurrence_survives_another_ticker_ending_the_schedule(clock) -> None:
+    store, schedule, fire, firer = await setup(clock, end_at=clock.now() + timedelta(hours=3))
+    clock.advance(timedelta(hours=2).total_seconds())
+    real_claim = store.claim
+
+    async def claim(occurrence):
+        won = await real_claim(occurrence)
+        await store.save(schedule.with_(state=ScheduleState.ENDED, next_due_at=None,
+                                        updated_at=schedule.updated_at + timedelta(seconds=1)),
+                         expected_updated_at=schedule.updated_at)
+        return won
+
+    store.claim = claim
+    await firer.tick()
+    assert len(fire.calls) == 1
+
+
+async def test_a_full_queue_is_recorded_under_its_own_name(clock) -> None:
+    store, schedule, fire, firer = await setup(clock, fire=Fired(RateLimitedError("the queue is full")))
+    clock.advance(timedelta(hours=2).total_seconds())
+    await firer.tick()
+    assert await history(store, schedule) == [("failed", RateLimitedError.kind, None)]
+
+
+async def test_a_shutdown_mid_firing_is_recorded_and_still_cancels(clock) -> None:
+    store, schedule, fire, firer = await setup(clock, fire=Fired(asyncio.CancelledError()))
+    clock.advance(timedelta(hours=2).total_seconds())
+    with pytest.raises(asyncio.CancelledError):
+        await firer.tick()
+    assert await history(store, schedule) == [("failed", "interrupted", None)]

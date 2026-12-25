@@ -309,10 +309,11 @@ def register_agent_ops(
         )
         # ADR-087 section 6: what the person pre-approved was this agent with these tools and this
         # ceiling. Revoked before the edit is stored, so a failure here leaves nothing approved.
-        revoked: list[str] = []
         if (_tool_set(replacement.allowed_tools) != _tool_set(current.allowed_tools)
                 or replacement.risk_ceiling != current.risk_ceiling):
             revoked = await revoke_preapprovals(user, agent_id)
+            if revoked:  # recorded now: the edit below may still be refused
+                await audit(request, caller, "preapprovals_revoked", agent_id, tools=revoked)
         try:
             stored = await store.update(replacement, expected_updated_at=expected)
         except CustomAgentConflict as exc:
@@ -320,8 +321,6 @@ def register_agent_ops(
         if stored is None:
             raise NotFoundError("agent not found", details={"agent_id": agent_id})
         await audit(request, caller, action, agent_id, fields)
-        if revoked:
-            await audit(request, caller, "preapprovals_revoked", agent_id, tools=revoked)
         return JSONResponse(content=stored.as_dict())
 
     @router.patch("/agents/{agent_id}", dependencies=idempotent)

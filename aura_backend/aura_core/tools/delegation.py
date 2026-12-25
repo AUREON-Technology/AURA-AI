@@ -258,8 +258,6 @@ def build_delegation_tools(
             # whose CRUD tools would run unconfirmed on clean input still needs confirmation
             # here -- which this tool then refuses below rather than silently dropping.
             inherited_taint=context.tainted,
-            # ADR-087: nobody is present for the child of an unattended run either.
-            unattended=context.unattended,
             # WP8: a delegated sub-turn acts for the same device as its parent, so a phone cannot
             # reach the desktop unheld by going through the orchestrator.
             origin=(context.metadata or {}).get("origin"),
