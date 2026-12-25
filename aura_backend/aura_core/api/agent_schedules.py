@@ -41,6 +41,7 @@ def register_agent_schedule_routes(
     principal: Callable,
     idempotent: list,
     granted: Callable,
+    engineer_granted: Callable,
     Depends: Any,
     JSONResponse: Any,
     enforce_rate_limit: Callable,
@@ -75,25 +76,27 @@ def register_agent_schedule_routes(
                 details={"field": "persona", "reason": "persona_not_accepted",
                          "persona": agent_id, "accepted": list(_PERSONAS)})
         needed = container.agents.get(persona).required_capabilities
-        if needed and not needed.issubset(frozenset(granted(caller))):
+        held = frozenset(granted(caller))
+        if "engineer_agent" in needed - held and await engineer_granted(caller):
+            held |= {"engineer_agent"}  # a customer's Engineer comes from their plan, as for a task
+        if not needed <= held:
             raise NotFoundError("agent not found", details={"agent": agent_id})  # not theirs to use
         return caller.user_id.value
 
-    async def mine(caller: Any, agent_id: str, schedule_id: str) -> AgentSchedule:
-        owner = await owner_of(caller, agent_id)
-        found = await container.agent_schedules.get(owner, schedule_id)
+    async def owned(caller: Any, agent_id: str, schedule_id: str) -> AgentSchedule:
+        """By ownership alone, for reading, pausing and deleting: a person who loses a capability, or
+        deletes the agent, can still stop and remove what they scheduled."""
+        if caller.is_service:
+            raise NotFoundError("agent not found")
+        found = await container.agent_schedules.get(caller.user_id.value, schedule_id)
         if found is None or found.agent_ref != agent_id:
             raise NotFoundError("schedule not found", details={"schedule": schedule_id})
         return found
 
-    async def orphaned(caller: Any, agent_id: str) -> list[AgentSchedule]:
-        """The caller's schedules on an agent of theirs that no longer exists. They must stay listable and
-        removable, or they would count against the limit for ever. Nothing else is allowed on them."""
-        if caller.is_service or not is_custom_agent_id(agent_id):
-            return []
-        if await container.custom_agents.get(caller.user_id, agent_id) is not None:
-            return []
-        return await container.agent_schedules.list_for_agent(caller.user_id.value, agent_id)
+    async def runnable(caller: Any, agent_id: str, schedule_id: str) -> AgentSchedule:
+        """As above, for what would make it run: the caller must still be able to use the agent."""
+        await owner_of(caller, agent_id)
+        return await owned(caller, agent_id, schedule_id)
 
     async def upcoming(schedule: AgentSchedule, now: datetime) -> datetime:
         """The next due time of an edited or resumed schedule: on its own grid, never within an hour of
@@ -140,7 +143,8 @@ def register_agent_schedule_routes(
     @router.get(base)
     async def list_schedules(request: Request, agent_id: str, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
-        found = await orphaned(caller, agent_id)
+        found = [] if caller.is_service else await container.agent_schedules.list_for_agent(
+            caller.user_id.value, agent_id)
         if not found:
             owner = await owner_of(caller, agent_id)
             found = await container.agent_schedules.list_for_agent(owner, agent_id)
@@ -172,7 +176,7 @@ def register_agent_schedule_routes(
         request: Request, agent_id: str, schedule_id: str, caller: Any = Depends(principal)
     ) -> Any:
         await enforce_rate_limit(request, caller, "read")
-        s = await mine(caller, agent_id, schedule_id)
+        s = await owned(caller, agent_id, schedule_id)
         history = await container.agent_schedules.occurrences(s.owner_id, s.id, limit=_HISTORY)
         return JSONResponse(content={**shown(s), "occurrences": [
             {"due_at": o.due_at.isoformat(), "status": o.status, "reason": o.reason, "task_id": o.task_id}
@@ -183,7 +187,7 @@ def register_agent_schedule_routes(
         request: Request, agent_id: str, schedule_id: str, body: ScheduleBody, caller: Any = Depends(principal)
     ) -> Any:
         await enforce_rate_limit(request, caller, "write")
-        before = await mine(caller, agent_id, schedule_id)
+        before = await runnable(caller, agent_id, schedule_id)
         sent = body.model_fields_set
         changes: dict[str, Any] = {}
         if body.prompt is not None and body.prompt != before.prompt:
@@ -205,8 +209,10 @@ def register_agent_schedule_routes(
             if draft.state == ScheduleState.ENDED:
                 draft = draft.with_(state=ScheduleState.PAUSED)
                 changes["state"] = ScheduleState.PAUSED
+            # Checked whatever the state, so a paused schedule cannot be left with no run to resume to.
+            due = await upcoming(draft, container.clock.now())
             if draft.state == ScheduleState.ACTIVE:
-                changes["next_due_at"] = await upcoming(draft, container.clock.now())
+                changes["next_due_at"] = due
         after = await save(before, **changes)
         await audit(caller, request, "schedule_changed", after, fields=fields)
         return JSONResponse(content=shown(after))
@@ -216,8 +222,7 @@ def register_agent_schedule_routes(
         request: Request, agent_id: str, schedule_id: str, caller: Any = Depends(principal)
     ) -> Any:
         await enforce_rate_limit(request, caller, "write")
-        left = {s.id: s for s in await orphaned(caller, agent_id)}
-        s = left.get(schedule_id) or await mine(caller, agent_id, schedule_id)
+        s = await owned(caller, agent_id, schedule_id)
         if await container.agent_schedules.delete(s.owner_id, s.id):
             await audit(caller, request, "schedule_deleted", s)
         return JSONResponse(content={"id": s.id, "deleted": True})
@@ -227,7 +232,7 @@ def register_agent_schedule_routes(
         request: Request, agent_id: str, schedule_id: str, caller: Any = Depends(principal)
     ) -> Any:
         await enforce_rate_limit(request, caller, "write")
-        before = await mine(caller, agent_id, schedule_id)
+        before = await owned(caller, agent_id, schedule_id)
         if before.state == ScheduleState.ENDED:
             raise ConflictError("this schedule has ended", details={"reason": "ended"})
         if before.state != ScheduleState.ACTIVE:
@@ -241,7 +246,7 @@ def register_agent_schedule_routes(
         request: Request, agent_id: str, schedule_id: str, caller: Any = Depends(principal)
     ) -> Any:
         await enforce_rate_limit(request, caller, "write")
-        before = await mine(caller, agent_id, schedule_id)
+        before = await runnable(caller, agent_id, schedule_id)
         if before.state == ScheduleState.ACTIVE:
             return JSONResponse(content=shown(before))
         if before.state == ScheduleState.ENDED:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+from dataclasses import replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -187,3 +188,41 @@ def test_schedules_left_by_a_deleted_agent_can_still_be_listed_and_removed(conta
         assert c.delete(url(agent, made["id"]), headers=h("bob")).status_code == 404
         assert c.delete(url(agent, made["id"]), headers=h()).status_code == 200
         assert c.get(url(agent), headers=h()).status_code == 404
+
+
+def test_a_customer_whose_engineer_comes_from_the_plan_can_schedule_it(container) -> None:
+    container.settings = replace(container.settings, security=replace(
+        container.settings.security, engineer_for_customers=True))
+
+    async def on_pro() -> None:
+        workspace = (await container.tenancy.ensure_personal("pro-user")).id
+        await container.plans.set_plan("sa", workspace, "pro", 1)
+
+    asyncio.run(on_pro())
+    with app(container) as c:
+        made = c.post(url("engineer"), headers=h("pro-user"), json=BODY)
+    assert made.status_code == 201, made.text
+
+
+def test_losing_a_capability_leaves_the_owner_able_to_see_pause_and_delete(container) -> None:
+    caps = tuple(build_default_agent_registry().get("engineer").required_capabilities)
+    with app(container, caps=caps) as c:
+        made = c.post(url("engineer"), headers=h(), json=BODY).json()
+    with app(container) as c:
+        assert [s["id"] for s in c.get(url("engineer"), headers=h()).json()["schedules"]] == [made["id"]]
+        assert c.get(url("engineer", made["id"]), headers=h()).status_code == 200
+        assert c.post(url("engineer", made["id"], "pause"), headers=h()).status_code == 200
+        assert c.post(url("engineer", made["id"], "resume"), headers=h()).status_code == 404
+        assert c.patch(url("engineer", made["id"]), headers=h(), json={"prompt": "x"}).status_code == 404
+        assert c.delete(url("engineer", made["id"]), headers=h()).status_code == 200
+        assert c.get(url("engineer"), headers=h()).status_code == 404
+
+
+@pytest.mark.parametrize("changes", [
+    {"end_at": "2000-01-01T00:00:00+00:00"}, {"times": ["09:00"], "weekdays": [0], "end_at": "2000-01-01T00:00:00+00:00"},
+])
+def test_a_paused_schedule_cannot_be_given_an_end_that_leaves_it_no_run(container, changes) -> None:
+    with app(container) as c:
+        made = make(c)
+        c.post(url(schedule=made["id"], action="pause"), headers=h())
+        assert c.patch(url(schedule=made["id"]), headers=h(), json=changes).status_code == 422
