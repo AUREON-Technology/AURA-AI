@@ -257,9 +257,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}` | `aura_client/lib/features/permissions/data/permissions_repository.dart:267` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}` | — | — | — | none | to wire: the agent-setup screen will list, grant and revoke a standing tool approval per agent (WP-TL-03, ADR-077). The routes only store a record; nothing honours it until ADR-077 is accepted, so there is no screen yet (api/tool_preapprovals.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+2) | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:73`, `aura_admin/app/(console)/adaptation/page.tsx:149` | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:942` | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:71` | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:944` | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:71` | — | called |  |
 | GET | `/api/v3/approvals/{approval_id}/preview` | `aura_client/lib/features/chat/data/server_approvals.dart:116` | — | — | called |  |
-| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:919`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:519` | — | — | called |  |
+| POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:921`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:519` | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:114`, `aura_client/lib/core/auth/token_manager.dart:710` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
@@ -287,7 +287,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/blueprint/{company}/tools` | — | — | — | none | to wire: the company chat, agents and tools (ADR-086) are for the company's own system to call; no AURA app has a company screen yet (docs/plans/blueprint-companies_plan.md, out of scope) |
 | GET | `/api/v3/capabilities` | `aura_client/lib/core/ai/chat_files/chat_files.dart:139`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:46` (+10) | — | — | called |  |
 | POST | `/api/v3/chat` | — | `aura_admin/src/components/platform/service-keys-panel.tsx:30`, `aura_admin/src/components/platform/service-keys-panel.tsx:34` | — | called |  |
-| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:80`, `aura_client/lib/features/chat/data/chat_repository.dart:1064` (+1) | — | — | called |  |
+| POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:82`, `aura_client/lib/features/chat/data/chat_repository.dart:1066` (+1) | — | — | called |  |
 | GET | `/api/v3/chat/runs/{run_id}` | — | — | — | none | to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED |
 | GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:431` | — | — | called |  |
 | POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:439` | — | — | called |  |

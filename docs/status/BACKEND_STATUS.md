@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (private tunnel to Velvet's database; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-24, private tunnel to Velvet's database (branch `claude/velvet-link`, draft PR; [`deploy/velvet-link`](../../deploy/velvet-link/README.md); BUILT, TESTED locally with the real Chisel program (images not built here), not deployed; no migration, no change to AURA's own code).** AURA lost Velvet's database on 2026-12-22, most likely because its outgoing address changed and Velvet's firewall allows one address. Velvet's server now calls out to a small Railway service, and AURA reads the database on that service's private address. The one login may open that one port only.
 
 **Update 2026-12-24, only relevant, safe sources under chat replies (branch `claude/chat-sources-relevance`, draft PR; plan [`chat-sources-relevance_plan.md`](../plans/chat-sources-relevance_plan.md); BUILT, TESTED locally (torch not installed), not deployed; no migration).** A passage must share two of a message's content words (one for a one-word question), and greetings and thanks are not looked up. Adult articles of the public library are held back by the refresh and hidden from every search, the stored ones too; nothing is deleted, and a Super Admin allows or removes them. Wikipedia sources read topics, not the most-read pages. `sources[]` says what the answer `used`, pinned documents have their title, and `done` carries `elapsed_ms`. New admin routes: source topics, and the held list with allow and remove. **Open:** the cross-encoder's slow first check (KAN-365).
 
