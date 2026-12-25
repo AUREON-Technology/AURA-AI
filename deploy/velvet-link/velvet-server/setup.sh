@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Run once on Velvet's server, in the folder that holds docker-compose.yml. It makes the tunnel's
-# password and key, writes .env, and prints the two values that go into Railway. It changes nothing
-# in Velvet: the database checks below only read.
+# NOT USED ANY MORE. docker-compose.yml in this folder now makes and keeps the tunnel's password by
+# itself (../README.md). This was the first version's setup, and the file can be deleted.
+# shellcheck disable=SC2317  # everything after the exit is kept only until the file is deleted
 set -euo pipefail
+
+echo "This setup isn't used any more. See deploy/velvet-link/README.md." >&2
+exit 1
 
 cd "$(dirname "$0")"
 database=velvet_postgres
