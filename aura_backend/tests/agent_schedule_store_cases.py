@@ -44,6 +44,12 @@ class AgentScheduleStoreCases:
         assert await store.list_for_agent("u1", "analyst") == [made]
         assert await store.list_for_owner("u1") == [made]
 
+    async def test_the_limit_holds_even_when_two_creates_race(self, store) -> None:
+        await store.create(schedule(), limit=2)
+        made = await asyncio.gather(*(store.create(schedule(), limit=2) for _ in range(2)), return_exceptions=True)
+        assert sorted(isinstance(m, ConflictError) for m in made) == [False, True]
+        assert len(await store.list_for_owner("u1")) == 2
+
     async def test_another_owner_sees_and_changes_nothing(self, store) -> None:
         made = schedule()
         await store.create(made)
