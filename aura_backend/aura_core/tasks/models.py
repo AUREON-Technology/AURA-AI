@@ -141,6 +141,11 @@ class AgentTask:
     #: How many times the queue itself ran this task again after a transient failure (KAN-192,
     #: bounded by ``AgentTaskSettings.auto_retry_attempts``); a person's ``/retry`` is not counted.
     auto_retries: int = 0
+    #: ``"schedule"`` or ``"trigger"`` for a run no person started (ADR-087 section 1), else ``None``.
+    #: Only ``fire_occurrence`` sets these three; the runner marks the turn unattended from them.
+    origin: str | None = None
+    source_id: str | None = None
+    occurrence_at: datetime | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -171,6 +176,7 @@ class AgentTask:
             "progress": dict(self.progress) if self.progress is not None else None,
             "orphaned": self.orphaned, "recoveries": self.recoveries,
             "side_effects": self.side_effects, "auto_retries": self.auto_retries,
+            "origin": self.origin, "source_id": self.source_id, "occurrence_at": iso(self.occurrence_at),
         }
 
     @classmethod
@@ -198,6 +204,8 @@ class AgentTask:
             progress=data.get("progress") if isinstance(data.get("progress"), Mapping) else None,
             orphaned=bool(data.get("orphaned")), recoveries=int(data.get("recoveries") or 0),
             side_effects=bool(data.get("side_effects")), auto_retries=int(data.get("auto_retries") or 0),
+            origin=data.get("origin"), source_id=data.get("source_id"),
+            occurrence_at=when(data.get("occurrence_at")),
         )
 
     def public(self) -> dict[str, Any]:

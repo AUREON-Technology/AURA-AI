@@ -139,6 +139,26 @@ def _build_authenticator(settings: Any, *, service_keys: Any = None, tenancy: An
     return authenticate
 
 
+def _build_unattended_principal(settings: Any):
+    """Who an owner is when a scheduled run fires and no request carries a token (ADR-087 section 7).
+
+    Always the baseline role ``User``. A consumer web or desktop session of the same uid is capped
+    there because it has no device attestation (services/rbac.py), and a schedule does not record
+    which session wrote it, so an operator's role must not come back through a scheduled prompt.
+    What a plan grants is added at admission, as for any turn. ``None`` for an erased account.
+    """
+
+    async def resolve(owner: str) -> Principal | None:
+        from services import jwt_auth  # type: ignore
+
+        if is_reserved_principal(owner) or jwt_auth.account_erased_and_not_reinstated(owner):
+            return None
+        return Principal(user_id=UserId(owner), email="", role="User",
+                         capabilities=capabilities_for_role(settings.security, "User"))
+
+    return resolve
+
+
 def _mount_platform_routers(app) -> None:
     from api.account import router as account_router
     from api.admin_platform import router as admin_platform_router
@@ -434,6 +454,8 @@ def create_app():
     authenticator = _build_authenticator(
         settings, service_keys=container.service_keys, tenancy=container.tenancy
     )
+
+    container.unattended_principal = _build_unattended_principal(settings)
 
     rate_limiter = None
     if settings.security.rate_limit_enabled:

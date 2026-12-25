@@ -68,8 +68,9 @@ async def test_an_untainted_interactive_turn_is_unchanged_by_an_approval(contain
 def test_the_unattended_flag_is_a_constructor_argument_only_a_runner_passes() -> None:
     from aura_core.kernel import TurnRequest
 
-    assert "unattended" not in {f.name for f in dataclasses.fields(TurnRequest)}, \
-        "a request must not be able to say 'I am unattended'"
+    # KAN-284 (ADR-087 section 1): the turn carries the mark, off unless the task runner derives it. That no
+    # client request model has the field is tests/architecture/test_unattended_flag_producers.py.
+    assert TurnRequest(message="m", user_id=UserId("u")).unattended is False
     assert context().unattended is False
     assert context(unattended=True).unattended is True
     # Only the real boolean counts: a truthy string or number from anywhere is not "True".
