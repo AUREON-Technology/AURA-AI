@@ -88,3 +88,17 @@ def test_a_client_request_has_no_field_that_marks_a_turn() -> None:
                 names = {s.target.id for s in node.body
                          if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)}
                 assert "unattended" not in names, (module, node.name)
+
+
+def test_unattended_runs_reach_tools_only_through_the_execution_engine() -> None:
+    """A run's tools go through ExecutionEngine. The two other callers of ``tools.execute`` are a route and
+    the adaptation gate: neither is part of a run, and neither may mark a context unattended (above)."""
+    callers = {
+        path.relative_to(CORE).as_posix()
+        for path in CORE.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute"
+        and isinstance(node.func.value, ast.Attribute) and node.func.value.attr in ("tools", "_tools")
+    }
+    assert callers == {"execution/engine.py", "api/engineering_jobs.py", "adaptation/gate.py"}
+    assert not {"api/engineering_jobs.py", "adaptation/gate.py"} & UNATTENDED_PRODUCERS

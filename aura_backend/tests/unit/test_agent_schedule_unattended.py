@@ -294,3 +294,21 @@ def test_the_owner_is_told_when_a_schedule_pauses_itself(container, clock, ident
         inbox = c.get("/api/v3/notifications", headers=h()).json()["notifications"]
         assert [(n["kind"], n["params"]["schedule_id"], n["params"]["status"]) for n in inbox] == [
             ("run_failed", made["id"], "auto_paused")]
+
+
+def test_stop_all_pauses_the_callers_schedules_and_nobody_elses(container, clock, identity) -> None:
+    with app(container) as c:
+        made = schedule(c)
+        theirs = c.portal.call(lambda: container.agent_schedules.get("alice", made["id"]))
+        other = replace(theirs, id="sch_" + "b" * 24, owner_id="bob")
+        c.portal.call(container.agent_schedules.create, other)
+
+        stopped = c.post("/api/v3/agents/stop-all", headers=h())
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["schedules_paused"] == 1
+        after = c.portal.call(lambda: container.agent_schedules.get("alice", made["id"]))
+        assert (after.state, after.pause_reason, after.next_due_at) == ("paused", "stop_all", None)
+        assert c.portal.call(lambda: container.agent_schedules.get("bob", other.id)).state == "active"
+        assert c.post("/api/v3/agents/stop-all", headers=h()).json()["schedules_paused"] == 0
+        fire(c, container, clock)
+        assert occurrences(c, made) == []

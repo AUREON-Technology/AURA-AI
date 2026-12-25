@@ -436,6 +436,8 @@ class TurnRequest:
     research_query: str | None = None
     #: No person is present (ADR-087 section 1): ``ToolContext.unattended`` comes from this and from
     #: nothing a client can send. Set by the task runner for a task ``fire_occurrence`` made.
+    #: How long this turn's held calls wait, when an unattended run's deadline says (ADR-087 section 6).
+    hold_ttl_s: int | None = None
     unattended: bool = False
 
 
@@ -4333,7 +4335,7 @@ class AIKernel:
         if not _accepts(self._confirmations.issue, "ttl_s"):
             return {}
         tasks = getattr(self._deps.settings, "agent_tasks", None)
-        ttl = int(getattr(tasks, "approval_ttl_s", 0) or 0)
+        ttl = int(request.hold_ttl_s or getattr(tasks, "approval_ttl_s", 0) or 0)
         return {"ttl_s": ttl} if ttl > 0 else {}
 
     def _hold_origin(self, request: TurnRequest) -> dict[str, Any]:

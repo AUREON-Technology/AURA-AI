@@ -101,6 +101,21 @@ class AgentScheduleStoreCases:
         assert await store.occurrences("u2", made.id, limit=10) == []
         assert await store.finish("u2", made.id, T0, status=OccurrenceStatus.FAILED) is False
 
+    async def test_an_open_occurrence_is_settled_once(self, store) -> None:
+        first, second = schedule(), schedule(owner="u2")
+        for made in (first, second):
+            await store.create(made)
+            assert await store.claim(occurrence(made))
+        assert await store.finish("u1", first.id, T0, status=OccurrenceStatus.CLAIMED, task_id="t1")
+        assert {(o.owner_id, o.task_id) for o in await store.open_occurrences(limit=10)} == {("u1", "t1"), ("u2", None)}
+        assert await store.settle("u2", first.id, T0, status=OccurrenceStatus.FAILED) is False
+        outcomes = await asyncio.gather(*(
+            store.settle("u1", first.id, T0, status=OccurrenceStatus.FAILED, reason="boom") for _ in range(2)))
+        assert sorted(outcomes) == [False, True]
+        (row,) = await store.occurrences("u1", first.id, limit=5)
+        assert (row.status, row.reason, row.task_id) == ("failed", "boom", "t1")
+        assert [o.owner_id for o in await store.open_occurrences(limit=10)] == ["u2"]
+
     async def test_deleting_takes_the_history_with_it(self, store) -> None:
         made = schedule()
         other = schedule(owner="u2")

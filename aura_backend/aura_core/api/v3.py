@@ -40,6 +40,7 @@ from ..domain.caller_context import MAX_CALLER_CONTEXT, CallerContext
 from ..domain.connectors import CONNECTOR_ID_PATTERN, Credential
 from ..domain.agent_runs import AgentRunStatus
 from ..domain.custom_agents import is_custom_agent_id
+from ..tasks.schedules import pause_all
 from ..domain.identifiers import AgentRunId, CorrelationId, SessionId, TurnId, UserId
 from .chat_files import chat_files_capability, release_chat_files, turn_chat_files
 from ..domain.cloud_sandbox import (
@@ -2662,6 +2663,16 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         revoke = bool(payload.revoke_devices) if payload is not None else False
         user_id = caller.user_id
 
+        # Schedules first, so none creates a task behind the cancellations below (ADR-087 section 8). Only
+        # the caller's own: a team agent's schedule is paused from its page.
+        schedules_paused, schedules_failed = 0, False
+        try:
+            schedules_paused = await pause_all(
+                container.agent_schedules, container.clock, user_id.value, reason="stop_all")
+        except Exception:
+            schedules_failed = True
+            logger.warning("pausing schedules failed", exc_info=True)
+
         # The HTTP task queue (ADR-043) is a separate system: its queued, scheduled, waiting and
         # running tasks of this person all end up cancelled (owner decision D-5). Swept first, so a
         # running task is counted as running and not as whatever the turn stop leaves behind.
@@ -2721,6 +2732,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                     "tasks_cancelled_by_status": tasks_by_status,
                     "tasks_cancel_failed": tasks_failed,
                     "desktop_sessions_closed": sessions_closed,
+                    "schedules_paused": schedules_paused, "schedules_pause_failed": schedules_failed,
                     "revoke_devices": revoke,
                     "devices_revoked": len(devices.get("revoked", [])),
                 },
@@ -2741,6 +2753,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "tasks_cancelled_by_status": tasks_by_status,
             "tasks_cancel_failed": tasks_failed,
             "desktop_sessions_closed": sessions_closed,
+            "schedules_paused": schedules_paused,
+            "schedules_pause_failed": schedules_failed,
             "devices": devices,
         })
 

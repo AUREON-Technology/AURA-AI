@@ -33,7 +33,7 @@ from ..domain.agent_schedules import (
 from ..domain.errors import AuraError, ConflictError
 from .models import TaskStatus
 
-__all__ = ["MAX_SKIPS_PER_TICK", "OccurrenceRefused", "ScheduleFirer"]
+__all__ = ["MAX_SKIPS_PER_TICK", "OccurrenceRefused", "ScheduleFirer", "pause_all"]
 
 logger = logging.getLogger("aura.tasks.schedules")
 
@@ -56,6 +56,27 @@ class OccurrenceRefused(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+async def pause_all(store: Any, clock: Any, owner: str, *, reason: str) -> int:
+    """Pause every active schedule of ``owner`` (stop-all, ADR-087 section 8). Returns how many."""
+    paused = 0
+    for listed in await store.list_for_owner(owner):
+        current: AgentSchedule | None = listed
+        for _attempt in range(5):
+            if current is None or current.state != ScheduleState.ACTIVE:
+                break
+            stamp = max(clock.now(), current.updated_at + timedelta(microseconds=1))
+            try:
+                await store.save(current.with_(state=ScheduleState.PAUSED, pause_reason=reason,
+                                               next_due_at=None, updated_at=stamp),
+                                 expected_updated_at=current.updated_at)
+            except ConflictError:  # the ticker advanced it meanwhile: read it again
+                current = await store.get(owner, listed.id)
+                continue
+            paused += 1
+            break
+    return paused
 
 
 class ScheduleFirer:

@@ -649,7 +649,9 @@ def register_agent_task_ops(
                 request, caller, goal=prompt, persona=agent_ref, priority=TaskPriority.NORMAL,
                 session_id=None, run_at=None, fields={}, extra_context=context,
                 unattended=(origin, source_id, occurrence_at),
-                approval_deadline=approval_deadline or occurrence_at + timedelta(hours=24),
+                # Never past the task record's own life: an approval of a forgotten task cannot resume it.
+                approval_deadline=min(approval_deadline or occurrence_at + timedelta(hours=24),
+                                      occurrence_at + timedelta(seconds=min(settings.record_ttl_s, 7 * 86_400))),
             )
         except NotFoundError as exc:
             raise OccurrenceRefused("agent_missing") from exc
