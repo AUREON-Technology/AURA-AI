@@ -2,6 +2,10 @@
 
 **Status:** Accepted · **Date:** 2026-08-02
 
+**Amended by:** [ADR-077](077-preapproved-tools-on-tainted-unattended-runs.md) (pre-approved tools on tainted unattended
+runs) and [ADR-087](087-unattended-and-team-agents.md) section 10 (a team agent's instruction, written by another user,
+goes on the system channel).
+
 ## Context
 
 SEC-02: `services/agent.py:214-221` concatenates retrieved document chunks and stored memories
