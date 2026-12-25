@@ -94,7 +94,7 @@ Rows from `docs/module-readiness/storage/design-docs-comparison/2026-11-25/00-ex
 | Railway connection budget | unit | NFR-012 | WP-ST-10 |
 | Raw-column envelope for R4 columns | `tests/load` | SEC-001 | WP-ST-11 |
 | Purge boundary tests per class | unit + `tests/load` | DATA-001 | WP-ST-12 |
-| Quota refusal per class | unit | DATA-011 | WP-ST-13 |
+| Quota refusal per class (run history: oldest finished runs deleted, no refusal) | unit | DATA-011 | WP-ST-13 |
 | Unique Alembic revision ids | unit | NFR-011 | WP-ST-14 |
 | Client sign-out empties Desktop* tables | Flutter unit | DATA-015 | WP-ST-16 |
 

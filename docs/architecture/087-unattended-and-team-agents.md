@@ -1,7 +1,8 @@
 # ADR-087: unattended runs and team-owned agents (amends ADR-039 to 042)
 
 **Status:** Accepted. Sections marked *Decided* record owner decisions taken on 2026-12-10. The six questions
-that were left open were accepted by the owner on 2026-12-25, each with the proposed answer (section 12).
+that were left open were accepted by the owner on 2026-12-25, each with the proposed answer (section 12). The same day the
+owner added to answers 1 and 3 (sections 4 and 10) and set the run-history quota (DATA-AG-04).
 **Date:** 2026-12-24 · **Amends:** ADR-039 to 042 (agent loop, delegation, tool policy, autonomy profiles) ·
 **Related:** ADR-006 (trust channels), ADR-077 (pre-approved tools on tainted unattended runs), ADR-034 (team scopes),
 ADR-074 (background execution plane)
@@ -54,7 +55,13 @@ occurrences, with one push to the owner (team admins for a team agent); triggers
 `cancelled` and `skipped` neither count nor reset.
 *Decided (2026-12-25, OQ-AG-2):* a `refused` occurrence counts as a failure, because to the owner a schedule that is refused
 every time is as broken as one that fails.
-*Tests:* three failures pause with one push; a success between them resets; `FrozenClock` throughout.
+*Exception (Decided 2026-12-25):* an occurrence refused because the plan's message or token allowance for that hour, day
+or month is used up neither counts nor resets, like `skipped`. The allowance refills by itself, and without this an hourly
+schedule on Free (10 messages a day) would pause itself every day. In code this is a `PlanLimitError` that carries a
+`window`. A plan that no longer includes the agent, or a workspace that is over its seats or storage, still counts. The
+occurrence has to record which of the two it was: `plan_limit` alone does not say.
+*Tests:* three failures pause with one push; a success between them resets; three refusals for a used-up allowance do not
+pause, and three for a plan without the agent do; `FrozenClock` throughout.
 
 ## 5. Loop guard (*Decided* 2026-12-25, OQ-AG-3)
 
@@ -111,11 +118,15 @@ rules above" fence, worded as written by the team's admins. A member can read it
 It can narrow and steer, never widen: tools, risk ceiling, taint and confirmations are structural, and a confirm-gated
 call still asks the member who is running it.
 This amends ADR-006: text written by another user sits on the system channel.
-*Accepted risk:* an admin can steer a member's run within tools the member already holds, including reads
-of the member's own data in that run, and, where the agent holds a network tool that runs without confirmation, can
-direct it to send that data out. The alternative is to send the instruction on the DATA channel, which the model
+*Decided (2026-12-25), limiting that risk:* in a team agent's run, whoever starts it, a tool that opens a web address
+without asking (today `fetch_url`) opens only an address that AURA's own search returned in that turn, from the first step.
+Today that limit starts only once a turn has read outside content, so an instruction could name a site and put a member's
+data in its address. The cost: a member who pastes a link into a team agent's run is told to use another agent for it.
+*Accepted risk that remains:* an admin can steer a member's run within tools the member already holds, including reads
+of the member's own data in that run, and what the run searches for still reaches the search engines. The alternative is to send the instruction on the DATA channel, which the model
 is told not to obey, so team instructions would mostly have no effect.
-*Tests:* the fence and the wording; a team instruction naming a tool outside the list changes nothing.
+*Tests:* the fence and the wording; a team instruction naming a tool outside the list changes nothing; an address named by
+the instruction is refused on the first step of a clean run, and one the search returned opens.
 
 ## 11. Signed webhook source (documented only, not built; R9a)
 
@@ -129,9 +140,9 @@ auto-pause as other triggers. No route exists for it.
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | Does a `refused` occurrence count toward auto-pause? (OQ-AG-2) | Yes |
+| 1 | Does a `refused` occurrence count toward auto-pause? (OQ-AG-2) | Yes, except when the plan's allowance is used up (section 4) |
 | 2 | May an agent's runs re-trigger agents? (OQ-AG-3) | No event from a trigger-started run starts another; never its own |
-| 3 | Where does a team agent's instruction go? (SEC-AG-07) | With the persona notes, section 10 |
+| 3 | Where does a team agent's instruction go? (SEC-AG-07) | With the persona notes, and its runs open only pages the search returned (section 10) |
 | 4 | How late is "missed"? | 5 minutes |
 | 5 | Coalescing window, shared by all of an agent's triggers | 10 minutes |
 | 6 | What does editing an agent do to its pre-approvals? (SEC-AG-04) | A change to tools, base or risk ceiling revokes all |
