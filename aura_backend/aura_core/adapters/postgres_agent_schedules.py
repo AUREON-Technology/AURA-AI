@@ -106,8 +106,10 @@ class PostgresAgentScheduleStore:
     async def claim(self, occurrence: Occurrence) -> bool:
         return bool(await self._execute(
             f"INSERT INTO aura_agent_schedule_occurrences ({_OCC}) "
-            "SELECT $1, $2, $3, $4, $5, $6, $7 WHERE EXISTS "
-            "(SELECT 1 FROM aura_agent_schedules WHERE id = $1 AND owner_id = $2) "
+            # FOR KEY SHARE: a delete in flight makes this wait, then find no row, instead of a
+            # foreign-key error.
+            "SELECT $1, $2, $3::timestamptz, $4::timestamptz, $5, $6, $7 FROM aura_agent_schedules "
+            "WHERE id = $1 AND owner_id = $2 FOR KEY SHARE "
             "ON CONFLICT (schedule_id, due_at) DO NOTHING",
             occurrence.schedule_id, occurrence.owner_id, occurrence.due_at, occurrence.created_at,
             occurrence.status, occurrence.reason, occurrence.task_id))
