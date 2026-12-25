@@ -14,7 +14,9 @@ whole generation at ``services/agent.py:308`` after tokens have already been sen
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import logging
 import time
 from typing import Any, AsyncIterator, Mapping
 
@@ -34,6 +36,18 @@ from ...ports.llm import HealthStatus
 from .base import BaseProvider, attach_images, flatten_conversation, provider_error_code
 
 __all__ = ["OpenAICompatibleProvider"]
+
+logger = logging.getLogger("aura.llm.provider")
+
+#: A reasoning model counts its hidden thinking against ``max_tokens``. When the budget runs out
+#: inside the thinking, the call ends ``finish_reason: length`` with no answer at all -- seen live
+#: on ``openai/gpt-oss-120b`` with a 256-token reply, ending a delegated turn in the kernel's
+#: "generation returned no text" fallback. Nothing the user could see has been produced, so one
+#: more attempt with this many times the budget is clean; it is bounded by the provider's own
+#: ``max_output_tokens`` and by the context window the first attempt's prompt left.
+REASONING_RETRY_FACTOR = 4
+#: Room left in the window beyond the prompt and the retried budget, for tokenizer disagreement.
+_RETRY_WINDOW_MARGIN = 64
 
 #: What a provider answers when the model called a tool in a request that offered none. Groq does
 #: this with gpt-oss, whose training includes built-in browser and code tools: a final answer
@@ -278,12 +292,62 @@ class OpenAICompatibleProvider(BaseProvider):
             )
         return tuple(calls)
 
+    # -- reasoning that used up the whole output budget ---------------------------------
+
+    def _retry_payload(
+        self, payload: Mapping[str, Any], usage: TokenUsage | None, *, reasoning_chars: int,
+    ) -> dict[str, Any] | None:
+        """``payload`` with a larger ``max_tokens``, or ``None`` when there is no room to grow.
+
+        Called only for a call that ended ``length`` with no answer and some reasoning. Logs both
+        outcomes, so the next time this happens the cause is a log line, not a guess."""
+        current = int(payload.get("max_tokens") or 0)
+        ceiling = int(self._capabilities.max_output_tokens or 0)
+        grown = min(current * REASONING_RETRY_FACTOR, ceiling)
+        window = int(self._capabilities.context_window or 0)
+        if window and usage is not None and usage.prompt_tokens:
+            grown = min(grown, window - usage.prompt_tokens - _RETRY_WINDOW_MARGIN)
+        details = {
+            "provider": self.name, "model": self._model, "max_tokens": current,
+            "retry_max_tokens": grown, "provider_max_output_tokens": ceiling,
+            "reasoning_chars": reasoning_chars,
+            "completion_tokens": usage.completion_tokens if usage is not None else None,
+        }
+        if grown <= current:
+            logger.warning(
+                "the model used its whole output budget on reasoning and wrote no answer; "
+                "no larger budget is available", extra=details)
+            return None
+        logger.warning(
+            "the model used its whole output budget on reasoning and wrote no answer; "
+            "trying once more with a larger budget", extra=details)
+        return {**payload, "max_tokens": grown}
+
     # -- completion --------------------------------------------------------------------
 
+
     async def complete(self, request: CompletionRequest) -> CompletionResponse:
+        payload = self._payload(request, stream=False)
+        response = await self._complete_once(request, payload)
+        if (
+            response.finish_reason is FinishReason.LENGTH and not response.text
+            and not response.tool_calls and response.raw_metadata.get("reasoning_chars")
+        ):
+            retry = self._retry_payload(
+                payload, response.usage, reasoning_chars=int(response.raw_metadata["reasoning_chars"]))
+            if retry is not None:
+                second = await self._complete_once(request, retry)
+                usage = response.usage + second.usage
+                return dataclasses.replace(
+                    second, usage=usage, cost_usd=self._cost(usage),
+                    latency_ms=response.latency_ms + second.latency_ms,
+                    raw_metadata={**second.raw_metadata, "reasoning_retry": True},
+                )
+        return response
+
+    async def _complete_once(self, request: CompletionRequest, payload: dict[str, Any]) -> CompletionResponse:
         client = await self._get_client()
         started = time.perf_counter()
-        payload = self._payload(request, stream=False)
         for attempt in range(2):
             try:
                 response = await client.post("/chat/completions", json=payload)
@@ -318,7 +382,8 @@ class OpenAICompatibleProvider(BaseProvider):
         choice = choices[0]
         message = choice.get("message") or {}
         text = message.get("content") or ""
-        if _is_copied_reasoning(text, message.get("reasoning") or message.get("reasoning_content")):
+        reasoning = message.get("reasoning") or message.get("reasoning_content") or ""
+        if _is_copied_reasoning(text, reasoning):
             text = ""
         tool_calls = self._parse_tool_calls(message.get("tool_calls"))
 
@@ -339,14 +404,45 @@ class OpenAICompatibleProvider(BaseProvider):
             tool_calls=tool_calls,
             latency_ms=(time.perf_counter() - started) * 1000.0,
             cost_usd=self._cost(usage),
-            raw_metadata={"usage_estimated": estimated},
+            raw_metadata={"usage_estimated": estimated, "reasoning_chars": len(reasoning)},
         )
 
     # -- streaming ---------------------------------------------------------------------
 
     async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
-        client = await self._get_client()
+        """The stream, with one retry when the model's reasoning used up the whole output budget.
+
+        Text chunks pass straight through. The closing chunk (finish reason, usage) is held until
+        the attempt ends: when the attempt wrote no answer because it ran out of budget inside its
+        reasoning, nothing has reached the caller, so a second attempt duplicates nothing."""
         payload = self._payload(request, stream=True)
+        outcome: dict[str, Any] = {}
+        final: StreamChunk | None = None
+        async for chunk in self._stream_once(request, payload, outcome):
+            if chunk.delta:
+                yield chunk
+            else:
+                final = chunk
+        if final is not None and outcome.get("reasoning_only"):
+            retry = self._retry_payload(
+                payload, final.usage, reasoning_chars=int(outcome.get("reasoning_chars") or 0))
+            if retry is not None:
+                first_usage = final.usage
+                final = None
+                async for chunk in self._stream_once(request, retry, {}):
+                    if chunk.delta:
+                        yield chunk
+                    else:
+                        final = chunk
+                if final is not None and first_usage is not None and final.usage is not None:
+                    final = dataclasses.replace(final, usage=first_usage + final.usage)
+        if final is not None:
+            yield final
+
+    async def _stream_once(
+        self, request: CompletionRequest, payload: dict[str, Any], outcome: dict[str, Any],
+    ) -> AsyncIterator[StreamChunk]:
+        client = await self._get_client()
 
         # Open the connection before yielding anything: the port contract requires connection
         # failures to be raisable, so the router can still fail over.
@@ -422,6 +518,11 @@ class OpenAICompatibleProvider(BaseProvider):
                         finish = _FINISH_REASONS.get(choice["finish_reason"], FinishReason.STOP)
 
             tool_calls = self._parse_tool_calls([pending[k] for k in sorted(pending)])
+            outcome["reasoning_chars"] = len(reasoning_so_far)
+            outcome["reasoning_only"] = bool(
+                not completion_chars and not tool_calls and reasoning_so_far
+                and finish is FinishReason.LENGTH
+            )
             if usage is None:
                 # The server sent no usage: AURA's own estimate, with this provider's tokenizer
                 # (KAN-104) and marked so (KAN-106), like the non-streaming path.
