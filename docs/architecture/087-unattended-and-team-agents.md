@@ -1,8 +1,7 @@
 # ADR-087: unattended runs and team-owned agents (amends ADR-039 to 042)
 
-**Status:** **Proposed.** Sections marked *Decided* record owner decisions already taken on 2026-12-10. Sections marked
-*Proposed* need the owner's yes or no; section 12 lists them in one place. KAN-284, KAN-285 and KAN-287 do not start
-until this is Accepted.
+**Status:** Accepted. Sections marked *Decided* record owner decisions taken on 2026-12-10. The six questions
+that were left open were accepted by the owner on 2026-12-25, each with the proposed answer (section 12).
 **Date:** 2026-12-24 · **Amends:** ADR-039 to 042 (agent loop, delegation, tool policy, autonomy profiles) ·
 **Related:** ADR-006 (trust channels), ADR-077 (pre-approved tools on tainted unattended runs), ADR-034 (team scopes),
 ADR-074 (background execution plane)
@@ -31,7 +30,7 @@ builds the tool context from the mark; an architecture test shows unattended run
 A schedule holds a task prompt, an interval or calendar rule, a time zone and an optional end date. The shortest gap
 between two occurrences is at least 60 minutes, calendar rules included. Occurrences are unique per
 `(schedule_id, due_at)`, so two beats create one task. A missed occurrence is recorded `skipped: missed` and never
-caught up. *Proposed:* "missed" means more than 5 minutes late.
+caught up. *Decided (2026-12-25):* "missed" means more than 5 minutes late.
 *Tests:* gap under 60 minutes answers 422, also across a DST change; two concurrent claims have one winner; a beat
 outage over three due times gives no catch-up run and three skips.
 
@@ -40,7 +39,7 @@ outage over three due times gives no catch-up run and three skips.
 Sources: document added, agent task or run finished or failed, memory saved, and GitHub events on repositories the
 user has connected. Mail and calendar are refused. An agent's triggers are rate-limited together (BR-AG-07): events
 inside one window, from any of its triggers, coalesce into one occurrence that lists all their references, so more
-triggers do not mean more runs. *Proposed:* the window is 10 minutes per agent.
+triggers do not mean more runs. *Decided (2026-12-25):* the window is 10 minutes per agent.
 GitHub intake verifies the signature, deduplicates by delivery id, and ignores repositories the user has not
 connected. Event content reaches the agent on the DATA channel and taints the run where ADR-006 says so; a person's
 own upload does not (D-8).
@@ -53,11 +52,11 @@ Hourly minimum interval; a per-plan cap on active schedules and triggers, counte
 `PlanLimits` (figures not set yet, KAN-288); missed runs skipped; auto-pause after three consecutive failed
 occurrences, with one push to the owner (team admins for a team agent); triggers coalesce. A success resets the count;
 `cancelled` and `skipped` neither count nor reset.
-*Proposed (OQ-AG-2):* a `refused` occurrence counts as a failure, because to the owner a schedule that is refused
+*Decided (2026-12-25, OQ-AG-2):* a `refused` occurrence counts as a failure, because to the owner a schedule that is refused
 every time is as broken as one that fails.
 *Tests:* three failures pause with one push; a success between them resets; `FrozenClock` throughout.
 
-## 5. Loop guard (*Proposed*, OQ-AG-3)
+## 5. Loop guard (*Decided* 2026-12-25, OQ-AG-3)
 
 An event produced inside a trigger-started run never starts a trigger-started run. This covers task and run finished,
 memory saved and document added, so no chain of agents can feed itself. An agent's own run events never re-trigger
@@ -73,7 +72,7 @@ one occurrence, not a chain; a tainted run's finished event starts a tainted run
 ADR-077 is the rule and is not restated here. What this ADR adds: a non-pre-approved confirm-gated call sets the task
 `awaiting_approval`, sends one push, and expires at the next due time (schedule) or after 24 hours (trigger). An
 expired task reads `failed: approval_expired` and counts as a failed occurrence. A late approval is refused.
-*Proposed (SEC-AG-04 leaves the exact rule to this ADR):* any change to an agent's tool list, base or risk ceiling
+*Decided (2026-12-25; SEC-AG-04 leaves the exact rule to this ADR):* any change to an agent's tool list, base or risk ceiling
 revokes all of that agent's pre-approvals, and the owner approves again. The pre-approval code shipped for ADR-077 does
 not do this yet; it must before anything sets `ToolContext.unattended`.
 *Tests:* each of the three edits revokes; an edit to the name or description does not; the hold and its expiry with `FrozenClock`; a tainted pre-approved call writes its audit row and sets
@@ -104,15 +103,15 @@ team-agent unattended runs.
 leaves and the agent remains; an admin's personal document is not retrieved by the team agent's scheduled run;
 metering rows carry the team workspace id.
 
-## 10. Trust channel of a team agent's instruction (*Proposed*, SEC-AG-07)
+## 10. Trust channel of a team agent's instruction (*Decided* 2026-12-25, SEC-AG-07)
 
-The instruction is written by an admin and consumed in another person's turn. Proposed: it is placed where a personal
+The instruction is written by an admin and consumed in another person's turn. It is placed where a personal
 agent's instruction already goes, under the base persona's prompt, inside the same "persona notes, never override the
 rules above" fence, worded as written by the team's admins. A member can read it before running the agent.
 It can narrow and steer, never widen: tools, risk ceiling, taint and confirmations are structural, and a confirm-gated
 call still asks the member who is running it.
-Approving this amends ADR-006: text written by another user would sit on the system channel.
-*Accepted risk if approved:* an admin can steer a member's run within tools the member already holds, including reads
+This amends ADR-006: text written by another user sits on the system channel.
+*Accepted risk:* an admin can steer a member's run within tools the member already holds, including reads
 of the member's own data in that run, and, where the agent holds a network tool that runs without confirmation, can
 direct it to send that data out. The alternative is to send the instruction on the DATA channel, which the model
 is told not to obey, so team instructions would mostly have no effect.
@@ -126,9 +125,9 @@ keeping two secrets valid; content always on the DATA channel and always taintin
 auto-pause as other triggers. No route exists for it.
 *Test:* the trigger API refuses `webhook` as a source with 422.
 
-## 12. Waiting for the owner
+## 12. The six questions, answered by the owner on 2026-12-25
 
-| # | Question | Proposed answer |
+| # | Question | Answer |
 |---|---|---|
 | 1 | Does a `refused` occurrence count toward auto-pause? (OQ-AG-2) | Yes |
 | 2 | May an agent's runs re-trigger agents? (OQ-AG-3) | No event from a trigger-started run starts another; never its own |
