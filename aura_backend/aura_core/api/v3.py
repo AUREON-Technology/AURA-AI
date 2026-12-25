@@ -3958,9 +3958,19 @@ def build_app(
         refresh = getattr(container, "start_provider_health_refresh", None)
         if refresh is not None:
             refresh()
+        # Agent schedules (ADR-087) fire from the gateway: it alone can derive an owner's identity.
+        tasks_settings = container.settings.agent_tasks
+        firer = getattr(container, "agent_schedule_firer", None)
+        if firer is not None and tasks_settings.enabled and tasks_settings.schedules_enabled:
+            app.state.schedule_ticker = asyncio.create_task(
+                firer.run(tasks_settings.schedules_tick_s), name="agent-schedules")
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
+        ticker = getattr(app.state, "schedule_ticker", None)
+        if ticker is not None:
+            ticker.cancel()
+            await asyncio.gather(ticker, return_exceptions=True)
         # uvicorn sends lifespan shutdown only after its graceful drain
         # (--timeout-graceful-shutdown) has let in-flight requests and streams finish, so closing
         # the pools and clients here cannot pull them out from under a live turn (R2.7).

@@ -3214,6 +3214,10 @@ class AgentTaskSettings:
     """
 
     enabled: bool = True
+    #: Whether due agent schedules run (KAN-284, ADR-087). Off until the guardrails (auto-pause,
+    #: approval hold, stop-all) are in: ``AURA_AGENT_SCHEDULES_ENABLED``.
+    schedules_enabled: bool = False
+    schedules_tick_s: float = 30.0
     #: Tasks executing at once in this process.
     max_concurrent: int = 2
     #: Of those, how many may belong to one user (fairness: one person cannot hold every slot).
@@ -3292,6 +3296,8 @@ class AgentTaskSettings:
     def from_env(cls) -> "AgentTaskSettings":
         return cls(
             enabled=_bool("AGENT_TASKS_ENABLED", True),
+            schedules_enabled=_bool("AGENT_SCHEDULES_ENABLED", False),
+            schedules_tick_s=float(_int("AGENT_SCHEDULES_TICK_S", 30, minimum=5, maximum=240)),
             max_concurrent=_int("AGENT_TASKS_MAX_CONCURRENT", 2, minimum=1, maximum=64),
             max_concurrent_per_user=_int("AGENT_TASKS_MAX_CONCURRENT_PER_USER", 1, minimum=1, maximum=64),
             max_queued=_int("AGENT_TASKS_MAX_QUEUED", 200, minimum=1, maximum=10_000),

@@ -271,6 +271,19 @@ def register_agent_ops(
             raise ConflictError("the agent was changed since you read it", details={"reason": "stale"})
         return seen
 
+    def _tool_set(tools: Any) -> frozenset[str] | None:
+        return None if tools is None else frozenset(tools)
+
+    async def revoke_preapprovals(user: Any, agent_id: str) -> list[str]:
+        approvals = getattr(container, "tool_preapprovals", None)
+        if approvals is None:
+            return []
+        revoked = []
+        for row in await approvals.list_for_agent(user.value, agent_id):
+            if await approvals.revoke(user.value, agent_id, row.tool, at=datetime.now(timezone.utc)):
+                revoked.append(row.tool)
+        return revoked
+
     async def rewrite(
         request: Any, caller: Any, agent_id: str, *, action: str, fields: dict[str, Any], if_match: str | None,
     ) -> Any:
@@ -294,6 +307,12 @@ def register_agent_ops(
             id=current.id, owner_id=user, base_agent_id=current.base_agent_id,
             created_at=current.created_at, updated_at=datetime.now(timezone.utc), **merged,
         )
+        # ADR-087 section 6: what the person pre-approved was this agent with these tools and this
+        # ceiling. Revoked before the edit is stored, so a failure here leaves nothing approved.
+        revoked: list[str] = []
+        if (_tool_set(replacement.allowed_tools) != _tool_set(current.allowed_tools)
+                or replacement.risk_ceiling != current.risk_ceiling):
+            revoked = await revoke_preapprovals(user, agent_id)
         try:
             stored = await store.update(replacement, expected_updated_at=expected)
         except CustomAgentConflict as exc:
@@ -301,6 +320,8 @@ def register_agent_ops(
         if stored is None:
             raise NotFoundError("agent not found", details={"agent_id": agent_id})
         await audit(request, caller, action, agent_id, fields)
+        if revoked:
+            await audit(request, caller, "preapprovals_revoked", agent_id, tools=revoked)
         return JSONResponse(content=stored.as_dict())
 
     @router.patch("/agents/{agent_id}", dependencies=idempotent)
@@ -342,6 +363,7 @@ def register_agent_ops(
         await write_budget(caller)
         if not (is_custom_agent_id(agent_id) and await store.delete(user, agent_id)):
             raise NotFoundError("agent not found", details={"agent_id": agent_id})
+        await revoke_preapprovals(user, agent_id)
         await audit(request, caller, "delete", agent_id)
         return JSONResponse(content={"deleted": True, "id": agent_id})
 

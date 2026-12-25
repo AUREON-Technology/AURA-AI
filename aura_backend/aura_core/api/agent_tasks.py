@@ -42,6 +42,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
+    AuraError,
     PayloadTooLargeError,
     AuthorizationError,
     ConfirmationInvalidError,
@@ -61,6 +62,7 @@ from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
 from ..ports.runtime import AuditEvent
 from ..security.rate_limit import extract_client_ip
+from ..tasks.schedules import OccurrenceRefused, ScheduleFirer
 from ..tasks import (
     AgentTask,
     CustomAgentGone,
@@ -146,6 +148,19 @@ class TaskNotAwaitingApprovalError(ConflictError):
 def _fingerprint(payload: dict[str, Any]) -> str:
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+class _NoHeaders(dict):
+    def getlist(self, _name: str) -> list[str]:
+        return []
+
+
+class _NoRequest:
+    """What a run with no HTTP request says about its caller's request: nothing."""
+
+    def __init__(self) -> None:
+        self.headers = _NoHeaders()
+        self.client = None
 
 
 def register_agent_task_ops(
@@ -531,6 +546,7 @@ def register_agent_task_ops(
         extra_context: list[dict[str, Any]] | None = None,
         attachments: tuple[dict[str, Any], ...] = (),
         workspace_files: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
+        unattended: tuple[str, str, datetime] | None = None,
     ) -> AgentTask:
         """Validate, admit and queue one task -- the path every new task takes, whether a person
         submitted it or an approved plan created it, so the checks are the same for both."""
@@ -573,6 +589,9 @@ def register_agent_task_ops(
             # After admission, because admission can grant a customer's Engineer capability
             # (their plan), and consent is asked of whoever will actually run as the Engineer.
             await container.kernel.preflight(turn)
+            if unattended is not None:
+                _require_capabilities(turn)
+            origin, source_id, occurrence_at = unattended or (None, None, None)
             task = AgentTask(
                 id=task_id, owner=caller.user_id.value, goal=goal,
                 delivery=delivery_view,
@@ -581,6 +600,7 @@ def register_agent_task_ops(
                 created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
                 correlation_id=CorrelationId.new().value, attempts=1,
                 session_id=session_id,
+                origin=origin, source_id=source_id, occurrence_at=occurrence_at,
             )
             await queue.submit(task, turn_to_spec(turn), reservation=reservation,
                                release=release_turn)
@@ -588,6 +608,53 @@ def register_agent_task_ops(
             await release_turn(reservation)
             raise
         return task
+
+    def _require_capabilities(turn: Any) -> None:
+        """An unattended run is refused, not quietly weakened, when its owner no longer holds what
+        the persona needs (ADR-087 section 7). ``turn`` is admitted, so a plan's grant is on it."""
+        spec = container.agents.get(turn.agent) if turn.agent in container.agents else None
+        if spec is not None and not spec.required_capabilities <= set(turn.capabilities):
+            raise OccurrenceRefused("capability")
+
+    async def fire_occurrence(
+        *, agent_ref: str, owner: str, origin: str, source_id: str, occurrence_at: datetime,
+        prompt: str, context: list[dict[str, Any]] | None = None,
+    ) -> AgentTask:
+        """The only way a task no person started is created (ADR-087 section 1), and the only place
+        one is marked. The owner's identity is derived now; nothing stored grants anything. Raises
+        :class:`OccurrenceRefused` with the reason when the run may not happen."""
+        resolve = getattr(container, "unattended_principal", None)
+        if resolve is None:
+            raise OccurrenceRefused("identity_unavailable")
+        caller = await resolve(owner)
+        if caller is None:
+            raise OccurrenceRefused("owner_inactive")
+        request = _NoRequest()
+        try:
+            task = await _submit_task(
+                request, caller, goal=prompt, persona=agent_ref, priority=TaskPriority.NORMAL,
+                session_id=None, run_at=None, fields={}, extra_context=context,
+                unattended=(origin, source_id, occurrence_at),
+            )
+        except NotFoundError as exc:
+            raise OccurrenceRefused("agent_missing") from exc
+        except AuraError as exc:
+            if exc.retryable:  # a full queue or a store that is down: a failure, not a refusal
+                raise
+            raise OccurrenceRefused(exc.kind) from exc
+        await _audit(request, caller, "unattended", task, origin=origin, source_id=source_id)
+        return task
+
+    async def fire_schedule(schedule: Any, due_at: datetime) -> str:
+        task = await fire_occurrence(
+            agent_ref=schedule.agent_ref, owner=schedule.owner_id, origin="schedule",
+            source_id=schedule.id, occurrence_at=due_at, prompt=schedule.prompt,
+        )
+        return task.id
+
+    container.fire_occurrence = fire_occurrence
+    container.agent_schedule_firer = ScheduleFirer(
+        container.agent_schedules, container.clock, fire_schedule)
 
     #: Attachment text one turn may carry (ADR-064): 60 entries of MAX_UNTRUSTED_CHARS.
     max_attachment_entries = 60

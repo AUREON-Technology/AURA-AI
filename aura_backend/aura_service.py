@@ -139,6 +139,30 @@ def _build_authenticator(settings: Any, *, service_keys: Any = None, tenancy: An
     return authenticate
 
 
+def _build_unattended_principal(settings: Any):
+    """Who an owner is when a scheduled run fires and no request carries a token (ADR-087 section 7).
+
+    The role comes from the operator's own sources -- the Access page assignment and roles.json by
+    uid. With no verified token there is no verified email, so the email lists match nothing
+    (SEC-08): the result is never more than the person has. ``None`` for an erased account.
+    """
+
+    async def resolve(owner: str) -> Principal | None:
+        from infrastructure.db import user_repo  # type: ignore
+        from services import jwt_auth  # type: ignore
+        from services.rbac import get_user_role  # type: ignore
+
+        if is_reserved_principal(owner) or jwt_auth.account_erased_and_not_reinstated(owner):
+            return None
+        with user_repo.role_lookup_must_succeed():
+            assigned = await user_repo.assigned_role(owner)
+        role = get_user_role({"uid": owner}, assigned_role=assigned)
+        return Principal(user_id=UserId(owner), email="", role=role,
+                         capabilities=capabilities_for_role(settings.security, role))
+
+    return resolve
+
+
 def _mount_platform_routers(app) -> None:
     from api.account import router as account_router
     from api.admin_platform import router as admin_platform_router
@@ -434,6 +458,8 @@ def create_app():
     authenticator = _build_authenticator(
         settings, service_keys=container.service_keys, tenancy=container.tenancy
     )
+
+    container.unattended_principal = _build_unattended_principal(settings)
 
     rate_limiter = None
     if settings.security.rate_limit_enabled:

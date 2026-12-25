@@ -72,6 +72,8 @@ PERSISTED_FIELDS: frozenset[str] = frozenset({
 REBUILT_FIELDS: dict[str, str] = {
     "correlation_id": "taken from the task record (task.correlation_id)",
     "task_id": "the task's own id, set by spec_to_turn",
+    "unattended": "set by spec_to_turn from task.origin, which only fire_occurrence writes; a stored "
+                  "request can never say that nobody is present (ADR-087 section 1)",
     "on_tokens": "a callable bound to the submitting request, so not stored: the spec keeps "
                  "plan_charge and KernelTaskRunner rebuilds it, so a queued task's tokens count "
                  "against the plan's monthly allowance (KAN-197)",
@@ -255,6 +257,7 @@ def spec_to_turn(spec: Mapping[str, Any], *, task: AgentTask) -> TurnRequest:
         timezone=spec.get("timezone"),
         plan_charge=dict(spec["plan_charge"]) if spec.get("plan_charge") else None,
         task_id=task.id,
+        unattended=task.origin is not None,
     )
 
 

@@ -909,6 +909,7 @@ services:
       # All additive: /chat and /chat/stream are unchanged. Queue limits are per gateway process.
       # Goal previews for run search are OFF: with it off a run stores only a digest of its goal.
       AURA_AGENT_TASKS_ENABLED: ${AURA_AGENT_TASKS_ENABLED:-true}
+      AURA_AGENT_SCHEDULES_ENABLED: ${AURA_AGENT_SCHEDULES_ENABLED:-false}
       AURA_AGENT_TASKS_MAX_CONCURRENT: ${AURA_AGENT_TASKS_MAX_CONCURRENT:-2}
       AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER: ${AURA_AGENT_TASKS_MAX_CONCURRENT_PER_USER:-1}
       AURA_AGENT_TASKS_MAX_QUEUED: ${AURA_AGENT_TASKS_MAX_QUEUED:-200}

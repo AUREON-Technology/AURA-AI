@@ -2,8 +2,8 @@
 
 ``ToolContext.unattended`` lets a pre-approved tool run on a tainted turn. It is a fact the *runner* sets,
 never something a request, a header or a model can claim. So the places in ``aura_core`` that pass it must
-be a short, named list, and that list is empty until the runner for schedules and triggers exists
-(WP-AG-07/08, KAN-284). When it does, it adds itself here on purpose, in the same change, citing ADR-077.
+be a short, named list. KAN-284 (ADR-087 section 1, under ADR-077) added the runner for schedules: one function
+marks a task, and the mark travels task record -> turn -> tool context.
 
 A new producer anywhere else fails this test, and so does a listed one that no longer passes the flag.
 """
@@ -15,8 +15,13 @@ from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[2] / "aura_core"
 
-#: Module paths (relative to aura_core) that may construct a ToolContext with ``unattended=``. Empty today.
-UNATTENDED_PRODUCERS: frozenset[str] = frozenset()
+#: Module paths (relative to aura_core) that may pass ``unattended=``.
+UNATTENDED_PRODUCERS: frozenset[str] = frozenset({
+    "api/agent_tasks.py",     # fire_occurrence -> _submit_task
+    "tasks/runner.py",        # spec_to_turn: the turn of a task whose record has an origin
+    "kernel/kernel.py",       # that turn's tool context
+    "tools/delegation.py",    # its child turns
+})
 
 #: Where the field is declared and read, not produced.
 DECLARATION_ONLY = frozenset({"ports/runtime.py", "tools/policy.py", "tools/registry.py"})
@@ -57,3 +62,30 @@ def test_a_listed_producer_still_passes_it() -> None:
 def test_the_registry_and_policy_only_read_the_flag() -> None:
     for rel in ("tools/policy.py", "tools/registry.py"):
         assert not _passes_unattended(CORE / rel), f"{rel} must read the flag, never construct a context with it"
+
+
+def test_only_fire_occurrence_marks_a_task() -> None:
+    marking = set()
+    for path in CORE.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "AgentTask" \
+                    and any(k.arg == "origin" for k in node.keywords):
+                marking.add(path.relative_to(CORE).as_posix())
+    assert marking == {"api/agent_tasks.py"}
+    source = ast.parse((CORE / "api" / "agent_tasks.py").read_text(encoding="utf-8"))
+    passers = {
+        fn.name for fn in ast.walk(source) if isinstance(fn, ast.AsyncFunctionDef)
+        for node in ast.walk(fn) if isinstance(node, ast.Call)
+        and getattr(node.func, "id", "") == "_submit_task" and any(k.arg == "unattended" for k in node.keywords)
+    }
+    assert passers - {"register_agent_task_ops"} == {"fire_occurrence"}
+
+
+def test_a_client_request_has_no_field_that_marks_a_turn() -> None:
+    for module in ("api/v3.py", "tasks/runner.py"):
+        tree = ast.parse((CORE / module).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and node.name.endswith("Request"):
+                names = {s.target.id for s in node.body
+                         if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)}
+                assert "unattended" not in names, (module, node.name)
