@@ -93,6 +93,7 @@ TRIAGE = (
     ("/api/v3/turns/", "to wire: usage by turn id (read it later); the app already gets the same numbers inline on /chat and the stream's done frame"),
     ("/api/v3/chats", "to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py)"),
     ("/api/v3/runtime", "to wire: whether the paired computer is connected and which device; the app learns it today from its own daemon's /status, and the phone and web only from /host/folders (aura_core/api/v3.py)"),
+    ("/api/v3/agents/{agent_id}/schedules", "to wire: the agent page lists, creates, pauses and resumes recurring schedules (KAN-289). Nothing fires one yet; that is KAN-284 part 8c (api/agent_schedules.py)"),
     ("/api/v3/agents/{agent_ref}/tool-preapprovals", "to wire: the agent-setup screen will list, grant and revoke a standing tool approval per agent (WP-TL-03, ADR-077). The routes only store a record; nothing honours it until ADR-077 is accepted, so there is no screen yet (api/tool_preapprovals.py)"),
     ("/api/v3/approvals", "to wire: the app approves held tool calls through /chat (approval_ids) and keeps the pending ones only on the device that received them; no screen lists them, shows the history, or refuses one on the server yet (api/approvals.py)"),
     ("/api/v3/tools", "to wire: tool catalogue is not shown anywhere"),

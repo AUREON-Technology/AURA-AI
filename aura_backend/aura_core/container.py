@@ -266,6 +266,7 @@ class Container:
         # WP-TL-03 / ADR-077: a person's standing tool approvals per agent. Built always; nothing consults it
         # to decide a call until ADR-077 is Accepted (SEC-TL-07).
         self.tool_preapprovals = self._build_tool_preapprovals()
+        self.agent_schedules = self._build_agent_schedules()
         # ADR-085: saved allow/ask/deny rules and the default permission mode, and the decider the tool
         # registry asks on every interactive call.
         self.permission_rules = self._build_permission_rules()
@@ -2565,6 +2566,16 @@ class Container:
         from .adapters.permission_rules import InMemoryPermissionRuleStore
 
         return InMemoryPermissionRuleStore()
+
+    def _build_agent_schedules(self) -> Any:
+        """Postgres where the deployment has one (migration 0070), else in memory."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_agent_schedules import PostgresAgentScheduleStore
+
+            return PostgresAgentScheduleStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.agent_schedules import InMemoryAgentScheduleStore
+
+        return InMemoryAgentScheduleStore()
 
     def _build_tool_preapprovals(self) -> Any:
         """Postgres where the deployment has one (migration 0060), else in memory."""

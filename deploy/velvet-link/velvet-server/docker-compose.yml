@@ -1,0 +1,33 @@
+# Velvet's end of the private tunnel. It runs on Velvet's server in its own folder and its own
+# compose project, so a deploy of the shop neither stops nor changes it. setup.sh writes the .env
+# beside it. It opens no port: it calls out to AURA and hands over one thing, the database.
+name: velvet-link
+
+services:
+  tunnel:
+    image: docker.io/jpillora/chisel:1.13.1@sha256:4b6e4c590a55d9f6aa733404277d1e5fa5879e9cad324b4a30d9f33dab335c95
+    container_name: velvet_link
+    restart: always
+    environment:
+      AUTH: "velvet:${LINK_PASSWORD:?run setup.sh first}"
+    command:
+      - client
+      - --keepalive=25s
+      - --max-retry-interval=1m
+      - --fingerprint=${LINK_FINGERPRINT:?run setup.sh first}
+      - https://velvet-link.aureon-ai.tech
+      - R:0.0.0.0:5432:velvet_postgres:5432
+    networks: [velvet]
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
+
+networks:
+  velvet:
+    external: true
+    name: ${VELVET_NETWORK:?run setup.sh first}

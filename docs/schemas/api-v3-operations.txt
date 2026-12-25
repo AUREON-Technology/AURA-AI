@@ -12,6 +12,7 @@ DELETE /api/v3/admin/prompts/{template_id}/pin  query=-  body=-  ok=200=untyped
 DELETE /api/v3/admin/sources/{source_id}  query=documents  body=-  ok=200=untyped
 DELETE /api/v3/admin/workspaces/{workspace_id}/discount  query=-  body=-  ok=200=PricingView
 DELETE /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
+DELETE /api/v3/agents/{agent_id}/schedules/{schedule_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/agents/{agent_ref}/tool-preapprovals/{tool}  query=-  body=-  ok=200=object
 DELETE /api/v3/chats/{session_id}/files/{file_id}  query=-  body=-  ok=200=object
 DELETE /api/v3/cloud/sessions/{session_id}  query=-  body=-  ok=200=object
@@ -134,6 +135,8 @@ GET /api/v3/agents/tasks/{task_id}  query=-  body=-  ok=200=untyped
 GET /api/v3/agents/tasks/{task_id}/artifact  query=-  body=-  ok=200=object
 GET /api/v3/agents/tasks/{task_id}/thread  query=-  body=-  ok=200=TaskThreadResponse
 GET /api/v3/agents/{agent_id}  query=-  body=-  ok=200=object
+GET /api/v3/agents/{agent_id}/schedules  query=-  body=-  ok=200=object
+GET /api/v3/agents/{agent_id}/schedules/{schedule_id}  query=-  body=-  ok=200=object
 GET /api/v3/agents/{agent_ref}/tool-preapprovals  query=-  body=-  ok=200=object
 GET /api/v3/approvals  query=cursor,limit,since,status,tool,until  body=-  ok=200=object
 GET /api/v3/approvals/{approval_id}  query=-  body=-  ok=200=object
@@ -226,6 +229,7 @@ GET /metrics  query=-  body=-  ok=200=untyped
 PATCH /api/v3/admin/companies/{slug}  query=-  body=UpdateCompany  ok=200=CompanyReply
 PATCH /api/v3/admin/sources/{source_id}  query=-  body=SourceEnableRequest  ok=200=untyped
 PATCH /api/v3/agents/{agent_id}  query=-  body=UpdateAgent  ok=200=object
+PATCH /api/v3/agents/{agent_id}/schedules/{schedule_id}  query=-  body=ScheduleBody  ok=200=object
 PATCH /api/v3/remote/links/{link_id}  query=-  body=PatchLinkRequest  ok=200=object
 PATCH /api/v3/workspaces/{workspace_id}/members/{user_id}  query=-  body=RoleRequest  ok=200=untyped
 POST /api/v3/admin/adaptation/drift/{finding_id}/compile  query=-  body=-  ok=201=DriftCompileReply
@@ -338,6 +342,9 @@ POST /api/v3/agents/tasks/{task_id}/plan/feedback  query=-  body=aura_core__api_
 POST /api/v3/agents/tasks/{task_id}/plan/reject  query=-  body=PlanActionRequest  ok=200=untyped
 POST /api/v3/agents/tasks/{task_id}/retry  query=-  body=PlanActionRequest  ok=200=untyped
 POST /api/v3/agents/{agent_id}/clone  query=-  body=CloneAgent|null  ok=201=object
+POST /api/v3/agents/{agent_id}/schedules  query=-  body=ScheduleBody  ok=200=object
+POST /api/v3/agents/{agent_id}/schedules/{schedule_id}/pause  query=-  body=-  ok=200=object
+POST /api/v3/agents/{agent_id}/schedules/{schedule_id}/resume  query=-  body=-  ok=200=object
 POST /api/v3/approvals/{approval_id}/reject  query=-  body=-  ok=200=object
 POST /api/v3/billing/apple/notify  query=-  body=-  ok=200=untyped
 POST /api/v3/billing/fawry/notify  query=-  body=-  ok=200=untyped

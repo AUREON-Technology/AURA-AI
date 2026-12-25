@@ -445,7 +445,9 @@ async def test_row98_agent_tool_test_harness_runs_cases_schemas_and_fuzz() -> No
     good_schema = {"name": "f", "description": "Looks a thing up by its identifier and returns it.", "parameters": {"type": "object", "properties": {"x": {"type": "string"}}}}
     assert H.validate_tool_schema(good_schema).get("valid") is True
     assert H.validate_tool_schema({"description": "no name"}).get("valid") is False
-    fragile = H.run_fuzz_tests(lambda text: text.upper(), {"text": "a"}, iterations=5)
+    # The values are drawn at random and 3 of the 11 are strings, which upper() accepts: five draws
+    # missed every crashing one about once in 700 runs.
+    fragile = H.run_fuzz_tests(lambda text: text.upper(), {"text": "a"}, iterations=60)
     assert fragile["resilient"] is False and fragile["crashes_count"] >= 1, "a tool that crashes on odd input is reported"
     sturdy = H.run_fuzz_tests(lambda text: str(text).upper(), {"text": "a"}, iterations=5)
     assert sturdy["resilient"] is True

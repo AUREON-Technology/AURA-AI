@@ -116,6 +116,14 @@ class TestGitHubBranches:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    **{(method, path): "TestAgentSchedules::test_bob_cannot_list_read_change_or_delete_alices_schedule"
+       for method, path in (
+           ("GET", "/api/v3/agents/{agent_id}/schedules"), ("POST", "/api/v3/agents/{agent_id}/schedules"),
+           ("GET", "/api/v3/agents/{agent_id}/schedules/{schedule_id}"),
+           ("PATCH", "/api/v3/agents/{agent_id}/schedules/{schedule_id}"),
+           ("DELETE", "/api/v3/agents/{agent_id}/schedules/{schedule_id}"),
+           ("POST", "/api/v3/agents/{agent_id}/schedules/{schedule_id}/pause"),
+           ("POST", "/api/v3/agents/{agent_id}/schedules/{schedule_id}/resume"))},
     **{(method, path): "TestMadeFiles::test_bob_cannot_list_read_preview_delete_or_report_alices_file"
        for method, path in (("GET", "/api/v3/files/{file_id}"), ("GET", "/api/v3/files/{file_id}/preview"),
                             ("DELETE", "/api/v3/files/{file_id}"), ("POST", "/api/v3/files/{file_id}/report"))},
@@ -1753,3 +1761,33 @@ class TestChatFiles:
                            files={"file": ("bob.txt", b"Bob's own words.", "text/plain")}).json()
         assert [f["name"] for f in mine["files"]] == ["bob.txt"]
         assert file_id not in {f["id"] for f in mine["files"]}
+
+
+# --------------------------------------------------------------------------------------
+# Agent schedules (KAN-284)
+# --------------------------------------------------------------------------------------
+
+
+class TestAgentSchedules:
+    def test_bob_cannot_list_read_change_or_delete_alices_schedule(self, client) -> None:
+        def keyed(who: dict, key: str) -> dict:
+            return {**who, "Idempotency-Key": key}
+
+        base = "/api/v3/agents/analyst/schedules"
+        made = client.post(base, headers=keyed(AUTH_A, "a1"), json={
+            "prompt": "alice private PELICAN-7731", "interval_minutes": 120, "timezone": "UTC"})
+        assert made.status_code == 201, made.text
+        one = f"{base}/{made.json()['id']}"
+
+        assert client.get(base, headers=AUTH_B).json()["schedules"] == []
+        assert client.get(one, headers=AUTH_B).status_code == 404
+        assert client.patch(one, headers=keyed(AUTH_B, "b1"), json={"prompt": "mine now"}).status_code == 404
+        assert client.post(f"{one}/pause", headers=keyed(AUTH_B, "b2")).status_code == 404
+        assert client.post(f"{one}/resume", headers=keyed(AUTH_B, "b3")).status_code == 404
+        assert client.delete(one, headers=keyed(AUTH_B, "b4")).status_code == 404
+        # Bob's own create under the same path is his, and leaves hers as it was.
+        client.post(base, headers=keyed(AUTH_B, "b5"), json={
+            "prompt": "bob", "interval_minutes": 120, "timezone": "UTC"})
+        mine = client.get(base, headers=AUTH_A).json()["schedules"]
+        assert [(s["id"], s["prompt"], s["state"]) for s in mine] == [
+            (made.json()["id"], "alice private PELICAN-7731", "active")]
