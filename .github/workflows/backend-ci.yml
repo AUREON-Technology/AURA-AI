@@ -265,6 +265,23 @@ jobs:
           pip install pip-audit==2.10.1
           python ../qa/security/dependency_audit.py python /tmp/python-audit
 
+  # Both ends of the tunnel to Velvet's database (deploy/velvet-link), run against a throwaway
+  # Postgres. Nothing else builds its image, and this tries its login, its one door and its
+  # encryption before a deploy depends on them.
+  velvet-link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: shellcheck tunnel scripts
+        run: |
+          shellcheck -s sh deploy/velvet-link/entrypoint.sh
+          shellcheck deploy/velvet-link/smoke.sh
+
+      - name: Run the tunnel end to end
+        run: bash deploy/velvet-link/smoke.sh
+
   # P1.3: backup encryption / manifest / retention / offsite-verification logic
   # (deploy/scripts/backup-lib.sh). Shell, so neither pytest suite sees it. No Docker, no network:
   # the test round-trips real age encryption in temp dirs and stubs rclone onto a local directory.

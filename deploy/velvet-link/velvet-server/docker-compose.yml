@@ -1,33 +1,77 @@
-# Velvet's end of the private tunnel. It runs on Velvet's server in its own folder and its own
-# compose project, so a deploy of the shop neither stops nor changes it. setup.sh writes the .env
-# beside it. It opens no port: it calls out to AURA and hands over one thing, the database.
+# Velvet's end of the private tunnel. It runs on Velvet's server as its own compose project, so a
+# deploy of the shop neither stops nor changes it. It opens no port: it calls out to AURA and hands
+# over one thing, the database.
+#
+# It makes its own password on the first start and keeps it in a volume. The log of `password` shows
+# only LINK_LOGIN_HASH, which goes into Railway. Nobody can sign in with that hash.
 name: velvet-link
 
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 64m
+  logging:
+    driver: json-file
+    options: { max-size: "1m", max-file: "2" }
+
 services:
-  tunnel:
+  # The Chisel image has no shell, so its program reaches `tunnel` through a volume, which Docker
+  # fills from the image. A new version needs a new volume name.
+  program:
+    <<: *locked
     image: docker.io/jpillora/chisel:1.13.1@sha256:4b6e4c590a55d9f6aa733404277d1e5fa5879e9cad324b4a30d9f33dab335c95
+    command: ["--version"]
+    network_mode: none
+    volumes: ["chisel-1-13-1:/ko-app"]
+
+  password:
+    <<: *locked
+    image: docker.io/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+    cap_add: [CHOWN]
+    network_mode: none
+    volumes: ["login:/login"]
+    command:
+      - sh
+      - -euc
+      - |
+        umask 077
+        if [ ! -s /login/hash ]; then
+          password="$$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+          [ "$${#password}" -eq 64 ]
+          printf 'velvet:%s' "$$password" | base64 | tr -d '\n' > /login/header
+          printf '%s' "$$password" | mkpasswd -m sha512 > /login/hash
+          chown 10001:10001 /login/header
+          chmod 755 /login
+        fi
+        echo "LINK_LOGIN_HASH=$$(cat /login/hash)"
+
+  tunnel:
+    <<: *locked
+    image: docker.io/library/alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
     container_name: velvet_link
     restart: always
-    environment:
-      AUTH: "velvet:${LINK_PASSWORD:?run setup.sh first}"
-    command:
-      - client
-      - --keepalive=25s
-      - --max-retry-interval=1m
-      - --fingerprint=${LINK_FINGERPRINT:?run setup.sh first}
-      - https://velvet-link.aureon-ai.tech
-      - R:0.0.0.0:5432:velvet_postgres:5432
-    networks: [velvet]
-    read_only: true
     user: "10001:10001"
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 64m
-    logging:
-      driver: json-file
-      options: { max-size: "1m", max-file: "2" }
+    depends_on:
+      program: { condition: service_completed_successfully }
+      password: { condition: service_completed_successfully }
+    networks: [velvet]
+    volumes: ["chisel-1-13-1:/chisel:ro", "login:/login:ro"]
+    environment:
+      AUTH: velvet:velvet # fixed and no secret: the service checks the header below
+    command:
+      - sh
+      - -euc
+      - |
+        exec /chisel/chisel client --keepalive 25s --max-retry-interval 1m \
+          --header "Authorization: Basic $$(cat /login/header)" \
+          https://velvet-link.aureon-ai.tech R:127.0.0.1:5433:velvet_postgres:5432
+
+volumes:
+  chisel-1-13-1:
+  login:
 
 networks:
   velvet:
     external: true
-    name: ${VELVET_NETWORK:?run setup.sh first}
+    name: velvet_default
