@@ -20,7 +20,8 @@ from zoneinfo import ZoneInfo
 from .errors import ValidationError
 
 __all__ = [
-    "MAX_SCHEDULES_PER_OWNER", "MIN_GAP_MINUTES", "AgentSchedule", "Occurrence", "OccurrenceStatus", "ScheduleRule",
+    "MAX_SCHEDULES_PER_OWNER",
+    "MISSED_AFTER_S", "MIN_GAP_MINUTES", "AgentSchedule", "Occurrence", "OccurrenceStatus", "ScheduleRule",
     "ScheduleState", "new_schedule_id", "next_due", "zone",
 ]
 
@@ -29,6 +30,8 @@ MAX_INTERVAL_MINUTES = 366 * 24 * 60
 MAX_PROMPT_CHARS = 8000
 #: A bound on one person's schedules, not a policy: the per-plan cap (BR-AG-04, KAN-288) replaces it.
 MAX_SCHEDULES_PER_OWNER = 50
+#: An occurrence more than this late is skipped, never caught up (ADR-087 section 2).
+MISSED_AFTER_S = 300
 _WEEK = 7 * 24 * 60
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 

@@ -434,6 +434,9 @@ class TurnRequest:
     #: needs, as the query. Set by the kernel itself after assessing, never by a caller; it makes
     #: the plan hold a web step and, in `plan_mode=fast`, builds that plan with no planner call.
     research_query: str | None = None
+    #: No person is present (ADR-087 section 1): ``ToolContext.unattended`` comes from this and from
+    #: nothing a client can send. Set by the task runner for a task ``fire_occurrence`` made.
+    unattended: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -4194,6 +4197,7 @@ class AIKernel:
             memory_scope=agent.memory_scope if agent is not None else "shared",
             capabilities=request.capabilities,
             delegation_depth=request.delegation_depth,
+            unattended=request.unattended,
             withheld_capabilities=(
                 withheld_capabilities(agent.required_capabilities) if agent is not None
                 else frozenset()
