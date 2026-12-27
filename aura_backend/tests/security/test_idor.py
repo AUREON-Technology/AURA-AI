@@ -208,6 +208,14 @@ COVERED = {
     ("GET", "/api/v3/turns/{turn_id}/usage"):
         "tests/unit/test_turn_usage.py::TestUsageRoute::"
         "test_someone_elses_turn_is_indistinguishable_from_a_missing_one",
+    # A company is reached by its slug. Membership is checked first and a non-member, a member of
+    # another company, an unverified listed email and an unknown slug all get one identical 404.
+    **{(method, path): "tests/unit/test_blueprint_companies.py::TestCompanyRoutes::"
+                       "test_everyone_else_gets_the_same_404"
+       for method, path in (("GET", "/api/v3/blueprint/{company}/agents"),
+                            ("GET", "/api/v3/blueprint/{company}/tools"),
+                            ("POST", "/api/v3/blueprint/{company}/chat"),
+                            ("POST", "/api/v3/blueprint/{company}/chat/stream"))},
     ("GET", "/api/v3/sessions/{session_id}/export"):
         "TestSessionExport::test_bob_cannot_export_alices_conversation_or_find_it_in_his_bundle",
     ("DELETE", "/api/v3/engineering/workspaces/{workspace_id}"):

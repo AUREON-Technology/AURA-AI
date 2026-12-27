@@ -81,6 +81,9 @@ _MAX_PLAN_ITERATIONS = 8
 #: (terminal, database administration) and is never generated from a connected system.
 _MAX_GENERATED_SENSITIVITY = ToolSensitivity.CONFIDENTIAL
 
+#: Providers cap a function name at 64 characters; a registered generated tool name must fit.
+_MAX_REGISTERED_NAME = 64
+
 
 def generated_tool_name(version: int, name: str, project_id: str = LEGACY_PROJECT_ID) -> str:
     """The registry name of blueprint tool ``name`` in blueprint ``version``: ``bp<ver>_<name>``,
@@ -92,9 +95,18 @@ def generated_tool_name(version: int, name: str, project_id: str = LEGACY_PROJEC
     (:func:`~aura_core.domain.companies.company_tag`, 6 characters) fits in what is left, so two
     companies' version 1 never share a registered name. ``bpc_`` cannot be read as the legacy
     ``bp<digits>_``, so a legacy tool is never mistaken for a company's (nor the reverse).
+
+    A company's name reaches 64 characters at version 999 with a 48-character tool name; past
+    that it would be refused by the provider, far from here, so it is refused here instead.
     """
     tag = company_tag(project_id)
-    return f"bpc_{tag}_v{version}_{name}" if tag else f"bp{version}_{name}"
+    registered = f"bpc_{tag}_v{version}_{name}" if tag else f"bp{version}_{name}"
+    if len(registered) > _MAX_REGISTERED_NAME:
+        raise ValidationError(
+            "the generated tool name would exceed the provider's function-name limit",
+            details={"tool": name, "version": version, "length": len(registered), "limit": _MAX_REGISTERED_NAME},
+        )
+    return registered
 
 
 def _slug(value: str, what: str) -> None:
