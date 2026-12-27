@@ -646,6 +646,10 @@ async def _erase_core(
         # WP-TL-03 (migration 0060): the person's standing tool approvals, revoked ones included. The
         # table keys on a plain text owner with no FK to users, so the account-row cascade never reaches it.
         await step("tool_preapprovals", lambda: tool_preapprovals.delete_all_for_owner(owner))
+    agent_schedules = getattr(container, "agent_schedules", None)
+    if agent_schedules is not None:
+        # KAN-284 (migration 0070): schedules and their occurrences. Plain text owner, no FK.
+        await step("agent_schedules", lambda: agent_schedules.delete_all_for_owner(owner))
     permission_rules = getattr(container, "permission_rules", None)
     if permission_rules is not None:
         # ADR-085 (migration 0065): saved allow/ask/deny rules and the default mode. Plain text owner, no FK.

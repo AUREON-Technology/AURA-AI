@@ -12,7 +12,8 @@ type it was registered with:
   abstracts, journals and dates, newest first, for the URI's ``term`` or ``metadata["query"]``;
 * **Wikipedia** (``*.wikipedia.org``) -- the MediaWiki API's plain-text extracts: the article a
   ``/wiki/Title`` URI names, a category's members for ``/wiki/Category:...``, a search for
-  ``metadata["query"]``, else the most-read articles;
+  ``metadata["query"]``, else articles on the source's topics (``metadata["topics"]``, or
+  :data:`DEFAULT_TOPICS`);
 * **OpenAlex** (``openalex.org``) -- the works API, open access with an abstract, newest first,
   filtered by the URI's or metadata's ``filter`` / ``search``;
 * **GitHub** (``github.com/<owner>/<repo>``) -- the repository's README and documentation files
@@ -57,7 +58,9 @@ __all__ = [
     "pubmed_term",
     "openalex_params",
     "github_repo",
+    "reads_topics",
     "wikipedia_target",
+    "wikipedia_topics",
 ]
 
 logger = get_logger("aura.learning.open_apis")
@@ -277,9 +280,35 @@ def search_json(text: str) -> dict[str, Any]:
 # -- Wikipedia -----------------------------------------------------------------------------------
 
 
+#: What a Wikimedia source reads when nobody chose. It used to be the most-read articles, which are
+#: whatever people looked up that day: celebrities, television and adult content (2026-12-24).
+DEFAULT_TOPICS: dict[str, tuple[str, ...]] = {
+    "en": ("Science", "Technology", "Health", "History", "Geography", "Economy"),
+    "ar": ("علوم", "تقنية", "صحة", "تاريخ", "جغرافيا", "اقتصاد"),
+}
+MAX_TOPICS = 12
+MAX_TOPIC_CHARS = 60
+
+
+def wikipedia_topics(source: KnowledgeSource) -> tuple[str, ...]:
+    """The topics a source reads: its own, else the defaults in the wiki's language."""
+    chosen = (source.metadata or {}).get("topics")
+    if isinstance(chosen, (list, tuple)):
+        cleaned = tuple(dict.fromkeys(" ".join(str(t).split())[:MAX_TOPIC_CHARS] for t in chosen if str(t).strip()))
+        if cleaned:
+            return cleaned[:MAX_TOPICS]
+    return DEFAULT_TOPICS["ar" if _host(source).startswith("ar.") else "en"]
+
+
+def reads_topics(source: KnowledgeSource) -> bool:
+    """Whether :func:`wikipedia_topics` decides what this source reads: a Wikimedia site that names
+    no article, category or search."""
+    return WikipediaFetcher.is_wikimedia(source) and wikipedia_target(source)[0] == "topics"
+
+
 def wikipedia_target(source: KnowledgeSource) -> tuple[str, str]:
     """``(kind, value)``: ``("page", title)``, ``("category", title)``, ``("search", query)`` or
-    ``("top", "")`` for the most-read articles."""
+    ``("topics", "")`` for articles on :func:`wikipedia_topics`."""
     query = _meta(source, "query")
     if query:
         return "search", query
@@ -288,7 +317,7 @@ def wikipedia_target(source: KnowledgeSource) -> tuple[str, str]:
         title = unquote(path.removeprefix("/wiki/")).replace("_", " ").strip()
         if title and title.lower() not in {"main page", "main_page"}:
             return ("category", title) if title.lower().startswith("category:") else ("page", title)
-    return "top", ""
+    return "topics", ""
 
 
 #: Who to reach about AURA's reads, put in the User-Agent where an API asks for one (Wikimedia's
@@ -342,9 +371,13 @@ class WikipediaFetcher(_ApiFetcher):
             wait = 2.0 * (2 ** attempt)
         return max(0.0, min(wait, self.max_wait_s))
 
-    def matches(self, source: KnowledgeSource) -> bool:
+    @classmethod
+    def is_wikimedia(cls, source: KnowledgeSource) -> bool:
         host = _host(source)
-        return any(host == p or host.endswith(f".{p}") for p in self.projects) and host != "wikipedia.org"
+        return any(host == p or host.endswith(f".{p}") for p in cls.projects) and host != "wikipedia.org"
+
+    def matches(self, source: KnowledgeSource) -> bool:
+        return self.is_wikimedia(source)
 
     @staticmethod
     def api_host(source: KnowledgeSource) -> str:
@@ -362,24 +395,33 @@ class WikipediaFetcher(_ApiFetcher):
                     extra={"source": source.id, "fetcher": self.name, "documents": len(documents)})
         return documents
 
+    async def _search(self, http: GuardedHttp, api: str, query: str, limit: int) -> list[str]:
+        body = await self._get(http, api, {
+            "action": "query", "format": "json", "formatversion": "2", "list": "search",
+            "srsearch": query, "srnamespace": "0", "srlimit": str(min(limit, 500)),
+        })
+        return [str(row["title"]) for row in (body.get("query") or {}).get("search", []) if row.get("title")]
+
     async def _titles(self, source: KnowledgeSource, http: GuardedHttp, limit: int, api: str) -> list[str]:
         kind, value = wikipedia_target(source)
         if kind == "page":
             return [value]
-        if kind == "category":
-            params = {"list": "categorymembers", "cmtitle": value, "cmnamespace": "0", "cmlimit": str(min(limit, 500))}
-            key, field = "categorymembers", "title"
-        elif kind == "search":
-            params = {"list": "search", "srsearch": value, "srnamespace": "0", "srlimit": str(min(limit, 500))}
-            key, field = "search", "title"
-        else:
-            params = {"list": "mostviewed", "pvimlimit": str(min(limit + 20, 500))}
-            key, field = "mostviewed", "title"
-        body = await self._get(http, api, {"action": "query", "format": "json", "formatversion": "2", **params})
-        titles = [str(row.get(field)) for row in (body.get("query") or {}).get(key, []) if row.get(field)]
-        if kind == "top":
-            titles = [t for t in titles if ":" not in t and t.lower() != "main page"]
-        return titles[:limit]
+        if kind == "search":
+            return (await self._search(http, api, value, limit))[:limit]
+        if kind == "topics":
+            topics = wikipedia_topics(source)
+            share = max(1, -(-limit // len(topics)))  # an equal share each, rounded up
+            found: list[str] = []
+            for topic in topics:
+                await asyncio.sleep(self.pause_s)
+                found.extend(await self._search(http, api, topic, share))
+            return list(dict.fromkeys(found))[:limit]
+        body = await self._get(http, api, {
+            "action": "query", "format": "json", "formatversion": "2", "list": "categorymembers",
+            "cmtitle": value, "cmnamespace": "0", "cmlimit": str(min(limit, 500)),
+        })
+        members = (body.get("query") or {}).get("categorymembers", [])
+        return [str(row["title"]) for row in members if row.get("title")][:limit]
 
     async def _fetch(self, source: KnowledgeSource, http: GuardedHttp, limit: int,  # type: ignore[override]
                      api: str = "") -> list[FetchedDocument]:

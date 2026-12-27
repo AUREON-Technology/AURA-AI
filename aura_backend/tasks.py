@@ -556,20 +556,24 @@ async def _run_idempotency_purge() -> dict:
 
 
 async def _run_retention_purge() -> dict:
-    """Apply the audit and telemetry retention (audit FSA-016). ``0`` days keeps a table."""
+    """Apply the audit, telemetry and agent-run retention (audit FSA-016, DATA-AG-01). ``0`` keeps."""
     from datetime import timedelta
 
     container = await _ensure_worker_container()
     now = container.clock.now()
     observability = container.settings.observability
-    audit_purged = telemetry_purged = 0
+    audit_purged = telemetry_purged = runs_purged = 0
     if observability.audit_retention_days > 0:
         audit_purged = await container.audit.purge_before(now - timedelta(days=observability.audit_retention_days))
     if observability.telemetry_retention_days > 0:
         telemetry_purged = await container.telemetry_sink.purge_before(
             now - timedelta(days=observability.telemetry_retention_days)
         )
-    return {"status": "ok", "audit_purged": audit_purged, "telemetry_purged": telemetry_purged}
+    runs = getattr(container, "agent_runs", None)
+    if runs is not None and observability.agent_run_retention_days > 0:
+        runs_purged = await runs.purge_runs_before(now - timedelta(days=observability.agent_run_retention_days))
+    return {"status": "ok", "audit_purged": audit_purged, "telemetry_purged": telemetry_purged,
+            "runs_purged": runs_purged}
 
 
 @celery_app.task(name="tasks.purge_audit_and_telemetry_task", queue="realtime")

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { JobRow } from "@/components/adaptation-job";
+import { useCompany } from "@/components/company-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import {
   ACTIVE_JOB,
+  companyBase,
   startJob,
   useJob,
   type AdaptationJob,
@@ -56,14 +58,15 @@ function ChangeLine({ change }: { change: DriftChange }) {
 /** An open finding in full, with its two decisions. */
 function OpenFinding({ id, onDecided }: { id: string; onDecided: (message: string) => void }) {
   const { t, errorText } = useI18n();
+  const base = companyBase(useCompany());
   const [finding, setFinding] = useState<DriftFinding | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    api<{ finding: DriftFinding }>(`/admin/adaptation/drift/${encodeURIComponent(id)}`)
+    api<{ finding: DriftFinding }>(`${base}/adaptation/drift/${encodeURIComponent(id)}`)
       .then((body) => setFinding(body.finding))
       .catch(setError);
-  }, [id]);
+  }, [base, id]);
 
   if (!finding) return error ? <Alert>{errorText(error)}</Alert> : <TableSkeleton cols={1} />;
 
@@ -130,7 +133,7 @@ function OpenFinding({ id, onDecided }: { id: string; onDecided: (message: strin
           confirmText={t("factory.drift.compileWord")}
           onConfirm={async () => {
             const body = await api<{ summary: { version: number } }>(
-              `/admin/adaptation/drift/${encodeURIComponent(finding.id)}/compile`,
+              `${base}/adaptation/drift/${encodeURIComponent(finding.id)}/compile`,
               { method: "POST" },
             );
             onDecided(t("factory.drift.compiled", { version: body.summary.version }));
@@ -142,7 +145,7 @@ function OpenFinding({ id, onDecided }: { id: string; onDecided: (message: strin
           title={t("factory.drift.dismissTitle")}
           confirmText={t("factory.drift.dismissWord")}
           onConfirm={async () => {
-            await api(`/admin/adaptation/drift/${encodeURIComponent(finding.id)}/dismiss`, { method: "POST" });
+            await api(`${base}/adaptation/drift/${encodeURIComponent(finding.id)}/dismiss`, { method: "POST" });
             onDecided(t("factory.drift.dismissed"));
           }}
         >
@@ -156,22 +159,25 @@ function OpenFinding({ id, onDecided }: { id: string; onDecided: (message: strin
 
 export default function ProjectFactoryDrift() {
   const { t, errorText } = useI18n();
+  const company = useCompany();
+  const base = companyBase(company);
   const [findings, setFindings] = useState<DriftSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api<{ findings: DriftSummary[] }>("/admin/adaptation/drift?limit=100")
+    api<{ findings: DriftSummary[] }>(`${base}/adaptation/drift?limit=100`)
       .then((body) => {
         setFindings(body.findings);
         setError(null);
       })
       .catch(setError)
       .finally(() => setLoaded(true));
-  }, []);
+  }, [base]);
 
   const { job, track } = useJob(
+    company,
     useCallback(
       (finished: AdaptationJob) => {
         const state = finished.result?.state;
@@ -206,7 +212,7 @@ export default function ProjectFactoryDrift() {
           <Button
             disabled={Boolean(running)}
             onClick={() =>
-              startJob("drift_check")
+              startJob(company, "drift_check")
                 .then(({ job: started }) => {
                   setNotice(null);
                   track(started);

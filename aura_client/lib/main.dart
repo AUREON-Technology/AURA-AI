@@ -22,6 +22,7 @@ import 'desktop/state/state_notifiers.dart' show editorNotifierProvider;
 import 'desktop/window/window_chrome.dart';
 import 'desktop/update/desktop_update_providers.dart' show installPendingUpdateOnQuit;
 import 'core/update/presentation/app_update_overlays.dart' show AppUpdateGate;
+import 'features/chat/data/chat_opening.dart';
 import 'features/sync/signed_in_session.dart';
 import 'features/workspaces/presentation/store_purchase.dart';
 import 'l10n/l10n.dart';
@@ -69,7 +70,10 @@ void main() async {
     },
     hideSystemTitleBar: hidesSystemTitleBar(defaultTargetPlatform),
   );
+  // The desktop app may go back to a chat it kept (chat_opening.dart); reading it never throws.
+  final startChat = isDesktopIde ? await const DesktopChatOpening().load() : null;
   container = ProviderContainer(overrides: [
+    if (isDesktopIde) chatToReopenProvider.overrideWithValue(ChatToReopen(startChat)),
     windowChromeProvider.overrideWithValue(windowChrome),
     firebaseStartupProvider.overrideWithValue(firebaseStartup),
   ]);

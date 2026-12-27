@@ -196,42 +196,125 @@ def _norm_repo(value: str) -> str:
 
 # -- commands ---------------------------------------------------------------------------------------
 
-_SEPARATORS = {"&&", "||", ";", "|", "&", "\n"}
+#: Characters that end a command. A newline ends one exactly as ``;`` does (KAN-364).
+_SEPARATOR_CHARS = frozenset(";&|\n")
 #: A part that hides another command; no pattern can promise what it runs, so it never matches an allow.
 _OPAQUE = re.compile(r"\$\(|`|<\(|>\(")
+_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+#: Words that only change how the real command runs; skipped so a rule judges the command itself.
+_WRAPPERS = frozenset({"env", "nohup", "time", "command", "exec", "nice"})
+#: Words that start a group or a compound command: what follows them is the command, not them.
+_RESERVED = frozenset({"if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac",
+                       "select", "function", "{", "}", "(", ")", "!", "[[", "coproc"})
+_REDIRECT_HEAD = re.compile(r"^(\d*[<>]|&>)")
 
 
-def split_command(command: str) -> list[list[str]] | None:
-    """The command's parts as word lists, split on ``&& || ; | &`` outside quotes.
+def _unquoted_features(command: str) -> tuple[int, bool, bool]:
+    """``(separator runs outside quotes, whether the shell would change a word the lexer keeps whole,
+    whether a filename glob stands outside quotes)``.
 
-    ``None`` when the command cannot be read (an unclosed quote, command substitution): such a command
-    is never covered by an allow rule, only by the person's per-call approval."""
+    ``shlex`` drops the quoting, so ``'$X'`` and ``$X`` come out alike. This walks the raw text once and
+    reports what the lexer cannot: how many times ``; & | newline`` really separate commands (a quoted ``;``
+    is a word), and whether anything outside single quotes expands or comments, which no word-by-word
+    reading can follow: ``$VAR`` (it can split into a flag), ``{a,b}``, ``( )`` groups, and ``#`` where a
+    word starts (the rest of the line is ignored by the shell and quoted by the lexer). A glob does not make
+    a command unreadable (``npm test src/*.js`` is common), but it becomes whatever files are there, which
+    can be an extra argument or a file named like a flag, so the read-only list is told about it."""
+    runs = 0
+    in_run = False
+    single = double = escaped = False
+    word_start = True
+    active = globbed = False
+    for ch in command:
+        if escaped:
+            escaped = in_run = word_start = False
+        elif single:
+            single = ch != "'"
+        elif ch == "\\":
+            escaped, in_run, word_start = True, False, False
+        elif double:
+            if ch == '"':
+                double = False
+            elif ch == "$":
+                active = True
+        elif ch == "'":
+            single, in_run, word_start = True, False, False
+        elif ch == '"':
+            double, in_run, word_start = True, False, False
+        elif ch in _SEPARATOR_CHARS:
+            if not in_run:
+                runs += 1
+            in_run, word_start = True, True
+        else:
+            in_run = False
+            if ch in " \t":
+                word_start = True
+                continue
+            if ch in "${()" or (ch == "#" and word_start):
+                active = True
+            elif ch in "*?[":
+                globbed = True
+            word_start = False
+    return runs, active, globbed
+
+
+def _scan(command: str) -> tuple[list[list[str]], bool] | None:
+    """The command's parts, and whether any part set a variable (``NAME=value``, also after ``env``).
+
+    ``None`` when the command cannot be read. The variable flag is reported rather than hidden because
+    ``PAGER=sh ls`` is not ``ls``: only a ``deny`` or ``ask`` rule may look past it (it can only make them
+    stricter); an ``allow`` rule and the read-only list never may (KAN-364)."""
     if _OPAQUE.search(command):
         return None
+    if "\r" in command:
+        return None  # the shell keeps a carriage return inside the word; no split on it would be the shell's
+    if "\\\n" in command:
+        return None  # a line continuation: the shell joins the lines, a word-by-word reading would not
+    runs, shell_active, _globbed = _unquoted_features(command)
+    if shell_active:
+        return None
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lexer = shlex.shlex(command, posix=True, punctuation_chars="".join(sorted(_SEPARATOR_CHARS)))
         lexer.whitespace_split = True
         lexer.commenters = ""
+        lexer.whitespace = " \t"  # the default also eats newlines, so a second line was never seen
         tokens = list(lexer)
     except ValueError:
         return None
+    if sum(1 for t in tokens if t and set(t) <= _SEPARATOR_CHARS) != runs:
+        return None  # a quoted or escaped ``;`` is a word to the shell; the lexer cannot tell it from a separator
     parts: list[list[str]] = [[]]
     for token in tokens:
-        if token in _SEPARATORS or (token and set(token) <= set(";&|")):
+        if token and set(token) <= _SEPARATOR_CHARS:
             if parts[-1]:
                 parts.append([])
             continue
         parts[-1].append(token)
-    parts = [p for p in parts if p]
-    # Wrapper words that only change how the real command runs are skipped, so the rule judges it.
     cleaned: list[list[str]] = []
+    assigned = False
     for words in parts:
-        while words and (words[0] in ("env", "nohup", "time", "command", "exec", "nice")
-                         or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])):
+        while words and (words[0] in _WRAPPERS or _ASSIGNMENT.match(words[0])):
+            is_assignment = _ASSIGNMENT.match(words[0]) is not None
+            assigned = assigned or is_assignment
             words = words[1:]
+            if not is_assignment and words and words[0].startswith("-"):
+                return None  # a wrapper's own option (``nice -n 5``, ``env -i``): which word is the command?
+        if words and (words[0] in _RESERVED or _REDIRECT_HEAD.match(words[0])):
+            return None  # a group, a keyword or a leading redirection: the command is not the first word
         if words:
             cleaned.append(words)
-    return cleaned
+    return cleaned, assigned
+
+
+def split_command(command: str) -> list[list[str]] | None:
+    """The command's parts as word lists, split on ``&& || ; | &`` and newlines outside quotes.
+
+    ``None`` when the command cannot be read (an unclosed quote, command substitution, a line
+    continuation): such a command is never covered by an allow rule, only by the person's per-call
+    approval. Leading wrappers and ``NAME=value`` words are skipped; whether any was a variable is not
+    visible here, so allow decisions go through :func:`_scan`."""
+    scanned = _scan(command)
+    return None if scanned is None else scanned[0]
 
 
 def _command_matches(pattern: str, words: list[str]) -> bool:
@@ -256,28 +339,132 @@ def _command_matches(pattern: str, words: list[str]) -> bool:
 
 # Read-only commands (owner design: they run without asking, piped into each other too). Kept short
 # and literal: a command earns a place here only if no flag of it writes, deletes or runs another.
+# Only a bare command name counts: ``./ls`` or ``/tmp/x/cat`` is whatever file sits at that path.
 _READ_ONLY = {
-    "ls", "pwd", "cat", "head", "tail", "wc", "grep", "rg", "file", "which", "echo", "stat", "du",
-    "df", "tree", "sort", "uniq", "cut", "diff", "basename", "dirname", "realpath", "whoami", "date",
+    "ls", "pwd", "cat", "head", "tail", "wc", "grep", "which", "echo", "stat", "du", "df", "cut", "diff",
+    "basename", "dirname", "realpath", "whoami",
 }
 _READ_ONLY_GIT = {"status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "describe"}
-_UNSAFE_FLAGS = re.compile(r"^(-o|--output.*|--ext-diff|--textconv|--exec.*|-exec|-execdir|-delete|-ok|-fprint.*)$")
+_UNSAFE_FLAGS = re.compile(
+    r"^(-o|--output.*|--ext-diff|--textconv|--exec.*|-exec|-execdir|-delete|-ok|-fls|-fprint.*)$")
+
+
+@dataclass(frozen=True, slots=True)
+class _FlagSpec:
+    """The only flags and positionals a command may carry and still count as read-only (KAN-364).
+
+    These commands have flags that run a program (``rg --pre``, ``sort --compress-program``), write a file
+    (``sort -o``, a second ``uniq`` argument) or change the clock (``date -s``), and a flag a list does not
+    name is refused, not guessed at: a refused command simply asks. A short flag that takes a value may
+    carry it in the same word (``-A3``) or the next (``-A 3``); a long one as ``--glob=x`` or ``--glob x``."""
+
+    short: str = ""
+    short_value: str = ""
+    long: frozenset[str] = frozenset()
+    long_value: frozenset[str] = frozenset()
+    max_positional: int | None = None
+    #: When set, a positional argument must match it (``date`` takes only a ``+FORMAT``).
+    positional: re.Pattern[str] | None = None
+
+    def accepts(self, args: list[str]) -> bool:
+        positionals = 0
+        only_positionals = False
+        i = 0
+        while i < len(args):
+            word = args[i]
+            i += 1
+            if only_positionals or word == "-" or not word.startswith("-"):
+                if self.positional is not None and not self.positional.match(word):
+                    return False
+                positionals += 1
+                continue
+            if word == "--":
+                only_positionals = True
+                continue
+            if word.startswith("--"):
+                name, equals, _value = word.partition("=")
+                if name in self.long and not equals:
+                    continue
+                if name in self.long_value:
+                    if not equals:
+                        if i >= len(args):
+                            return False
+                        i += 1
+                    continue
+                return False
+            for position, flag in enumerate(word[1:], start=1):
+                if flag in self.short:
+                    continue
+                if flag in self.short_value:
+                    if position == len(word) - 1:
+                        if i >= len(args):
+                            return False
+                        i += 1
+                    break
+                return False
+        return self.max_positional is None or positionals <= self.max_positional
+
+
+_SAFE_FLAGS: Mapping[str, _FlagSpec] = {
+    "rg": _FlagSpec(
+        short="nilcwvFsSHIhNLuUaq", short_value="eABCmgtTMd",
+        long=frozenset(f"--{n}" for n in (
+            "files", "hidden", "no-ignore", "ignore-case", "smart-case", "case-sensitive", "count",
+            "files-with-matches", "files-without-match", "line-number", "no-line-number", "word-regexp",
+            "fixed-strings", "invert-match", "heading", "no-heading", "with-filename", "no-filename", "column",
+            "follow", "text", "multiline", "no-messages")),
+        long_value=frozenset(f"--{n}" for n in (
+            "glob", "iglob", "type", "type-not", "max-count", "max-depth", "regexp", "after-context",
+            "before-context", "context", "max-columns")),
+    ),
+    "sort": _FlagSpec(
+        short="bcCdfghiMmnRrsuVz", short_value="kt",
+        long=frozenset(f"--{n}" for n in (
+            "reverse", "numeric-sort", "unique", "ignore-case", "human-numeric-sort", "version-sort",
+            "ignore-leading-blanks", "dictionary-order", "general-numeric-sort", "month-sort", "stable",
+            "check", "merge", "zero-terminated", "ignore-nonprinting")),
+        long_value=frozenset({"--key", "--field-separator"}),
+    ),
+    # One positional at most: the second names the file ``uniq`` writes.
+    "uniq": _FlagSpec(
+        short="cdDiu", short_value="fsw",
+        long=frozenset({"--count", "--repeated", "--unique", "--ignore-case"}),
+        long_value=frozenset({"--skip-fields", "--skip-chars", "--check-chars"}),
+        max_positional=1,
+    ),
+    # No operand but a ``+FORMAT``: a bare ``date 0101...`` sets the clock.
+    "date": _FlagSpec(short="uR", short_value="d", long=frozenset({"--utc", "--universal"}),
+                      long_value=frozenset({"--date"}), max_positional=1, positional=re.compile(r"^\+")),
+}
 
 
 def is_read_only_command(command: str) -> bool:
-    parts = split_command(command)
-    if not parts:
+    scanned = _scan(command)
+    if scanned is None:
         return False
+    parts, assigned = scanned
+    if not parts or assigned:
+        return False  # ``PAGER=sh ls`` is not ``ls``: a variable changes what the command runs
     if re.search(r"(^|[^<>])>{1,2}|<", command.replace("2>&1", "")):
         return False  # a redirect writes (or reads from a path no rule saw)
+    globbed = _unquoted_features(command)[2]
     for words in parts:
-        head = posixpath.basename(words[0])
+        head = words[0]
+        if "/" in head:
+            return False  # a path, not a command name: any executable can sit there
+        if globbed and (head in _SAFE_FLAGS or head in ("find", "git")):
+            return False  # ``uniq *`` may be two files, and the second is written; ``sort *`` may be a flag
         if any(_UNSAFE_FLAGS.match(w) for w in words[1:]):
+            return False
+        spec = _SAFE_FLAGS.get(head)
+        if spec is not None:
+            if spec.accepts(words[1:]):
+                continue
             return False
         if head in _READ_ONLY:
             continue
-        if head == "find" and not any(w in ("-exec", "-execdir", "-delete", "-ok", "-okdir") or w.startswith("-fprint")
-                                      for w in words[1:]):
+        if head == "find" and not any(w in ("-exec", "-execdir", "-delete", "-ok", "-okdir", "-fls")
+                                      or w.startswith("-fprint") for w in words[1:]):
             continue
         if head == "git" and len(words) > 1 and words[1] in _READ_ONLY_GIT:
             continue
@@ -331,9 +518,14 @@ def rule_matches(rule: PermissionRule, tool: str, arguments: Mapping[str, Any]) 
     kind = kind_of(tool)
     strict = rule.effect == "allow"
     if kind == "command":
-        parts = split_command(targets[0])
-        if parts is None:
-            return False if strict else bool(_command_matches(rule.pattern, shlex_safe_words(targets[0])))
+        scanned = _scan(targets[0])
+        if scanned is None:
+            # Unreadable: an allow never covers it. A deny or ask looks inside as best it can, so what it
+            # names is not hidden behind ``$( )``, a backtick or a stray quote (KAN-364).
+            return False if strict else _crude_match(rule.pattern, targets[0])
+        parts, assigned = scanned
+        if strict and (assigned or not parts):
+            return False  # a variable changes what the command runs; no pattern promised that
         hits = [_command_matches(rule.pattern, words) for words in parts]
         return all(hits) if strict else any(hits)
     if kind == "clone":
@@ -348,8 +540,27 @@ def rule_matches(rule: PermissionRule, tool: str, arguments: Mapping[str, Any]) 
     return all(hits) if strict else any(hits)
 
 
-def shlex_safe_words(command: str) -> list[str]:
-    return command.split()
+#: Where a command that cannot be read properly still changes command: a substitution, a group, a separator.
+_CRUDE_BREAKS = re.compile(r"\$\(|<\(|>\(|[`(){};&|\n\r]")
+
+
+def _crude_match(pattern: str, command: str) -> bool:
+    """Whether ``pattern`` names any command hiding in text :func:`split_command` could not read.
+
+    Cuts the text at every place a command can start, drops quote and backslash characters (the shell
+    does, so ``r""m`` is ``rm``) and tries the pattern on each piece. Only ever used to widen a ``deny`` or
+    ``ask`` rule, so a miss falls back to the person's per-call approval, never to a run."""
+    for piece in _CRUDE_BREAKS.split(command):
+        words = [w for w in (word.replace("'", "").replace('"', "").replace("\\", "") for word in piece.split()) if w]
+        wrapped = False
+        while words and (words[0] in _WRAPPERS or words[0] in _RESERVED or _ASSIGNMENT.match(words[0])
+                         or _REDIRECT_HEAD.match(words[0])
+                         or (wrapped and (words[0].startswith("-") or words[0].isdigit()))):
+            wrapped = words[0] in _WRAPPERS or (wrapped and not _REDIRECT_HEAD.match(words[0]))
+            words = words[1:]
+        if words and _command_matches(pattern, words):
+            return True
+    return False
 
 
 # -- suggesting and refusing patterns ---------------------------------------------------------------
@@ -361,9 +572,12 @@ def suggest_pattern(tool: str, arguments: Mapping[str, Any]) -> str | None:
     kind = kind_of(tool)
     targets = target_of(tool, arguments)
     if kind == "command":
-        parts = split_command(targets[0]) if targets else None
-        if not parts or len(parts) != 1:
-            return None  # a compound command gets per-part rules, not one guessed pattern
+        scanned = _scan(targets[0]) if targets else None
+        if scanned is None or scanned[1] or len(scanned[0]) != 1:
+            # A compound command gets per-part rules, not one guessed pattern; and no allow rule ever
+            # covers a command that sets variables, so none is offered for it.
+            return None
+        parts = scanned[0]
         words = parts[0]
         keep = [words[0]]
         if len(words) > 1 and not words[1].startswith("-") and "/" not in words[1] and "." not in words[1]:

@@ -125,7 +125,15 @@ class TestResponseShapes:
         assert chunks[-1].usage.total_tokens == 14
 
     async def test_reasoning_copied_into_content_is_not_an_answer(self) -> None:
-        response = await _provider(_fixture("openrouter_truncated_reasoning")).complete(_request())
+        # The request is already at this provider's output ceiling, so there is no larger budget to
+        # retry with (``test_reasoning_budget_retry.py`` covers the retry); this pins the parsing.
+        at_ceiling = ProviderCapabilities(
+            model_id="openai/gpt-oss-120b", context_window=32768, max_output_tokens=256,
+            supports_tools=True,
+        )
+        response = await _provider(
+            _fixture("openrouter_truncated_reasoning"), caps=at_ceiling
+        ).complete(_request())
         assert response.text == ""
         assert response.finish_reason is FinishReason.LENGTH
         assert response.usage.completion_tokens == 32

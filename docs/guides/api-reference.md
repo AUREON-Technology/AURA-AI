@@ -221,9 +221,20 @@ help. It covers two cases:
 A local provider that is configured but down is a different answer: `503 all_providers_failed` with
 `"retryable": true`.
 
+When a provider could have answered but is at its request limit, or the chat backups are at their daily
+amount, the kind is the same and `details` says so: `"reason": "limit_reached"`, with `retry_at` (UTC) and
+`retry_after` (seconds) for the first of them to be free again. The app shows the time and offers Retry then.
+
 `POST /chat/stream` has already answered `200` by then, so the same `error`, `retryable` and
 `details.reason` arrive in its terminal `error` frame. Its `details` also lists the providers it
 excluded.
+
+#### When the picked model cannot answer
+
+`model` on `POST /chat` takes an `id` from `GET /models`, which lists only the models on offer. No other model answers in its
+place. `409 model_unavailable` with `details.reason: not_offered` means that the model is unknown, hidden or above
+the price line: read the list again. `503 model_unavailable` means that it is on offer but cannot answer now; with
+`details.reason: limit_reached` it also carries `retry_at`.
 
 #### Caller context (`context`)
 
@@ -318,8 +329,9 @@ data: {"type":"done","tainted":false,"guards_complete":true,"citations":[…],"t
 | `step` | `step_id`, `status`, `description` | Plan progress on an agentic turn |
 | `actions` | `actions` | Personal-OS proposals (`add_task`, `add_event`, …) for client confirmation |
 | `revision` | `reason`, `text` | The answer was redacted *after* streaming — replace what you displayed |
-| `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`, `private_context_skipped` (no provider could take the person's documents or memories at their sensitivity, so the turn answered without them; `aura_core/kernel/kernel.py`). Use `turn_id` for `POST /feedback`. |
+| `done` | `tainted`, `guards_complete`, `citations`, `needs_confirmation`, `turn_id`, `correlation_id`, `confidence`, `degraded`, `degraded_reasons`, `usage` | Terminal, success. `confidence` is null on the stream path (the reasoner does not run). `degraded_reasons` lists why `degraded` is true, from a fixed set: `provider_fallback`, `tainted_context`, `empty_retrieval`, `tool_failure`, `planning_failed` (planning or tool execution failed and no tool ran), `empty_generation_fallback`, `private_context_skipped` (no provider could take the person's documents or memories at their sensitivity, so the turn answered without them; `aura_core/kernel/kernel.py`), `chat_backup` (a hosted chat backup wrote the answer), `chat_backup_small` (AURA's own small model did). Use `turn_id` for `POST /feedback`. |
 | `error` | `error`, `message`, `retryable`, `post_hoc` | Terminal, failure |
+| `backup` | `role` | Only when AURA's own small model is about to answer (`role: "small"`), before the first `token`: it needs a minute or two. |
 
 **Agent-loop frames** (ADR-039). An agentic turn also sends these between `step` frames and `done`; a
 client that does not know one must ignore it, and a plain chat turn never sends them. Field names are read
@@ -552,12 +564,18 @@ attestation). That path is fail-closed: only Developer+ receive a session. Mobil
 | `POST /admin/sources` | SuperAdmin | Register a source (id: letters, digits, `.`, `_`, `:`, `-`; starts with a letter or digit). Optional provenance: `name`, `publisher`, `domains`, `language`, `license_spdx`, `attribution`. A `license_spdx` outside `AURA_KNOWLEDGE_ALLOWED_LICENSES` is a 422; none leaves the source registered but not `ingestible`. With `force: true` and a `force_reason`, a missing or unlisted licence is accepted as `overridden` and recorded in `license_override` and the audit log (ADR-078) |
 | `POST /admin/sources/force-all` | SuperAdmin | Force every global source the licence checks keep out, with one `force_reason` (3 to 500 characters). Each is forced as a single forced provenance edit would be; an allowed but unapproved licence is approved; taken-down, per-user and already-ingestible sources are left, listed with why. Returns `{forced, approved, left}`; enabled is unchanged (ADR-078 amendment) |
 | `PUT /admin/sources/{id}/provenance` | SuperAdmin | Add or correct a source's provenance and licence. Naming an allowed licence approves it; another is a 422 and nothing changes. `force: true` with a `force_reason` skips the licence checks as on create; a restricted source also needs `restricted=false` (ADR-078) |
+| `PUT /admin/sources/{id}/topics` | SuperAdmin | `{topics: [...]}`, at most 12 of 60 characters: what a Wikipedia source with no article, category or search reads from the next refresh; `[]` puts the defaults back. `GET /admin/sources` gives `topics` for such sources |
+| `GET /admin/knowledge/held-back` | Admin+ | The public library's adult articles: `{articles, allowed}`, each `{document_id, title, uri, source_id, stored, can_allow}`. `stored: false` is one the last refresh left out |
+| `POST /admin/knowledge/held-back/allow` | SuperAdmin | `{source_id, document_id, allowed?}`: let a held article into search (within a minute on every worker), or hold it again with `allowed: false` |
+| `POST /admin/knowledge/held-back/remove` | SuperAdmin | `{document_id}`: delete a stored held article. Any other document is a 422 |
 | `DELETE /admin/sources/{id}` | SuperAdmin | Remove a source |
 | `GET /admin/approvals` | Admin+ | Pending and historical approvals |
 | `POST /admin/approvals/{id}/decide` | Admin+; SuperAdmin for `connector_registration` and `blueprint_deployment` | Approve or reject |
 | `GET /admin/models` | Admin+ | Model registry |
 | `POST /admin/models/{id}/transition` | Admin+ | Stage change (production still needs an approval) |
 | `POST /admin/models/{id}/rollback` | Admin+ | Restore a previous production version |
+| `GET /admin/model-choices` | SuperAdmin | The models people can pick, the price line, and why each other model is not on offer |
+| `PUT /admin/model-choices` | SuperAdmin | Change the line (`max_input_usd_per_m`, `max_output_usd_per_m`, USD per million tokens; `null` = the deployment's own) or the whole `hidden` list |
 | `GET /admin/local-models` | Admin+ | Installed Ollama weights |
 | `POST /admin/local-models/pull` | SuperAdmin | Allowlisted pull |
 | `DELETE /admin/local-models/{name}` | SuperAdmin | Delete installed weights; `name` may contain `/` (namespaced tags) |

@@ -1114,6 +1114,10 @@ class AgentTaskQueue:
                 by_status[task.status] = by_status.get(task.status, 0) + 1
         return by_status, failed
 
+    async def revoke_pending(self, task: AgentTask) -> None:
+        """Make the held calls of a task that may no longer be approved unanswerable."""
+        await self._revoke(task)
+
     async def _revoke(self, task: AgentTask) -> None:
         if self._revoke_holds is None:
             return

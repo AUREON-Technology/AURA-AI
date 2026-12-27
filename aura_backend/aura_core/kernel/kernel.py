@@ -57,7 +57,7 @@ from ..domain.errors import (
 )
 from ..domain.events import TurnCompleted, TurnFailed, TurnStarted
 from ..domain.caller_context import CallerContext, split_context_text
-from ..domain.answer_sources import AnswerSource, answer_sources, rewrite_source_tags
+from ..domain.answer_sources import AnswerSource, PinnedSource, answer_sources, rewrite_source_tags
 from ..domain.skills import Skill, SkillDecision
 from ..domain.images import ImageInput
 from ..domain.connectors import Credential, connector_token_key
@@ -139,17 +139,21 @@ from ..agents.routing import (
 from .team import helper_entry, helper_failed, helper_request
 from ..planning.feedback import PlanFeedbackService
 from ..planning.modes import PlanDecision, decide_plan, normalise_mode
+from ..planning.private_intent import asks_for_private
 from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
+from ..text import supports
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
 from ..tools.web_intent import has_strong_web_intent
 from .active_turns import ActiveTurns
 from ..planning.engine import follow_up_goal
 from ..planning.evidence import (
-    EvidenceDecision, EvidenceInput, has_freshness_cue, looks_self_contained, results_support_query,
+    EvidenceDecision, EvidenceInput, has_freshness_cue, is_small_talk, looks_self_contained,
+    results_support_query,
 )
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
+from .research_handoff import lacking_steps
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
@@ -430,6 +434,11 @@ class TurnRequest:
     #: needs, as the query. Set by the kernel itself after assessing, never by a caller; it makes
     #: the plan hold a web step and, in `plan_mode=fast`, builds that plan with no planner call.
     research_query: str | None = None
+    #: No person is present (ADR-087 section 1): ``ToolContext.unattended`` comes from this and from
+    #: nothing a client can send. Set by the task runner for a task ``fire_occurrence`` made.
+    #: How long this turn's held calls wait, when an unattended run's deadline says (ADR-087 section 6).
+    hold_ttl_s: int | None = None
+    unattended: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -641,6 +650,26 @@ PRIVATE_TOOLS_SKIPPED_NOTE = (
     "allowed to, and that the server owner can allow one; then help with what you can from the "
     "message alone."
 )
+
+#: The same, when it is only this turn's model that may not read them: the person picked it, or it stands
+#: in for the ones that may (``TurnLookups.private_limit``). The first said something false for both. Each
+#: opens on what matters, because a small prompt cuts a note at its end.
+PRIVATE_NOT_SEEN_NOTE = (
+    "You can't see the user's files, memories or private tools in this turn. Do not say or imply that you "
+    "read or changed any of them."
+)
+_PRIVATE_ASKED_NOTES = {
+    "picked": (
+        "The user picked you, and you aren't allowed to read their files, memories or private tools. Say so "
+        "in one sentence and that Automatic can. Then help from the message alone. Do not say you read them, "
+        "and do not ask for a URL, file or screenshot instead."
+    ),
+    "busy": (
+        "The models allowed to read the user's files, memories and private tools can't answer right now. Say "
+        "so in one sentence and that they can ask again later. Then help from the message alone. Do not say "
+        "you read them, and do not ask for a URL, file or screenshot instead."
+    ),
+}
 
 
 #: Told to the model when a ``review``-mode turn stopped at the approval gate (ADR-040).
@@ -1055,7 +1084,7 @@ class AIKernel:
             tainted_hint=tainted or history_tainted,
         )
         late_helper = False
-        if research is not None:
+        if research is not None and research.decision.needs_research:
             if research.helper is not None:
                 late_index = len(route.helpers) if route is not None else 0
                 status, entry, _ = await self._run_helper(request, research.helper, late_index)
@@ -1103,7 +1132,7 @@ class AIKernel:
 
         tool_declarations = await self._tool_declarations(request)
         if self._private_tools_skipped():
-            execution_notes.append(PRIVATE_TOOLS_SKIPPED_NOTE)
+            execution_notes.append(self._private_tools_note())
         plan_decision = self._plan_decision(
             request, tool_declarations, resumed=resume is not None, previous_reply=previous_reply
         )
@@ -1179,6 +1208,20 @@ class AIKernel:
             plan_steps = len(held.summary)
             execution_notes.append(PLAN_REVIEW_NOTE)
 
+        handoff = await self._handoff_after_tools(
+            request, message, outcome=outcome, research=research, route=route,
+            researched=late_helper, history=history,
+        )
+        if handoff is not None:
+            status, entry, _ = await self._run_helper(
+                request, handoff, len(route.helpers) if route is not None else 0
+            )
+            late_helper = True
+            if entry is not None:
+                guarded, _ = await self._guard_caller_context(request, turn_id, entries=(entry,))
+                caller_context = (*caller_context, *guarded)
+                tainted = True
+            self._count_handoff(status)
         execution_notes.extend(self._web_grounding_notes(
             message, {str(d.get("name", "")) for d in tool_declarations}, tool_results, caller_context,
             helper_tried=late_helper or (route is not None and route.web_assist),
@@ -1327,6 +1370,7 @@ class AIKernel:
             # Every generation of the turn the router served from a fallback (audit C2);
             # `_generate`'s own count was a hard-coded 0.
             fallback_count=max(fallbacks, budget.fallbacks),
+            backup=budget.backup,
             cache=CacheOutcome(hit=cached, tier=cache_tier),
             # Every generation the turn made -- planning, reasoning, the answer, a repair --
             # was charged to its budget (F30): its cost and, since KAN-106, its tokens.
@@ -1360,7 +1404,7 @@ class AIKernel:
         # are packing bookkeeping, and a caller validating citations (AR-5) must only ever
         # see documents and the context ids it sent.
         user_citations = self._resolve_citations(assembled, retrieval, user_facing=True)
-        sources = self._answer_sources(request, user_citations, retrieval, answer)
+        sources = self._answer_sources(request, user_citations, retrieval, cag_prefix, answer)
         return TurnResult(
             text=rewrite_source_tags(answer, sources),
             telemetry=telemetry,
@@ -1561,7 +1605,7 @@ class AIKernel:
                     tainted_hint=tainted or history_tainted,
                 )
                 late_helper = False
-                if research is not None:
+                if research is not None and research.decision.needs_research:
                     if research.helper is not None:
                         late_index = len(route.helpers) if route is not None else 0
                         yield _helper_step_frame(research.helper, late_index, None, 0.0)
@@ -1606,7 +1650,7 @@ class AIKernel:
                 execution_notes: list[str] = []
                 planning_failed = False
                 if self._private_tools_skipped():
-                    execution_notes.append(PRIVATE_TOOLS_SKIPPED_NOTE)
+                    execution_notes.append(self._private_tools_note())
                 outcome: ExecutionOutcome | None = None
                 plan_decision = self._plan_decision(
                     request, tool_declarations, resumed=resume is not None,
@@ -1696,6 +1740,21 @@ class AIKernel:
                 if actions:
                     yield {"type": "actions", "actions": actions}
 
+                handoff = await self._handoff_after_tools(
+                    request, message, outcome=outcome, research=research, route=route,
+                    researched=late_helper, history=history,
+                )
+                if handoff is not None:
+                    handoff_index = len(route.helpers) if route is not None else 0
+                    yield _helper_step_frame(handoff, handoff_index, None, 0.0)
+                    status, entry, elapsed = await self._run_helper(request, handoff, handoff_index)
+                    late_helper = True
+                    if entry is not None:
+                        guarded, _ = await self._guard_caller_context(request, turn_id, entries=(entry,))
+                        caller_context = (*caller_context, *guarded)
+                        tainted = True
+                    self._count_handoff(status)
+                    yield _helper_step_frame(handoff, handoff_index, status, elapsed)
                 execution_notes.extend(self._web_grounding_notes(
                     message, {str(d.get("name", "")) for d in tool_declarations}, tool_results,
                     caller_context,
@@ -1754,6 +1813,11 @@ class AIKernel:
                     tools=(),
                     timeout_s=self._completion_timeout_s(),
                 )
+
+                if self._only_last_resort(completion):
+                    # AURA's own small model needs a minute or two before its first word. Said now,
+                    # so the wait does not look like a hang; older apps skip the unknown frame.
+                    yield {"type": "backup", "role": "small"}
 
                 provider = model = None
                 ttft_ms: float | None = None
@@ -1935,6 +1999,7 @@ class AIKernel:
                     model=model,
                     # A failover before the first token is invisible in the frames (audit C2).
                     fallback_count=budget.fallbacks,
+                    backup=budget.backup,
                     **usage_fields,
                     cost_usd=budget.cost_used_usd,
                     total_ms=(time.perf_counter() - started) * 1000.0,
@@ -1985,10 +2050,7 @@ class AIKernel:
                 if answer_from_tools:
                     degraded_reasons.append("generation_failed")
                 lookups = current_turn_lookups()
-                if lookups is not None and lookups.skipped_private_context:
-                    degraded_reasons.append("private_context_skipped")
-                if lookups is not None and lookups.skipped_private_tools:
-                    degraded_reasons.append("private_tools_skipped")
+                degraded_reasons.extend(self._private_skip_reasons(lookups))
                 if request.chat_files_skipped:
                     degraded_reasons.append("chat_files_skipped")
                 yield {
@@ -2033,8 +2095,12 @@ class AIKernel:
                     # first; `refs` lets the app turn a copied source label in the text into [n].
                     "sources": [
                         src.as_dict()
-                        for src in self._answer_sources(request, visible_citations, retrieval, answer)
+                        for src in self._answer_sources(
+                            request, visible_citations, retrieval, cag_prefix, answer)
                     ],
+                    # 2026-12-24: how long the person waited, for the "N steps" line; the steps'
+                    # own times leave out searching, planning and writing the answer.
+                    "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
                     # ADR-076: the skill this turn used, and one found online awaiting approval.
                     "skill": _skill_summary(skill_decision),
                     "skill_proposal": _proposal_summary(skill_decision),
@@ -2221,6 +2287,8 @@ class AIKernel:
         async def retrieve() -> RetrievalResult | None:
             if skip_private or not (request.use_knowledge and deps.knowledge is not None):
                 return None
+            if is_small_talk(message):
+                return None  # "thanks" has no answer in a library, only chance word matches
             try:
                 return await deps.knowledge.retrieve(message, owner_id=request.knowledge_owner or request.user_id)
             except Exception:
@@ -2406,7 +2474,11 @@ class AIKernel:
                 return skip("disabled")
             if looks_self_contained(message):
                 return skip("self_contained")
-            if self._fast_mode(request) and not has_freshness_cue(message):
+            if (
+                self._fast_mode(request) and not has_freshness_cue(message)
+                and (getattr(agent, "base_id", None) or getattr(agent, "id", None)) != "research_agent"
+            ):
+                # The Research Agent exists to look things up: fast mode does not switch that off for it.
                 return skip("fast_mode")
 
         names = {str(t.get("name", "")) for t in await self._tool_declarations(request)}
@@ -2434,7 +2506,9 @@ class AIKernel:
                 decision = EvidenceDecision(needs_research=False, source="fallback", detail="error")
         if not decision.needs_research:
             self._count_assessment(decision)
-            return None
+            # Kept, not dropped: a tool that later comes back empty may still be handed to research
+            # (`_handoff_after_tools`), and that needs to know the question was judged public.
+            return _ResearchPlan(decision=decision)
         query = redact_secrets(decision.query or message)[0][:300]
         decision = replace(decision, query=query)
         if direct:
@@ -2486,6 +2560,54 @@ class AIKernel:
             self._metrics.unverified_abstentions_total.inc()
         except Exception:  # noqa: BLE001 - a metric never fails a turn
             logger.debug("abstention metric failed", exc_info=True)
+
+    async def _handoff_after_tools(
+        self, request: TurnRequest, message: str, *, outcome: Any, research: _ResearchPlan | None,
+        route: RouteDecision | None, researched: bool, history: Any,
+    ) -> RouteHelper | None:
+        """The research helper to run because a tool came back empty, or ``None``.
+
+        One research pass per turn, shared with the pre-answer assessment: nothing here when research
+        already ran or was scheduled, when the turn is a helper's own, when the assessment judged the
+        question to be about the person's own data (``public_answerable`` false -- it must not reach
+        the web), or when only a write, a web step or a broken tool is involved. The helper task is
+        built from the person's own words, never from the tool's arguments.
+        """
+        if outcome is None or research is None or not research.decision.public_answerable:
+            return None
+        if researched or request.research_query or request.delegation_depth > 0:
+            return None
+        if route is not None and (route.web_assist or any(h.agent.web for h in route.helpers)):
+            return None
+        plan = getattr(outcome, "plan", None)
+        if plan is None or any(getattr(s, "tool", None) in _WEB_LABELS for s in plan.steps):
+            return None
+        agent = self._resolve_agent(request)
+        if agent is not None and agent.max_plan_iterations > 1:
+            return None
+        if not lacking_steps(outcome, self._tool_is_side_effecting):
+            return None
+        previous_user = self._previous_user(getattr(history, "messages", ()))
+        query = redact_secrets(research.decision.query or self._strong_query(message, previous_user))[0][:300]
+        helper = self._research_helper(
+            request, f"Search the web and report what it says, with sources: {query}"
+        )
+        if helper is not None:
+            logger.info("a tool came back empty; handing the question to research")
+            if self._metrics is not None:
+                try:
+                    self._metrics.tool_research_handoffs_total.labels(status="started").inc()
+                except Exception:  # noqa: BLE001 - a metric never fails a turn
+                    logger.debug("handoff metric failed", exc_info=True)
+        return helper
+
+    def _count_handoff(self, status: str) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.tool_research_handoffs_total.labels(status=status).inc()
+        except Exception:  # noqa: BLE001 - a metric never fails a turn
+            logger.debug("handoff metric failed", exc_info=True)
 
     def _web_tool_registered(self) -> bool:
         """Whether this deployment registers ``web_search`` or ``fetch_url`` at all."""
@@ -2694,14 +2816,28 @@ class AIKernel:
 
     @staticmethod
     def _answer_sources(
-        request: TurnRequest, citations: Sequence[str], retrieval: RetrievalResult | None, answer: str,
+        request: TurnRequest, citations: Sequence[str], retrieval: RetrievalResult | None,
+        cag_prefix: Any, answer: str,
     ) -> tuple[AnswerSource, ...]:
         try:
+            answer = answer or ""
+            chunks = [getattr(c, "chunk", c) for c in retrieval.chunks] if retrieval is not None else []
+            small_talk = is_small_talk(request.message)
             return answer_sources(
                 list(citations),
-                chunks=retrieval.chunks if retrieval is not None else (),
+                chunks=chunks,
                 chat_files=request.chat_files_report,
-                answer=answer or "",
+                answer=answer,
+                supported={c.citation(): supports(answer, c.content) for c in chunks},
+                pinned=[
+                    PinnedSource(
+                        citation=citation, title=doc.title, is_global=doc.is_global,
+                        # A greeting is answered from no document, whatever language it is in.
+                        supported=False if small_talk else supports(answer, text),
+                    )
+                    for citation, doc, text in zip(
+                        cag_prefix.citations, cag_prefix.docs, cag_prefix.doc_texts())
+                ] if cag_prefix is not None else (),
             )
         except Exception:  # noqa: BLE001 -- the cards are presentation; never fail a turn for them
             logger.warning("answer sources could not be built", exc_info=True)
@@ -2853,6 +2989,34 @@ class AIKernel:
         lookups = current_turn_lookups()
         return bool(lookups is not None and lookups.skipped_private_tools)
 
+    @staticmethod
+    def _private_tools_note() -> str:
+        """What the model is told about the private tools this turn left out, and whose limit it is."""
+        lookups = current_turn_lookups()
+        if lookups is None or lookups.private_limit == "server":
+            return PRIVATE_TOOLS_SKIPPED_NOTE
+        return _PRIVATE_ASKED_NOTES[lookups.private_limit] if lookups.private_asked else PRIVATE_NOT_SEEN_NOTE
+
+    @staticmethod
+    def _private_skip_reasons(lookups: Any) -> list[str]:
+        """The ``done`` frame's reasons for what this turn left out.
+
+        ``private_tools_skipped`` reads "no model on this server is allowed to", so it is sent only where
+        that is true. A picked model or a backup sends ``private_context_skipped``, which every app version
+        words for that case, and only when the message asked for something private: a plain question missed
+        nothing (2026-12-24).
+        """
+        if lookups is None or not (lookups.skipped_private_context or lookups.skipped_private_tools):
+            return []
+        if lookups.private_limit == "server":
+            return [
+                reason for reason, skipped in (
+                    ("private_context_skipped", lookups.skipped_private_context),
+                    ("private_tools_skipped", lookups.skipped_private_tools),
+                ) if skipped
+            ]
+        return ["private_context_skipped"] if lookups.private_asked else []
+
     def _restricts_data(self) -> bool:
         return bool(getattr(self._deps.router, "restricts_data_classification", False))
 
@@ -2900,15 +3064,24 @@ class AIKernel:
             ),
             policy=request.routing_policy,
             require_local=request.require_local,
+            # A model the person picked is the only one that can answer, so it alone decides.
+            pinned_provider=request.pinned_model,
+            classification_override=request.confirm_model_override,
             tools=(),
             data_classification=DataClassification.SENSITIVE,
         )
         try:
-            if plan(probe).candidates:
+            private = plan(probe)
+            small = getattr(private, "last_resort", ())
+            if any(name not in small for name in private.candidates):
                 return False
             # Skip only when it changes the outcome: with nothing serving the turn even as it
-            # is, it fails either way, and the failure should be the router's usual one.
-            return bool(plan(replace(probe, data_classification=None)).candidates)
+            # is, it fails either way, and the failure should be the router's usual one. AURA's
+            # own small backup may read private content, but a plain answer from a hosted backup
+            # is better than minutes of waiting for a small model: it is not a reason to gather it
+            # unless it is all that is left.
+            plain = plan(replace(probe, data_classification=None))
+            return any(name not in small for name in plain.candidates)
         except Exception:
             logger.debug("serviceability probe failed; gathering context as usual", exc_info=True)
             return False
@@ -2917,6 +3090,12 @@ class AIKernel:
         lookups = current_turn_lookups()
         if lookups is not None:
             lookups.private_unservable = True
+            if getattr(self._deps.router, "serves_sensitive", False):
+                lookups.private_limit = "picked" if request.pinned_model else "busy"
+                tools = self._deps.tools
+                lookups.private_asked = asks_for_private(
+                    request.message, tools.names() if request.use_tools and tools is not None else ()
+                )
         skipped = tuple(
             name for name, wanted in (
                 ("memory", request.use_memory and self._deps.memory is not None),
@@ -3706,7 +3885,7 @@ class AIKernel:
         with no provider for SENSITIVE content, planning such a tool held it for approval, and
         the approved call then failed the resumed turn ``capability_unavailable``: an approval
         card that could never lead anywhere. Leaving those tools out answers the turn as plain
-        chat and marks it (``private_tools_skipped``) so the person is told why.
+        chat and marks it (:meth:`_private_skip_reasons`) so the person is told why.
         """
         lookups = current_turn_lookups()
         if lookups is None or not lookups.private_unservable or not declarations:
@@ -4020,6 +4199,7 @@ class AIKernel:
             memory_scope=agent.memory_scope if agent is not None else "shared",
             capabilities=request.capabilities,
             delegation_depth=request.delegation_depth,
+            unattended=request.unattended,
             withheld_capabilities=(
                 withheld_capabilities(agent.required_capabilities) if agent is not None
                 else frozenset()
@@ -4155,7 +4335,7 @@ class AIKernel:
         if not _accepts(self._confirmations.issue, "ttl_s"):
             return {}
         tasks = getattr(self._deps.settings, "agent_tasks", None)
-        ttl = int(getattr(tasks, "approval_ttl_s", 0) or 0)
+        ttl = int(request.hold_ttl_s or getattr(tasks, "approval_ttl_s", 0) or 0)
         return {"ttl_s": ttl} if ttl > 0 else {}
 
     def _hold_origin(self, request: TurnRequest) -> dict[str, Any]:
@@ -4881,7 +5061,9 @@ class AIKernel:
         return (f"{message}\n\nReply with only one JSON value that conforms to this JSON Schema -- "
                 f"no prose, no code fence:\n{rendered}")
 
-    def _json_mode_hint(self, schema: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
+    def _json_mode_hint(
+        self, schema: Mapping[str, Any] | None, pinned: str | None = None
+    ) -> Mapping[str, Any] | None:
         """The schema as a provider JSON-mode request, only if some provider can honour it.
 
         On a ``CompletionRequest`` a schema is a hard routing requirement (``no_json_mode``
@@ -4892,7 +5074,7 @@ class AIKernel:
         if schema is None:
             return None
         router = self._deps.router
-        for name in router.provider_names:
+        for name in router.provider_names if pinned is None else (pinned,):
             provider = router.get(name)
             caps = getattr(provider, "capabilities", None)
             if caps is not None and caps.supports_json_mode:
@@ -4935,7 +5117,7 @@ class AIKernel:
             classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
-            response_schema=self._json_mode_hint(schema),
+            response_schema=self._json_mode_hint(schema, request.pinned_model),
             metadata={"purpose": "repair"},
         )
         response = await deps.router.complete(repair, budget=budget)
@@ -5182,9 +5364,14 @@ class AIKernel:
         classification, ``require_local`` and open circuits all exclude a provider exactly as
         they would for the real generation. Falls back to every provider when the router
         cannot plan or excludes them all, which sizes to the old all-provider minimum.
+
+        AURA's own last-resort chat backup counts only when it is the only one left: its small
+        window would otherwise shrink every chat, for a provider that almost never serves one.
         """
         router = self._deps.router
         names = tuple(getattr(router, "provider_names", ()) or ())
+        if request is not None and request.pinned_model is not None:
+            names = (request.pinned_model,)
         plan = getattr(router, "plan", None)
         if plan is None:
             return names
@@ -5196,12 +5383,30 @@ class AIKernel:
                 ),
                 policy=request.routing_policy if request is not None else None,
                 require_local=bool(request is not None and request.require_local),
+                pinned_provider=request.pinned_model if request is not None else None,
             )
-            candidates = tuple(plan(probe).candidates)
+            decision = plan(probe)
+            candidates = tuple(decision.candidates)
+            last_resort = getattr(decision, "last_resort", ())
+            candidates = tuple(n for n in candidates if n not in last_resort) or candidates
         except Exception:
             logger.debug("routing plan for context sizing failed", exc_info=True)
             return names
         return candidates or names
+
+    def _only_last_resort(self, completion: CompletionRequest) -> bool:
+        """Whether nothing but AURA's own small backup can answer ``completion`` right now."""
+        plan = getattr(self._deps.router, "plan", None)
+        if plan is None:
+            return False
+        try:
+            decision = plan(completion)
+            return bool(decision.candidates) and decision.candidates == getattr(
+                decision, "last_resort", ()
+            )
+        except Exception:
+            logger.debug("last-resort probe failed", exc_info=True)
+            return False
 
     def _context_window(self, request: TurnRequest | None = None) -> int:
         """Smallest context window among the providers healthy and eligible for this turn.
@@ -5474,7 +5679,7 @@ class AIKernel:
             classification_override=request.confirm_model_override,
             tools=(),
             timeout_s=self._completion_timeout_s(),
-            response_schema=self._json_mode_hint(request.response_schema),
+            response_schema=self._json_mode_hint(request.response_schema, request.pinned_model),
         )
 
         if cache is not None:

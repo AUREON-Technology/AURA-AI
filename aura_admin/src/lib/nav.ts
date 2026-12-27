@@ -53,6 +53,8 @@ export const NAV_SECTIONS: NavSection[] = [
     tabs: [
       { href: "/ai/providers", label: "nav.providers" },
       { href: "/ai/models", label: "nav.models" },
+      // What people may pick for their chats, and its price line: GET /admin/model-choices needs Super Admin.
+      { href: "/ai/chat-models", label: "nav.chatModels", superAdminOnly: true },
       // The gateway's Cloudflare providers and the Workers AI catalog: control-center calls.
       { href: "/ai/workers-ai", label: "nav.workersAi", superAdminOnly: true },
       { href: "/ai/prompts", label: "nav.prompts" },
@@ -64,8 +66,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   { href: "/knowledge", label: "nav.knowledge", icon: Library, paths: ["/knowledge", "/knowledge/"] },
   {
-    // Track AP, adaptation upgrade tier 3: every /admin/connectors, /admin/blueprints and
-    // /admin/adaptation route needs Super Admin.
+    // Track AP, adaptation upgrade tier 3: every /admin/blueprint/{company}/... and
+    // /admin/companies route needs Super Admin.
     href: "/adaptation",
     label: "nav.projectFactory",
     icon: Factory,
@@ -75,6 +77,9 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/adaptation", label: "nav.factorySources", exact: true },
       { href: "/adaptation/blueprints", label: "nav.factoryBlueprints" },
       { href: "/adaptation/drift", label: "nav.factoryDrift" },
+      // Companies plan, 2026-12-22: the chosen company's member list, and the list of companies.
+      { href: "/adaptation/members", label: "nav.factoryMembers" },
+      { href: "/adaptation/companies", label: "nav.factoryCompanies" },
     ],
   },
   {

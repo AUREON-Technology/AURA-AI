@@ -3,6 +3,8 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/markdown/answer_segments.dart';
+import 'package:aura_client/core/markdown/math_markdown.dart';
+import 'package:aura_client/core/markdown/math_spans.dart';
 
 /// A table in an answer. Where there is room it is the usual markdown table. On a narrow screen a
 /// table of three or more columns squeezed its columns until words broke into pieces on every line,
@@ -35,7 +37,7 @@ class AnswerTable extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= narrowWidth || table.columns < stackFrom) {
-          return MarkdownBody(data: table.source, styleSheet: styleSheet, onTapLink: onTapLink, sizedImageBuilder: imageBuilder);
+          return MathMarkdownBody(data: table.source, styleSheet: styleSheet, onTapLink: onTapLink, sizedImageBuilder: imageBuilder);
         }
         return _stacked(context);
       },
@@ -64,7 +66,7 @@ class AnswerTable extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                MarkdownBody(
+                MathMarkdownBody(
                   data: row.take(titleCols).where((c) => c.isNotEmpty).join(' · '),
                   styleSheet: styleSheet.copyWith(p: body.copyWith(fontWeight: FontWeight.w600)),
                   onTapLink: onTapLink,
@@ -79,11 +81,13 @@ class AnswerTable extends StatelessWidget {
                         children: [
                           SizedBox(
                             width: 104,
-                            child: Text(_plain(table.header[c]), style: label),
+                            child: mathSpans(table.header[c]).isEmpty
+                                ? Text(_plain(table.header[c]), style: label)
+                                : MathMarkdownBody(data: table.header[c], styleSheet: styleSheet.copyWith(p: label)),
                           ),
                           const SizedBox(width: AuraSpacing.sm),
                           Expanded(
-                            child: MarkdownBody(data: row[c], styleSheet: value, onTapLink: onTapLink, sizedImageBuilder: imageBuilder),
+                            child: MathMarkdownBody(data: row[c], styleSheet: value, onTapLink: onTapLink, sizedImageBuilder: imageBuilder),
                           ),
                         ],
                       ),

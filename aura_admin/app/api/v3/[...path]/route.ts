@@ -85,7 +85,10 @@ async function proxy(request: Request, path: string[]) {
     }
   }
 
-  const payload = await upstream.arrayBuffer();
+  // A 204, 205 or 304 has no body, and the Response constructor refuses one (even an empty buffer)
+  // with those statuses: a gateway "no content" answer, e.g. a removed company member, was a 500.
+  const bodiless = [204, 205, 304].includes(upstream.status);
+  const payload = bodiless ? null : await upstream.arrayBuffer();
   const response = new NextResponse(payload, { status: upstream.status });
   upstream.headers.forEach((value, key) => {
     if (!["content-encoding", "transfer-encoding"].includes(key.toLowerCase())) {

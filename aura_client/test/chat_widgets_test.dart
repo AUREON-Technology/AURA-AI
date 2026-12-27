@@ -120,30 +120,29 @@ void main() {
             TurnStep(kind: 'generate', status: 'running', label: 'generate'),
           ],
         ),
-        hasCitations: false,
       )));
       expect(find.textContaining('generate'), findsNothing);
       expect(find.textContaining('failed'), findsNothing);
       expect(find.textContaining('running'), findsNothing);
     });
 
-    testWidgets('degraded and empty search uses library-empty copy', (tester) async {
-      await tester.pumpWidget(_wrap(const TurnStatusRow(
-        meta: TurnMeta(degraded: true, searchedButEmpty: true),
-        hasCitations: true,
-      )));
-      expect(find.text(_l10n.chatTurnLibraryEmpty), findsOneWidget);
-      expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
+    testWidgets('a search that found nothing adds no line (2026-12-24)', (tester) async {
+      for (final meta in const [
+        TurnMeta(),
+        TurnMeta(searchedButEmpty: true),
+        TurnMeta(degraded: true, degradedReasons: ['empty_retrieval'], searchedButEmpty: true),
+      ]) {
+        await tester.pumpWidget(_wrap(TurnStatusRow(meta: meta)));
+        expect(find.byType(Text), findsNothing);
+      }
     });
 
     testWidgets('degraded with no named reason is one About this answer row (2026-12-20)', (tester) async {
       await tester.pumpWidget(_wrap(const TurnStatusRow(
         meta: TurnMeta(degraded: true),
-        hasCitations: true,
       )));
       expect(find.byKey(const Key('turn-about')), findsOneWidget);
       expect(find.text(_l10n.chatTurnReducedMode), findsNothing);
-      expect(find.text(_l10n.chatTurnLibraryEmpty), findsNothing);
       await tester.tap(find.byKey(const Key('turn-about')));
       await tester.pumpAndSettle();
       expect(find.text(_l10n.chatTurnReducedMode), findsOneWidget);

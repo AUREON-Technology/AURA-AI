@@ -80,6 +80,8 @@ def _alice_can_still_find_her_document(client) -> bool:
     return any("PELICAN-7731" in hit["content"] for hit in hits)
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 class TestGitHubBranches:
     """The repo and branch names are a path parameter, but the object is the caller's own linked
     GitHub account: the client is resolved from the caller's identity, never from the request."""
@@ -114,6 +116,14 @@ class TestGitHubBranches:
 
 #: (method, path) -> the test(s) in this file that prove the IDOR property for it.
 COVERED = {
+    **{(method, path): "TestAgentSchedules::test_bob_cannot_list_read_change_or_delete_alices_schedule"
+       for method, path in (
+           ("GET", "/api/v3/agents/{agent_id}/schedules"), ("POST", "/api/v3/agents/{agent_id}/schedules"),
+           ("GET", "/api/v3/agents/{agent_id}/schedules/{schedule_id}"),
+           ("PATCH", "/api/v3/agents/{agent_id}/schedules/{schedule_id}"),
+           ("DELETE", "/api/v3/agents/{agent_id}/schedules/{schedule_id}"),
+           ("POST", "/api/v3/agents/{agent_id}/schedules/{schedule_id}/pause"),
+           ("POST", "/api/v3/agents/{agent_id}/schedules/{schedule_id}/resume"))},
     **{(method, path): "TestMadeFiles::test_bob_cannot_list_read_preview_delete_or_report_alices_file"
        for method, path in (("GET", "/api/v3/files/{file_id}"), ("GET", "/api/v3/files/{file_id}/preview"),
                             ("DELETE", "/api/v3/files/{file_id}"), ("POST", "/api/v3/files/{file_id}/report"))},
@@ -366,6 +376,10 @@ COVERED = {
         "TestSkills::test_bob_cannot_dismiss_alices_proposal",
     ("DELETE", "/api/v3/skills/{skill_id}"):
         "TestSkills::test_bob_cannot_remove_alices_skill",
+    **{(method, f"/api/v3/blueprint/{{company}}/{route}"):
+           "tests/unit/test_blueprint_companies.py::TestCompanyRoutes::test_everyone_else_gets_the_same_404 -- it "
+           "needs the adaptation layer on and two live companies, which this file's app has not"
+       for method, route in (("GET", "agents"), ("GET", "tools"), ("POST", "chat"), ("POST", "chat/stream"))},
     ("POST", "/api/v3/insights/{insight_id}/dismiss"):
         "Postgres-only route (api/v2/insights.py): `row.user_id != user.id` -> 404; exercised "
         "against a real database by test_insights_integration.py in the legacy suite",
@@ -759,7 +773,8 @@ class TestAgentTasks:
         later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         response = client.post(
             "/api/v3/agents/tasks", headers=AUTH_A,
-            json={"goal": "alice private goal PELICAN-7731", "run_at": later, "use_tools": False},
+            json={"goal": "alice private goal PELICAN-7731", "run_at": later, "use_tools": False,
+                  "persona": task_persona(client, AUTH_A)},
         )
         assert response.status_code == 202, response.text
         return response.json()["task"]["id"]
@@ -828,9 +843,11 @@ class TestAgentTasks:
 
         later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         first = client.post("/api/v3/agents/tasks", headers=AUTH_A, json={
-            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared"})
+            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared",
+            "persona": task_persona(client, AUTH_A)})
         second = client.post("/api/v3/agents/tasks", headers=AUTH_B, json={
-            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared"})
+            "goal": "same goal", "run_at": later, "use_tools": False, "client_request_id": "shared",
+            "persona": task_persona(client, AUTH_B)})
         assert first.json()["task"]["id"] != second.json()["task"]["id"]
         assert second.json()["idempotent_replay"] is False
 class TestToolPreapprovals:
@@ -1752,3 +1769,33 @@ class TestChatFiles:
                            files={"file": ("bob.txt", b"Bob's own words.", "text/plain")}).json()
         assert [f["name"] for f in mine["files"]] == ["bob.txt"]
         assert file_id not in {f["id"] for f in mine["files"]}
+
+
+# --------------------------------------------------------------------------------------
+# Agent schedules (KAN-284)
+# --------------------------------------------------------------------------------------
+
+
+class TestAgentSchedules:
+    def test_bob_cannot_list_read_change_or_delete_alices_schedule(self, client) -> None:
+        def keyed(who: dict, key: str) -> dict:
+            return {**who, "Idempotency-Key": key}
+
+        base = "/api/v3/agents/analyst/schedules"
+        made = client.post(base, headers=keyed(AUTH_A, "a1"), json={
+            "prompt": "alice private PELICAN-7731", "interval_minutes": 120, "timezone": "UTC"})
+        assert made.status_code == 201, made.text
+        one = f"{base}/{made.json()['id']}"
+
+        assert client.get(base, headers=AUTH_B).json()["schedules"] == []
+        assert client.get(one, headers=AUTH_B).status_code == 404
+        assert client.patch(one, headers=keyed(AUTH_B, "b1"), json={"prompt": "mine now"}).status_code == 404
+        assert client.post(f"{one}/pause", headers=keyed(AUTH_B, "b2")).status_code == 404
+        assert client.post(f"{one}/resume", headers=keyed(AUTH_B, "b3")).status_code == 404
+        assert client.delete(one, headers=keyed(AUTH_B, "b4")).status_code == 404
+        # Bob's own create under the same path is his, and leaves hers as it was.
+        client.post(base, headers=keyed(AUTH_B, "b5"), json={
+            "prompt": "bob", "interval_minutes": 120, "timezone": "UTC"})
+        mine = client.get(base, headers=AUTH_A).json()["schedules"]
+        assert [(s["id"], s["prompt"], s["state"]) for s in mine] == [
+            (made.json()["id"], "alice private PELICAN-7731", "active")]

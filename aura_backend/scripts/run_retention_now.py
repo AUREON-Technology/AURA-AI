@@ -3,9 +3,9 @@
 
     railway ssh -- python /app/scripts/run_retention_now.py
 
-The same code Celery Beat runs nightly (``tasks._run_retention_purge``: audit events and turn
-telemetry past ``AURA_AUDIT_RETENTION_DAYS`` / ``AURA_TELEMETRY_RETENTION_DAYS``, ``0`` keeps a
-table) plus the idempotency-key purge. Use it to prove retention works on Railway *before* a Beat
+The same code Celery Beat runs nightly (``tasks._run_retention_purge``: audit events, turn
+telemetry and agent run history past ``AURA_AUDIT_RETENTION_DAYS`` /
+``AURA_TELEMETRY_RETENTION_DAYS`` / ``AURA_AGENT_RUN_RETENTION_DAYS``, ``0`` keeps a table) plus the idempotency-key purge. Use it to prove retention works on Railway *before* a Beat
 service exists, and again after, to see that the nightly run left nothing for it to do (all
 counts 0). Prints one JSON line: the effective retention, and the rows removed. Counts only.
 Exit 0 on success, 1 if a purge raised.
@@ -29,6 +29,7 @@ async def run() -> dict:
     out: dict = {
         "audit_retention_days": observability.audit_retention_days,
         "telemetry_retention_days": observability.telemetry_retention_days,
+        "agent_run_retention_days": observability.agent_run_retention_days,
     }
     out["retention"] = await tasks._run_retention_purge()
     out["idempotency"] = await tasks._run_idempotency_purge()

@@ -72,8 +72,9 @@ BLUEPRINT vN (digest) ─► EVALUATE ─► SUPER ADMIN APPROVES (digest-bound)
 1. **Immutable core, declarative adaptation** (ADR-018). The adaptation layer emits *data* —
    blueprints, specs, templates, manifests — that existing core mechanisms execute. It never
    imports kernel internals, never mutates `ToolPolicy`, never loads code.
-2. **One project per install** (ADR-019). New tables carry a `project_id` key (default `p0`) with
-   no tenancy semantics; no API accepts it as input.
+2. **One project per install** (ADR-019, amended by ADR-086: several named companies per install). New tables carry a `project_id` key (default `p0`) with
+   no tenancy semantics; no API accepts it as input, except that a company routes' path names the
+   company, which is checked against its member list (ADR-086).
 3. **Deterministic first** (ADR-026). Structure comes from catalogs, constraints and specs; a model
    only labels and proposes, never decides structure, permissions or grants. The full pipeline
    runs without a GPU (degraded labels, complete structure).
@@ -785,7 +786,7 @@ M0 (CI evidence) gates every A-phase beyond BUILT; Backend CI runs again (green 
 **Critical path (MVP 1):** AP0 → AP1 → AP2 → AP3 → AP4 → AP5 → AP6 → AP7 → AP8 → AP9.
 **High-risk path:** AP6 (query safety) → AP7 (kernel seam) → AP12c (writes).
 **Parallel lanes:** AP13.1–13.2 after AP7 · AP12a beside AP11 · Console pages incrementally from AP2.
-**Not in this track (deliberately):** multi-project or multi-org tenancy (would amend ADR-019);
+**Not in this track (deliberately):** multi-org tenancy and billing across organisations (several projects, called companies, in one install is ADR-086, which amends ADR-019);
 capability marketplace distribution (built on the AP5 registry format, later); AI-generated code
 hot-loaded at runtime (forbidden, ADR-018); hosted inference for compile-time analysis (forbidden,
 ADR-026).

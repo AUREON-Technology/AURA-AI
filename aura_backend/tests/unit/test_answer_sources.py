@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from aura_core.domain.answer_sources import AnswerSource, answer_sources, rewrite_source_tags
+from aura_core.domain.answer_sources import AnswerSource, PinnedSource, answer_sources, rewrite_source_tags
+from aura_core.text import supports
 
 
 @dataclass
@@ -114,3 +115,70 @@ def test_a_plain_source_note_the_answer_means_is_kept() -> None:
         assert rewrite_source_tags(text, sources) == text
     assert rewrite_source_tags("Fact [source=chunk-12].", sources) == "Fact."
     assert rewrite_source_tags("Fact (source: 3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f).", sources) == "Fact."
+
+
+# -- used, and pinned documents (2026-12-24) -----------------------------------------------------
+
+
+def _supported(**by_title: bool | None) -> dict[str, bool | None]:
+    names = {"own": CITATIONS[0], "ratings": CITATIONS[3], "library": CITATIONS[4]}
+    return {names[k]: v for k, v in by_title.items()}
+
+
+def test_used_sources_come_before_the_ones_only_read() -> None:
+    sources = answer_sources(CITATIONS, chunks=CHUNKS, chat_files=FILES, answer=ANSWER,
+                             supported=_supported(own=False, ratings=True, library=False))
+    assert [(s.title, s.cited, s.used) for s in sources] == [
+        ("Netflix screenshot.jpg", True, True),
+        ("Film ratings explained", False, True),
+        ("Weekend watchlist", False, False),
+        ("Public library", False, False),
+    ]
+
+
+def test_a_source_nobody_could_judge_counts_as_used() -> None:
+    sources = answer_sources(CITATIONS, chunks=CHUNKS, chat_files=FILES, answer="Plain.", supported=_supported(own=None))
+    assert all(s.used for s in sources)
+    assert sources[0].as_dict()["used"] is True
+
+
+def test_a_cited_source_is_used_whatever_its_words_say() -> None:
+    answer = 'Fact [source="doc-8634af49324d0e1d46b9"].'
+    [first, *_] = answer_sources(CITATIONS, chunks=CHUNKS, chat_files=FILES, answer=answer, supported=_supported(own=False))
+    assert first.title == "Weekend watchlist" and first.cited and first.used
+
+
+PINNED = [
+    PinnedSource(citation="doc-aaaaaaaa@v1", title="My study plan", supported=True),
+    PinnedSource(citation="doc-bbbbbbbb@v2", title="House rules", is_global=True, supported=False),
+]
+
+
+def test_a_pinned_document_has_its_own_title_and_shows_only_when_used() -> None:
+    sources = answer_sources(["doc-aaaaaaaa@v1; doc-bbbbbbbb@v2"], answer="x", pinned=PINNED)
+    assert [(s.kind, s.title, s.used) for s in sources] == [("knowledge", "My study plan", True)]
+
+
+def test_a_pinned_document_search_also_found_stays_listed() -> None:
+    chunk = _Chunk("doc-bbbbbbbb", 2, None, {"title": "House rules"})
+    label = "doc-bbbbbbbb@v1 (chunk 2)"
+    sources = answer_sources(["doc-bbbbbbbb@v2", label], chunks=[chunk], answer="x",
+                             supported={label: False}, pinned=PINNED)
+    assert [(s.title, s.used) for s in sources] == [("House rules", False)]
+
+
+# -- whether an answer's words come from a passage -------------------------------------------------
+
+EN = "Annual leave is twenty one days per year for permanent staff at Northwind."
+AR = "الإجازة السنوية واحد وعشرون يوما لكل موظف دائم في الشركة."
+
+
+def test_supports() -> None:
+    assert supports("You get twenty one days of annual leave per year.", EN) is True
+    assert supports("موظفو الشركة لهم إجازة سنوية واحد وعشرون يوما.", AR) is True
+    assert supports("مبروك على خلاص الامتحانات، استمتع بالراحة والنوم والخروج مع أصحابك.", AR) is False
+    assert supports("Congratulations on finishing your exams, enjoy some proper rest today.", EN) is False
+    assert supports("Well done!", EN) is False
+    # An Arabic answer shares no words with an English passage, however faithful it is.
+    assert supports("لك واحد وعشرون يوما في السنة.", EN) is None
+    assert supports("Anything", "") is None

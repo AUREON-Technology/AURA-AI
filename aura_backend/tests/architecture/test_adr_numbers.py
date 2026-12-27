@@ -1,8 +1,8 @@
 """ADR numbers are unique from here on (architecture evaluation 2026-12-10, R10).
 
-Three numbers already name two ADRs each (061, 073, 074). Both files of each pair keep their
+Two numbers still name two ADRs each (061, 074; the 073 pair was split in KAN-278). Both files of each pair keep their
 number, because citations across the repository already mean one or the other, and
-``docs/architecture/00-overview.md`` says which is which. This test stops a fourth pair. It also
+``docs/architecture/00-overview.md`` says which is which. This test stops a new pair. It also
 fails if a listed pair is resolved without the list being updated.
 """
 
@@ -17,10 +17,6 @@ ADR_DIR = Path(__file__).resolve().parents[3] / "docs" / "architecture"
 #: The pairs that exist; each is disambiguated in 00-overview.md. Do not add to this.
 KNOWN_DUPLICATES = {
     "061": {"061-per-user-tool-concurrency.md", "061-project-tasks-analyst-handoff.md"},
-    "073": {
-        "073-field-encryption-for-shared-conversations-and-feedback.md",
-        "073-remote-control-pairing.md",
-    },
     "074": {"074-background-execution-plane-on-railway.md", "074-generated-documents-library.md"},
 }
 

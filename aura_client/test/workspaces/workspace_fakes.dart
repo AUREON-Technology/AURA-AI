@@ -125,7 +125,10 @@ class FakeWorkspaces extends WorkspacesClient {
   @override
   Future<SharedChat> sharedChat(String id, String sharedId) => _answer('shared:$sharedId', SharedChat(
       summary: sharedList.firstWhere((s) => s.id == sharedId),
-      messages: const [SharedChatMessage(role: 'user', text: 'How do we deploy?')]));
+      messages: const [
+        SharedChatMessage(role: 'user', text: 'How do we deploy?'),
+        SharedChatMessage(role: 'assistant', text: r'In **two** steps, \(x^2\).'),
+      ]));
   @override
   Future<SharedChatSummary> share(String id, String sourceId, String title, List<SharedChatMessage> messages) =>
       _answer('share:$sourceId:${messages.length}', SharedChatSummary(id: 's-new', title: title, sharedBy: 'own'));

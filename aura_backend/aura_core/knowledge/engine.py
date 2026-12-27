@@ -42,6 +42,7 @@ from ..observability.logging import get_logger
 from ..ports.llm import EmbeddingProvider, Reranker
 from ..ports.storage import GLOBAL_OWNER, DocumentStore, VectorPoint, VectorStore
 from .chunking import ChunkingConfig, chunk_with_headings
+from .content_policy import LibraryPolicy
 from .documents import ExtractedBlock
 from .global_corpus import GlobalCorpus
 from .graph_pipeline import KnowledgeGraphPipeline
@@ -211,8 +212,12 @@ class KnowledgeEngine:
         event_bus: Any = None,
         graph_pipeline: KnowledgeGraphPipeline | None = None,
         global_corpus: GlobalCorpus | None = None,
+        library_policy: LibraryPolicy | None = None,
     ) -> None:
         self._documents = documents
+        # Hides adult articles of the public library from every search (2026-12-24), the ones
+        # stored before the refresh learned to hold them back included.
+        self._library_policy = library_policy or LibraryPolicy(documents=documents)
         # ADR-081: with AURA_GLOBAL_CORPUS_INFERENCE=cloud the global corpus has its own
         # collection, embedded by hosted inference, and never enters the shared index or this
         # process's BM25 index. ``None`` is the local mode, where nothing below changes.
@@ -889,7 +894,7 @@ class KnowledgeEngine:
             )
             (results if score >= threshold else below).append(retrieved)
 
-        results = self._diversify(results, top_k)
+        results = await self._pick(results, top_k)
         duration = (time.perf_counter() - started) * 1000.0
 
         if self._metrics is not None:
@@ -1207,6 +1212,22 @@ class KnowledgeEngine:
         except Exception:  # pragma: no cover - the heuristic is pure Python over strings
             logger.warning("heuristic relevance scoring failed; no candidate can pass the threshold")
             return {}
+
+    async def _pick(self, results: Sequence[RetrievedChunk], top_k: int) -> list[RetrievedChunk]:
+        """The ``top_k`` passages to return, with the public library's adult articles left out.
+
+        The policy may read an article's opening, so only what would be returned is asked about; a
+        hidden article gives its place to the next passage instead of costing the answer one.
+        """
+        remaining = list(results)
+        while True:
+            picked = self._diversify(remaining, top_k)
+            visible = await self._library_policy.visible(picked)
+            if len(visible) == len(picked):
+                return visible
+            shown = {item.chunk.id.value for item in visible}
+            hidden = {item.chunk.document_id.value for item in picked if item.chunk.id.value not in shown}
+            remaining = [item for item in remaining if item.chunk.document_id.value not in hidden]
 
     def _diversify(self, results: Sequence[RetrievedChunk], top_k: int) -> list[RetrievedChunk]:
         """Drop near-duplicate chunks.

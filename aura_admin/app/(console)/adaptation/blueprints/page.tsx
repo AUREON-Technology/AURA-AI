@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { JobRow } from "@/components/adaptation-job";
+import { useCompany } from "@/components/company-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import {
   ACTIVE_JOB,
+  companyBase,
   startJob,
   useJob,
   type ActivePointer,
@@ -54,6 +56,8 @@ function Review({
   busyJob: boolean;
 }) {
   const { t, errorText } = useI18n();
+  const company = useCompany();
+  const base = companyBase(company);
   const [detail, setDetail] = useState<BlueprintDetail | null>(null);
   const [evaluation, setEvaluation] = useState<EvaluationSummary | null>(null);
   const [granted, setGranted] = useState<Approval | null>(null);
@@ -64,9 +68,9 @@ function Review({
   const load = useCallback(() => {
     setError(null);
     Promise.all([
-      api<BlueprintDetail>(`/admin/blueprints/${version}`),
-      api<{ summary: EvaluationSummary }>(`/admin/blueprints/${version}/evaluation`).catch(() => null),
-      api<{ approvals: Approval[] }>("/admin/approvals?status=approved&kind=blueprint_deployment").catch(() => ({
+      api<BlueprintDetail>(`${base}/blueprints/${version}`),
+      api<{ summary: EvaluationSummary }>(`${base}/blueprints/${version}/evaluation`).catch(() => null),
+      api<{ approvals: Approval[] }>(`${base}/approvals?status=approved&kind=blueprint_deployment`).catch(() => ({
         approvals: [] as Approval[],
       })),
     ])
@@ -78,7 +82,7 @@ function Review({
         setAllow(new Set(d.data_access.filter((r) => r.entity && r.personal_shown.length > 0).map((r) => r.entity as string)));
       })
       .catch(setError);
-  }, [version]);
+  }, [base, version]);
 
   useEffect(() => {
     setDetail(null);
@@ -102,7 +106,7 @@ function Review({
     for (const b of record.blueprint?.security?.role_bindings ?? []) (bindings[b.aura_role] ??= []).push(b.role);
     const body: Record<string, unknown> = { allow_personal: [...allow] };
     if (Object.keys(bindings).length > 0) body.role_bindings = bindings;
-    const made = await api<{ summary: BlueprintSummary }>(`/admin/twin/versions/${summary.twin_version}/compile`, {
+    const made = await api<{ summary: BlueprintSummary }>(`${base}/twin/versions/${summary.twin_version}/compile`, {
       method: "POST",
       body: JSON.stringify(body),
     });
@@ -121,7 +125,7 @@ function Review({
   }
 
   const evaluate = () =>
-    startJob("evaluate", { version })
+    startJob(company, "evaluate", { version })
       .then(({ job }) => track(job))
       .catch(setError);
 
@@ -155,7 +159,7 @@ function Review({
             <Button
               variant="primary"
               onClick={() =>
-                post(`/admin/blueprints/${version}/request-approval`).then(() => setNotice(t("factory.bp.approvalAsked")))
+                post(`${base}/blueprints/${version}/request-approval`).then(() => setNotice(t("factory.bp.approvalAsked")))
               }
             >
               {t("factory.bp.requestApproval")}
@@ -165,7 +169,7 @@ function Review({
             <ConfirmDialog
               title={t("factory.bp.approveTitle", { version })}
               confirmText={t("factory.bp.approveWord")}
-              onConfirm={() => post(`/admin/blueprints/${version}/approve`, { approval_id: granted.id })}
+              onConfirm={() => post(`${base}/blueprints/${version}/approve`, { approval_id: granted.id })}
             >
               {t("factory.bp.approve")}
             </ConfirmDialog>
@@ -174,7 +178,7 @@ function Review({
             <ConfirmDialog
               title={t("factory.bp.deployTitle", { version })}
               confirmText={t("factory.bp.deployWord")}
-              onConfirm={() => post(`/admin/blueprints/${version}/deploy`)}
+              onConfirm={() => post(`${base}/blueprints/${version}/deploy`)}
             >
               {t("factory.bp.deploy")}
             </ConfirmDialog>
@@ -185,7 +189,7 @@ function Review({
               title={t("factory.bp.rollbackTitle", { version, live: active.version })}
               confirmText={t("factory.bp.rollbackWord")}
               onConfirm={() =>
-                post("/admin/blueprints/rollback", { version, expected_active_version: active.version })
+                post(`${base}/blueprints/rollback`, { version, expected_active_version: active.version })
               }
             >
               {t("factory.bp.rollback")}
@@ -329,6 +333,8 @@ function Review({
 
 export default function ProjectFactoryBlueprints() {
   const { t, errorText } = useI18n();
+  const company = useCompany();
+  const base = companyBase(company);
   const [rows, setRows] = useState<BlueprintSummary[]>([]);
   const [active, setActive] = useState<ActivePointer | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -339,8 +345,8 @@ export default function ProjectFactoryBlueprints() {
 
   const load = useCallback((pick?: number) => {
     Promise.all([
-      api<{ blueprints: BlueprintSummary[] }>("/admin/blueprints"),
-      api<{ active: ActivePointer | null }>("/admin/blueprints/active").catch(() => ({ active: null })),
+      api<{ blueprints: BlueprintSummary[] }>(`${base}/blueprints`),
+      api<{ active: ActivePointer | null }>(`${base}/blueprints/active`).catch(() => ({ active: null })),
     ])
       .then(([b, a]) => {
         setRows(b.blueprints);
@@ -350,9 +356,10 @@ export default function ProjectFactoryBlueprints() {
       })
       .catch(setError)
       .finally(() => setLoaded(true));
-  }, []);
+  }, [base]);
 
   const { job, track } = useJob(
+    company,
     useCallback(
       (finished: AdaptationJob) => {
         const evaluation = finished.result?.evaluation as { passed?: boolean } | null | undefined;

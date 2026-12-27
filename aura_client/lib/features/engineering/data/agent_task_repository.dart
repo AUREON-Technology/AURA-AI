@@ -59,6 +59,7 @@ class AgentTask {
     required this.persona,
     required this.status,
     required this.createdAt,
+    this.attempts = 0,
     this.queuePosition,
     this.errorMessage,
     this.errorKind,
@@ -80,6 +81,14 @@ class AgentTask {
   final String id;
   final String goal;
   final String persona;
+
+  /// How many times the server has run this task. A person's retry makes it one more, so it is
+  /// what keeps one tap on Retry from running the task twice (`retry-<id>-<attempts>`).
+  final int attempts;
+
+  /// The idempotency key of a person's retry of this failure. It changes with every attempt, so
+  /// a second tap on the same failure is the same retry and the next failure is a new one.
+  String get retryKey => 'retry-$id-$attempts';
 
   /// queued | running | awaiting_approval | succeeded | failed | cancelled, and for an analyst's
   /// project plan plan_ready | plan_approved | plan_revised | plan_rejected (ADR-061); an unknown
@@ -171,6 +180,7 @@ class AgentTask {
       id: json['id']?.toString() ?? '',
       goal: json['goal']?.toString() ?? '',
       persona: json['persona']?.toString() ?? '',
+      attempts: (json['attempts'] as num?)?.toInt() ?? 0,
       status: json['status']?.toString() ?? 'queued',
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
       queuePosition: position is int ? position : null,
@@ -487,11 +497,14 @@ class AgentTaskRepository {
   }
 
   /// `POST /agents/tasks/{id}/retry`: a retryable failure runs again as the same task (ADR-065).
-  Future<AgentTask> retry(String id) async {
+  /// [clientRequestId] makes a repeated tap, or a request the network dropped, the same retry: the
+  /// server answers the second with the first's task instead of queueing the task again (FR-AG-02).
+  Future<AgentTask> retry(String id, {String? clientRequestId}) async {
     final decoded = await _api.json(
       method: 'POST',
       path: '/api/v3/agents/tasks/${Uri.encodeComponent(id)}/retry',
-      body: const {},
+      body: {'client_request_id': ?clientRequestId},
+      idempotencyKey: clientRequestId,
     );
     return AgentTask.fromJson(_asMap(decoded['task']), queue: _asMap(decoded['queue']));
   }

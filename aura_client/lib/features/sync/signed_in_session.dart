@@ -17,6 +17,7 @@ import '../../core/notifications/push_registrar.dart';
 import '../../core/workspaces/active_workspace.dart';
 import '../engineering/data/agent_task_outbox.dart';
 import '../auth/presentation/auth_provider.dart';
+import '../chat/presentation/chat_return.dart';
 import '../workspaces/data/workspaces_client.dart';
 import 'sync_engine.dart';
 
@@ -31,6 +32,8 @@ final signedInSessionProvider = Provider<void>((ref) {
   // Push alerts (phone Engineer tab): keeps the registration fresh and opens a tapped alert's screen.
   // Does nothing on a build that cannot receive push, and never asks for permission.
   ref.listen(pushLifecycleProvider, (_, _) {});
+  // Phones: coming back after a while away opens a new chat.
+  ref.listen(chatReturnDriverProvider, (_, _) {});
   ref.listen(authProvider.select((auth) => auth.value?.id), (previous, next) {
     if (next != null && next != previous) unawaited(_reconcileActiveWorkspace(ref));
   }, fireImmediately: true);

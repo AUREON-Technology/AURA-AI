@@ -151,3 +151,28 @@ for Engineer turns once the slot exists.
 **Not proven.** No Engineer turn has reached Anthropic from a deployed gateway; WP6 configures
 the slot only after WP1, WP2 and WP6a are deployed. The notice text (version `2026-11-17`) is
 awaiting the owner's review against Anthropic's data terms (open item O-03).
+
+## Amendment (2026-12-24): Claude as the second chat backup
+
+The owner made the Claude slot the second chat backup, after the hosted open-weight one
+([ADR-030](030-hosted-open-weight-inference.md) amendment 3,
+[`chat-backups_plan.md`](../plans/chat-backups_plan.md)). This amends the 2026-11-17 decision above that
+the slot serves the Engineer only. The fence and `USER_TPD` still govern Engineer work. A chat reaches
+Claude only when it is named in `AURA_CHAT_BACKUPS`, only with a daily cap set, only when the
+ordinary provider cannot answer, and never with private content. No Engineer consent is involved,
+because no code, file or command output is sent.
+
+`AURA_PROVIDER_<NAME>_DAILY_USD` (owner: $3 for Claude) covers the Engineer's work as well as chats. It is
+in dollars and sits beside `TPD` and `USER_TPD`; whichever is reached first applies. An Engineer turn at
+the cap moves to another slot only if that one may receive SENSITIVE content, and otherwise ends with
+`limit_reached` and the time. Cached input is counted at the cache prices, and each request reserves for its
+thinking headroom, so a large step can be refused with a little of the cap left.
+
+## Amendment 2 (2026-12-24): people may pick Claude Haiku and Claude Sonnet for a chat
+
+The owner put Claude Haiku 5.5 and Claude Sonnet 5.6 on the list of models people can pick
+([ADR-030](030-hosted-open-weight-inference.md) amendment 4,
+[`chat-model-picker_plan.md`](../plans/chat-model-picker_plan.md)). Claude Opus stays the Engineer's model and the second chat
+backup, and is not on that list: it costs more than the price line. Both picker models are set up `LIKE` the Claude slot, so they
+share its key and its daily cap, of which picks may use half. They receive plain chats only. A picked Claude model
+answers as itself: the server-side fallback to another Claude model is not sent.

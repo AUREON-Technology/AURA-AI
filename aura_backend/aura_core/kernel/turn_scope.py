@@ -46,6 +46,13 @@ class TurnLookups:
     #: same reason. Their output could never be answered from, so offering them only produced an
     #: approval card whose approved calls then failed the turn.
     skipped_private_tools: bool = False
+    #: Whose limit that is, once something was skipped: ``"server"`` when no configured model may read
+    #: private content, ``"picked"`` when only the model the person picked may not, ``"busy"`` when the ones
+    #: that may cannot answer right now.
+    private_limit: str = "server"
+    #: Whether the message asked for something private (``planning/private_intent.py``). Only then does an
+    #: answer written without it say so, except where the whole server is limited.
+    private_asked: bool = True
     #: What the person wrote, as the kernel guarded it: this turn's message and the session's
     #: earlier user messages (audit B5). ``remember_fact`` stores only facts these restate. A
     #: delegated sub-turn inherits its parent's: its own "message" is a brief the parent's model

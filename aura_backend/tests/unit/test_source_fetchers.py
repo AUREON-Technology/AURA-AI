@@ -22,6 +22,7 @@ from aura_core.domain.knowledge import KnowledgeSource, SourceType
 from aura_core.learning.europepmc import is_europe_pmc, search_query
 from aura_core.learning.open_apis import (
     ARXIV_DEFAULT_QUERY,
+    DEFAULT_TOPICS,
     ArxivFetcher,
     GitHubRepoFetcher,
     HuggingFaceFetcher,
@@ -32,8 +33,10 @@ from aura_core.learning.open_apis import (
     WorldBankFetcher,
     arxiv_query,
     huggingface_target,
+    reads_topics,
     stackexchange_site,
     wikipedia_target,
+    wikipedia_topics,
 )
 from aura_core.learning.knowledge_refresh import _fetch_error
 from aura_core.learning.open_apis import SourceSetupError, contact_user_agent
@@ -320,7 +323,7 @@ class TestApiReaders:
         assert arxiv_query(_source("https://arxiv.org/")) == ARXIV_DEFAULT_QUERY
         assert arxiv_query(_source("https://arxiv.org/list/cs.CL/recent")) == "cat:cs.CL"
         assert wikipedia_target(_source("https://en.wikipedia.org/wiki/Cairo")) == ("page", "Cairo")
-        assert wikipedia_target(_source("https://ar.wikipedia.org/")) == ("top", "")
+        assert wikipedia_target(_source("https://ar.wikipedia.org/")) == ("topics", "")
         assert WikipediaFetcher.api_host(_source("https://www.wikibooks.org/")) == "en.wikibooks.org"
         assert stackexchange_site(_source("https://stackoverflow.com/help/licensing")) == "stackoverflow"
         assert stackexchange_site(_source("https://math.stackexchange.com/")) == "math"
@@ -359,18 +362,50 @@ class TestApiReaders:
         [doc] = await reader.fetch(_source("https://pubmed.ncbi.nlm.nih.gov/"))
         assert doc.uri == "https://pubmed.ncbi.nlm.nih.gov/123/" and "word5" in doc.content
 
-    async def test_wikipedia(self) -> None:
+    async def test_wikipedia_reads_topics_never_the_most_read_pages(self) -> None:
+        searched: list[str] = []
+
         def handler(request: httpx.Request) -> httpx.Response:
             assert request.url.host == "ar.wikipedia.org"
             params = request.url.params
-            if params.get("list") == "mostviewed":
-                return _json({"query": {"mostviewed": [{"title": "Cairo"}, {"title": "Special:Search"}]}})
+            assert params.get("list") != "mostviewed"
+            if params.get("list") == "search":
+                searched.append(params["srsearch"])
+                return _json({"query": {"search": [{"title": "Cairo"}]}})
             return _json({"query": {"pages": [{"pageid": 7, "title": "Cairo", "extract": WORDS,
                                                "fullurl": "https://ar.wikipedia.org/wiki/Cairo"}]}})
 
-        [doc] = await WikipediaFetcher(http_factory=_factory(handler, robots=False)).fetch(
-            _source("https://ar.wikipedia.org/"))
+        reader = WikipediaFetcher(http_factory=_factory(handler, robots=False))
+        reader.pause_s = 0
+        [doc] = await reader.fetch(_source("https://ar.wikipedia.org/"))
         assert doc.title == "Cairo"
+        assert searched == list(DEFAULT_TOPICS["ar"])
+
+    async def test_wikipedia_topics_share_the_limit(self) -> None:
+        asked: list[tuple[str, str]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            params = request.url.params
+            if params.get("list") == "search":
+                asked.append((params["srsearch"], params["srlimit"]))
+                return _json({"query": {"search": [
+                    {"title": f"{params['srsearch']} {i}"} for i in range(int(params["srlimit"]))]}})
+            title = params["titles"]
+            return _json({"query": {"pages": [{"pageid": len(title), "title": title, "extract": WORDS}]}})
+
+        reader = WikipediaFetcher(http_factory=_factory(handler, robots=False))
+        reader.pause_s = 0
+        docs = await reader.fetch(_source(
+            "https://en.wikipedia.org/", max_documents=4, metadata={"topics": ["algebra", " algebra ", "cell biology"]}))
+        assert asked == [("algebra", "2"), ("cell biology", "2")]
+        assert [d.title for d in docs] == ["algebra 0", "algebra 1", "cell biology 0", "cell biology 1"]
+
+    def test_wikipedia_topics_fall_back_to_the_defaults(self) -> None:
+        assert wikipedia_topics(_source("https://ar.wikipedia.org/")) == DEFAULT_TOPICS["ar"]
+        assert wikipedia_topics(_source("https://en.wikipedia.org/", metadata={"topics": [" ", ""]})) == DEFAULT_TOPICS["en"]
+        assert reads_topics(_source("https://en.wikibooks.org/"))
+        assert not reads_topics(_source("https://en.wikipedia.org/wiki/Cairo"))
+        assert not reads_topics(_source("https://arxiv.org/"))
 
     async def test_openalex(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
@@ -520,8 +555,8 @@ class TestRefreshFailures:
         async def handler(request: httpx.Request) -> httpx.Response:
             params = request.url.params
             assert params.get("maxlag") == "5"
-            if params.get("list") == "mostviewed":
-                return _json({"query": {"mostviewed": [{"title": "A"}, {"title": "B"}, {"title": "C"}]}})
+            if params.get("list") == "search":
+                return _json({"query": {"search": [{"title": "A"}, {"title": "B"}, {"title": "C"}]}})
             calls["extract"] += 1
             if calls["extract"] == 2 and not calls["limited"]:
                 calls["limited"] = 1

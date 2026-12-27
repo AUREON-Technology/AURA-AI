@@ -8,6 +8,8 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:aura_client/core/ai/chat_model_choice.dart';
+import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart' show kEngineerAgentId;
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -15,6 +17,7 @@ import 'package:aura_client/core/markdown/answer_segments.dart';
 import 'package:aura_client/core/markdown/code_highlight.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 import 'package:aura_client/core/markdown/gated_markdown_link.dart';
+import 'package:aura_client/core/markdown/math_markdown.dart';
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import '../../data/step_view_mode.dart';
@@ -26,6 +29,9 @@ import '../../data/chat_connection_error.dart';
 import '../../data/chat_repository.dart';
 import '../../data/turn_meta.dart';
 import 'chat_image_attachments.dart';
+import 'chat_limit_card.dart';
+import 'chat_model_chip.dart' show showChatModelSheet;
+import 'chat_model_refusal_card.dart';
 import 'answer_sources_view.dart';
 import 'answer_table.dart';
 import 'empty_answer_retry_card.dart';
@@ -141,6 +147,56 @@ class MessageBubble extends ConsumerWidget {
     );
   }
 
+  /// What the person chose on the card of a turn their picked model did not answer.
+  Future<void> _wayOn(BuildContext context, WidgetRef ref, ChatModelRefusal refusal, ChatModelWayOn way) async {
+    final id = message.conversationId;
+    final choice = ref.read(chatModelChoiceProvider(id).notifier);
+    final repository = ref.read(chatRepositoryProvider);
+    Future<void> resend() => repository.retryLastFailedTurn(conversationId: id, errorMessageId: message.id);
+    switch (way) {
+      case ChatModelWayOn.retry:
+        await resend();
+      case ChatModelWayOn.automatic:
+        await choice.choose(ChatModelChoice.automatic);
+        await resend();
+      case ChatModelWayOn.another:
+        final store = ref.read(chatModelChoiceStoreProvider);
+        await showChatModelSheet(context, id, coding: message.agentId == kEngineerAgentId);
+        // Picking one is the answer to "who should answer this?". Closing without a new pick is not.
+        final picked = await store.load(id);
+        if (picked.model != null && picked.model != refusal.provider) await resend();
+      case ChatModelWayOn.newChat:
+        final chat = ref.read(chatViewModelProvider.notifier);
+        final store = ref.read(chatModelChoiceStoreProvider);
+        chat.startNewSession();
+        final fresh = ref.read(activeConversationIdProvider);
+        final freshChoice = ref.read(chatModelChoiceProvider(fresh).notifier);
+        await store.load(fresh); // the choice for new chats is written first, then replaced
+        await freshChoice.choose(ChatModelChoice(model: refusal.provider, name: refusal.name));
+        await chat.sendMessage(userPrompt!, conversationId: fresh);
+    }
+  }
+
+  /// The same question again, to be answered by Automatic: a new message, so the answer that was
+  /// written without the person's documents stays.
+  Future<void> _askAutomatic(WidgetRef ref) async {
+    final id = message.conversationId;
+    final chat = ref.read(chatViewModelProvider.notifier);
+    await ref.read(chatModelChoiceProvider(id).notifier).choose(ChatModelChoice.automatic);
+    await chat.sendMessage(userPrompt!, conversationId: id, agentId: message.agentId);
+  }
+
+  Future<void> _reportIssue(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final recorded = context.l10n.chatIssueRecorded;
+    final success = AuraPalette.of(context).success;
+    await ref.read(chatRepositoryProvider).reportConnectionIssue(
+          conversationId: message.conversationId,
+          messageId: message.id,
+        );
+    messenger.showSnackBar(SnackBar(content: Text(recorded), backgroundColor: success));
+  }
+
   /// The approval card for this reply. In the Engineer tab it also says when the call expires and
   /// withholds Approve while the computer that must run it cannot take it (see [approveBlockFor]).
   Widget _engineerApprovalCard(BuildContext context, WidgetRef ref, TurnMeta turnMeta) {
@@ -209,6 +265,39 @@ class MessageBubble extends ConsumerWidget {
       );
     }
 
+    final refusal = isUser ? null : ChatModelRefusal.parse(message.content);
+    if (refusal != null) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: AuraSpacing.lg),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * maxWidthFraction),
+          child: ChatModelRefusalCard(
+            refusal: refusal,
+            canRetry: _isLatestTurn(ref),
+            offerNewChat: !engineerLayout && userPrompt != null,
+            onWayOn: (way) => unawaited(_wayOn(context, ref, refusal, way)),
+          ),
+        ),
+      );
+    }
+
+    if (!isUser && isChatLimitText(message.content)) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: AuraSpacing.lg),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * maxWidthFraction),
+          child: ChatLimitCard(
+            retryAt: chatLimitRetryAt(message.content),
+            canRetry: _isLatestTurn(ref),
+            onRetry: () => _retry(ref),
+            onReport: () => unawaited(_reportIssue(context, ref)),
+          ),
+        ),
+      );
+    }
+
     if (!isUser && isChatConnectionErrorText(message.content)) {
       final canRetry = _isLatestTurn(ref);
       return Align(
@@ -264,22 +353,7 @@ class MessageBubble extends ConsumerWidget {
                       label: context.l10n.chatReportIssue,
                       icon: Icons.bug_report_outlined,
                       variant: AuraButtonVariant.secondary,
-                      onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        final recorded = context.l10n.chatIssueRecorded;
-                        await ref
-                            .read(chatRepositoryProvider)
-                            .reportConnectionIssue(
-                              conversationId: message.conversationId,
-                              messageId: message.id,
-                            );
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(recorded),
-                            backgroundColor: palette.success,
-                          ),
-                        );
-                      },
+                      onPressed: () => unawaited(_reportIssue(context, ref)),
                     ),
                   ],
                 ),
@@ -434,10 +508,25 @@ class MessageBubble extends ConsumerWidget {
                         awaitingApproval: awaitingHere,
                         approved: turnMeta.continuedBelow,
                         outputScope: message.id,
+                        elapsedMs: turnMeta.elapsedMs,
+                        usedDocuments: splitSources(sources).shown.any((s) => !s.isChatFile),
                       ),
                       const SizedBox(height: AuraSpacing.sm),
                     ],
-                    if (showSkeleton)
+                    if (showSkeleton && turnMeta.smallBackup)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const StreamingMessageSkeleton(),
+                          const SizedBox(height: AuraSpacing.sm),
+                          Text(
+                            context.l10n.chatSmallBackupAnswering,
+                            key: const Key('chat-small-backup'),
+                            style: TextStyle(color: palette.textSecondary, fontSize: 13, height: 1.4),
+                          ),
+                        ],
+                      )
+                    else if (showSkeleton)
                       const StreamingMessageSkeleton()
                     else if (!isStreaming &&
                         message.content.trim().isEmpty &&
@@ -458,30 +547,13 @@ class MessageBubble extends ConsumerWidget {
                       // code); its fenced code blocks stay left-to-right (text_direction.dart).
                       Directionality(
                         textDirection: directionOfText(message.content) ?? Directionality.of(context),
-                        child: _MarkdownWithLtrCode(
+                        child: AnswerMarkdown(
                           data: linkSourceMarkers(_answerText(context, message.content, sources), sources),
                           onSource: (n) {
                             final source = sources.where((s) => s.n == n).firstOrNull;
                             if (source != null) showAnswerSource(context, source, turnMeta.chatFiles);
                           },
-                          styleSheet: MarkdownStyleSheet(
-                            p: TextStyle(
-                              color: palette.textPrimary,
-                              fontSize: 15,
-                              height: 1.4,
-                            ),
-                            // A real monospace stack (Courier is missing on Android and most
-                            // Linux, where columns fell back to a proportional font), in the
-                            // body colour: amber read as "something is wrong".
-                            code: AuraTypography.code(palette, fontSize: 13).copyWith(
-                              backgroundColor: palette.surfaceVariant,
-                            ),
-                            codeblockDecoration: BoxDecoration(
-                              color: palette.background,
-                              borderRadius: BorderRadius.circular(AuraRadius.sm),
-                              border: Border.all(color: palette.border),
-                            ),
-                          ),
+                          streaming: isStreaming,
                         ),
                       ),
                     if (toolCalls.isNotEmpty && !toolsAsSteps) ...[
@@ -547,7 +619,12 @@ class MessageBubble extends ConsumerWidget {
                       AnswerSourcesView(sources: sources, chatFiles: turnMeta.chatFiles),
                     ],
                     if (!isStreaming)
-                      TurnStatusRow(meta: turnMeta, hasCitations: citations.isNotEmpty),
+                      TurnStatusRow(
+                        meta: turnMeta,
+                        onAskAutomatic: userPrompt != null && _isLatestTurn(ref)
+                            ? () => unawaited(_askAutomatic(ref))
+                            : null,
+                      ),
                     if (!isStreaming && turnMeta.loopNotes.isNotEmpty)
                       LoopNotesRow(notes: turnMeta.loopNotes),
                     const SizedBox(height: AuraSpacing.sm),
@@ -687,16 +764,18 @@ class _AwaitingConfirmationHint extends StatelessWidget {
 }
 
 
-/// Markdown whose closed fenced code blocks are laid out left-to-right whatever the message's
-/// direction: in a right-to-left paragraph a line like `foo();` would show its trailing
+/// An answer's markdown as the chat draws it: formulas as maths, and closed fenced code blocks
+/// left-to-right whatever the message's direction: in a right-to-left paragraph a line like `foo();` would show its trailing
 /// punctuation on the wrong side (docs/plans/arabic-language_plan.md, stage 2). Prose between
 /// the blocks renders through [MarkdownBody] as before; an unclosed fence (mid-stream) is a code
 /// block to the end. Tables get [AnswerTable], which stacks rows on a phone.
-class _MarkdownWithLtrCode extends StatelessWidget {
-  const _MarkdownWithLtrCode({required this.data, required this.styleSheet, this.onSource});
+class AnswerMarkdown extends StatelessWidget {
+  const AnswerMarkdown({super.key, required this.data, this.streaming = false, this.onSource});
 
   final String data;
-  final MarkdownStyleSheet styleSheet;
+
+  /// Whether more of [data] is on its way (a formula with no end yet is not shown as code).
+  final bool streaming;
 
   /// A tapped `[n]` source marker (`aura-source:n`, answer_sources.dart).
   final void Function(int n)? onSource;
@@ -710,21 +789,38 @@ class _MarkdownWithLtrCode extends StatelessWidget {
     openGatedMarkdownLink(context, text, href);
   }
 
+  static MarkdownStyleSheet _style(AuraPalette palette) => MarkdownStyleSheet(
+        p: TextStyle(color: palette.textPrimary, fontSize: 15, height: 1.4),
+        // A real monospace stack (Courier is missing on Android and most Linux, where columns fell
+        // back to a proportional font), in the body colour: amber read as "something is wrong".
+        code: AuraTypography.code(palette, fontSize: 13).copyWith(backgroundColor: palette.surfaceVariant),
+        codeblockDecoration: BoxDecoration(
+          color: palette.background,
+          borderRadius: BorderRadius.circular(AuraRadius.sm),
+          border: Border.all(color: palette.border),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     void tap(String text, String? href, String _) => _tapLink(context, text, href);
+    final styleSheet = _style(AuraPalette.of(context));
+    Widget prose(String text) => MathMarkdownBody(
+          data: text,
+          styleSheet: styleSheet,
+          streaming: streaming,
+          sizedImageBuilder: gatedMarkdownImage,
+          onTapLink: tap,
+        );
     final segments = splitAnswer(data);
-    if (segments.length == 1 && segments.single is ProseSegment) {
-      return MarkdownBody(data: data, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: tap);
-    }
+    if (segments.length == 1 && segments.single is ProseSegment) return prose(data);
 
     // Fences are read line by line (answer_segments.dart), so a four-backtick block that shows
     // markdown with code inside stays one block instead of spilling its inner code as prose.
     final children = <Widget>[
       for (final segment in segments)
         switch (segment) {
-          ProseSegment(:final text) =>
-            MarkdownBody(data: text, styleSheet: styleSheet, sizedImageBuilder: gatedMarkdownImage, onTapLink: tap),
+          ProseSegment(:final text) => prose(text),
           TableSegment() => Padding(
               padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
               child: AnswerTable(
@@ -734,6 +830,9 @@ class _MarkdownWithLtrCode extends StatelessWidget {
                 onTapLink: tap,
               ),
             ),
+          // A fence named "math" holds a formula, as on GitHub.
+          CodeSegment(language: 'math', :final code) when code.trim().isNotEmpty =>
+            DisplayMath(tex: code.trim(), style: styleSheet.p!),
           CodeSegment(:final language, :final code) => Padding(
               padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
               child: LtrContent(

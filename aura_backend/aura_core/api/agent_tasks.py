@@ -42,6 +42,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from ..domain.errors import (
+    AuraError,
     PayloadTooLargeError,
     AuthorizationError,
     ConfirmationInvalidError,
@@ -51,6 +52,10 @@ from ..domain.errors import (
     ValidationError,
 )
 from ..domain.caller_context import CallerContext, safe_context_source, split_context_text
+from ..domain.custom_agents import is_custom_agent_id
+from ..domain.agent_schedules import PLAN_ALLOWANCE, next_due
+from ..domain.notifications import NotificationKind
+from ..domain.plans import PlanLimitError
 from ..domain.delivery import REPO_PATTERN, Delivery, is_valid_branch
 from ..domain.project import plan_complexity
 from ..domain.identifiers import CorrelationId
@@ -60,6 +65,7 @@ from ..history.run_search import parse_bound
 from ..observability.logging import get_logger
 from ..ports.runtime import AuditEvent
 from ..security.rate_limit import extract_client_ip
+from ..tasks.schedules import OccurrenceRefused, ScheduleFirer, stop_mark_key
 from ..tasks import (
     AgentTask,
     CustomAgentGone,
@@ -94,6 +100,14 @@ class PlanActionTakenError(ConflictError):
     """409: this plan was already approved, revised or rejected (or that is in progress)."""
 
     kind = "plan_action_taken"
+
+
+class PersonaNotAcceptedError(ValidationError):
+    """422: a task runs as the Engineer, the analyst or one of the person's own agents. Every other
+    persona -- another built-in, ``auto``, or a name that is no agent at all -- is refused, so the
+    API does not accept a middle state (BR-AG-02, AG-105)."""
+
+    kind = "persona_not_accepted"
 
 
 class PlanTruncatedError(ValidationError):
@@ -137,6 +151,19 @@ class TaskNotAwaitingApprovalError(ConflictError):
 def _fingerprint(payload: dict[str, Any]) -> str:
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+class _NoHeaders(dict):
+    def getlist(self, _name: str) -> list[str]:
+        return []
+
+
+class _NoRequest:
+    """What a run with no HTTP request says about its caller's request: nothing."""
+
+    def __init__(self) -> None:
+        self.headers = _NoHeaders()
+        self.client = None
 
 
 def register_agent_task_ops(
@@ -300,6 +327,11 @@ def register_agent_task_ops(
         retryable ``approval_expired`` instead of claiming to wait for six more days. Fails open on
         anything but the store saying the hold is gone: an unreadable spec or a store error leaves
         the task as it was."""
+        if task.approval_deadline is not None and _now() >= task.approval_deadline:
+            queue = getattr(container, "task_queue", None)
+            if queue is not None:
+                await queue.revoke_pending(task)
+            return await _expire(task)
         confirmations = getattr(container, "tool_confirmations", None)
         ids = [
             str(p.get("approval_id")) for p in (task.result or {}).get("pending_tool_calls", [])
@@ -333,6 +365,14 @@ def register_agent_task_ops(
             except Exception:
                 logger.debug("could not persist a refused approval", exc_info=True)
             return refused
+        return await _expire(task)
+
+    async def _expire(task: AgentTask) -> AgentTask:
+        # Only over the record as it is now: an approval or a cancel that got there first stands.
+        current, version = await store.get_versioned(task.owner, task.id)
+        if current is None or current.status != TaskStatus.AWAITING_APPROVAL:
+            return current or task
+        task, now = current, _now()
         expired = task.with_(
             status=TaskStatus.FAILED, finished_at=now, updated_at=now,
             error={"kind": "approval_expired", "retryable": True, "details": {},
@@ -340,7 +380,8 @@ def register_agent_task_ops(
                               "run the task again"},
         )
         try:
-            await store.save(expired)
+            if not await store.save_if(expired, version):
+                return await store.get(task.owner, task.id) or expired
         except Exception:
             logger.debug("could not persist an expired approval", exc_info=True)
         return expired
@@ -496,6 +537,23 @@ def register_agent_task_ops(
             headers={REPLAYED_HEADER: "true"},
         )
 
+    #: The built-in personas a task may run as (BR-AG-02). A custom agent is named by its own id.
+    task_personas = ("engineer", "analyst")
+
+    def _require_task_persona(persona: str) -> None:
+        """422 for any persona but the two above and the id of a custom agent. The rule names what is
+        allowed, not what is refused: the kernel runs a name it does not know as the orchestrator, so
+        ``auto`` or a misspelt ``Engineer`` would otherwise be accepted and run as the very persona
+        this refuses. A custom agent's id is looked up under the caller when the turn is built, and
+        a missing one or another person's is 404 there."""
+        if persona in task_personas or is_custom_agent_id(persona):
+            return
+        raise PersonaNotAcceptedError(
+            "a task runs as the Engineer, the analyst or one of your own agents",
+            details={"field": "persona", "reason": "persona_not_accepted",
+                     "persona": persona, "accepted": list(task_personas)},
+        )
+
     async def _submit_task(
         request: Any, caller: Any, *, goal: str, persona: str, priority: str,
         session_id: str | None, run_at: datetime | None, fields: dict[str, Any],
@@ -505,11 +563,14 @@ def register_agent_task_ops(
         extra_context: list[dict[str, Any]] | None = None,
         attachments: tuple[dict[str, Any], ...] = (),
         workspace_files: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
+        unattended: tuple[str, str, datetime] | None = None,
+        approval_deadline: datetime | None = None,
     ) -> AgentTask:
         """Validate, admit and queue one task -- the path every new task takes, whether a person
         submitted it or an approved plan created it, so the checks are the same for both."""
         queue = _queue()
         now = _now()
+        _require_task_persona(persona)
         turn = await build_turn(
             {**fields, "message": goal, "agent": persona, "session_id": session_id},
             caller, request,
@@ -546,6 +607,9 @@ def register_agent_task_ops(
             # After admission, because admission can grant a customer's Engineer capability
             # (their plan), and consent is asked of whoever will actually run as the Engineer.
             await container.kernel.preflight(turn)
+            if unattended is not None:
+                _require_capabilities(turn)
+            origin, source_id, occurrence_at = unattended or (None, None, None)
             task = AgentTask(
                 id=task_id, owner=caller.user_id.value, goal=goal,
                 delivery=delivery_view,
@@ -554,6 +618,8 @@ def register_agent_task_ops(
                 created_at=now, updated_at=now, run_at=run_at, heartbeat_at=now,
                 correlation_id=CorrelationId.new().value, attempts=1,
                 session_id=session_id,
+                origin=origin, source_id=source_id, occurrence_at=occurrence_at,
+                approval_deadline=approval_deadline,
             )
             await queue.submit(task, turn_to_spec(turn), reservation=reservation,
                                release=release_turn)
@@ -561,6 +627,91 @@ def register_agent_task_ops(
             await release_turn(reservation)
             raise
         return task
+
+    def _require_capabilities(turn: Any) -> None:
+        """An unattended run is refused, not quietly weakened, when its owner no longer holds what
+        the persona needs (ADR-087 section 7). ``turn`` is admitted, so a plan's grant is on it."""
+        spec = container.agents.get(turn.agent) if turn.agent in container.agents else None
+        if spec is not None and not spec.required_capabilities <= set(turn.capabilities):
+            raise OccurrenceRefused("capability")
+
+    async def fire_occurrence(
+        *, agent_ref: str, owner: str, origin: str, source_id: str, occurrence_at: datetime,
+        prompt: str, context: list[dict[str, Any]] | None = None, approval_deadline: datetime | None = None,
+    ) -> AgentTask:
+        """The only way a task no person started is created (ADR-087 section 1), and the only place
+        one is marked. The owner's identity is derived now; nothing stored grants anything. Raises
+        :class:`OccurrenceRefused` with the reason when the run may not happen."""
+        resolve = getattr(container, "unattended_principal", None)
+        if resolve is None:
+            raise OccurrenceRefused("identity_unavailable")
+        caller = await resolve(owner)
+        if caller is None:
+            raise OccurrenceRefused("owner_inactive")
+        request = _NoRequest()
+        try:
+            task = await _submit_task(
+                request, caller, goal=prompt, persona=agent_ref, priority=TaskPriority.NORMAL,
+                session_id=None, run_at=None, fields={}, extra_context=context,
+                unattended=(origin, source_id, occurrence_at),
+                # Inside the task record's own life, with room for the ticker to read the expiry before the
+                # record is gone: a vanished task could not be counted.
+                approval_deadline=min(
+                    approval_deadline or occurrence_at + timedelta(hours=24),
+                    occurrence_at + timedelta(seconds=min(settings.record_ttl_s, 7 * 86_400) - 900)),
+            )
+        except NotFoundError as exc:
+            raise OccurrenceRefused("agent_missing") from exc
+        except PlanLimitError as exc:
+            # A window means an allowance that refills by itself: it must not pause anything (ADR-087 4).
+            raise OccurrenceRefused(PLAN_ALLOWANCE if exc.details.get("window") else exc.kind) from exc
+        except AuraError as exc:
+            if exc.retryable:  # a full queue or a store that is down: a failure, not a refusal
+                raise
+            raise OccurrenceRefused(exc.kind) from exc
+        await _audit(request, caller, "unattended", task, origin=origin, source_id=source_id)
+        return task
+
+    async def fire_schedule(schedule: Any, due_at: datetime) -> str:
+        following = next_due(schedule.rule, schedule.timezone, after=due_at, anchor=schedule.created_at,
+                             previous=due_at)
+        task = await fire_occurrence(
+            approval_deadline=following,
+            agent_ref=schedule.agent_ref, owner=schedule.owner_id, origin="schedule",
+            source_id=schedule.id, occurrence_at=due_at, prompt=schedule.prompt,
+        )
+        return task.id
+
+    async def stop_mark(owner: str) -> bytes | None:
+        return await container.cache_backend.get(stop_mark_key(owner))
+
+    async def cancel_task(owner: str, task_id: str) -> None:
+        task, queue = await store.get(owner, task_id), getattr(container, "task_queue", None)
+        if task is not None and queue is not None:
+            await queue.cancel(task)
+
+    async def read_task(owner: str, task_id: str) -> AgentTask | None:
+        task = await store.get(owner, task_id)
+        return None if task is None else await _fresh(task)
+
+    async def tell_paused(schedule: Any) -> None:
+        inbox = getattr(container, "inbox", None)
+        if inbox is None:
+            return
+        stored = await inbox.notify(
+            schedule.owner_id, NotificationKind.RUN_FAILED,
+            {"schedule_id": schedule.id, "agent_id": schedule.agent_ref, "status": "auto_paused"},
+            dedupe_key=f"schedule_paused:{schedule.id}:{schedule.updated_at.isoformat()}",
+        )
+        notifier = getattr(container, "push_notifier", None)
+        if stored and notifier is not None:
+            await notifier.notify_agent_paused(schedule.owner_id, agent_id=schedule.agent_ref)
+
+    container.fire_occurrence = fire_occurrence
+    container.agent_schedule_firer = ScheduleFirer(
+        container.agent_schedules, container.clock, fire_schedule,
+        read_task=read_task, on_auto_pause=tell_paused,
+        stop_mark=stop_mark, cancel_task=cancel_task)
 
     #: Attachment text one turn may carry (ADR-064): 60 entries of MAX_UNTRUSTED_CHARS.
     max_attachment_entries = 60
@@ -746,8 +897,9 @@ def register_agent_task_ops(
         task and ``idempotent_replay: true`` when ``client_request_id`` was already used by this
         person for this request. Refusals: ``429`` (rate limit, plan quota, ``task_queue_full``
         with ``Retry-After``), ``403`` (Engineer consent, plan entitlement), ``409``
-        (``idempotency_key_reused`` / ``idempotency_in_progress``), ``422`` (invalid request),
-        ``503`` (tasks disabled)."""
+        (``idempotency_key_reused`` / ``idempotency_in_progress``), ``422`` (invalid request, or
+        ``persona_not_accepted``: ``persona`` must be ``engineer``, ``analyst`` or the id of one of
+        the caller's own agents, and leaving it out is refused too), ``503`` (tasks disabled)."""
         _queue()  # 503 before any work when tasks are off
         owner = caller.user_id.value
         key = _idempotency_key(request, payload.client_request_id, payload.idempotency_key)
@@ -936,7 +1088,7 @@ def register_agent_task_ops(
         """Cancel a task. Idempotent: cancelling a finished task changes nothing and says so.
         A running task is stopped (``cancelled`` once its turn unwinds, normally at once; on a
         different server it is flagged ``cancel_requested`` and stops within a few seconds)."""
-        await enforce_rate_limit(request, caller, "read")
+        await enforce_rate_limit(request, caller, "cancel")
         queue = _queue()
         task = await _owned(caller, task_id)
         if task.is_terminal:
@@ -1094,7 +1246,7 @@ def register_agent_task_ops(
                 now = _now()
                 queued = task.with_(
                     status=TaskStatus.QUEUED, updated_at=now, heartbeat_at=now, finished_at=None,
-                    attempts=task.attempts + 1, result=None, error=None, cancel_requested=False,
+                    attempts=task.attempts + 1, result=None, error=None, cancel_requested=False, approval_deadline=None,
                 )
                 await queue.requeue(queued, turn_to_spec(turn), reservation=reservation,
                                     release=release_turn, expected_status=task.status)

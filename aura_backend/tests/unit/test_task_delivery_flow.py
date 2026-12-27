@@ -53,7 +53,7 @@ def test_tools_see_the_task_id_and_delivery(container) -> None:
         ScriptedTurn(text="done"),
     )
     with TestClient(_app(container)) as client:
-        created = client.post(TASKS, headers=AUTH_A, json={
+        created = client.post(TASKS, headers=AUTH_A, json={"persona": task_persona(client, AUTH_A), 
             "goal": "record the delivery context please", "plan": True,
             "delivery": {"repo": "acme/app", "base": "develop"},
         })
@@ -110,8 +110,10 @@ async def test_an_engineer_turn_with_a_delivery_plans_with_the_note(container) -
     assert goals and "package_workspace" in goals[0]
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _alice_task(client) -> dict:
-    created = client.post(TASKS, headers=AUTH_A, json={
+    created = client.post(TASKS, headers=AUTH_A, json={"persona": task_persona(client, AUTH_A), 
         "goal": "Build a Todo API", "plan": False, "use_tools": False,
         "delivery": {"target": "cloud"}})
     assert created.status_code == 202, created.text

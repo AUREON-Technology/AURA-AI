@@ -8,17 +8,32 @@ import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMod
 
 class TurnStatusRow extends StatelessWidget {
   final TurnMeta meta;
-  final bool hasCitations;
+
+  /// Asks the same question again with Automatic, for an answer the picked model wrote without the
+  /// person's documents. Null where it cannot (an older turn, a reply still streaming).
+  final VoidCallback? onAskAutomatic;
 
   const TurnStatusRow({
     super.key,
     required this.meta,
-    required this.hasCitations,
+    this.onAskAutomatic,
   });
+
+  /// The person's documents were left out because the model they picked may not read them, and nothing
+  /// more serious happened: said in its own words, with a way to ask again.
+  static bool pickedWithoutPrivate(TurnMeta meta) =>
+      meta.pickedModel != null &&
+      meta.degradedReasons.contains('private_context_skipped') &&
+      !meta.degradedReasons.any(_beforePrivate.contains);
+
+  static const _beforePrivate = {
+    'unbacked_action_claim', 'planning_failed', 'tool_failure', 'empty_generation_fallback',
+    'tool_output_dropped', 'private_tools_skipped', 'chat_files_skipped',
+  };
 
   /// The one note a degraded turn's reasons call for (audit C3), most consequential first:
   /// an answer that claimed an action, then tools that could not run, then a failed tool.
-  /// `null` leaves the generic notes below in charge (fallback, taint, empty library).
+  /// `null` leaves "About this answer" in charge (fallback, taint, reduced mode).
   static String? degradedNote(AppLocalizations l10n, List<String> reasons) {
     if (reasons.contains('unbacked_action_claim')) return l10n.chatTurnNoActionTaken;
     if (reasons.contains('planning_failed')) return l10n.chatTurnToolsUnavailable;
@@ -29,7 +44,11 @@ class TurnStatusRow extends StatelessWidget {
     if (reasons.contains('private_tools_skipped')) return l10n.chatTurnPrivateToolsSkipped;
     // ADR-082: the chat's own files are what the person attached for this very question.
     if (reasons.contains('chat_files_skipped')) return l10n.chatTurnFilesSkipped;
-    if (reasons.contains('private_context_skipped')) return l10n.chatTurnPrivateContextSkipped;
+    if (reasons.contains('private_context_skipped')) {
+      return reasons.any(_backupReasons.contains)
+          ? l10n.chatTurnBackupWithoutPrivateContext
+          : l10n.chatTurnPrivateContextSkipped;
+    }
     if (reasons.contains('knowledge_unavailable')) return l10n.chatTurnKnowledgeUnavailable;
     return null;
   }
@@ -107,24 +126,30 @@ class TurnStatusRow extends StatelessWidget {
             color: palette.warning,
             text: l10n.chatTurnLowConfidence((meta.confidence! * 100).round()),
           ),
-        if (degradedNote(l10n, meta.degradedReasons) case final note?)
+        if (pickedWithoutPrivate(meta)) ...[
+          _Note(
+            key: const Key('turn-picked-without-private'),
+            icon: Icons.info_outline,
+            color: palette.textSecondary,
+            text: l10n.chatTurnPickedWithoutPrivate(meta.pickedModel!),
+          ),
+          if (onAskAutomatic != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const Key('turn-ask-automatic'),
+                onPressed: onAskAutomatic,
+                child: Text(l10n.chatTurnAskAutomatic),
+              ),
+            ),
+        ] else if (degradedNote(l10n, meta.degradedReasons) case final note?)
           _Note(
             icon: Icons.info_outline,
             color: palette.warning,
             text: note,
-          )
-        else if (meta.degraded && meta.searchedButEmpty)
-          _Note(
-            icon: Icons.link_off,
-            color: palette.textSecondary,
-            text: l10n.chatTurnLibraryEmpty,
-          )
-        else if (!meta.degraded && !hasCitations && meta.chatFiles.isEmpty)
-          _Note(
-            icon: Icons.link_off,
-            color: palette.textSecondary,
-            text: meta.searchedButEmpty ? l10n.chatTurnLibraryEmpty : l10n.chatTurnUngrounded,
           ),
+        // Nothing matched, or nothing was looked up: the answer stands without a line about it
+        // (owner decision, 2026-12-24; it stood under every "thanks").
         if (aboutLines(l10n, meta) case final lines when lines.isNotEmpty)
           _AboutRow(lines: lines),
       ],
@@ -141,7 +166,11 @@ class TurnStatusRow extends StatelessWidget {
     'unbacked_action_claim', 'planning_failed', 'tool_failure', 'empty_generation_fallback',
     'tool_output_dropped', 'private_tools_skipped', 'chat_files_skipped', 'private_context_skipped',
     'knowledge_unavailable', 'empty_retrieval', 'tainted_context', 'provider_fallback', 'low_confidence',
+    ..._backupReasons,
   };
+
+  /// A chat backup wrote the answer: a hosted provider standing in, or AURA's own small model.
+  static const _backupReasons = {'chat_backup', 'chat_backup_small'};
 
   /// The facts about a turn that are worth knowing but are not warnings (2026-12-20): which of
   /// the chat's files it read, that a backup model answered, that actions wait for the person's
@@ -159,7 +188,7 @@ class TurnStatusRow extends StatelessWidget {
         text: read.map((f) => f.mode == ChatFileMode.parts ? l10n.chatAboutFileInParts(f.name) : f.name).join(', '),
       ));
     }
-    if (meta.degradedReasons.contains('provider_fallback')) {
+    if (meta.degradedReasons.contains('provider_fallback') || meta.degradedReasons.any(_backupReasons.contains)) {
       lines.add(AboutLine(
         icon: Icons.cloud_queue,
         short: l10n.chatAboutBackupShort,
@@ -167,7 +196,9 @@ class TurnStatusRow extends StatelessWidget {
         text: l10n.chatAboutBackupText,
       ));
     }
-    if (meta.tainted && !meta.needsConfirmation) {
+    // Only while an action waits (owner decision 2026-12-20): every answer that read a public article
+    // is tainted, and nothing about it needs an OK.
+    if (meta.tainted && meta.needsConfirmation && !meta.confirmationResolved) {
       lines.add(AboutLine(
         icon: Icons.gpp_maybe_outlined,
         short: l10n.chatAboutActionsShort,

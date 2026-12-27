@@ -94,6 +94,20 @@ class CagPrefix:
     global_tokens: int = 0
     user_tokens: int = 0
     budget: int = 0
+    #: Length of each document's part of ``text``, in ``docs`` order; empty for a prefix cached
+    #: before 2026-12-24.
+    doc_chars: tuple[int, ...] = ()
+
+    def doc_texts(self) -> tuple[str, ...]:
+        """Each document's own part of ``text``, or the whole text for every one when the parts
+        are not known."""
+        if len(self.doc_chars) != len(self.docs):
+            return tuple(self.text for _ in self.docs)
+        texts, start = [], 0
+        for length in self.doc_chars:
+            texts.append(self.text[start:start + length])
+            start += length + 2  # the blank line that joins them
+        return tuple(texts)
 
     @property
     def document_ids(self) -> frozenset[str]:

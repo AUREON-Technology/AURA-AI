@@ -327,6 +327,11 @@ class ToolPolicyDecision:
         return cls(False, reason, audit_fields=audit)
 
 
+#: The policy reason of a call a pre-approval let through on a tainted unattended run (ADR-077). The run
+#: recorder counts these, so it lives here rather than with the policy.
+PREAPPROVED_ON_TAINTED_RUN = "preapproved_on_tainted_run"
+
+
 @dataclass(frozen=True, slots=True)
 class ToolInvocation:
     """The audit record of one tool execution.

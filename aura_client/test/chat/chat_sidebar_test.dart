@@ -117,8 +117,16 @@ void main() {
 
   testWidgets('a conversation that is not open can be deleted, and the open one stays', (tester) async {
     container.read(activeConversationIdProvider.notifier).setSession('chat_release');
+    await tester.runAsync(() => db.into(db.messages).insert(MessagesCompanion.insert(
+          id: 'u_default',
+          conversationId: 'default_session',
+          role: 'user',
+          content: 'Hello',
+          createdAt: DateTime(2026, 11, 1, 12),
+        )));
     await pump(tester);
-    // Every conversation has its own menu, not just the open one; the default chat has no Delete.
+    // Every conversation has its own menu, not just the open one; the chat every start used to open
+    // on has no Delete.
     expect(find.byKey(const ValueKey('chat-actions-chat_release')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-actions-chat_logs')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-actions-default_session')));

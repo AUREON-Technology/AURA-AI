@@ -1,4 +1,4 @@
-// The chat's model chip and sheet, and the dialogs for a chosen model that cannot answer.
+// The chat's model chip and sheet, and the question before sending a chat to a model above its limit.
 //
 // The chip sits in the composer and shows what this conversation will use: Automatic (the saved
 // preferences), a routing policy, or one named model. Tapping it opens the sheet. The choice is
@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/account/account_client.dart';
 import 'package:aura_client/core/ai/chat_model_choice.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/features/account/presentation/account_sections.dart' show routingPolicyLabel;
+import 'package:aura_client/features/account/presentation/account_sections.dart' show catalogModelLine, routingPolicyLabel;
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../../data/chat_repository.dart';
@@ -21,9 +21,9 @@ String chatModelChoiceLabel(BuildContext context, ChatModelChoice choice, List<C
   final l10n = context.l10n;
   if (choice.model != null) {
     for (final m in models) {
-      if (m.id == choice.model) return m.model.isEmpty ? m.id : m.model;
+      if (m.id == choice.model) return m.displayName;
     }
-    return choice.model!;
+    return choice.name ?? choice.model!;
   }
   if (choice.routingPolicy != null) return routingPolicyLabel(context, choice.routingPolicy!);
   if (choice.requireLocal) return l10n.modelLocal;
@@ -31,13 +31,16 @@ String chatModelChoiceLabel(BuildContext context, ChatModelChoice choice, List<C
 }
 
 class ChatModelChip extends ConsumerWidget {
-  const ChatModelChip({super.key, required this.conversationId, this.enabled = true, this.compact = false});
+  const ChatModelChip({super.key, required this.conversationId, this.enabled = true, this.compact = false, this.coding = false});
 
   final String conversationId;
   final bool enabled;
 
   /// Icon only: for a composer too narrow for a labelled chip (the desktop AI panel).
   final bool compact;
+
+  /// Whether this conversation does coding work ([ChatModelSheet.coding]).
+  final bool coding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,7 +62,7 @@ class ChatModelChip extends ConsumerWidget {
           smallSize: 8,
           child: Icon(pinned ? Icons.push_pin_outlined : Icons.memory, color: palette.textSecondary),
         ),
-        onPressed: enabled ? () => showChatModelSheet(context, conversationId) : null,
+        onPressed: enabled ? () => showChatModelSheet(context, conversationId, coding: coding) : null,
       );
     }
     return Tooltip(
@@ -71,38 +74,115 @@ class ChatModelChip extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 140),
           child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),
         ),
-        onPressed: enabled ? () => showChatModelSheet(context, conversationId) : null,
+        onPressed: enabled ? () => showChatModelSheet(context, conversationId, coding: coding) : null,
       ),
     );
   }
 }
 
-Future<void> showChatModelSheet(BuildContext context, String conversationId) {
-  return showModalBottomSheet<void>(
+/// Opens the picker: a sheet on a phone, and on a wide screen a panel beside what was tapped
+/// ([context]'s own box). [coding] lists only the models that can be chosen for coding work.
+Future<void> showChatModelSheet(BuildContext context, String conversationId, {bool coding = false}) {
+  if (MediaQuery.sizeOf(context).width < _panelBreakpoint) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ChatModelSheet(conversationId: conversationId, coding: coding),
+    );
+  }
+  final box = context.findRenderObject();
+  final anchor = box is RenderBox && box.hasSize ? box.localToGlobal(Offset.zero) & box.size : null;
+  return showDialog<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => ChatModelSheet(conversationId: conversationId),
+    barrierColor: Colors.transparent,
+    builder: (dialog) => CustomSingleChildLayout(
+      delegate: _BesideAnchor(anchor),
+      child: Material(
+        key: const Key('chat-model-panel'),
+        color: Theme.of(dialog).colorScheme.surface,
+        elevation: 12,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: BorderRadius.circular(AuraRadius.lg),
+        child: Padding(
+          padding: const EdgeInsets.only(top: AuraSpacing.lg),
+          child: ChatModelSheet(conversationId: conversationId, coding: coding),
+        ),
+      ),
+    ),
   );
 }
 
+const _panelBreakpoint = 768.0;
+
+/// Above the anchor when there is more room there, else below it, and always inside the window.
+class _BesideAnchor extends SingleChildLayoutDelegate {
+  const _BesideAnchor(this.anchor);
+
+  final Rect? anchor;
+  static const _width = 420.0;
+  static const _gap = 8.0;
+
+  bool _above(Size window) => anchor != null && anchor!.top >= window.height - anchor!.bottom;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final window = constraints.biggest;
+    final a = anchor;
+    final room = a == null ? window.height : (_above(window) ? a.top : window.height - a.bottom);
+    return BoxConstraints(
+      maxWidth: _width.clamp(0, window.width - 2 * _gap),
+      // A button in the middle of a short window leaves little on either side: then it may overlap.
+      maxHeight: (room - 2 * _gap).clamp((window.height * 0.6).clamp(0, 480), window.height - 2 * _gap),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size window, Size child) {
+    final a = anchor;
+    if (a == null) return Offset((window.width - child.width) / 2, (window.height - child.height) / 2);
+    final top = _above(window) ? a.top - _gap - child.height : a.bottom + _gap;
+    // Under or over the button, growing towards the side with more room.
+    final left = a.center.dx > window.width / 2 ? a.right - child.width : a.left;
+    return Offset(
+      left.clamp(_gap, window.width - child.width - _gap),
+      top.clamp(_gap, window.height - child.height - _gap),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_BesideAnchor old) => old.anchor != anchor;
+}
+
 class ChatModelSheet extends ConsumerWidget {
-  const ChatModelSheet({super.key, required this.conversationId});
+  const ChatModelSheet({super.key, required this.conversationId, this.coding = false});
 
   final String conversationId;
+
+  /// Whether what is chosen here does coding work: only models allowed to are listed.
+  final bool coding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final choice = ref.watch(chatModelChoiceProvider(conversationId));
+    final forNewChats = ref.watch(chatModelForNewChatsProvider);
     final view = ref.watch(modelSettingsProvider);
-    final notifier = ref.read(chatModelChoiceProvider(conversationId).notifier);
 
-    void pick(ChatModelChoice next) => notifier.choose(next);
+    // A switch that is on follows the choice, so the two never say different things.
+    final usedForNewChats = !choice.isAutomatic && forNewChats == choice;
+    void pick(ChatModelChoice next) {
+      ref.read(chatModelChoiceProvider(conversationId).notifier).choose(next);
+      if (usedForNewChats) ref.read(chatModelForNewChatsProvider.notifier).set(next);
+    }
 
     final loaded = view.asData?.value;
-    final models = loaded?.models ?? const <CatalogModel>[];
+    final models = [
+      for (final m in loaded?.models ?? const <CatalogModel>[])
+        if (!coding || m.coding) m,
+    ];
     final policies = loaded?.routingPolicies ?? const <String>[];
+    final small = Theme.of(context).textTheme.bodySmall;
 
     return SafeArea(
       child: ConstrainedBox(
@@ -113,13 +193,14 @@ class ChatModelSheet extends ConsumerWidget {
           children: [
             Text(l10n.chatModelSheetTitle, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AuraSpacing.xs),
-            Text(l10n.chatModelSheetIntro, style: Theme.of(context).textTheme.bodySmall),
+            Text(l10n.chatModelSheetIntro, style: small),
             const SizedBox(height: AuraSpacing.md),
             _Option(
               optionKey: const Key('chat-model-option-automatic'),
               selected: choice.isAutomatic,
               title: l10n.chatModelAutomatic,
               subtitle: l10n.chatModelAutomaticDesc,
+              tag: l10n.chatModelTagDefault,
               onTap: () => pick(ChatModelChoice.automatic),
             ),
             if (view.hasError)
@@ -127,67 +208,83 @@ class ChatModelSheet extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
                 child: Text(l10n.chatModelLoadFailed, key: const Key('chat-model-load-failed')),
               ),
-            if (policies.isNotEmpty) ...[
-              _Heading(l10n.chatModelSectionRouting),
-              for (final p in policies)
-                _Option(
-                  optionKey: Key('chat-model-option-policy-$p'),
-                  selected: choice.model == null && choice.routingPolicy == p,
-                  title: routingPolicyLabel(context, p),
-                  onTap: () => pick(ChatModelChoice(routingPolicy: p, requireLocal: choice.requireLocal)),
-                ),
-              SwitchListTile(
-                key: const Key('chat-model-require-local'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.modelPrefsRequireLocal),
-                subtitle: loaded != null && !loaded.anyLocalModel ? Text(l10n.modelPrefsRequireLocalNone) : null,
-                value: choice.model == null && choice.requireLocal,
-                onChanged: loaded != null && !loaded.anyLocalModel
-                    ? null
-                    : (on) => pick(ChatModelChoice(routingPolicy: choice.routingPolicy, requireLocal: on)),
-              ),
-            ],
-            if (models.isNotEmpty || choice.model != null) _Heading(l10n.chatModelSectionModels),
-            if (choice.model != null && !models.any((m) => m.id == choice.model))
+            if (choice.model != null && loaded != null && !models.any((m) => m.id == choice.model))
               _Option(
                 optionKey: Key('chat-model-option-model-${choice.model}'),
                 selected: true,
-                title: l10n.chatModelNotListed(choice.model!),
+                title: l10n.chatModelNotListed(choice.name ?? choice.model!),
                 onTap: () {},
               ),
             for (final m in models)
               _Option(
                 optionKey: Key('chat-model-option-model-${m.id}'),
                 selected: choice.model == m.id,
-                title: m.model.isEmpty ? m.id : m.model,
-                subtitle: [
-                  m.local ? l10n.modelLocal : l10n.modelThirdParty,
-                  if (m.mayTrainOnPrompts) l10n.modelTrainsOnPrompts,
-                  if (!m.available) l10n.modelUnavailable,
-                ].join(' · '),
-                onTap: () => pick(ChatModelChoice(model: m.id)),
+                title: m.displayName,
+                subtitle: catalogModelLine(context, m),
+                tag: switch (m.pace) {
+                  'fast' => l10n.chatModelTagFast,
+                  'balanced' => l10n.chatModelTagBalanced,
+                  'strong' => l10n.chatModelTagStrong,
+                  _ => null,
+                },
+                faded: m.backAt != null || !m.available,
+                onTap: () => pick(ChatModelChoice(model: m.id, name: m.displayName)),
+              ),
+            if (coding && loaded != null && models.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+                child: Text(l10n.chatModelNoneForCoding, key: const Key('chat-model-none-for-coding')),
               ),
             if (choice.model != null)
               Padding(
                 padding: const EdgeInsets.only(top: AuraSpacing.sm),
-                child: Text(l10n.chatModelPinnedNote, style: Theme.of(context).textTheme.bodySmall),
+                child: Text(l10n.chatModelPinnedNote, style: small),
+              ),
+            SwitchListTile(
+              key: const Key('chat-model-for-new-chats'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.chatModelUseForNewChats),
+              value: usedForNewChats,
+              // New chats already start on Automatic.
+              onChanged: choice.isAutomatic
+                  ? null
+                  : (on) => ref
+                      .read(chatModelForNewChatsProvider.notifier)
+                      .set(on ? choice : ChatModelChoice.automatic),
+            ),
+            if (policies.isNotEmpty)
+              ExpansionTile(
+                key: const Key('chat-model-how-automatic'),
+                tilePadding: EdgeInsets.zero,
+                shape: const Border(),
+                collapsedShape: const Border(),
+                initiallyExpanded: choice.model == null && !choice.isAutomatic,
+                title: Text(l10n.chatModelHowAutomaticChooses),
+                children: [
+                  for (final p in policies)
+                    _Option(
+                      optionKey: Key('chat-model-option-policy-$p'),
+                      selected: choice.model == null && choice.routingPolicy == p,
+                      title: routingPolicyLabel(context, p),
+                      onTap: () => pick(ChatModelChoice(routingPolicy: p, requireLocal: choice.requireLocal)),
+                    ),
+                  SwitchListTile(
+                    key: const Key('chat-model-require-local'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l10n.modelPrefsRequireLocal),
+                    subtitle: loaded!.anyLocalModel ? null : Text(l10n.modelPrefsRequireLocalNone),
+                    value: choice.model == null && choice.requireLocal,
+                    onChanged: !loaded.anyLocalModel
+                        ? null
+                        : (on) => pick(ChatModelChoice(routingPolicy: choice.routingPolicy, requireLocal: on)),
+                  ),
+                ],
               ),
           ],
         ),
       ),
     );
   }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: AuraSpacing.md, bottom: AuraSpacing.xs),
-        child: Text(text, style: Theme.of(context).textTheme.labelLarge),
-      );
 }
 
 class _Option extends StatelessWidget {
@@ -197,12 +294,20 @@ class _Option extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.subtitle,
+    this.tag,
+    this.faded = false,
   });
 
   final Key optionKey;
   final bool selected;
   final String title;
   final String? subtitle;
+
+  /// One word at the end of the row: how the model works.
+  final String? tag;
+
+  /// It cannot answer right now. It can still be chosen: it may be back by the next message.
+  final bool faded;
   final VoidCallback onTap;
 
   @override
@@ -211,8 +316,11 @@ class _Option extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         selected: selected,
         leading: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-        title: Text(title),
+        title: Text(title, style: faded ? TextStyle(color: AuraPalette.of(context).textSecondary) : null),
         subtitle: subtitle == null || subtitle!.isEmpty ? null : Text(subtitle!),
+        trailing: tag == null
+            ? null
+            : Text(tag!, style: TextStyle(fontSize: 12, color: AuraPalette.of(context).textSecondary)),
         onTap: onTap,
       );
 }
@@ -256,57 +364,26 @@ class ChatModelPromptListener extends ConsumerWidget {
   }
 }
 
-enum _PromptAnswer { confirm, retry, automatic, close }
+enum _PromptAnswer { confirm, automatic, close }
 
 Future<void> showChatModelPrompt(BuildContext context, WidgetRef ref, ChatModelPrompt prompt) async {
   final l10n = context.l10n;
-  final catalog = await ref.read(modelSettingsProvider.future).then<List<CatalogModel>>(
-        (v) => v.models,
-        onError: (_) => const <CatalogModel>[],
-      );
-  if (!context.mounted) return;
-  final name = catalog.where((m) => m.id == prompt.provider).map((m) => m.model).firstOrNull ?? prompt.provider;
-
-  final String title;
-  final String body;
-  final List<(_PromptAnswer, String)> actions;
-  if (prompt.kind == ChatModelPromptKind.overrideRequired && prompt.overrideAllowed) {
-    title = l10n.chatModelOverrideTitle(name);
-    body = l10n.chatModelOverrideBody(
-      _classLabel(context, prompt.classification),
-      name,
-      _classLabel(context, prompt.ceiling),
-    );
-    actions = [
-      (_PromptAnswer.close, l10n.chatModelDismiss),
-      (_PromptAnswer.automatic, l10n.chatModelUseAutomatic),
-      (_PromptAnswer.confirm, l10n.chatModelOverrideSend),
-    ];
-  } else if (prompt.kind == ChatModelPromptKind.overrideRequired) {
-    title = l10n.chatModelOverrideRefusedTitle;
-    body = l10n.chatModelOverrideRefusedBody(name);
-    actions = [
-      (_PromptAnswer.close, l10n.chatModelDismiss),
-      (_PromptAnswer.automatic, l10n.chatModelUseAutomatic),
-    ];
-  } else {
-    title = l10n.chatModelUnavailableTitle;
-    body = l10n.chatModelUnavailableBody(name, prompt.reason ?? '');
-    actions = [
-      (_PromptAnswer.close, l10n.chatModelDismiss),
-      (_PromptAnswer.automatic, l10n.chatModelUseAutomatic),
-      (_PromptAnswer.retry, l10n.chatModelRetry),
-    ];
-  }
-
   final answer = await showDialog<_PromptAnswer>(
     context: context,
     builder: (dialog) => AlertDialog(
       key: const Key('chat-model-prompt'),
-      title: Text(title),
-      content: Text(body),
+      title: Text(l10n.chatModelOverrideTitle(prompt.name)),
+      content: Text(l10n.chatModelOverrideBody(
+        _classLabel(context, prompt.classification),
+        prompt.name,
+        _classLabel(context, prompt.ceiling),
+      )),
       actions: [
-        for (final (value, label) in actions)
+        for (final (value, label) in [
+          (_PromptAnswer.close, l10n.chatModelDismiss),
+          (_PromptAnswer.automatic, l10n.chatModelUseAutomatic),
+          (_PromptAnswer.confirm, l10n.chatModelOverrideSend),
+        ])
           TextButton(
             key: Key('chat-model-prompt-${value.name}'),
             onPressed: () => Navigator.of(dialog).pop(value),

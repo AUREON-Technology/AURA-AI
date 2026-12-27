@@ -7,6 +7,8 @@ import { ChevronRight, LogOut, Search } from "lucide-react";
 
 import { Brand } from "@/components/brand";
 import { CommandPalette } from "@/components/command-palette";
+import { CompanyProvider } from "@/components/company-context";
+import { CompanySwitcher } from "@/components/company-switcher";
 import { LanguageToggle } from "@/components/language-toggle";
 import { MeContext } from "@/components/me-context";
 import { StepUpContext } from "@/components/settings-context";
@@ -68,6 +70,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   }, [measure]);
 
   return (
+    <CompanyProvider enabled={me.is_super_admin}>
     <div className="grid min-h-screen grid-cols-1 desk:grid-cols-[252px_minmax(0,1fr)]">
       <aside
         ref={navRef}
@@ -78,6 +81,9 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         )}
       >
         <Brand title={t("brand.console")} className="mb-2.5 w-full desk:mx-2 desk:mb-5.5 desk:w-auto" />
+
+        {/* Every Project Factory call is for the company chosen here (companies plan, 2026-12-22). */}
+        {me.is_super_admin ? <CompanySwitcher /> : null}
 
         {/* The sliding active highlight (desktop only; the collapsed bar marks the link itself). */}
         <span
@@ -205,6 +211,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         </main>
       </div>
     </div>
+    </CompanyProvider>
   );
 }
 

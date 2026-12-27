@@ -7,6 +7,7 @@ import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
 import 'package:aura_client/features/automations/presentation/drive_view_model.dart';
 import 'package:aura_client/features/automations/presentation/github_view_model.dart';
 import 'package:aura_client/features/automations/presentation/gmail_view_model.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart' show activeConversationIdProvider;
 import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
 import 'package:aura_client/core/auth/account_client.dart';
 import 'package:aura_client/core/auth/desktop_oauth_client.dart';
@@ -151,6 +152,8 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     ref.invalidate(gitHubViewModelProvider);
     ref.invalidate(driveViewModelProvider);
     ref.invalidate(activeWorkspaceProvider);
+    // The next sign-in opens on a new chat, not on this account's open one.
+    ref.read(activeConversationIdProvider.notifier).startNew();
     ref.read(sessionExpiredProvider.notifier).set(true);
     ref.read(sessionEndedForPlanProvider.notifier).set(false);
     state = const AsyncValue.data(null);
@@ -612,6 +615,7 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     if (wipePending || (previous != null && previous.isNotEmpty && previous != newUserId)) {
       await ref.read(databaseProvider).wipeUserData();
       await ref.read(activeWorkspaceProvider.notifier).clear();
+      ref.read(activeConversationIdProvider.notifier).startNew();
       await _storage.delete(key: _pendingWipeKey);
       ref.read(signOutWipeFailedProvider.notifier).set(false);
     }
@@ -741,6 +745,8 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       ref.invalidate(gmailViewModelProvider);
       ref.invalidate(gitHubViewModelProvider);
       ref.invalidate(driveViewModelProvider);
+      // Signing in again opens on a new chat, not on the one that was open.
+      ref.read(activeConversationIdProvider.notifier).startNew();
     } finally {
       // Shared storage also drops the DB encryption-key copy. Tokens must be
       // re-issued on login; EncryptionService restores the Drift key from

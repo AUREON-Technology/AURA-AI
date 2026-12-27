@@ -33,6 +33,8 @@ AUTH_E = {"Authorization": f"Bearer {ENG}"}
 TASKS = "/api/v3/agents/tasks"
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _app(container):
     people = {ALICE: (), BOB: (), ENG: ("engineer_agent",)}
 
@@ -59,6 +61,8 @@ def _wait(client, task_id, headers, want, timeout=15.0):
 
 
 def _submit(client, goal="Build a Todo API", headers=AUTH_A, **extra):
+    if "persona" not in extra:  # a bare orchestrator is refused (BR-AG-02)
+        extra["persona"] = task_persona(client, headers)
     return client.post(TASKS, json={"goal": goal, "plan": False, "use_tools": False, **extra},
                        headers=headers)
 

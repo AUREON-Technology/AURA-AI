@@ -40,6 +40,7 @@ from ..domain.caller_context import MAX_CALLER_CONTEXT, CallerContext
 from ..domain.connectors import CONNECTOR_ID_PATTERN, Credential
 from ..domain.agent_runs import AgentRunStatus
 from ..domain.custom_agents import is_custom_agent_id
+from ..tasks.schedules import pause_all, stop_mark_key
 from ..domain.identifiers import AgentRunId, CorrelationId, SessionId, TurnId, UserId
 from .chat_files import chat_files_capability, release_chat_files, turn_chat_files
 from ..domain.cloud_sandbox import (
@@ -67,6 +68,7 @@ from ..kernel.kernel import TurnRequest
 from ..tools.cloud_gate import ENGINEER_VIA_PLAN
 from ..tools.policy import AUTONOMY_PROFILES
 from ..observability.logging import get_logger
+from .models import require_offered
 from ..ports.cloud_gate import CloudSubject
 from ..ports.runtime import AuditEvent
 from ..prompts import PIN_SYNC_INTERVAL_S
@@ -367,8 +369,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         require_local: bool | None = None
         #: Chat model picker: the catalog ``id`` (``GET /models``) of the model this chat's answer
         #: must come from. No other model is tried: if it cannot answer, the turn fails with
-        #: ``model_unavailable`` (503) or, when its data ceiling is below the content's
-        #: classification, ``model_override_required`` (409). Absent = normal routing.
+        #: ``model_unavailable`` (503; ``details.reason`` is ``limit_reached`` with ``retry_at`` when
+        #: it is only out of requests or budget) or, when its data ceiling is below the content's
+        #: classification, ``model_override_required`` (409). A model that is not on offer is
+        #: ``model_unavailable`` with reason ``not_offered`` (409). Absent = normal routing.
         model: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
         #: The person confirmed sending this turn's content to ``model`` although its data ceiling
         #: is below the content's classification. Honoured only when the operator allows it
@@ -701,11 +705,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             return
         if rate_limiter is None or not settings.security.rate_limit_enabled:
             return
-        decision = await rate_limiter.check_all(
-            user_key=caller.user_id.value,
-            ip_key=client_ip(request),
-            route_class=route_class,
-        )
+        if route_class == "cancel":
+            decision = await rate_limiter.check_cancel(user_key=caller.user_id.value)
+        else:
+            decision = await rate_limiter.check_all(
+                user_key=caller.user_id.value,
+                ip_key=client_ip(request),
+                route_class=route_class,
+            )
         if not decision.allowed:
             raise HTTPException(
                 status_code=429,
@@ -922,6 +929,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 earlier = None
             if earlier is None:
                 raise NotFoundError("run not found", details={"retry_of": payload.retry_of})
+            from .agent_runs import reconciled
+
+            earlier = await reconciled(container, earlier)
             if earlier.status not in AgentRunStatus.RETRYABLE:
                 raise ConflictError(
                     f"a run that is {earlier.status} cannot be retried",
@@ -958,9 +968,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         if payload.model is not None:
             if caller.is_service:
                 raise ValidationError("a service key cannot pin a model", details={"field": "model"})
-            if payload.model not in container.router.provider_names:
-                raise ValidationError("model is not one this deployment serves",
-                                      details={"field": "model", "see": "GET /api/v3/models"})
+            await require_offered(container.router, payload.model)
         # KAN-335: remember the app's language so a push with no request behind it can use it.
         notifier = getattr(container, "push_notifier", None)
         if notifier is not None and not caller.is_service and hasattr(notifier, "remember_language"):
@@ -1145,13 +1153,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 # Nothing was sent to any model. Neither clears by sending the same request: the
                 # first needs the person's confirmation (details.override_allowed says whether this
                 # deployment lets them give it), the second a different choice of model.
+                details = dict(result.error_details or {})
                 return JSONResponse(
-                    status_code=409 if result.telemetry.error_kind == "model_override_required" else 503,
+                    status_code=409 if result.telemetry.error_kind == "model_override_required"
+                    or details.get("reason") == "not_offered" else 503,
                     content={
                         "error": result.telemetry.error_kind,
                         "message": "The turn did not run.",
                         "retryable": False,
-                        "details": dict(result.error_details or {}),
+                        "details": details,
                         "correlation_id": result.telemetry.correlation_id.value,
                     },
                 )
@@ -2206,7 +2216,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 unavailable.append(entry)
             return usable, unavailable
 
-        agent_tools = {spec.id: _agent_tools(spec) for spec in container.agents}
+        from ..adaptation.runtime import visible_agents
+
+        # A company's agents name it and its tools: only a caller who may use them sees them.
+        visible = visible_agents(container.agents, caps)
+        agent_tools = {spec.id: _agent_tools(spec) for spec in visible}
         execution = await _execution_block(caller, by_role="engineer_agent" in granted(caller),
                                            entitled="engineer_agent" in caps)
         serves_sensitive = bool(getattr(container.router, "serves_sensitive", True))
@@ -2250,7 +2264,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                             else True
                         ),
                     }
-                    for spec in container.agents
+                    for spec in visible
                 ],
                 "engineer_workspaces": engineer_elsewhere,
                 "custom_agents": await _custom_agents_summary(caller),
@@ -2649,6 +2663,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         revoke = bool(payload.revoke_devices) if payload is not None else False
         user_id = caller.user_id
 
+        # Schedules first, so none creates a task behind the cancellations below (ADR-087 section 8). Only
+        # the caller's own: a team agent's schedule is paused from its page.
+        schedules_paused, schedules_failed = 0, False
+        try:
+            schedules_paused = await pause_all(
+                container.agent_schedules, container.clock, user_id.value, reason="stop_all")
+        except Exception:
+            schedules_failed = True
+            logger.warning("pausing schedules failed", exc_info=True)
+        # After the pause, before the cancellations: a firing that is mid-admission then cancels its own task.
+        await container.cache_backend.incr(stop_mark_key(user_id.value), ttl_s=3600)
+
         # The HTTP task queue (ADR-043) is a separate system: its queued, scheduled, waiting and
         # running tasks of this person all end up cancelled (owner decision D-5). Swept first, so a
         # running task is counted as running and not as whatever the turn stop leaves behind.
@@ -2708,6 +2734,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                     "tasks_cancelled_by_status": tasks_by_status,
                     "tasks_cancel_failed": tasks_failed,
                     "desktop_sessions_closed": sessions_closed,
+                    "schedules_paused": schedules_paused, "schedules_pause_failed": schedules_failed,
                     "revoke_devices": revoke,
                     "devices_revoked": len(devices.get("revoked", [])),
                 },
@@ -2728,6 +2755,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "tasks_cancelled_by_status": tasks_by_status,
             "tasks_cancel_failed": tasks_failed,
             "desktop_sessions_closed": sessions_closed,
+            "schedules_paused": schedules_paused,
+            "schedules_pause_failed": schedules_failed,
             "devices": devices,
         })
 
@@ -2774,6 +2803,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         """Cancel one background sub-task. A finished one is returned unchanged; another person's id is
         indistinguishable from one that does not exist."""
         _refuse_service_key(caller, "cancel a person's background task")
+        await enforce_rate_limit(request, caller, "cancel")
         task = await _subtasks().cancel(caller.user_id.value, task_id)
         if task is None:
             raise NotFoundError("no such background task")
@@ -3128,7 +3158,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         for other filters is a 422). ``agent`` is a built-in id or ``custom:<id>``."""
         await enforce_rate_limit(request, caller, "read")
         from ..domain.agent_runs import run_metrics
-        from .agent_runs import decode_run_cursor, encode_run_cursor, run_list_fingerprint
+        from .agent_runs import decode_run_cursor, encode_run_cursor, reconciled, run_list_fingerprint
 
         store = getattr(container, "agent_runs", None)
         if store is None or caller.is_service:
@@ -3139,7 +3169,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             caller.user_id, agent_id=agent, status=status, limit=limit + 1, since=since, until=until,
             retry_of=retry_of, before=before,
         ))
-        page, more = runs[:limit], len(runs) > limit
+        page, more = [await reconciled(container, r) for r in runs[:limit]], len(runs) > limit
         next_cursor = (
             encode_run_cursor(fingerprint, created_at=page[-1].created_at, run_id=page[-1].id.value)
             if more else None
@@ -3167,6 +3197,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         run = await store.get_run(ident, user_id=caller.user_id) if store is not None else None
         if run is None:
             raise HTTPException(status_code=404, detail="run not found")
+        from .agent_runs import reconciled
+
+        run = await reconciled(container, run)
         steps = await store.list_steps(ident, user_id=caller.user_id)
         return JSONResponse(
             content={
@@ -3201,6 +3234,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 # Circuit-breaker state above is this worker's own (INT-004); pins below are
                 # shared, re-read here so every worker reports the same thing.
                 "providers_scope": "worker",
+                # Who answers a chat when the main provider cannot, and each daily cap's use.
+                "chat_backups": container.router.backups.snapshot(),
+                "daily_spend": container.router.spend.snapshot(),
                 "worker_pid": os.getpid(),
                 "prompts": await _shared_prompt_inventory(),
                 "tools": container.tools.describe(),
@@ -3581,6 +3617,18 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
     )
 
+    from .model_choices import register_model_choice_ops
+
+    # 2026-12-24: the model picker's price line and hidden models (console, Super Admin).
+    register_model_choice_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+    )
+
     from .admin_pricing import register_pricing_ops
 
     # WP-17: prices, VAT, sales and workspace discounts, edited from the console (D-BILL-18..25).
@@ -3614,7 +3662,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .agents import register_agent_ops
 
     register_agent_ops(
-        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
         JSONResponse=JSONResponse,
     )
 
@@ -3711,7 +3759,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .permissions import register_permission_routes
 
     register_permission_routes(
-        router, container, principal=principal, idempotent=idempotent, Depends=Depends,
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request, paid=permissions_paid,
     )
 
@@ -3720,6 +3768,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     register_tool_preapproval_routes(
         router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
         JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit, Request=Request,
+    )
+
+    from .agent_schedules import register_agent_schedule_routes
+
+    register_agent_schedule_routes(
+        router, container, principal=principal, idempotent=idempotent, granted=granted, Depends=Depends,
+        engineer_granted=engineer_granted, JSONResponse=JSONResponse, enforce_rate_limit=enforce_rate_limit,
+        Request=Request,
     )
 
     from .approvals import register_approval_ops
@@ -3918,9 +3974,19 @@ def build_app(
         refresh = getattr(container, "start_provider_health_refresh", None)
         if refresh is not None:
             refresh()
+        # Agent schedules (ADR-087) fire from the gateway: it alone can derive an owner's identity.
+        tasks_settings = container.settings.agent_tasks
+        firer = getattr(container, "agent_schedule_firer", None)
+        if firer is not None and tasks_settings.enabled and tasks_settings.schedules_enabled:
+            app.state.schedule_ticker = asyncio.create_task(
+                firer.run(tasks_settings.schedules_tick_s), name="agent-schedules")
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
+        ticker = getattr(app.state, "schedule_ticker", None)
+        if ticker is not None:
+            ticker.cancel()
+            await asyncio.gather(ticker, return_exceptions=True)
         # uvicorn sends lifespan shutdown only after its graceful drain
         # (--timeout-graceful-shutdown) has let in-flight requests and streams finish, so closing
         # the pools and clients here cannot pull them out from under a live turn (R2.7).

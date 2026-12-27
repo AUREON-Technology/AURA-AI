@@ -15,7 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import re
-from typing import Any, AsyncIterator, Mapping, Sequence
+from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ...domain.errors import ProviderError, TimeoutError as AuraTimeoutError
 from ...domain.images import ImageInput
@@ -28,7 +28,7 @@ from ...domain.llm import (
 )
 from ...domain.messages import Conversation, Message, Role, TrustChannel
 from ...ports.llm import HealthStatus
-from ..quota import retry_after_seconds
+from ..quota import rate_limit_kind, retry_after_seconds
 
 __all__ = ["BaseProvider", "http_client", "WireMessage", "flatten_conversation", "attach_images"]
 
@@ -202,6 +202,7 @@ class BaseProvider:
         #: (`AURA_PROVIDER_<NAME>_HEALTH_TIMEOUT_S`) for a provider that sleeps.
         self._health_timeout_s = health_timeout_s
         self._client: Any = None
+        self._rate_observer: Callable[[str, Any], None] | None = None
 
     @property
     def name(self) -> str:
@@ -210,6 +211,15 @@ class BaseProvider:
     @property
     def capabilities(self) -> ProviderCapabilities:
         return self._capabilities
+
+    def observe_rate_limits(self, observer: Callable[[str, Any], None]) -> None:
+        """Hand every reply's headers to ``observer(name, headers)``. Hosted APIs say on each one
+        how many requests are left; the router's quota tracker is where that is used."""
+        self._rate_observer = observer
+
+    def _note_rate_limits(self, response: Any) -> None:
+        if self._rate_observer is not None:
+            self._rate_observer(self._name, getattr(response, "headers", None))
 
     # -- client lifecycle --------------------------------------------------------------
 
@@ -294,7 +304,7 @@ class BaseProvider:
                 "body": body,
                 "operation": operation,
                 **({"error_code": code} if code else {}),
-                **_rate_limit_details(response.status_code, response),
+                **_rate_limit_details(response.status_code, response, full[:16_384]),
             },
         )
 
@@ -350,8 +360,9 @@ class BaseProvider:
         raise NotImplementedError
 
 
-def _rate_limit_details(status: int | None, response: Any) -> dict[str, Any]:
-    """For a ``429``, how long the provider asked us to wait (ADR-030 Phase 2).
+def _rate_limit_details(status: int | None, response: Any, body: str = "") -> dict[str, Any]:
+    """For a ``429``, how long the provider asked us to wait (ADR-030 Phase 2), and which of its
+    limits it named (a fixed word such as ``requests_per_day``, never its own text).
 
     Carried in ``ProviderError.details`` so the router can bench the provider until the reset
     the provider named, instead of guessing or counting the ``429`` as a health failure.
@@ -359,7 +370,11 @@ def _rate_limit_details(status: int | None, response: Any) -> dict[str, Any]:
     if status != 429:
         return {}
     seconds = retry_after_seconds(getattr(response, "headers", None))
-    return {} if seconds is None else {"retry_after_s": round(seconds, 3)}
+    kind = rate_limit_kind(body)
+    return {
+        **({} if seconds is None else {"retry_after_s": round(seconds, 3)}),
+        **({} if kind is None else {"limit": kind}),
+    }
 
 
 def system_message(content: str) -> Message:

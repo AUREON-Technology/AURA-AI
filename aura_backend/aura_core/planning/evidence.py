@@ -51,12 +51,14 @@ from ..observability.logging import get_logger
 
 __all__ = [
     "EVIDENCE_KINDS",
+    "EVIDENCE_REQUEST_SCHEMA",
     "EVIDENCE_SCHEMA",
     "EvidenceAssessor",
     "EvidenceDecision",
     "EvidenceInput",
     "derive_decision",
     "has_freshness_cue",
+    "is_small_talk",
     "looks_self_contained",
     "results_support_query",
     "safe_query",
@@ -74,11 +76,22 @@ EVIDENCE_SCHEMA: Mapping[str, Any] = {
         "freshness": {"type": "boolean", "description": "the answer may have changed since training"},
         "evidence_sufficient": {"type": "boolean", "description": "the evidence below supports an answer"},
         "conversation_sufficient": {"type": "boolean", "description": "all that is needed is already present"},
+        "public": {"type": "boolean", "description": "the answer is a public, world fact, not the person's own data"},
         "kind": {"type": "string", "enum": list(EVIDENCE_KINDS)},
         "reason": {"type": "string", "description": "one short sentence"},
         "query": {"type": "string", "description": "what to search for, or empty"},
     },
     "required": ["freshness", "evidence_sufficient", "conversation_sufficient", "kind", "reason"],
+}
+
+#: The same shape as it is *asked for*: every property required and no other allowed, because a strict
+#: structured-output API refuses any looser schema. With ``public`` and ``query`` optional the live
+#: provider answered assessments with a 400, and no question was judged to need research (2026-12-24).
+#: The answer is still checked against :data:`EVIDENCE_SCHEMA`, so a model that omits one is accepted.
+EVIDENCE_REQUEST_SCHEMA: Mapping[str, Any] = {
+    **EVIDENCE_SCHEMA,
+    "required": list(EVIDENCE_SCHEMA["properties"]),
+    "additionalProperties": False,
 }
 
 _MAX_QUERY_CHARS = 200
@@ -107,6 +120,11 @@ class EvidenceDecision:
     freshness: bool | None = None
     evidence_sufficient: bool | None = None
     conversation_sufficient: bool | None = None
+    #: The answer concerns public facts, not the person's own records, documents or accounts. Only a
+    #: public question may be sent to the web (the query leaves the building), and only a public
+    #: question may be handed to research after a tool came back empty. ``True`` when the model said
+    #: nothing; a model that says ``false`` keeps a private question off the web.
+    public_answerable: bool = True
     source: str = "skipped"
     detail: str = ""
 
@@ -187,7 +205,12 @@ def derive_decision(
         in_conversation = False
         detail = "conversation_stale"
 
-    needs = (not in_conversation) and (fresh or not sufficient or kind_said == "verification")
+    public = raw.get("public", True) is not False
+    needs = (
+        public and (not in_conversation) and (fresh or not sufficient or kind_said == "verification")
+    )
+    if not public:
+        detail = detail or "private"
     if not needs:
         kind = "none"
     elif fresh:
@@ -203,7 +226,7 @@ def derive_decision(
     return EvidenceDecision(
         needs_research=needs, kind=kind, reason=_clip(str(raw.get("reason") or ""), _MAX_REASON_CHARS),
         query=query, freshness=fresh, evidence_sufficient=sufficient,
-        conversation_sufficient=in_conversation, source="model", detail=detail,
+        conversation_sufficient=in_conversation, public_answerable=public, source="model", detail=detail,
     )
 
 
@@ -263,6 +286,29 @@ _TRANSFORM = re.compile(
     r"ترجم|اعد صياغة|أعد صياغة|لخص|لخّص|اكتب|اكتبلي|صحح)\b",
     re.IGNORECASE,
 )
+
+
+#: One courtesy phrase, in the folded form :func:`fold_arabic` gives. English, MSA and Egyptian.
+_COURTESY = (
+    r"(?:hi|hello|hey(?: there)?|thanks?(?: a lot| so much)?|thank you(?: (?:so|very) much)?|"
+    r"ok(?:ay)?|sure|great|perfect|cool|nice|bye|good ?bye|see you(?: (?:later|soon|tomorrow))?|"
+    r"good (?:morning|afternoon|evening|night)|how are you(?: doing)?(?: today)?|you too|welcome|"
+    r"مرحبا|اهلا(?: وسهلا| بيك)?|هلا|هاي|سلام|السلام عليكم(?: ورحمه الله(?: وبركاته)?)?|وعليكم السلام|"
+    r"صباح (?:الخير|النور|الفل)|مساء (?:الخير|النور|الفل)|تصبح علي خير|مع السلامه|"
+    r"شكرا(?: (?:جزيلا|جدا|ليك|لك|اوي|قوي))?|متشكر(?:ه)?(?: (?:جدا|اوي|قوي))?|تسلم(?: ايدك)?|"
+    r"تمام(?: كده)?|اوكي|حاضر|ماشي|طيب|عفوا|العفو|حلو|جميل|ممتاز|"
+    r"عامل(?:ه)? ايه|ازيك|اخبارك(?: ايه)?|كيف حالك|كيفك|الحمد لله|"
+    r"aura|اورا|يا باشا|يا صديقي)"
+)
+_SMALL_TALK = re.compile(rf"^\W*{_COURTESY}(?:[\W_]+(?:و)?{_COURTESY})*\W*$", re.IGNORECASE)
+
+
+def is_small_talk(message: str) -> bool:
+    """Whether ``message`` is nothing but greetings, thanks and the like, so nothing in a library
+    could help answer it. Every word has to belong to such a phrase: "thanks, what is a nonce?" and
+    "تمام، اشرح لي الدرس" are not small talk. ``False`` only means "search as usual"."""
+    text = (message or "").strip()
+    return len(text) <= 120 and bool(_SMALL_TALK.match(fold_arabic(text)))
 
 
 def looks_self_contained(message: str) -> bool:
@@ -387,7 +433,7 @@ class EvidenceAssessor:
             rendered = self._prompts.render("task.evidence_assessment", {
                 "message": _clip(message, 600), "evidence": evidence.render(), "today": today,
             })
-            hint = self._schema_hint(EVIDENCE_SCHEMA) if self._schema_hint else None
+            hint = self._schema_hint(EVIDENCE_REQUEST_SCHEMA) if self._schema_hint else None
             request = CompletionRequest(
                 conversation=Conversation.of([Message.user(rendered.text)]),
                 sampling=SamplingParams(temperature=0.0, max_output_tokens=160),

@@ -17,9 +17,11 @@ import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
+import 'package:aura_client/core/platform/open_chat_memory.dart';
 import 'package:aura_client/core/platform/page_lifecycle.dart';
 import 'active_agent.dart';
 import 'chat_connection_error.dart';
+import 'chat_opening.dart';
 import 'live_command_output.dart';
 import 'pending_action_types.dart';
 import 'server_approvals.dart';
@@ -492,6 +494,8 @@ class ChatRepository {
   /// otherwise whether the turn got an answer: false too when it ended as a connection failure
   /// ([kChatConnectionErrorPrefix], the bubble with Retry). [onAccepted] runs once the send has
   /// passed the in-flight gate and saved its rows, before the request goes out.
+  /// [replacing] names the rows this turn takes the place of (a retry's failed turn); they go in the
+  /// same transaction that saves its own.
   Future<bool> sendChatMessage({
     required String conversationId,
     required String userContent,
@@ -523,6 +527,7 @@ class ChatRepository {
     // "Always allow"). One send only, like [remoteLinkId].
     List<ApprovalRemember> remember = const [],
     Future<void> Function()? onAccepted,
+    List<String> replacing = const [],
   }) async {
     if (_claimingSend.contains(conversationId) || _isStreaming(conversationId)) {
       debugPrint("[ChatRepository] ignoring send while a stream is already in flight");
@@ -537,6 +542,7 @@ class ChatRepository {
     final effectiveIsolation = desktopTaskIsolation || _isolatedConversations.contains(conversationId);
     final String assistantMsgId;
     final String activeAgentId;
+    final ChatModelChoice picked;
 
     try {
       _ref.read(pendingActionsProvider(conversationId).notifier).clear();
@@ -544,57 +550,66 @@ class ChatRepository {
       // here -- a new message must not silently discard a still-unresolved earlier turn's pending
       // calls. `confirmPendingCalls`/`rejectPendingCalls` remove entries as they resolve.
 
-      if (persistUserMessage) {
-        final userMsgId = _uuid.v4();
-        // Before the insert, so the bubble's first frame already has its thumbnails.
-        _ref.read(sentChatImagesProvider.notifier).remember(userMsgId, images);
+      assistantMsgId = _uuid.v4();
+      activeAgentId = agentId ?? _ref.read(activeAgentIdProvider);
+      picked = await _ref.read(chatModelChoiceStoreProvider).load(conversationId);
+      // One transaction, so a retry swaps the failed turn for its resend in a single step: written
+      // apart, the transcript showed the question twice and the old error card beside the new reply.
+      await _db.transaction(() async {
+        for (final id in replacing) {
+          await (_db.delete(_db.messages)..where((m) => m.id.equals(id))).go();
+          await _enqueueDelete(id);
+        }
+        if (persistUserMessage) {
+          final userMsgId = _uuid.v4();
+          // Before the insert, so the bubble's first frame already has its thumbnails.
+          _ref.read(sentChatImagesProvider.notifier).remember(userMsgId, images);
+          await _db.into(_db.messages).insert(
+            MessagesCompanion.insert(
+              id: userMsgId,
+              conversationId: conversationId,
+              role: "user",
+              // The bytes stay in memory for this one request (ADR-031); the transcript keeps the
+              // same marker the server's session history does.
+              content: images.isEmpty
+                  ? userContent
+                  : '$userContent\n${imagesAttachedNote(images.length)}',
+              createdAt: DateTime.now(),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+          await _enqueueUpsert(userMsgId);
+          // Writing in an archived chat brings it back to the list, where the conversation now is.
+          await _unarchiveOnActivity(conversationId);
+        }
+
+        // 2. Save Placeholder Assistant Message
         await _db.into(_db.messages).insert(
           MessagesCompanion.insert(
-            id: userMsgId,
+            id: assistantMsgId,
             conversationId: conversationId,
-            role: "user",
-            // The bytes stay in memory for this one request (ADR-031); the transcript keeps the
-            // same marker the server's session history does.
-            content: images.isEmpty
-                ? userContent
-                : '$userContent\n${imagesAttachedNote(images.length)}',
+            role: "assistant",
+            content: "",
+            modelUsed: Value(activeAgentId),
+            agentId: Value(activeAgentId),
+            // Where the turn runs, from the start: a turn that fails before `done` is retried in the
+            // same folder and worktree, after a restart too (F2).
+            // Always written (W-10): `inProgress` is what lets a restart tell a reply that was cut
+            // off by a closed tab from one that finished.
+            turnMetaJson: Value(
+              TurnMeta(
+                workspaceRoot: effectiveRoot,
+                desktopTaskIsolation: effectiveIsolation,
+                inProgress: true,
+                continuesAgent: continuesAgent,
+              ).encode(),
+            ),
             createdAt: DateTime.now(),
             updatedAt: Value(DateTime.now()),
           ),
         );
-        await _enqueueUpsert(userMsgId);
-        // Writing in an archived chat brings it back to the list, where the conversation now is.
-        await _unarchiveOnActivity(conversationId);
-      }
-
-      // 2. Save Placeholder Assistant Message
-      assistantMsgId = _uuid.v4();
-      activeAgentId = agentId ?? _ref.read(activeAgentIdProvider);
-      await _db.into(_db.messages).insert(
-        MessagesCompanion.insert(
-          id: assistantMsgId,
-          conversationId: conversationId,
-          role: "assistant",
-          content: "",
-          modelUsed: Value(activeAgentId),
-          agentId: Value(activeAgentId),
-          // Where the turn runs, from the start: a turn that fails before `done` is retried in the
-          // same folder and worktree, after a restart too (F2).
-          // Always written (W-10): `inProgress` is what lets a restart tell a reply that was cut
-          // off by a closed tab from one that finished.
-          turnMetaJson: Value(
-            TurnMeta(
-              workspaceRoot: effectiveRoot,
-              desktopTaskIsolation: effectiveIsolation,
-              inProgress: true,
-              continuesAgent: continuesAgent,
-            ).encode(),
-          ),
-          createdAt: DateTime.now(),
-          updatedAt: Value(DateTime.now()),
-        ),
-      );
-      await _enqueueUpsert(assistantMsgId);
+        await _enqueueUpsert(assistantMsgId);
+      });
 
       // 3. Stream against the v3 kernel. Conversation history is loaded server-side
       // from episodic memory keyed by session_id. SSE errors stay a retry bubble;
@@ -649,6 +664,7 @@ class ChatRepository {
         workspaceRoot: effectiveRoot,
         desktopTaskIsolation: effectiveIsolation,
         continuesAgent: continuesAgent,
+        pickedModel: picked.model == null ? null : picked.name ?? picked.model,
       );
 
       if (approvalIds.isNotEmpty) {
@@ -687,19 +703,27 @@ class ChatRepository {
         );
       } else if (sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired ||
           sseOutcome.outcome == _SseSendOutcome.modelUnavailable) {
-        final needsConfirm = sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired;
-        await _updateMessageText(
-          assistantMsgId,
-          needsConfirm ? kChatModelOverrideNeededText : kChatModelUnavailableText,
+        final details = sseOutcome.details;
+        final refusal = ChatModelRefusal.from(
+          needsConfirmation: sseOutcome.outcome == _SseSendOutcome.modelOverrideRequired,
+          provider: picked.model ?? '',
+          name: picked.name,
+          details: details,
         );
-        modelPrompt = ChatModelPrompt.fromRefusal(
-          kind: needsConfirm ? ChatModelPromptKind.overrideRequired : ChatModelPromptKind.unavailable,
-          conversationId: conversationId,
-          messageId: assistantMsgId,
-          fallbackProvider:
-              (await _ref.read(chatModelChoiceStoreProvider).load(conversationId)).model ?? '',
-          details: sseOutcome.details,
-        );
+        if (refusal.reason == ChatModelRefusal.private && details is Map && details['override_allowed'] == true) {
+          await _updateMessageText(assistantMsgId, kChatModelOverrideNeededText);
+          modelPrompt = ChatModelPrompt(
+            conversationId: conversationId,
+            messageId: assistantMsgId,
+            provider: refusal.provider,
+            name: refusal.name,
+            ceiling: details['ceiling']?.toString(),
+            classification: details['data_classification']?.toString(),
+          );
+        } else {
+          await _updateMessageText(assistantMsgId, refusal.toText());
+          if (refusal.reason == 'not_offered') await _forgetModel(conversationId, refusal.provider);
+        }
       } else if (sseOutcome.outcome == _SseSendOutcome.quotaExhausted) {
         await _updateMessageText(assistantMsgId, engineerLimitReachedText(sseOutcome.details));
       } else if (sseOutcome.outcome == _SseSendOutcome.approvalExpired) {
@@ -712,11 +736,7 @@ class ChatRepository {
         // A machine code, never exception or server prose (W-12): this row is synced to every
         // device, and the bubble renders its own localized copy. `message` here is the error's
         // code (`unreachable`, `http_503`, `user_concurrency_limit`); the prose is in telemetry.
-        final code = sseOutcome.message;
-        await _updateMessageText(
-          assistantMsgId,
-          code == null || code.isEmpty ? kChatConnectionErrorMessage : '$kChatConnectionErrorPrefix: $code',
-        );
+        await _updateMessageText(assistantMsgId, chatConnectionErrorText(sseOutcome.message, sseOutcome.details));
       }
     } finally {
       await _settleTurn(assistantMsgId);
@@ -778,15 +798,8 @@ class ChatRepository {
         workspaceRoot: meta.workspaceRoot,
         desktopTaskIsolation: meta.desktopTaskIsolation,
         confirmModelOverride: confirmModelOverride,
-        onAccepted: () async {
-          accepted = true;
-          await (_db.delete(_db.messages)..where((m) => m.id.equals(errorMessageId))).go();
-          await _enqueueDelete(errorMessageId);
-          if (ownUser != null) {
-            await (_db.delete(_db.messages)..where((m) => m.id.equals(ownUser.id))).go();
-            await _enqueueDelete(ownUser.id);
-          }
-        },
+        replacing: [errorMessageId, if (ownUser != null) ownUser.id],
+        onAccepted: () async => accepted = true,
       );
       return accepted;
     } finally {
@@ -1166,6 +1179,15 @@ class ChatRepository {
     }
   }
 
+  /// The model this chat was set to is not offered any more: the chat goes back to Automatic, and so
+  /// do new chats if they were set to start with it. Nothing is sent; the card asks first.
+  Future<void> _forgetModel(String conversationId, String model) async {
+    await _ref.read(chatModelChoiceProvider(conversationId).notifier).choose(ChatModelChoice.automatic);
+    if ((await _ref.read(chatModelChoiceStoreProvider).loadForNewChats()).model == model) {
+      await _ref.read(chatModelForNewChatsProvider.notifier).set(ChatModelChoice.automatic);
+    }
+  }
+
   Future<_SseResult> _sendViaSse({
     required String message,
     required String sessionId,
@@ -1179,6 +1201,7 @@ class ChatRepository {
     String? workspaceRoot,
     bool desktopTaskIsolation = false,
     String? continuesAgent,
+    String? pickedModel,
   }) async {
     final stopwatch = Stopwatch()..start();
     String displayText = "";
@@ -1190,6 +1213,7 @@ class ChatRepository {
       desktopTaskIsolation: desktopTaskIsolation,
       inProgress: true,
       continuesAgent: continuesAgent,
+      pickedModel: pickedModel,
     );
     final steps = <TurnStep>[];
     final loopNotes = <String>[];
@@ -1359,7 +1383,7 @@ class ChatRepository {
               modelUsed: "server-sse",
               errorMessage: event.message,
             );
-            return _SseResult(_SseSendOutcome.failed, event.errorKind ?? 'stream_error');
+            return _SseResult(_SseSendOutcome.failed, event.errorKind ?? 'stream_error', event.details);
           case SseEventKind.done:
             sawDone = true;
             if (citations.isEmpty && (event.citations ?? []).isNotEmpty) {
@@ -1381,6 +1405,7 @@ class ChatRepository {
               workspaceRoot: workspaceRoot,
               desktopTaskIsolation: desktopTaskIsolation,
               continuesAgent: continuesAgent,
+              pickedModel: pickedModel,
               // The message id doubles as this turn's scoping key for pending confirmations --
               // stable even when the backend's own `turn_id` is absent (an un-upgraded backend).
               turnId: done.turnId ?? assistantMsgId,
@@ -1414,6 +1439,10 @@ class ChatRepository {
               meta = meta.copyWith(loopNotes: List.of(loopNotes));
               await _updateMessageTurnMeta(assistantMsgId, meta);
             }
+            break;
+          case SseEventKind.backup:
+            meta = meta.copyWith(smallBackup: true);
+            await _updateMessageTurnMeta(assistantMsgId, meta);
             break;
           case SseEventKind.unknown:
             debugPrint("[ChatRepository] ignoring unrecognised SSE frame type: ${event.unknownType}");
@@ -1464,7 +1493,7 @@ class ChatRepository {
         modelUsed: "server-sse",
         errorMessage: e.message,
       );
-      return _SseResult(_SseSendOutcome.failed, e.error);
+      return _SseResult(_SseSendOutcome.failed, e.error, e.details);
     } catch (e) {
       debugPrint("[ChatRepository] SSE path failed: $e");
       // Includes the idle timeout (`ChatStreamIdleTimeoutException`) after a partial answer.
@@ -1732,11 +1761,33 @@ final latestAssistantMessageIdProvider = StreamProvider.autoDispose.family<Strin
   retry: (_, _) => null,
 );
 
-// Active Conversation session ID
+/// The open conversation. An app start opens a new, empty one ([newConversationId]), unless it is a
+/// page refresh or a restart that goes back to a chat ([chatToReopenProvider]). Signing out calls
+/// [startNew], so whoever signs in next starts on a new one.
+///
+/// It used to start on one fixed chat, `default_session` ("Default Workspace"), which is now a chat
+/// like any other.
 class ActiveConversation extends Notifier<String> {
   @override
-  String build() => 'default_session';
-  void setSession(String id) => state = id;
+  String build() {
+    final start = ref.read(chatToReopenProvider).take();
+    final id = start?.id ?? newConversationId();
+    if (start == null || start.isNew) startNewChat(ref, id);
+    rememberOpenChat(id);
+    return id;
+  }
+
+  void setSession(String id) {
+    rememberOpenChat(id);
+    state = id;
+  }
+
+  /// Opens a new, empty chat.
+  void startNew() {
+    final id = newConversationId();
+    startNewChat(ref, id);
+    setSession(id);
+  }
 }
 
 final activeConversationIdProvider = NotifierProvider<ActiveConversation, String>(() {

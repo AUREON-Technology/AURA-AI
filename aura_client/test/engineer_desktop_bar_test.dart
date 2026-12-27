@@ -26,6 +26,7 @@ import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/chat_page.dart';
@@ -553,14 +554,14 @@ void main() {
     await tester.runAsync(() async {
       await db.into(db.messages).insert(MessagesCompanion.insert(
             id: 'u1',
-            conversationId: 'default_session',
+            conversationId: 'waiting',
             role: 'user',
             content: 'write main.py',
             createdAt: DateTime.now().subtract(const Duration(minutes: 5, seconds: 1)),
           ));
       await db.into(db.messages).insert(MessagesCompanion.insert(
             id: 'a1',
-            conversationId: 'default_session',
+            conversationId: 'waiting',
             role: 'assistant',
             content: '',
             agentId: const Value('engineer'),
@@ -575,6 +576,11 @@ void main() {
           ));
     });
     final container = await pumpChat(tester, _Backend(_available()), agentId: 'orchestrator');
+
+    // The restart opened a new chat; the one that waits is a tap away.
+    expect(find.text(_l10n.chatConfirmRunCommand), findsNothing);
+    container.read(activeConversationIdProvider.notifier).setSession('waiting');
+    await settle(tester);
 
     expect(find.text(_l10n.chatConfirmRunCommand), findsOneWidget);
     expect(find.text(_l10n.chatAwaitingConfirmation), findsOneWidget);

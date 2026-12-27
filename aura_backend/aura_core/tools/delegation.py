@@ -40,6 +40,7 @@ from ..agents.handoff import (
 from ..agents.registry import AgentRegistry
 from ..agents.tasks import AgentTaskLimitError, AgentTaskManager, TaskResult
 from ..domain.caller_context import CallerContext
+from ..domain.companies import is_company_capability
 from ..domain.connectors import CONNECTOR_TOKEN_PREFIX
 from ..llm.sensitivity import current_data_scope
 from ..domain.errors import ToolExecutionError
@@ -615,7 +616,12 @@ def _build_handoff_tools(handoffs: HandoffStore) -> list[Tool]:
 
 
 def _target_ids(agents: AgentRegistry) -> tuple[str, ...]:
-    return tuple(sorted(spec.id for spec in agents if spec.id != "orchestrator"))
+    """Every persona but the orchestrator, and but the companies' own agents (ADR-086). Those need a
+    capability held only on their company's routes, whose agents have no delegation, so nobody could
+    use one here -- and this enum is in everybody's tool list, where a role agent's id would say
+    something about a company its reader is not in."""
+    return tuple(sorted(spec.id for spec in agents if spec.id != "orchestrator"
+                        and not any(is_company_capability(c) for c in spec.required_capabilities)))
 
 
 class _LiveTargetsTool:

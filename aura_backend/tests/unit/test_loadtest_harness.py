@@ -117,6 +117,9 @@ class TestClassification:
             cls.kind: cls.http_status
             for cls in vars(errors).values()
             if isinstance(cls, type) and issubclass(cls, errors.AuraError) and cls is not errors.AuraError
+            # The class that names the kind. A subclass may keep it with a status of its own
+            # (ModelNotOfferedError: model_unavailable, 409).
+            and "kind" in vars(cls)
         }
         for kind, status in declared.items():
             assert ERROR_KIND_STATUS.get(kind) == status, kind

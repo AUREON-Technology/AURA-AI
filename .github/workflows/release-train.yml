@@ -26,7 +26,8 @@ name: Release Train
 # One-time setup (owner): see docs/guides/app-updates.md "Owner setup". In short: an environment
 # named `release-train` (no reviewers needed) holding the secret DESKTOP_UPDATE_SIGNING_KEY, and
 # the repository variable DESKTOP_UPDATE_PUBLIC_KEY with its public half. Without the public key
-# the train refuses to publish, because builds that cannot verify an update would never update.
+# nothing is published, because builds that cannot verify an update would never update: a deploy's
+# train is skipped with a notice, and a manual run fails.
 # Pause the train: repository variable AURA_AUTO_RELEASE=off.
 
 on:
@@ -129,6 +130,11 @@ jobs:
             no "this commit changes none of the apps"
           fi
           if [ -z "$UPDATE_PUBLIC_KEY" ]; then
+            # After a deploy this is "not set up yet", not a failure: Railway's "Wait for CI" counts a
+            # failed run on the live commit, and then skips every restart for a changed setting.
+            if [ "$EVENT" = "deployment_status" ]; then
+              no "repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set; nothing publishes until it is (docs/guides/app-updates.md, Owner setup)"
+            fi
             echo "::error::Repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set. Builds without it can never verify an update, so the train refuses to publish them. See docs/guides/app-updates.md, Owner setup."
             exit 1
           fi

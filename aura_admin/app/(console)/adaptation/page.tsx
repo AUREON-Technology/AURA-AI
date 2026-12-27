@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { JobRow } from "@/components/adaptation-job";
+import { useCompany } from "@/components/company-context";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow, TableSkeleton } from "@/components/ui/table";
 import {
   ACTIVE_JOB,
+  companyBase,
   startJob,
   useJob,
   type AdaptationJob,
@@ -41,6 +43,7 @@ function hours(seconds: number): string {
 /** Register a source: the gateway stores the secret in its vault and opens an approval. */
 function AddSourceDialog({ onAdded }: { onAdded: () => void }) {
   const { t, errorText } = useI18n();
+  const base = companyBase(useCompany());
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ id: "", kind: "postgres", display_name: "", endpoint: "", user: "", secret: "" });
   const [error, setError] = useState<unknown>(null);
@@ -61,7 +64,7 @@ function AddSourceDialog({ onAdded }: { onAdded: () => void }) {
         options: form.kind === "postgres" ? { user: form.user.trim(), sslmode: "require" } : {},
       };
       if (form.secret) body.secret = form.secret;
-      await api("/admin/connectors", { method: "POST", body: JSON.stringify(body) });
+      await api(`${base}/connectors`, { method: "POST", body: JSON.stringify(body) });
       setForm({ id: "", kind: "postgres", display_name: "", endpoint: "", user: "", secret: "" });
       setOpen(false);
       onAdded();
@@ -129,6 +132,8 @@ function AddSourceDialog({ onAdded }: { onAdded: () => void }) {
 
 export default function ProjectFactorySources() {
   const { t, errorText } = useI18n();
+  const company = useCompany();
+  const base = companyBase(company);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [connectors, setConnectors] = useState<Connector[]>([]);
   const [health, setHealth] = useState<Record<string, ConnectorHealth>>({});
@@ -139,9 +144,9 @@ export default function ProjectFactorySources() {
 
   const load = useCallback(() => {
     Promise.all([
-      api<Overview>("/admin/adaptation/overview"),
-      api<{ connectors: Connector[] }>("/admin/connectors"),
-      api<{ approvals: Approval[] }>("/admin/approvals?status=approved&kind=connector_registration").catch(() => ({
+      api<Overview>(`${base}/adaptation/overview`),
+      api<{ connectors: Connector[] }>(`${base}/connectors`),
+      api<{ approvals: Approval[] }>(`${base}/approvals?status=approved&kind=connector_registration`).catch(() => ({
         approvals: [] as Approval[],
       })),
     ])
@@ -153,9 +158,10 @@ export default function ProjectFactorySources() {
       })
       .catch(setError)
       .finally(() => setLoaded(true));
-  }, []);
+  }, [base]);
 
   const { job, track } = useJob(
+    company,
     useCallback(
       (finished: AdaptationJob) => {
         setNotice(
@@ -194,7 +200,7 @@ export default function ProjectFactorySources() {
             <Button
               disabled={Boolean(running)}
               onClick={() =>
-                startJob("snapshot")
+                startJob(company, "snapshot")
                   .then(({ job: started }) => {
                     setNotice(null);
                     track(started);
@@ -303,7 +309,7 @@ export default function ProjectFactorySources() {
                       size="sm"
                       variant="ghost"
                       onClick={() =>
-                        api<{ health: ConnectorHealth }>(`/admin/connectors/${encodeURIComponent(c.id)}/health`, { method: "POST" })
+                        api<{ health: ConnectorHealth }>(`${base}/connectors/${encodeURIComponent(c.id)}/health`, { method: "POST" })
                           .then((body) => setHealth({ ...health, [c.id]: body.health }))
                           .catch(setError)
                       }
@@ -318,7 +324,7 @@ export default function ProjectFactorySources() {
                       <Button
                         size="sm"
                         onClick={() =>
-                          api(`/admin/connectors/${encodeURIComponent(c.id)}/request-approval`, { method: "POST" })
+                          api(`${base}/connectors/${encodeURIComponent(c.id)}/request-approval`, { method: "POST" })
                             .then(() => {
                               setNotice(t("factory.sources.approvalRequested", { name: c.display_name }));
                               load();
@@ -336,7 +342,7 @@ export default function ProjectFactorySources() {
                         title={t("factory.sources.turnOffTitle", { name: c.display_name })}
                         confirmText={t("factory.sources.turnOffWord")}
                         onConfirm={async () => {
-                          await api(`/admin/connectors/${encodeURIComponent(c.id)}/disable`, { method: "POST" });
+                          await api(`${base}/connectors/${encodeURIComponent(c.id)}/disable`, { method: "POST" });
                           load();
                         }}
                       >
@@ -349,7 +355,7 @@ export default function ProjectFactorySources() {
                         title={t("factory.sources.activateTitle", { name: c.display_name })}
                         confirmText={t("factory.sources.activateWord")}
                         onConfirm={async () => {
-                          await api(`/admin/connectors/${encodeURIComponent(c.id)}/activate`, {
+                          await api(`${base}/connectors/${encodeURIComponent(c.id)}/activate`, {
                             method: "POST",
                             body: JSON.stringify({ approval_id: grantFor(c.id)?.id }),
                           });

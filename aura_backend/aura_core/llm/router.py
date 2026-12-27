@@ -31,6 +31,14 @@ excluded at planning time and skipped if its budget runs out between planning an
 ``429`` benches the provider until the reset it named and moves on to the next candidate. It
 never counts against the circuit breaker, because "come back in an hour" is not "broken".
 
+Chat backups (``llm/backups.py``, 2026-12-24) are candidates appended after all of the above for a
+person's chat only: providers named in ``AURA_CHAT_BACKUPS``, tried in that module's order once every
+ordinary candidate is excluded or has failed.
+
+Models a person picks (``llm/choices.py``, 2026-12-24): a pinned request is refused as ``not_offered``
+when the model is not on offer, may reach a slot kept to other work, and counts towards the part of that
+provider's daily cap picks may use. A ``pick_only`` provider serves nothing else.
+
 Two rules that are not obvious and matter a great deal:
 
 * **Failover happens only before the first token.** Once a stream has emitted output, switching
@@ -47,13 +55,16 @@ import asyncio
 import contextlib
 import copy
 import logging
+import math
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable, Iterator, Mapping, Sequence
 
 from ..domain.errors import (
     AllProvidersFailedError,
+    ModelNotOfferedError,
     ModelOverrideRequiredError,
     ModelUnavailableError,
     AuraError,
@@ -76,14 +87,23 @@ from ..domain.llm import (
     TokenUsage,
     WorkloadHint,
 )
+from ..domain.messages import Conversation, Message
 from ..context.tokenizer import Tokenizer, tokenizer_for
 from ..observability.tracing import record_span
 from ..ports.llm import LLMProvider
 from .admission import AdmissionController, AdmissionTicket, PoolLimits
+from .backups import (
+    ANSWER_PURPOSES,
+    CHAT_WORKLOADS,
+    OWN,
+    ChatBackups,
+)
+from .choices import ModelChoices
 from .circuit import CircuitBreaker, CircuitState, LatencyTracker, ProviderStats
 from .deadline import time_left
 from .quota import QuotaReservation, QuotaTracker
 from .sensitivity import effective_classification
+from .spend import DailySpend
 from .workload import effective_workload
 
 __all__ = [
@@ -158,8 +178,10 @@ def _pinned_failure(
     *,
     ceiling: str,
     override_allowed: bool,
+    limit: Mapping[str, Any] | None = None,
 ) -> AuraError:
-    """The error for a turn whose pinned model did not answer. Never names another provider."""
+    """The error for a turn whose pinned model did not answer. Never names another provider.
+    ``limit`` says when the model is free again, if only a limit or a budget kept it from answering."""
     reason = decision.excluded.get(pinned)
     if reason is None:
         tried = next((a for a in attempts if a.get("provider") == pinned), None)
@@ -173,9 +195,13 @@ def _pinned_failure(
                 "override_allowed": override_allowed,
             },
         )
+    if reason == "not_offered":
+        return ModelNotOfferedError(
+            "the model you chose is not on offer", details={"provider": pinned, "reason": reason}
+        )
     return ModelUnavailableError(
         f"the model you chose ({pinned}) cannot answer this right now: {reason}",
-        details={"provider": pinned, "reason": reason},
+        details={"provider": pinned, "reason": reason, **(limit or {})},
     )
 
 
@@ -186,6 +212,7 @@ def _exhausted(
     quota: QuotaTracker | None = None,
     pinned: tuple[str, str, bool] | None = None,
     no_local_provider: bool = False,
+    limit: Mapping[str, Any] | None = None,
 ) -> AuraError:
     """The error for a request no provider answered, naming content refusals when there were any.
 
@@ -193,9 +220,15 @@ def _exhausted(
     does, so "the model is not answering, retry" is the wrong thing to tell the user: retrying
     sends the same content to the same refusal. The same holds for ``no_local_provider``: the
     request required a local model and none is configured, whatever its health.
+
+    ``limit`` is set when a provider that could have answered is only out of requests or budget
+    (:meth:`ProviderRouter._limit_details`). It is checked before content refusals: another
+    provider refusing the content does not make the turn unanswerable, only not yet.
     """
     if pinned is not None:
-        return _pinned_failure(pinned[0], decision, attempts, ceiling=pinned[1], override_allowed=pinned[2])
+        return _pinned_failure(
+            pinned[0], decision, attempts, ceiling=pinned[1], override_allowed=pinned[2], limit=limit
+        )
     if no_local_provider:
         return CapabilityUnavailableError(
             f"{message}; require_local was set and no local provider is configured",
@@ -213,6 +246,8 @@ def _exhausted(
             f"{message}; today's token allowance for this user is spent",
             details=quota.user_quota_details(over_allowance),
         )
+    if limit is not None:
+        return AllProvidersFailedError(message, attempts=list(attempts), details=limit)
     refused = sorted(n for n, r in decision.excluded.items() if r in _CONTENT_EXCLUSIONS)
     if refused:
         return CapabilityUnavailableError(
@@ -282,6 +317,10 @@ class RoutingDecision:
     #: The request's effective data classification (ADR-030 §4), so an operator can see why a
     #: hosted provider was skipped.
     data_classification: str = ""
+    #: The candidates that are chat backups, in the order they will be tried (always the last of
+    #: ``candidates``), and those of them that are AURA's own small model.
+    backups: tuple[str, ...] = ()
+    last_resort: tuple[str, ...] = ()
 
     @property
     def primary(self) -> str | None:
@@ -415,6 +454,8 @@ class TurnBudget:
     #: preferred failed or was skipped (audit C2). What the turn's ``fallback_count`` reports:
     #: the kernel hard-coded 0 before, so ``provider_fallback`` never marked a turn degraded.
     fallbacks: int = 0
+    #: The kind of chat backup that wrote this turn's answer (``backups.PAID``/``OWN``), or ``""``.
+    backup: str = ""
     #: The budget of the turn this one was started from (a delegated sub-turn), which is
     #: charged every dollar and token this one spends: the same person is paying for both.
     parent: "TurnBudget | None" = field(default=None, repr=False, compare=False)
@@ -600,6 +641,9 @@ class ProviderRouter:
         default_timeout_s: float = 60.0,
         stream_max_s: float = 0.0,
         allow_classification_override: bool = False,
+        backups: ChatBackups | None = None,
+        spend: DailySpend | None = None,
+        choices: ModelChoices | None = None,
     ) -> None:
         """``default_max_queue``/``default_queue_timeout_s``/``user_max_concurrent`` default to
         the pre-P2.4 behaviour (unbounded wait, no per-user quota). Each capacity group's slot
@@ -676,6 +720,21 @@ class ProviderRouter:
         }
         self._prompt_memo: dict[tuple[int, int], tuple[Any, int]] = {}
         self._quota.track(self._providers)
+        #: Who may answer a chat when none of the ordinary candidates can (none by default).
+        self._backups = backups or ChatBackups()
+        #: Each paid provider's daily dollar cap, over all its work (none by default).
+        self._spend = spend or DailySpend()
+        declared = {name: p.capabilities for name, p in self._providers.items()}
+        self._spend.bind(declared)
+        self._backups.bind(declared)
+        #: Which models a person may pick. ``None`` (a bare router): any configured one.
+        self._choices = choices
+        if choices is not None:
+            choices.bind(declared, spend=self._spend, backups=self._backups)
+        for provider in self._providers.values():
+            observe = getattr(provider, "observe_rate_limits", None)
+            if callable(observe):
+                observe(self._quota.observe_headers)
         #: The last full provider probe, as ``(monotonic time it started, report)``, and the probe
         #: running now. Readiness reads the report instead of calling every provider itself
         #: (``health(max_age_s=...)``); the background refresher keeps it current.
@@ -799,8 +858,15 @@ class ProviderRouter:
         provider: LLMProvider,
         hint: WorkloadHint | None = None,
         classification: DataClassification | None = None,
+        *,
+        chat_backup: bool = False,
     ) -> str | None:
         """Return a rejection reason, or ``None`` if the provider qualifies.
+
+        ``chat_backup`` asks for a provider's part as a chat backup, or as a model the person
+        picked for a chat although its slot is kept to other work: its workload fence, which
+        describes its everyday work, does not apply, and a third party may then receive at most
+        INTERNAL content, whatever ceiling its slot was given for that everyday work.
 
         Every hint-driven check passes a provider that declares nothing, so a configuration
         written before model-level metadata existed filters exactly as it always did.
@@ -813,7 +879,7 @@ class ProviderRouter:
             return "not_pinned"
         # Before anything else content-related: an unhinted request is INTERACTIVE here
         # (DEFAULT_WORKLOAD), so a provider fenced to the Engineer never receives it (WP6a).
-        if not caps.serves_workload(hint.workload):
+        if not chat_backup and not caps.serves_workload(hint.workload):
             return "workload_not_allowed"
         # Before the content rules below: a provider ``require_local`` already ruled out must not
         # be reported as a content refusal, which would make a down local model look permanent.
@@ -836,6 +902,8 @@ class ProviderRouter:
         if hint.min_context and caps.context_window < hint.min_context:
             return "context_window_too_small"
         classification = classification or effective_classification(request)
+        if chat_backup and caps.third_party and not DataClassification.INTERNAL.permits(classification):
+            return "data_classification"
         if not caps.max_data_classification.permits(classification):
             # The one place a ceiling can be passed: this exact provider, named by the person,
             # confirmed by them, with the operator's switch on, and not one that trains on prompts.
@@ -910,15 +978,20 @@ class ProviderRouter:
             + 0.05 * min(resource / 10.0, 1.0)
         )
 
-    def _attempt_timeout(self, request: CompletionRequest) -> tuple[float, bool]:
+    def _attempt_timeout(
+        self, request: CompletionRequest, own_backup: bool = False
+    ) -> tuple[float, bool]:
         """This attempt's deadline, and whether the turn's generation budget set it (PP-06).
 
         The budget only ever shortens an attempt. When it is the binding limit and fires, the
         provider was not given its normal deadline, so the timeout says nothing about its health:
         callers record it as ``turn_deadline``, not as a breaker failure.
+
+        AURA's own backup is exempt from that budget: it is tried because nothing faster is left,
+        and it is known to be slow. ``request`` already carries its own deadline.
         """
         assert request.timeout_s is not None  # filled in by `_with_timeout`
-        left = time_left(self._clock)
+        left = None if own_backup else time_left(self._clock)
         if left is not None and left < request.timeout_s:
             return max(left, 0.0), True
         return request.timeout_s, False
@@ -927,7 +1000,9 @@ class ProviderRouter:
         left = time_left(self._clock)
         return left is not None and left <= 0
 
-    def _next_chunk_wait(self, request: CompletionRequest, started: float) -> float:
+    def _next_chunk_wait(
+        self, request: CompletionRequest, started: float, own_backup: bool = False
+    ) -> float:
         """How long to wait for a stream's next chunk once output has begun (PP-07).
 
         A gap longer than the request's own deadline is a stall, whatever the provider's HTTP
@@ -936,7 +1011,7 @@ class ProviderRouter:
         """
         assert request.timeout_s is not None
         wait = request.timeout_s
-        if self._stream_max_s > 0:
+        if self._stream_max_s > 0 and not own_backup:
             wait = min(wait, self._stream_max_s - (self._clock() - started))
         return max(wait, 0.0)
 
@@ -947,11 +1022,15 @@ class ProviderRouter:
             return request
         return replace(request, timeout_s=self._default_timeout_s)
 
-    def plan(self, request: CompletionRequest) -> RoutingDecision:
+    def plan(self, request: CompletionRequest, *, purpose: str | None = None) -> RoutingDecision:
         """Compute the candidate ordering without executing anything.
 
         Exposed separately so the admin API can answer "what would you do with this request?"
         and so routing can be tested without a provider call.
+
+        ``purpose`` is what the generation is for (:data:`GENERATION_PURPOSES`); ``None`` plans an
+        answer. Helper generations never reach a chat backup, and leave a provider's last few
+        requests to answers.
         """
         request = self._with_timeout(request)
         policy = request.policy or self._default_policy
@@ -961,16 +1040,41 @@ class ProviderRouter:
         excluded: dict[str, str] = {}
         members: list[ProviderStats] = []
         fallbacks: list[ProviderStats] = []
+        roles = self._backups.roles(request, hint)
+        backups: list[str] = []
+        helper = purpose is not None and purpose not in ANSWER_PURPOSES
+        chatting = hint.workload in CHAT_WORKLOADS
+        pinned = request.pinned_provider
 
         for name, provider in self._providers.items():
-            reason = self._capability_filter(request, provider, hint, classification)
+            if provider.capabilities.pick_only and pinned != name:
+                excluded[name] = "pick_only"
+                continue
+            if pinned == name and self._choices is not None and self._choices.refusal(name):
+                excluded[name] = "not_offered"
+                continue
+            if name in roles:
+                reason = self._backup_exclusion(name, request, hint, classification, purpose)
+                if reason:
+                    excluded[name] = reason
+                else:
+                    backups.append(name)
+                continue
+            if self._backups.is_own(name) and pinned != name:
+                # Small and slow, and there to be free when everything else is not: no other work.
+                excluded[name] = "backup_only"
+                continue
+            reason = self._capability_filter(
+                request, provider, hint, classification,
+                chat_backup=self._picked_for_chat(name, request, hint),
+            )
             if reason:
                 excluded[name] = reason
                 continue
             caps = provider.capabilities
             # Pool tiering. With no pool requested, or a generalist provider (no pools
             # declared), there is nothing to tier on -- the legacy behaviour.
-            if wanted is not None and caps.pools and wanted not in caps.pools and request.pinned_provider is None:
+            if wanted is not None and caps.pools and wanted not in caps.pools and pinned is None:
                 if hint.strict_pool or not any(p in FALLBACK_POOLS for p in caps.pools):
                     excluded[name] = "pool_mismatch"
                     continue
@@ -983,6 +1087,15 @@ class ProviderRouter:
             )
             if refusal is not None:
                 excluded[name] = refusal
+                continue
+            refusal = self._spend.refusal(
+                name, self._worst_case_usd(name, request), pick=pinned is not None
+            )
+            if refusal is not None:
+                excluded[name] = refusal
+                continue
+            if helper and chatting and self._quota.kept_for_answers(name):
+                excluded[name] = "kept_for_answers"
                 continue
             if wanted is not None and wanted in caps.pools:
                 members.append(stats)
@@ -998,14 +1111,137 @@ class ProviderRouter:
 
         members.sort(key=key)
         fallbacks.sort(key=key)
+        in_order = self._backups.order(
+            backups, {n: self.prompt_tokens(request, self._providers[n]) for n in backups}
+        ) if backups else ()
         return RoutingDecision(
-            candidates=tuple(s.name for s in members + fallbacks),
+            candidates=(*(s.name for s in members + fallbacks), *in_order),
             policy=policy,
             excluded=excluded,
             pool=hint.pool_label,
             pool_members=tuple(s.name for s in members),
             data_classification=classification.value,
+            backups=in_order,
+            last_resort=tuple(n for n in in_order if roles.get(n) == OWN),
         )
+
+    def _picked_for_chat(self, name: str, request: CompletionRequest, hint: WorkloadHint) -> bool:
+        """Whether ``request`` is a chat whose person picked ``name``, a slot kept to other work."""
+        return (
+            self._choices is not None
+            and request.pinned_provider == name
+            and self._choices.chats(hint.workload, name)
+        )
+
+    async def refresh_limits(self, *, choices: bool = True) -> None:
+        """Bring what the other processes know up to date: requests and money used, and (for a
+        request that names a model, or a list of them) which models are on offer."""
+        await self._quota.refresh()
+        await self._spend.refresh()
+        if choices and self._choices is not None:
+            await self._choices.refresh()
+
+    def _backup_exclusion(
+        self,
+        name: str,
+        request: CompletionRequest,
+        hint: WorkloadHint,
+        classification: DataClassification,
+        purpose: str | None,
+    ) -> str | None:
+        """Why chat backup ``name`` cannot take this request now, or ``None``.
+
+        Not tiered by pool: the pools say what a provider is for on an ordinary day. The person's
+        own daily allowance is not charged either: it is their coding allowance.
+        """
+        provider = self._providers[name]
+        reason = self._capability_filter(request, provider, hint, classification, chat_backup=True)
+        if reason:
+            return reason
+        if self._stats[name].breaker.state is CircuitState.OPEN:
+            return "circuit_open"
+        return (
+            self._backups.refusal(name, hint=hint, purpose=purpose)
+            or self._quota.refusal(name, self._estimated_tokens(request, provider))
+            or self._spend.refusal(name, self._worst_case_usd(name, request))
+        )
+
+    def _worst_case_usd(self, name: str, request: CompletionRequest) -> float:
+        """The most this request can cost at ``name``: its prompt plus the whole answer allowed,
+        by the provider's own account where it has one. 0 for a provider with no daily cap."""
+        if not self._spend.capped(name):
+            return 0.0
+        provider = self._providers[name]
+        prompt = self.prompt_tokens(request, provider)
+        ask = getattr(provider, "most_it_can_cost_usd", None)
+        if callable(ask):
+            return ask(request, prompt)
+        return provider.capabilities.projected_cost_usd(
+            prompt, self._estimated_tokens(request, provider) - prompt
+        )
+
+    def _attempt_order(self, decision: RoutingDecision) -> tuple[str, ...]:
+        """The providers to try: ordinary candidates up to ``max_fallbacks``, then every backup.
+
+        The backups are not counted against ``max_fallbacks``, which was sized before they
+        existed: with two ordinary providers failing first, the last backup would never be tried.
+        """
+        ordinary = [n for n in decision.candidates if n not in decision.backups]
+        return (*ordinary[: self._max_fallbacks + 1], *decision.backups)
+
+    def _for_attempt(
+        self, name: str, request: CompletionRequest, decision: RoutingDecision
+    ) -> CompletionRequest:
+        """``request`` as ``name`` should receive it. A backup answers with its own model, never
+        one that was chosen for the provider it stands in for, and AURA's own backup has the
+        longer deadline it was configured with. A model the person picked answers as itself too: a
+        model promoted for the default provider is not what they chose."""
+        if name not in decision.backups:
+            if request.model is not None and request.pinned_provider == name and self._choices is not None:
+                return replace(request, model=None)
+            return request
+        return replace(
+            request, model=None, timeout_s=self._backups.timeout_s(name) or request.timeout_s
+        )
+
+    def _limit_details(
+        self, decision: RoutingDecision, attempts: Sequence[Mapping[str, Any]]
+    ) -> dict[str, Any] | None:
+        """When some provider could have answered but for a request limit or a budget: that, and
+        when the first of them is free again. ``None`` when no limit was involved."""
+        reasons = {**decision.excluded}
+        for attempt in attempts:
+            reasons[str(attempt.get("provider"))] = str(
+                attempt.get("error") or attempt.get("reason") or ""
+            )
+        now = self._quota.now()
+        waits = [
+            self._spend.wait_s() if reason == "daily_budget"
+            else self._quota.wait_s(name, reason)
+            for name, reason in reasons.items()
+        ]
+        known = [w for w in waits if w is not None]
+        if not known:
+            return None
+        wait = max(1.0, min(known))
+        return {
+            "reason": "limit_reached",
+            "retry_after": int(wait) + 1,
+            # Whole seconds, rounded up: 23:59:59.999 would be shown as 23:59, not midnight.
+            "retry_at": datetime.fromtimestamp(math.ceil(now + wait), tz=timezone.utc).isoformat(),
+        }
+
+    def _billed_usd(
+        self, name: str, usage: TokenUsage | None, billed: bool
+    ) -> float | None:
+        """What an attempt really cost, or ``None`` when that is not known (cut off before
+        the provider reported it). A request the provider refused cost nothing (``billed``)."""
+        if usage is not None and usage.billed_usd is not None:
+            return usage.billed_usd
+        if usage is not None and usage.total_tokens > 0:
+            caps = self._providers[name].capabilities
+            return usage.cost_usd(caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd)
+        return None if billed else 0.0
 
     def _estimated_tokens(self, request: CompletionRequest, provider: LLMProvider) -> int:
         """The most this request can cost ``provider`` in tokens: prompt plus the full output cap.
@@ -1034,6 +1270,16 @@ class ProviderRouter:
         """
         retry_after = exc.details.get("retry_after_s")
         applied = self._quota.cooldown(name, retry_after)
+        # Which limit it was used to be unanswerable afterwards: the reason was in the body only.
+        logger.warning(
+            "provider is rate limited",
+            extra={
+                "provider": name,
+                "limit": exc.details.get("limit") or "not_named",
+                "cooldown_s": round(applied, 1),
+                "requests_left": self._quota.requests_left(name),
+            },
+        )
         stats = self._stats[name]
         stats.total_requests += 1
         if self._metrics is not None:
@@ -1044,10 +1290,12 @@ class ProviderRouter:
             ).inc()
         return {"provider": name, "error": "rate_limited", "cooldown_s": round(applied, 1)}
 
-    def _reserve(self, name: str, request: CompletionRequest) -> tuple[QuotaReservation | None, str | None]:
+    def _reserve(
+        self, name: str, request: CompletionRequest, *, backup: bool = False
+    ) -> tuple[QuotaReservation | None, str | None]:
         return self._quota.try_reserve(
             name, self._estimated_tokens(request, self._providers[name]),
-            user_key=_quota_user(effective_workload(request)),
+            user_key=None if backup else _quota_user(effective_workload(request)),
         )
 
     @property
@@ -1055,9 +1303,12 @@ class ProviderRouter:
         """Whether any provider refuses some content (ADR-030 §4).
 
         False for every self-hosted deployment, which lets callers skip classification work that
-        could not change a routing decision.
+        could not change a routing decision. A paid chat backup counts: it takes no private chat.
+        So does a paid model that people may pick for a chat although its slot is kept to other work.
         """
-        return any(
+        return self._backups.third_party_in_use or (
+            self._choices is not None and self._choices.restricts_data
+        ) or any(
             p.capabilities.max_data_classification is not DataClassification.SENSITIVE
             for p in self._providers.values()
         )
@@ -1070,7 +1321,7 @@ class ProviderRouter:
         every Engineer turn is refused, and ``/agents`` now says so before the first send."""
         return any(
             p.capabilities.max_data_classification is DataClassification.SENSITIVE
-            for p in self._providers.values()
+            for p in self._providers.values() if not p.capabilities.pick_only
         )
 
     async def _audit_third_party(
@@ -1264,8 +1515,9 @@ class ProviderRouter:
         budget, explicit = _resolve_budget(budget)
 
         request = self._with_timeout(request)
-        await self._quota.ensure_hydrated()
-        decision = self.plan(request)
+        purpose = _purpose_of(request, explicit)
+        await self.refresh_limits(choices=request.pinned_provider is not None)
+        decision = self.plan(request, purpose=purpose)
         if not decision.candidates:
             raise _exhausted(
                 "no provider satisfies this request's requirements",
@@ -1274,18 +1526,24 @@ class ProviderRouter:
                 quota=self._quota,
                 pinned=self._pinned_args(request),
                 no_local_provider=self._lacks_local_provider(request),
+                limit=self._limit_details(decision, ()),
             )
 
         attempts: list[dict[str, Any]] = []
-        limit = min(len(decision.candidates), self._max_fallbacks + 1)
+        order = self._attempt_order(decision)
         hint = effective_workload(request)
-        purpose = _purpose_of(request, explicit)
+        asked = request
 
-        for index, name in enumerate(decision.candidates[:limit]):
-            if self._budget_spent():
+        for index, name in enumerate(order):
+            backup = name in decision.backups
+            own_backup = name in decision.last_resort
+            request = self._for_attempt(name, asked, decision)
+            if self._budget_spent() and not own_backup:
                 # The turn's generation budget is gone (PP-06): no attempt starts that could
                 # only be cut short.
                 attempts.append({"provider": name, "error": "turn_deadline"})
+                if decision.last_resort:
+                    continue
                 break
             stats = self._stats[name]
             # Read before `allows_request`, which takes the half-open probe slot as a side
@@ -1301,13 +1559,29 @@ class ProviderRouter:
             except BaseException:
                 self._release_probe(stats, probe)
                 raise
-            reservation, refusal = self._reserve(name, request)
+            reservation, refusal = self._reserve(name, request, backup=backup)
             if reservation is None:
                 # Another turn spent the budget between planning and admission. Skipped, not
                 # failed: nothing was sent, so there is nothing for the breaker to learn.
                 self._admission.release(ticket)
                 self._release_probe(stats, probe)
                 attempts.append({"provider": name, "error": refusal})
+                continue
+            try:
+                spend = await self._spend.reserve(
+                    name, self._worst_case_usd(name, request),
+                    pick=request.pinned_provider is not None,
+                )
+            except BaseException:
+                self._quota.settle(reservation, 0)
+                self._admission.release(ticket)
+                self._release_probe(stats, probe)
+                raise
+            if spend is None:
+                self._quota.settle(reservation, 0)
+                self._admission.release(ticket)
+                self._release_probe(stats, probe)
+                attempts.append({"provider": name, "error": "daily_budget"})
                 continue
             started = self._clock()
             stats.inflight += 1
@@ -1317,7 +1591,8 @@ class ProviderRouter:
             response: CompletionResponse | None = None
             used_tokens: int | None = None
             verdict = False
-            attempt_timeout, budget_bound = self._attempt_timeout(request)
+            billed = True
+            attempt_timeout, budget_bound = self._attempt_timeout(request, own_backup)
             try:
                 response = await asyncio.wait_for(provider.complete(request), timeout=attempt_timeout)
                 outcome = "success"
@@ -1337,10 +1612,12 @@ class ProviderRouter:
                         ),
                         purpose=purpose,
                     )
+                    if backup:
+                        budget.backup = self._backups.roles(asked, hint).get(name, "")
                 if index > 0:
                     # Attribute the fallback to the provider that actually failed, not to the
                     # one that succeeded -- otherwise the metric points at the healthy node.
-                    self._note_fallback(decision.candidates[index - 1], attempts, budget)
+                    self._note_fallback(order[index - 1], attempts, budget)
                 return replace(response, queue_wait_ms=ticket.queue_wait_ms)
             except asyncio.TimeoutError as exc:
                 if budget_bound:
@@ -1351,6 +1628,8 @@ class ProviderRouter:
                         "provider": name, "error": "turn_deadline",
                         "timeout_s": round(attempt_timeout, 1),
                     })
+                    if decision.last_resort:
+                        continue
                     break
                 outcome = "timeout"
                 verdict = True
@@ -1360,19 +1639,22 @@ class ProviderRouter:
                 if self._is_rate_limited(exc):
                     outcome = "rate_limited"
                     used_tokens = 0
+                    billed = False
                     attempts.append(self._record_rate_limited(name, exc))
                 else:
                     fault = _fault_kind(exc)
-                    verdict = fault == "health"
+                    verdict = billed = fault == "health"
                     self._record_failure(name, exc, health=verdict)
                     attempts.append({**_failed_attempt(name, exc, exc.kind), "detail": exc.message})
                     if fault == "credentials":
                         self._log_credential_fault(name, exc)
                         # This provider's configuration, not the request: another can serve it.
                         continue
-                    if not exc.retryable:
+                    if not exc.retryable and not any(n in decision.backups for n in order[index + 1:]):
                         # A malformed request fails identically everywhere; trying more
-                        # providers just multiplies latency and cost.
+                        # providers just multiplies latency and cost. With a chat backup still
+                        # to come it is tried all the same: providers differ in what they refuse
+                        # (a model id, a format), and a refusal costs nothing.
                         break
             except Exception as exc:  # adapter bug or unexpected transport failure
                 verdict = True
@@ -1387,6 +1669,10 @@ class ProviderRouter:
                     # about the provider's health, but a held probe slot must be given back.
                     self._release_probe(stats, probe)
                 self._quota.settle(reservation, used_tokens)
+                self._spend.settle(
+                    spend,
+                    self._billed_usd(name, response.usage if response is not None else None, billed),
+                )
                 stats.inflight -= 1
                 self._admission.release(ticket)
                 if self._metrics is not None:
@@ -1413,6 +1699,7 @@ class ProviderRouter:
             attempts,
             quota=self._quota,
             pinned=self._pinned_args(request),
+            limit=self._limit_details(decision, attempts),
         )
 
     def _lacks_local_provider(self, request: CompletionRequest) -> bool:
@@ -1430,6 +1717,9 @@ class ProviderRouter:
         if name is None or name not in self._providers:
             return None
         caps = self._providers[name].capabilities
+        if caps.third_party and self._picked_for_chat(name, request, effective_workload(request)):
+            # The slot's own ceiling is for its everyday work; nobody can confirm past this one.
+            return name, DataClassification.INTERNAL.value, False
         allowed = self._allow_override and not caps.may_train_on_prompts
         return name, caps.max_data_classification.value, allowed
 
@@ -1467,8 +1757,9 @@ class ProviderRouter:
         budget, explicit = _resolve_budget(budget)
 
         request = self._with_timeout(request)
-        await self._quota.ensure_hydrated()
-        decision = self.plan(request)
+        purpose = _purpose_of(request, explicit)
+        await self.refresh_limits(choices=request.pinned_provider is not None)
+        decision = self.plan(request, purpose=purpose)
         if not decision.candidates:
             raise _exhausted(
                 "no provider satisfies this request's requirements",
@@ -1477,16 +1768,22 @@ class ProviderRouter:
                 quota=self._quota,
                 pinned=self._pinned_args(request),
                 no_local_provider=self._lacks_local_provider(request),
+                limit=self._limit_details(decision, ()),
             )
 
         attempts: list[dict[str, Any]] = []
-        limit = min(len(decision.candidates), self._max_fallbacks + 1)
+        order = self._attempt_order(decision)
         hint = effective_workload(request)
-        purpose = _purpose_of(request, explicit)
+        asked = request
 
-        for index, name in enumerate(decision.candidates[:limit]):
-            if self._budget_spent():
+        for index, name in enumerate(order):
+            backup = name in decision.backups
+            own_backup = name in decision.last_resort
+            request = self._for_attempt(name, asked, decision)
+            if self._budget_spent() and not own_backup:
                 attempts.append({"provider": name, "error": "turn_deadline"})
+                if decision.last_resort:
+                    continue
                 break
             stats = self._stats[name]
             # As in `complete`: whether this attempt holds the half-open probe slot.
@@ -1504,13 +1801,30 @@ class ProviderRouter:
             except BaseException:
                 self._release_probe(stats, probe)
                 raise
-            reservation, refusal = self._reserve(name, request)
+            reservation, refusal = self._reserve(name, request, backup=backup)
             if reservation is None:
                 self._admission.release(ticket)
                 self._release_probe(stats, probe)
                 attempts.append({"provider": name, "error": refusal})
                 continue
+            try:
+                spend = await self._spend.reserve(
+                    name, self._worst_case_usd(name, request),
+                    pick=request.pinned_provider is not None,
+                )
+            except BaseException:
+                self._quota.settle(reservation, 0)
+                self._admission.release(ticket)
+                self._release_probe(stats, probe)
+                raise
+            if spend is None:
+                self._quota.settle(reservation, 0)
+                self._admission.release(ticket)
+                self._release_probe(stats, probe)
+                attempts.append({"provider": name, "error": "daily_budget"})
+                continue
             verdict = False
+            billed = True
             used_tokens: int | None = None
             started = self._clock()
             first_chunk_at: float | None = None
@@ -1524,7 +1838,7 @@ class ProviderRouter:
             stats.inflight += 1
             if self._metrics is not None:
                 self._metrics.llm_inflight.labels(provider=name).set(stats.inflight)
-            attempt_timeout, budget_bound = self._attempt_timeout(request)
+            attempt_timeout, budget_bound = self._attempt_timeout(request, own_backup)
 
             try:
                 iterator = provider.stream(request).__aiter__()
@@ -1536,7 +1850,9 @@ class ProviderRouter:
                     first = None
 
                 if index > 0:
-                    self._note_fallback(decision.candidates[index - 1], attempts, budget)
+                    self._note_fallback(order[index - 1], attempts, budget)
+                if backup and budget is not None:
+                    budget.backup = self._backups.roles(asked, hint).get(name, "")
 
                 if first is not None:
                     first_chunk_at = last_chunk_at = self._clock()
@@ -1550,7 +1866,9 @@ class ProviderRouter:
                         # wait for the provider, never the `yield`, so time the consumer spends
                         # with a chunk is not charged to the provider.
                         try:
-                            async with asyncio.timeout(self._next_chunk_wait(request, started)):
+                            async with asyncio.timeout(
+                                self._next_chunk_wait(request, started, own_backup)
+                            ):
                                 chunk = await iterator.__anext__()
                         except StopAsyncIteration:
                             break
@@ -1607,6 +1925,7 @@ class ProviderRouter:
                     # A 429 arrives before any output, so moving on is still clean.
                     outcome = "rate_limited"
                     used_tokens = 0
+                    billed = False
                     attempts.append(self._record_rate_limited(name, exc))
                     continue
                 if not emitted and budget_bound and isinstance(exc, asyncio.TimeoutError):
@@ -1616,9 +1935,12 @@ class ProviderRouter:
                         "provider": name, "error": "turn_deadline",
                         "timeout_s": round(attempt_timeout, 1),
                     })
+                    if decision.last_resort:
+                        continue
                     break
                 fault = _fault_kind(exc)
                 verdict = fault == "health"
+                billed = verdict or emitted
                 self._record_failure(name, exc, health=verdict)
                 kind = getattr(exc, "kind", None) or (
                     "timeout" if isinstance(exc, asyncio.TimeoutError) else type(exc).__name__
@@ -1637,14 +1959,18 @@ class ProviderRouter:
                 if fault == "credentials":
                     self._log_credential_fault(name, exc)
                     continue
-                if isinstance(exc, ProviderError) and not exc.retryable:
-                    break
+                if (
+                    isinstance(exc, ProviderError) and not exc.retryable
+                    and not any(n in decision.backups for n in order[index + 1:])
+                ):
+                    break  # as in `complete`
             finally:
                 if not verdict:
                     # Cancelled, closed by the consumer, rate-limited or refused as a bad
                     # request: see `complete`.
                     self._release_probe(stats, probe)
                 self._quota.settle(reservation, used_tokens)
+                self._spend.settle(spend, self._billed_usd(name, usage, billed))
                 stats.inflight -= 1
                 self._admission.release(ticket)
                 if self._metrics is not None:
@@ -1675,6 +2001,7 @@ class ProviderRouter:
             attempts,
             quota=self._quota,
             pinned=self._pinned_args(request),
+            limit=self._limit_details(decision, attempts),
         )
 
     # -- introspection and lifecycle ---------------------------------------------------
@@ -1686,7 +2013,9 @@ class ProviderRouter:
 
     @property
     def provider_names(self) -> tuple[str, ...]:
-        return tuple(self._providers)
+        """The providers AURA may use by itself. A model only a person can pick is not one of them
+        (:meth:`get` finds it by name all the same)."""
+        return tuple(n for n, p in self._providers.items() if not p.capabilities.pick_only)
 
     def get(self, name: str) -> LLMProvider | None:
         return self._providers.get(name)
@@ -1704,6 +2033,7 @@ class ProviderRouter:
             snap["quota"] = self._quota.snapshot(name)
             snap["max_data_classification"] = caps.max_data_classification.value
             snap["third_party"] = caps.third_party
+            snap["pick_only"] = caps.pick_only
             snap["may_train_on_prompts"] = caps.may_train_on_prompts
             out.append(snap)
         return out
@@ -1753,6 +2083,33 @@ class ProviderRouter:
     @property
     def quota(self) -> QuotaTracker:
         return self._quota
+
+    @property
+    def backups(self) -> ChatBackups:
+        return self._backups
+
+    @property
+    def spend(self) -> DailySpend:
+        return self._spend
+
+    @property
+    def choices(self) -> ModelChoices | None:
+        return self._choices
+
+    def pick_limit(self, name: str) -> dict[str, Any] | None:
+        """When ``name`` is out of requests or budget for picks right now: when it is free again, as
+        :meth:`_limit_details` words it. Judged by a short message, so it can still refuse a long one."""
+        probe = self._with_timeout(CompletionRequest(
+            conversation=Conversation.of([Message.user("")]), pinned_provider=name,
+        ))
+        refusal = self._quota.refusal(
+            name, self._estimated_tokens(probe, self._providers[name])
+        ) or self._spend.refusal(name, self._worst_case_usd(name, probe), pick=True)
+        if refusal is None:
+            return None
+        return self._limit_details(
+            RoutingDecision(candidates=(), policy=self._default_policy, excluded={name: refusal}), ()
+        )
 
     async def health(self, *, max_age_s: float | None = None) -> dict[str, Any]:
         """Every provider's health, updating the health gauge.
@@ -1822,7 +2179,9 @@ class ProviderRouter:
                 pass
 
     async def _probe_all(self) -> dict[str, Any]:
-        """Probe every provider concurrently, updating the health gauge."""
+        """Probe every provider AURA uses by itself concurrently, updating the health gauge. A model
+        only a person can pick runs on the account of one of those, and its host being down is no reason
+        to call this deployment unready."""
         started = self._clock()
 
         async def probe(name: str, provider: LLMProvider) -> tuple[str, dict[str, Any]]:
@@ -1843,7 +2202,7 @@ class ProviderRouter:
                 return name, {"healthy": False, "detail": type(exc).__name__, "latency_ms": None,
                               "is_local": is_local}
 
-        results = await asyncio.gather(*(probe(n, p) for n, p in self._providers.items()))
+        results = await asyncio.gather(*(probe(n, self._providers[n]) for n in self.provider_names))
         report = dict(results)
         if self._metrics is not None:
             for name, status in report.items():

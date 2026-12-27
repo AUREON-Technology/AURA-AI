@@ -6,12 +6,12 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/markdown/gated_markdown_image.dart';
 import 'package:aura_client/core/markdown/gated_markdown_link.dart';
+import 'package:aura_client/core/markdown/math_markdown.dart';
 import 'package:aura_client/core/platform/open_downloaded_file.dart';
 import 'package:aura_client/features/account/presentation/account_sections.dart' show saveDownloadProvider;
 import 'package:aura_client/l10n/l10n.dart';
@@ -232,7 +232,7 @@ Future<void> showGeneratedTextPreview(BuildContext context, GeneratedFile file, 
                   padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, 0, AuraSpacing.lg, AuraSpacing.lg),
                   child: file.isCsv
                       ? CsvPreview(text: text)
-                      : MarkdownBody(
+                      : MathMarkdownBody(
                           data: text,
                           selectable: true,
                           sizedImageBuilder: gatedMarkdownImage,

@@ -23,6 +23,8 @@ from tests.unit.test_agent_task_gateway import TASKS, _Ran, _gated_tool, _plan, 
 AUTH = {"Authorization": "Bearer alice"}
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _app(container, people: dict):
     async def authenticator(request):
         if request.headers.get("authorization") != "Bearer alice":
@@ -43,7 +45,7 @@ def test_a_grant_revoked_while_the_task_waited_is_not_used_when_it_runs(containe
     people = {"alice": ("cap_kept", "cap_revoked")}
     with TestClient(_app(container, people)) as client:
         container.router.get("echo").queue(_plan("A"), ScriptedTurn(text="I need your approval."))
-        tid = client.post(TASKS, json={"goal": "delete A", "plan": True}, headers=AUTH).json()["task"]["id"]
+        tid = client.post(TASKS, json={"persona": task_persona(client, AUTH), "goal": "delete A", "plan": True}, headers=AUTH).json()["task"]["id"]
         task = _wait(client, tid, AUTH, {"awaiting_approval", "succeeded", "failed"})
         assert task["status"] == "awaiting_approval"
         assert set(_stored_caps(client, container, tid)) >= {"cap_kept", "cap_revoked"}
@@ -64,7 +66,7 @@ def test_approval_never_adds_a_grant_the_task_was_not_submitted_with(container) 
     people = {"alice": ("cap_kept",)}
     with TestClient(_app(container, people)) as client:
         container.router.get("echo").queue(_plan("A"), ScriptedTurn(text="I need your approval."))
-        tid = client.post(TASKS, json={"goal": "delete A", "plan": True}, headers=AUTH).json()["task"]["id"]
+        tid = client.post(TASKS, json={"persona": task_persona(client, AUTH), "goal": "delete A", "plan": True}, headers=AUTH).json()["task"]["id"]
         task = _wait(client, tid, AUTH, {"awaiting_approval", "succeeded", "failed"})
         [pending] = task["result"]["pending_tool_calls"]
 

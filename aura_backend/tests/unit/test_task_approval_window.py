@@ -21,6 +21,8 @@ from tests.unit.test_agent_task_gateway import (  # noqa: E402
 )
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _window_s(client, approval_id: str) -> float:
     row = client.get(f"/api/v3/approvals/{approval_id}", headers=AUTH_A)
     assert row.status_code == 200, row.text
@@ -34,7 +36,7 @@ def test_a_task_hold_waits_a_day_and_a_chat_hold_an_hour(container) -> None:
     container.tools.register_all([_gated_tool(_Ran())])
     with TestClient(_app(container)) as client:
         container.router.get("echo").queue(_plan("A"), ScriptedTurn(text="I need your approval."))
-        tid = client.post(TASKS, json={"goal": "delete A", "plan": True}, headers=AUTH_A).json()["task"]["id"]
+        tid = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": "delete A", "plan": True}, headers=AUTH_A).json()["task"]["id"]
         task = _wait(client, tid, AUTH_A, {"awaiting_approval", "succeeded", "failed"})
         [pending] = task["result"]["pending_tool_calls"]
         assert _window_s(client, pending["approval_id"]) == pytest.approx(86_400, abs=5)
@@ -53,7 +55,7 @@ def test_a_task_whose_hold_expired_stops_claiming_to_await_approval(container) -
     container.tools.register_all([_gated_tool(_Ran())])
     with TestClient(_app(container)) as client:
         container.router.get("echo").queue(_plan("A"), ScriptedTurn(text="I need your approval."))
-        tid = client.post(TASKS, json={"goal": "delete A", "plan": True}, headers=AUTH_A).json()["task"]["id"]
+        tid = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": "delete A", "plan": True}, headers=AUTH_A).json()["task"]["id"]
         task = _wait(client, tid, AUTH_A, {"awaiting_approval", "succeeded", "failed"})
         assert task["status"] == "awaiting_approval"
         [pending] = task["result"]["pending_tool_calls"]

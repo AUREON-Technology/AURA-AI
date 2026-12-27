@@ -33,6 +33,8 @@ from tests.unit.test_agent_task_gateway import (  # noqa: E402
 from tests.unit.test_agent_task_projects import _plan_ready  # noqa: E402
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+
 def _record(container):
     recorded: list = []
     original = container.audit.record
@@ -49,7 +51,7 @@ def _held(client, container, ran, target="A"):
     if "delete_record" not in container.tools.names():
         container.tools.register_all([_gated_tool(ran)])
     container.router.get("echo").queue(_plan(target), ScriptedTurn(text="I need your approval."))
-    tid = client.post(TASKS, json={"goal": f"delete {target}", "plan": True}, headers=AUTH_A).json()["task"]["id"]
+    tid = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": f"delete {target}", "plan": True}, headers=AUTH_A).json()["task"]["id"]
     task = _wait(client, tid, AUTH_A, {"awaiting_approval", "succeeded", "failed"})
     assert task["status"] == "awaiting_approval", task
     return task

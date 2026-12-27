@@ -106,6 +106,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--in-process", action="store_true", help="run against an in-process gateway (harness check)")
     parser.add_argument("--tokens-file", help="one access token for a test account")
     parser.add_argument("--turns", type=int, default=10, help="turns per scenario (default 10)")
+    parser.add_argument("--think", default="1",
+                        help="seconds a person would pause between turns, 'N' or 'MIN-MAX' (default 1). A quick "
+                             "burst can hit a provider's per-minute limit and measure that, not the latency")
     parser.add_argument("--max-output-tokens", type=int, default=256)
     parser.add_argument("--timeout", type=float, default=300.0, help="per-turn timeout in seconds")
     parser.add_argument("--out-dir", default=None, help="where the harness writes its JSON (default: a temp dir)")
@@ -120,7 +123,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     before = fetch_revision(args.base_url) if check_revision else None
     cmd = [
         sys.executable, "-m", "scripts.loadtest", "run", "--scenarios", ",".join(SCENARIOS), "--matrix", "1",
-        "--iterations", str(args.turns), "--think", "1", "--ramp", "0", "--cooldown", "0", "--no-model-probe",
+        "--iterations", str(args.turns), "--think", args.think, "--ramp", "0", "--cooldown", "0", "--no-model-probe",
         "--max-output-tokens", str(args.max_output_tokens), "--timeout", str(args.timeout),
         "--label", "latency-baseline", "--out-dir", out_dir,
     ]

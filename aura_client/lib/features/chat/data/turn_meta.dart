@@ -45,6 +45,9 @@ class TurnMeta {
   // settles in this session. A row still carrying it after a restart was cut off by a reload or
   // a closed tab, and startup recovery marks it [interrupted].
   final bool inProgress;
+  // Client-side only: the server said its own small model is answering this turn, which takes a
+  // minute or two, so the wait can say why. Gone once `done` replaces the meta.
+  final bool smallBackup;
   // Client-side only (G-14a): the user answered this turn's held calls (approved or declined),
   // so they are not offered again after a restart and the bubble no longer asks to confirm.
   final bool confirmationResolved;
@@ -79,6 +82,9 @@ class TurnMeta {
   // the agent that led the held turn -- so the reply is labelled with it ("<agent> · after your
   // approval") rather than the generic name the resend was asked under.
   final String? continuesAgent;
+  // Client-side only: what the model the person picked for this turn is called. Null when AURA
+  // chose, so a note about what the answer left out can say whose limit it was.
+  final String? pickedModel;
   // Client-side only: on the held turn's own reply, set once the person approved its calls and the
   // server carried the turn on in a new reply below. The plan was not left unfinished.
   final bool continuedBelow;
@@ -92,6 +98,9 @@ class TurnMeta {
   // The answer's sources as readable cards (`done.sources`, 2026-12-20). Empty from an older
   // backend; the bubble then builds them from the citations (answer_sources.dart).
   final List<TurnSource> sources;
+  // How long the person waited for the whole reply (`done.elapsed_ms`, 2026-12-24): the steps' own
+  // times leave out searching, planning and writing. Null from an older backend.
+  final double? elapsedMs;
 
   const TurnMeta({
     this.turnId,
@@ -114,6 +123,7 @@ class TurnMeta {
     this.loopNotes = const [],
     this.interrupted = false,
     this.inProgress = false,
+    this.smallBackup = false,
     this.confirmationResolved = false,
     this.workspaceRoot,
     this.desktopTaskIsolation = false,
@@ -126,10 +136,12 @@ class TurnMeta {
     this.route,
     this.contextSnapshot,
     this.continuesAgent,
+    this.pickedModel,
     this.continuedBelow = false,
     this.files = const [],
     this.chatFiles = const [],
     this.sources = const [],
+    this.elapsedMs,
   });
 
   /// The files to draw under the answer: the done frame's list, or -- while the turn still runs,
@@ -170,6 +182,7 @@ class TurnMeta {
     List<String>? loopNotes,
     bool? interrupted,
     bool? inProgress,
+    bool? smallBackup,
     bool? confirmationResolved,
     String? workspaceRoot,
     bool? desktopTaskIsolation,
@@ -182,6 +195,7 @@ class TurnMeta {
     TurnRoute? route,
     ContextSnapshot? contextSnapshot,
     String? continuesAgent,
+    String? pickedModel,
     bool? continuedBelow,
     List<GeneratedFile>? files,
   }) {
@@ -206,6 +220,7 @@ class TurnMeta {
       loopNotes: loopNotes ?? this.loopNotes,
       interrupted: interrupted ?? this.interrupted,
       inProgress: inProgress ?? this.inProgress,
+      smallBackup: smallBackup ?? this.smallBackup,
       confirmationResolved: confirmationResolved ?? this.confirmationResolved,
       workspaceRoot: workspaceRoot ?? this.workspaceRoot,
       desktopTaskIsolation: desktopTaskIsolation ?? this.desktopTaskIsolation,
@@ -218,10 +233,12 @@ class TurnMeta {
       route: route ?? this.route,
       contextSnapshot: contextSnapshot ?? this.contextSnapshot,
       continuesAgent: continuesAgent ?? this.continuesAgent,
+      pickedModel: pickedModel ?? this.pickedModel,
       continuedBelow: continuedBelow ?? this.continuedBelow,
       files: files ?? this.files,
       chatFiles: chatFiles,
       sources: sources,
+      elapsedMs: elapsedMs,
     );
   }
 
@@ -246,6 +263,7 @@ class TurnMeta {
         if (loopNotes.isNotEmpty) 'loop_notes': loopNotes,
         'interrupted': interrupted,
         if (inProgress) 'in_progress': true,
+        if (smallBackup) 'small_backup': true,
         if (confirmationResolved) 'confirmation_resolved': true,
         'workspace_root': ?workspaceRoot,
         if (desktopTaskIsolation) 'desktop_task_isolation': true,
@@ -257,10 +275,12 @@ class TurnMeta {
         if (route != null) 'route': route!.toJson(),
         if (contextSnapshot != null) 'context': contextSnapshot!.toJson(),
         'continues_agent': ?continuesAgent,
+        'picked_model': ?pickedModel,
         if (continuedBelow) 'continued_below': true,
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
         if (sources.isNotEmpty) 'sources': [for (final s in sources) s.toJson()],
+        'elapsed_ms': ?elapsedMs,
       };
 
   String encode() => jsonEncode(toJson());
@@ -317,6 +337,7 @@ class TurnMeta {
           : const [],
       interrupted: json['interrupted'] == true,
       inProgress: json['in_progress'] == true,
+      smallBackup: json['small_backup'] == true,
       confirmationResolved: json['confirmation_resolved'] == true,
       workspaceRoot: json['workspace_root']?.toString(),
       desktopTaskIsolation: json['desktop_task_isolation'] == true,
@@ -334,6 +355,7 @@ class TurnMeta {
       route: TurnRoute.tryParse(json['route']),
       contextSnapshot: ContextSnapshot.tryParse(json['context']),
       continuesAgent: json['continues_agent']?.toString(),
+      pickedModel: json['picked_model']?.toString(),
       continuedBelow: json['continued_below'] == true,
       files: GeneratedFile.listFrom(json['files']),
       chatFiles: json['chat_files'] is List
@@ -343,6 +365,7 @@ class TurnMeta {
               .toList()
           : const [],
       sources: TurnSource.listFrom(json['sources']),
+      elapsedMs: _asDouble(json['elapsed_ms']),
     );
   }
 

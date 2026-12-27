@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/design_system/design_system.dart';
+import '../../../core/locale/text_direction.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../core/network/aura_failure_view.dart';
 import '../../../core/workspaces/active_workspace.dart';
 import '../../../l10n/l10n.dart';
 import '../../auth/presentation/auth_provider.dart';
+import '../../chat/presentation/widgets/message_bubble.dart' show AnswerMarkdown;
 import '../data/workspace_models.dart';
 import '../data/workspaces_client.dart';
 import 'workspace_providers.dart';
@@ -102,7 +104,15 @@ class SharedChatView extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(AuraRadius.md),
                   border: Border.all(color: palette.border),
                 ),
-                child: SelectableText(m.text),
+                // An answer reads as it did in the chat; what a person typed is shown as typed.
+                child: m.role == 'user'
+                    ? SelectableText(m.text)
+                    : SelectionArea(
+                        child: Directionality(
+                          textDirection: directionOfText(m.text) ?? Directionality.of(context),
+                          child: AnswerMarkdown(data: m.text),
+                        ),
+                      ),
               ),
             ),
         ]),

@@ -27,6 +27,50 @@ String shortSessionId(String session) {
   return tail.length <= 5 ? tail : tail.substring(0, 5);
 }
 
+/// The name a list shows for [session]: the person's own title, else its first message, else a short
+/// id. The one fixed chat every start used to open on keeps its name.
+String conversationLabel(
+  AppLocalizations l10n,
+  String session,
+  Map<String, String?> titles,
+  Map<String, ChatConversation> settings,
+) {
+  final custom = settings[session]?.title;
+  // A title from another device stays sealed until this one has the account's data key (fetched
+  // on the next sync, ADR-032); until then the automatic name is shown, not ciphertext.
+  if (custom != null && !EncryptionService.isEnvelope(custom)) return custom;
+  if (session == 'default_session') return l10n.chatDefaultSession;
+  // A conversation is known by its first message; the id is the last resort.
+  return titles[session] ?? l10n.chatSessionLabel(shortSessionId(session));
+}
+
+/// The badge a chat carries: none for a finished or archived chat, since that is what a list shows
+/// anyway; the others say what the chat is doing or waiting on.
+AuraStatusBadge? chatStatusBadge(AppLocalizations l10n, ChatSessionStatus? status) => switch (status) {
+      ChatSessionStatus.working => AuraStatusBadge(
+          key: const ValueKey('chat-status-working'),
+          label: l10n.chatStatusWorking,
+          tone: AuraStatusTone.working,
+          pulse: true,
+        ),
+      ChatSessionStatus.needsAttention => AuraStatusBadge(
+          key: const ValueKey('chat-status-needs-attention'),
+          label: l10n.chatStatusNeedsApproval,
+          tone: AuraStatusTone.attention,
+        ),
+      ChatSessionStatus.failed => AuraStatusBadge(
+          key: const ValueKey('chat-status-failed'),
+          label: l10n.chatStatusFailed,
+          tone: AuraStatusTone.danger,
+        ),
+      ChatSessionStatus.stopped => AuraStatusBadge(
+          key: const ValueKey('chat-status-stopped'),
+          label: l10n.chatStatusStopped,
+          tone: AuraStatusTone.neutral,
+        ),
+      ChatSessionStatus.completed || ChatSessionStatus.archived || null => null,
+    };
+
 /// The conversation list (the Chats list): a search over titles, pinned chats first, then the chats
 /// that need the person, are working, or failed or stopped (each with its status), then the rest
 /// under Today, Yesterday and Earlier by the local date of their newest message, and on every
@@ -59,22 +103,6 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  /// The name the list shows: the person's own title, else the first message, else the id.
-  String _label(
-    BuildContext context,
-    String session,
-    Map<String, String?> titles,
-    Map<String, ChatConversation> settings,
-  ) {
-    final custom = settings[session]?.title;
-    // A title from another device stays sealed until this one has the account's data key (fetched
-    // on the next sync, ADR-032); until then the automatic name is shown, not ciphertext.
-    if (custom != null && !EncryptionService.isEnvelope(custom)) return custom;
-    if (session == 'default_session') return context.l10n.chatDefaultSession;
-    // A conversation is known by its first message; the id is the last resort.
-    return titles[session] ?? context.l10n.chatSessionLabel(shortSessionId(session));
   }
 
   Future<void> _rename(BuildContext context, String session, String current, {required bool custom}) async {
@@ -169,33 +197,6 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     );
   }
 
-  /// The badge a row carries: none for a finished or archived chat, since that is what the list
-  /// shows anyway; the others say what the chat is doing or waiting on.
-  static AuraStatusBadge? statusBadge(AppLocalizations l10n, ChatSessionStatus? status) => switch (status) {
-        ChatSessionStatus.working => AuraStatusBadge(
-            key: const ValueKey('chat-status-working'),
-            label: l10n.chatStatusWorking,
-            tone: AuraStatusTone.working,
-            pulse: true,
-          ),
-        ChatSessionStatus.needsAttention => AuraStatusBadge(
-            key: const ValueKey('chat-status-needs-attention'),
-            label: l10n.chatStatusNeedsApproval,
-            tone: AuraStatusTone.attention,
-          ),
-        ChatSessionStatus.failed => AuraStatusBadge(
-            key: const ValueKey('chat-status-failed'),
-            label: l10n.chatStatusFailed,
-            tone: AuraStatusTone.danger,
-          ),
-        ChatSessionStatus.stopped => AuraStatusBadge(
-            key: const ValueKey('chat-status-stopped'),
-            label: l10n.chatStatusStopped,
-            tone: AuraStatusTone.neutral,
-          ),
-        ChatSessionStatus.completed || ChatSessionStatus.archived || null => null,
-      };
-
   Widget _row(
     BuildContext context,
     String session,
@@ -222,7 +223,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
         title: label,
         time: time,
         preview: previewUnlessTitle(label, activity?.preview),
-        status: statusBadge(l10n, status),
+        status: chatStatusBadge(l10n, status),
         selected: session == widget.activeSessionId,
         trailing: _actions(context, session, label, setting),
         onTap: () {
@@ -309,16 +310,15 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
         ),
         ...widget.sessionsAsync.when(
           data: (sessions) {
-            final all = sessions.contains('default_session') ? sessions : ['default_session', ...sessions];
-            final labels = {for (final s in all) s: _label(context, s, titles, settings)};
+            final labels = {for (final s in sessions) s: conversationLabel(l10n, s, titles, settings)};
             final shown = _query.isEmpty
-                ? all
-                : all.where((s) => labels[s]!.toLowerCase().contains(_query)).toList();
+                ? sessions
+                : sessions.where((s) => labels[s]!.toLowerCase().contains(_query)).toList();
             if (shown.isEmpty) {
               return [
                 SliverToBoxAdapter(
                   child: Text(
-                    l10n.chatNoConversationMatches,
+                    _query.isEmpty ? l10n.sideMenuNoRecents : l10n.chatNoConversationMatches,
                     style: TextStyle(fontSize: 12, color: palette.textSecondary),
                   ),
                 ),

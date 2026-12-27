@@ -425,7 +425,7 @@ abstract class AppLocalizations {
   /// Onboarding page 2 body. Must match the backend's routing: sensitive content stays on self-hosted models (ADR-030), except Engineer turns, which go to Claude (Anthropic) only after the user's in-app consent (ADR-033 amendment, D-02/D-03); hosted open-weight providers are opt-in and see only internal-classified requests
   ///
   /// In en, this message translates to:
-  /// **'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.'**
+  /// **'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by hosted AI providers (Groq, OpenRouter or Claude), if the server’s operator allows it.'**
   String get onboardingPrivacyBody;
 
   /// Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings
@@ -743,7 +743,7 @@ abstract class AppLocalizations {
   /// About card body ("Where AURA runs"). Same routing facts as onboardingPrivacyBody: Engineer turns go to Anthropic only after consent
   ///
   /// In en, this message translates to:
-  /// **'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by an approved hosted AI provider.'**
+  /// **'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by hosted AI providers: Groq, OpenRouter or Claude.'**
   String get settingsAboutBody;
 
   /// Theme mode option
@@ -1393,6 +1393,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AURA could not connect to the cloud assistant. You can retry or report this issue.'**
   String get chatCloudUnavailableBody;
+
+  /// Chat card title: every AI provider that could answer is at its request limit
+  ///
+  /// In en, this message translates to:
+  /// **'AURA is at its limit for now'**
+  String get chatLimitTitle;
+
+  /// Chat limit card, while waiting; time is like 3:19 AM
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests reached the AI service. Your message is saved, and you can try again at {time}.'**
+  String chatLimitBody(String time);
+
+  /// Chat limit card, while waiting past today; day is like Dec 25, time like 2:00 AM
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests reached the AI service. Your message is saved, and you can try again on {day} at {time}.'**
+  String chatLimitBodyOn(String day, String time);
+
+  /// Chat limit card, once the wait is over
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests reached the AI service. Your message is saved, and you can try again now.'**
+  String get chatLimitBodyReady;
+
+  /// Chat limit card button, disabled until then
+  ///
+  /// In en, this message translates to:
+  /// **'Try again at {time}'**
+  String chatLimitTryAgainAt(String time);
+
+  /// Chat: shown while the last-resort model AURA runs itself prepares its answer
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s small backup model is answering. It can take a minute or two, and it can\'t look things up online.'**
+  String get chatSmallBackupAnswering;
 
   /// Connection error card report button
   ///
@@ -6596,23 +6632,11 @@ abstract class AppLocalizations {
   /// **'Low confidence ({percent}%).'**
   String chatTurnLowConfidence(int percent);
 
-  /// Chat: note when knowledge search found nothing relevant
-  ///
-  /// In en, this message translates to:
-  /// **'Searched your library — nothing relevant was found.'**
-  String get chatTurnLibraryEmpty;
-
   /// Chat: note under an answer produced in degraded mode
   ///
   /// In en, this message translates to:
   /// **'AURA ran this turn in a reduced mode.'**
   String get chatTurnReducedMode;
-
-  /// Chat: note under an answer with no citations
-  ///
-  /// In en, this message translates to:
-  /// **'Ungrounded — no sources attached.'**
-  String get chatTurnUngrounded;
 
   /// Chat: note when the answer claimed an action but no tool ran
   ///
@@ -6685,6 +6709,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.'**
   String get chatTurnPrivateContextSkipped;
+
+  /// Chat: note when a backup provider answered and the person's documents and memories were left out (chat_backup with private_context_skipped)
+  ///
+  /// In en, this message translates to:
+  /// **'A backup AI model wrote this answer, without your documents or memories.'**
+  String get chatTurnBackupWithoutPrivateContext;
 
   /// Chat: note under a truncated code, file, diff or terminal preview
   ///
@@ -9815,6 +9845,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pass {n}'**
   String runTimelineIteration(int n);
+
+  /// Run history page: how long records are kept
+  ///
+  /// In en, this message translates to:
+  /// **'Task records are kept for 7 days, run history for 90 days.'**
+  String get runRetentionNote;
 
   /// Run timeline: step failed
   ///
@@ -13101,7 +13137,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatModelAutomaticDesc.
   ///
   /// In en, this message translates to:
-  /// **'AURA chooses, using your saved preferences.'**
+  /// **'AURA chooses for each message'**
   String get chatModelAutomaticDesc;
 
   /// No description provided for @chatModelSheetTitle.
@@ -13113,20 +13149,8 @@ abstract class AppLocalizations {
   /// No description provided for @chatModelSheetIntro.
   ///
   /// In en, this message translates to:
-  /// **'Applies to this conversation only. Your saved preferences in Settings do not change.'**
+  /// **'You can change it at any time.'**
   String get chatModelSheetIntro;
-
-  /// No description provided for @chatModelSectionRouting.
-  ///
-  /// In en, this message translates to:
-  /// **'How AURA chooses'**
-  String get chatModelSectionRouting;
-
-  /// No description provided for @chatModelSectionModels.
-  ///
-  /// In en, this message translates to:
-  /// **'A specific model'**
-  String get chatModelSectionModels;
 
   /// No description provided for @chatModelPinnedNote.
   ///
@@ -13158,6 +13182,12 @@ abstract class AppLocalizations {
   /// **'Not answered: the model you chose cannot answer right now.'**
   String get chatModelUnavailableNotice;
 
+  /// No description provided for @chatModelOverrideRefusedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: the model you chose isn\'t allowed to read this chat\'s documents or memories.'**
+  String get chatModelOverrideRefusedNotice;
+
   /// No description provided for @chatModelOverrideTitle.
   ///
   /// In en, this message translates to:
@@ -13180,34 +13210,10 @@ abstract class AppLocalizations {
   /// **'Send anyway'**
   String get chatModelOverrideSend;
 
-  /// No description provided for @chatModelOverrideRefusedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'This model cannot be used here'**
-  String get chatModelOverrideRefusedTitle;
-
-  /// No description provided for @chatModelOverrideRefusedBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.'**
-  String chatModelOverrideRefusedBody(String model);
-
-  /// No description provided for @chatModelUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'That model cannot answer right now'**
-  String get chatModelUnavailableTitle;
-
-  /// No description provided for @chatModelUnavailableBody.
-  ///
-  /// In en, this message translates to:
-  /// **'{model} did not answer ({reason}). AURA did not switch to another model.'**
-  String chatModelUnavailableBody(String model, String reason);
-
   /// No description provided for @chatModelRetry.
   ///
   /// In en, this message translates to:
-  /// **'Retry'**
+  /// **'Try again'**
   String get chatModelRetry;
 
   /// No description provided for @chatModelUseAutomatic.
@@ -13239,6 +13245,240 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'sensitive (your documents, memory or tool results)'**
   String get chatModelClassSensitive;
+
+  /// No description provided for @chatModelTagDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get chatModelTagDefault;
+
+  /// No description provided for @chatModelTagFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast'**
+  String get chatModelTagFast;
+
+  /// No description provided for @chatModelTagBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get chatModelTagBalanced;
+
+  /// No description provided for @chatModelTagStrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Strong'**
+  String get chatModelTagStrong;
+
+  /// No description provided for @chatModelByOn.
+  ///
+  /// In en, this message translates to:
+  /// **'{maker}, on {host}'**
+  String chatModelByOn(String maker, String host);
+
+  /// No description provided for @chatModelBy.
+  ///
+  /// In en, this message translates to:
+  /// **'{maker}'**
+  String chatModelBy(String maker);
+
+  /// No description provided for @chatModelOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On {host}'**
+  String chatModelOn(String host);
+
+  /// No description provided for @chatModelUseAllRound.
+  ///
+  /// In en, this message translates to:
+  /// **'Good all-rounder'**
+  String get chatModelUseAllRound;
+
+  /// No description provided for @chatModelUseShortQuestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Short questions'**
+  String get chatModelUseShortQuestions;
+
+  /// No description provided for @chatModelUseQuickWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick, clear writing'**
+  String get chatModelUseQuickWriting;
+
+  /// No description provided for @chatModelUseCarefulWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Careful, detailed writing'**
+  String get chatModelUseCarefulWriting;
+
+  /// No description provided for @chatModelUseReasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning and maths'**
+  String get chatModelUseReasoning;
+
+  /// No description provided for @chatModelUseLanguages.
+  ///
+  /// In en, this message translates to:
+  /// **'Many languages'**
+  String get chatModelUseLanguages;
+
+  /// No description provided for @chatModelUseCoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Coding'**
+  String get chatModelUseCoding;
+
+  /// No description provided for @chatModelReadsDocuments.
+  ///
+  /// In en, this message translates to:
+  /// **'Can use your documents'**
+  String get chatModelReadsDocuments;
+
+  /// No description provided for @chatModelNoDocuments.
+  ///
+  /// In en, this message translates to:
+  /// **'Doesn\'t see your documents'**
+  String get chatModelNoDocuments;
+
+  /// No description provided for @chatModelAtLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'At its limit, back at {time}'**
+  String chatModelAtLimit(String time);
+
+  /// No description provided for @chatModelUseForNewChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Use for new chats too'**
+  String get chatModelUseForNewChats;
+
+  /// No description provided for @chatModelHowAutomaticChooses.
+  ///
+  /// In en, this message translates to:
+  /// **'How Automatic chooses'**
+  String get chatModelHowAutomaticChooses;
+
+  /// No description provided for @chatModelNoneForCoding.
+  ///
+  /// In en, this message translates to:
+  /// **'No model can be chosen for coding here. Automatic still works.'**
+  String get chatModelNoneForCoding;
+
+  /// No description provided for @chatModelLimitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is at its limit'**
+  String chatModelLimitTitle(String model);
+
+  /// No description provided for @chatModelLimitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s back at {time}. Your message is saved, and no other model has seen it.'**
+  String chatModelLimitBody(String time);
+
+  /// No description provided for @chatModelDownTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} isn\'t answering'**
+  String chatModelDownTitle(String model);
+
+  /// No description provided for @chatModelSavedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message is saved, and no other model has seen it.'**
+  String get chatModelSavedBody;
+
+  /// No description provided for @chatModelPrivateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat uses your documents or memories'**
+  String get chatModelPrivateTitle;
+
+  /// No description provided for @chatModelPrivateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} isn\'t allowed to read them. You can ask it in a new chat, or stay here with Automatic.'**
+  String chatModelPrivateBody(String model);
+
+  /// No description provided for @chatModelPrivateBodyHere.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} isn\'t allowed to read them. Automatic can answer here.'**
+  String chatModelPrivateBodyHere(String model);
+
+  /// No description provided for @chatModelGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} is no longer offered'**
+  String chatModelGoneTitle(String model);
+
+  /// No description provided for @chatModelGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat is back on Automatic. Your message is saved.'**
+  String get chatModelGoneBody;
+
+  /// No description provided for @chatModelCantTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} can\'t answer this message'**
+  String chatModelCantTitle(String model);
+
+  /// No description provided for @chatModelCantPictures.
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t look at pictures. Your message is saved.'**
+  String get chatModelCantPictures;
+
+  /// No description provided for @chatModelCantLength.
+  ///
+  /// In en, this message translates to:
+  /// **'The chat is too long for it. Your message is saved.'**
+  String get chatModelCantLength;
+
+  /// No description provided for @chatModelCantWork.
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be used for this kind of work. Your message is saved.'**
+  String get chatModelCantWork;
+
+  /// No description provided for @chatModelNewChat.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat with {model}'**
+  String chatModelNewChat(String model);
+
+  /// No description provided for @chatModelSendAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Send with Automatic'**
+  String get chatModelSendAutomatic;
+
+  /// No description provided for @chatModelPickAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick another model'**
+  String get chatModelPickAnother;
+
+  /// No description provided for @chatTurnPickedWithoutPrivate.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} answered without your files, memories or personal tools, because it isn\'t allowed to see them.'**
+  String chatTurnPickedWithoutPrivate(String model);
+
+  /// No description provided for @chatTurnAskAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Automatic instead'**
+  String get chatTurnAskAutomatic;
+
+  /// Chat, screen reader only: the block that stands for a formula whose end has not arrived yet
+  ///
+  /// In en, this message translates to:
+  /// **'A formula is being written'**
+  String get chatFormulaWaiting;
 
   /// Settings > Remote Control: opens the pairing key dialog
   ///
@@ -18100,6 +18340,12 @@ abstract class AppLocalizations {
   /// **'You approved this, and the work continued below.'**
   String get chatApprovedContinuedBelow;
 
+  /// Chat reply: the folded steps line when the only step was a search of the person's documents and the answer used one
+  ///
+  /// In en, this message translates to:
+  /// **'Searched your documents · {seconds} s'**
+  String chatStepsSearchedDocuments(String seconds);
+
   /// Chat reply: the folded steps line while the plan's calls wait for the person's approval
   ///
   /// In en, this message translates to:
@@ -18789,6 +19035,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 more read, not used} other{{count} more read, not used}}'**
   String chatSourcesMoreUnused(int count);
+
+  /// Button that opens the sources the answer read, when it used none of them
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 source read, not used} other{{count} sources read, not used}}'**
+  String chatSourcesOnlyUnused(int count);
 
   /// Button that folds the unused sources again
   ///
@@ -19965,6 +20217,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stays on until you remove it'**
   String get skillChipHint;
+
+  /// Card on the empty chat (Home) screen of a phone: opens the most recent conversation, whose title is shown under it
+  ///
+  /// In en, this message translates to:
+  /// **'Continue your last chat'**
+  String get chatContinueLast;
 }
 
 class _AppLocalizationsDelegate

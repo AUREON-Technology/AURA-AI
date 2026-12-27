@@ -74,12 +74,16 @@ class AuraButton extends StatelessWidget {
                   ),
                 )
               else
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
+                // Wraps when the label is wider than its place (a long model name on a narrow phone).
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: fg,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
             ],

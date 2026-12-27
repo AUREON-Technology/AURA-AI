@@ -13,6 +13,11 @@ passage was, and whether the answer pointed at it. :func:`rewrite_source_tags` s
 labels in an answer for ``[n]``, the number of the source they name, so the text and the cards
 agree. ``citations`` keeps its old shape for every existing client; ``sources`` is additive.
 
+2026-12-24: each source also says whether the answer *used* it (it pointed at it, or its words come
+from it), so an app can show those and fold the rest instead of listing everything whenever an
+answer names no source. A pinned document (ADR-010) travels with every message, so it is listed
+under its own title, and only when the answer used it.
+
 Stdlib only (``domain/``): the kernel passes chunks and chat file reports in.
 """
 
@@ -22,7 +27,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence
 
-__all__ = ["AnswerSource", "SOURCE_TAG", "answer_sources", "is_internal_ref", "rewrite_source_tags"]
+__all__ = ["AnswerSource", "PinnedSource", "SOURCE_TAG", "answer_sources", "is_internal_ref", "rewrite_source_tags"]
 
 #: A source label copied into an answer: ``【source=x】``, ``[source=x]``, ``[source: x]``,
 #: ``(source="x")``, ``[src=x]``. The value stops at the closing bracket, a quote or whitespace.
@@ -44,7 +49,8 @@ class AnswerSource:
     ``library`` (AURA's public library), ``web`` or ``context`` (something the caller sent).
     ``title`` is what to show; ``detail`` the place in it (a page or heading) or ``""``.
     ``refs`` are the raw provenance strings this source stands for, so a client can match a
-    label in older text. ``cited`` is true when the answer pointed at it.
+    label in older text. ``cited`` is true when the answer pointed at it; ``used`` when it did, or
+    when the answer's words come from it, or when that cannot be told.
     """
 
     n: int
@@ -53,12 +59,24 @@ class AnswerSource:
     detail: str = ""
     refs: tuple[str, ...] = ()
     cited: bool = False
+    used: bool = True
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "n": self.n, "kind": self.kind, "title": self.title, "detail": self.detail,
-            "refs": list(self.refs), "cited": self.cited,
+            "refs": list(self.refs), "cited": self.cited, "used": self.used,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class PinnedSource:
+    """A document pinned to every message: its citation, title, whose it is, and whether the
+    answer's words come from it (``None``: cannot be told)."""
+
+    citation: str
+    title: str
+    is_global: bool = False
+    supported: bool | None = None
 
 
 @dataclass(slots=True)
@@ -68,6 +86,9 @@ class _Draft:
     title: str
     detail: str = ""
     refs: list[str] = field(default_factory=list)
+    #: ``None`` until something says otherwise: a source nobody could judge counts as used.
+    supported: bool | None = None
+    pinned: bool = False
 
 
 def _chunk_title(chunk: Any) -> tuple[str, str, str]:
@@ -97,14 +118,24 @@ def answer_sources(
     chunks: Iterable[Any] = (),
     chat_files: Sequence[Mapping[str, Any]] = (),
     answer: str = "",
+    supported: Mapping[str, bool | None] | None = None,
+    pinned: Sequence[PinnedSource] = (),
 ) -> tuple[AnswerSource, ...]:
     """One source per file or document behind ``citations``, numbered in reading order: the ones
-    the answer cites first (in the order it cites them), then everything else as packed.
+    the answer cites first (in the order it cites them), then the others it used, then the rest.
 
     ``chunks`` are the retrieved chunks (``Chunk`` or anything with ``citation()``,
     ``document_id``, ``owner_id`` and ``metadata``); ``chat_files`` the turn's chat file reports
     (``id``, ``name``). A citation neither explains keeps its own text as its title.
+    ``supported`` maps a chunk's citation to whether the answer's words come from it, and
+    ``pinned`` names the documents pinned to the turn, whose citations arrive joined in one label.
+    A pinned document the answer did not use is left out: it was there before the question was.
     """
+    pins = {p.citation: p for p in pinned}
+    labels = [
+        part for c in citations if c
+        for part in (c.split("; ") if any(p in pins for p in c.split("; ")) else (c,))
+    ]
     by_citation: dict[str, Any] = {}
     for item in chunks:
         chunk = getattr(item, "chunk", item)
@@ -115,11 +146,15 @@ def answer_sources(
     files = [(str(f.get("id") or ""), str(f.get("name") or "")) for f in chat_files]
 
     drafts: dict[str, _Draft] = {}
-    for label in dict.fromkeys(c for c in citations if c):
-        draft = _draft_for(label, by_citation, files)
+    for label in dict.fromkeys(labels):
+        pin = pins.get(label)
+        draft = _pinned_draft(pin) if pin is not None else _draft_for(label, by_citation, files)
+        draft.supported = pin.supported if pin is not None else (supported or {}).get(label)
         if draft.key in drafts:
             existing = drafts[draft.key]
             existing.refs.append(label)
+            existing.supported = _either(existing.supported, draft.supported)
+            existing.pinned = existing.pinned and draft.pinned
             if not existing.detail and draft.detail:
                 existing.detail = draft.detail
         else:
@@ -127,13 +162,35 @@ def answer_sources(
             drafts[draft.key] = draft
 
     cited_order = _cited_keys(answer, drafts)
-    ordered = [drafts[k] for k in cited_order] + [d for k, d in drafts.items() if k not in cited_order]
     cited = set(cited_order)
+    others = [
+        d for k, d in drafts.items()
+        if k not in cited and not (d.pinned and d.supported is False)
+    ]
+    ordered = [
+        *(drafts[k] for k in cited_order),
+        *(d for d in others if d.supported is not False),
+        *(d for d in others if d.supported is False),
+    ]
     return tuple(
         AnswerSource(n=i + 1, kind=d.kind, title=d.title, detail=d.detail, refs=tuple(d.refs),
-                     cited=d.key in cited)
+                     cited=d.key in cited, used=d.key in cited or d.supported is not False)
         for i, d in enumerate(ordered)
     )
+
+
+def _either(a: bool | None, b: bool | None) -> bool | None:
+    """Two passages of one document: used if either was, unknown if neither says."""
+    if a or b:
+        return True
+    return None if a is None or b is None else False
+
+
+def _pinned_draft(pin: PinnedSource) -> _Draft:
+    parsed = _DOCUMENT.match(pin.citation)
+    kind = "library" if pin.is_global else "knowledge"
+    return _Draft(key=f"doc:{parsed.group('doc') if parsed else pin.citation}", kind=kind,
+                  title=pin.title.strip() or _fallback_title(kind), pinned=True)
 
 
 def _draft_for(label: str, by_citation: Mapping[str, Any], files: Sequence[tuple[str, str]]) -> _Draft:

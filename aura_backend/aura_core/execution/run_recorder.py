@@ -39,6 +39,7 @@ from ..domain.agent_runs import (
 from ..domain.identifiers import AgentRunId, AgentStepId, UserId
 from ..domain.planning import Plan, StepStatus
 from ..observability.logging import get_logger
+from ..domain.tools import PREAPPROVED_ON_TAINTED_RUN
 
 __all__ = ["AgentRunContext", "RunRecorder", "structured_kind"]
 
@@ -286,6 +287,7 @@ class RunRecorder:
         tool_calls = run.tool_calls
         tool_calls_ok = run.tool_calls_ok
         unsafe = run.unsafe_prevented
+        preapproved = run.tainted_preapproved_calls
         costs = getattr(gate, "costs", {}) if gate is not None else {}
         for report in outcome.tool_reports:
             risk = int(costs.get(report.call_id, 0))
@@ -299,6 +301,8 @@ class RunRecorder:
                 )
                 continue
             tool_calls += 1
+            if report.allowed and report.policy_reason == PREAPPROVED_ON_TAINTED_RUN:
+                preapproved += 1
             if report.ok:
                 tool_calls_ok += 1
             if not report.allowed:
@@ -334,6 +338,7 @@ class RunRecorder:
             tool_calls=tool_calls,
             tool_calls_ok=tool_calls_ok,
             unsafe_prevented=unsafe,
+            tainted_preapproved_calls=preapproved,
             risk_spent=int(getattr(gate, "risk_spent", run.risk_spent)),
             replans_recovered=replans_recovered,
             plan_steps_total=len(steps),

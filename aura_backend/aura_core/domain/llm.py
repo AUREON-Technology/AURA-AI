@@ -308,6 +308,9 @@ class TokenUsage:
     #: estimated when any part of it is: an estimate presented as a measurement is worse than
     #: no number.
     estimated: bool = False
+    #: What the provider billed for it in USD, where that is known better than tokens times list
+    #: price (a reported charge, cached input). ``None`` otherwise.
+    billed_usd: float | None = None
 
     @property
     def total_tokens(self) -> int:
@@ -447,6 +450,9 @@ class ProviderCapabilities:
     #: ``tokenizer_for``; the router, the quota and the usage fallback all count with it.
     #: AURA_PROVIDER_<NAME>_TOKENIZER.
     tokenizer: str = ""
+    #: Serves only a person who picked it by name (``AURA_PICKER_MODELS``): never an automatic
+    #: choice, a fallback, a background job or a readiness check.
+    pick_only: bool = False
 
     def __post_init__(self) -> None:
         if self.context_window <= 0:

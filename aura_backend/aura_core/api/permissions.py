@@ -63,6 +63,7 @@ def register_permission_routes(
     *,
     principal: Callable,
     idempotent: list,
+    granted: Callable,
     Depends: Any,
     JSONResponse: Any,
     enforce_rate_limit: Callable,
@@ -188,8 +189,10 @@ def register_permission_routes(
         if not isinstance(tool, str) or not tool:
             raise ValidationError("name a kind (command, edit, clone, push) or a tool", details={"field": "tool"})
         if tool not in KINDS:
-            names = container.tools.names() if getattr(container, "tools", None) is not None else ()
-            if tool not in names:
+            from ..adaptation.runtime import visible_tool_names
+
+            tools = getattr(container, "tools", None)
+            if tools is None or tool not in visible_tool_names(tools, granted(caller)):
                 raise NotFoundError("tool not found", details={"tool": tool})
         if pattern is not None and not isinstance(pattern, str):
             raise ValidationError("pattern is text", details={"field": "pattern"})

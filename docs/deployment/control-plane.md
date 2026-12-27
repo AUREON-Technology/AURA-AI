@@ -427,6 +427,23 @@ Why each value:
   worker and the boot log says so. The per-minute arithmetic below still has to account for every
   worker, because each worker's slot is independently busy. Daily and per-minute quotas
   (`RPM`/`RPD`/`TPM`/`TPD`) are shared counters in Redis across every process.
+- **Why a worker died: `AURA_PROCESS_HEALTH` (KAN-365).** uvicorn logs `Child process [N] died` and
+  nothing more, and a process the platform kills for memory cannot log its own death. With this on
+  (the default in staging and production; `AURA_PROCESS_HEALTH=false` turns it off), each worker
+  writes a small beacon file every `AURA_PROCESS_HEALTH_INTERVAL_S` (15 s) under
+  `AURA_PROCESS_HEALTH_DIR` (`/tmp/aura-process-health`, inside the container, so a redeploy starts
+  clean) with its memory, the container's memory against its limit, and whether the embedder and
+  reranker are loaded. A worker that stops cleanly removes its file. The next worker to start
+  looks for beacons whose process is gone and logs each as `worker N is gone without a clean exit`
+  with its last reading, and logs `the container's memory limit killed N process(es)` when the
+  kernel's `oom_kill` counter grew. Read the log lines by their `event` field: `worker_gone`,
+  `oom_kill`, `memory_near_limit` (at 85% of the limit, at most once a minute), `worker_memory`
+  (every `AURA_PROCESS_HEALTH_LOG_EVERY_S`, 300 s) and `worker_started` / `worker_stopping`.
+  Reading it: a `worker_gone` with `container_oom_kills_new > 0` and a last reading near the limit
+  is a memory kill; one with neither is a crash or a restart, and its last reading says how long it
+  had lived. It records memory and the counter, not the signal that ended the process, so a worker
+  killed by something else shows as the second kind. The cgroup files are read from
+  `/sys/fs/cgroup`; where the platform does not expose them the readings are empty, not zero.
 - **`AURA_PROVIDER_HOSTED1_MAX_CONCURRENCY`.** A generation that takes `d` seconds, held at
   concurrency `c`, sends `c × 60 / d` requests a minute. To stay under the provider's `RPM`, use
   `c ≤ RPM × d / (60 × AURA_WORKERS)`, rounded down, and never below 1.
@@ -458,6 +475,62 @@ Why each value:
   sized to the smallest cap among the providers eligible for it (KAN-98). A mixed deployment with a
   CPU model therefore raises the global value and sets the small cap on the CPU provider.
 
+### Chat backups
+
+When `hosted1` is out of requests or down, the providers named here answer chats instead, in order
+(`aura_core/llm/backups.py`, [plan](../plans/chat-backups_plan.md)). Deploy the code first: an older
+release ignores the list and the caps, and would use `vps` as an ordinary provider for all work.
+
+```
+AURA_CHAT_BACKUPS=hosted2,claude1,vps     # names from AURA_LLM_PROVIDERS; leave vps out until it runs
+
+# The most each may cost per UTC day over ALL its work, coding included (aura_core/llm/spend.py). A paid
+# provider is a chat backup only with a cap, and chats divide in the same proportion. Set these, and the
+# prices, to the same values on every service that lists the provider: AURA-AI and aura-worker.
+AURA_PROVIDER_HOSTED2_DAILY_USD=2
+AURA_PROVIDER_CLAUDE1_DAILY_USD=3
+
+# USD per 1,000 tokens. A capped provider with no price, or a per-million price, is not used at all.
+AURA_PROVIDER_HOSTED2_COST_INPUT=0.001
+AURA_PROVIDER_HOSTED2_COST_OUTPUT=0.003
+AURA_PROVIDER_CLAUDE1_COST_INPUT=0.004
+AURA_PROVIDER_CLAUDE1_COST_OUTPUT=0.02
+
+# AURA's own small model on the VPS (deploy/chat-backup-model/docker-compose.yml). Also add `vps` to
+# AURA_LLM_PROVIDERS. No WORKLOADS or POOLS: being a backup already keeps it from all other work.
+AURA_PROVIDER_VPS_KIND=openai_compatible
+AURA_PROVIDER_VPS_BASE_URL=https://<tunnel hostname>/v1
+AURA_PROVIDER_VPS_MODEL=qwen3.5-2b
+AURA_PROVIDER_VPS_API_KEY_ENV=AURA_PROVIDER_VPS_API_KEY
+AURA_PROVIDER_VPS_IS_LOCAL=false
+AURA_PROVIDER_VPS_QUALITY_TIER=1
+AURA_PROVIDER_VPS_CONTEXT_WINDOW=4096
+AURA_PROVIDER_VPS_MAX_OUTPUT_TOKENS=300
+AURA_PROVIDER_VPS_MAX_PROMPT_TOKENS=700
+AURA_PROVIDER_VPS_SUPPORTS_TOOLS=false
+AURA_PROVIDER_VPS_MAX_CONCURRENCY=1
+AURA_PROVIDER_VPS_MAX_QUEUE=2
+AURA_PROVIDER_VPS_TIMEOUT_S=180
+AURA_PROVIDER_VPS_HEALTH_PROBE=passive
+```
+
+- **Prompt cap 700, output 300.** One shared CPU: about 16 to 20 tokens/s read and 7 to 8 written
+  (five runs, 2026-12-24), so a full turn should take about 75 to 85 s. The cap applies only when this
+  model is all that is left, so other chats keep theirs. Its Arabic is weak.
+- **`MAX_CONCURRENCY=1`** is one per worker process, so four workers can send four chats. The server
+  answers them one at a time, and a chat that waits past `TIMEOUT_S` fails.
+- **To check it:** `GET /admin/status` → `chat_backups` lists the order and, for a name that is not in use, why;
+  `daily_spend` lists each cap, what today has used of it and when it starts again.
+- **The caps need Redis** (`AURA_REDIS_URL`, `AURA_CACHE_BACKEND=redis`) on both services: it holds the shared
+  count. At a cap, a coding step moves to another provider whose slot may receive private code, or the task
+  ends with the time it can continue.
+- **To keep coding from moving to a slot** without changing what chats may use it for, fence that slot to
+  everything else: `AURA_PROVIDER_<NAME>_WORKLOADS=interactive,voice,background_insight,rag_indexing,training`.
+  Coding then also stops when its own provider is down. Lowering `MAX_DATA_CLASSIFICATION` to `internal` stops
+  it too, but it also takes documents and memories out of ordinary chats there.
+- **When a price or model changes**, change `COST_INPUT`/`COST_OUTPUT` with it: Claude's cost is worked out
+  from them. A slot that reports its own charge is counted by that charge.
+
 What these do not fix: sensitive turns (memory, documents, tools, images, Engineer) still have
 no eligible model while only `hosted1` is healthy, because its ceiling is `internal`. For the
 Engineer, the owner's decision (D-02, ADR-033 amendment 2026-11-17) is a Claude slot fenced to
@@ -475,6 +548,107 @@ Two differences from the VPS:
   `hfspace` (rented compute, ceiling `sensitive`), so a deployment whose only non-hosted provider
   is the Space sends every document, memory and tool-output turn there (ADR-030 §8). If that
   provider is down, those turns fail rather than going to the hosted slot.
+
+### Models people can pick
+
+What the app's model list offers (`aura_core/llm/choices.py`, [plan](../plans/chat-model-picker_plan.md)): every model at
+or under the price line, less the ones hidden in the console (AI, Chat models). Set these on AURA-AI only: nobody picks a
+model for the worker's jobs.
+
+```
+# The two models already in AURA_LLM_PROVIDERS: names for the list, and Groq's price (without one it is hidden).
+AURA_PROVIDER_HOSTED1_COST_INPUT=0.00033
+AURA_PROVIDER_HOSTED1_COST_OUTPUT=0.00071
+AURA_PROVIDER_HOSTED1_LABEL=GPT-OSS 120B
+AURA_PROVIDER_HOSTED1_MAKER=OpenAI
+AURA_PROVIDER_HOSTED1_HOSTED_BY=Groq
+AURA_PROVIDER_HOSTED1_GOOD_FOR=all_round
+AURA_PROVIDER_HOSTED2_LABEL=Amazon Ergo 1.0
+AURA_PROVIDER_HOSTED2_MAKER=Amazon
+AURA_PROVIDER_HOSTED2_HOSTED_BY=OpenRouter
+AURA_PROVIDER_HOSTED2_GOOD_FOR=coding
+
+# Five more, each on the account of the provider in LIKE. Set a model's variables first and add its name
+# to AURA_PICKER_MODELS last: haiku, then haiku,sonnet, and so on, with one test message after each.
+AURA_PICKER_MODELS=haiku,sonnet,oss20,deepseek,qwen
+
+AURA_PROVIDER_HAIKU_LIKE=claude1
+AURA_PROVIDER_HAIKU_MODEL=claude-haiku-5-5
+AURA_PROVIDER_HAIKU_COST_INPUT=0.0001
+AURA_PROVIDER_HAIKU_COST_OUTPUT=0.0005
+AURA_PROVIDER_HAIKU_CONTEXT_WINDOW=100000
+AURA_PROVIDER_HAIKU_EXTRA_BODY={"output_config": {"effort": "low"}}
+AURA_PROVIDER_HAIKU_LABEL=Claude Haiku 5.5
+AURA_PROVIDER_HAIKU_MAKER=Anthropic
+AURA_PROVIDER_HAIKU_HOSTED_BY=Anthropic
+AURA_PROVIDER_HAIKU_GOOD_FOR=quick_writing
+AURA_PROVIDER_HAIKU_SPEED_TIER=3
+AURA_PROVIDER_HAIKU_TOKENS_PER_SECOND=100
+
+AURA_PROVIDER_SONNET_LIKE=claude1
+AURA_PROVIDER_SONNET_MODEL=claude-sonnet-5-6
+AURA_PROVIDER_SONNET_COST_INPUT=0.002
+AURA_PROVIDER_SONNET_COST_OUTPUT=0.01
+AURA_PROVIDER_SONNET_CONTEXT_WINDOW=200000
+AURA_PROVIDER_SONNET_EXTRA_BODY={"output_config": {"effort": "low"}}
+AURA_PROVIDER_SONNET_LABEL=Claude Sonnet 5.6
+AURA_PROVIDER_SONNET_MAKER=Anthropic
+AURA_PROVIDER_SONNET_HOSTED_BY=Anthropic
+AURA_PROVIDER_SONNET_GOOD_FOR=careful_writing
+AURA_PROVIDER_SONNET_QUALITY_TIER=3
+AURA_PROVIDER_SONNET_TOKENS_PER_SECOND=60
+
+AURA_PROVIDER_OSS20_LIKE=hosted1
+AURA_PROVIDER_OSS20_MODEL=openai/gpt-oss-20b
+AURA_PROVIDER_OSS20_COST_INPUT=0.00017
+AURA_PROVIDER_OSS20_COST_OUTPUT=0.00036
+AURA_PROVIDER_OSS20_CONTEXT_WINDOW=32768
+AURA_PROVIDER_OSS20_LABEL=GPT-OSS 20B
+AURA_PROVIDER_OSS20_MAKER=OpenAI
+AURA_PROVIDER_OSS20_GOOD_FOR=short_questions
+AURA_PROVIDER_OSS20_SPEED_TIER=3
+AURA_PROVIDER_OSS20_TOKENS_PER_SECOND=200
+
+AURA_PROVIDER_DEEPSEEK_LIKE=hosted2
+AURA_PROVIDER_DEEPSEEK_MODEL=deepseek/deepseek-v4-flash
+AURA_PROVIDER_DEEPSEEK_COST_INPUT=0.00021
+AURA_PROVIDER_DEEPSEEK_COST_OUTPUT=0.00056
+AURA_PROVIDER_DEEPSEEK_CONTEXT_WINDOW=65536
+AURA_PROVIDER_DEEPSEEK_LABEL=DeepSeek V4 Flash
+AURA_PROVIDER_DEEPSEEK_MAKER=DeepSeek
+AURA_PROVIDER_DEEPSEEK_GOOD_FOR=reasoning
+AURA_PROVIDER_DEEPSEEK_TOKENS_PER_SECOND=50
+
+AURA_PROVIDER_QWEN_LIKE=hosted2
+AURA_PROVIDER_QWEN_MODEL=qwen/qwen3.8-27b
+AURA_PROVIDER_QWEN_COST_INPUT=0.00099
+AURA_PROVIDER_QWEN_COST_OUTPUT=0.0032
+AURA_PROVIDER_QWEN_CONTEXT_WINDOW=65536
+AURA_PROVIDER_QWEN_LABEL=Qwen3.8 27B
+AURA_PROVIDER_QWEN_MAKER=Alibaba
+AURA_PROVIDER_QWEN_GOOD_FOR=languages
+AURA_PROVIDER_QWEN_TOKENS_PER_SECOND=50
+
+# Defaults; the console's own prices win once somebody sets them there.
+# AURA_PICKER_MAX_INPUT_USD_PER_M=2
+# AURA_PICKER_MAX_OUTPUT_USD_PER_M=10
+# AURA_PICKER_CAP_SHARE=0.5     # the part of each provider's DAILY_USD that picks may use
+```
+
+- **`LIKE`** names a provider of `AURA_LLM_PROVIDERS`. The model takes its address, key, data rules, extra body and limits
+  from there, and any of them can be set for the model itself. Its spending counts towards that provider's `DAILY_USD`.
+- **`EXTRA_BODY` is laid over the parent's**, field by field: OpenRouter's instruction not to keep prompts stays. A field set to
+  `null` is removed.
+- **Prices are the highest a host charges** (checked 2026-12-24), so the caps are never undercounted. DeepSeek and Qwen run on several
+  hosts through OpenRouter; a slot that reports its own charge is counted by that charge.
+- **Haiku's context stays at 100000**: above that its price goes up.
+- **Groq counts requests per model.** GPT-OSS 20B has its own count for the day, separate from the 120B one.
+- **A model that is set up wrong is left out**, and the console names it with the reason. It cannot stop the server from starting.
+- **To check it:** the console's Chat models page lists each model with "Shown" or why not, and what picks have spent today.
+- **`TOKENS_PER_SECOND`** is what lets a model be asked for a longer answer (1,200 tokens instead of 700). The figures
+  are cautious guesses: correct them from the first test messages. `SPEED_TIER=3` shows as Fast and `QUALITY_TIER=3` as
+  Strong in the app.
+- **`GOOD_FOR`** takes `all_round`, `short_questions`, `quick_writing`, `careful_writing`, `reasoning`, `languages`, `coding`.
 
 ### Optional: per-user GitHub connect
 

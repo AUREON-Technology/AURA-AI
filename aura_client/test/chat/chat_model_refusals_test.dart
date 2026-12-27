@@ -59,7 +59,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(EncryptionService.init);
-  setUp(() => SharedPreferences.setMockInitialValues({'chat.model_choice.conv-1': '{"model":"hosted1"}'}));
+  setUp(() => SharedPreferences.setMockInitialValues({'chat.model_choice.conv-1': '{"model":"hosted1","name":"GPT-OSS 120B"}'}));
 
   Future<(ProviderContainer, AppDatabase, _ScriptedClient)> send(String kind, Map<String, dynamic> details) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -94,28 +94,67 @@ void main() {
 
     final prompt = container.read(chatModelPromptProvider);
     expect(prompt, isNotNull);
-    expect(prompt!.kind, ChatModelPromptKind.overrideRequired);
-    expect(prompt.conversationId, 'conv-1');
+    expect(prompt!.conversationId, 'conv-1');
     expect(prompt.messageId, assistant.id);
     expect(prompt.provider, 'hosted1');
     expect(prompt.ceiling, 'internal');
     expect(prompt.classification, 'sensitive');
-    expect(prompt.overrideAllowed, isTrue);
     expect(container.read(streamingMessageIdProvider('conv-1')), isNull,
         reason: 'released before the prompt, so answering it can resend');
   });
 
-  test('model_unavailable: a notice row, no Retry card, and a prompt with the reason', () async {
-    final (container, db, _) = await send('model_unavailable', {'provider': 'hosted1', 'reason': 'circuit_open'});
+  test('model_unavailable: the row says it in words an older app can show, and holds what the card needs', () async {
+    final (container, db, _) = await send('model_unavailable', {
+      'provider': 'hosted1', 'reason': 'limit_reached', 'retry_at': '2026-12-25T00:00:00+00:00',
+    });
     final assistant = await assistantOf(db);
 
-    expect(assistant.content, kChatModelUnavailableText);
+    expect(assistant.content, startsWith(kChatModelUnavailableText));
     expect(isChatConnectionErrorText(assistant.content), isFalse);
+    expect(isChatRefusedText(assistant.content), isTrue);
+    final refusal = ChatModelRefusal.parse(assistant.content)!;
+    expect((refusal.reason, refusal.provider, refusal.name), ('limit_reached', 'hosted1', 'GPT-OSS 120B'));
+    expect(refusal.retryAt, DateTime.utc(2026, 12, 25));
+    expect(container.read(chatModelPromptProvider), isNull, reason: 'the card asks; no dialog');
+    expect((await const ChatModelChoiceStore().load('conv-1')).model, 'hosted1');
+  });
 
-    final prompt = container.read(chatModelPromptProvider)!;
-    expect(prompt.kind, ChatModelPromptKind.unavailable);
-    expect(prompt.reason, 'circuit_open');
-    expect(prompt.overrideAllowed, isFalse);
+  test('a chat whose content the model may not read is refused for that, with no way past', () async {
+    final (container, db, _) = await send('model_override_required', {
+      'provider': 'hosted1', 'ceiling': 'internal', 'data_classification': 'sensitive', 'override_allowed': false,
+    });
+    final refusal = ChatModelRefusal.parse((await assistantOf(db)).content)!;
+    expect((refusal.reason, refusal.name), (ChatModelRefusal.private, 'GPT-OSS 120B'));
+    expect(container.read(chatModelPromptProvider), isNull);
+  });
+
+  test('a model no longer offered puts this chat, and new chats, back on Automatic without sending', () async {
+    SharedPreferences.setMockInitialValues({
+      'chat.model_choice.conv-1': '{"model":"claude1","name":"Claude Opus 5.5"}',
+      'chat.model_choice.conv-2': '{"model":"claude1"}',
+      'chat.model_choice_for_new_chats': '{"model":"claude1"}',
+    });
+    final (container, db, client) = await send('model_unavailable', {'provider': 'claude1', 'reason': 'not_offered'});
+    const store = ChatModelChoiceStore();
+
+    expect(ChatModelRefusal.parse((await assistantOf(db)).content)!.name, 'Claude Opus 5.5');
+    expect(container.read(chatModelChoiceProvider('conv-1')).isAutomatic, isTrue);
+    expect((await store.load('conv-1')).isAutomatic, isTrue);
+    expect((await store.loadForNewChats()).isAutomatic, isTrue);
+    expect((await store.load('conv-2')).model, 'claude1', reason: 'it finds out when it is used');
+    expect(client.confirmedPerCall, hasLength(1), reason: 'nothing is sent until the person says so');
+  });
+
+  test('a row reads back what was written, whatever the model is called; other rows hold no refusal', () {
+    for (final name in ['Claude Haiku 5.5', 'a [b] · c', 'نموذج 5']) {
+      final text = ChatModelRefusal(reason: 'circuit_open', provider: 'x-1', name: name).toText();
+      final back = ChatModelRefusal.parse(text)!;
+      expect((back.reason, back.provider, back.retryAt), ('circuit_open', 'x-1', null), reason: text);
+      expect(back.name, isNot(contains('[')));
+    }
+    for (final other in [kChatModelUnavailableText, 'An answer [circuit_open · x · y]', '']) {
+      expect(ChatModelRefusal.parse(other), isNull);
+    }
   });
 
   test('a confirmed resend carries the confirmation once, and it is spent afterwards', () async {

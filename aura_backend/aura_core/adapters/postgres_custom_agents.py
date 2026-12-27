@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import datetime
 from typing import Any
 
 from ..domain.custom_agents import CustomAgent, CustomAgentConflict
@@ -37,7 +38,8 @@ _INSERT = (
 _UPDATE = (
     "UPDATE aura_custom_agents SET name = $3, description = $4, base_agent_id = $5, instruction = $6, "
     "allowed_tools = $7::jsonb, risk_ceiling = $8, updated_at = $9 "
-    f"WHERE owner_id = $1 AND id = $2 RETURNING {_COLUMNS}"
+    "WHERE owner_id = $1 AND id = $2 AND ($10::timestamptz IS NULL OR updated_at = $10) "
+    f"RETURNING {_COLUMNS}"
 )
 _DELETE = "DELETE FROM aura_custom_agents WHERE owner_id = $1 AND id = $2"
 _DELETE_OWNER = "DELETE FROM aura_custom_agents WHERE owner_id = $1"
@@ -111,7 +113,7 @@ class PostgresCustomAgentStore:
                     raise CustomAgentConflict("name", "you already have an agent with this name") from None
         return agent
 
-    async def update(self, agent: CustomAgent) -> CustomAgent | None:
+    async def update(self, agent: CustomAgent, *, expected_updated_at: datetime | None = None) -> CustomAgent | None:
         import asyncpg
 
         pool = await self._conn()
@@ -120,10 +122,13 @@ class PostgresCustomAgentStore:
                 row = await conn.fetchrow(
                     _UPDATE, agent.owner_id.value, uuid.UUID(agent.id), agent.name, agent.description,
                     agent.base_agent_id, agent.instruction, _tools_json(agent), agent.risk_ceiling,
-                    agent.updated_at,
+                    agent.updated_at, expected_updated_at,
                 )
             except asyncpg.UniqueViolationError:
                 raise CustomAgentConflict("name", "you already have an agent with this name") from None
+            if row is None and expected_updated_at is not None:
+                if await conn.fetchrow(_GET, agent.owner_id.value, uuid.UUID(agent.id)) is not None:
+                    raise CustomAgentConflict("stale", "the agent was changed since you read it")
         return _row(row) if row is not None else None
 
     async def delete(self, owner_id: UserId, agent_id: str) -> bool:

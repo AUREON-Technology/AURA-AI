@@ -1,7 +1,7 @@
 # Plan: companies (blueprint projects) addressed by name, with per-company members
 
-**Status:** Plan, awaiting approval · **Date:** 2026-12-22 · **Branch:** `feat/blueprint-companies`
-(from `origin/main` at `68668304`) · **Amends:** ADR-019 (one project per install)
+**Status:** Approved and built (2026-12-23), not deployed · **Date:** 2026-12-22 · **Branch:**
+`claude/blueprint-companies`, which joins the backend (#621), docs (#620) and console (#619) branches · **Amends:** ADR-019 (one project per install)
 
 ## Goal
 
@@ -167,8 +167,8 @@ Rollback at any step before 5: disable `velvet`; `p0` is still serving.
 ## Rollout order
 
 Backend (with migration) → console → docs and spec → VELVET re-onboard → retire `p0`. Railway
-deploys every `main` merge without a CI gate, and the `python-audit` check is red on `main` for
-reasons unrelated to this work; the merge needs the owner's explicit go-ahead.
+waits for CI and skips a deploy whose checks are red, so the package-audit fix (#622) merges first; the
+merge needs the owner's explicit go-ahead.
 
 ## Verification
 
@@ -224,4 +224,12 @@ different, and why. None changes a user decision.
   against the one-404 rule. `checks.blueprint` keeps the default company's fields as before and gains
   only `companies: {live, degraded}` (counts). Each company's blueprint status is the `blueprint` field
   of `GET /api/v3/admin/companies` (and `/{slug}`), Super Admin only.
-
+- **Company names no longer leak through the shared agent routes** (found in review, 2026-12-23).
+  `GET /api/v3/agents` listed every company's generated agents, names included, to any signed-in person,
+  and the delegation tool named them to the model. Listing, forking, overriding, permission rules and
+  delegation now apply the capability check that running an agent already had. One visible effect on the
+  legacy project: `bp_project` is listed only for people who hold `project_data`.
+- **`deploy/scripts/onboard-velvet.sh` takes `COMPANY=<slug>`**, so the re-onboard no longer has to be done
+  by hand. Unset, its calls are what they were.
+- **The three pull requests ship as one.** The console calls the company routes only, so on its own it
+  would have shown errors until the backend was live.

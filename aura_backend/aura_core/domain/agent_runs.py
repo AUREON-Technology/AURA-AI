@@ -225,6 +225,8 @@ class AgentRun:
     #: link only: the instruction itself is never stored (the content rule above), so a retry is
     #: the client sending it again, and this is what lets the history show the chain.
     retry_of: str | None = None
+    #: Calls a pre-approval let through although the run had read outside content (ADR-077).
+    tainted_preapproved_calls: int = 0
 
     @property
     def is_terminal(self) -> bool:
@@ -260,6 +262,7 @@ class AgentRun:
             "updated_at": self.updated_at.isoformat(),
             "finished_at": self.finished_at.isoformat() if self.finished_at else None,
             "retry_of": self.retry_of,
+            "tainted_preapproved_calls": self.tainted_preapproved_calls,
         }
 
 

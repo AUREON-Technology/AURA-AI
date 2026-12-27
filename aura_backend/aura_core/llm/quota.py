@@ -38,6 +38,12 @@ counters and any active cooldown, so a gateway restart does not forget it alread
 day. Per-minute windows are not persisted; a restart loses at most a minute of history. With
 several gateway replicas the stored counters are last-writer-wins and therefore approximate. The
 provider's own ``429`` remains the authority, and this module only avoids asking needlessly.
+
+Every reply also says how many requests are left (``x-ratelimit-remaining-requests``), and that is
+read too (2026-12-24, after a day's 100 requests went mostly to helper steps): the last tenth is
+kept for answers (:meth:`QuotaTracker.kept_for_answers`), and nothing is sent when none is left.
+Cooldowns and that figure are shared between processes and re-read about once a second
+(:meth:`QuotaTracker.refresh`), so one worker's ``429`` benches the provider for all of them.
 """
 
 from __future__ import annotations
@@ -46,6 +52,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import re
 import time
 from collections import deque
@@ -58,6 +65,7 @@ __all__ = [
     "QuotaLimits",
     "QuotaReservation",
     "QuotaTracker",
+    "rate_limit_kind",
     "retry_after_seconds",
 ]
 
@@ -69,6 +77,13 @@ _MINUTE_S = 60.0
 _MAX_COOLDOWN_S = 26 * 3600.0
 _MIN_COOLDOWN_S = 1.0
 _KEY_PREFIX = "llm:quota:v1"
+#: How often another process's cooldowns and "requests left" are re-read, at most.
+_REFRESH_S = 1.0
+#: A reported "requests left" with no reset beside it is believed for this long.
+_LEFT_WITHOUT_RESET_S = 60.0
+#: The share of a provider's request limit kept for answers, and the fewest requests that is.
+_KEPT_SHARE = 0.1
+_KEPT_MIN = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +139,34 @@ class _UserState:
 
 
 @dataclass(slots=True)
+class _Left:
+    """What a provider last said about its own request limit."""
+
+    remaining: float
+    limit: float
+    #: Seconds until the whole limit is free again, as the provider put it; 0 = it did not say.
+    reset_s: float
+    at: float
+
+    def now_left(self, now: float) -> float | None:
+        """Requests free now, letting the used ones return evenly until the reset; ``None`` when
+        the figure is too old to mean anything."""
+        age = max(0.0, now - self.at)
+        if self.reset_s <= 0:
+            return self.remaining if age < _LEFT_WITHOUT_RESET_S else None
+        used = max(0.0, self.limit - self.remaining)
+        return min(self.limit, self.remaining + used * age / self.reset_s)
+
+    def next_in_s(self, now: float) -> float:
+        """Seconds until one request is free."""
+        left = self.now_left(now)
+        used = max(0.0, self.limit - self.remaining)
+        if left is None or left >= 1.0 or used <= 0 or self.reset_s <= 0:
+            return 0.0
+        return (1.0 - left) * self.reset_s / used
+
+
+@dataclass(slots=True)
 class _State:
     limits: QuotaLimits
     window: deque[_Entry] = field(default_factory=deque)
@@ -132,6 +175,7 @@ class _State:
     day_tokens: int = 0
     cooldown_until: float = 0.0
     cooldown_reason: str = ""
+    left: _Left | None = None
 
 
 def _utc_day(wall: float) -> str:
@@ -214,6 +258,22 @@ def retry_after_seconds(headers: Mapping[str, str] | Any, *, now: float | None =
     return max(0.0, max(resets)) if resets else None
 
 
+_LIMIT_KINDS = {"rpd": "requests_per_day", "rpm": "requests_per_minute",
+                "tpd": "tokens_per_day", "tpm": "tokens_per_minute"}
+_LIMIT_KIND = re.compile(r"\b(RPD|RPM|TPD|TPM)\b|\b(requests|tokens) per (day|minute)\b", re.IGNORECASE)
+
+
+def rate_limit_kind(body: str) -> str | None:
+    """Which limit a ``429`` names, as a fixed word (``requests_per_day``), or ``None``. Never any
+    of the body's own text, so it is safe to log."""
+    match = _LIMIT_KIND.search(body or "")
+    if match is None:
+        return None
+    if match.group(1):
+        return _LIMIT_KINDS[match.group(1).lower()]
+    return f"{match.group(2).lower()}_per_{match.group(3).lower()}"
+
+
 class QuotaTracker:
     """Request/token budgets and cooldowns for every provider the router knows.
 
@@ -244,6 +304,7 @@ class QuotaTracker:
         #: would be unknown at hydrate time and its stored cooldown silently dropped.
         self._known: set[str] = set(self._limits)
         self._hydrated = store is None
+        self._refreshed_at: float | None = None
         self._hydrate_lock: asyncio.Lock | None = None
         self._pending: set[asyncio.Task[Any]] = set()
 
@@ -281,6 +342,10 @@ class QuotaTracker:
         state = self._states.get(name)
         if state is not None and state.cooldown_until > now:
             return "rate_limited"
+        if state is not None and state.left is not None:
+            left = state.left.now_left(now)
+            if left is not None and left < 1.0:
+                return "no_requests_left"
         limits = self.limits(name)
         if not limits.declared:
             return None
@@ -379,6 +444,54 @@ class QuotaTracker:
         self._count(name, reason)
         return wait
 
+    def observe_headers(self, name: str, headers: Mapping[str, str] | Any) -> None:
+        """Learn from a reply's rate-limit headers how many requests ``name`` has left."""
+        try:
+            lowered = {str(k).lower(): str(v) for k, v in headers.items()}
+            remaining = float(lowered["x-ratelimit-remaining-requests"])
+            limit = float(lowered["x-ratelimit-limit-requests"])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return
+        if not (0 <= remaining <= limit) or limit < 1:
+            return
+        now = self._wall()
+        reset = _parse_reset(lowered.get("x-ratelimit-reset-requests", ""), now) or 0.0
+        left = _Left(remaining, limit, min(_MAX_COOLDOWN_S, max(0.0, reset)), now)
+        self._state(name).left = left
+        payload = {"remaining": remaining, "limit": limit, "reset_s": left.reset_s, "at": now}
+        ttl = int(left.reset_s or _LEFT_WITHOUT_RESET_S) + 1
+        self._write([(self._left_key(name), json.dumps(payload).encode(), ttl)])
+
+    def requests_left(self, name: str) -> float | None:
+        """Requests ``name`` has free now by its own account, or ``None`` when it never said."""
+        state = self._states.get(name)
+        return None if state is None or state.left is None else state.left.now_left(self._wall())
+
+    def kept_for_answers(self, name: str) -> bool:
+        """Whether ``name`` is down to the last requests, which only an answer may use."""
+        left = self.requests_left(name)
+        if left is None:
+            return False
+        return left <= max(_KEPT_MIN, math.ceil(self._states[name].left.limit * _KEPT_SHARE))
+
+    def wait_s(self, name: str, reason: str) -> float | None:
+        """Seconds until ``name`` may be asked again after :meth:`refusal` gave ``reason``;
+        ``None`` for a reason that waiting does not cure."""
+        now = self._wall()
+        if reason == "rate_limited":
+            return self.cooldown_remaining(name) or None
+        if reason == "no_requests_left":
+            state = self._states.get(name)
+            return state.left.next_in_s(now) if state is not None and state.left is not None else None
+        if reason in ("quota_rpd", "quota_tpd"):
+            return (int(now // 86_400) + 1) * 86_400 - now
+        if reason in ("quota_rpm", "quota_tpm"):
+            return _MINUTE_S
+        return None
+
+    def now(self) -> float:
+        return self._wall()
+
     def cooldown_remaining(self, name: str) -> float:
         state = self._states.get(name)
         if state is None:
@@ -399,6 +512,8 @@ class QuotaTracker:
             "day_tokens": state.day_tokens if state else 0,
             "cooldown_remaining_s": round(self.cooldown_remaining(name), 1),
             "cooldown_reason": (state.cooldown_reason if state and state.cooldown_until > now else None),
+            #: By the provider's own account; None when it has not said.
+            "requests_left": None if (left := self.requests_left(name)) is None else round(left, 1),
         }
 
     def _count(self, name: str, reason: str) -> None:
@@ -512,6 +627,47 @@ class QuotaTracker:
     def _cooldown_key(self, name: str) -> str:
         return f"{_KEY_PREFIX}:{name}:cooldown"
 
+    def _left_key(self, name: str) -> str:
+        return f"{_KEY_PREFIX}:{name}:left"
+
+    async def refresh(self) -> None:
+        """Learn the other processes' cooldowns and "requests left", at most once a second.
+
+        Without it each worker read a cooldown only when it started, so with four of them a
+        benched provider was asked, and refused, once per worker. Best effort.
+        """
+        await self.ensure_hydrated()
+        if self._store is None:
+            return
+        now = self._wall()
+        if self._refreshed_at is not None and 0 <= now - self._refreshed_at < _REFRESH_S:
+            return
+        self._refreshed_at = now
+        keys: dict[str, tuple[str, str]] = {}
+        for name in self._known | set(self._states):
+            keys[self._cooldown_key(name)] = (name, "cooldown")
+            keys[self._left_key(name)] = (name, "left")
+        try:
+            found = await self._store.get_many(list(keys))
+            for key, raw in (found or {}).items():
+                name, kind = keys[key]
+                self._learn(name, kind, json.loads(raw), now)
+        except Exception as exc:
+            logger.debug("quota refresh failed; using this worker's own view",
+                         extra={"error": type(exc).__name__})
+
+    def _learn(self, name: str, kind: str, data: Mapping[str, Any], now: float) -> None:
+        """Fold one stored cooldown or "requests left" into this process's state."""
+        state = self._state(name)
+        if kind == "left":
+            left = _Left(float(data["remaining"]), float(data["limit"]),
+                         float(data["reset_s"]), float(data["at"]))
+            if state.left is None or left.at > state.left.at:
+                state.left = left
+        elif float(data.get("until", 0.0)) > now and float(data["until"]) > state.cooldown_until:
+            state.cooldown_until = float(data["until"])
+            state.cooldown_reason = str(data.get("reason", "rate_limited"))
+
     async def ensure_hydrated(self) -> None:
         """Load today's counters and live cooldowns from the store, once.
 
@@ -540,6 +696,7 @@ class QuotaTracker:
         keys: dict[str, tuple[str, str]] = {}
         for name in names:
             keys[self._cooldown_key(name)] = (name, "cooldown")
+            keys[self._left_key(name)] = (name, "left")
             if self.limits(name).declared:
                 keys[self._day_key(name, today)] = (name, "day")
                 keys[self._shared_key(name, today, "requests")] = (name, "shared_requests")
@@ -560,9 +717,8 @@ class QuotaTracker:
                 # Written by processes before the shared counters existed; read until they age out.
                 state.day_requests = max(state.day_requests, int(data.get("requests", 0)))
                 state.day_tokens = max(state.day_tokens, int(data.get("tokens", 0)))
-            elif float(data.get("until", 0.0)) > now and float(data["until"]) > state.cooldown_until:
-                state.cooldown_until = float(data["until"])
-                state.cooldown_reason = str(data.get("reason", "rate_limited"))
+            else:
+                self._learn(name, kind, data, now)
 
     def _persist(self, name: str) -> None:
         """Write ``name``'s daily counters and cooldown without awaiting.
@@ -570,12 +726,6 @@ class QuotaTracker:
         Fire-and-forget for the same reason the router publishes events that way: a cache must
         never be able to fail or delay a generation. Dropped when no loop is running.
         """
-        if self._store is None:
-            return
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
         state = self._states.get(name)
         if state is None:
             return
@@ -587,7 +737,15 @@ class QuotaTracker:
             payload = {"until": state.cooldown_until, "reason": state.cooldown_reason}
             ttl = max(1, int(state.cooldown_until - now) + 1)
             writes.append((self._cooldown_key(name), json.dumps(payload).encode(), ttl))
-        if not writes:
+        self._write(writes)
+
+    def _write(self, writes: Sequence[tuple[str, bytes, int]]) -> None:
+        """Store ``writes`` without awaiting, as :meth:`_persist` explains."""
+        if self._store is None or not writes:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
             return
 
         async def write() -> None:

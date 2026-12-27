@@ -109,6 +109,47 @@ export type GeneratedMediaOverview = {
   reports: GeneratedMediaReport[];
 };
 
+/** GET|PUT /admin/model-choices: one model people could pick, and why it is or is not on offer. */
+export type ChoiceModelRow = {
+  id: string;
+  name: string;
+  model: string;
+  maker: string | null;
+  hosted_by: string | null;
+  /** USD per million tokens; null when the server has no price for it. */
+  input_usd_per_m: number | null;
+  output_usd_per_m: number | null;
+  offered: boolean;
+  reason: string | null;
+  hidden: boolean;
+  reads_documents: boolean;
+  coding: boolean;
+  account: string;
+  pick_only: boolean;
+};
+
+export type ModelChoicesView = {
+  max_input_usd_per_m: number;
+  max_output_usd_per_m: number;
+  max_input_source: "console" | "environment";
+  max_output_source: "console" | "environment";
+  default_input_usd_per_m: number;
+  default_output_usd_per_m: number;
+  models: ChoiceModelRow[];
+  problems: { id: string; problem: string }[];
+  spend: {
+    account: string;
+    daily_cap_usd: number;
+    spent_today_usd: number;
+    picks_cap_usd: number | null;
+    picks_spent_today_usd: number | null;
+  }[];
+  spend_resets_at: string;
+  updated_at: string | null;
+  updated_by: string | null;
+  cache_seconds: number;
+};
+
 /** The five figures of a plan's limits (2026-12-20). 0 means no limit for that window. */
 export type PlanLimitFigures = {
   messages_per_day: number;
@@ -208,6 +249,8 @@ export type KnowledgeSource = {
   ingestible?: boolean;
   /** Which reader the refresh uses: "api:arxiv", "site" (feed, sitemap or links), "page"... */
   fetcher?: string;
+  /** What a Wikipedia source reads, its own topics or the defaults; absent for every other source. */
+  topics?: string[];
   /** Set while a Super Admin's forced add is what lets the source in (ADR-078). */
   license_override?: {
     by: string;
@@ -217,6 +260,17 @@ export type KnowledgeSource = {
     skipped_checks: string[];
     license_spdx: string | null;
   } | null;
+};
+
+/** An adult article of the public library (aura_core/knowledge/content_policy.py). */
+export type HeldArticle = {
+  document_id: string;
+  title: string;
+  uri: string | null;
+  source_id: string;
+  /** True: stored, hidden from every search. False: the last refresh did not store it. */
+  stored: boolean;
+  can_allow: boolean;
 };
 
 /** What a takedown or a source delete retired (aura_core/knowledge/source_retirement.py). */

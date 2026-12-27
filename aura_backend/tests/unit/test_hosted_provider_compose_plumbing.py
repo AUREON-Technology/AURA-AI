@@ -45,7 +45,7 @@ _REQUIRED_SUFFIXES = (
     "TOKENS_PER_SECOND", "EXTRA_BODY", "SUPPORTS_JSON_MODE", "SUPPORTS_TOOLS",
     "ALLOW_PROMPT_TRAINING",
     # ADR-033: what a slot needs to serve as the complexity-routed Claude provider.
-    "POOLS", "SUPPORTS_REASONING", "COST_INPUT", "COST_OUTPUT",
+    "POOLS", "SUPPORTS_REASONING", "COST_INPUT", "COST_OUTPUT", "DAILY_USD",
     # Module readiness WP6: the Engineer Claude slot's workload fence and per-user daily cap.
     # Without these forwarded, a sensitive Claude slot boots unfenced and uncapped on the VPS.
     "WORKLOADS", "USER_TPD",

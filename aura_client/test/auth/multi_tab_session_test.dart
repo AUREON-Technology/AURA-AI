@@ -15,6 +15,7 @@ import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/platform/tab_coordinator.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart' show activeConversationIdProvider;
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
 import 'package:drift/native.dart';
@@ -273,11 +274,13 @@ void main() {
       final a = await openTab();
       final b = await openTab();
       final generationBefore = a.tokens.sessionGeneration;
+      a.container.read(activeConversationIdProvider.notifier).setSession('open');
 
       await b.tokens.clear(revoke: true);
       await Future<void>.delayed(Duration.zero);
 
       expect(a.shown, isNull);
+      expect(a.container.read(activeConversationIdProvider), isNot('open'), reason: 'nor the old account\'s chat');
       expect((a.container.read(authProvider.notifier) as _Shown).endedFromOtherTab, 1);
       expect(a.container.read(sessionExpiredProvider), isTrue);
       expect(a.tokens.sessionGeneration, isNot(generationBefore), reason: 'in-flight answers are dropped');
@@ -408,10 +411,12 @@ void main() {
     test('a working sign-out raises no notice and leaves no marker', () async {
       final db = _Db();
       final a = await openTab(db: db);
+      a.container.read(activeConversationIdProvider.notifier).setSession('open');
 
       await a.auth.signOut();
 
       expect(a.shown, isNull);
+      expect(a.container.read(activeConversationIdProvider), isNot('open'), reason: 'the next sign-in opens a new chat');
       expect(db.wipes, 1);
       expect(a.container.read(signOutWipeFailedProvider), isFalse);
       expect(await const FlutterSecureStorage().read(key: 'pending_local_data_wipe'), isNull);

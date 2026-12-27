@@ -809,6 +809,12 @@ class Metrics:
         self.evidence_assessment_ms = self._histogram(
             "evidence_assessment_ms", "Time of the one evidence-assessment call (ms)."
         )
+        # A read-only tool came back empty and the question was handed to the Research Agent
+        # (``kernel/research_handoff.py``). ``status``: started | done | failed | timeout.
+        self.tool_research_handoffs_total = self._counter(
+            "tool_research_handoffs_total", "Questions handed to research after a tool found nothing.",
+            ("status",),
+        )
         # Results existed but none said anything about the question (lexical check).
         self.research_unsupported_total = self._counter(
             "research_unsupported_total", "Searches whose results did not address the query."

@@ -14,6 +14,36 @@ const kChatConnectionErrorPrefix = 'Connection Error';
 const kChatConnectionErrorMessage =
     'Connection Error: Failed to retrieve response from active AI agent.';
 
+/// What follows the prefix on the row of a turn refused because every provider that could answer was
+/// at its request limit or today's budget (`details.reason: limit_reached`), before the UTC moment
+/// one is free again. It keeps [kChatConnectionErrorPrefix], so an app without the limit card
+/// (the row syncs to every device) still shows its Retry card.
+const _kChatLimitMarker = '$kChatConnectionErrorPrefix: limit_reached';
+
+/// The row text for a turn that failed with server error [code]. A machine code, never server prose:
+/// the bubble has its own words for it.
+String chatConnectionErrorText(String? code, [Object? details]) {
+  if (details is Map && details['reason'] == 'limit_reached') {
+    final at = _utc(details['retry_at']);
+    return at == null ? _kChatLimitMarker : '$_kChatLimitMarker@${at.toIso8601String()}';
+  }
+  return code == null || code.isEmpty ? kChatConnectionErrorMessage : '$kChatConnectionErrorPrefix: $code';
+}
+
+bool isChatLimitText(String text) => text.startsWith(_kChatLimitMarker);
+
+/// When a provider is free again, from a row [isChatLimitText] accepts; null when it does not say.
+DateTime? chatLimitRetryAt(String text) =>
+    text.length > _kChatLimitMarker.length ? _utc(text.substring(_kChatLimitMarker.length + 1)) : null;
+
+/// The contract says UTC. Dart parses any offset into a UTC DateTime, so a non-UTC result means the
+/// timestamp had none: read it as UTC, not as this device's local time.
+DateTime? _utc(Object? raw) {
+  final at = raw is String ? DateTime.tryParse(raw) : null;
+  if (at == null || at.isUtc) return at;
+  return DateTime.utc(at.year, at.month, at.day, at.hour, at.minute, at.second, at.millisecond, at.microsecond);
+}
+
 /// Assistant-row text for a turn the backend refused for its content class
 /// (`capability_unavailable`). Deliberately does not start with
 /// [kChatConnectionErrorPrefix], so the transcript shows no Retry card.
@@ -73,19 +103,72 @@ final String kChatEngineerConsentNeededText = _en.engineerConsentNeededNotice;
 final String kChatModelOverrideNeededText = _en.chatModelOverrideNeededNotice;
 final String kChatModelUnavailableText = _en.chatModelUnavailableNotice;
 
+/// What the row of a turn refused by the model the person chose says beyond its sentence, so the chat
+/// can show a card with a way on. It is the last part of the row's text ([toText]): the row syncs to
+/// every device, and an app without the card still shows the sentence.
+class ChatModelRefusal {
+  const ChatModelRefusal({required this.reason, required this.provider, required this.name, this.retryAt});
+
+  /// The server's reason: `limit_reached`, `not_offered`, `circuit_open`, ...; [private] for a chat
+  /// whose content the model may not read.
+  final String reason;
+
+  /// The catalog id the person chose, and what they saw it called.
+  final String provider;
+  final String name;
+
+  /// For `limit_reached`: when the model can answer again.
+  final DateTime? retryAt;
+
+  static const private = 'private_content';
+  static const _dot = ' \u00b7 ';
+  static final _suffix = RegExp(r' \[([a-z0-9_]+) \u00b7 ([^\[\]]*?) \u00b7 ([^\[\]]*?)(?: \u00b7 (\d[^\[\] ]*))?\]$');
+
+  /// From a refusal's `details`, which carry only ids and labels, never content.
+  factory ChatModelRefusal.from({
+    required bool needsConfirmation,
+    required String provider,
+    String? name,
+    Object? details,
+  }) {
+    final map = details is Map ? details : const {};
+    String? text(String key) => map[key] is String && (map[key] as String).isNotEmpty ? map[key] as String : null;
+    final id = text('provider') ?? provider;
+    return ChatModelRefusal(
+      reason: needsConfirmation ? private : text('reason') ?? 'unavailable',
+      provider: id,
+      name: name ?? id,
+      retryAt: _utc(map['retry_at']),
+    );
+  }
+
+  /// The refusal [content] holds, or null for any other row (an older app's row has only the sentence).
+  static ChatModelRefusal? parse(String content) {
+    if (!_isModelRefusal(content)) return null;
+    final match = _suffix.firstMatch(content);
+    if (match == null) return null;
+    return ChatModelRefusal(
+      reason: match[1]!, provider: match[2]!, name: match[3]!, retryAt: _utc(match[4]),
+    );
+  }
+
+  String toText() {
+    String clean(String value) => value.replaceAll(RegExp(r'[\[\]\u00b7]'), ' ').trim();
+    final parts = [clean(reason), clean(provider), clean(name), if (retryAt != null) retryAt!.toIso8601String()];
+    final sentence = reason == private ? _en.chatModelOverrideRefusedNotice : kChatModelUnavailableText;
+    return '$sentence [${parts.join(_dot)}]';
+  }
+}
+
+bool _isModelRefusal(String content) =>
+    content.startsWith(kChatModelUnavailableText) || content.startsWith(_en.chatModelOverrideRefusedNotice);
+
 /// Assistant-row text for an Engineer turn refused with `user_quota_exhausted` (D-05), naming
 /// the reset moment from `details.reset_at` in this device's local time. No Retry card: the
 /// same turn is refused until then.
 String engineerLimitReachedText(Object? details, {DateTime? now}) {
-  final raw = details is Map ? details['reset_at'] : null;
-  var reset = raw is String ? DateTime.tryParse(raw) : null;
+  final reset = _utc(details is Map ? details['reset_at'] : null);
   if (reset == null) return _en.engineerLimitReachedNoTime;
-  // The contract says UTC. Dart parses any offset into a UTC DateTime, so a non-UTC result means
-  // the timestamp had none: read it as UTC, not as this device's local time.
-  if (!reset.isUtc) {
-    reset = DateTime.utc(reset.year, reset.month, reset.day, reset.hour, reset.minute,
-        reset.second, reset.millisecond, reset.microsecond);
-  }
   return _en.engineerLimitReached(formatLimitReset(reset.toLocal(), now: now ?? DateTime.now()));
 }
 
@@ -121,7 +204,8 @@ const _legacyPrivateContentUnavailableText =
 String? localizedEngineerRefusal(String content, AppLocalizations l10n) {
   if (content == kChatEngineerConsentNeededText) return l10n.engineerConsentNeededNotice;
   if (content == kChatModelOverrideNeededText) return l10n.chatModelOverrideNeededNotice;
-  if (content == kChatModelUnavailableText) return l10n.chatModelUnavailableNotice;
+  if (content.startsWith(kChatModelUnavailableText)) return l10n.chatModelUnavailableNotice;
+  if (_isModelRefusal(content)) return l10n.chatModelOverrideRefusedNotice;
   if (content == _en.engineerUnavailableNotice || content == _legacyEngineerUnavailableText) {
     return l10n.engineerUnavailableNotice;
   }

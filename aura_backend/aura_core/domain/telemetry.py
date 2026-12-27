@@ -251,6 +251,9 @@ class TurnTelemetry:
     unbacked_action_claim: bool = False
     #: The model returned no text, and the kernel answered with a fixed fallback (audit C1).
     empty_generation_fallback: bool = False
+    #: The kind of chat backup that wrote the answer (``llm/backups.py``): ``paid`` (a hosted
+    #: provider standing in for the main one) or ``own`` (AURA's small model). Empty otherwise.
+    backup: str = ""
     confidence: float | None = None
     groundedness: float | None = None
 
@@ -279,6 +282,7 @@ class TurnTelemetry:
             or self.tool_output_dropped
             or self.unbacked_action_claim
             or self.empty_generation_fallback
+            or self.backup
         )
 
     @property
@@ -300,6 +304,8 @@ class TurnTelemetry:
             ("tool_output_dropped", self.tool_output_dropped),
             ("unbacked_action_claim", self.unbacked_action_claim),
             ("empty_generation_fallback", self.empty_generation_fallback),
+            ("chat_backup", self.backup and self.backup != "own"),
+            ("chat_backup_small", self.backup == "own"),
         )
         return tuple(reason for reason, hit in reasons if hit)
 
@@ -327,6 +333,7 @@ class TurnTelemetry:
             "model": self.model,
             "fallback_count": self.fallback_count,
             "providers_attempted": list(self.providers_attempted),
+            "backup": self.backup or None,
             "cache": {
                 "hit": self.cache.hit,
                 "tier": self.cache.tier,

@@ -46,8 +46,8 @@ def key_slots(providers: Any) -> list[KeySlot]:
     slots: list[KeySlot] = []
     for provider in providers:
         env = getattr(provider, "api_key_env", "") or ""
-        if not env:
-            continue
+        if not env or (getattr(provider, "pick_only", False) and any(s.api_key_env == env for s in slots)):
+            continue  # a picker model uses its provider's key, which has its slot already
         parts = urlsplit(getattr(provider, "base_url", "") or "")
         host = (parts.hostname or "").lower()
         account = ""

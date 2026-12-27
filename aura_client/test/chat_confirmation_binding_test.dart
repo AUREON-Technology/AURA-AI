@@ -9,6 +9,7 @@ import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
+import 'package:aura_client/features/chat/data/chat_opening.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart';
@@ -281,9 +282,10 @@ void main() {
         ProviderScope(
           overrides: [
             pendingConfirmationProvider.overrideWith(() => _Seeded(pending)),
-            // The card reads the app's open conversation, which is the default one here.
+            // The card reads the app's open conversation.
+            chatToReopenProvider.overrideWithValue(ChatToReopen((id: 'open', isNew: false))),
             streamingMessagesProvider.overrideWith(
-                () => _Streaming(streaming == null ? const {} : {'default_session': streaming})),
+                () => _Streaming(streaming == null ? const {} : {'open': streaming})),
           ],
           child: MaterialApp(
             theme: AuraThemeV2.dark,

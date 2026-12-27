@@ -12,12 +12,14 @@ import '../../engineering/presentation/engineer_consent_sheet.dart';
 import '../data/active_agent.dart';
 import '../data/chat_repository.dart';
 import '../data/engineer_remote_folder.dart';
+import 'chat_return.dart';
 import 'chat_scroll.dart';
 import 'chat_view_model.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/chat_sidebar.dart';
 import 'widgets/context_meter.dart';
+import 'widgets/continue_last_chat.dart';
 import 'widgets/empty_state_chat.dart';
 import 'widgets/engineer_desktop_bar.dart';
 import 'widgets/message_bubble.dart';
@@ -50,6 +52,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final _scrollController = StickyBottomController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
+  /// Tells a return to the app that there is unsent text here (chat_return.dart).
+  late final ChatDraftProbe _draftProbe;
+  bool _hasDraft() => _messageController.text.trim().isNotEmpty;
+
   /// Whether the session details panel is open beside the conversation (wide windows only).
   bool _inspectorOpen = false;
 
@@ -73,6 +79,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   @override
   void initState() {
     super.initState();
+    _draftProbe = ref.read(chatDraftProbeProvider)..attach(_hasDraft);
     final q = widget.initialQuery?.trim();
     if (q == null || q.isEmpty) return;
     _messageController.text = q;
@@ -95,6 +102,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   @override
   void dispose() {
+    _draftProbe.detach(_hasDraft);
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -236,6 +244,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           if (messages.isEmpty) {
                             return EmptyStateChat(
                               onSuggestionSelected: (prompt) => _messageController.text = prompt,
+                              // A wide window has the list of chats beside it.
+                              lastChat: isMobile ? ContinueLastChat(activeSessionId: activeSessionId) : null,
                             );
                           }
 

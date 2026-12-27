@@ -359,7 +359,7 @@ Counts: P0 0, P1 12, P2 12, P3 4, UNVERIFIABLE 1.
 
 ### AG-130 (P1, process): no ADR for unattended and team-owned agents, nor for the taint exception
 - **Evidence.** `docs/architecture/` ends at two files numbered 073 (`073-field-encryption-...md`,
-  `073-remote-control-pairing.md`); no ADR covers schedules, triggers that start runs, pre-approvals or team
+  `088-remote-control-pairing.md`); no ADR covers schedules, triggers that start runs, pre-approvals or team
   agents. The decisions file lists both ADRs under "should be persisted (not done in DISCOVER)".
 - **Impact.** AG-116 to AG-122 have no agreed design; ADR-039 to 042 and ADR-006 would be silently contradicted.
 - **Correction.** Renumber one of the 073 ADRs, then write (a) the unattended and team-owned agents ADR amending

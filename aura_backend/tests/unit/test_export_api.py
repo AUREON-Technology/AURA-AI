@@ -198,7 +198,12 @@ async def _seed(container, user: str, tag: str) -> None:
     await container.memory.remember(owner_id=owner, content=f"memory-{tag}", subject=f"subject-{tag}",
                                     source="test")
     await container.knowledge.ingest(content=f"content-{tag}", title=f"doc-{tag}", owner_id=owner)
+    from tests.agent_schedule_store_cases import occurrence, schedule
     from tests.unit.test_generated_documents_store import BIG, doc as generated_doc, pdf
+
+    made = schedule(owner=user, agent=f"agent-{tag}")
+    await container.agent_schedules.create(made)
+    await container.agent_schedules.claim(occurrence(made))
 
     record, data = generated_doc(user, title=f"pdf-{tag}", data=pdf(50))
     await container.generated_documents.put(record, data, BIG)
@@ -236,6 +241,8 @@ class TestBundle:
 
         a = alice.json()
         assert [x["name"] for x in a["custom_agents"]["items"]] == ["agent-A"]
+        assert [(s["agent"], s["prompt"], len(s["occurrences"])) for s in a["agent_schedules"]["items"]] == [
+            ("agent-A", "Summarise the week", 1)]
         assert a["custom_agents"]["items"][0]["instruction"] == "instruction-A"
         assert a["model_settings"]["settings"]["routing_policy"] == "quality_first"
         assert a["model_settings"]["settings"]["temperature"] == 0.3

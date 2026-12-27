@@ -31,7 +31,7 @@ conflicts with one, raise it with the owner.
 |---|---|---|---|---|
 | R1 | UI/UX | Protect Knowledge and Memory deletes (UX-003) | **Both**: confirm before, Undo after | No (Undo only) |
 | R2 | UI/UX | Cloud session paused for approval on the phone (UX-004) | **Approve on the phone**: server-checked cloud approve route plus the approval card (ADR-072) | Yes |
-| R3 | UI/UX | Who redeems the remote-control pairing key (`073-remote-control-pairing.md`) | **The IDE app, as built**. Accept the ADR as is; the weaker lock is an **accepted risk, owner: product owner**. D2 (12-06, daemon confirms every remote action) still applies | No (daemon) |
+| R3 | UI/UX | Who redeems the remote-control pairing key (`088-remote-control-pairing.md`) | **The IDE app, as built**. Accept the ADR as is; the weaker lock is an **accepted risk, owner: product owner**. D2 (12-06, daemon confirms every remote action) still applies | No (daemon) |
 | R4 | Storage | Field-encryption ADR (`073-field-encryption-...md`) | **Accept and widen**: shared conversations, feedback, knowledge documents and Engineer transcripts, with the per-user keys | Yes |
 | R5 | UI/UX | Typeface delivery | **Bundle the fonts** in each client | Yes |
 | R6 | UI/UX | Goals and Projects reachable only by URL | **Goals: hide** like Today and Life Hub. **Projects: add a navigation entry and bring it to release quality** | Split |
@@ -101,7 +101,7 @@ No material question from this audit remains open. Still open elsewhere: D-ARCH-
 ## Documentation finding raised in the interview
 
 Two ADRs share number 073: `docs/architecture/073-field-encryption-for-shared-conversations-and-feedback.md` and
-`docs/architecture/073-remote-control-pairing.md`. Both module subagents cited "ADR-073" for different things.
+`docs/architecture/088-remote-control-pairing.md`. Both module subagents cited "ADR-073" for different things.
 P3; renumber one.
 
 ## Where these decisions should be persisted (not done in DISCOVER)

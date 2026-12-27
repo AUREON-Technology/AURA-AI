@@ -64,6 +64,7 @@ EXPORT_VERSION = 2
 BUNDLE_SECTIONS = (
     "account",
     "custom_agents",
+    "agent_schedules",
     "model_settings",
     "notification_settings",
     "notifications",
@@ -250,6 +251,20 @@ def register_export_ops(
         for agent in await need("custom_agents").list_for_owner(owner):
             yield agent.as_dict()
 
+    async def agent_schedules(owner: Any) -> AsyncIterator[dict[str, Any]]:
+        """Recurring schedules on the person's agents, each with its latest occurrences (KAN-284)."""
+        store = need("agent_schedules")
+        for s in await store.list_for_owner(owner.value):
+            history = await store.occurrences(owner.value, s.id, limit=_PAGE)
+            yield {
+                "id": s.id, "agent": s.agent_ref, "prompt": s.prompt, "interval_minutes": s.rule.interval_minutes,
+                "times": list(s.rule.times), "weekdays": list(s.rule.weekdays), "timezone": s.timezone,
+                "state": s.state, "pause_reason": s.pause_reason, "next_due_at": _iso(s.next_due_at),
+                "end_at": _iso(s.end_at), "created_at": s.created_at.isoformat(),
+                "occurrences": [{"due_at": o.due_at.isoformat(), "status": o.status, "reason": o.reason,
+                                 "task_id": o.task_id} for o in history],
+            }
+
     async def model_settings(owner: Any) -> dict[str, Any]:
         found = await need("model_settings").get(owner)
         return {"settings": found.as_dict() if found is not None else None}
@@ -398,6 +413,8 @@ def register_export_ops(
     sections: dict[str, _Section] = {s.name: s for s in (
         _Section("account", value=account),
         _Section("custom_agents", items=custom_agents),
+        _Section("agent_schedules", items=agent_schedules,
+                 note=f"each schedule carries its latest {_PAGE} occurrences"),
         _Section("model_settings", value=model_settings),
         _Section("notification_settings", value=notification_settings),
         _Section("notifications", items=notifications),

@@ -45,6 +45,7 @@ from typing import Sequence
 
 from typing import Any, Mapping
 
+from ..domain.tools import PREAPPROVED_ON_TAINTED_RUN
 from ..domain.tools import (
     NETWORK_TAG, PERSONAL_DATA_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec,
 )
@@ -53,7 +54,6 @@ from .policy_rules import PolicyRuleSet, load_policy_rules
 
 #: The decision reason when a pre-approval is what let a tainted side effect through (ADR-077). The registry
 #: reads it to write the extra audit row of DATA-TL-01.
-PREAPPROVED_ON_TAINTED_RUN = "preapproved_on_tainted_run"
 
 __all__ = ["ToolPolicy", "AUTONOMY_PROFILES", "DEFAULT_AUTONOMY", "PREAPPROVED_ON_TAINTED_RUN"]
 

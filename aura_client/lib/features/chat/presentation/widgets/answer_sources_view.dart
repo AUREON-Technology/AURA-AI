@@ -24,19 +24,21 @@ class _AnswerSourcesViewState extends State<AnswerSourcesView> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.sources.isEmpty) return const SizedBox.shrink();
+    final split = splitSources(widget.sources);
+    if (split.shown.isEmpty && split.folded.isEmpty) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final split = splitSources(widget.sources);
     return Column(
       key: const Key('answer-sources'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          l10n.chatSourcesTitle,
-          style: TextStyle(fontSize: 12, letterSpacing: 0.4, color: palette.textSecondary),
-        ),
-        const SizedBox(height: AuraSpacing.xs),
+        if (split.shown.isNotEmpty) ...[
+          Text(
+            l10n.chatSourcesTitle,
+            style: TextStyle(fontSize: 12, letterSpacing: 0.4, color: palette.textSecondary),
+          ),
+          const SizedBox(height: AuraSpacing.xs),
+        ],
         for (final source in split.shown) ...[
           AnswerSourceCard(source: source, chatFiles: widget.chatFiles),
           const SizedBox(height: AuraSpacing.xs),
@@ -52,7 +54,11 @@ class _AnswerSourcesViewState extends State<AnswerSourcesView> {
             onPressed: () => setState(() => _open = !_open),
             icon: Icon(_open ? Icons.expand_less : Icons.expand_more, size: 18),
             label: Text(
-              _open ? l10n.chatSourcesHideUnused : l10n.chatSourcesMoreUnused(split.folded.length),
+              _open
+                  ? l10n.chatSourcesHideUnused
+                  : split.shown.isEmpty
+                      ? l10n.chatSourcesOnlyUnused(split.folded.length)
+                      : l10n.chatSourcesMoreUnused(split.folded.length),
               style: const TextStyle(fontSize: 13),
             ),
           ),

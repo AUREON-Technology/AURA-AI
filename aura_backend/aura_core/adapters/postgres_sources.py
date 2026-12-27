@@ -233,6 +233,26 @@ class PostgresSourceRegistry:
         if str(result).endswith("0"):
             raise NotFoundError(f"unknown source {source_id!r}")
 
+    async def update_metadata(self, source_id: str, changes: Mapping[str, Any]) -> None:
+        # One statement that merges the top-level keys, so the refresh writing its list and an
+        # operator changing the topics at the same moment do not undo each other.
+        pool = await self._pool._get_pool()
+        try:
+            async with pool.acquire() as conn:
+                result = await conn.execute(
+                    """
+                    UPDATE aura_knowledge_sources
+                    SET metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb
+                    WHERE id = $1
+                    """,
+                    source_id,
+                    json.dumps(dict(changes)),
+                )
+        except Exception as exc:
+            raise _unavailable(f"could not update knowledge source metadata: {exc}") from exc
+        if str(result).endswith(" 0"):
+            raise NotFoundError(f"unknown source {source_id!r}")
+
     @staticmethod
     def _column(row: Mapping[str, Any], key: str, default: Any) -> Any:
         """A column added after 0016, tolerated as absent so an older row shape still reads."""

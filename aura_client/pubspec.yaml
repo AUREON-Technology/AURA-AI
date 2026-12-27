@@ -59,6 +59,11 @@ dependencies:
   intl: ^0.20.2
   path: ^1.9.1
   flutter_markdown: ^0.7.7+1
+  # What flutter_markdown parses with; core/markdown/math_markdown.dart adds the maths syntaxes to it.
+  markdown: ^7.3.1
+  # Draws the formulas in an answer (LaTeX) with Flutter itself: no web view, no request. Brings its
+  # own fonts (KaTeX, about 0.4 MB compressed).
+  flutter_math_fork: ^0.7.4
   http: ^1.6.0
   local_auth: ^2.3.0
   # Opens the GitHub authorization page in the system browser for the per-user GitHub OAuth

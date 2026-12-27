@@ -196,9 +196,31 @@ void main() {
       expect(find.textContaining('Worked through'), findsNothing);
     });
 
-    testWidgets('a turn that only picked its agent still names its one frame', (tester) async {
-      await tester.pumpWidget(_app(const StepMessages(steps: [route])));
-      expect(find.text(en.chatStepsWorkedThrough(1, stepSeconds(0))), findsOneWidget);
+    testWidgets('a reply that ran no tool, search or helper has no line (2026-12-24)', (tester) async {
+      const recall = TurnStep(stepId: 'p1', kind: 'recall', status: 'succeeded', elapsedMs: 120);
+      const write = TurnStep(stepId: 'p2', kind: 'respond', status: 'succeeded', elapsedMs: 80);
+      await tester.pumpWidget(_app(const StepMessages(steps: [route, skill, recall, write], elapsedMs: 46000)));
+      expect(find.byKey(const Key('step-messages-fold')), findsNothing);
+      expect(find.byType(Text), findsNothing);
+    });
+
+    testWidgets('its time is the whole wait, not the sum of the steps', (tester) async {
+      await tester.pumpWidget(_app(const StepMessages(steps: [_command, _edit], elapsedMs: 46012)));
+      expect(find.text(en.chatStepsWorkedThrough(2, '46')), findsOneWidget);
+    });
+
+    testWidgets('a reply that only searched documents says so, if it used them', (tester) async {
+      const search = TurnStep(stepId: 'p1', kind: 'retrieve', status: 'succeeded', elapsedMs: 200);
+      await tester.pumpWidget(_app(const StepMessages(steps: [search], elapsedMs: 6000, usedDocuments: true)));
+      expect(find.text(en.chatStepsSearchedDocuments('6.0')), findsOneWidget);
+      await tester.pumpWidget(_app(const StepMessages(steps: [search], elapsedMs: 6000)));
+      expect(find.byKey(const Key('step-messages-fold')), findsNothing);
+    });
+
+    testWidgets('a search that failed stays in view', (tester) async {
+      const broken = TurnStep(stepId: 'p1', kind: 'retrieve', status: 'failed', label: 'Search', detail: 'No index');
+      await tester.pumpWidget(_app(const StepMessages(steps: [broken])));
+      expect(find.byKey(const Key('step-messages-trouble')), findsOneWidget);
     });
   });
 

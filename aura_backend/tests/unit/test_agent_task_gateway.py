@@ -38,6 +38,9 @@ AUTH_E = {"Authorization": f"Bearer {ENG}"}
 TASKS = "/api/v3/agents/tasks"
 
 
+from tests.unit._task_personas import task_persona  # noqa: E402
+from tests.unit.test_agent_task_projects import ENG, AUTH_E, _engineer_ready  # noqa: E402
+
 def _app(container, *, rate_limiter=None):
     people = {ALICE: (), BOB: (), ENG: ("engineer_agent",)}
 
@@ -73,6 +76,8 @@ def _wait(client, task_id, headers, want, timeout=15.0):
 
 
 def _submit(client, goal="say hello", headers=AUTH_A, **extra):
+    if "persona" not in extra:  # a bare orchestrator is refused (BR-AG-02)
+        extra["persona"] = task_persona(client, headers)
     return client.post(TASKS, json={"goal": goal, "plan": False, "use_tools": False, **extra},
                        headers=headers)
 
@@ -86,7 +91,8 @@ class TestSubmitPollResult:
             body = created.json()
             task = body["task"]
             assert task["status"] in ("queued", "running") and task["goal"] == "write the quarterly report"
-            assert task["persona"] == "orchestrator" and task["priority"] == "normal"
+            # Run as the caller's own agent: a bare orchestrator is refused (BR-AG-02).
+            assert task["persona"] == task_persona(client, AUTH_A) and task["priority"] == "normal"
             assert body["idempotent_replay"] is False and "owner" not in task
 
             # No connection is held open: the client polls, as a phone would after reconnecting.
@@ -106,7 +112,7 @@ class TestSubmitPollResult:
             ScriptedTurn(text="Found it."),
         )
         with TestClient(_app(container)) as client:
-            task = client.post(TASKS, json={"goal": "look something up", "plan": True},
+            task = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": "look something up", "plan": True},
                                headers=AUTH_A).json()["task"]
             done = _wait(client, task["id"], AUTH_A, {"succeeded", "failed"})
             assert done["status"] == "succeeded" and done["run_id"]
@@ -405,13 +411,13 @@ class TestIdempotency:
     def test_the_header_and_the_body_field_are_the_same_key(self, container) -> None:
         later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         with TestClient(_app(container)) as client:
-            a = client.post(TASKS, json={"goal": "x", "plan": False, "use_tools": False, "run_at": later},
+            a = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": "x", "plan": False, "use_tools": False, "run_at": later},
                             headers={**AUTH_A, "Idempotency-Key": "hdr-1"})
             b = _submit(client, "x", run_at=later, idempotency_key="hdr-1")
             c = _submit(client, "x", run_at=later, client_request_id="hdr-1")
             assert a.status_code == 202 and b.status_code == 200 and c.status_code == 200
             assert a.json()["task"]["id"] == b.json()["task"]["id"] == c.json()["task"]["id"]
-            disagree = client.post(TASKS, json={"goal": "x", "client_request_id": "one"},
+            disagree = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": "x", "client_request_id": "one"},
                                    headers={**AUTH_A, "Idempotency-Key": "two"})
             assert disagree.status_code == 422
 
@@ -482,7 +488,7 @@ class TestApproval:
 
     def _held(self, client, container, target="A"):
         container.router.get("echo").queue(_plan(target), ScriptedTurn(text="I need your approval."))
-        tid = client.post(TASKS, json={"goal": f"delete {target}", "plan": True},
+        tid = client.post(TASKS, json={"persona": task_persona(client, AUTH_A), "goal": f"delete {target}", "plan": True},
                           headers=AUTH_A).json()["task"]["id"]
         task = _wait(client, tid, AUTH_A, {"awaiting_approval", "succeeded", "failed"})
         assert task["status"] == "awaiting_approval", task
@@ -669,9 +675,10 @@ class TestACustomAgentKeepsItsNarrowingAsATask:
     def test_a_plain_task_carries_no_custom_agent(self, container) -> None:
         container.router.get("echo").queue(ScriptedTurn(text="done"))
         with TestClient(_app(container)) as client:
-            task = _submit(client).json()["task"]
-            _wait(client, task["id"], AUTH_A, {"succeeded"})
-        spec = asyncio.run(container.agent_task_store.spec(ALICE, task["id"]))
+            _engineer_ready(container, client)  # the analyst needs the plan and the notice
+            task = _submit(client, headers=AUTH_E, persona="analyst").json()["task"]  # a built-in
+            _wait(client, task["id"], AUTH_E, {"succeeded", "plan_ready"})
+        spec = asyncio.run(container.agent_task_store.spec(ENG, task["id"]))
         assert spec["custom_agent"] is None
 
     def test_an_agent_deleted_before_the_task_runs_fails_it_instead_of_widening_it(
@@ -733,3 +740,51 @@ class TestACustomAgentKeepsItsNarrowingAsATask:
         assert spec["custom_agent"] == agent_id
         assert done["result"]["resolved_agent"] == f"custom:{agent_id}"
         assert ran.targets == ["A"]
+
+
+class TestWhichPersonasATaskAccepts:
+    """BR-AG-02 / AG-105: a task runs as the Engineer, the analyst or one of the caller's own
+    agents. Every other built-in persona has no task notifications or screens, so it is refused,
+    server side, with a stable reason; another person's agent reads as unknown."""
+
+    @pytest.mark.parametrize("persona", ["orchestrator", "research_agent", "decision_agent"])
+    def test_a_built_in_persona_a_task_does_not_support_is_422(self, container, persona) -> None:
+        with TestClient(_app(container)) as client:
+            refused = client.post(TASKS, json={"goal": "x", "persona": persona}, headers=AUTH_A)
+            assert refused.status_code == 422, refused.text
+            body = refused.json()
+            assert body["error"] == "persona_not_accepted"
+            assert body["details"] == {"field": "persona", "reason": "persona_not_accepted",
+                                       "persona": persona, "accepted": ["engineer", "analyst"]}
+            assert client.get(TASKS, headers=AUTH_A).json()["tasks"] == [], "nothing was queued"
+
+    @pytest.mark.parametrize("persona", ["auto", "Engineer", "", "no_such_agent", "custom:agent"])
+    def test_a_name_that_is_no_agent_is_refused_not_run_as_the_orchestrator(self, container, persona) -> None:
+        # The kernel runs an unknown name as the orchestrator, which a task does not accept.
+        with TestClient(_app(container)) as client:
+            refused = client.post(TASKS, json={"goal": "x", "persona": persona}, headers=AUTH_A)
+            assert refused.status_code == 422, refused.text
+            body = refused.json()
+            assert body["error"] == "persona_not_accepted" and body["details"]["persona"] == persona
+            assert client.get(TASKS, headers=AUTH_A).json()["tasks"] == [], "nothing was queued"
+
+    def test_the_default_persona_is_refused_too(self, container) -> None:
+        with TestClient(_app(container)) as client:
+            refused = client.post(TASKS, json={"goal": "x"}, headers=AUTH_A)
+            assert refused.status_code == 422 and refused.json()["error"] == "persona_not_accepted"
+
+    def test_the_analyst_and_the_callers_own_agent_are_accepted(self, container) -> None:
+        container.router.get("echo").queue(ScriptedTurn(text="ok"), ScriptedTurn(text="ok"))
+        with TestClient(_app(container)) as client:
+            _engineer_ready(container, client)
+            assert _submit(client, headers=AUTH_E, persona="analyst").status_code == 202
+            own = _submit(client)  # a custom agent of the caller's own (see _submit)
+            assert own.status_code == 202, own.text
+
+    def test_another_persons_agent_is_not_found(self, container) -> None:
+        with TestClient(_app(container)) as client:
+            theirs = task_persona(client, AUTH_B)
+            refused = client.post(TASKS, json={"goal": "x", "persona": theirs}, headers=AUTH_A)
+            assert refused.status_code in (404, 422), refused.text
+            assert refused.json().get("error") != "persona_not_accepted"
+            assert client.get(TASKS, headers=AUTH_A).json()["tasks"] == []

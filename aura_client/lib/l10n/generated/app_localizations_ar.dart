@@ -182,7 +182,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'مفيش حاجة بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد، لو مشغّل السيرفر سامح بكده.';
+      'مفيش حاجة بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، الرسايل اللي بتبعتها له، والملفات اللي بيفتحها، ونتيجة الأوامر اللي بيشغّلها بتروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. الرسايل التانية ممكن يرد عليها مزوّدين ذكاء اصطناعي خارجيين (Groq أو OpenRouter أو Claude)، لو مشغّل السيرفر سامح بكده.';
 
   @override
   String get onboardingTourTitle => 'المحادثات والكود والمهام والإعدادات';
@@ -355,7 +355,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsAboutBody =>
-      'الطلبات بتتعالج على سيرفرات AURA، عمرها ما بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك ونتايج الأدوات مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، اللي بيقراه واللي بيشغّله بيروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. لو مشغّل السيرفر فعّل الخاصية دي، رسايلك التانية ممكن يرد عليها مزوّد ذكاء اصطناعي خارجي معتمد.';
+      'الطلبات بتتعالج على سيرفرات AURA، عمرها ما بتتعالج على الجهاز ده. مستنداتك وذكرياتك وملفاتك ونتايج الأدوات مبيقراهاش غير نماذج ذكاء اصطناعي AURA مشغّلها بنفسه. الاستثناء هو المهندس: بعد ما توافق في التطبيق، اللي بيقراه واللي بيشغّله بيروح لـ Claude، وده نموذج ذكاء اصطناعي بتشغّله Anthropic. لو مشغّل السيرفر فعّل الخاصية دي، رسايلك التانية ممكن يرد عليها مزوّدين ذكاء اصطناعي خارجيين: Groq أو OpenRouter أو Claude.';
 
   @override
   String get themeSystem => 'زي الجهاز';
@@ -715,6 +715,32 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatCloudUnavailableBody =>
       'AURA مقدرش يوصل للمساعد السحابي. تقدر تجرّب تاني أو تبلّغ عن المشكلة.';
+
+  @override
+  String get chatLimitTitle => 'AURA وصل للحد المسموح دلوقتي';
+
+  @override
+  String chatLimitBody(String time) {
+    return 'فيه طلبات كتير على خدمة الذكاء الاصطناعي. رسالتك محفوظة، وتقدر تجرّب تاني الساعة $time.';
+  }
+
+  @override
+  String chatLimitBodyOn(String day, String time) {
+    return 'فيه طلبات كتير على خدمة الذكاء الاصطناعي. رسالتك محفوظة، وتقدر تجرّب تاني يوم $day الساعة $time.';
+  }
+
+  @override
+  String get chatLimitBodyReady =>
+      'فيه طلبات كتير وصلت لخدمة الذكاء الاصطناعي. رسالتك محفوظة، وتقدر تجرّب تاني دلوقتي.';
+
+  @override
+  String chatLimitTryAgainAt(String time) {
+    return 'جرّب تاني $time';
+  }
+
+  @override
+  String get chatSmallBackupAnswering =>
+      'نموذج AURA الاحتياطي الصغير بيجاوب. ممكن ياخد دقيقة أو اتنين، ومش بيقدر يدوّر على الإنترنت.';
 
   @override
   String get chatReportIssue => 'بلّغ عن مشكلة';
@@ -3962,14 +3988,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get chatTurnLibraryEmpty =>
-      'دوّرنا في مكتبتك — ملقيناش حاجة ليها علاقة.';
-
-  @override
   String get chatTurnReducedMode => 'AURA اشتغل في الدور ده بوضع محدود.';
-
-  @override
-  String get chatTurnUngrounded => 'من غير مصادر — مفيش مصادر مرفقة.';
 
   @override
   String get chatTurnNoActionTaken =>
@@ -4015,6 +4034,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatTurnPrivateContextSkipped =>
       'الإجابة دي مستخدمتش مستنداتك ولا ذكرياتك: السيرفر ده لسه مش بيقدر يبعتهم للنموذج بتاعه.';
+
+  @override
+  String get chatTurnBackupWithoutPrivateContext =>
+      'نموذج احتياطي كتب الإجابة دي من غير مستنداتك ولا ذكرياتك.';
 
   @override
   String chatMoreLines(int count) {
@@ -5926,6 +5949,10 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get runRetentionNote =>
+      'تُحفظ سجلات المهام ٧ أيام، وسجل التشغيل ٩٠ يومًا.';
+
+  @override
   String get runTimelineStepFailed => 'فشلت';
 
   @override
@@ -7796,21 +7823,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatModelAutomatic => 'تلقائي';
 
   @override
-  String get chatModelAutomaticDesc =>
-      'يختار AURA بناءً على تفضيلاتك المحفوظة.';
+  String get chatModelAutomaticDesc => 'AURA بيختار لكل رسالة';
 
   @override
   String get chatModelSheetTitle => 'النموذج لهذه المحادثة';
 
   @override
-  String get chatModelSheetIntro =>
-      'ينطبق على هذه المحادثة فقط. لا تتغير تفضيلاتك المحفوظة في الإعدادات.';
-
-  @override
-  String get chatModelSectionRouting => 'كيف يختار AURA';
-
-  @override
-  String get chatModelSectionModels => 'نموذج محدد';
+  String get chatModelSheetIntro => 'تقدر تغيّره في أي وقت.';
 
   @override
   String get chatModelPinnedNote =>
@@ -7834,6 +7853,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم تتم الإجابة: النموذج الذي اخترته لا يستطيع الإجابة الآن.';
 
   @override
+  String get chatModelOverrideRefusedNotice =>
+      'متبعتتش: النموذج اللي اخترته مش مسموح له يقرا المستندات أو الذكريات اللي في المحادثة دي.';
+
+  @override
   String chatModelOverrideTitle(String model) {
     return 'إرسال هذه المحادثة إلى $model؟';
   }
@@ -7851,26 +7874,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatModelOverrideSend => 'أرسل على أي حال';
 
   @override
-  String get chatModelOverrideRefusedTitle => 'لا يمكن استخدام هذا النموذج هنا';
+  String get chatModelRetry => 'جرّب تاني';
 
   @override
-  String chatModelOverrideRefusedBody(String model) {
-    return 'النموذج $model غير مسموح له باستقبال محتوى هذه المحادثة، وهذا الخادم لا يسمح لك بتجاوز ذلك. استخدم الوضع التلقائي أو اختر نموذجًا آخر.';
-  }
-
-  @override
-  String get chatModelUnavailableTitle => 'هذا النموذج لا يستطيع الإجابة الآن';
-
-  @override
-  String chatModelUnavailableBody(String model, String reason) {
-    return 'النموذج $model لم يُجب ($reason). لم يبدّل AURA إلى نموذج آخر.';
-  }
-
-  @override
-  String get chatModelRetry => 'إعادة المحاولة';
-
-  @override
-  String get chatModelUseAutomatic => 'استخدم الوضع التلقائي';
+  String get chatModelUseAutomatic => 'استخدم التلقائي';
 
   @override
   String get chatModelDismiss => 'إغلاق';
@@ -7884,6 +7891,151 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get chatModelClassSensitive =>
       'حساس (مستنداتك أو ذاكرتك أو نتائج الأدوات)';
+
+  @override
+  String get chatModelTagDefault => 'الافتراضي';
+
+  @override
+  String get chatModelTagFast => 'سريع';
+
+  @override
+  String get chatModelTagBalanced => 'متوازن';
+
+  @override
+  String get chatModelTagStrong => 'قوي';
+
+  @override
+  String chatModelByOn(String maker, String host) {
+    return 'من $maker على $host';
+  }
+
+  @override
+  String chatModelBy(String maker) {
+    return 'من $maker';
+  }
+
+  @override
+  String chatModelOn(String host) {
+    return 'على $host';
+  }
+
+  @override
+  String get chatModelUseAllRound => 'مناسب لأغلب الأسئلة';
+
+  @override
+  String get chatModelUseShortQuestions => 'للأسئلة القصيرة';
+
+  @override
+  String get chatModelUseQuickWriting => 'كتابة سريعة وواضحة';
+
+  @override
+  String get chatModelUseCarefulWriting => 'كتابة دقيقة ومفصّلة';
+
+  @override
+  String get chatModelUseReasoning => 'للتفكير والحساب';
+
+  @override
+  String get chatModelUseLanguages => 'لغات كتير';
+
+  @override
+  String get chatModelUseCoding => 'للبرمجة';
+
+  @override
+  String get chatModelReadsDocuments => 'يقدر يستخدم مستنداتك';
+
+  @override
+  String get chatModelNoDocuments => 'مش بيشوف مستنداتك';
+
+  @override
+  String chatModelAtLimit(String time) {
+    return 'وصل للحد المسموح، وراجع $time';
+  }
+
+  @override
+  String get chatModelUseForNewChats => 'استخدمه في المحادثات الجديدة كمان';
+
+  @override
+  String get chatModelHowAutomaticChooses => 'التلقائي بيختار إزاي';
+
+  @override
+  String get chatModelNoneForCoding =>
+      'مفيش نموذج تقدر تختاره للبرمجة هنا. التلقائي شغّال.';
+
+  @override
+  String chatModelLimitTitle(String model) {
+    return '$model وصل للحد المسموح';
+  }
+
+  @override
+  String chatModelLimitBody(String time) {
+    return 'راجع $time. رسالتك محفوظة، ومفيش نموذج تاني شافها.';
+  }
+
+  @override
+  String chatModelDownTitle(String model) {
+    return '$model مش بيرد دلوقتي';
+  }
+
+  @override
+  String get chatModelSavedBody => 'رسالتك محفوظة، ومفيش نموذج تاني شافها.';
+
+  @override
+  String get chatModelPrivateTitle => 'المحادثة دي فيها من مستنداتك أو ذكرياتك';
+
+  @override
+  String chatModelPrivateBody(String model) {
+    return '$model مش مسموح له يقراها. تقدر تسأله في محادثة جديدة، أو تكمّل هنا بالتلقائي.';
+  }
+
+  @override
+  String chatModelPrivateBodyHere(String model) {
+    return '$model مش مسموح له يقراها. التلقائي يقدر يرد هنا.';
+  }
+
+  @override
+  String chatModelGoneTitle(String model) {
+    return '$model مبقاش متاح';
+  }
+
+  @override
+  String get chatModelGoneBody => 'المحادثة رجعت للتلقائي. رسالتك محفوظة.';
+
+  @override
+  String chatModelCantTitle(String model) {
+    return '$model مش هيقدر يرد على الرسالة دي';
+  }
+
+  @override
+  String get chatModelCantPictures => 'مش بيقدر يشوف الصور. رسالتك محفوظة.';
+
+  @override
+  String get chatModelCantLength =>
+      'المحادثة أطول من اللي يقدر يقراه. رسالتك محفوظة.';
+
+  @override
+  String get chatModelCantWork => 'مينفعش يتستخدم للشغل ده. رسالتك محفوظة.';
+
+  @override
+  String chatModelNewChat(String model) {
+    return 'محادثة جديدة مع $model';
+  }
+
+  @override
+  String get chatModelSendAutomatic => 'ابعتها بالتلقائي';
+
+  @override
+  String get chatModelPickAnother => 'اختار نموذج تاني';
+
+  @override
+  String chatTurnPickedWithoutPrivate(String model) {
+    return '$model رد من غير ملفاتك وذكرياتك وأدواتك الشخصية، لأنه مش مسموح له يشوفها.';
+  }
+
+  @override
+  String get chatTurnAskAutomatic => 'اسأل التلقائي بدالها';
+
+  @override
+  String get chatFormulaWaiting => 'فيه معادلة بتتكتب';
 
   @override
   String get ideRemotePairTile => 'إقران هاتف';
@@ -10733,6 +10885,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatApprovedContinuedBelow => 'وافقت على ده، والشغل كمّل تحت.';
 
   @override
+  String chatStepsSearchedDocuments(String seconds) {
+    return 'بحث في مستنداتك · $seconds ث';
+  }
+
+  @override
   String chatStepsPlannedWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -11244,6 +11401,20 @@ class AppLocalizationsAr extends AppLocalizations {
       few: '$count مصادر تانية اتقرت ومااتستخدمتش',
       two: 'مصدرين تانيين اتقروا ومااتستخدموش',
       one: 'مصدر تاني اتقرا ومااتستخدمش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatSourcesOnlyUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مصدر اتقرا ومااتستخدمش',
+      many: '$count مصدر اتقرا ومااتستخدمش',
+      few: '$count مصادر اتقرت ومااتستخدمتش',
+      two: 'مصدرين اتقروا ومااتستخدموش',
+      one: 'مصدر واحد اتقرا ومااتستخدمش',
     );
     return '$_temp0';
   }
@@ -11949,4 +12120,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get skillChipHint => 'هتفضل شغالة لحد ما تشيلها';
+
+  @override
+  String get chatContinueLast => 'كمّل آخر محادثة';
 }

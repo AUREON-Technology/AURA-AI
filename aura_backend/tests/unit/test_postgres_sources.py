@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
 from aura_core.adapters.postgres_sources import PostgresSourceRegistry
@@ -58,6 +59,13 @@ class TestPostgresSourceRegistry:
         assert updates
         assert updates[0][2][0] == "policies"
         assert updates[0][2][1] == "etag-1"
+
+    async def test_update_metadata_merges_in_one_statement(self) -> None:
+        conn = _FakePgConn()
+        await _registry(conn).update_metadata("policies", {"topics": ["الفيزياء"]})
+        [update] = [c for c in conn.calls if c[0] == "execute" and "UPDATE aura_knowledge_sources" in c[1]]
+        assert "|| $2::jsonb" in update[1]
+        assert update[2][0] == "policies" and json.loads(update[2][1]) == {"topics": ["الفيزياء"]}
 
 
 class _FakeTransaction:

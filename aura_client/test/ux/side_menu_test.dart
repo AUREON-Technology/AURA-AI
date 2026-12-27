@@ -132,7 +132,14 @@ void main() {
       expect(shown.length, kSideMenuRecentsLimit);
       expect(shown, isNot(contains('session_3')), reason: 'archived');
       expect(shown.first, 'session_1');
-      expect(find.text('Title of session_1'), findsOneWidget);
+      // Home behind the menu names the last chat too, on its Continue card.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('side-menu-recents')),
+          matching: find.text('Title of session_1'),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('side-menu-recent-session_2')));
       await settle(tester);

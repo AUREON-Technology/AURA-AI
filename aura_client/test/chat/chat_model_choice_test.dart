@@ -96,31 +96,6 @@ void main() {
     });
   });
 
-  group('prompt details', () {
-    test('are read from the refusal and never assumed allowed', () {
-      final prompt = ChatModelPrompt.fromRefusal(
-        kind: ChatModelPromptKind.overrideRequired,
-        conversationId: 'c',
-        messageId: 'm',
-        fallbackProvider: 'x',
-        details: {'provider': 'hosted1', 'ceiling': 'internal', 'data_classification': 'sensitive'},
-      );
-      expect(prompt.provider, 'hosted1');
-      expect(prompt.ceiling, 'internal');
-      expect(prompt.classification, 'sensitive');
-      expect(prompt.overrideAllowed, isFalse, reason: 'only an explicit true allows it');
-
-      final bare = ChatModelPrompt.fromRefusal(
-        kind: ChatModelPromptKind.unavailable,
-        conversationId: 'c',
-        messageId: 'm',
-        fallbackProvider: 'chosen',
-        details: null,
-      );
-      expect(bare.provider, 'chosen');
-    });
-  });
-
   test('a confirmation is consumed by the one send it was given for', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);

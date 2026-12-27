@@ -182,7 +182,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by an approved hosted AI provider, if the server’s operator allows it.';
+      'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by hosted AI providers (Groq, OpenRouter or Claude), if the server’s operator allows it.';
 
   @override
   String get onboardingTourTitle => 'Chats, Code, Tasks and Settings';
@@ -355,7 +355,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAboutBody =>
-      'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by an approved hosted AI provider.';
+      'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by hosted AI providers: Groq, OpenRouter or Claude.';
 
   @override
   String get themeSystem => 'System';
@@ -718,6 +718,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatCloudUnavailableBody =>
       'AURA could not connect to the cloud assistant. You can retry or report this issue.';
+
+  @override
+  String get chatLimitTitle => 'AURA is at its limit for now';
+
+  @override
+  String chatLimitBody(String time) {
+    return 'Too many requests reached the AI service. Your message is saved, and you can try again at $time.';
+  }
+
+  @override
+  String chatLimitBodyOn(String day, String time) {
+    return 'Too many requests reached the AI service. Your message is saved, and you can try again on $day at $time.';
+  }
+
+  @override
+  String get chatLimitBodyReady =>
+      'Too many requests reached the AI service. Your message is saved, and you can try again now.';
+
+  @override
+  String chatLimitTryAgainAt(String time) {
+    return 'Try again at $time';
+  }
+
+  @override
+  String get chatSmallBackupAnswering =>
+      'AURA\'s small backup model is answering. It can take a minute or two, and it can\'t look things up online.';
 
   @override
   String get chatReportIssue => 'Report Issue';
@@ -3910,14 +3936,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatTurnLibraryEmpty =>
-      'Searched your library — nothing relevant was found.';
-
-  @override
   String get chatTurnReducedMode => 'AURA ran this turn in a reduced mode.';
-
-  @override
-  String get chatTurnUngrounded => 'Ungrounded — no sources attached.';
 
   @override
   String get chatTurnNoActionTaken =>
@@ -3962,6 +3981,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatTurnPrivateContextSkipped =>
       'This answer didn\'t use your documents or memories: this server can\'t send them to its model yet.';
+
+  @override
+  String get chatTurnBackupWithoutPrivateContext =>
+      'A backup AI model wrote this answer, without your documents or memories.';
 
   @override
   String chatMoreLines(int count) {
@@ -5890,6 +5913,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get runRetentionNote =>
+      'Task records are kept for 7 days, run history for 90 days.';
+
+  @override
   String get runTimelineStepFailed => 'Failed';
 
   @override
@@ -7779,21 +7806,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatModelAutomatic => 'Automatic';
 
   @override
-  String get chatModelAutomaticDesc =>
-      'AURA chooses, using your saved preferences.';
+  String get chatModelAutomaticDesc => 'AURA chooses for each message';
 
   @override
   String get chatModelSheetTitle => 'Model for this chat';
 
   @override
-  String get chatModelSheetIntro =>
-      'Applies to this conversation only. Your saved preferences in Settings do not change.';
-
-  @override
-  String get chatModelSectionRouting => 'How AURA chooses';
-
-  @override
-  String get chatModelSectionModels => 'A specific model';
+  String get chatModelSheetIntro => 'You can change it at any time.';
 
   @override
   String get chatModelPinnedNote =>
@@ -7817,6 +7836,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not answered: the model you chose cannot answer right now.';
 
   @override
+  String get chatModelOverrideRefusedNotice =>
+      'Not sent: the model you chose isn\'t allowed to read this chat\'s documents or memories.';
+
+  @override
   String chatModelOverrideTitle(String model) {
     return 'Send this chat to $model?';
   }
@@ -7834,23 +7857,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatModelOverrideSend => 'Send anyway';
 
   @override
-  String get chatModelOverrideRefusedTitle => 'This model cannot be used here';
-
-  @override
-  String chatModelOverrideRefusedBody(String model) {
-    return '$model is not allowed to receive this conversation\'s content, and this server does not let you override that. Use Automatic or choose another model.';
-  }
-
-  @override
-  String get chatModelUnavailableTitle => 'That model cannot answer right now';
-
-  @override
-  String chatModelUnavailableBody(String model, String reason) {
-    return '$model did not answer ($reason). AURA did not switch to another model.';
-  }
-
-  @override
-  String get chatModelRetry => 'Retry';
+  String get chatModelRetry => 'Try again';
 
   @override
   String get chatModelUseAutomatic => 'Use Automatic';
@@ -7867,6 +7874,156 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatModelClassSensitive =>
       'sensitive (your documents, memory or tool results)';
+
+  @override
+  String get chatModelTagDefault => 'Default';
+
+  @override
+  String get chatModelTagFast => 'Fast';
+
+  @override
+  String get chatModelTagBalanced => 'Balanced';
+
+  @override
+  String get chatModelTagStrong => 'Strong';
+
+  @override
+  String chatModelByOn(String maker, String host) {
+    return '$maker, on $host';
+  }
+
+  @override
+  String chatModelBy(String maker) {
+    return '$maker';
+  }
+
+  @override
+  String chatModelOn(String host) {
+    return 'On $host';
+  }
+
+  @override
+  String get chatModelUseAllRound => 'Good all-rounder';
+
+  @override
+  String get chatModelUseShortQuestions => 'Short questions';
+
+  @override
+  String get chatModelUseQuickWriting => 'Quick, clear writing';
+
+  @override
+  String get chatModelUseCarefulWriting => 'Careful, detailed writing';
+
+  @override
+  String get chatModelUseReasoning => 'Reasoning and maths';
+
+  @override
+  String get chatModelUseLanguages => 'Many languages';
+
+  @override
+  String get chatModelUseCoding => 'Coding';
+
+  @override
+  String get chatModelReadsDocuments => 'Can use your documents';
+
+  @override
+  String get chatModelNoDocuments => 'Doesn\'t see your documents';
+
+  @override
+  String chatModelAtLimit(String time) {
+    return 'At its limit, back at $time';
+  }
+
+  @override
+  String get chatModelUseForNewChats => 'Use for new chats too';
+
+  @override
+  String get chatModelHowAutomaticChooses => 'How Automatic chooses';
+
+  @override
+  String get chatModelNoneForCoding =>
+      'No model can be chosen for coding here. Automatic still works.';
+
+  @override
+  String chatModelLimitTitle(String model) {
+    return '$model is at its limit';
+  }
+
+  @override
+  String chatModelLimitBody(String time) {
+    return 'It\'s back at $time. Your message is saved, and no other model has seen it.';
+  }
+
+  @override
+  String chatModelDownTitle(String model) {
+    return '$model isn\'t answering';
+  }
+
+  @override
+  String get chatModelSavedBody =>
+      'Your message is saved, and no other model has seen it.';
+
+  @override
+  String get chatModelPrivateTitle =>
+      'This chat uses your documents or memories';
+
+  @override
+  String chatModelPrivateBody(String model) {
+    return '$model isn\'t allowed to read them. You can ask it in a new chat, or stay here with Automatic.';
+  }
+
+  @override
+  String chatModelPrivateBodyHere(String model) {
+    return '$model isn\'t allowed to read them. Automatic can answer here.';
+  }
+
+  @override
+  String chatModelGoneTitle(String model) {
+    return '$model is no longer offered';
+  }
+
+  @override
+  String get chatModelGoneBody =>
+      'This chat is back on Automatic. Your message is saved.';
+
+  @override
+  String chatModelCantTitle(String model) {
+    return '$model can\'t answer this message';
+  }
+
+  @override
+  String get chatModelCantPictures =>
+      'It can\'t look at pictures. Your message is saved.';
+
+  @override
+  String get chatModelCantLength =>
+      'The chat is too long for it. Your message is saved.';
+
+  @override
+  String get chatModelCantWork =>
+      'It can\'t be used for this kind of work. Your message is saved.';
+
+  @override
+  String chatModelNewChat(String model) {
+    return 'New chat with $model';
+  }
+
+  @override
+  String get chatModelSendAutomatic => 'Send with Automatic';
+
+  @override
+  String get chatModelPickAnother => 'Pick another model';
+
+  @override
+  String chatTurnPickedWithoutPrivate(String model) {
+    return '$model answered without your files, memories or personal tools, because it isn\'t allowed to see them.';
+  }
+
+  @override
+  String get chatTurnAskAutomatic => 'Ask Automatic instead';
+
+  @override
+  String get chatFormulaWaiting => 'A formula is being written';
 
   @override
   String get ideRemotePairTile => 'Pair a phone';
@@ -10730,6 +10887,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'You approved this, and the work continued below.';
 
   @override
+  String chatStepsSearchedDocuments(String seconds) {
+    return 'Searched your documents · $seconds s';
+  }
+
+  @override
   String chatStepsPlannedWaiting(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -11228,6 +11390,17 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$count more read, not used',
       one: '1 more read, not used',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatSourcesOnlyUnused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sources read, not used',
+      one: '1 source read, not used',
     );
     return '$_temp0';
   }
@@ -11921,4 +12094,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get skillChipHint => 'Stays on until you remove it';
+
+  @override
+  String get chatContinueLast => 'Continue your last chat';
 }

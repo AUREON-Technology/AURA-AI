@@ -7,6 +7,8 @@
 /// writes when it shows markdown that holds code. A fence that never closes runs to the end.
 library;
 
+import 'package:aura_client/core/markdown/math_spans.dart';
+
 sealed class AnswerSegment {
   const AnswerSegment();
 }
@@ -100,6 +102,15 @@ List<String> tableCells(String line) {
   return cells;
 }
 
+/// A table's line with the bars of its formulas (`\(|x|\)`) escaped, so that they do not end a cell.
+String _tableLine(String line) => mapMaths(
+      line,
+      math: (span) => line
+          .substring(span.start, span.end)
+          .replaceAll(r'\|', r'\Vert ')
+          .replaceAll('|', r'\|'),
+    );
+
 List<AnswerSegment> _splitTables(String text) {
   final lines = text.split('\n');
   final out = <AnswerSegment>[];
@@ -118,12 +129,12 @@ List<AnswerSegment> _splitTables(String text) {
         _delimiter.hasMatch(lines[i + 1]) &&
         lines[i + 1].contains('-');
     if (isHeader) {
-      final header = tableCells(lines[i]);
+      final header = tableCells(_tableLine(lines[i]));
       if (header.length == tableCells(lines[i + 1]).length) {
         final rows = <List<String>>[];
         var j = i + 2;
         while (j < lines.length && lines[j].trim().isNotEmpty && lines[j].contains('|')) {
-          final cells = tableCells(lines[j]);
+          final cells = tableCells(_tableLine(lines[j]));
           // GFM: a short row is padded, a long one cut to the header's width.
           rows.add([
             for (var c = 0; c < header.length; c++) c < cells.length ? cells[c] : '',
@@ -131,7 +142,7 @@ List<AnswerSegment> _splitTables(String text) {
           j++;
         }
         flush();
-        out.add(TableSegment(header, rows, lines.sublist(i, j).join('\n')));
+        out.add(TableSegment(header, rows, lines.sublist(i, j).map(_tableLine).join('\n')));
         i = j;
         continue;
       }

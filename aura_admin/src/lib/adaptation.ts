@@ -1,10 +1,42 @@
-// The Project Factory (adaptation upgrade, tier 3): types for the /admin/adaptation, /admin/connectors,
-// /admin/twin and /admin/blueprints routes (aura_backend/aura_core/api/admin_adaptation.py), and the
-// one polling helper the three pages share. Names inside these payloads (tables, columns, connector
+// The Project Factory (adaptation upgrade, tier 3): types for the adaptation, connectors, twin,
+// blueprints and approvals routes (aura_backend/aura_core/api/admin_adaptation.py), and the
+// one polling helper the three pages share. Since the companies plan (2026-12-22,
+// docs/plans/blueprint-companies_plan.md) every one of those routes is served per company, under
+// /admin/blueprint/{company}/...; `companyBase` builds that prefix. The /admin/companies routes
+// (the list, and each company's members) are not per company: they are the companies themselves. Names inside these payloads (tables, columns, connector
 // ids) are the connected system's own text: render them as text, never as markup.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
+
+/** `legacy` is the company that existed before companies did (`p0`): live, and named like any other. */
+export type CompanyState = "active" | "disabled" | "legacy";
+
+/** One company: a blueprint project with its own data, connectors, blueprints and member list. */
+export type Company = {
+  slug: string;
+  name: string;
+  state: CompanyState;
+  id?: string;
+  tag?: string;
+  created_by?: string;
+  created_at?: string;
+};
+
+/** One person who may use a company's agents and tools, matched by verified Google email. */
+export type CompanyMember = {
+  email: string;
+  added_by?: string;
+  added_at?: string;
+};
+
+/** The slug rule the gateway enforces (`PROJECT_ID_PATTERN`): a letter first, then up to 31 more. */
+export const COMPANY_SLUG_PATTERN = "[a-z][a-z0-9_\\-]{0,31}";
+
+/** `/admin/blueprint/{company}`: the prefix of every adaptation route for one company. */
+export function companyBase(company: string): string {
+  return `/admin/blueprint/${encodeURIComponent(company)}`;
+}
 
 export type JobKind = "snapshot" | "evaluate" | "drift_check";
 export type JobState = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
@@ -116,8 +148,12 @@ export type DriftFinding = DriftSummary & {
 
 export const ACTIVE_JOB: ReadonlySet<JobState> = new Set(["queued", "running"]);
 
-export function startJob(kind: JobKind, body: Record<string, unknown> = {}): Promise<{ job: AdaptationJob }> {
-  return api<{ job: AdaptationJob }>("/admin/adaptation/jobs", {
+export function startJob(
+  company: string,
+  kind: JobKind,
+  body: Record<string, unknown> = {},
+): Promise<{ job: AdaptationJob }> {
+  return api<{ job: AdaptationJob }>(`${companyBase(company)}/adaptation/jobs`, {
     method: "POST",
     body: JSON.stringify({ kind, ...body }),
   });
@@ -134,7 +170,7 @@ export function jobPercent(job: AdaptationJob): number | null {
  * Follow one background job until it finishes: polls every `everyMs` while it is queued or
  * running, and calls `onDone` once with its final record. `track(job)` starts following.
  */
-export function useJob(onDone: (job: AdaptationJob) => void, everyMs = 1500) {
+export function useJob(company: string, onDone: (job: AdaptationJob) => void, everyMs = 1500) {
   const [job, setJob] = useState<AdaptationJob | null>(null);
   const done = useRef(onDone);
   useEffect(() => {
@@ -144,7 +180,7 @@ export function useJob(onDone: (job: AdaptationJob) => void, everyMs = 1500) {
   useEffect(() => {
     if (!job || !ACTIVE_JOB.has(job.state)) return;
     const timer = window.setTimeout(() => {
-      api<{ job: AdaptationJob }>(`/admin/adaptation/jobs/${encodeURIComponent(job.id)}`)
+      api<{ job: AdaptationJob }>(`${companyBase(company)}/adaptation/jobs/${encodeURIComponent(job.id)}`)
         .then(({ job: next }) => {
           setJob(next);
           if (!ACTIVE_JOB.has(next.state)) done.current(next);
@@ -152,7 +188,7 @@ export function useJob(onDone: (job: AdaptationJob) => void, everyMs = 1500) {
         .catch(() => setJob({ ...job })); // retry on the next tick
     }, everyMs);
     return () => window.clearTimeout(timer);
-  }, [job, everyMs]);
+  }, [job, everyMs, company]);
 
   const track = useCallback((next: AdaptationJob) => setJob(next), []);
   return { job, track };

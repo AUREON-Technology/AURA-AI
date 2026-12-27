@@ -62,6 +62,7 @@ from .execution.confirmations import PendingConfirmationStore
 from .execution.engine import ExecutionEngine
 from .history import RunSearchIndex, UsageLedger
 from .knowledge.chunking import ChunkingConfig
+from .knowledge.content_policy import ALLOWED_KEY, LibraryPolicy
 from .knowledge.engine import KnowledgeEngine
 from .knowledge.extraction import RuleEntityExtractor
 from .knowledge.index_manager import IndexManager, PromotionGate
@@ -69,6 +70,8 @@ from .knowledge.refresh_gate import RefreshContentGate
 from .knowledge.reranking import build_reranker
 from .kernel.kernel import AIKernel, KernelDependencies
 from .kernel.turn_scope import current_turn_lookups
+from .llm.backups import ChatBackups
+from .llm.choices import ModelChoices
 from .llm.cache import InMemoryCache, LLMCache, semantic_tier_useful
 from .llm.embeddings import HashEmbeddingProvider
 from .llm.quota import QuotaTracker
@@ -78,6 +81,7 @@ from .llm.registry import (
     quota_limits_from_settings,
 )
 from .llm.router import ProviderRouter
+from .llm.spend import DailySpend
 from .agents import build_default_agent_registry
 from .memory.engine import MemoryEngine
 from .memory.checkpoint import build_session_checkpointer
@@ -262,6 +266,7 @@ class Container:
         # WP-TL-03 / ADR-077: a person's standing tool approvals per agent. Built always; nothing consults it
         # to decide a call until ADR-077 is Accepted (SEC-TL-07).
         self.tool_preapprovals = self._build_tool_preapprovals()
+        self.agent_schedules = self._build_agent_schedules()
         # ADR-085: saved allow/ask/deny rules and the default permission mode, and the decider the tool
         # registry asks on every interactive call.
         self.permission_rules = self._build_permission_rules()
@@ -282,6 +287,18 @@ class Container:
             settings.llm, model_allowlist=settings.security.model_allowlist
         )
         shared_admission = self._build_shared_admission()
+        # What each paid provider may cost per day over all its work, counted across every
+        # process on the same cache (AURA_PROVIDER_<NAME>_DAILY_USD).
+        spend = DailySpend(
+            {p.name: p.daily_usd for p in settings.llm.enabled_providers},
+            wall=lambda: self.clock.now().timestamp(),
+            store=self.cache_backend,
+            processes=settings.llm.admission_processes,
+            metrics=self.metrics,
+            # A model offered in the picker is billed to the provider it is set up like.
+            accounts={p.name: p.like for p in settings.llm.enabled_providers if p.pick_only},
+            picks_share=settings.llm.picker_cap_share,
+        )
         self.router = ProviderRouter(
             self.providers,
             default_policy=settings.llm.default_policy,
@@ -312,6 +329,20 @@ class Container:
             ),
             # ADR-030 Phase 4: every generation a third-party provider serves is audited.
             audit=self.audit,
+            # Chat backups (2026-12-24): who answers a chat when the main provider cannot. Off
+            # unless AURA_CHAT_BACKUPS names them; the paid ones also need a daily cap.
+            backups=ChatBackups(
+                settings.llm.chat_backups,
+                spend=spend,
+                timeouts={p.name: p.timeout_s for p in settings.llm.enabled_providers},
+            ),
+            spend=spend,
+            # Which models a person may pick by name: the console's price line and hidden list.
+            choices=ModelChoices(
+                max_input_usd_per_m=settings.llm.picker_max_input_usd_per_m,
+                max_output_usd_per_m=settings.llm.picker_max_output_usd_per_m,
+                store=self._build_model_choice_store(), audit=self.audit, clock=self.clock,
+            ),
         )
 
         self.llm_cache = LLMCache(
@@ -358,6 +389,7 @@ class Container:
         self.project_knowledge = None
         self._blueprint_sync_task = None
         self._stt_warm_task = None
+        self._process_health = None
 
         self.safety = SafetyPipeline.from_settings(
             settings.safety, metrics=self.metrics, event_bus=self.events, audit=self.audit
@@ -393,6 +425,7 @@ class Container:
         self.global_corpus = self._build_global_corpus()
         self.knowledge = KnowledgeEngine(
             global_corpus=self.global_corpus,
+            library_policy=LibraryPolicy(documents=self.documents, allowed=self._allowed_articles),
             documents=self.documents,
             vectors=self.vectors,
             embedder=self.embedder,
@@ -820,6 +853,7 @@ class Container:
         self.run_index = RunSearchIndex(
             self.cache_backend, self.agent_runs, store_preview=usage.runs_store_preview,
             preview_ttl_s=usage.runs_preview_ttl_s, scan=usage.runs_search_scan,
+            reconcile=self._reconcile_agent_run,
         )
 
         # ADR-076: which skill fits each turn. Built after the router, which the matcher calls.
@@ -1126,6 +1160,15 @@ class Container:
             f"embedding provider {name!r} is not configured",
             details={"known": [p.name for p in self.settings.llm.providers]},
         )
+
+    async def _allowed_articles(self) -> list[str]:
+        """The held articles a Super Admin let back into search (``knowledge/content_policy.py``)."""
+        listing = getattr(self.sources, "list_all", None)
+        sources = await (listing() if listing else self.sources.list_enabled())
+        return [
+            str(document_id) for source in sources if source.owner_id is None
+            for document_id in (source.metadata or {}).get(ALLOWED_KEY) or ()
+        ]
 
     def _build_global_corpus(self) -> Any:
         """The global corpus on Qdrant Cloud Inference, or ``None`` in the default local mode
@@ -1861,6 +1904,11 @@ class Container:
 
         return InMemorySkillStore()
 
+    async def _reconcile_agent_run(self, run: Any) -> Any:
+        from .api.agent_runs import reconciled
+
+        return await reconciled(self, run)
+
     def _build_skill_service(self) -> Any:
         """The per-turn skill decision (ADR-076). ``AURA_SKILL_MATCH=off`` leaves it unwired, and no
         turn gains a skill step. The online search exists only when ``AURA_SKILL_SOURCES`` lists
@@ -2372,6 +2420,18 @@ class Container:
             day_tz=self.settings.tenancy.limits_day_tz,
         )
 
+    def _build_model_choice_store(self) -> Any:
+        """What the console set for the model picker: Postgres with the other stores, so every
+        gateway worker follows the same line."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_model_choices import PostgresModelChoiceStore
+
+            return PostgresModelChoiceStore(
+                self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.model_choices import InMemoryModelChoiceStore
+
+        return InMemoryModelChoiceStore()
+
     def _build_client_updates(self) -> Any:
         """The minimum app build per platform: the console's figures (Postgres with the other stores,
         so every gateway worker reads the same), else ``AURA_CLIENT_MIN_BUILD_<PLATFORM>``."""
@@ -2506,6 +2566,16 @@ class Container:
         from .adapters.permission_rules import InMemoryPermissionRuleStore
 
         return InMemoryPermissionRuleStore()
+
+    def _build_agent_schedules(self) -> Any:
+        """Postgres where the deployment has one (migration 0070), else in memory."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_agent_schedules import PostgresAgentScheduleStore
+
+            return PostgresAgentScheduleStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.agent_schedules import InMemoryAgentScheduleStore
+
+        return InMemoryAgentScheduleStore()
 
     def _build_tool_preapprovals(self) -> Any:
         """Postgres where the deployment has one (migration 0060), else in memory."""
@@ -3806,7 +3876,44 @@ class Container:
             # In the background: readiness must not wait on a Hub download, but the first
             # live-voice turn of a fresh container should not pay for it either (audit FSA-110).
             self._stt_warm_task = asyncio.get_running_loop().create_task(self._warm_stt())
+        self._start_process_health()
         logger.info("container startup complete")
+
+    def _start_process_health(self) -> None:
+        """Record this worker's memory and report workers that died before it (KAN-365).
+
+        uvicorn logs only ``Child process died``. This adds what the container knows: its memory
+        against its limit, the kernel's OOM-kill counter, and each worker's last reading. Off
+        outside staging and production; it never stops the gateway from starting."""
+        obs = self.settings.observability
+        if not obs.process_health or self._process_health is not None:
+            return
+        try:
+            from .observability.process_health import ProcessHealth
+
+            self._process_health = ProcessHealth(
+                obs.process_health_dir,
+                interval_s=obs.process_health_interval_s,
+                log_every_s=obs.process_health_log_every_s,
+                extra=self._process_health_extra,
+            )
+            self._process_health.start_background()
+        except Exception:
+            logger.warning("process health could not be started", exc_info=True)
+
+    def _process_health_extra(self) -> dict[str, Any]:
+        """What this worker holds that costs memory: the lazily loaded torch models."""
+        def loaded(owner: Any) -> bool | None:
+            # A reranker may wrap the cross-encoder; look one level down for the model.
+            for candidate in (owner, getattr(owner, "_cross_encoder", None)):
+                if candidate is not None and hasattr(candidate, "_model"):
+                    return candidate._model is not None
+            return None
+
+        return {"models": {
+            "embedder_loaded": loaded(getattr(self, "embedder", None)),
+            "reranker_loaded": loaded(getattr(getattr(self, "knowledge", None), "_reranker", None)),
+        }}
 
     async def _start_blueprints(self) -> None:
         """Load the live blueprint of every serving company.
@@ -3959,6 +4066,8 @@ class Container:
             # first, before the cache they report to (and the providers they call) are closed.
             await self._close_quietly("agent tasks", self.agent_tasks.shutdown)
         await self._stop_control_reconciler()
+        if self._process_health is not None:
+            await self._close_quietly("process health", self._process_health.stop)
         await self._close_quietly("provider health refresh", self.router.stop_health_refresh)
         if getattr(self, "cloud_sandbox_runner", None) is not None:
             # Before the closers: a boot or save still in progress records its result in

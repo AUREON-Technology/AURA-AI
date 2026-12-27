@@ -97,6 +97,10 @@ class SourceRegistry(Protocol):
         """Set the named provenance fields; fields left as ``None`` are not touched."""
         ...
 
+    async def update_metadata(self, source_id: str, changes: Mapping[str, Any]) -> None:
+        """Replace the named ``metadata`` keys and leave the others as they are."""
+        ...
+
 
 class InMemorySourceRegistry:
     """Reference registry. Production persists to Postgres via the same interface."""
@@ -141,6 +145,12 @@ class InMemorySourceRegistry:
         source = self._sources.get(source_id)
         if source is not None:
             self._sources[source_id] = source.with_progress(cursor=cursor, at=at)
+
+    async def update_metadata(self, source_id: str, changes: Mapping[str, Any]) -> None:
+        source = self._sources.get(source_id)
+        if source is None:
+            raise NotFoundError(f"unknown source {source_id!r}")
+        self._sources[source_id] = replace(source, metadata={**source.metadata, **changes})
 
     async def update_provenance(
         self,
