@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (usable plan limits; cloud sessions for Pro and Team, the notice and the clean-up; the tunnel to Velvet's database keeps its password on Velvet's server; private tunnel to Velvet's database; true note under a picked model's answer, formulas read aloud; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (recommended plan defaults; usable plan limits; cloud sessions for Pro and Team, the notice and the clean-up; the tunnel to Velvet's database keeps its password on Velvet's server; private tunnel to Velvet's database; true note under a picked model's answer, formulas read aloud; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-28, the recommended limits are the built-in defaults (branch `claude/recommended-plan-defaults`, draft PR; plan [`recommended-plan-defaults_plan.md`](../plans/recommended-plan-defaults_plan.md); BUILT, TESTED locally (torch not installed), not deployed; no migration).** Free 25 messages a day with no hourly limit, 100k tokens a day, 500 and 1.5M a month; Pro and a Team seat 150 a day (60 an hour), 500k tokens a day, 3,000 and 7M a month. A plan set in the console keeps the console's figures.
 
 **Update 2026-12-28, plan limits people can live with (branch `claude/plan-limits-usable`, draft PR; plan [`usable-plan-limits_plan.md`](../plans/usable-plan-limits_plan.md); BUILT, TESTED locally (torch not installed), not deployed; migration `0072`; no built-in number changed).** Each Team member has their own hour and day, the month stays one pool; Free teams share the person's one Free allowance; the month turns in `AURA_LIMITS_DAY_TZ` like the day; storage over the plan pauses uploads and no longer stops chat (replaces D-BILL-6); a plan may give coding its own monthly tokens (off until a figure is set); `/chat` and `done` carry `plan_notice` from 80%; 402s may carry `scope` and `upgrade`.
 

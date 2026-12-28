@@ -72,7 +72,8 @@ that got in people's way, whatever the numbers are:
    day start at zero, and a person's use in a Free team that month is not added to their own.
 2. The AI provider's paid tier with its daily money cap, **before** any number goes up.
 3. `AURA_LIMITS_DAY_TZ=Africa/Cairo` on `AURA-AI`, if the owner wants Cairo midnight.
-4. The numbers in the console (People, Plan limits). Put to the owner: Free 25 a day, no hour limit, 100,000 tokens a day,
+4. The numbers: the built-in defaults since [`recommended-plan-defaults_plan.md`](recommended-plan-defaults_plan.md), or the
+   console (People, Plan limits). Put to the owner: Free 25 a day, no hour limit, 100,000 tokens a day,
    500 messages and 1,500,000 tokens a month; Pro and a Team seat 150 a day, 40% an hour, 500,000 tokens a day, 3,000
    messages and 7,000,000 tokens a month.
 5. A coding figure only when wanted. One coding task takes about 25,000 tokens (an estimate), so **500,000 a month is about

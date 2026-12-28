@@ -26,11 +26,16 @@ def test_default_catalogue_has_three_plans() -> None:
     assert DEFAULT_PLAN == "free"
     assert set(DEFAULT_CATALOGUE) == {"free", "pro", "team"}
     free, pro, team = (DEFAULT_CATALOGUE[k] for k in ("free", "pro", "team"))
-    assert (free.messages_per_month, free.engineer, free.storage_bytes, free.max_seats) == (150, True, 25 * MIB, 3)
-    # 2026-12-20: the day is the main allowance and one hour may use a share of it.
-    assert (free.messages_per_day, free.tokens_per_user_per_day, free.hour_share_percent) == (10, 40_000, 40)
-    assert (pro.messages_per_day, pro.tokens_per_user_per_day, pro.hour_share_percent) == (80, 200_000, 30)
-    assert (pro.messages_per_month, pro.engineer, pro.max_seats) == (1500, True, 1)
+    assert (free.messages_per_month, free.engineer, free.storage_bytes, free.max_seats) == (500, True, 25 * MIB, 3)
+    # The owner's figures of 2026-12-28 (docs/plans/recommended-plan-defaults_plan.md). Free has no hourly limit.
+    assert (free.messages_per_day, free.tokens_per_user_per_day, free.hour_share_percent) == (25, 100_000, 0)
+    for paid in (pro, team):  # a Team seat is a Pro
+        assert (paid.messages_per_day, paid.tokens_per_user_per_day, paid.hour_share_percent) == (150, 500_000, 40)
+        assert (paid.messages_per_month, paid.tokens_per_user_per_month) == (3000, 7_000_000)
+    assert free.tokens_per_user_per_month == 1_500_000
+    # Coding shares the chat tokens until the owner gives it a figure of its own.
+    assert {p.coding_tokens_per_user_per_month for p in (free, pro, team)} == {None}
+    assert (pro.messages_per_month, pro.engineer, pro.max_seats) == (3000, True, 1)
     assert pro.workspace_kinds == frozenset({WorkspaceKind.PERSONAL})
     assert team.workspace_kinds == frozenset({WorkspaceKind.TEAM})
     assert (team.min_seats, team.max_seats, team.messages_pooled_per_seat) == (2, 50, True)
@@ -38,8 +43,8 @@ def test_default_catalogue_has_three_plans() -> None:
 
 
 def test_pooled_team_limit_scales_with_seats() -> None:
-    assert monthly_message_limit(DEFAULT_CATALOGUE["team"], 4) == 6000
-    assert monthly_message_limit(DEFAULT_CATALOGUE["pro"], 4) == 1500
+    assert monthly_message_limit(DEFAULT_CATALOGUE["team"], 4) == 12_000
+    assert monthly_message_limit(DEFAULT_CATALOGUE["pro"], 4) == 3000
 
 
 def _plan(**overrides) -> dict:

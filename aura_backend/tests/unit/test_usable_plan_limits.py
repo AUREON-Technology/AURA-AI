@@ -23,9 +23,10 @@ from aura_core.adapters.tenancy import InMemoryTenancyStore
 from aura_core.config.settings import TenancySettings
 from aura_core.container import _TaskReservations
 from aura_core.domain.errors import ValidationError
-from aura_core.domain.plans import DEFAULT_CATALOGUE, PlanLimitError, load_catalogue, period_resets_at
+from aura_core.domain.plans import PlanLimitError, load_catalogue, period_resets_at
 from aura_core.plans import PlanService
 from aura_core.tenancy import TenancyService
+from tests.plan_figures import RULES_CATALOGUE
 
 START = datetime(2026, 12, 20, 14, 10, tzinfo=timezone.utc)
 FIGURES = {"messages_per_day": 25, "hour_share_percent": 0, "tokens_per_user_per_day": 100_000,
@@ -37,7 +38,7 @@ def clock():
     return FrozenClock(START)
 
 
-def _services(clock, *, catalogue=DEFAULT_CATALOGUE, day_tz="UTC"):
+def _services(clock, *, catalogue=RULES_CATALOGUE, day_tz="UTC"):
     audit = InMemoryAuditSink(clock=clock)
     tenancy = TenancyService(store=InMemoryTenancyStore(), clock=clock, audit=audit,
                              settings=TenancySettings(default_team_seats=5))
@@ -49,8 +50,8 @@ def _services(clock, *, catalogue=DEFAULT_CATALOGUE, day_tz="UTC"):
 
 
 def _with_coding(tokens: int | None) -> dict:
-    return {**DEFAULT_CATALOGUE, "pro": replace(DEFAULT_CATALOGUE["pro"], coding_tokens_per_user_per_month=tokens),
-            "free": replace(DEFAULT_CATALOGUE["free"], coding_tokens_per_user_per_month=tokens)}
+    return {**RULES_CATALOGUE, "pro": replace(RULES_CATALOGUE["pro"], coding_tokens_per_user_per_month=tokens),
+            "free": replace(RULES_CATALOGUE["free"], coding_tokens_per_user_per_month=tokens)}
 
 
 async def _refused(call) -> dict:
@@ -79,7 +80,7 @@ async def test_one_team_member_cannot_use_up_a_teammates_hour_or_day(clock) -> N
 
 
 async def test_the_teams_month_still_stops_everyone(clock) -> None:
-    catalogue = {**DEFAULT_CATALOGUE, "team": replace(DEFAULT_CATALOGUE["team"], messages_per_month=1)}
+    catalogue = {**RULES_CATALOGUE, "team": replace(RULES_CATALOGUE["team"], messages_per_month=1)}
     tenancy, plans = _services(clock, catalogue=catalogue)
     team = (await tenancy.create_team("owner", "Acme")).id
     await plans.set_plan("op", team, "team", 2)
@@ -166,7 +167,7 @@ async def test_a_free_team_message_is_given_back_on_the_teams_page_too(clock) ->
 
 
 async def test_the_month_opens_with_the_day_in_cairo(clock) -> None:
-    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_month=1)}
+    catalogue = {**RULES_CATALOGUE, "free": replace(RULES_CATALOGUE["free"], messages_per_month=1)}
     tenancy, plans = _services(clock, catalogue=catalogue, day_tz="Africa/Cairo")
     ws = (await tenancy.ensure_personal("u")).id
     clock._now = datetime(2026, 12, 31, 21, 59, tzinfo=timezone.utc)  # 23:59 in Cairo
@@ -269,7 +270,7 @@ def test_the_catalogue_setting_reads_the_coding_figure() -> None:
 
 
 async def test_the_notice_starts_at_80_percent_and_names_the_nearest_limit(clock) -> None:
-    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_day=25,
+    catalogue = {**RULES_CATALOGUE, "free": replace(RULES_CATALOGUE["free"], messages_per_day=25,
                                                        hour_share_percent=0, messages_per_month=500)}
     tenancy, plans = _services(clock, catalogue=catalogue)
     ws = (await tenancy.ensure_personal("u")).id

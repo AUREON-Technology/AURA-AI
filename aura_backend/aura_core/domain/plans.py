@@ -207,34 +207,34 @@ class Entitlement:
 _BOTH = frozenset({WorkspaceKind.PERSONAL, WorkspaceKind.TEAM})
 
 DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
-    # Token allowances are placeholders sized from the message limits (a turn is ~1-3k tokens).
+    # Messages and tokens: owner decision 2026-12-28 (docs/plans/recommended-plan-defaults_plan.md), sized
+    # so that an ordinary study or work day fits. The console's Plan limits page or
+    # ``AURA_PLAN_CATALOGUE`` replace them; a plan the console has set keeps the console's figures.
     # Every plan includes the Engineer, so every customer can use the desktop IDE (owner decision
     # 2026-12-15, docs/plans/desktop-ide-all-plans_plan.md). Free still has its own message and
     # token limits. ``AURA_PLAN_CATALOGUE`` can still turn it off for a plan.
     # Made files, images and videos per person a month, their storage and retention: the owner's
     # placeholders of 2026-12-20 (ADR-084).
-    # Placeholders until the owner sets prices and limits (spec §8.1); the console's Plan limits page
-    # or ``AURA_PLAN_CATALOGUE`` replace them. Every plan includes the Engineer, so every customer can
-    # use the desktop IDE (owner decision 2026-12-15, docs/plans/desktop-ide-all-plans_plan.md).
     # The day is the main allowance and the month a ceiling (owner decision 2026-12-20).
     "free": PlanLimits(
-        "free", 150, False, True, 25 * _MIB, 1, 3, _BOTH, 600_000,
-        messages_per_day=10, tokens_per_user_per_day=40_000, hour_share_percent=40,
+        "free", 500, False, True, 25 * _MIB, 1, 3, _BOTH, 1_500_000,
+        # No hourly limit: 25 messages are a day's allowance to use when the person likes.
+        messages_per_day=25, tokens_per_user_per_day=100_000, hour_share_percent=0,
         # Made files, images and videos per person a month, their storage and retention: the
         # owner's placeholders of 2026-12-20 (ADR-084).
         files_per_month=20, images_per_month=10, videos_per_month=0,
         generated_storage_bytes=50 * _MIB, generated_retention_days=30, code_files=False,
     ),
     "pro": PlanLimits(
-        "pro", 1500, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 3_000_000,
-        messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
+        "pro", 3000, False, True, 1 * _GIB, 1, 1, frozenset({WorkspaceKind.PERSONAL}), 7_000_000,
+        messages_per_day=150, tokens_per_user_per_day=500_000, hour_share_percent=40,
         files_per_month=300, images_per_month=200, videos_per_month=20,
         generated_storage_bytes=1 * _GIB, generated_retention_days=0, code_files=True,
         cloud_sessions=True,
     ),
     "team": PlanLimits(
-        "team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000,
-        messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
+        "team", 3000, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 7_000_000,
+        messages_per_day=150, tokens_per_user_per_day=500_000, hour_share_percent=40,
         files_per_month=300, images_per_month=200, videos_per_month=20,
         generated_storage_bytes=2 * _GIB, generated_retention_days=0, code_files=True,
         cloud_sessions=True,
