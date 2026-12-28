@@ -150,13 +150,15 @@ export type ModelChoicesView = {
   cache_seconds: number;
 };
 
-/** The five figures of a plan's limits (2026-12-20). 0 means no limit for that window. */
+/** The figures of a plan's limits (2026-12-20). 0 means no limit for that window. */
 export type PlanLimitFigures = {
   messages_per_day: number;
   hour_share_percent: number;
   tokens_per_user_per_day: number;
   messages_per_month: number;
   tokens_per_user_per_month: number;
+  /** Engineer tokens a month, apart from chat (2026-12-28). 0: no limit; null: coding uses the chat tokens. */
+  coding_tokens_per_user_per_month: number | null;
 };
 
 /** GET|PUT|DELETE /admin/plans/limits: one plan's daily, hourly and monthly limits. */
