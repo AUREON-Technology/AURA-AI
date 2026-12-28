@@ -76,7 +76,8 @@ Gauges use `livemostrecent` under multiprocess mode, like the billing and outbox
 
 | `code` | Meaning | Look at |
 |---|---|---|
-| `engineer_not_entitled` | Plan or role lacks the Engineer. | Expected from free-plan users if the client does not hide the entry point. |
+| `engineer_not_entitled` | Plan or role lacks the Engineer. | Rare: every built-in plan has it. A catalogue that leaves it out? |
+| `cloud_not_in_plan` | No workspace of the person's has a plan with cloud sessions. | Expected from Free. From paying customers: does `AURA_PLAN_CATALOGUE` say `"cloud_sessions": true`? |
 | `cloud_unavailable` | Sandbox off, customers off, or a gate fact could not be read (fail-closed). | **A spike with the sandbox meant to be on is an outage of a dependency** (GitHub identity, consent or allowance store). Check the `reason` in `details` of the 503s. |
 | `github_not_connected` | No personal GitHub identity. | Onboarding friction, not a fault. |
 | `cloud_consent_required` | Notice not accepted. | Same. |

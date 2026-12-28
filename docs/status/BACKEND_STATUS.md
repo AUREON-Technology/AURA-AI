@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-25** (the tunnel to Velvet's database keeps its password on Velvet's server; private tunnel to Velvet's database; true note under a picked model's answer, formulas read aloud; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (cloud sessions for Pro and Team, the notice and the clean-up; the tunnel to Velvet's database keeps its password on Velvet's server; private tunnel to Velvet's database; true note under a picked model's answer, formulas read aloud; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-28, the server parts missing before cloud sessions can open (branch `claude/cloud-sessions-launch`, draft PR; plan [`cloud-sessions-launch_plan.md`](../plans/cloud-sessions-launch_plan.md); ADR-072 amendment; BUILT, TESTED locally (torch not installed), not deployed, no live broker proof; no migration; everything stays off).** Cloud sessions are their own part of a plan, Pro and Team only (`cloud_not_in_plan`, 403); the cloud notice has wording and a version (`2026-12-28`); the clean-up job also deletes sessions unused for 30 days; denying a held call ends the wait; a several-line command's one-line description says so.
 
 **Update 2026-12-24, a true note under a picked model's answer, and formulas read as words (branch `claude/maths-formulas`, draft PR; plan [`maths-formulas_plan.md`](../plans/maths-formulas_plan.md); BUILT, TESTED locally (torch not installed), not deployed; no migration, no setting).** `private_tools_skipped` ("no model on this server is allowed to") is sent only when that is true. When a person picks a model that may not read private content, or a backup answers, the turn sends `private_context_skipped`, and only if the message asked for something private (`planning/private_intent.py`); the model is told the same. Spoken answers say a LaTeX formula in words, English or Arabic (`text/maths.py`; the app's `math_words.dart` has the same cases).
 
