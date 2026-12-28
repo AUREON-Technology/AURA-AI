@@ -74,8 +74,10 @@ def _paths(arguments: Mapping[str, Any]) -> list[str]:
 
 def _headline(tool: str, args: Mapping[str, Any], paths: list[str]) -> str:
     if tool == "run_command":
-        first = next((ln for ln in str(args.get("command") or "").splitlines() if ln.strip()), "")
-        return f"Run: {_clip(first, 100)}"
+        lines = [ln for ln in str(args.get("command") or "").splitlines() if ln.strip()]
+        # A device that has only the headline must not take the first line for the whole command.
+        more = f" (+{len(lines) - 1} more line{'s' if len(lines) > 2 else ''})" if len(lines) > 1 else ""
+        return f"Run: {_clip(lines[0] if lines else '', 100)}{more}"
     if tool in ("write_file", "edit_file"):
         verb = "Write" if tool == "write_file" else "Edit"
         return f"{verb} {_clip(paths[0], 80)}" if paths else f"{verb} a file"

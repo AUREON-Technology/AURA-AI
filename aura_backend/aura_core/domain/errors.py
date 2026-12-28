@@ -680,6 +680,7 @@ class EvaluationError(AuraError):
 CLOUD_REFUSAL_CODES: dict[str, int] = {
     "engineer_not_entitled": 403,
     "cloud_unavailable": 503,
+    "cloud_not_in_plan": 403,
     "github_not_connected": 403,
     "cloud_consent_required": 403,
     "sandbox_hours_exhausted": 429,
@@ -691,7 +692,7 @@ class CloudRefusedError(AuraError):
     """A person is not (or is no longer) eligible for the server-side cloud sandbox.
 
     ``kind`` is the code itself (``engineer_not_entitled``, ``cloud_unavailable``,
-    ``github_not_connected``, ``cloud_consent_required``, ``sandbox_hours_exhausted`` or
+    ``cloud_not_in_plan``, ``github_not_connected``, ``cloud_consent_required``, ``sandbox_hours_exhausted`` or
     ``sandbox_capacity``), so a client reads ``error`` instead of matching prose. Only
     ``sandbox_capacity`` is worth retrying. The message never names another person or workspace.
     """

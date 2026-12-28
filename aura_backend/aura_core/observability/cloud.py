@@ -51,8 +51,8 @@ EVENTS = {
 
 SESSION_EVENTS = ("created", "reused", "archived", "deleted")
 REFUSAL_CODES = (
-    "engineer_not_entitled", "cloud_unavailable", "github_not_connected", "cloud_consent_required",
-    "sandbox_hours_exhausted", "sandbox_capacity",
+    "engineer_not_entitled", "cloud_unavailable", "cloud_not_in_plan", "github_not_connected",
+    "cloud_consent_required", "sandbox_hours_exhausted", "sandbox_capacity",
 )
 #: ``gate`` is the per-request eligibility rule (WP-04); ``allowance`` is the admission check the
 #: workspace manager runs when a tool call needs a sandbox (WP-05).

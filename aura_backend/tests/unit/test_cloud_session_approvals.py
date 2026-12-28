@@ -116,6 +116,16 @@ class TestReject:
         assert again.status_code == 409
         assert again.json()["details"]["reason"] == "not_pending"
 
+    async def test_a_refused_session_no_longer_says_it_is_waiting(self, env) -> None:
+        client, container = env
+        session = _session(client)
+        approval_id = await _hold(container, user="alice", session=session)
+        await container.cloud_sessions.update(
+            "alice", session, at=container.clock.now(), status="waiting_approval")
+        url = f"/api/v3/cloud/sessions/{session}/approvals/{approval_id}/reject"
+        assert client.post(url, headers={**A, "Idempotency-Key": "k-6"}).status_code == 200
+        assert client.get(f"/api/v3/cloud/sessions/{session}", headers=A).json()["status"] == "stopped"
+
     async def test_another_persons_session_is_a_404_and_nothing_is_decided(self, env) -> None:
         client, container = env
         session = _session(client)
@@ -130,3 +140,66 @@ class TestReject:
         approval_id = await _hold(container, user="alice", session=other, turn="t-2")
         url = f"/api/v3/cloud/sessions/{mine}/approvals/{approval_id}/reject"
         assert client.post(url, headers={**A, "Idempotency-Key": "k-4"}).status_code == 404
+
+
+class TestApproveAsThePhoneDoes:
+    """The whole way round, over HTTP with the real kernel: a server-run turn holds a call, the page
+    reads the card and what it would do, and approves with ``approval_ids`` on a second server-run
+    turn. The person never types the message again and the call runs once."""
+
+    def test_the_held_call_runs_once_and_the_session_follows(self, monkeypatch) -> None:
+        import json
+
+        from aura_core.domain.tools import ToolCategory, ToolSensitivity
+        from aura_core.tools.base import tool
+        from tests.unit.test_autonomy_profile import CAPS, ScriptedPlanner
+
+        monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
+        monkeypatch.setenv("AURA_SERVER_RUN_TURNS_ENABLED", "true")
+        container = Container(load_settings(refresh=True, validate=False))
+        ran: list[str] = []
+
+        @tool("publish_branch", "Publishes the branch.", category=ToolCategory.UTILITY,
+              sensitivity=ToolSensitivity.CONFIDENTIAL, side_effecting=True)
+        async def publish_branch() -> str:
+            ran.append("published")
+            return "published"
+
+        container.tools.register(publish_branch)
+        container.kernel._deps.planner = ScriptedPlanner("publish_branch")
+
+        async def authenticator(request):
+            return Principal(user_id=UserId("alice"), role="Developer", capabilities=CAPS)
+
+        def turn(client, session: str, message: str, **extra) -> dict:
+            """Start a server-run turn and read it to its end; the ``done`` (or ``error``) frame."""
+            response = client.post("/api/v3/chat/stream", headers=A, json={
+                "message": message, "session_id": session, "detach": True, "use_tools": True, **extra})
+            assert response.status_code == 200, response.text
+            assert response.headers["x-run-id"]
+            last = [line for line in response.text.splitlines() if line.startswith("data: ")][-1]
+            return json.loads(last.removeprefix("data: "))
+
+        with TestClient(build_app(container, authenticator=authenticator)) as client:
+            session = _session(client)
+
+            def status() -> str:
+                return client.get(f"/api/v3/cloud/sessions/{session}", headers=A).json()["status"]
+
+            held = turn(client, session, "please publish it")
+            assert [c["tool"] for c in held["pending_tool_calls"]] == ["publish_branch"] and ran == []
+            assert status() == "waiting_approval"
+
+            [card] = _cards(client, session).json()["approvals"]
+            assert card["state"] == "pending"
+            assert card["approval_id"] == held["pending_tool_calls"][0]["approval_id"]
+            preview = client.get(f"/api/v3/approvals/{card['approval_id']}/preview", headers=A).json()
+            assert [c["headline"] for c in preview["calls"]] == ["Run publish_branch"]
+
+            turn(client, session, "approve", approval_ids=[card["approval_id"]])
+            assert ran == ["published"] and status() == "done"
+            assert _cards(client, session).json()["approvals"][0]["state"] == "approved"
+
+            # A second tap (or another device) cannot run it again.
+            again = turn(client, session, "approve", approval_ids=[card["approval_id"]])
+            assert again["type"] == "error" and ran == ["published"], again

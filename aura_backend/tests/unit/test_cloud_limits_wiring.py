@@ -13,7 +13,6 @@ from aura_core.api import Principal, build_app
 from aura_core.config import load_settings
 from aura_core.container import Container
 from aura_core.domain.cloud_sandbox import (
-    CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER,
     CLOUD_CONSENT_NOTICE_VERSION,
     CloudConsentRequiredError,
 )
@@ -150,8 +149,8 @@ class TestConsentRoutes:
             first = client.get("/api/v3/engineering/cloud-consent").json()
             assert first["accepted"] is False
             assert first["current_version"] == CLOUD_CONSENT_NOTICE_VERSION
-            assert first["notice_is_placeholder"] is True
-            assert "PLACEHOLDER" in first["notice_key"]
+            assert first["notice_is_placeholder"] is False
+            assert "PLACEHOLDER" not in first["notice_key"]
 
             accepted = client.post("/api/v3/engineering/cloud-consent",
                                    json={"notice_version": CLOUD_CONSENT_NOTICE_VERSION})

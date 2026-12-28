@@ -3340,7 +3340,7 @@ class Container:
             sandbox_available=lambda: self.server_sandbox_runner is not None,
             customers_enabled=self.settings.sandbox.customers_enabled,
             github=github,
-            consent=limits, allowance=limits, capacity=limits,
+            plan=limits, consent=limits, allowance=limits, capacity=limits,
             observe=limits.vouch,
             on_refusal=lambda decision, subject: self.cloud_telemetry.refusal(
                 decision.code or "", source="gate", owner_id=subject.user_id.value),
@@ -3413,14 +3413,15 @@ class Container:
 
     async def _sandbox_scope(self, user_id: str) -> Any:
         """Whose allowance ``user_id``'s sandbox time counts against: the first workspace of
-        theirs whose plan includes the Engineer, with its seats; ``None`` when there is none. With
-        no plans service every person is their own scope of one seat."""
+        theirs whose plan includes cloud sessions, with its seats; ``None`` when there is none (a
+        Free plan has the Engineer but no cloud hours). With no plans service every person is their
+        own scope of one seat."""
         from .ports.cloud_limits import SandboxScope
 
         plans = getattr(self, "plans", None)
         if plans is None:
             return SandboxScope(scope_id=f"user:{user_id}", seats=1, engineer=True)
-        for workspace, _membership in await plans.engineer_workspaces(user_id):
+        for workspace, _membership in await plans.cloud_workspaces(user_id):
             _plan, seats = await plans.entitlement(workspace.id)
             return SandboxScope(scope_id=workspace.id, seats=max(int(seats or 1), 1), engineer=True)
         return None

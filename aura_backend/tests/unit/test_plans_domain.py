@@ -97,3 +97,16 @@ def test_catalogue_token_allowance_is_optional_and_checked() -> None:
     assert with_tokens["free"].tokens_per_user_per_month == 5000
     with pytest.raises(ConfigurationError):
         load_catalogue(json.dumps({"free": {**base, "tokens_per_user_per_month": -1}}))
+
+
+def test_cloud_sessions_are_pro_and_team_only_and_never_assumed() -> None:
+    """docs/plans/cloud-sessions-launch_plan.md: every plan has the Engineer, only the paid ones the server sandbox.
+    A catalogue that does not mention cloud sessions gives them to nobody: they cost money by the hour."""
+    assert {name: (p.engineer, p.cloud_sessions) for name, p in DEFAULT_CATALOGUE.items()} == {
+        "free": (True, False), "pro": (True, True), "team": (True, True)}
+    old = load_catalogue(json.dumps({"free": _plan(engineer=True)}))
+    assert old["free"].cloud_sessions is False
+    new = load_catalogue(json.dumps({"free": _plan(engineer=True, cloud_sessions=True)}))
+    assert new["free"].cloud_sessions is True
+    with pytest.raises(ConfigurationError, match="cloud_sessions"):
+        load_catalogue(json.dumps({"free": _plan(cloud_sessions="yes")}))

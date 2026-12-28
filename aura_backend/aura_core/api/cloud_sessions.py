@@ -34,6 +34,7 @@ as an unknown path. **Owner-scoped:** another person's session id answers exactl
 No ``from __future__ import annotations``, like the other API modules (FastAPI reads the annotations).
 """
 
+import logging
 import uuid
 from typing import Any, Callable
 
@@ -43,6 +44,8 @@ from ..domain.errors import ConfirmationInvalidError, ConflictError, NotFoundErr
 from ..domain.identifiers import UserId
 
 __all__ = ["register_cloud_session_ops", "register_cloud_retention_admin"]
+
+logger = logging.getLogger(__name__)
 
 MAX_LIST = 100
 
@@ -123,6 +126,20 @@ def register_cloud_session_ops(
             raise NotFoundError("approvals are not recorded on this deployment")
         return found
 
+    async def no_longer_waiting(owner: str, session_id: str) -> None:
+        """The held turn was refused, so nothing waits any more: without this the session would read
+        "needs your approval" until its next message. Ends the hold (which moves the status) when this
+        deployment keeps holds. Never raises: the refusal itself already stands."""
+        try:
+            holds = getattr(container, "approval_holds", None)
+            if holds is not None and await holds.cancel(owner, session_id):
+                return
+            found = await store().get(owner, session_id)
+            if found is not None and found.status == "waiting_approval":
+                await store().update(owner, session_id, at=container.clock.now(), status="stopped")
+        except Exception:  # noqa: BLE001 -- bookkeeping, see above
+            logger.warning("could not move a cloud session's status after a refusal", exc_info=True)
+
     @router.get("/cloud/sessions/{session_id}/approvals")
     async def list_cloud_session_approvals(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
         """The session's held calls, newest first, one card each. ``state`` is the approval's status
@@ -167,6 +184,7 @@ def register_cloud_session_ops(
             raise ConflictError(
                 "this approval is no longer pending", details={"reason": "no_longer_pending"},
             ) from None
+        await no_longer_waiting(owner, session_id)
         after = await ledger.get(who, approval_id)
         return JSONResponse(content=(after or row).as_dict(container.clock.now()))
 

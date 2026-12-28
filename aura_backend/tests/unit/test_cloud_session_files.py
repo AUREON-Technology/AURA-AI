@@ -17,6 +17,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from aura_core.adapters.cloud_gate_defaults import (  # noqa: E402
+    CloudAllowanceLookups,
     InMemoryCloudConsent, InMemorySandboxAllowance, InMemorySandboxCapacity,
 )
 from aura_core.adapters.coding_fakes import InMemorySandboxRunner  # noqa: E402
@@ -96,6 +97,7 @@ class World:
             allowance.set_hours(UserId(user), 10.0)
         container.cloud_gate = CloudGate(
             sandbox_available=lambda: True, customers_enabled=True, github=_Github(), consent=consent,
+            plan=CloudAllowanceLookups(container.cloud_allowance),  # the real plans
             allowance=allowance, capacity=capacity)
         self.set_tools()
 

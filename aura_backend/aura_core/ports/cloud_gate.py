@@ -16,6 +16,7 @@ from ..domain.identifiers import UserId
 
 __all__ = [
     "CloudConsentLookup",
+    "CloudPlanLookup",
     "GithubConnectionLookup",
     "SandboxAllowanceLookup",
     "SandboxCapacityLookup",
@@ -29,7 +30,8 @@ class CloudSubject:
 
     ``by_role`` is True when the Engineer capability comes from the person's role (staff);
     ``plan_engineer`` when the active workspace's plan includes ``engineer``. A person with
-    neither is not entitled; a person with only the plan is a *customer*.
+    neither is not entitled; a person with only the plan is a *customer*. The Engineer does not
+    bring cloud sessions with it: that is :class:`CloudPlanLookup`.
     """
 
     user_id: UserId
@@ -43,6 +45,13 @@ class CloudSubject:
     @property
     def customer(self) -> bool:
         return not self.by_role
+
+
+@runtime_checkable
+class CloudPlanLookup(Protocol):
+    async def has_cloud_sessions(self, subject: CloudSubject) -> bool:
+        """Whether a workspace of this person's has a plan that includes cloud sessions: the one
+        their sandbox hours would count against. Asked for customers only."""
 
 
 @runtime_checkable

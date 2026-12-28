@@ -515,6 +515,16 @@ class PlanService:
                 found.append((workspace, membership))
         return found
 
+    async def cloud_workspaces(self, subject: str) -> list:
+        """Those of :meth:`engineer_workspaces` whose plan also includes cloud sessions (Pro and Team):
+        whose sandbox hours ``subject`` may use. A Free workspace has the Engineer but not these."""
+        found = []
+        for workspace, membership in await self.engineer_workspaces(subject):
+            plan, _seats = await self.entitlement(workspace.id)
+            if plan.cloud_sessions:
+                found.append((workspace, membership))
+        return found
+
     async def require_engineer(self, workspace_id: str) -> None:
         plan, _ = await self.entitlement(workspace_id)
         if not plan.engineer:

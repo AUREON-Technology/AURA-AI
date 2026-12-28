@@ -70,8 +70,8 @@ class SandboxUsageStore(Protocol):
 @dataclass(frozen=True, slots=True)
 class SandboxScope:
     """Whose allowance a person draws on: ``scope_id`` is a workspace id (a team's hours are
-    pooled across its ``seats``), ``engineer`` is whether that workspace's plan includes the
-    Engineer."""
+    pooled across its ``seats``), ``engineer`` is whether that workspace's plan lets the person
+    use the server sandbox (the Engineer and cloud sessions both)."""
 
     scope_id: str
     seats: int
@@ -82,5 +82,5 @@ class SandboxScope:
 class SandboxScopeResolver(Protocol):
     async def __call__(self, user_id: str) -> SandboxScope | None:
         """The workspace whose plan covers ``user_id``'s sandbox time, or ``None`` when no
-        workspace of theirs includes the Engineer."""
+        workspace of theirs has a plan with cloud sessions."""
         ...

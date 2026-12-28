@@ -24,7 +24,7 @@ The tool layer does not know a caller's role, so the check **fails closed**: a p
 unless something that does know has said otherwise. A caller that knows (WP-04's gate reads the
 role) either passes ``staff=`` to :meth:`admit` or, for the tool calls that follow in the same
 turn, calls :meth:`vouch` once. A downgraded customer therefore loses access at once: their
-workspace no longer includes the Engineer, and nothing vouches for them.
+workspace's plan no longer includes cloud sessions, and nothing vouches for them.
 """
 
 from __future__ import annotations
@@ -164,7 +164,7 @@ class CloudAllowance:
         is_staff = self._is_staff(user_id, staff)
         scope = None if is_staff else await self.scope_for(user_id)
         if not is_staff and scope is None:
-            # A customer none of whose workspaces include the Engineer (a downgrade): no hours.
+            # A customer none of whose workspaces has a plan with cloud sessions (Free, a downgrade).
             raise SandboxHoursExhaustedError(
                 "this plan has no cloud sandbox hours", scope="plan", details={"allowed_hours": 0}
             )

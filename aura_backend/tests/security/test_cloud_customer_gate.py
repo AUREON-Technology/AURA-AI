@@ -16,6 +16,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from aura_core.adapters.cloud_gate_defaults import (  # noqa: E402
+    CloudAllowanceLookups,
     InMemoryCloudConsent,
     InMemorySandboxAllowance,
     InMemorySandboxCapacity,
@@ -75,6 +76,8 @@ class World:
     def set_customers(self, on: bool, *, sandbox: bool = True) -> None:
         self.container.cloud_gate = CloudGate(
             sandbox_available=lambda: sandbox, customers_enabled=on, github=self.github,
+            # The real plans, through the scope the workspace manager charges hours to.
+            plan=CloudAllowanceLookups(self.container.cloud_allowance),
             consent=self.consent, allowance=self.allowance, capacity=self.capacity)
 
     async def plans(self) -> None:
@@ -156,6 +159,32 @@ async def test_a_free_customer_is_refused_server_side(world) -> None:
         refused = _create(client, ERIN)
         assert refused.status_code == 403
         assert client.get(WS, headers=hdr(ERIN)).json()["workspaces"] == []
+
+
+async def test_a_free_plan_with_the_engineer_still_has_no_cloud(container) -> None:
+    """The built-in Free plan has the Engineer (on the person's own computer) since 2026-12-15 and no
+    cloud sessions: consent, GitHub and even hours on record do not open the server sandbox."""
+    world = World(container)
+    await world.plans()
+    with TestClient(world.app()) as client:
+        refused = _create(client, ERIN)
+        assert (refused.status_code, _kind(refused)) == (403, "cloud_not_in_plan"), refused.text
+        assert client.get(WS, headers=hdr(ERIN)).json()["workspaces"] == []
+        block = _execution(client, ERIN)
+        assert (block["cloud_available"], block["reason"]) == (False, "cloud_not_in_plan")
+        assert _create(client, CAROL, "carol/app").status_code == 201  # Pro is unaffected
+    assert await container._sandbox_scope(ERIN) is None  # nor any hours to charge
+    assert (await container._sandbox_scope(CAROL)).seats == 1
+
+
+async def test_a_downgrade_to_the_built_in_free_plan_ends_cloud_at_once(container) -> None:
+    world = World(container)
+    await world.plans()
+    with TestClient(world.app()) as client:
+        assert _create(client, FRANK, "frank/app").status_code == 201
+        await world.downgrade_frank()
+        refused = _create(client, FRANK, "frank/other")
+        assert (refused.status_code, _kind(refused)) == (403, "cloud_not_in_plan")
 
 
 async def test_a_downgrade_stops_new_workspaces_at_once_but_never_traps_what_they_own(world) -> None:
