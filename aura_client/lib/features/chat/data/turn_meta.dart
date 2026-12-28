@@ -4,6 +4,7 @@ import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMod
 import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
 import 'package:aura_client/features/generated_files/data/generated_file.dart';
 import 'package:aura_client/features/chat/data/context_snapshot.dart';
+import 'package:aura_client/features/chat/data/plan_notice.dart';
 import 'package:aura_client/features/chat/data/answer_sources.dart';
 
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
@@ -78,6 +79,9 @@ class TurnMeta {
   // How full this turn's context was (2026-12-20), for the chat's context meter. Null from an older
   // backend.
   final ContextSnapshot? contextSnapshot;
+  // Which plan allowance was nearly used when this reply came (2026-12-28). Null while there is plenty,
+  // or from an older backend.
+  final PlanNotice? planNotice;
   // Client-side only: on the reply that carries on a held turn after the person approved its calls,
   // the agent that led the held turn -- so the reply is labelled with it ("<agent> · after your
   // approval") rather than the generic name the resend was asked under.
@@ -135,6 +139,7 @@ class TurnMeta {
     this.skillProposalResolved = false,
     this.route,
     this.contextSnapshot,
+    this.planNotice,
     this.continuesAgent,
     this.pickedModel,
     this.continuedBelow = false,
@@ -194,6 +199,7 @@ class TurnMeta {
     bool? skillProposalResolved,
     TurnRoute? route,
     ContextSnapshot? contextSnapshot,
+    PlanNotice? planNotice,
     String? continuesAgent,
     String? pickedModel,
     bool? continuedBelow,
@@ -232,6 +238,7 @@ class TurnMeta {
       skillProposalResolved: skillProposalResolved ?? this.skillProposalResolved,
       route: route ?? this.route,
       contextSnapshot: contextSnapshot ?? this.contextSnapshot,
+      planNotice: planNotice ?? this.planNotice,
       continuesAgent: continuesAgent ?? this.continuesAgent,
       pickedModel: pickedModel ?? this.pickedModel,
       continuedBelow: continuedBelow ?? this.continuedBelow,
@@ -274,6 +281,7 @@ class TurnMeta {
         if (skillProposalResolved) 'skill_proposal_resolved': true,
         if (route != null) 'route': route!.toJson(),
         if (contextSnapshot != null) 'context': contextSnapshot!.toJson(),
+        if (planNotice != null) 'plan_notice': planNotice!.toJson(),
         'continues_agent': ?continuesAgent,
         'picked_model': ?pickedModel,
         if (continuedBelow) 'continued_below': true,
@@ -354,6 +362,7 @@ class TurnMeta {
       skillProposalResolved: json['skill_proposal_resolved'] == true,
       route: TurnRoute.tryParse(json['route']),
       contextSnapshot: ContextSnapshot.tryParse(json['context']),
+      planNotice: PlanNotice.tryParse(json['plan_notice']),
       continuesAgent: json['continues_agent']?.toString(),
       pickedModel: json['picked_model']?.toString(),
       continuedBelow: json['continued_below'] == true,

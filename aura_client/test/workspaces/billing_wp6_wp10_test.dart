@@ -22,9 +22,9 @@ import 'workspace_fakes.dart';
 
 const _apple = {'apple': ['aura.pro.monthly']};
 
-PlanUsage _usage({Map<String, LimitExcess> over = const {}}) => PlanUsage(
+PlanUsage _usage({Map<String, LimitExcess> over = const {}, LimitExcess? paused}) => PlanUsage(
       plan: 'team', seats: 3, messagesUsed: 1, messagesAllowed: 4500, storageUsed: 0,
-      storageAllowed: 1024, engineer: true, overLimits: over,
+      storageAllowed: 1024, engineer: true, overLimits: over, uploadsPaused: paused,
     );
 
 /// Store anti-steering: no iOS or Android screen mentions another way to pay, or a web sale.
@@ -145,9 +145,45 @@ void main() {
     test('a 402 over_storage names the sizes', () {
       final failure = AuraFailure.from(apiError(402, 'plan_limit', 'read-only',
           {'limit': 'over_storage', 'plan': 'free', 'used': 30 * 1024 * 1024, 'allowed': 25 * 1024 * 1024}));
-      expect(failure.title, 'This workspace stores more than its plan allows');
+      expect(failure.title, 'New uploads are paused');
       expect(failure.message, contains('30.0 MB'));
-      expect(failure.message, contains('delete 5.0 MB of documents'));
+      expect(failure.message, contains('You can keep chatting. Delete 5.0 MB of documents'));
+    });
+
+    test('the plan usage reads uploads_paused apart from the read-only limits', () {
+      final usage = PlanUsage.fromJson({'over_limits': {}, 'uploads_paused': {'used': 30, 'allowed': 25}});
+      expect(usage.overLimits, isEmpty);
+      expect(usage.uploadsPaused!.over, 5);
+      expect(PlanUsage.fromJson(const {'uploads_paused': null}).uploadsPaused, isNull);
+    });
+
+    testWidgets('files over the plan: chat says uploads wait, and opens the documents', (tester) async {
+      await pumpScreen(tester, const Scaffold(body: OverLimitChatBanner()),
+          setup: (f) {
+            f.workspaces = [personal, team()];
+            f.usage = _usage(paused: const LimitExcess(used: 30 * 1024 * 1024, allowed: 25 * 1024 * 1024));
+          },
+          routes: [GoRoute(path: '/knowledge', builder: (_, _) => const Scaffold(body: Text('DOCUMENTS')))]);
+      expect(find.byKey(const Key('over-limit-banner')), findsNothing);
+      expect(find.textContaining('Your files are 5.0 MB over the'), findsOneWidget);
+      expect(find.textContaining('You can keep chatting.'), findsOneWidget);
+      await tester.tap(find.text('Manage files'));
+      await tester.pumpAndSettle();
+      expect(find.text('DOCUMENTS'), findsOneWidget);
+    });
+
+    testWidgets('a team member is told the owner makes room, with nothing to press', (tester) async {
+      await pumpPlan(tester, teamActive: true, role: 'member',
+          setup: (f) => f.usage = _usage(paused: const LimitExcess(used: 2048, allowed: 1024)));
+      expect(find.textContaining('until the owner makes room'), findsOneWidget);
+      expect(find.text('Manage files'), findsNothing);
+    });
+
+    testWidgets('the paused line is in Arabic on an Arabic screen', (tester) async {
+      await pumpPlan(tester, locale: const Locale('ar'),
+          setup: (f) => f.usage = _usage(paused: const LimitExcess(used: 2048, allowed: 1024)));
+      expect(find.textContaining('تقدر تكمّل كلام عادي'), findsOneWidget);
+      expect(find.text('إدارة الملفات'), findsOneWidget);
     });
 
     test('plan-limit text follows the language on screen (F-18)', () {

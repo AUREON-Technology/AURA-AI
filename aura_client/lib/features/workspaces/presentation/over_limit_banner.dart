@@ -1,7 +1,8 @@
-// The read-only banner of a workspace over its plan's seats or storage (UX-020, D-BILL-5/6).
+// The read-only banner of a workspace over its plan's seats (UX-020, D-BILL-5), and the lighter one of a
+// workspace whose stored files are over its plan, where only uploads stop (2026-12-28).
 //
-// The backend refuses turns, uploads, replanning and Engineer pairing in such a workspace (402
-// `plan_limit`, `over_seats` / `over_storage`). This says which limit, by how much, and the Owner's
+// Over its seats, the backend refuses turns, uploads, replanning and Engineer pairing (402 `plan_limit`,
+// `over_seats`). A server from before 2026-12-28 did the same for storage, and says so the same way. This says which limit, by how much, and the Owner's
 // way out; anyone else is told that only the Owner can act.
 
 import 'package:flutter/material.dart';
@@ -69,6 +70,33 @@ class OverLimitBanner extends StatelessWidget {
   }
 }
 
+/// The stored files are over the plan: chat goes on and new uploads wait (2026-12-28). Says by how much,
+/// and gives whoever can act the documents to delete from. The plans are one tap further, on the plan
+/// page or from a refused upload.
+class UploadsPausedBanner extends StatelessWidget {
+  const UploadsPausedBanner({super.key, required this.workspace, required this.usage});
+
+  final WorkspaceSummary workspace;
+  final PlanUsage usage;
+
+  @override
+  Widget build(BuildContext context) {
+    final paused = usage.uploadsPaused;
+    if (paused == null) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final over = formatByteSize(paused.over);
+    final plan = planLabel(context, usage.plan);
+    final mine = !workspace.isTeam || workspace.isOwner;
+    return AuraBanner(
+      key: const Key('uploads-paused-banner'),
+      icon: Icons.cloud_off_outlined,
+      message: mine ? l10n.uploadsPausedYours(over, plan) : l10n.uploadsPausedMember(over, plan),
+      actionLabel: mine ? l10n.uploadsPausedManage : null,
+      onAction: mine ? () => context.push('/knowledge') : null,
+    );
+  }
+}
+
 /// The banner above the chat composer, for the workspace the chat runs in. Nothing while the
 /// workspace or its usage is loading or unreadable: chat's own 402 still explains a refusal.
 class OverLimitChatBanner extends ConsumerWidget {
@@ -79,7 +107,8 @@ class OverLimitChatBanner extends ConsumerWidget {
     final workspace = ref.watch(currentWorkspaceProvider).value;
     if (workspace == null) return const SizedBox.shrink();
     final usage = ref.watch(planUsageProvider(workspace.id)).value;
-    if (usage == null || usage.overLimits.isEmpty) return const SizedBox.shrink();
+    if (usage == null) return const SizedBox.shrink();
+    if (usage.overLimits.isEmpty) return UploadsPausedBanner(workspace: workspace, usage: usage);
     return OverLimitBanner(workspace: workspace, overLimits: usage.overLimits);
   }
 }

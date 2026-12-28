@@ -754,6 +754,19 @@ class AccountUsageCard extends ConsumerWidget {
                   color: u.planTokensUsed! >= u.planTokensAllowed! ? palette.danger : null,
                 ),
               ],
+              if ((u.codingTokensAllowed ?? 0) > 0 && u.codingTokensUsed != null) ...[
+                const SizedBox(height: AuraSpacing.sm),
+                Text(
+                  l10n.usageCodingTokens(_tokens(u.codingTokensUsed!), _tokens(u.codingTokensAllowed!)),
+                  key: const Key('usage-coding-tokens'),
+                  style: style,
+                ),
+                const SizedBox(height: AuraSpacing.xs),
+                LinearProgressIndicator(
+                  value: (u.codingTokensUsed! / u.codingTokensAllowed!).clamp(0.0, 1.0),
+                  color: u.codingTokensUsed! >= u.codingTokensAllowed! ? palette.danger : null,
+                ),
+              ],
               if (u.tokensAvailable && u.totalTokens != null) ...[
                 const SizedBox(height: AuraSpacing.sm),
                 Text(l10n.usageTokens(u.totalTokens!, u.turns ?? 0), style: style),

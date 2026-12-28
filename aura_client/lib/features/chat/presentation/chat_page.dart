@@ -19,6 +19,7 @@ import 'widgets/chat_composer.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/chat_sidebar.dart';
 import 'widgets/context_meter.dart';
+import 'widgets/plan_notice_line.dart';
 import 'widgets/continue_last_chat.dart';
 import 'widgets/empty_state_chat.dart';
 import 'widgets/engineer_desktop_bar.dart';
@@ -329,8 +330,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     AuraReadableWidth(
                       child: ServerApprovalsBanner(conversationId: activeSessionId, agentId: agentId),
                     ),
-                    // WP-6 (UX-020): a workspace over its seats or storage is read-only; say so
-                    // before a send is refused.
+                    // WP-6 (UX-020): a workspace over its seats is read-only, and one over its
+                    // storage takes no uploads; say so before either is refused.
                     const AuraReadableWidth(child: OverLimitChatBanner()),
                     // WP8: which folder on the user's computer an Engineer turn works in.
                     if (isEngineer) const EngineerDesktopBar(),
@@ -339,6 +340,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       AuraReadableWidth(
                         child: ContextMeterWarning(conversationId: activeSessionId, controller: _messageController),
                       ),
+                    // 2026-12-28: once 80% of the plan's allowance is used, say what is left.
+                    if (!isHome) AuraReadableWidth(child: PlanNoticeLine(conversationId: activeSessionId)),
                     AuraReadableWidth(
                       child: ChatComposer(
                         controller: _messageController,

@@ -182,7 +182,9 @@ class AuraFailure {
   /// When used messages or tokens come back: "on December 1" in the language on screen (F-18).
   static String _whenBack(Object? resetsAt) {
     final l10n = currentL10n;
-    final resets = DateTime.tryParse('$resetsAt')?.toUtc();
+    // Local, not UTC: the month may end at midnight where the server's days do (2026-12-28), which is
+    // still the last day of the month in UTC.
+    final resets = DateTime.tryParse('$resetsAt')?.toLocal();
     if (resets == null) return l10n.failurePlanLimitNextMonth;
     return l10n.failurePlanLimitOnDate(localizedDate(DateFormat.MMMMd, l10n.localeName, resets));
   }
@@ -193,6 +195,20 @@ class AuraFailure {
     final resets = DateTime.tryParse('$resetsAt')?.toLocal();
     if (resets == null) return l10n.failurePlanLimitNextMonth;
     return l10n.failurePlanLimitAtTime(localizedDate(DateFormat.jm, l10n.localeName, resets));
+  }
+
+  /// When an allowance comes back, for a line that is not a refusal: the time within a day, the date
+  /// for the month.
+  static String comesBack(String window, Object? resetsAt) =>
+      window == 'month' ? _whenBack(resetsAt) : _atTime(resetsAt);
+
+  /// "Pro gives 150 messages a day." where the server names the next plan's day; empty otherwise.
+  static String _nextPlan(Object? upgrade) {
+    if (upgrade is! Map) return '';
+    final perDay = _count(upgrade['messages_per_day']);
+    final id = '${upgrade['plan'] ?? ''}';
+    if (perDay <= 0 || id.isEmpty) return '';
+    return ' ${currentL10n.failureNextPlanDay('${id[0].toUpperCase()}${id.substring(1)}', perDay)}';
   }
 
   static int _count(Object? value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;
@@ -210,10 +226,16 @@ class AuraFailure {
           return limit(l10n.failureMessagesHourTitle, l10n.failureMessagesHourMessage(_atTime(resetsAt)));
         }
         if (window == 'day') {
-          return limit(l10n.failureMessagesDayTitle, l10n.failureMessagesDayMessage(_atTime(resetsAt)));
+          final allowed = _count(details['allowed']);
+          return limit(
+              allowed > 0 ? l10n.failureMessagesDayCountTitle(allowed) : l10n.failureMessagesDayTitle,
+              '${l10n.failureMessagesDayMessage(_atTime(resetsAt))}${_nextPlan(details['upgrade'])}');
         }
         return limit(l10n.failureMessagesTitle, l10n.failureMessagesMessage(_whenBack(resetsAt)));
       case 'tokens':
+        if (details['scope'] == 'coding') {
+          return limit(l10n.failureCodingTokensTitle, l10n.failureCodingTokensMessage(_whenBack(resetsAt)));
+        }
         // Per member, not the workspace's: a teammate may still have theirs.
         if (window == 'hour') {
           return limit(l10n.failureTokensHourTitle, l10n.failureTokensHourMessage(_atTime(resetsAt)));
@@ -222,6 +244,14 @@ class AuraFailure {
           return limit(l10n.failureTokensDayTitle, l10n.failureTokensDayMessage(_atTime(resetsAt)));
         }
         return limit(l10n.failureTokensTitle, l10n.failureTokensMessage(_whenBack(resetsAt)));
+      // What a person may have AURA make a month. 0 allowed means the plan has none of that kind, which
+      // the general "not included" wording below says.
+      case 'files' when _count(details['allowed']) > 0:
+        return limit(l10n.failureMadeFilesTitle(_count(details['allowed'])), l10n.failureMadeMessage(_whenBack(resetsAt)));
+      case 'images' when _count(details['allowed']) > 0:
+        return limit(l10n.failureMadeImagesTitle(_count(details['allowed'])), l10n.failureMadeMessage(_whenBack(resetsAt)));
+      case 'videos' when _count(details['allowed']) > 0:
+        return limit(l10n.failureMadeVideosTitle(_count(details['allowed'])), l10n.failureMadeMessage(_whenBack(resetsAt)));
       case 'engineer':
         return limit(l10n.failureEngineerTitle, l10n.failureEngineerMessage);
       case 'storage':

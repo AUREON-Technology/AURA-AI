@@ -258,7 +258,14 @@ class AccountUsage {
     this.history = const [],
     this.windows = const [],
     this.hourSharePercent = 0,
+    this.codingTokensUsed,
+    this.codingTokensAllowed,
   });
+
+  /// Engineer tokens this month where the plan counts them apart from chat (2026-12-28), and that
+  /// allowance (0: no limit). Null when coding shares the chat's tokens, or from an older server.
+  final int? codingTokensUsed;
+  final int? codingTokensAllowed;
 
   /// This hour, today and this month (2026-12-20); empty from an older server.
   final List<UsageWindow> windows;
@@ -307,6 +314,8 @@ class AccountUsage {
       planTokensUsed: _int(_map(usage['plan_tokens'])['used']),
       planTokensAllowed: _int(_map(usage['plan_tokens'])['allowed']),
       windows: UsageWindow.listFrom(usage['windows']),
+      codingTokensUsed: _int(_map(usage['coding_tokens'])['used']),
+      codingTokensAllowed: _int(_map(usage['coding_tokens'])['allowed']),
       hourSharePercent: _int(_map(usage['windows'])['hour_share_percent']) ?? 0,
       history: [
         for (final m in months is List ? months : const [])
