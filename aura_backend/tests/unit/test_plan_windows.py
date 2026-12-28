@@ -191,7 +191,7 @@ async def test_console_limits_replace_the_catalogue_and_are_audited(clock, audit
     tenancy, plans = _services(clock, audit)
     ws = (await tenancy.ensure_personal("u1")).id
     figures = {"messages_per_day": 2, "hour_share_percent": 0, "tokens_per_user_per_day": 0,
-               "messages_per_month": 0, "tokens_per_user_per_month": 0}
+               "messages_per_month": 0, "tokens_per_user_per_month": 0, "coding_tokens_per_user_per_month": 5000}
     await plans.set_plan_limits("op@example.com", "free", figures)
     table = {row["plan"]: row for row in await plans.limit_table()}
     assert table["free"]["source"] == "console" and table["free"]["limits"] == figures

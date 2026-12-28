@@ -8,7 +8,16 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-28 (usable plan limits, branch `claude/plan-limits-usable`, draft PR)
+
+Plan and manual checklist: [`usable-plan-limits_plan.md`](../plans/usable-plan-limits_plan.md). Built and tested locally; not
+run on a device.
+
+- One line above the message box when 80% of an hour, day or month is used, once for each refill.
+- The limit card names the count, the refill time on the phone's clock and what the next plan gives a day.
+- Files over the plan: chat goes on and a banner says uploads are paused. Coding tokens have their own usage line.
 
 ## Update 2026-12-28 (cloud sessions, branch `claude/cloud-sessions-launch`, draft PR)
 

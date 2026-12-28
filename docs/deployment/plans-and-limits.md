@@ -76,12 +76,15 @@ curl -X PUT https://api.aureon-ai.tech/api/v3/admin/workspaces/<workspace_id>/pl
 ## What counts
 
 - **Messages.**
-  - One unit per chat turn on `/chat` or `/chat/stream`, counted per UTC calendar month.
+  - One unit per chat turn on `/chat` or `/chat/stream`, counted per clock hour, day and calendar month, all
+    in the zone of `AURA_LIMITS_DAY_TZ` (UTC when unset).
+  - On a Team the month is one pool of seats x messages; each member has their own hour and day.
+  - On Free a person has one allowance: what they send in a Free team comes off their own, not the team owner's.
   - A turn that fails, or a stream that ends without its `done` frame, is given back.
   - Live voice turns are not metered yet.
 - **Tokens.**
   - What the model read and wrote for each turn (prompt + completion), per member per workspace
-    per UTC calendar month. Never pooled: one member cannot spend a teammate's share.
+    in the same hour, day and month. Never pooled: one member cannot spend a teammate's share.
   - A turn is refused once the member has reached the allowance; what a turn used is added when it
     finishes, so a member can go over by at most the turn that crossed the line. A delegated
     sub-turn counts against the same member. A turn refused on tokens uses no message.
@@ -92,6 +95,10 @@ curl -X PUT https://api.aureon-ai.tech/api/v3/admin/workspaces/<workspace_id>/pl
   - Counted on every plan, limited or not. `GET /workspaces/<id>/plan` returns `tokens`: every
     member's line to owners and admins, only their own to anyone else. `GET /me/usage` returns
     `plan_tokens` for the personal workspace.
+- **Coding tokens.** Off until a plan has a figure (console, People, Plan limits, or
+  `coding_tokens_per_user_per_month` in the catalogue): coding then uses only these and never the chat tokens. Empty:
+  coding uses the chat tokens. When they are used up, coding waits for the next month and chat goes on. One coding task
+  takes about 25,000 tokens (an estimate), so 500,000 is about 20 tasks.
 - **Engineer.** A turn with `agent: "engineer"` needs a plan that includes it.
 - **Storage.**
   - The stored text of each knowledge document. Re-uploading identical content adds nothing.
@@ -101,24 +108,25 @@ curl -X PUT https://api.aureon-ai.tech/api/v3/admin/workspaces/<workspace_id>/pl
   everyone, but refuses new invites, and the workspace becomes read-only (below).
 - **Unmetered.** Operators (platform role Developer or above) and service keys.
 
-## Read-only: over the plan's seats or storage
+## Read-only: over the plan's seats
 
-Owner decisions D-BILL-5 and D-BILL-6. A workspace whose **members** exceed its seat limit, **or** whose
-**stored bytes** exceed its storage limit, is read-only. Typically a Team or Pro plan lapsed to Free;
-nothing is deleted.
+Owner decision D-BILL-5. A workspace whose **members** exceed its seat limit is read-only. Typically a Team plan
+lapsed to Free; nothing is deleted.
 
 - **Still allowed for everyone:** reading conversations, documents and history.
 - **Refused for everyone, the Owner included:** chat and agent turns, replanning, uploads, and
   pairing the desktop Engineer.
 - **Always allowed for the Owner:** paying or renewing, removing members, revoking invites and
-  deleting documents. Each of these ends the state at once.
+  deleting documents.
 
-The state is not stored. It is worked out from the member count and the storage counter on every
-request. `GET /workspaces/<id>/plan` returns `over_limits`:
+The state is not stored. It is worked out from the member count on every request. `GET /workspaces/<id>/plan` returns
+`over_limits`: `{}` within the limits, otherwise the seats used and allowed, so the app can show the Owner's next step.
 
-- `{}` means the workspace is within its limits;
-- otherwise it says which limit is exceeded and by how much, so the app can show a banner with the
-  Owner's next step.
+## Uploads paused: over the plan's storage
+
+Since 2026-12-28 (it replaces D-BILL-6, which made the workspace read-only). A workspace that stores more than its plan
+allows keeps chatting; only new uploads are refused, until the Owner deletes documents or changes the plan.
+`GET /workspaces/<id>/plan` and `GET /me/usage` return the excess as `uploads_paused`, or `null`.
 
 ## What a refusal looks like
 
@@ -132,4 +140,11 @@ The status is HTTP **402**:
 `limit` is one of `messages`, `tokens`, `engineer`, `storage`, `seats`, `over_seats` or
 `over_storage`. The app words each one: when it resets, which plans include it, and how to make room.
 
-The last two are the read-only state: `used` and `allowed` are members or bytes.
+For the last two `used` and `allowed` are members or bytes: `over_seats` is the read-only state, `over_storage` a refused
+upload. `window` names the hour, day or month; `scope: "coding"` marks the coding tokens; `upgrade` says what a day of the
+next plan gives.
+
+## The warning before a limit
+
+When an answer brings a person to 80% or more of an hour, a day or a month, `/chat` and the stream's `done` frame carry
+`plan_notice` with what is left and when it refills. The app shows it once for each refill.

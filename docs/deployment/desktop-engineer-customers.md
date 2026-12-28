@@ -4,7 +4,7 @@ With this switched on, every customer, on any plan (Free, Pro or Team), can run 
 on their own computer: sign in to the desktop app, pair `aura_hostd`, and ask the Engineer to work
 in folders they granted it (owner decision 2026-12-15: every built-in plan includes the Engineer,
 `docs/plans/desktop-ide-all-plans_plan.md`). A plan that `AURA_PLAN_CATALOGUE` sets to
-`"engineer": false`, and a workspace that is read-only because it is over its seats or storage,
+`"engineer": false`, and a workspace that is read-only because it is over its seats,
 are still refused. The design and threat model are in ADR-011, section
 "Customers".
 

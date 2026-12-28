@@ -4493,7 +4493,9 @@ class _TaskReservations:
             return {"workspace_id": reservation.workspace_id, "metric": reservation.metric,
                     "period": reservation.period, "amount": int(reservation.amount),
                     # The hour and day it was also counted in (2026-12-20); older records have none.
-                    "extra_periods": list(getattr(reservation, "extra_periods", ()) or ())}
+                    "extra_periods": list(getattr(reservation, "extra_periods", ()) or ()),
+                    # A Team member's own hour and day, a Free team's page (2026-12-28).
+                    "extra_counters": [list(c) for c in getattr(reservation, "extra_counters", ()) or ()]}
         except AttributeError:
             return None
 
@@ -4503,7 +4505,9 @@ class _TaskReservations:
 
         return Reservation(str(record["workspace_id"]), str(record["metric"]),
                            str(record["period"]), int(record["amount"]),
-                           extra_periods=tuple(str(p) for p in (record.get("extra_periods") or ())))
+                           extra_periods=tuple(str(p) for p in (record.get("extra_periods") or ())),
+                           extra_counters=tuple(
+                               (str(w), str(m), str(p)) for w, m, p in (record.get("extra_counters") or ())))
 
     async def release(self, reservation: Any) -> None:
         plans = getattr(self._container, "plans", None)

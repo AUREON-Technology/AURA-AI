@@ -19,7 +19,8 @@ and, for the daily per-person tool caps of each plan (WP-TL-08):
 and each plan's daily, hourly and monthly limits (2026-12-20, the console's Plan limits page):
 
     GET    /admin/plans/limits              every plan's limits in force, the catalogue's and their source
-    PUT    /admin/plans/{plan_id}/limits    set all five figures (0: no limit for that window)
+    PUT    /admin/plans/{plan_id}/limits    set all five figures (0: no limit for that window) and, when
+                                            sent, the coding tokens a month (null: coding shares chat's)
     DELETE /admin/plans/{plan_id}/limits    back to the catalogue's figures
 """
 
@@ -153,6 +154,9 @@ def register_plan_ops(
         tokens_per_user_per_day: int = Field(ge=0, le=1_000_000_000_000)
         messages_per_month: int = Field(ge=0, le=10_000_000)
         tokens_per_user_per_month: int = Field(ge=0, le=1_000_000_000_000)
+        #: Engineer tokens a month, apart from chat; 0: no limit; null: coding uses the chat tokens.
+        #: Left out (an older console page): whatever is in force stays.
+        coding_tokens_per_user_per_month: int | None = Field(default=None, ge=0, le=1_000_000_000_000)
 
     class PlanLimitFigures(BaseModel):
         messages_per_day: int
@@ -160,6 +164,7 @@ def register_plan_ops(
         tokens_per_user_per_day: int
         messages_per_month: int
         tokens_per_user_per_month: int
+        coding_tokens_per_user_per_month: int | None = None
 
     class PlanLimitRow(BaseModel):
         plan: str
@@ -190,7 +195,7 @@ def register_plan_ops(
     async def set_plan_limits(plan_id: str, payload: PlanLimitsRequest, caller=Depends(principal)) -> dict:
         """Set a plan's limits, effective on the next message (other gateway workers within seconds). Audited."""
         require_super_admin(caller)
-        await container.plans.set_plan_limits(caller.email or str(caller.user_id), plan_id, payload.model_dump())
+        await container.plans.set_plan_limits(caller.email or str(caller.user_id), plan_id, payload.model_dump(exclude_unset=True))
         return await limits_view()
 
     @router.delete("/admin/plans/{plan_id}/limits", dependencies=idempotent, response_model=PlanLimitsView)

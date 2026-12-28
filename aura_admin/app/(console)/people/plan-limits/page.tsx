@@ -20,13 +20,21 @@ import type { PlanLimitFigures, PlanLimitRow, PlanLimitsView } from "@/lib/types
 // clock hour may use at most hour_share_percent of the day; the month is a ceiling. Every route is
 // Super Admin only (aura_core/api/admin_plans.py).
 
-const FIELDS: { key: keyof PlanLimitFigures; label: MessageKey }[] = [
+type NumberField = Exclude<keyof PlanLimitFigures, "coding_tokens_per_user_per_month">;
+
+const FIELDS: { key: NumberField; label: MessageKey }[] = [
   { key: "messages_per_day", label: "planLimits.fieldMessagesDay" },
   { key: "hour_share_percent", label: "planLimits.fieldShare" },
   { key: "tokens_per_user_per_day", label: "planLimits.fieldTokensDay" },
   { key: "messages_per_month", label: "planLimits.fieldMessagesMonth" },
   { key: "tokens_per_user_per_month", label: "planLimits.fieldTokensMonth" },
 ];
+
+// The one figure that may be left empty: then coding uses the chat tokens (2026-12-28,
+// docs/plans/usable-plan-limits_plan.md).
+const CODING = "coding_tokens_per_user_per_month";
+
+const clean = (value: string | undefined) => (value ?? "").replace(/[\s,]/g, "");
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -39,11 +47,14 @@ function hourAllowance(day: number, share: number): number {
 function parse(values: Record<string, string>): PlanLimitFigures | null {
   const out: Partial<PlanLimitFigures> = {};
   for (const { key } of FIELDS) {
-    const cleaned = (values[key] ?? "").replace(/[\s,]/g, "");
+    const cleaned = clean(values[key]);
     if (!/^\d+$/.test(cleaned)) return null;
     out[key] = Number(cleaned);
   }
   if ((out.hour_share_percent ?? 0) > 100) return null;
+  const coding = clean(values[CODING]);
+  if (coding !== "" && !/^\d+$/.test(coding)) return null;
+  out[CODING] = coding === "" ? null : Number(coding);
   return out as PlanLimitFigures;
 }
 
@@ -62,7 +73,10 @@ function EditLimits({ row, onDone }: { row: PlanLimitRow; onDone: (view: PlanLim
   const { t } = useI18n();
   const baseId = useId();
   const [values, setValues] = useState<Record<string, string>>(
-    Object.fromEntries(FIELDS.map(({ key }) => [key, String(row.limits[key])])),
+    {
+      ...Object.fromEntries(FIELDS.map(({ key }) => [key, String(row.limits[key])])),
+      [CODING]: row.limits[CODING] == null ? "" : String(row.limits[CODING]),
+    },
   );
   return (
     <ConfirmDialog
@@ -84,6 +98,17 @@ function EditLimits({ row, onDone }: { row: PlanLimitRow; onDone: (view: PlanLim
               />
             </div>
           ))}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${baseId}-coding`} className="text-[12.5px] font-medium text-muted">{t("planLimits.fieldCoding")}</label>
+            <Input
+              id={`${baseId}-coding`}
+              inputMode="numeric"
+              aria-describedby={`${baseId}-coding-help`}
+              value={values[CODING]}
+              onChange={(e) => setValues((v) => ({ ...v, [CODING]: e.target.value }))}
+            />
+            <p id={`${baseId}-coding-help`} className="text-[12px] text-muted">{t("planLimits.codingHelp")}</p>
+          </div>
           <p className="text-[12px] text-muted">{t("planLimits.help")}</p>
           <Preview figures={parse(values)} />
         </div>
@@ -162,7 +187,10 @@ export default function PlanLimitsPage() {
                 <TableRow key={row.plan} data-testid={`plan-limits-${row.plan}`}>
                   <TableCell className="font-medium">{row.plan}</TableCell>
                   <TableCell data-testid="plan-limits-day">
-                    <div>{messages(l.messages_per_day)}</div>
+                    <div>
+                      {l.messages_per_day > 0 && row.messages_pooled_per_seat
+                        ? t("planLimits.messagesPerMember", { n: n(l.messages_per_day) }) : messages(l.messages_per_day)}
+                    </div>
                     <div className="text-[12px] text-muted">{tokens(l.tokens_per_user_per_day)}</div>
                   </TableCell>
                   <TableCell data-testid="plan-limits-hour">
@@ -172,6 +200,11 @@ export default function PlanLimitsPage() {
                   <TableCell data-testid="plan-limits-month">
                     <div>{messages(l.messages_per_month)}</div>
                     <div className="text-[12px] text-muted">{tokens(l.tokens_per_user_per_month)}</div>
+                    <div className="text-[12px] text-muted" data-testid="plan-limits-coding">
+                      {l[CODING] == null ? t("planLimits.codingShared")
+                        : l[CODING] === 0 ? t("planLimits.codingNoLimit")
+                        : t("planLimits.codingTokens", { n: n(l[CODING]) })}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Badge tone={row.source === "console" ? "brand" : "neutral"}>

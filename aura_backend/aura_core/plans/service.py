@@ -10,6 +10,11 @@ The gateway asks this service before work that a plan limits:
 * a turn is refused once its person has used the plan's hourly, daily or monthly tokens in this workspace
   (:meth:`admit_tokens`); what each turn used is added afterwards (:meth:`record_tokens`), so a
   person can go over by at most the turn that crossed the line;
+* a Team's month is one pool, but each member has their own hour and day, so one busy member cannot
+  leave the others with nothing until tomorrow (2026-12-28, docs/plans/usable-plan-limits_plan.md);
+* on a plan that is not pooled per seat (Free), a person has one allowance: what they use in a team
+  counts with their personal workspace's, so more Free teams do not mean more messages (:meth:`_account`);
+* a plan may give coding its own monthly tokens; Engineer turns then use those and never the chat's;
 * an Engineer turn needs a plan with ``engineer`` (:meth:`require_engineer`);
 * an ingest reserves its bytes against ``storage_bytes`` (:meth:`admit_storage`), a delete gives
   them back (:meth:`free_storage`);
@@ -28,6 +33,7 @@ from typing import Any, Awaitable, Callable, Mapping
 
 from ..domain.errors import ValidationError
 from ..domain.plans import (
+    CODING_LIMIT_FIELD,
     DEFAULT_PLAN,
     GENERATED_KINDS,
     PLAN_CAPPABLE_TOOLS,
@@ -40,6 +46,7 @@ from ..domain.plans import (
     PlanToolCap,
     TokenLimitOverride,
     generated_metric,
+    coding_token_metric,
     daily_message_limit,
     day_period,
     day_resets_at,
@@ -47,6 +54,7 @@ from ..domain.plans import (
     hour_period,
     hour_resets_at,
     limits_tz,
+    member_messages_metric,
     monthly_message_limit,
     period_for,
     period_resets_at,
@@ -67,6 +75,19 @@ STORAGE = "storage_bytes"
 #: A window with no limit is still counted (the usage page shows it), against this ceiling.
 UNLIMITED = 2**62
 _WINDOW_WORDS = {"hour": "this hour's", "day": "today's", "month": "this month's"}
+#: The app is told that an allowance is running out from this share of it (2026-12-28).
+NEAR_LIMIT_PERCENT = 80
+
+
+@dataclass(frozen=True)
+class _Account:
+    """Whose allowance a person's use in a workspace comes out of."""
+
+    workspace_id: str
+    #: Put in front of the metric when the counters are not the workspace's everyday ones.
+    prefix: str = ""
+    #: The Free team the use happened in. Its month is counted too, for its members' page only.
+    shown_in: str | None = None
 
 
 @dataclass
@@ -78,6 +99,8 @@ class Reservation:
     released: bool = field(default=False)
     #: The hour and day periods the same unit was also counted in (2026-12-20); given back with it.
     extra_periods: tuple[str, ...] = ()
+    #: ``(workspace, metric, period)`` counters the unit is also in that differ in more than the period.
+    extra_counters: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass
@@ -131,7 +154,8 @@ class PlanService:
         rows = []
         for plan in self.catalogue.values():
             override = console.get(plan.id)
-            catalogue = {name: int(getattr(plan, name)) for name in PLAN_LIMIT_FIELDS}
+            catalogue = {**{name: int(getattr(plan, name)) for name in PLAN_LIMIT_FIELDS},
+                         CODING_LIMIT_FIELD: plan.coding_tokens_per_user_per_month}
             rows.append({
                 "plan": plan.id,
                 "messages_pooled_per_seat": plan.messages_pooled_per_seat,
@@ -145,7 +169,9 @@ class PlanService:
 
     async def set_plan_limits(self, actor: str, plan_id: str, figures: Mapping[str, Any] | None) -> PlanLimitOverride | None:
         """A SuperAdmin setting a plan's daily, hourly and monthly limits, or ``None`` to go back to the
-        catalogue's. Every field in ``PLAN_LIMIT_FIELDS`` is required. Audited (``plan.limits``)."""
+        catalogue's. Every field in ``PLAN_LIMIT_FIELDS`` is required; ``coding_tokens_per_user_per_month``
+        may be ``None`` (coding shares the chat tokens) and, left out, keeps what is in force, so a console
+        page from before it existed cannot clear it. Audited (``plan.limits``)."""
         if self.plan_limits is None:
             raise ValidationError("plan limits are not stored on this deployment")
         if plan_id not in self.catalogue:
@@ -163,7 +189,14 @@ class PlanService:
                 values[name] = raw
             if values["hour_share_percent"] > 100:
                 raise ValidationError("hour_share_percent must be 0 to 100")
-            override = PlanLimitOverride(plan_id=plan_id, updated_at=self.clock.now(), updated_by=actor, **values)
+            coding = figures[CODING_LIMIT_FIELD] if CODING_LIMIT_FIELD in figures else (
+                before.coding_tokens_per_user_per_month if before is not None
+                else self.catalogue[plan_id].coding_tokens_per_user_per_month)
+            if coding is not None and (isinstance(coding, bool) or not isinstance(coding, int)
+                                       or not 0 <= coding <= 1_000_000_000_000):
+                raise ValidationError(f"{CODING_LIMIT_FIELD} must be a whole number of 0 or more, or empty")
+            override = PlanLimitOverride(plan_id=plan_id, updated_at=self.clock.now(), updated_by=actor,
+                                         coding_tokens_per_user_per_month=coding, **values)
             await self.plan_limits.put(override)
         self._limit_cache = None
         await self.audit.record(AuditEvent(
@@ -241,27 +274,76 @@ class PlanService:
             return await self.effective_plan(self.catalogue[DEFAULT_PLAN]), 1
         return await self.effective_plan(self.catalogue[row.plan_id]), row.seats
 
-    def _message_windows(self, plan: PlanLimits, seats: int) -> list[tuple[str, str, int, Any]]:
-        """``(window, period, allowed, resets_at)`` for messages, hour first. ``allowed`` 0: not limited."""
+    def month(self) -> tuple[str, Any]:
+        """This month's period text and when it ends, in the zone days refill in."""
+        tz = self._tz()
+        period = period_for(self.clock.now(), tz)
+        return period, period_resets_at(period, tz)
+
+    async def _account(self, workspace_id: str, user_id: str | None, plan: PlanLimits) -> _Account:
+        """Where ``user_id``'s messages and tokens in ``workspace_id`` are counted.
+
+        The workspace itself, except in a team on a plan that is not pooled per seat (Free): there each
+        person spends their own one allowance of that plan -- their personal workspace's when it is on
+        the same plan, else one shared by all their teams on it. Before 2026-12-28 every Free team
+        brought a fresh allowance, so creating three gave four times the messages."""
+        if not user_id or plan.messages_pooled_per_seat:
+            return _Account(workspace_id)
+        workspace = await self.tenancy.store.get_workspace(workspace_id)
+        if workspace is None or WorkspaceKind(workspace.kind) is WorkspaceKind.PERSONAL:
+            return _Account(workspace_id)
+        home = (await self.tenancy.ensure_personal(user_id)).id
+        home_plan, _seats = await self.entitlement(home)
+        return _Account(home, "" if home_plan.id == plan.id else f"{plan.id}_teams:", shown_in=workspace_id)
+
+    @staticmethod
+    def _message_metric(plan: PlanLimits, account: _Account, user_id: str | None, window: str) -> str:
+        if user_id and plan.messages_pooled_per_seat and window != "month":
+            return member_messages_metric(user_id)
+        return f"{account.prefix}{MESSAGES}"
+
+    def _message_windows(
+        self, plan: PlanLimits, seats: int, *, per_member: bool = False,
+    ) -> list[tuple[str, str, int, Any]]:
+        """``(window, period, allowed, resets_at)`` for messages, hour first. ``allowed`` 0: not limited.
+        ``per_member``: the hour and day are one member's, not the whole pool's."""
         now, tz = self.clock.now(), self._tz()
-        month = period_for(now)
-        day_allowed = daily_message_limit(plan, seats)
+        month, month_resets_at = self.month()
+        day_allowed = plan.messages_per_day if per_member else daily_message_limit(plan, seats)
         month_allowed = monthly_message_limit(plan, seats)
         return [
             ("hour", hour_period(now, tz), hour_allowance(day_allowed, plan.hour_share_percent), hour_resets_at(now, tz)),
             ("day", day_period(now, tz), day_allowed, day_resets_at(now, tz)),
-            ("month", month, month_allowed, period_resets_at(month)),
+            ("month", month, month_allowed, month_resets_at),
         ]
+
+    async def coding_is_separate(self, user_id: str, plan: PlanLimits) -> bool:
+        """Whether ``user_id``'s Engineer tokens have their own allowance. Not when an operator gave the
+        person their own token limit: that one covers chat and coding together, as it always has."""
+        if plan.coding_tokens_per_user_per_month is None:
+            return False
+        return self.token_limits is None or await self.token_limits.get(user_id) is None
+
+    async def coding_left(self, workspace_id: str, user_id: str) -> bool:
+        """Whether ``user_id`` may start coding work now. True where coding shares the chat tokens:
+        those are checked for the turn itself."""
+        plan, _seats = await self.entitlement(workspace_id)
+        allowed = plan.coding_tokens_per_user_per_month
+        if not allowed or not await self.coding_is_separate(user_id, plan):
+            return True
+        account = await self._account(workspace_id, user_id, plan)
+        metric = f"{account.prefix}{coding_token_metric(user_id)}"
+        return await self.meter.get(account.workspace_id, metric, self.month()[0]) < allowed
 
     async def _token_windows(self, workspace_id: str, user_id: str, plan: PlanLimits) -> list[tuple[str, str, int, Any]]:
         now, tz = self.clock.now(), self._tz()
-        month = period_for(now)
-        month_allowed, _source = await self.token_allowance(workspace_id, user_id)
+        month, month_resets_at = self.month()
+        month_allowed, _source = await self.token_allowance(workspace_id, user_id, plan)
         day_allowed = plan.tokens_per_user_per_day
         return [
             ("hour", hour_period(now, tz), hour_allowance(day_allowed, plan.hour_share_percent), hour_resets_at(now, tz)),
             ("day", day_period(now, tz), day_allowed, day_resets_at(now, tz)),
-            ("month", month, month_allowed, period_resets_at(month)),
+            ("month", month, month_allowed, month_resets_at),
         ]
 
     async def plan_id(self, workspace_id: str) -> str:
@@ -297,13 +379,14 @@ class PlanService:
             over["storage"] = (stored, plan.storage_bytes)
         return over
 
-    async def require_within_limits(self, workspace_id: str) -> None:
-        """The read-only state (D-BILL-5/6): a workspace over its seats or its storage may be read,
-        but runs no turn, takes no upload and pairs no Engineer until the Owner pays, removes
-        members or deletes documents -- which never pass through here, so the way out stays open.
+    async def require_within_limits(self, workspace_id: str, *, upload: bool = False) -> None:
+        """The read-only state (D-BILL-5): a workspace over its seats may be read, but runs no turn,
+        takes no upload and pairs no Engineer until the Owner pays or removes members -- which never
+        pass through here, so the way out stays open. Over its storage only an ``upload`` is refused:
+        chat goes on (2026-12-28, which replaces D-BILL-6).
         Raises PlanLimitError (402) with ``limit`` ``over_seats`` or ``over_storage``."""
         over = await self.over_limits(workspace_id)
-        if not over:
+        if "seats" not in over and not (upload and "storage" in over):
             return
         plan, _ = await self.entitlement(workspace_id)
         if "seats" in over:
@@ -314,20 +397,35 @@ class PlanService:
             )
         used, allowed = over["storage"]
         raise PlanLimitError(
-            "this workspace stores more than its plan allows; it is read-only until the owner upgrades "
+            "this workspace stores more than its plan allows; uploads are paused until the owner upgrades "
             "or deletes documents", limit="over_storage", plan=plan.id, used=used, allowed=allowed,
         )
 
-    async def admit_message(self, workspace_id: str, *, month_only: bool = False) -> Reservation:
+    async def _next_plan_day(self, plan: PlanLimits) -> dict | None:
+        """The smallest daily allowance above ``plan``'s that a person can buy for themselves."""
+        if plan.id != DEFAULT_PLAN:
+            return None
+        more = [p for p in await self.effective_catalogue()
+                if WorkspaceKind.PERSONAL in p.workspace_kinds and p.messages_per_day > plan.messages_per_day]
+        best = min(more, key=lambda p: p.messages_per_day, default=None)
+        return None if best is None else {"plan": best.id, "messages_per_day": best.messages_per_day}
+
+    async def admit_message(
+        self, workspace_id: str, user_id: str | None = None, *, month_only: bool = False,
+    ) -> Reservation:
         """Reserve one message in this hour, this day and this month together. If any is full, the
         others are given back and the refusal names that window and when it refills.
 
         ``month_only``: a background helper a turn starts counts against the month alone, not the
         hour or the day, so one message that starts helpers does not use up a small hourly limit
         (review of #588, 2026-12-21). Windows are tried month, then day, then hour, so a refusal
-        names the window that refills last."""
+        names the window that refills last.
+
+        ``user_id``: who is sending. It decides whose hour and day these are on a Team, and whose
+        allowance it is in a Free team (:meth:`_account`); without it the workspace's own are used."""
         plan, seats = await self.entitlement(workspace_id)
-        windows = self._message_windows(plan, seats)
+        account = await self._account(workspace_id, user_id, plan)
+        windows = self._message_windows(plan, seats, per_member=bool(user_id) and plan.messages_pooled_per_seat)
         # A catalogue month of 0 meant "no messages at all" before daily limits; with a daily limit
         # it means "no monthly ceiling". Limits a SuperAdmin set in the console always read 0 as
         # "no limit", as the console page says. Every other window of 0 is not limited.
@@ -335,35 +433,64 @@ class PlanService:
         no_messages = not from_console and windows[-1][2] == 0 and windows[1][2] == 0
         if month_only:
             windows = windows[-1:]
-        taken: list[str] = []
+        home, metric = account.workspace_id, f"{account.prefix}{MESSAGES}"
+        taken: list[tuple[str, str, str]] = []
         for window, period, allowed, resets_at in reversed(windows):
             limit = allowed if allowed > 0 else (0 if (window == "month" and no_messages) else UNLIMITED)
-            admitted, used = await self.meter.try_consume(workspace_id, MESSAGES, period, 1, limit)
+            counter = (home, self._message_metric(plan, account, user_id, window), period)
+            admitted, used = await self.meter.try_consume(*counter, 1, limit)
             if not admitted:
                 for done in taken:
                     try:
-                        await self.meter.release(workspace_id, MESSAGES, done, 1)
+                        await self.meter.release(*done, 1)
                     except Exception:  # noqa: BLE001 -- a failed refund must not hide the refusal
-                        logger.warning("could not give back a message reserved in %s", done, exc_info=True)
+                        logger.warning("could not give back a message reserved in %s", done[2], exc_info=True)
                 raise PlanLimitError(
                     f"this workspace has used {_WINDOW_WORDS[window]} messages", limit=MESSAGES, plan=plan.id,
                     used=used, allowed=allowed, resets_at=resets_at, window=window,
+                    upgrade=await self._next_plan_day(plan) if window == "day" else None,
                 )
-            taken.append(period)
+            taken.append(counter)
         month = windows[-1][1]
-        return Reservation(workspace_id, MESSAGES, month, 1, extra_periods=tuple(p for p in taken if p != month))
+        if account.shown_in is not None:
+            try:
+                await self.meter.add(account.shown_in, MESSAGES, month, 1)
+                taken.append((account.shown_in, MESSAGES, month))
+            except Exception:  # noqa: BLE001 -- a figure on the team's page must not stop the turn
+                logger.warning("could not count a message for the team's page", exc_info=True)
+        same = [c for c in taken[1:] if c[:2] == (home, metric)]
+        return Reservation(home, metric, month, 1, extra_periods=tuple(c[2] for c in same),
+                           extra_counters=tuple(c for c in taken[1:] if c not in same))
 
-    async def admit_tokens(self, workspace_id: str, user_id: str) -> str:
+    async def admit_tokens(
+        self, workspace_id: str, user_id: str, *, coding: bool = False, resuming: bool = False,
+    ) -> str:
         """Refuse a turn when ``user_id`` has used this plan's monthly tokens in this workspace.
+        ``coding``: an Engineer turn, held to the coding allowance alone where the plan has one.
+        ``resuming``: it carries approvals for work that was already held, which may be finished after the
+        coding tokens run out (what it uses is still counted; ids that are not valid are refused later).
         Returns the month the turn's tokens are counted in (the hour and day are taken from the clock
         when they are recorded). Checked month, then day, then hour; a window with no limit admits."""
         plan, _seats = await self.entitlement(workspace_id)
+        account = await self._account(workspace_id, user_id, plan)
+        if coding and await self.coding_is_separate(user_id, plan):
+            month, resets_at = self.month()
+            allowed = plan.coding_tokens_per_user_per_month or 0
+            used = await self.meter.get(
+                account.workspace_id, f"{account.prefix}{coding_token_metric(user_id)}", month)
+            if 0 < allowed <= used and not resuming:
+                raise PlanLimitError(
+                    "you have used this month's coding tokens", limit="tokens", plan=plan.id, used=used,
+                    allowed=allowed, resets_at=resets_at, window="month", scope="coding",
+                )
+            return month
         windows = await self._token_windows(workspace_id, user_id, plan)
+        metric = f"{account.prefix}{token_metric(user_id)}"
         # Month, day, then hour: when several are full the refusal names the one that refills last.
         for window, period, allowed, resets_at in reversed(windows):
             if allowed <= 0:
                 continue
-            used = await self.meter.get(workspace_id, token_metric(user_id), period)
+            used = await self.meter.get(account.workspace_id, metric, period)
             if used >= allowed:
                 raise PlanLimitError(
                     f"you have used {_WINDOW_WORDS[window]} tokens in this workspace", limit="tokens",
@@ -371,14 +498,17 @@ class PlanService:
                 )
         return windows[-1][1]
 
-    async def token_allowance(self, workspace_id: str, user_id: str) -> tuple[int, str]:
+    async def token_allowance(
+        self, workspace_id: str, user_id: str, plan: PlanLimits | None = None,
+    ) -> tuple[int, str]:
         """``(tokens a month, source)`` for ``user_id`` in this workspace: a SuperAdmin's limit for
         the person (``"override"``) or else the plan's per-member allowance (``"plan"``). 0: none."""
         if self.token_limits is not None:
             override = await self.token_limits.get(user_id)
             if override is not None:
                 return override.tokens_per_month, "override"
-        plan, _seats = await self.entitlement(workspace_id)
+        if plan is None:
+            plan, _seats = await self.entitlement(workspace_id)
         return plan.tokens_per_user_per_month, "plan"
 
     async def set_token_limit(self, actor: str, user_id: str, tokens_per_month: int | None) -> TokenLimitOverride | None:
@@ -404,36 +534,85 @@ class PlanService:
         ))
         return override
 
-    async def record_tokens(self, workspace_id: str, user_id: str, period: str, tokens: int) -> None:
+    async def record_tokens(
+        self, workspace_id: str, user_id: str, period: str, tokens: int, *, coding: bool = False,
+    ) -> None:
         """Add what a finished turn used. Counted on every plan, limited or not, so the usage page
-        can show it either way."""
+        can show it either way. ``coding``: an Engineer turn's, kept apart where the plan says so."""
         if tokens > 0:
-            metric = token_metric(user_id)
+            plan, _seats = await self.entitlement(workspace_id)
+            account = await self._account(workspace_id, user_id, plan)
+            workspace_id = account.workspace_id
+            if coding and await self.coding_is_separate(user_id, plan):
+                await self.meter.add(
+                    workspace_id, f"{account.prefix}{coding_token_metric(user_id)}", period, tokens)
+                return
+            metric = f"{account.prefix}{token_metric(user_id)}"
             now, tz = self.clock.now(), self._tz()
             await self.meter.add(workspace_id, metric, period, tokens)
             # The hour and day the tokens were spent in, from the clock: a queued task that reserved
             # its month hours ago still spends today's allowance.
             await self.meter.add(workspace_id, metric, day_period(now, tz), tokens)
             await self.meter.add(workspace_id, metric, hour_period(now, tz), tokens)
+            if account.shown_in is not None:
+                try:
+                    await self.meter.add(account.shown_in, token_metric(user_id), period, tokens)
+                except Exception:  # noqa: BLE001 -- the team may be gone; its page's figure went with it
+                    logger.warning("could not count tokens for the team's page", exc_info=True)
 
     async def windows(self, workspace_id: str, user_id: str | None = None) -> dict:
         """This hour, today and this month for the usage page: ``{hour|day|month: {period, resets_at,
-        messages: {used, allowed}, tokens: {used, allowed} | None}}``. ``allowed`` 0: no limit."""
+        messages: {used, allowed}, tokens: {used, allowed} | None}}``. ``allowed`` 0: no limit. With
+        ``user_id``, exactly the counters that person's next turn is checked against."""
         plan, seats = await self.entitlement(workspace_id)
+        account = await self._account(workspace_id, user_id, plan)
+        per_member = bool(user_id) and plan.messages_pooled_per_seat
         out: dict = {}
-        for window, period, allowed, resets_at in self._message_windows(plan, seats):
+        for window, period, allowed, resets_at in self._message_windows(plan, seats, per_member=per_member):
+            metric = self._message_metric(plan, account, user_id, window)
             out[window] = {
                 "period": period, "resets_at": resets_at.isoformat(),
-                "messages": {"used": await self.meter.get(workspace_id, MESSAGES, period), "allowed": allowed},
+                "messages": {"used": await self.meter.get(account.workspace_id, metric, period), "allowed": allowed},
                 "tokens": None,
             }
         if user_id is not None:
             for window, period, allowed, _resets in await self._token_windows(workspace_id, user_id, plan):
                 out[window]["tokens"] = {
-                    "used": await self.meter.get(workspace_id, token_metric(user_id), period), "allowed": allowed,
+                    "used": await self.meter.get(
+                        account.workspace_id, f"{account.prefix}{token_metric(user_id)}", period),
+                    "allowed": allowed,
                 }
         out["hour_share_percent"] = plan.hour_share_percent
         return out
+
+    async def coding_usage(self, workspace_id: str, user_id: str) -> dict | None:
+        """This month's coding tokens for the usage page, or ``None`` where coding shares the chat's."""
+        plan, _seats = await self.entitlement(workspace_id)
+        if not await self.coding_is_separate(user_id, plan):
+            return None
+        account = await self._account(workspace_id, user_id, plan)
+        month, resets_at = self.month()
+        return {
+            "used": await self.meter.get(
+                account.workspace_id, f"{account.prefix}{coding_token_metric(user_id)}", month),
+            "allowed": plan.coding_tokens_per_user_per_month, "resets_at": resets_at.isoformat(),
+        }
+
+    async def near_limit(self, workspace_id: str, user_id: str) -> dict | None:
+        """The allowance of ``user_id`` closest to running out, once ``NEAR_LIMIT_PERCENT`` of it is used
+        and some is left: ``{limit, window, used, allowed, left, resets_at}``, else ``None``. Sent with an
+        answer so the app can say so before the person is stopped (2026-12-28)."""
+        windows = await self.windows(workspace_id, user_id)
+        found = []
+        for window in ("month", "day", "hour"):
+            for limit in ("messages", "tokens"):
+                figures = windows[window][limit]
+                used, allowed = (figures["used"], figures["allowed"]) if figures else (0, 0)
+                if allowed > 0 and used < allowed and used * 100 >= allowed * NEAR_LIMIT_PERCENT:
+                    found.append({"limit": limit, "window": window, "used": used, "allowed": allowed,
+                                  "left": allowed - used, "resets_at": windows[window]["resets_at"]})
+        # The one nearest its end; month before day before hour when they are level.
+        return min(found, key=lambda f: f["left"] / f["allowed"], default=None)
 
     async def purge_old_windows(self, *, hours_kept: int = 48, days_kept: int = 40) -> int:
         """Delete hour counters older than ``hours_kept`` and day counters older than ``days_kept``
@@ -446,10 +625,19 @@ class PlanService:
         return await purge(hour_period(now - timedelta(hours=hours_kept), tz),
                            day_period(now - timedelta(days=days_kept), tz))
 
-    async def member_tokens(self, workspace_id: str, user_ids: list[str]) -> dict[str, int]:
-        """This month's tokens for each of ``user_ids`` in this workspace."""
-        period = period_for(self.clock.now())
-        return {uid: await self.meter.get(workspace_id, token_metric(uid), period) for uid in user_ids}
+    async def member_tokens(self, workspace_id: str, user_ids: list[str], me: str | None = None) -> dict[str, int]:
+        """This month's chat tokens for each of ``user_ids`` in this workspace. ``me``, who is reading,
+        gets the figure their next turn is checked against: in a Free team that is their one allowance,
+        what they used elsewhere included. Of anyone else a team sees only what they used in it."""
+        period = self.month()[0]
+        used = {uid: await self.meter.get(workspace_id, token_metric(uid), period) for uid in user_ids}
+        if me in used:
+            plan, _seats = await self.entitlement(workspace_id)
+            account = await self._account(workspace_id, me, plan)
+            if account.shown_in is not None:
+                used[me] = await self.meter.get(
+                    account.workspace_id, f"{account.prefix}{token_metric(me)}", period)
+        return used
 
     def charge_hooks(
         self, workspace_id: str, user_id: str, period: str,
@@ -472,7 +660,7 @@ class PlanService:
             try:
                 await self.require_within_limits(workspace_id)
                 await self.admit_tokens(workspace_id, user_id)
-                child = await self.admit_message(workspace_id, month_only=True)
+                child = await self.admit_message(workspace_id, user_id, month_only=True)
             except PlanLimitError as exc:
                 if on_limit is not None:
                     await on_limit(exc)
@@ -488,6 +676,14 @@ class PlanService:
 
         return on_tokens, admit_child
 
+    def coding_hook(self, workspace_id: str, user_id: str, period: str) -> Callable[[int], Awaitable[None]]:
+        """``TurnRequest.on_coding_tokens``: what the kernel calls instead of ``on_tokens`` when the
+        Engineer answered. Built from the same plain values as :meth:`charge_hooks`."""
+        async def on_coding_tokens(tokens: int) -> None:
+            await self.record_tokens(workspace_id, user_id, period, tokens, coding=True)
+
+        return on_coding_tokens
+
     async def release(self, reservation: Reservation) -> None:
         if reservation.released:
             return
@@ -495,6 +691,8 @@ class PlanService:
         await self.meter.release(reservation.workspace_id, reservation.metric, reservation.period, reservation.amount)
         for period in reservation.extra_periods:
             await self.meter.release(reservation.workspace_id, reservation.metric, period, reservation.amount)
+        for workspace_id, metric, period in reservation.extra_counters:
+            await self.meter.release(workspace_id, metric, period, reservation.amount)
 
     async def engineer_entitled(self, subject: str) -> bool:
         """Whether ``subject`` belongs to any workspace whose plan includes the Engineer (SaaS
@@ -510,8 +708,8 @@ class PlanService:
         found = []
         for workspace, membership in await self.tenancy.list_for(subject):
             plan, _seats = await self.entitlement(workspace.id)
-            # A read-only workspace pairs no Engineer either (D-BILL-5/6).
-            if plan.engineer and not await self.over_limits(workspace.id):
+            # A read-only workspace pairs no Engineer either (D-BILL-5).
+            if plan.engineer and "seats" not in await self.over_limits(workspace.id):
                 found.append((workspace, membership))
         return found
 
@@ -546,7 +744,7 @@ class PlanService:
         file was not made."""
         await self.require_within_limits(workspace_id)
         plan, _ = await self.entitlement(workspace_id)
-        period = period_for(self.clock.now())
+        period, resets_at = self.month()
         allowed = plan.generated_allowance(kind)
         metric = generated_metric(kind, user_id)
         admitted, used = await self.meter.try_consume(workspace_id, metric, period, 1, allowed)
@@ -555,14 +753,14 @@ class PlanService:
                 f"you have made this month's {kind} on your plan" if allowed else
                 f"your plan does not include making {kind}",
                 limit=kind, plan=plan.id, used=used, allowed=allowed,
-                resets_at=period_resets_at(period) if allowed else None,
+                resets_at=resets_at if allowed else None,
             )
         return Reservation(workspace_id, metric, period, 1)
 
     async def generated_usage(self, workspace_id: str, user_id: str) -> dict:
         """This month's made counts for one person against the plan, and the plan's storage rules."""
         plan, _ = await self.entitlement(workspace_id)
-        period = period_for(self.clock.now())
+        period = self.month()[0]
         month = {}
         for kind in GENERATED_KINDS:
             month[kind] = {"used": await self.meter.get(workspace_id, generated_metric(kind, user_id), period),
@@ -574,7 +772,7 @@ class PlanService:
     async def admit_storage(self, workspace_id: str, nbytes: int) -> None:
         if nbytes <= 0:
             return
-        await self.require_within_limits(workspace_id)
+        await self.require_within_limits(workspace_id, upload=True)
         plan, _ = await self.entitlement(workspace_id)
         admitted, used = await self.meter.try_consume(workspace_id, STORAGE, STORAGE_PERIOD, nbytes, plan.storage_bytes)
         if not admitted:
@@ -587,15 +785,20 @@ class PlanService:
         if nbytes > 0:
             await self.meter.release(workspace_id, STORAGE, STORAGE_PERIOD, nbytes)
 
-    async def usage(self, workspace_id: str) -> dict:
+    async def usage(self, workspace_id: str, user_id: str | None = None) -> dict:
+        """``user_id``: who is reading. In a Free team the messages are then that person's own one
+        allowance, which is what their next message is checked against."""
         plan, seats = await self.entitlement(workspace_id)
-        period = period_for(self.clock.now())
+        account = await self._account(workspace_id, user_id, plan)
+        period, resets_at = self.month()
+        over = await self.over_limits(workspace_id)
+        excess = {k: {"used": u, "allowed": a} for k, (u, a) in over.items()}
         return {
             "plan": plan.id,
             "seats": seats,
             "period": period,
-            "resets_at": period_resets_at(period).isoformat(),
-            "messages_used": await self.meter.get(workspace_id, MESSAGES, period),
+            "resets_at": resets_at.isoformat(),
+            "messages_used": await self.meter.get(account.workspace_id, f"{account.prefix}{MESSAGES}", period),
             "messages_allowed": monthly_message_limit(plan, seats),
             "storage_used": await self.meter.get(workspace_id, STORAGE, STORAGE_PERIOD),
             "storage_allowed": plan.storage_bytes,
@@ -604,11 +807,17 @@ class PlanService:
             # Per member, never pooled; 0 means this plan sets no token limit.
             "tokens_per_user_allowed": plan.tokens_per_user_per_month,
             # 2026-12-20: daily allowances (0: none) and the share one hour may use of a day.
-            "messages_per_day_allowed": daily_message_limit(plan, seats),
+            # Each person's own, on a Team too: only the month is a pool.
+            "messages_per_day_allowed": plan.messages_per_day,
             "tokens_per_user_per_day_allowed": plan.tokens_per_user_per_day,
             "hour_share_percent": plan.hour_share_percent,
-            # D-BILL-5/6: non-empty means read-only; the client's banner names which and by how much.
-            "over_limits": {k: {"used": u, "allowed": a} for k, (u, a) in (await self.over_limits(workspace_id)).items()},
+            # Per member a month, apart from chat; null: coding counts with chat.
+            "coding_tokens_per_user_allowed": plan.coding_tokens_per_user_per_month,
+            # D-BILL-5: non-empty means read-only; the client's banner names which and by how much.
+            "over_limits": {k: v for k, v in excess.items() if k == "seats"},
+            # Over its storage a workspace keeps its chat and only takes no new files. Its own key, so
+            # an app that reads ``over_limits`` as "read-only" does not stop the person writing.
+            "uploads_paused": excess.get("storage"),
         }
 
     async def set_plan(self, actor: str, workspace_id: str, plan_id: str, seats: int) -> Entitlement:

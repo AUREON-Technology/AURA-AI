@@ -47,13 +47,45 @@ void main() {
       'limit': 'messages', 'plan': 'free', 'used': 10, 'allowed': 10, 'window': 'day',
       'resets_at': DateTime(2026, 12, 21, 2).toUtc().toIso8601String(),
     });
-    expect(day.title, "You've used today's messages");
+    expect(day.title, "You've used today's 10 messages");
     expect(day.message, contains('2:00'));
+    expect(day.message, contains('still read your chats'));
+    expect(day.message, isNot(contains('gives')), reason: 'an older server names no next plan');
     final tokens = _refusal({
       'limit': 'tokens', 'plan': 'free', 'used': 16000, 'allowed': 16000, 'window': 'hour',
       'resets_at': DateTime(2026, 12, 20, 15).toUtc().toIso8601String(),
     });
     expect(tokens.title, "You've used this hour's tokens");
+  });
+
+  test('a used-up day says what the next plan gives when the server names it', () {
+    final day = _refusal({
+      'limit': 'messages', 'plan': 'free', 'used': 25, 'allowed': 25, 'window': 'day',
+      'resets_at': DateTime(2026, 12, 21).toUtc().toIso8601String(),
+      'upgrade': {'plan': 'pro', 'messages_per_day': 150},
+    });
+    expect(day.title, "You've used today's 25 messages");
+    expect(day.message, endsWith('Pro gives 150 messages a day.'));
+  });
+
+  test('used-up coding tokens say chat goes on', () {
+    final failure = _refusal({
+      'limit': 'tokens', 'scope': 'coding', 'plan': 'free', 'used': 100000, 'allowed': 100000, 'window': 'month',
+      'resets_at': DateTime(2027, 1, 1).toUtc().toIso8601String(),
+    });
+    expect(failure.title, "You've used this month's coding allowance");
+    expect(failure.message, 'Coding work starts again on January 1. You can keep chatting.');
+  });
+
+  test('made files, images and videos say they are used up, not that the plan has none', () {
+    final next = DateTime(2027, 1, 1).toUtc().toIso8601String();
+    AuraFailure made(String kind, int allowed) => _refusal(
+        {'limit': kind, 'plan': 'free', 'used': allowed, 'allowed': allowed, 'resets_at': allowed == 0 ? null : next});
+    expect(made('files', 20).title, "You've made this month's 20 files");
+    expect(made('images', 10).title, "You've made this month's 10 images");
+    expect(made('images', 10).message, contains('January 1'));
+    expect(made('videos', 1).title, "You've made this month's 1 video");
+    expect(made('videos', 0).title, "This isn't included in your plan");
   });
 
   test('a month window, or none from an older server, keeps the monthly wording', () {

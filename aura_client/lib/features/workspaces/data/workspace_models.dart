@@ -67,10 +67,15 @@ class PlanUsage {
     this.seatLimit,
     this.tokens,
     this.overLimits = const {},
+    this.uploadsPaused,
   });
 
-  /// The plan's standing limits this workspace is over right now (D-BILL-5/6), by `seats` or
-  /// `storage`. While any is set the workspace is read-only. Empty from a server too old to report it.
+  /// How far the stored files are over the plan (2026-12-28). Chat goes on and only uploads are
+  /// refused, so this is not in [overLimits]. Null while they fit, or from an older server.
+  final LimitExcess? uploadsPaused;
+
+  /// The plan's standing limits this workspace is over right now (D-BILL-5), by `seats` (or, from
+  /// a server before 2026-12-28, `storage`). While any is set the workspace is read-only. Empty from a server too old to report it.
   final Map<String, LimitExcess> overLimits;
 
   /// Each member's tokens this month against the plan's per-member allowance. Null from a server
@@ -98,6 +103,10 @@ class PlanUsage {
         resetsAt: _time(json['resets_at']),
         seatLimit: json['seat_limit'] == null ? null : _int(json['seat_limit']),
         tokens: json['tokens'] is Map ? PlanTokens.fromJson((json['tokens'] as Map).cast<String, dynamic>()) : null,
+        uploadsPaused: switch (json['uploads_paused']) {
+          final Map paused => LimitExcess(used: _int(paused['used']), allowed: _int(paused['allowed'])),
+          _ => null,
+        },
         overLimits: {
           if (json['over_limits'] is Map)
             for (final entry in (json['over_limits'] as Map).entries)

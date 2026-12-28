@@ -419,6 +419,9 @@ class TurnRequest:
     #: returns an async callable that gives it back. Raises when the plan has none left. A child
     #: inherits it, so a grandchild is charged too. Never persisted.
     admit_child: Callable[[], Awaitable[Callable[[], Awaitable[None]]]] | None = None
+    #: Called instead of ``on_tokens`` when the Engineer ran the turn, so a plan can count coding apart
+    #: from chat (2026-12-28). ``None``: ``on_tokens`` takes every turn. Inherited like it. Never persisted.
+    on_coding_tokens: Callable[[int], Awaitable[None]] | None = None
     #: What ``on_tokens`` and ``admit_child`` were built from, as plain values (``workspace_id``,
     #: ``period``), set beside them by the API layer. The callables cannot be stored with a queued
     #: task; this can, and the task runner rebuilds them from it (KAN-197). ``None``: unmetered.
@@ -4236,6 +4239,7 @@ class AIKernel:
                 "delivery": dict(request.delivery) if request.delivery else None,
                 # Counts a delegated sub-turn's tokens against the same person's plan allowance.
                 "on_tokens": request.on_tokens,
+                "on_coding_tokens": request.on_coding_tokens,
                 # KAN-193: how a background child is charged a message of the caller's plan.
                 "admit_child": request.admit_child,
                 # The user's own words for this turn, for `remember_fact` to check a fact against
@@ -5860,6 +5864,17 @@ class AIKernel:
             logger.debug("owner reference could not be derived", exc_info=True)
             return None
 
+    def _token_charge(self, request: TurnRequest) -> Callable[[int], Awaitable[None]] | None:
+        """Which of the turn's two counters its tokens go to: coding when the Engineer, or a custom
+        agent built on it, ran the turn; chat otherwise, and whenever that cannot be told."""
+        if request.on_coding_tokens is None:
+            return request.on_tokens
+        try:
+            coding = self._base_agent_id(request, self._resolve_agent(request)) == "engineer"
+        except Exception:
+            coding = False
+        return request.on_coding_tokens if coding else request.on_tokens
+
     async def _persist_telemetry(
         self, telemetry: TurnTelemetry, request: TurnRequest | None = None
     ) -> None:
@@ -5873,9 +5888,10 @@ class AIKernel:
                 await self._deps.telemetry_sink.record_turn(telemetry)
             except Exception:
                 logger.debug("telemetry sink failed", exc_info=True)
-        if request is not None and request.on_tokens is not None and telemetry.total_tokens > 0:
+        charge = None if request is None else self._token_charge(request)
+        if charge is not None and telemetry.total_tokens > 0:
             try:
-                await request.on_tokens(int(telemetry.total_tokens))
+                await charge(int(telemetry.total_tokens))
             except Exception:
                 logger.warning("could not count a turn's tokens against the plan", exc_info=True)
         await self._publish(

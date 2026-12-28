@@ -175,10 +175,10 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/admin/operators` | — | `aura_admin/src/components/people/access-panel.tsx:40` | — | called |  |
 | POST | `/api/v3/admin/operators/{email}/revoke-sessions` | — | `aura_admin/src/components/people/access-panel.tsx:161` | — | called |  |
 | PATCH | `/api/v3/admin/operators/{email}/role` | — | `aura_admin/src/components/people/access-panel.tsx:90`, `aura_admin/src/components/people/access-panel.tsx:130` (+2) | — | called |  |
-| GET | `/api/v3/admin/plans/limits` | — | `aura_admin/app/(console)/people/plan-limits/page.tsx:130` | — | called |  |
+| GET | `/api/v3/admin/plans/limits` | — | `aura_admin/app/(console)/people/plan-limits/page.tsx:155` | — | called |  |
 | GET | `/api/v3/admin/plans/tool-caps` | — | `aura_admin/src/components/tools/plan-tool-caps.tsx:79` | — | called |  |
-| DELETE | `/api/v3/admin/plans/{plan_id}/limits` | — | `aura_admin/app/(console)/people/plan-limits/page.tsx:113` | — | called |  |
-| PUT | `/api/v3/admin/plans/{plan_id}/limits` | — | `aura_admin/app/(console)/people/plan-limits/page.tsx:94` | — | called |  |
+| DELETE | `/api/v3/admin/plans/{plan_id}/limits` | — | `aura_admin/app/(console)/people/plan-limits/page.tsx:138` | — | called |  |
+| PUT | `/api/v3/admin/plans/{plan_id}/limits` | — | `aura_admin/app/(console)/people/plan-limits/page.tsx:119` | — | called |  |
 | PUT | `/api/v3/admin/plans/{plan_id}/tool-caps/{tool}` | — | `aura_admin/src/components/tools/plan-tool-caps.tsx:18` | — | called |  |
 | GET | `/api/v3/admin/pricing` | — | `aura_admin/app/(console)/people/pricing/page.tsx:220` | — | called |  |
 | PUT | `/api/v3/admin/pricing/plans/{plan_id}` | — | `aura_admin/app/(console)/people/pricing/page.tsx:57` | — | called |  |
@@ -390,24 +390,24 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/learning/evaluate` | — | — | — | none | operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these |
 | GET | `/api/v3/learning/export` | — | — | — | none | operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these |
 | POST | `/api/v3/learning/log` | — | — | — | none | operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these |
-| GET | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:325` (+1) | — | — | called |  |
-| PATCH | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:334` (+1) | — | — | called |  |
-| GET | `/api/v3/me/export` | `aura_client/lib/core/account/account_client.dart:380` | — | — | called |  |
-| DELETE | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:373` | — | — | called |  |
-| GET | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:349` | — | — | called |  |
-| PUT | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:370` | — | — | called |  |
+| GET | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:334` (+1) | — | — | called |  |
+| PATCH | `/api/v3/me` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:343` (+1) | — | — | called |  |
+| GET | `/api/v3/me/export` | `aura_client/lib/core/account/account_client.dart:389` | — | — | called |  |
+| DELETE | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:382` | — | — | called |  |
+| GET | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:358` | — | — | called |  |
+| PUT | `/api/v3/me/model-settings` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:379` | — | — | called |  |
 | GET | `/api/v3/me/notification-settings` | `aura_client/lib/features/engineering/data/notification_settings_repository.dart:1`, `aura_client/lib/features/engineering/data/notification_settings_repository.dart:126` | — | — | called |  |
 | PUT | `/api/v3/me/notification-settings` | `aura_client/lib/features/engineering/data/notification_settings_repository.dart:1`, `aura_client/lib/features/engineering/data/notification_settings_repository.dart:133` | — | — | called |  |
-| POST | `/api/v3/me/password` | `aura_client/lib/core/account/account_client.dart:341`, `aura_client/lib/core/account/password_reauth.dart:1` | — | — | called |  |
-| GET | `/api/v3/me/usage` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:398` | — | — | called |  |
-| GET | `/api/v3/me/usage/history` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:399` | — | — | called |  |
+| POST | `/api/v3/me/password` | `aura_client/lib/core/account/account_client.dart:350`, `aura_client/lib/core/account/password_reauth.dart:1` | — | — | called |  |
+| GET | `/api/v3/me/usage` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:407` | — | — | called |  |
+| GET | `/api/v3/me/usage/history` | `aura_client/lib/core/account/account_client.dart:3`, `aura_client/lib/core/account/account_client.dart:408` | — | — | called |  |
 | GET | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:31`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
 | POST | `/api/v3/memory` | `aura_client/lib/core/sync/sync_client.dart:31`, `aura_client/lib/features/chat/data/memory_repository.dart:81` | — | — | called |  |
 | GET | `/api/v3/memory/lessons` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:3`, `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:73` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/approve` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:82` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/reject` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:85` | — | — | called |  |
 | DELETE | `/api/v3/memory/{memory_id}` | `aura_client/lib/core/sync/remote_deletes.dart:95`, `aura_client/lib/features/chat/data/memory_repository.dart:230` (+1) | — | — | called |  |
-| GET | `/api/v3/models` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:350` | — | — | called |  |
+| GET | `/api/v3/models` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:359` | — | — | called |  |
 | GET | `/api/v3/models/{model_id}` | `aura_client/lib/features/settings/presentation/settings_groups.dart:19` | — | — | called |  |
 | GET | `/api/v3/notifications` | `aura_client/lib/features/notifications/notifications_client.dart:1`, `aura_client/lib/features/notifications/notifications_client.dart:74` | — | — | called |  |
 | POST | `/api/v3/notifications/read-all` | `aura_client/lib/features/notifications/notifications_client.dart:89` | — | — | called |  |
@@ -419,7 +419,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | PUT | `/api/v3/permissions/default-mode` | `aura_client/lib/features/permissions/data/permissions_repository.dart:234` | — | — | called |  |
 | POST | `/api/v3/permissions/rules` | `aura_client/lib/features/permissions/data/permissions_repository.dart:250` | — | — | called |  |
 | DELETE | `/api/v3/permissions/rules/{rule_id}` | `aura_client/lib/features/permissions/data/permissions_repository.dart:268` | — | — | called |  |
-| GET | `/api/v3/plans` | `aura_client/lib/features/workspaces/data/workspace_models.dart:122`, `aura_client/lib/features/workspaces/data/workspaces_client.dart:85` (+1) | `aura_admin/src/components/people/users-directory.tsx:231`, `aura_admin/src/components/record-payment-panel.tsx:273` | — | called |  |
+| GET | `/api/v3/plans` | `aura_client/lib/features/workspaces/data/workspace_models.dart:131`, `aura_client/lib/features/workspaces/data/workspaces_client.dart:85` (+1) | `aura_admin/src/components/people/users-directory.tsx:231`, `aura_admin/src/components/record-payment-panel.tsx:273` | — | called |  |
 | GET | `/api/v3/public/plans` | — | — | — | none | website-only: the public plans and prices page (aura_web/site/plans/assets/plans.js) reads it without a session; the app reads GET /plans |
 | POST | `/api/v3/push/devices` | `aura_client/lib/core/notifications/push_registration.dart:5`, `aura_client/lib/core/notifications/push_registration.dart:36` | — | — | called |  |
 | DELETE | `/api/v3/push/devices/{device_id}` | `aura_client/lib/core/notifications/push_registration.dart:49` | — | — | called |  |

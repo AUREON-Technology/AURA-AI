@@ -3143,9 +3143,9 @@ const server = http.createServer(async (request, response) => {
   }
   // 2026-12-20: each plan's daily, hourly and monthly limits.
   const PLAN_LIMIT_CATALOGUE = {
-    free: { messages_per_day: 10, hour_share_percent: 40, tokens_per_user_per_day: 40000, messages_per_month: 150, tokens_per_user_per_month: 600000 },
-    pro: { messages_per_day: 80, hour_share_percent: 30, tokens_per_user_per_day: 200000, messages_per_month: 1500, tokens_per_user_per_month: 3000000 },
-    team: { messages_per_day: 80, hour_share_percent: 30, tokens_per_user_per_day: 200000, messages_per_month: 1500, tokens_per_user_per_month: 3000000 },
+    free: { messages_per_day: 10, hour_share_percent: 40, tokens_per_user_per_day: 40000, messages_per_month: 150, tokens_per_user_per_month: 600000, coding_tokens_per_user_per_month: null },
+    pro: { messages_per_day: 80, hour_share_percent: 30, tokens_per_user_per_day: 200000, messages_per_month: 1500, tokens_per_user_per_month: 3000000, coding_tokens_per_user_per_month: null },
+    team: { messages_per_day: 80, hour_share_percent: 30, tokens_per_user_per_day: 200000, messages_per_month: 1500, tokens_per_user_per_month: 3000000, coding_tokens_per_user_per_month: null },
   };
   const limitsView = () => ({
     day_tz: "UTC",
@@ -3237,7 +3237,9 @@ const server = http.createServer(async (request, response) => {
     }
     const body = await readBody(request);
     const keys = Object.keys(PLAN_LIMIT_CATALOGUE.free);
-    const bad = keys.some((k) => !Number.isInteger(body[k]) || body[k] < 0) || body.hour_share_percent > 100
+    const CODING = "coding_tokens_per_user_per_month";
+    const wrong = (k) => !Number.isInteger(body[k]) || body[k] < 0;
+    const bad = keys.some((k) => (k === CODING ? body[k] != null && wrong(k) : wrong(k))) || body.hour_share_percent > 100
       || Object.keys(body).some((k) => !keys.includes(k));
     if (bad) {
       json(response, 422, { detail: [{ loc: ["body"], msg: "invalid limits" }] });

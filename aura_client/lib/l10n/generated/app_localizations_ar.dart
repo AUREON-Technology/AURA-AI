@@ -9567,12 +9567,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get failureOverStorageTitle =>
-      'مساحة الشغل دي مخزّنة أكتر من اللي باقتها بتسمح بيه';
+  String get failureOverStorageTitle => 'رفع الملفات واقف دلوقتي';
 
   @override
   String failureOverStorageMessage(String used, String allowed, String over) {
-    return 'مخزّن فيها $used وباقتها بتسمح بـ $allowed، فبقت للقراءة بس. المالك يقدر يرقّي الباقة أو يمسح $over من المستندات.';
+    return 'الملفات المخزّنة واخدة $used والباقة بتسمح بـ $allowed. تقدر تكمّل كلام عادي. امسح $over من المستندات أو غيّر الباقة علشان ترفع تاني.';
   }
 
   @override
@@ -11361,7 +11360,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String failureMessagesDayMessage(String when) {
-    return 'مساحة الشغل دي بعتت كل الرسايل اللي باقتها بتديها لليوم. هترجع $when. رقّي الباقة علشان تزوّد الحد.';
+    return 'هترجع رسايل تانية $when. لسه تقدر تقرا محادثاتك وتفتح ملفاتك.';
   }
 
   @override
@@ -12202,4 +12201,157 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudDeleteFailed => 'مقدرناش نمسح الجلسة دي. جرّب تاني.';
+
+  @override
+  String failureMessagesDayCountTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة',
+      few: '$count رسايل',
+      two: 'رسالتين',
+      one: 'رسالة',
+    );
+    return 'خلّصت $_temp0 النهارده، وده حد باقتك';
+  }
+
+  @override
+  String failureNextPlanDay(String plan, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة',
+      few: '$count رسايل',
+    );
+    return 'باقة $plan فيها $_temp0 في اليوم.';
+  }
+
+  @override
+  String get failureCodingTokensTitle => 'خلّصت رصيد البرمجة بتاع الشهر ده';
+
+  @override
+  String failureCodingTokensMessage(String when) {
+    return 'شغل البرمجة هيرجع $when. تقدر تكمّل كلام عادي.';
+  }
+
+  @override
+  String failureMadeFilesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+    );
+    return 'عملت $_temp0 الشهر ده، وده حد باقتك';
+  }
+
+  @override
+  String failureMadeImagesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count صورة',
+      few: '$count صور',
+      two: 'صورتين',
+      one: 'صورة واحدة',
+    );
+    return 'عملت $_temp0 الشهر ده، وده حد باقتك';
+  }
+
+  @override
+  String failureMadeVideosTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count فيديو',
+      few: '$count فيديوهات',
+      two: 'فيديوهين',
+      one: 'فيديو واحد',
+    );
+    return 'عملت $_temp0 الشهر ده، وده حد باقتك';
+  }
+
+  @override
+  String failureMadeMessage(String when) {
+    return 'تقدر تعمل تاني $when. رقّي الباقة علشان تزوّد الحد.';
+  }
+
+  @override
+  String uploadsPausedYours(String over, String plan) {
+    return 'ملفاتك زيادة $over عن باقة $plan. تقدر تكمّل كلام عادي. رفع الملفات واقف لحد ما تمسح شوية ملفات أو تغيّر الباقة.';
+  }
+
+  @override
+  String uploadsPausedMember(String over, String plan) {
+    return 'ملفات الفريق زيادة $over عن باقة $plan. تقدر تكمّل كلام عادي. رفع الملفات واقف لحد ما المالك يفضّي مكان أو يغيّر الباقة.';
+  }
+
+  @override
+  String get uploadsPausedManage => 'إدارة الملفات';
+
+  @override
+  String planNoticeMessagesHour(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة',
+      few: '$count رسايل',
+      two: 'رسالتين',
+      one: 'رسالة واحدة',
+    );
+    return 'فاضلك $_temp0 في الساعة دي';
+  }
+
+  @override
+  String planNoticeMessagesDay(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة',
+      few: '$count رسايل',
+      two: 'رسالتين',
+      one: 'رسالة واحدة',
+    );
+    return 'فاضلك $_temp0 النهارده';
+  }
+
+  @override
+  String planNoticeMessagesMonth(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count رسالة',
+      few: '$count رسايل',
+      two: 'رسالتين',
+      one: 'رسالة واحدة',
+    );
+    return 'فاضلك $_temp0 الشهر ده';
+  }
+
+  @override
+  String planNoticeTokensHour(int percent) {
+    return 'استخدمت $percent% من توكنز الساعة دي';
+  }
+
+  @override
+  String planNoticeTokensDay(int percent) {
+    return 'استخدمت $percent% من توكنز النهارده';
+  }
+
+  @override
+  String planNoticeTokensMonth(int percent) {
+    return 'استخدمت $percent% من توكنز الشهر ده';
+  }
+
+  @override
+  String planNoticeBack(String when) {
+    return 'هيرجع رصيد جديد $when.';
+  }
+
+  @override
+  String usageCodingTokens(String used, String allowed) {
+    return 'رموز البرمجة: $used من $allowed';
+  }
 }

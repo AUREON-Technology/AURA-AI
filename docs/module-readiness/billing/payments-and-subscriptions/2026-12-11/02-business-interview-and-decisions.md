@@ -172,6 +172,8 @@
 - **Recommendation:** A. Storage that is kept costs AURA little, and forcing deletion contradicts "expiry deletes
   nothing" in practice.
 - **Answer (USER, 2026-12-11): B.** Decision ID **D-BILL-6**. The user did not take the recommendation (A).
+  **Replaced 2026-12-28** by A, with the merge of [`usable-plan-limits_plan.md`](../../../../plans/usable-plan-limits_plan.md):
+  storage over the limit only pauses uploads. The text below is the earlier decision.
   - **Two conditions.** The over-limit (read-only) state of D-BILL-5 applies while **either** members exceed the seat
     limit **or** stored bytes exceed the storage limit.
   - **What the Owner can still do.** Delete documents, as well as remove members and pay.

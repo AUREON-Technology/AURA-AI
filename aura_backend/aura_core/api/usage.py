@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from ..domain.errors import NotFoundError
-from ..domain.plans import period_for, period_resets_at
+from ..domain.plans import limits_tz, period_for, period_resets_at
 from ..plans.service import MESSAGES, UNMETERED_ROLES
 
 __all__ = ["register_usage_ops"]
@@ -101,12 +101,15 @@ def register_usage_ops(
         await enforce_rate_limit(request, caller, "read")
         user = person(caller)
         current = now()
-        period = period_for(current)
-        month_start = datetime(current.year, current.month, 1, tzinfo=timezone.utc)
+        # The month turns where the plan's days do (``AURA_LIMITS_DAY_TZ``), UTC without plans.
+        tz = limits_tz(getattr(getattr(container, "plans", None), "day_tz", "UTC"))
+        period = period_for(current, tz)
+        local = current.astimezone(tz)
+        month_start = datetime(local.year, local.month, 1, tzinfo=tz).astimezone(timezone.utc)
         body: dict[str, Any] = {
-            "period": period, "resets_at": period_resets_at(period).isoformat(), "metered": metered(caller),
+            "period": period, "resets_at": period_resets_at(period, tz).isoformat(), "metered": metered(caller),
             "workspace": None, "plan": None, "messages": None, "storage": None, "plan_tokens": None,
-            "windows": None,
+            "windows": None, "coding_tokens": None, "uploads_paused": None,
             "subscription": None, "billing_enabled": False,
         }
         if body["metered"]:
@@ -127,6 +130,10 @@ def register_usage_ops(
             # 2026-12-20: this hour, today and this month, each with messages, the caller's tokens and
             # when it refills. Older apps ignore it.
             body["windows"] = await container.plans.windows(workspace.id, user)
+            # 2026-12-28: Engineer tokens this month where the plan counts them apart from chat, and the
+            # storage excess that pauses uploads. Null otherwise; older apps ignore both.
+            body["coding_tokens"] = await container.plans.coding_usage(workspace.id, user)
+            body["uploads_paused"] = usage["uploads_paused"]
             billing = getattr(container, "billing", None)
             body["billing_enabled"] = bool(billing is not None and billing.settings.enabled)
             if body["billing_enabled"]:
@@ -137,7 +144,7 @@ def register_usage_ops(
                         "period_end": sub.period_end.isoformat(),
                         "grace_until": sub.grace_until.isoformat() if sub.grace_until else None,
                     }
-        rows = await tokens_between(caller, month_start, period_resets_at(period))
+        rows = await tokens_between(caller, month_start, period_resets_at(period, tz))
         body["tokens"] = (
             {"available": False} if rows is None else {"available": True, "since": month_start.isoformat(), **_totals(rows)}
         )
@@ -157,7 +164,7 @@ def register_usage_ops(
         is_metered = metered(caller)
         if is_metered:
             workspace = await container.tenancy.ensure_personal(user)
-            for period in _month_periods(current, months):
+            for period in _month_periods(current.astimezone(limits_tz(container.plans.day_tz)), months):
                 messages.append({
                     "period": period,
                     "messages_used": await container.plans.meter.get(workspace.id, MESSAGES, period),
@@ -208,6 +215,7 @@ def register_usage_ops(
                 "messages_per_day": p.messages_per_day,
                 "tokens_per_user_per_day": p.tokens_per_user_per_day,
                 "hour_share_percent": p.hour_share_percent,
+                "coding_tokens_per_user_per_month": p.coding_tokens_per_user_per_month,
                 "tool_daily_calls": dict(p.tool_daily_calls),
                 "min_seats": p.min_seats,
                 "max_seats": p.max_seats,

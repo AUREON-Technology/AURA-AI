@@ -202,12 +202,27 @@ async def test_team_usage_pooled_across_members(client, container, small_plans) 
     assert _chat(client, _as("eve", team.id)).status_code == 402
 
 
-async def test_personal_and_team_metered_separately(client, container) -> None:
-    team = await container.tenancy.create_team("fay", "Fay Co")
+async def test_a_free_person_has_one_allowance_in_their_free_teams_and_alone(client, container) -> None:
+    """Until 2026-12-28 each Free team brought its own allowance, so more teams meant more messages."""
+    teams = [await container.tenancy.create_team("fay", f"Fay {n}") for n in range(2)]
+    assert _chat(client, _as("fay", teams[0].id)).status_code == 200
+    assert _chat(client, _as("fay", teams[1].id)).status_code == 200
+    for ws in (None, teams[0].id, teams[1].id):
+        assert _chat(client, _as("fay", ws)).status_code == 402
+    page = client.get(f"/api/v3/workspaces/{teams[0].id}/plan", headers=_as("fay")).json()
+    assert (page["messages_used"], page["messages_allowed"]) == (2, 2)      # what their next message meets
+    assert (await container.plans.usage(teams[0].id))["messages_used"] == 1   # what this team used
+
+
+async def test_a_paid_plan_is_metered_apart_from_a_free_team(client, container) -> None:
+    team = await container.tenancy.create_team("gil", "Gil Co")
+    home = (await container.tenancy.ensure_personal("gil")).id
+    await container.plans.set_plan("sa", home, "pro", 1)
     for _ in range(2):
-        assert _chat(client, _as("fay", team.id)).status_code == 200
-    assert _chat(client, _as("fay", team.id)).status_code == 402
-    assert _chat(client, _as("fay")).status_code == 200
+        assert _chat(client, _as("gil", team.id)).status_code == 200
+    assert _chat(client, _as("gil", team.id)).status_code == 402
+    assert _chat(client, _as("gil")).status_code == 200
+    assert await _used(container, "gil") == 1
 
 
 async def test_engineer_turn_refused_on_free(client, no_engineer_free) -> None:
@@ -390,6 +405,110 @@ async def test_the_kernel_reports_a_turns_tokens_and_passes_the_counter_to_tools
     assert container.kernel._tool_context(request, False).metadata["on_tokens"] is on_tokens
 
 
+async def test_an_engineer_turn_reports_to_the_coding_counter_and_chat_does_not(container) -> None:
+    from aura_core.domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+    from aura_core.domain.identifiers import UserId
+    from aura_core.kernel import TurnRequest
+
+    chat: list[int] = []
+    coding: list[int] = []
+
+    async def on_tokens(n: int) -> None:
+        chat.append(n)
+
+    async def on_coding_tokens(n: int) -> None:
+        coding.append(n)
+
+    await container.startup()
+    base = TurnRequest(message="hi", user_id=UserId("yan"), use_tools=False, on_tokens=on_tokens,
+                       on_coding_tokens=on_coding_tokens)
+    await container.kernel.run(base)
+    assert len(chat) == 1 and coding == []
+    # Without the capability the Engineer request is answered by the orchestrator: that is chat.
+    await container.kernel.run(replace(base, agent="engineer"))
+    assert len(chat) == 2 and coding == []
+    await container.engineer_consent.accept(
+        UserId("yan"), ENGINEER_CONSENT_NOTICE_VERSION, at=container.clock.now())
+    engineer = replace(base, agent="engineer", capabilities=("engineer_agent",))
+    await container.kernel.run(engineer)
+    assert len(chat) == 2 and len(coding) == 1 and coding[0] > 0
+    assert container.kernel._tool_context(engineer, False).metadata["on_coding_tokens"] is on_coding_tokens
+
+
+def _free(plans, **figures) -> None:
+    plans.catalogue = MappingProxyType({**plans.catalogue, "free": replace(DEFAULT_CATALOGUE["free"], **figures)})
+
+
+async def test_the_answer_says_when_an_allowance_is_nearly_used(client, container, small_plans) -> None:
+    _free(small_plans, messages_per_day=5, hour_share_percent=0, tokens_per_user_per_day=0)
+    upgrade = replace(DEFAULT_CATALOGUE["pro"], messages_per_day=150)
+    small_plans.catalogue = MappingProxyType({**small_plans.catalogue, "pro": upgrade})
+    first = _chat(client, _as("ned"))
+    assert first.status_code == 200 and "plan_notice" not in first.json()
+    for _ in range(2):
+        _chat(client, _as("ned"))
+    notice = _chat(client, _as("ned")).json()["plan_notice"]
+    assert {k: notice[k] for k in ("limit", "window", "used", "allowed", "left")} == {
+        "limit": "messages", "window": "day", "used": 4, "allowed": 5, "left": 1}
+    assert "plan_notice" not in _chat(client, _as("ned")).json()  # none left: the refusal says it
+    refused = _chat(client, _as("ned")).json()["details"]
+    assert refused["allowed"] == 5 and refused["upgrade"] == {"plan": "pro", "messages_per_day": 150}
+
+
+async def test_the_stream_says_it_on_its_last_frame(client, container, small_plans) -> None:
+    import json
+
+    _free(small_plans, messages_per_day=5, hour_share_percent=0, tokens_per_user_per_day=0)
+    for _ in range(3):
+        _chat(client, _as("ola"))
+    with client.stream("POST", "/api/v3/chat/stream", headers=_as("ola"),
+                       json={"message": "hi", "use_tools": False}) as r:
+        frames = [json.loads(line[6:]) for line in "".join(r.iter_text()).splitlines() if line.startswith("data: ")]
+    done = next(f for f in frames if f["type"] == "done")
+    assert done["plan_notice"]["left"] == 1
+
+
+async def test_a_notice_that_cannot_be_worked_out_never_costs_the_answer(client, container, monkeypatch) -> None:
+    async def broken(*_a, **_k):
+        raise RuntimeError("counter store down")
+
+    monkeypatch.setattr(container.plans, "near_limit", broken)
+    answered = _chat(client, _as("pia"))
+    assert answered.status_code == 200 and "plan_notice" not in answered.json()
+
+
+async def test_used_up_coding_tokens_stop_the_engineer_and_leave_chat(container, monkeypatch) -> None:
+    """The Engineer turn is a 402 the app can word; an ordinary turn runs, without the coding grant."""
+    from fastapi.testclient import TestClient
+
+    from aura_core.api import Principal, build_app
+    from aura_core.domain.identifiers import UserId
+
+    _free(container.plans, coding_tokens_per_user_per_month=1_000)
+    ws = (await container.tenancy.ensure_personal("quin")).id
+    await container.plans.record_tokens(ws, "quin", "2026-01", 0)
+    await container.plans.record_tokens(ws, "quin", container.plans.month()[0], 1_000, coding=True)
+    seen: list = []
+    original = container.kernel.run
+
+    async def spy(turn):
+        seen.append(turn)
+        return await original(turn)
+
+    monkeypatch.setattr(container.kernel, "run", spy)
+
+    async def authenticator(request):
+        return Principal(user_id=UserId("quin"), role="User", capabilities=("engineer_agent",), email_verified=True)
+
+    with TestClient(build_app(container, authenticator=authenticator)) as app:
+        stopped = _chat(app, _as("quin"), agent="engineer")
+        assert stopped.status_code == 402
+        assert (stopped.json()["details"]["limit"], stopped.json()["details"]["scope"]) == ("tokens", "coding")
+        assert _chat(app, _as("quin")).status_code == 200
+    assert len(seen) == 1 and "engineer_agent" not in seen[0].capabilities
+    assert (await container.plans.usage(ws))["messages_used"] == 1, "the refused turn used no message"
+
+
 async def test_a_background_child_is_a_message_of_the_callers_plan(client, container, monkeypatch) -> None:
     """KAN-193: the turn carries a hook that reserves one more message for a background child (the
     free plan here has 2: the turn used one), refuses when none is left, and gives one back."""
@@ -417,3 +536,14 @@ async def test_a_background_child_is_a_message_of_the_callers_plan(client, conta
 
     with pytest.raises(PlanLimitError):
         await admit_child()  # none left for another
+
+
+async def test_naming_the_engineer_without_having_it_is_held_to_the_chat_tokens(client, container) -> None:
+    """The assistant answers such a turn and its tokens are the chat's, so a separate coding allowance must
+    not let it past a used-up chat allowance."""
+    _free(container.plans, coding_tokens_per_user_per_month=1_000, tokens_per_user_per_month=1)
+    assert _chat(client, _as("rae")).status_code == 200
+    refused = _chat(client, _as("rae"), agent="engineer")
+    assert refused.status_code == 402 and "scope" not in refused.json()["details"]
+    ws = (await container.tenancy.ensure_personal("rae")).id
+    assert (await container.plans.coding_usage(ws, "rae"))["used"] == 0

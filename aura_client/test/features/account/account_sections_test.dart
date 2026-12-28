@@ -354,6 +354,21 @@ void main() {
       expect(find.text('This month'), findsOneWidget);
     });
 
+    testWidgets('coding has its own line where the plan counts it apart', (tester) async {
+      final account = _FakeAccount()
+        ..usageValue = AccountUsage.fromJson({
+          'metered': true, 'period': '2026-12', 'plan': {'id': 'pro'}, 'tokens': {'available': false},
+          'coding_tokens': {'used': 25000, 'allowed': 500000},
+        }, {'messages': []});
+      await _pump(tester, const AccountUsageCard(), account: account);
+      expect(find.text('Coding tokens: 25,000 of 500,000'), findsOneWidget);
+    });
+
+    testWidgets('and none where it shares the chat tokens', (tester) async {
+      await _pump(tester, const AccountUsageCard(), account: _FakeAccount());
+      expect(find.byKey(const Key('usage-coding-tokens')), findsNothing);
+    });
+
     testWidgets('an older server sends no windows and the card is as before', (tester) async {
       await _pump(tester, const AccountUsageCard(), account: _FakeAccount());
       expect(find.byKey(const Key('usage-window-hour')), findsNothing);

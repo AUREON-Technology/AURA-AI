@@ -97,11 +97,12 @@ class PostgresPlanToolCapStore:
 
 
 class PostgresPlanLimitStore:
-    """``aura_plan_limits`` (Alembic 0062): each plan's daily, hourly and monthly limits set in the console."""
+    """``aura_plan_limits`` (Alembic 0062, 0072): each plan's daily, hourly and monthly limits set in the console."""
 
     _COLUMNS = (
         "plan_id, messages_per_day, hour_share_percent, tokens_per_user_per_day, "
-        "messages_per_month, tokens_per_user_per_month, updated_at, updated_by"
+        "messages_per_month, tokens_per_user_per_month, updated_at, updated_by, "
+        "coding_tokens_per_user_per_month"
     )
 
     def __init__(self, url: str, *, pool: PostgresPool | None = None) -> None:
@@ -120,6 +121,9 @@ class PostgresPlanLimitStore:
                 tokens_per_user_per_day=int(row["tokens_per_user_per_day"]),
                 messages_per_month=int(row["messages_per_month"]),
                 tokens_per_user_per_month=int(row["tokens_per_user_per_month"]),
+                coding_tokens_per_user_per_month=(
+                    None if row["coding_tokens_per_user_per_month"] is None
+                    else int(row["coding_tokens_per_user_per_month"])),
                 updated_at=at if at.tzinfo else at.replace(tzinfo=timezone.utc), updated_by=row["updated_by"]))
         return out
 
@@ -127,15 +131,17 @@ class PostgresPlanLimitStore:
         pool = await self._pool._get_pool()
         async with pool.acquire() as conn:
             await conn.execute(
-                f"INSERT INTO aura_plan_limits ({self._COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+                f"INSERT INTO aura_plan_limits ({self._COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "
                 "ON CONFLICT (plan_id) DO UPDATE SET messages_per_day = EXCLUDED.messages_per_day, "
                 "hour_share_percent = EXCLUDED.hour_share_percent, "
                 "tokens_per_user_per_day = EXCLUDED.tokens_per_user_per_day, "
                 "messages_per_month = EXCLUDED.messages_per_month, "
                 "tokens_per_user_per_month = EXCLUDED.tokens_per_user_per_month, "
+                "coding_tokens_per_user_per_month = EXCLUDED.coding_tokens_per_user_per_month, "
                 "updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by",
                 o.plan_id, o.messages_per_day, o.hour_share_percent, o.tokens_per_user_per_day,
-                o.messages_per_month, o.tokens_per_user_per_month, o.updated_at, o.updated_by)
+                o.messages_per_month, o.tokens_per_user_per_month, o.updated_at, o.updated_by,
+                o.coding_tokens_per_user_per_month)
 
     async def delete(self, plan_id: str) -> bool:
         pool = await self._pool._get_pool()

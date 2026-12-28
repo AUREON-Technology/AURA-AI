@@ -119,9 +119,10 @@ def test_a_persons_token_limit_replaces_the_plan_and_is_enforced(client, contain
     assert {w["tokens_allowed"] for w in body["workspaces"]} == {1}
     assert {w["tokens_allowed_source"] for w in body["workspaces"]} == {"override"}
 
-    # In every workspace: the first turn goes through, the next is refused on tokens.
+    # The first turn goes through, the next is refused on tokens -- in every workspace: both are on
+    # Free, where a person has one allowance wherever they spend it (2026-12-28).
+    assert _chat(client, "cal").status_code == 200
     for ws in (None, team):
-        assert _chat(client, "cal", ws).status_code == 200
         refused = _chat(client, "cal", ws)
         assert refused.status_code == 402 and refused.json()["details"]["limit"] == "tokens"
 
@@ -222,7 +223,8 @@ def test_a_superadmin_sets_and_resets_a_plans_limits_and_the_app_sees_them(clien
 
     body = client.put("/api/v3/admin/plans/free/limits", headers=_as("sa"), json=_LIMITS).json()
     free = next(r for r in body["plans"] if r["plan"] == "free")
-    assert (free["source"], free["limits"]) == ("console", _LIMITS)
+    assert (free["source"], free["limits"]) == (
+        "console", {**_LIMITS, "coding_tokens_per_user_per_month": None})
     assert free["catalogue"]["messages_per_day"] == 10
 
     plans = {p["id"]: p for p in client.get("/api/v3/plans", headers=_as("dan")).json()["plans"]}
@@ -239,7 +241,25 @@ def test_a_superadmin_sets_and_resets_a_plans_limits_and_the_app_sees_them(clien
     import asyncio
 
     recorded = asyncio.run(container.audit.query(action="plan.limits"))
-    assert [e.detail["to"] for e in reversed(recorded)] == [_LIMITS, None]
+    assert [e.detail["to"] for e in reversed(recorded)] == [
+        {**_LIMITS, "coding_tokens_per_user_per_month": None}, None]
+
+
+def test_the_coding_figure_goes_through_the_routes_and_an_older_page_keeps_it(client) -> None:
+    key = "coding_tokens_per_user_per_month"
+
+    def put(**extra):
+        response = client.put("/api/v3/admin/plans/pro/limits", headers=_as("sa"), json={**_LIMITS, **extra})
+        assert response.status_code == 200, response.text
+        return next(r for r in response.json()["plans"] if r["plan"] == "pro")["limits"][key]
+
+    assert put(**{key: 500_000}) == 500_000
+    assert put() == 500_000  # the page before 2026-12-28 does not send it
+    plans = {p["id"]: p for p in client.get("/api/v3/plans", headers=_as("dan")).json()["plans"]}
+    assert plans["pro"][key] == 500_000 and plans["free"][key] is None
+    assert put(**{key: None}) is None
+    assert client.put("/api/v3/admin/plans/pro/limits", headers=_as("sa"),
+                      json={**_LIMITS, key: -1}).status_code == 422
 
 
 @pytest.mark.parametrize("plan,payload", [

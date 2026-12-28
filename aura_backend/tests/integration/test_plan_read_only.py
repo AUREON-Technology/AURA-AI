@@ -3,7 +3,7 @@
 Real app on the in-memory stack with the echo provider, as test_plan_enforcement.py. A Free team
 allows 3 members; this one has 4, as it would after a paid Team plan lapsed (nothing is deleted).
 Reading stays allowed; turns, uploads and Engineer pairing are refused with 402 ``over_seats`` /
-``over_storage``; the Owner's ways out (remove a member, delete documents, pay) never pass the check.
+``over_storage``; since 2026-12-28 storage pauses only uploads; the Owner's ways out (remove a member, delete documents, pay) never pass the check.
 """
 
 from __future__ import annotations
@@ -92,23 +92,33 @@ async def test_uploads_are_refused_while_over_seats(container) -> None:
     assert refused.value.details["limit"] == "over_seats"
 
 
-async def test_storage_over_the_plan_is_read_only_until_documents_are_deleted(client, container) -> None:
+async def test_storage_over_the_plan_pauses_uploads_and_chat_goes_on(client, container) -> None:
+    """2026-12-28, replacing D-BILL-6: only an upload is refused while the files are over the plan."""
     ws = (await container.tenancy.ensure_personal("sue")).id
     free_bytes = (await container.plans.usage(ws))["storage_allowed"]
     await container.plans.meter.add(ws, STORAGE, STORAGE_PERIOD, free_bytes + 1)   # kept from a lapsed Pro
-    refused = _chat(client, _as("sue"))
-    assert refused.status_code == 402 and refused.json()["details"]["limit"] == "over_storage"
-    await container.plans.free_storage(ws, 1)                          # a document deleted
     assert _chat(client, _as("sue")).status_code == 200
+    with pytest.raises(PlanLimitError) as refused:
+        await container.plans.admit_storage(ws, 10)
+    assert refused.value.details["limit"] == "over_storage"
+    page = client.get(f"/api/v3/workspaces/{ws}/plan", headers=_as("sue")).json()
+    # `over_limits` is what an older app reads as "read-only": storage must not be in it.
+    assert page["over_limits"] == {}
+    assert page["uploads_paused"] == {"used": free_bytes + 1, "allowed": free_bytes}
+    assert client.get("/api/v3/me/usage", headers=_as("sue")).json()["uploads_paused"] == page["uploads_paused"]
+    await container.plans.free_storage(ws, 20)                         # documents deleted
+    await container.plans.admit_storage(ws, 10)
+    assert (await container.plans.usage(ws))["uploads_paused"] is None
 
 
-async def test_a_read_only_workspace_pairs_no_engineer(container) -> None:
+async def test_a_workspace_over_its_seats_pairs_no_engineer_and_over_its_storage_does(container) -> None:
     ws = (await container.tenancy.ensure_personal("pat")).id
     await container.plans.set_plan("sa", ws, "pro", 1)
-    assert await container.plans.engineer_entitled("pat")
     pro_bytes = (await container.plans.usage(ws))["storage_allowed"]
     await container.plans.meter.add(ws, STORAGE, STORAGE_PERIOD, pro_bytes + 1)
-    assert not await container.plans.engineer_entitled("pat")
+    assert await container.plans.engineer_entitled("pat")
+    team = await _crowded_free_team(container)
+    assert team not in {w.id for w, _m in await container.plans.engineer_workspaces("m1")}
 
 
 async def test_a_background_child_is_refused_too(container) -> None:

@@ -221,7 +221,9 @@ ChatFileAttachFailure chatFileFailureFrom(Object error) {
   if (error is AuraApiError) {
     if (error.statusCode == 413) return ChatFileAttachFailure.tooLarge;
     if (error.statusCode == 402) {
-      return error.details['limit'] == 'storage' ? ChatFileAttachFailure.storageFull : ChatFileAttachFailure.chatFull;
+      return const {'storage', 'over_storage'}.contains(error.details['limit'])
+          ? ChatFileAttachFailure.storageFull
+          : ChatFileAttachFailure.chatFull;
     }
     if (error.statusCode == 422 && error.details['reason'] == 'chat_file_unreadable') {
       return ChatFileAttachFailure.unreadable;

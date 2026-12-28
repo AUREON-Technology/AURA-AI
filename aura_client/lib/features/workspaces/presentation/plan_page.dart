@@ -102,6 +102,10 @@ class _PlanBody extends ConsumerWidget {
         OverLimitBanner(workspace: workspace, overLimits: over, onPlanPage: true),
         const SizedBox(height: AuraSpacing.md),
       ],
+      if (usage.value case final u? when u.overLimits.isEmpty && u.uploadsPaused != null) ...[
+        UploadsPausedBanner(workspace: workspace, usage: u),
+        const SizedBox(height: AuraSpacing.md),
+      ],
       usage.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true,

@@ -4,7 +4,7 @@
 (Next 15.5.27). On Railway it moves to its own host, `https://console.aureon-ai.tech/`, served
 from the root; the VPS stacks keep `/console` (see "Domain move" below). The Flutter client's web
 target (`aura_client/web/`) is a different thing: it is built locally but deployed nowhere.
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (source topics and held-back articles; Chat models page; before that, company switcher, Companies and Members pages; earlier: Project Factory screens, adaptation upgrade tier 3; 2026-12-13 (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary; then the seven-section console layout, see Changed since 2026-10-01)).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (Plan limits: optional coding tokens per person, plan [`usable-plan-limits_plan.md`](../plans/usable-plan-limits_plan.md), BUILT, not deployed; source topics and held-back articles; Chat models page; before that, company switcher, Companies and Members pages; earlier: Project Factory screens, adaptation upgrade tier 3; 2026-12-13 (licence force-add, ADR-078; launch-gap fixes; see the 2026-12-13 update in Summary; then the seven-section console layout, see Changed since 2026-10-01)).
 
 ## Domain move to `console.aureon-ai.tech` (2026-11-18)
 

@@ -9579,12 +9579,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get failureOverStorageTitle =>
-      'This workspace stores more than its plan allows';
+  String get failureOverStorageTitle => 'New uploads are paused';
 
   @override
   String failureOverStorageMessage(String used, String allowed, String over) {
-    return 'It stores $used and its plan allows $allowed, so it is read-only. The owner can upgrade the plan or delete $over of documents.';
+    return 'The stored files take $used and the plan allows $allowed. You can keep chatting. Delete $over of documents or change the plan to upload again.';
   }
 
   @override
@@ -11353,7 +11352,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String failureMessagesDayMessage(String when) {
-    return 'This workspace has sent all the messages its plan gives for today. They come back $when. Upgrade the plan to raise the limit.';
+    return 'More come back $when. You can still read your chats and open your files.';
   }
 
   @override
@@ -12177,4 +12176,138 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get engineerCloudDeleteFailed =>
       'Couldn\'t delete this session. Try again.';
+
+  @override
+  String failureMessagesDayCountTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages',
+      one: '1 message',
+    );
+    return 'You\'ve used today\'s $_temp0';
+  }
+
+  @override
+  String failureNextPlanDay(String plan, int count) {
+    return '$plan gives $count messages a day.';
+  }
+
+  @override
+  String get failureCodingTokensTitle =>
+      'You\'ve used this month\'s coding allowance';
+
+  @override
+  String failureCodingTokensMessage(String when) {
+    return 'Coding work starts again $when. You can keep chatting.';
+  }
+
+  @override
+  String failureMadeFilesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return 'You\'ve made this month\'s $_temp0';
+  }
+
+  @override
+  String failureMadeImagesTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count images',
+      one: '1 image',
+    );
+    return 'You\'ve made this month\'s $_temp0';
+  }
+
+  @override
+  String failureMadeVideosTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count videos',
+      one: '1 video',
+    );
+    return 'You\'ve made this month\'s $_temp0';
+  }
+
+  @override
+  String failureMadeMessage(String when) {
+    return 'You can make more $when. Upgrade the plan to raise the limit.';
+  }
+
+  @override
+  String uploadsPausedYours(String over, String plan) {
+    return 'Your files are $over over the $plan plan. You can keep chatting. New uploads are paused until you delete some files or change your plan.';
+  }
+
+  @override
+  String uploadsPausedMember(String over, String plan) {
+    return 'This team\'s files are $over over the $plan plan. You can keep chatting. New uploads are paused until the owner makes room or changes the plan.';
+  }
+
+  @override
+  String get uploadsPausedManage => 'Manage files';
+
+  @override
+  String planNoticeMessagesHour(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages',
+      one: '1 message',
+    );
+    return '$_temp0 left this hour';
+  }
+
+  @override
+  String planNoticeMessagesDay(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages',
+      one: '1 message',
+    );
+    return '$_temp0 left today';
+  }
+
+  @override
+  String planNoticeMessagesMonth(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages',
+      one: '1 message',
+    );
+    return '$_temp0 left this month';
+  }
+
+  @override
+  String planNoticeTokensHour(int percent) {
+    return 'You\'ve used $percent% of this hour\'s tokens';
+  }
+
+  @override
+  String planNoticeTokensDay(int percent) {
+    return 'You\'ve used $percent% of today\'s tokens';
+  }
+
+  @override
+  String planNoticeTokensMonth(int percent) {
+    return 'You\'ve used $percent% of this month\'s tokens';
+  }
+
+  @override
+  String planNoticeBack(String when) {
+    return 'More come back $when.';
+  }
+
+  @override
+  String usageCodingTokens(String used, String allowed) {
+    return 'Coding tokens: $used of $allowed';
+  }
 }

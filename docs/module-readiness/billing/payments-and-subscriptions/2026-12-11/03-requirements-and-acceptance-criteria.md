@@ -41,7 +41,7 @@ This file covers only what changes or what must be proven. Behaviour the code al
 
 | ID | Requirement | Source | Acceptance criteria | Class |
 |---|---|---|---|---|
-| BR-020 | A workspace whose members exceed its seat limit **or** whose stored bytes exceed its storage limit MUST be read-only: no chat or agent turns, no uploads, no Engineer pairing. Reading stays allowed. | D-BILL-5, D-BILL-6 | 402 `plan_limit` with `reason: over_seats` / `over_storage`. Derived at request time, not stored. | GA |
+| BR-020 | (Since 2026-12-28 storage only pauses uploads: `docs/plans/usable-plan-limits_plan.md`.) A workspace whose members exceed its seat limit **or** whose stored bytes exceed its storage limit MUST be read-only: no chat or agent turns, no uploads, no Engineer pairing. Reading stays allowed. | D-BILL-5, D-BILL-6 | 402 `plan_limit` with `reason: over_seats` / `over_storage`. Derived at request time, not stored. | GA |
 | BR-021 | In the read-only state the Owner MUST still be able to pay, renew, remove members, revoke invites and delete documents. | D-BILL-5, D-BILL-6 | Each action succeeds in the read-only state; the state clears immediately when both limits are within bounds or on payment. | GA |
 | UX-020 | Clients MUST show a banner naming the exceeded limit, the amount over, and the Owner's next step (localized en/ar). | D-BILL-5, D-BILL-6 | Widget tests for both reasons. | GA |
 | FR-020 | `/chat/plan-feedback` MUST pass the token and read-only checks, MUST NOT take a message unit, and MUST record its tokens. | D-BILL-7 | The 4 tests listed under Q7. | GA |

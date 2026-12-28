@@ -16150,16 +16150,16 @@ abstract class AppLocalizations {
   /// **'It has {used} members and its plan allows {allowed}, so it is read-only. The owner can upgrade the plan or remove {over, plural, =1{1 member} other{{over} members}}.'**
   String failureOverSeatsMessage(int used, int allowed, int over);
 
-  /// 402 plan_limit, over_storage: the workspace is read-only (D-BILL-6)
+  /// 402 plan_limit, over_storage: an upload while the stored files are over the plan
   ///
   /// In en, this message translates to:
-  /// **'This workspace stores more than its plan allows'**
+  /// **'New uploads are paused'**
   String get failureOverStorageTitle;
 
   /// 402 plan_limit, over_storage; sizes like '30.0 MB'
   ///
   /// In en, this message translates to:
-  /// **'It stores {used} and its plan allows {allowed}, so it is read-only. The owner can upgrade the plan or delete {over} of documents.'**
+  /// **'The stored files take {used} and the plan allows {allowed}. You can keep chatting. Delete {over} of documents or change the plan to upload again.'**
   String failureOverStorageMessage(String used, String allowed, String over);
 
   /// Banner on the plan page and in chat while a workspace is over its seats or storage
@@ -18985,7 +18985,7 @@ abstract class AppLocalizations {
   /// 402 plan_limit, messages, daily window
   ///
   /// In en, this message translates to:
-  /// **'This workspace has sent all the messages its plan gives for today. They come back {when}. Upgrade the plan to raise the limit.'**
+  /// **'More come back {when}. You can still read your chats and open your files.'**
   String failureMessagesDayMessage(String when);
 
   /// 402 plan_limit, tokens, hourly window (per member)
@@ -20349,6 +20349,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t delete this session. Try again.'**
   String get engineerCloudDeleteFailed;
+
+  /// 402 plan_limit, messages, daily window, with the number the plan gives
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used today\'s {count, plural, =1{1 message} other{{count} messages}}'**
+  String failureMessagesDayCountTitle(int count);
+
+  /// Added to the used-up day message for a person on Free: what the next plan gives
+  ///
+  /// In en, this message translates to:
+  /// **'{plan} gives {count} messages a day.'**
+  String failureNextPlanDay(String plan, int count);
+
+  /// 402 plan_limit, tokens with scope coding: the plan counts Engineer turns apart from chat
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used this month\'s coding allowance'**
+  String get failureCodingTokensTitle;
+
+  /// 402 plan_limit, coding tokens; {when} is failurePlanLimitOnDate
+  ///
+  /// In en, this message translates to:
+  /// **'Coding work starts again {when}. You can keep chatting.'**
+  String failureCodingTokensMessage(String when);
+
+  /// 402 plan_limit, files a person may have AURA make a month
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve made this month\'s {count, plural, =1{1 file} other{{count} files}}'**
+  String failureMadeFilesTitle(int count);
+
+  /// 402 plan_limit, images a month
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve made this month\'s {count, plural, =1{1 image} other{{count} images}}'**
+  String failureMadeImagesTitle(int count);
+
+  /// 402 plan_limit, videos a month
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve made this month\'s {count, plural, =1{1 video} other{{count} videos}}'**
+  String failureMadeVideosTitle(int count);
+
+  /// 402 plan_limit, made files, images or videos; {when} is failurePlanLimitOnDate
+  ///
+  /// In en, this message translates to:
+  /// **'You can make more {when}. Upgrade the plan to raise the limit.'**
+  String failureMadeMessage(String when);
+
+  /// Banner in chat and on the plan page while the stored files are over the plan; size like 5.0 MB
+  ///
+  /// In en, this message translates to:
+  /// **'Your files are {over} over the {plan} plan. You can keep chatting. New uploads are paused until you delete some files or change your plan.'**
+  String uploadsPausedYours(String over, String plan);
+
+  /// The same banner for a team member who is not the owner
+  ///
+  /// In en, this message translates to:
+  /// **'This team\'s files are {over} over the {plan} plan. You can keep chatting. New uploads are paused until the owner makes room or changes the plan.'**
+  String uploadsPausedMember(String over, String plan);
+
+  /// Uploads-paused banner button: opens the knowledge documents
+  ///
+  /// In en, this message translates to:
+  /// **'Manage files'**
+  String get uploadsPausedManage;
+
+  /// Line above the message box when 80% of an allowance is used
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 message} other{{count} messages}} left this hour'**
+  String planNoticeMessagesHour(int count);
+
+  /// As planNoticeMessagesHour, for the day
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 message} other{{count} messages}} left today'**
+  String planNoticeMessagesDay(int count);
+
+  /// As planNoticeMessagesHour, for the month
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 message} other{{count} messages}} left this month'**
+  String planNoticeMessagesMonth(int count);
+
+  /// As planNoticeMessagesHour, for tokens
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used {percent}% of this hour\'s tokens'**
+  String planNoticeTokensHour(int percent);
+
+  /// As planNoticeTokensHour, for the day
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used {percent}% of today\'s tokens'**
+  String planNoticeTokensDay(int percent);
+
+  /// As planNoticeTokensHour, for the month
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve used {percent}% of this month\'s tokens'**
+  String planNoticeTokensMonth(int percent);
+
+  /// Under the near-limit line; {when} is failurePlanLimitAtTime or failurePlanLimitOnDate
+  ///
+  /// In en, this message translates to:
+  /// **'More come back {when}.'**
+  String planNoticeBack(String when);
+
+  /// Account usage: this month's Engineer tokens where the plan counts them apart from chat
+  ///
+  /// In en, this message translates to:
+  /// **'Coding tokens: {used} of {allowed}'**
+  String usageCodingTokens(String used, String allowed);
 }
 
 class _AppLocalizationsDelegate

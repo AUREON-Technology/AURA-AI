@@ -23,7 +23,8 @@ test("a Super Admin changes a plan's limits, sees the preview, and goes back to 
   await expect(pro.getByTestId("plan-limits-day")).toContainText("80 messages");
   await expect(pro.getByTestId("plan-limits-hour")).toContainText("30% (24 messages, 60,000 tokens)");
   await expect(pro).toContainText("Plan catalogue");
-  await expect(page.getByTestId("plan-limits-team").getByTestId("plan-limits-day")).toContainText("per seat");
+  await expect(page.getByTestId("plan-limits-team").getByTestId("plan-limits-day")).toContainText("80 messages per member");
+  await expect(page.getByTestId("plan-limits-team").getByTestId("plan-limits-month")).toContainText("per seat");
 
   await pro.getByRole("button", { name: "Edit pro", exact: true }).click();
   await page.getByLabel("Messages per day").fill("100");
@@ -39,6 +40,25 @@ test("a Super Admin changes a plan's limits, sees the preview, and goes back to 
   await confirmWord(page, "reset");
   await expect(pro.getByTestId("plan-limits-day")).toContainText("80 messages");
   await expect(pro.getByRole("button", { name: /Use catalogue/ })).toHaveCount(0);
+});
+
+test("coding gets its own tokens, and an empty field gives them back to chat", async ({ page }) => {
+  await signInAs(page, "SuperAdmin mock login");
+  await page.goto("/people/plan-limits");
+  const pro = page.getByTestId("plan-limits-pro");
+  const coding = pro.getByTestId("plan-limits-coding");
+  await expect(coding).toHaveText("Coding uses the chat tokens");
+  const edit = async (value: string) => {
+    await pro.getByRole("button", { name: "Edit pro", exact: true }).click();
+    await page.getByLabel("Month ceiling: coding tokens per person").fill(value);
+    await confirmWord(page, "limits");
+  };
+  await edit("500,000");
+  await expect(coding).toHaveText("500,000 coding tokens per person");
+  await edit("0");
+  await expect(coding).toHaveText("Coding counted apart, no limit");
+  await edit("");
+  await expect(coding).toHaveText("Coding uses the chat tokens");
 });
 
 test("a bad figure is refused in the dialog", async ({ page }) => {

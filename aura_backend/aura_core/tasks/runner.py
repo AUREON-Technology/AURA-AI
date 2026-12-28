@@ -78,6 +78,8 @@ REBUILT_FIELDS: dict[str, str] = {
     "on_tokens": "a callable bound to the submitting request, so not stored: the spec keeps "
                  "plan_charge and KernelTaskRunner rebuilds it, so a queued task's tokens count "
                  "against the plan's monthly allowance (KAN-197)",
+    "on_coding_tokens": "rebuilt from plan_charge like on_tokens: what an Engineer task uses counts "
+                        "against the plan's coding tokens where it has them",
     "admit_child": "rebuilt from plan_charge like on_tokens: a background child started by a queued "
                    "task is charged a message, as one started by a live turn is (KAN-193)",
     "skill": "set by the kernel alone, from the skill match it makes when the task's turn runs "
@@ -351,7 +353,8 @@ class KernelTaskRunner:
             return turn
         on_tokens, admit_child = plans.charge_hooks(
             str(charge["workspace_id"]), turn.user_id.value, str(charge["period"]))
-        return replace(turn, on_tokens=on_tokens, admit_child=admit_child)
+        return replace(turn, on_tokens=on_tokens, admit_child=admit_child, on_coding_tokens=plans.coding_hook(
+            str(charge["workspace_id"]), turn.user_id.value, str(charge["period"])))
 
     async def __call__(self, task: AgentTask, spec: Mapping[str, Any]) -> TaskOutcome:
         left = await self._left_workspace(task, spec)

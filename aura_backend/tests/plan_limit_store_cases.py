@@ -6,6 +6,7 @@ Run in memory by ``tests/unit/test_plan_limit_store.py`` and on a real server by
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from aura_core.domain.plans import PlanLimitOverride
@@ -34,6 +35,12 @@ class PlanLimitStoreCases:
         await store.put(row(tokens_day=5_000_000_000, tokens_month=90_000_000_000))
         stored = (await store.list_all())[0]
         assert (stored.tokens_per_user_per_day, stored.tokens_per_user_per_month) == (5_000_000_000, 90_000_000_000)
+
+    async def test_coding_tokens_are_kept_and_unset_stays_unset(self, store) -> None:
+        await store.put(replace(row("free"), coding_tokens_per_user_per_month=100_000))
+        await store.put(replace(row("pro"), coding_tokens_per_user_per_month=0))
+        await store.put(row("team"))
+        assert [r.coding_tokens_per_user_per_month for r in await store.list_all()] == [100_000, 0, None]
 
     async def test_plans_are_listed_in_order_and_delete_removes_one(self, store) -> None:
         await store.put(row("team"))
