@@ -62,6 +62,7 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
     this.turnId,
     this.calls,
     this.onConfirm,
+    this.onConfirmCalls,
     this.onCancel,
     this.conversationId,
     this.approveDeny = false,
@@ -101,6 +102,10 @@ class EngineerConfirmationCard extends ConsumerStatefulWidget {
   /// call shown by this card (selection is not exposed to this callback -- callers using it,
   /// e.g. live voice, don't yet support per-call selection there).
   final VoidCallback? onConfirm;
+
+  /// Like [onConfirm], but receives exactly the calls the person left ticked, for a caller that can
+  /// approve some of a turn's calls and not the others (a cloud session).
+  final ValueChanged<List<PendingToolCall>>? onConfirmCalls;
 
   /// When set, used instead of [chatViewModelProvider.rejectTools].
   final VoidCallback? onCancel;
@@ -242,7 +247,8 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
         : all.where((c) => c.turnId == widget.turnId).toList();
     if (pending.isEmpty) return const SizedBox.shrink();
 
-    final ownsConfirm = widget.onConfirm != null;
+    final onConfirmCalls = widget.onConfirmCalls;
+    final ownsConfirm = widget.onConfirm != null || onConfirmCalls != null;
     final streaming = !ownsConfirm &&
         ref.watch(streamingMessageIdProvider(
                 widget.conversationId ?? ref.watch(activeConversationIdProvider))) !=
@@ -532,6 +538,8 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
                             : (widget.approveDeny ? context.l10n.engineerApprove : context.l10n.commonConfirm),
                     onPressed: !canPress
                         ? null
+                        : onConfirmCalls != null
+                        ? () => onConfirmCalls(toConfirm)
                         : (widget.onConfirm ??
                             () => _approve(toConfirm, remember: [
                                   for (final c in toConfirm)
@@ -981,6 +989,8 @@ class HeadlinedCall extends StatelessWidget {
               children: [for (final flag in flags) _RiskChip(flag: flag)],
             ),
           ],
+          // A call known only by its headline (another device's turn) has no details to open.
+          if (call.arguments.isNotEmpty || call.diffPreview != null)
           // ExpansionTile paints on the nearest Material; inside this coloured box that would hide its ink.
           Material(
             type: MaterialType.transparency,
@@ -1074,9 +1084,12 @@ class _RiskChip extends StatelessWidget {
                 Icon(icon, size: 12, color: color),
                 const SizedBox(width: AuraSpacing.xs),
               ],
-              Text(
-                _label(context),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+              // Wraps in large text on a narrow phone instead of overflowing.
+              Flexible(
+                child: Text(
+                  _label(context),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),

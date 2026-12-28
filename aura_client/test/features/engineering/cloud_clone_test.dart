@@ -93,9 +93,18 @@ class _FakeSessions implements CloudSessionsClient {
   Future<void> delete(String id) => throw UnimplementedError();
 }
 
+class _NoApprovals implements CloudApprovalsClient {
+  @override
+  Future<List<CloudApproval>> list(String sessionId) async => const [];
+
+  @override
+  Future<void> reject(String sessionId, String approvalId) => throw UnimplementedError();
+}
+
 class _NoRuns implements CloudRunsClient {
   @override
-  Future<CloudRun> start({required String sessionId, required String message}) => throw UnimplementedError();
+  Future<CloudRun> start({required String sessionId, required String message, List<String> approvalIds = const []}) =>
+      throw UnimplementedError();
 
   @override
   Future<CloudRunPage> events(String runId, {int after = 0, Duration wait = CloudRunsClient.pollWait}) =>
@@ -225,6 +234,7 @@ void main() {
         overrides: [
           cloudSessionsClientProvider.overrideWithValue(sessions),
           cloudRunsClientProvider.overrideWithValue(_NoRuns()),
+          cloudApprovalsClientProvider.overrideWithValue(_NoApprovals()),
         ],
         child: MaterialApp(
           theme: AuraThemeV2.light,

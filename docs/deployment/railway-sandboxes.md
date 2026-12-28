@@ -17,7 +17,9 @@ are done. Design: [ADR-072](../architecture/072-cloud-sessions.md) decision 6 an
 | `AURA_SANDBOX_MAX_RUNNING_PER_USER` | `1` | Running at once per person; their own least-recent one is saved to make room. |
 
 The Docker runner keeps `AURA_SANDBOX_MAX_RUNNING` / `_MAX_WORKSPACES` and its global policy, unchanged.
-A downgrade stops access at once (the plan no longer includes the Engineer, so no hours); saved
+Only a plan with cloud sessions has hours: Pro and Team (`PlanLimits.cloud_sessions`; in an `AURA_PLAN_CATALOGUE`,
+`"cloud_sessions": true`, and a plan that does not say has none). Free has the Engineer on the person's own computer and is
+refused here with `cloud_not_in_plan`. A downgrade stops access at once; saved
 workspaces expire after 72 hours unused (`AURA_SANDBOX_WORKSPACE_TTL_HOURS`).
 
 ## What is enforced, and where
@@ -43,6 +45,9 @@ Production has **no Celery worker or beat**, and this change adds no infrastruct
 
     python scripts/cloud_sandbox_janitor.py        # JSON counts; exit 1 if a step failed
 
+The same command then deletes the cloud sessions unused for 30 days, when `AURA_CLOUD_RETENTION_ENABLED=true` and
+`AURA_CLOUD_RETENTION_DRY_RUN=false` ([retention](cloud-session-retention.md)); its counts are under `retention`.
+
 Schedule it **every 5 minutes** as a Railway cron service with the gateway's variables (the pattern of
 `scripts/run_billing_cycle.py`). It is idempotent and safe to overlap. Each pass: saves workspaces whose
 turn ended without a save; removes workspaces unused for 72 h; reconciles the hours meter; removes
@@ -59,11 +64,10 @@ and its write.
 
 ## Owner steps still required before any customer is enabled
 
-1. **Approve the cloud consent wording.** It is a legal and privacy text and is *not* written here:
-   `CLOUD_CONSENT_NOTICE_KEY` / `CLOUD_CONSENT_NOTICE_VERSION` (`aura_core/domain/cloud_sandbox.py`) are
-   marked PLACEHOLDER, and the routes answer `notice_is_placeholder: true`. It must say the server can read
-   a session's code and output and keeps them 30 days (ADR-072 decision 4). Replace the key, bump the
-   version (everyone is asked again) and set `CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER = False`.
+1. **Approve the cloud notice.** Its text is in the app (`engineerCloudConsentPoint*`, English and Arabic) under version
+   `2026-12-28`; merging it is the approval. To change it later, change both languages with `kCloudConsentNoticeVersion` and
+   `CLOUD_CONSENT_NOTICE_VERSION` in one commit: everyone is asked again. It promises 72 hours for an unused workspace and
+   30 days for a session's record, so step 2 with the two retention settings must be on before anyone is asked to agree.
 2. Schedule the janitor and its alert (above).
 3. Railway Pro, the sandbox project and token, the private broker, and `verify-railway-sandboxes` with a
    committed live report (the plan's rollout steps 1–5). Nothing here has met a real broker.

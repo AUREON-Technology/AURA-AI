@@ -8,6 +8,7 @@ import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart' show ShellLayout;
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
+import 'package:aura_client/features/engineering/presentation/cloud_consent_tile.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -132,6 +133,7 @@ class SettingsGroupPage extends ConsumerWidget {
               tile('/engineer-notifications', Icons.notifications_outlined, l10n.settingsCodeNotifications,
                   key: const Key('engineer-notifications-tile'), code: true),
             const EngineerConsentTile(),
+            if (ref.watch(cloudConsentGivenProvider)) const CloudConsentTile(),
           ]),
         ];
       case SettingsGroup.help:

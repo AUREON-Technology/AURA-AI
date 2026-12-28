@@ -2489,9 +2489,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     # -- cloud consent (ADR-072 decision 6, WP-05) ---------------------------------------
     #
     # A separate notice from the Engineer's: it is about the *server* running and keeping a
-    # person's code. The wording is the owner's to supply; until then the notice key and version
-    # are marked as placeholders and `notice_is_placeholder` says so, so a client can refuse to
-    # present it. A turn in the cloud without a current record is refused `cloud_consent_required`.
+    # person's code. The client carries the text for one version and refuses to present any other;
+    # `notice_is_placeholder` would say that no wording is approved. A turn in the cloud without a
+    # current record is refused `cloud_consent_required`.
 
     class CloudConsentRequest(BaseModel):
         notice_version: str = Field(min_length=1, max_length=64)

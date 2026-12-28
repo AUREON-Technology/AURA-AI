@@ -10,10 +10,11 @@ Order, so the client explains the first thing the person can act on:
 
 1. ``engineer_not_entitled``    -- neither the role nor the plan has the Engineer
 2. ``cloud_unavailable``        -- the sandbox is off, or (customer) ``AURA_SANDBOX_CUSTOMERS_ENABLED`` is
-3. ``github_not_connected``     -- the person's *own* GitHub (a shared operator token never counts)
-4. ``cloud_consent_required``   -- the cloud notice is not on record
-5. ``sandbox_hours_exhausted``  -- the monthly allowance is spent (plug-in, WP-05)
-6. ``sandbox_capacity``         -- the platform cap leaves no room (plug-in, WP-05)
+3. ``cloud_not_in_plan``        -- (customer) no workspace of theirs has a plan with cloud sessions
+4. ``github_not_connected``     -- the person's *own* GitHub (a shared operator token never counts)
+5. ``cloud_consent_required``   -- the cloud notice is not on record
+6. ``sandbox_hours_exhausted``  -- the monthly allowance is spent (plug-in, WP-05)
+7. ``sandbox_capacity``         -- the platform cap leaves no room (plug-in, WP-05)
 
 Layering: domain and ports only. The facts come in through ``ports/cloud_gate.py``.
 """
@@ -27,6 +28,7 @@ from typing import Callable
 from ..domain.errors import CloudRefusedError
 from ..ports.cloud_gate import (
     CloudConsentLookup,
+    CloudPlanLookup,
     CloudSubject,
     GithubConnectionLookup,
     SandboxAllowanceLookup,
@@ -45,6 +47,7 @@ ENGINEER_VIA_PLAN = "engineer_via_plan"
 _MESSAGES = {
     "engineer_not_entitled": "The Engineer is not part of this account's plan.",
     "cloud_unavailable": "Cloud sessions are not available right now.",
+    "cloud_not_in_plan": "Cloud sessions are not part of this account's plan.",
     "github_not_connected": "Connect your own GitHub account to use cloud sessions.",
     "cloud_consent_required": "Accept the cloud sessions notice to continue.",
     "sandbox_hours_exhausted": "This month's cloud sandbox hours are used up.",
@@ -78,6 +81,7 @@ class CloudGate:
         *,
         sandbox_available: Callable[[], bool],
         customers_enabled: bool = False,
+        plan: CloudPlanLookup | None = None,
         github: GithubConnectionLookup | None = None,
         consent: CloudConsentLookup | None = None,
         allowance: SandboxAllowanceLookup | None = None,
@@ -87,6 +91,7 @@ class CloudGate:
     ) -> None:
         self._sandbox_available = sandbox_available
         self._customers_enabled = customers_enabled
+        self._plan = plan
         self._github = github
         self._consent = consent
         self._allowance = allowance
@@ -110,6 +115,15 @@ class CloudGate:
             return CloudDecision(False, "cloud_unavailable", "sandbox_off", customer=customer)
         if customer and not self._customers_enabled:
             return CloudDecision(False, "cloud_unavailable", "customers_off", customer=customer)
+
+        # The Engineer comes with every plan; the server sandbox does not. Asked before the steps a
+        # person could take (GitHub, the notice), so nobody does them for a plan without it.
+        if customer:
+            included = await self._read("plan", self._plan, lambda p: p.has_cloud_sessions(subject))
+            if included is _UNKNOWN:
+                return CloudDecision(False, "cloud_unavailable", "plan_unavailable", customer=True)
+            if not included:
+                return CloudDecision(False, "cloud_not_in_plan", customer=True)
 
         # Facts, read once. A lookup that raises is an unknown, and an unknown refuses a customer.
         github = await self._read("github", self._github, lambda p: p.is_connected(subject.user_id))

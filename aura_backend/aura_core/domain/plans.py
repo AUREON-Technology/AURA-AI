@@ -95,6 +95,11 @@ class PlanLimits:
     #: (``make_files_with_code``). ``None``: a catalogue that does not say -- then a plan with videos
     #: has it, as before (review of #590, 2026-12-21: the gate is its own flag, not the videos figure).
     code_files: bool | None = None
+    #: Whether people on this plan may use cloud sessions and their sandbox hours (ADR-072). Its own
+    #: flag, not ``engineer``: every plan includes the Engineer on the person's own computer since
+    #: 2026-12-15, but the server sandbox costs money by the hour, so it is Pro and Team only
+    #: (docs/plans/cloud-sessions-launch_plan.md). A catalogue that does not say gives it to nobody.
+    cloud_sessions: bool = False
 
     def allows_code_files(self) -> bool:
         return self.code_files if self.code_files is not None else self.videos_per_month > 0
@@ -211,12 +216,14 @@ DEFAULT_CATALOGUE: Mapping[str, PlanLimits] = MappingProxyType({
         messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
         files_per_month=300, images_per_month=200, videos_per_month=20,
         generated_storage_bytes=1 * _GIB, generated_retention_days=0, code_files=True,
+        cloud_sessions=True,
     ),
     "team": PlanLimits(
         "team", 1500, True, True, 5 * _GIB, 2, 50, frozenset({WorkspaceKind.TEAM}), 3_000_000,
         messages_per_day=80, tokens_per_user_per_day=200_000, hour_share_percent=30,
         files_per_month=300, images_per_month=200, videos_per_month=20,
         generated_storage_bytes=2 * _GIB, generated_retention_days=0, code_files=True,
+        cloud_sessions=True,
     ),
 })
 
@@ -402,6 +409,7 @@ def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
             generated_retention_days=_non_negative_int(
                 spec.get("generated_retention_days", 30), "generated_retention_days", plan_id),
             code_files=_optional_bool(spec.get("code_files"), "code_files", plan_id),
+            cloud_sessions=bool(_optional_bool(spec.get("cloud_sessions"), "cloud_sessions", plan_id)),
             # Optional (2026-12-20): a catalogue that names none has no daily or hourly limits.
             messages_per_day=_non_negative_int(spec.get("messages_per_day", 0), "messages_per_day", plan_id),
             tokens_per_user_per_day=_non_negative_int(

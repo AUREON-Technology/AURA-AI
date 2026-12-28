@@ -32,17 +32,20 @@ __all__ = [
     "month_bounds",
 ]
 
-#: **PLACEHOLDER. Not approved wording.** The cloud consent notice is a legal and privacy text
-#: that only the owner may write (ADR-072, "Owner steps"). Nothing here supplies any: the client
-#: looks the text up by this key, and the key names no text until the owner approves one. It must
-#: state that the server can read a session's code and output and keeps them 30 days (ADR-072
-#: decision 4). **Before any customer is enabled the owner supplies approved wording, replaces
-#: this key and bumps the version below.**
-CLOUD_CONSENT_NOTICE_KEY = "cloud_consent_notice.PLACEHOLDER_OWNER_MUST_SUPPLY_APPROVED_WORDING"
-#: Changing the notice means a new version, and everyone is asked again. The placeholder version
-#: is recognisable on purpose: a record of it is a record of agreeing to *no approved text*.
-CLOUD_CONSENT_NOTICE_VERSION = "placeholder-0"
-CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER = True
+#: The cloud notice a person agrees to before the *server* runs and keeps their code (ADR-072
+#: decision 6). The client carries the text itself (``engineerCloudConsentPoint*`` in both languages,
+#: ``aura_client/lib/l10n``) under the same version; this key only names it.
+#:
+#: The text makes promises the deployment has to keep: 72 hours for an unused workspace
+#: (``AURA_SANDBOX_WORKSPACE_TTL_HOURS``), 30 days for a session's record (``AURA_CLOUD_RETENTION_*``,
+#: run by ``scripts/cloud_sandbox_janitor.py``), and a workspace in the United States (the broker's
+#: region). Change one of those and the notice changes with it.
+CLOUD_CONSENT_NOTICE_KEY = "cloud_consent_notice.2026-12-28"
+#: Changing the notice means a new version, and everyone is asked again. A record of the old
+#: ``placeholder-0`` is a record of agreeing to *no approved text*, so it does not count.
+CLOUD_CONSENT_NOTICE_VERSION = "2026-12-28"
+#: True would tell every client not to present the notice (no approved wording).
+CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER = False
 
 
 @dataclass(frozen=True, slots=True)

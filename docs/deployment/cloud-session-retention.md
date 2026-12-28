@@ -40,19 +40,16 @@ these say.
 * Erasure is stricter: any failing step makes `erase_account` answer `forgotten: false` and keep the
   account row, so the same call can be repeated.
 
-## Owner decision still open: where it runs
+## Where it runs
 
-Production has no Celery worker or beat. Nothing here assumes one. Options, any of which works with
-no code change:
+With the sandbox clean-up: `scripts/cloud_sandbox_janitor.py`, the Railway cron service that runs every 5 minutes
+(`docs/deployment/railway-sandboxes.md`), makes this pass too once `AURA_CLOUD_RETENTION_ENABLED=true`. With nothing due it is
+one query. It runs even when cloud sandboxes are switched off, so records made before then still go.
+`python scripts/cloud_session_retention.py` makes this pass alone, for a dry run or a backlog.
 
-1. a **Railway cron service** with the gateway's variables running `python scripts/cloud_session_retention.py`
-   daily (and the janitor every 5 minutes, `docs/deployment/railway-sandboxes.md`);
-2. a GitHub Actions schedule calling `POST /api/v3/admin/cloud-retention/run` with a Super Admin token;
-3. host `cron`.
-
-Alert when it stops: `GET /api/v3/admin/cloud-retention` returns `last_finished_at`; page when it is
-older than 36 hours. Nothing schedules it yet, so **no data is purged until the owner does this and
-flips the switches** — until then the 30-day promise in ADR-072 is not kept.
+Alert when that job stops reporting or exits 1 twice in a row. `GET /api/v3/admin/cloud-retention` reports only passes made
+inside the gateway's own process (`POST .../run`), not the cron's. **Until the job is scheduled and the switches flipped, no data
+is purged and the 30-day promise of the notice is not kept.**
 
 ## Known limits
 

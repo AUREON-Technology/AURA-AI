@@ -13,6 +13,7 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 
 import 'chat_repository.dart';
+import 'turn_meta.dart';
 
 class ServerApproval {
   const ServerApproval({
@@ -44,13 +45,19 @@ class ServerApproval {
 }
 
 /// One held call as `GET /approvals/{id}/preview` describes it: the tool and its one-line
-/// headline, never the arguments (AP-03).
+/// headline and risk flags, never the arguments (AP-03).
 class HeldCallPreview {
-  const HeldCallPreview({required this.approvalId, required this.tool, required this.headline});
+  const HeldCallPreview({
+    required this.approvalId,
+    required this.tool,
+    required this.headline,
+    this.riskFlags = const [],
+  });
 
   final String approvalId;
   final String tool;
   final String headline;
+  final List<RiskFlag> riskFlags;
 
   static HeldCallPreview? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -58,7 +65,16 @@ class HeldCallPreview {
     if (id == null || id.isEmpty) return null;
     final tool = raw['tool']?.toString() ?? '';
     final headline = raw['headline']?.toString().trim() ?? '';
-    return HeldCallPreview(approvalId: id, tool: tool, headline: headline.isEmpty ? tool : headline);
+    final flags = raw['risk_flags'];
+    return HeldCallPreview(
+      approvalId: id,
+      tool: tool,
+      headline: headline.isEmpty ? tool : headline,
+      riskFlags: [
+        for (final flag in (flags is List ? flags : const []))
+          if (flag is Map) RiskFlag.fromJson(Map<String, dynamic>.from(flag)),
+      ],
+    );
   }
 }
 

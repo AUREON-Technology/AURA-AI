@@ -80,11 +80,32 @@ class TestConsent:
         await consent.accept(ANA, "an-older-notice", at=clock.now())
         assert not await allowance.consent_on_record(ANA)
 
-    async def test_the_notice_in_force_is_marked_as_a_placeholder(self) -> None:
+    async def test_agreeing_to_the_placeholder_does_not_count_for_the_real_notice(self) -> None:
         from aura_core.domain import cloud_sandbox as notice
 
-        assert notice.CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER is True
-        assert "PLACEHOLDER" in notice.CLOUD_CONSENT_NOTICE_KEY
+        assert notice.CLOUD_CONSENT_NOTICE_IS_PLACEHOLDER is False
+        assert "PLACEHOLDER" not in notice.CLOUD_CONSENT_NOTICE_KEY
+        allowance, consent, _u, clock = _build()
+        await consent.accept(ANA, "placeholder-0", at=clock.now())
+        assert not await allowance.consent_on_record(ANA)
+
+    async def test_the_app_carries_the_text_of_the_version_the_server_asks_for(self) -> None:
+        """The app refuses to present a notice whose version it does not carry, so the two constants
+        have to move together, and with them the promises the text makes."""
+        import re
+        from pathlib import Path
+
+        from aura_core.config.settings import CloudRetentionSettings, SandboxSettings
+        from aura_core.domain.cloud_sandbox import CLOUD_CONSENT_NOTICE_VERSION
+
+        client = Path(__file__).resolve().parents[3] / "aura_client" / "lib"
+        sheet = (client / "features/engineering/presentation/cloud_consent_sheet.dart").read_text("utf-8")
+        assert re.search(r"kCloudConsentNoticeVersion = '([^']+)'", sheet)[1] == CLOUD_CONSENT_NOTICE_VERSION
+        for arb in ("app_en.arb", "app_ar.arb"):
+            text = (client / "l10n" / arb).read_text("utf-8")
+            kept = re.search(r'"engineerCloudConsentPointKept": "([^"]+)"', text)[1]
+            assert str(int(SandboxSettings().workspace_ttl_hours)) in kept
+            assert str(CloudRetentionSettings().retention_days) in kept
 
 
 class TestHours:

@@ -80,8 +80,8 @@ address used with Apple or email/password signs in as a customer, or is refused 
   WP-04). With `AURA_SANDBOX_ENABLED=true` they still stay closed to customers until
   `AURA_SANDBOX_CUSTOMERS_ENABLED=true`, which is the owner's separate decision after staff
   verification. Staff (Engineer by role) are never governed by that flag. Each request then needs:
-  the Engineer by plan, the flag, the person's **own** GitHub, cloud consent, hours left and
-  capacity, and each refusal has its own code (`engineer_not_entitled`, `cloud_unavailable`,
+  the Engineer by plan, the flag, a plan with cloud sessions (Pro, Team), the person's **own** GitHub, cloud consent, hours left and
+  capacity, and each refusal has its own code (`engineer_not_entitled`, `cloud_unavailable`, `cloud_not_in_plan`,
   `github_not_connected`, `cloud_consent_required`, `sandbox_hours_exhausted`, `sandbox_capacity`).
   Consent, hours and capacity come from the Railway limits package (WP-05); until it plugs in,
   the gate answers `cloud_unavailable` to a customer rather than guess. `GET /agents` carries an

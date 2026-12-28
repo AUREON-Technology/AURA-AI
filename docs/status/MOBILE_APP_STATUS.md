@@ -8,7 +8,16 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-24** (maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-28 (cloud sessions, branch `claude/cloud-sessions-launch`, draft PR)
+
+Plan and manual checklist: [`cloud-sessions-launch_plan.md`](../plans/cloud-sessions-launch_plan.md). Built and tested locally; not run on a device. Cloud sessions are still off on the server.
+
+- A cloud session's page approves and denies what it waits for (KAN-314): what would run, on AURA's server, until when.
+  Approve is offered only when the page can say what would run. Approving on another phone or after a restart works.
+- The cloud notice has its text, in English and Arabic. Settings, Code, shows a row to withdraw it to whoever agreed.
+- A cloud session can be deleted from its menu. A Free plan is told that cloud sessions come with Pro and Team.
 
 ## Update 2026-12-24 (maths formulas, branch `claude/maths-formulas`, draft PR)
 

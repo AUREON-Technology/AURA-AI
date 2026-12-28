@@ -8568,10 +8568,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerCloudConsentTitle => 'Cloud sessions notice';
 
   @override
-  String get engineerCloudConsentBody =>
-      '[Notice wording pending the owner\'s approval — this is a placeholder, not the notice.]';
-
-  @override
   String get engineerCloudConsentPending =>
       'The wording of this notice hasn\'t been approved yet, so cloud sessions can\'t be turned on.';
 
@@ -8606,10 +8602,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerCloudStatusExpired => 'Expired';
-
-  @override
-  String get engineerCloudApprovalNotYet =>
-      'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.';
 
   @override
   String get engineerCloudMessageHint => 'Message this session…';
@@ -12097,4 +12089,92 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatContinueLast => 'Continue your last chat';
+
+  @override
+  String get engineerCloudReasonPlan => 'Cloud sessions come with Pro and Team';
+
+  @override
+  String get engineerCloudConsentPointWhere =>
+      'Cloud sessions run on AURA\'s servers, not on your computer.';
+
+  @override
+  String get engineerCloudConsentPointCopy =>
+      'AURA copies the GitHub repository you choose into a private workspace in the United States.';
+
+  @override
+  String get engineerCloudConsentPointRead =>
+      'AURA\'s server can read your code, messages and results, because it needs them to do the work.';
+
+  @override
+  String get engineerCloudConsentPointModels =>
+      'Parts of your code go to the AI models AURA uses, including Claude by Anthropic.';
+
+  @override
+  String get engineerCloudConsentPointKept =>
+      'An unused workspace is deleted after 72 hours. The session\'s record is deleted 30 days after you last use it, or when you delete it.';
+
+  @override
+  String get engineerCloudConsentPointWithdraw =>
+      'You can withdraw this at any time in Settings.';
+
+  @override
+  String get engineerCloudConsentStatusOn => 'Cloud sessions notice: agreed';
+
+  @override
+  String get engineerCloudConsentStatusOnSubtitle =>
+      'AURA\'s servers can copy and run the repositories you choose';
+
+  @override
+  String get engineerCloudConsentWithdrawTitle => 'Stop using cloud sessions?';
+
+  @override
+  String get engineerCloudConsentWithdrawBody =>
+      'Cloud sessions stop until you agree again. Your existing sessions stay until you delete them or they expire.';
+
+  @override
+  String get engineerCloudConsentWithdrawn =>
+      'Withdrawn. Cloud sessions will ask again before they run anything.';
+
+  @override
+  String get engineerCloudApprovalLoadFailed =>
+      'Couldn\'t load what this session is waiting for.';
+
+  @override
+  String engineerCloudApprovalTools(String tools) {
+    return 'Waiting to run: $tools';
+  }
+
+  @override
+  String get engineerCloudApprovalDenied =>
+      'You said no. Nothing was run. Send a message to carry on.';
+
+  @override
+  String get engineerCloudApprovalElsewhere =>
+      'This was approved on another device. Check again to see the result.';
+
+  @override
+  String get engineerCloudApprovalExpired =>
+      'This approval has expired. Nothing was run. Send a message to ask again.';
+
+  @override
+  String get engineerCloudApprovalGone =>
+      'Nothing is waiting any more. Send a message to carry on.';
+
+  @override
+  String get engineerCloudApproveFailed =>
+      'Couldn\'t confirm that your approval reached the server. If it\'s still waiting, try again.';
+
+  @override
+  String get engineerCloudDelete => 'Delete session';
+
+  @override
+  String get engineerCloudDeleteTitle => 'Delete this cloud session?';
+
+  @override
+  String get engineerCloudDeleteBody =>
+      'Its messages, results and copy of the repository are deleted from AURA\'s servers. Your GitHub repository isn\'t touched.';
+
+  @override
+  String get engineerCloudDeleteFailed =>
+      'Couldn\'t delete this session. Try again.';
 }

@@ -17,7 +17,10 @@ def codes(result) -> set[str]:
 
 class TestHeadlines:
     @pytest.mark.parametrize("tool,args,expected", [
-        ("run_command", {"command": "npm test\nrm -rf x"}, "Run: npm test"),
+        ("run_command", {"command": "npm test"}, "Run: npm test"),
+        # Never the first line as if it were all of it: a phone may have only this to go on.
+        ("run_command", {"command": "npm test\nrm -rf x"}, "Run: npm test (+1 more line)"),
+        ("run_command", {"command": "npm ci\n\nnpm test\nnpm run build\n"}, "Run: npm ci (+2 more lines)"),
         ("edit_file", {"path": "src/app.py", "find": "a", "replace": "b"}, "Edit src/app.py"),
         ("write_file", {"path": "a.txt", "content": "x"}, "Write a.txt"),
         ("write_files", {"files": [{"path": "a"}, {"path": "b"}]}, "Write 2 file(s): a"),

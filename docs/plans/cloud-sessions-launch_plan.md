@@ -1,0 +1,79 @@
+# Plan: cloud sessions, the parts missing before launch
+
+**Status 2026-12-28:** built and tested locally, not run on a device, not run against Railway. Everything stays off
+until the Railway settings below. Design: [ADR-072](../architecture/072-cloud-sessions.md) and its amendment of this date.
+
+## Why
+
+A check on 2026-12-28 found that nobody can use cloud sessions: the server has no address or token for the sandbox
+broker, the session switches are off, the notice was a placeholder nobody may agree to, the app had no way to approve a
+held action, and nothing scheduled the clean-up. This change builds the parts that need code.
+
+## User decisions (do not re-ask)
+
+- 2026-12-28: build this as a draft pull request ("Build draft PR").
+- 2026-12-28, picks put to the owner with the plan and not changed: cloud sessions are for **Pro and Team only** (Free
+  keeps the Engineer on the person's own computer); the platform starts at **30 hours a month and 2 at once**.
+- The notice wording is a draft the owner reviews in the pull request. **Merging it approves it.**
+- Still the owner's, each on its own yes: the merge, the Railway settings, a paid live test, opening it to customers.
+
+## Server
+
+- `PlanLimits.cloud_sessions`: false for Free, true for Pro and Team. An `AURA_PLAN_CATALOGUE` that does not name it gives
+  it to nobody.
+- New refusal `cloud_not_in_plan` (403), after `cloud_unavailable` and before GitHub and the notice. The gate and the
+  workspace manager ask the same question (`Container._sandbox_scope`), so they cannot disagree. It looks at **any**
+  workspace of the person's, as desktop sign-in does: someone in a Team uses the Team's hours whichever workspace is open.
+- The notice has a version, `2026-12-28`, and is no longer a placeholder.
+- `scripts/cloud_sandbox_janitor.py` also runs the 30-day deletion, so one scheduled job keeps both promises of the
+  notice. The deletion runs even when the sandbox is off.
+- Denying a held call moves the session off "needs your approval".
+- The one-line description of a several-line command says how many lines follow.
+
+## App
+
+- The notice in English and Arabic; a row in Settings (Code) that withdraws it, shown only to someone who agreed.
+- The approval card on a cloud session's page: what would run, that it runs on AURA's server, when it expires, Approve and
+  Deny. Approve is offered only when the page can say what would run.
+- "Delete session" in the session's menu, because the notice says the person can.
+- Free sees "Cloud sessions come with Pro and Team".
+
+## Contract (additive)
+
+- `GET /agents` `execution.reason` and every cloud refusal may be `cloud_not_in_plan`. An older app shows its general
+  "not available right now".
+- An older app carries notice version `placeholder-0`, so it asks for an update instead of offering Agree.
+- No new route, no migration.
+
+## Rollout (Railway settings, after the merge)
+
+1. AURA-AI: `AURA_SANDBOX_ENABLED=true`, `AURA_SANDBOX_PROVIDER=railway`,
+   `AURA_SANDBOX_BROKER_URL=http://aura-sandbox-broker.railway.internal:8080`, `AURA_SANDBOX_BROKER_TOKEN` by reference to the
+   broker's own variable, `AURA_CLOUD_SESSIONS_ENABLED=true`, `AURA_SERVER_RUN_TURNS_ENABLED=true`,
+   `AURA_APPROVAL_HOLD_ENABLED=true`, `AURA_SANDBOX_PLATFORM_MONTHLY_HOURS=30`, `AURA_SANDBOX_PLATFORM_MAX_RUNNING=2`,
+   `AURA_CLOUD_RETENTION_ENABLED=true`, `AURA_CLOUD_RETENTION_DRY_RUN=false`. If `AURA_PLAN_CATALOGUE` is set there, add
+   `"cloud_sessions": true` to its paid plans.
+2. A cron service with the same variables, every 5 minutes: `python scripts/cloud_sandbox_janitor.py`.
+3. Broker: watch paths (it restarts on every merge today) and the `/health` check.
+4. A paid live test as staff (under $1). Customers stay out until `AURA_SANDBOX_CUSTOMERS_ENABLED=true`.
+
+**The clean-up job and the two retention settings must be on before anyone is asked to agree to the notice**: it promises
+them.
+
+## Manual test (after the settings; needs a new app build)
+
+1. As staff, new session, Cloud: the notice opens with six points. Not now closes it and nothing is recorded.
+2. Open it again in Arabic: the text reads right to left and says the same.
+3. I agree, pick a small repository, ask for a one-line change: the copy runs, then the steps, then the answer.
+4. Ask it to push: the page shows "Needs your approval" with what it would push and where it runs.
+5. Lock the phone, open the session again: the same card is there. Deny: "You said no. Nothing was run."
+6. Ask again and Approve: the push runs once and the page follows it. On GitHub there is one new branch.
+7. Approve on a second phone while the first shows the card, then press Deny on the first: it says it was approved elsewhere.
+8. Settings, Code, withdraw: the row goes, and a new cloud session asks for the notice again.
+9. Delete the session from its menu: it leaves the list. The repository on GitHub is untouched.
+10. On a Free account: Cloud says "Cloud sessions come with Pro and Team".
+
+## Out of scope
+
+The settings themselves, the live test, opening to customers, a push notification that opens the card, and following a turn
+that was already running when the page opened.

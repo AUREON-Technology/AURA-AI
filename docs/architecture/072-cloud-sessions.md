@@ -4,6 +4,12 @@
 
 **Provenance.** Decisions 1, 3, 4 and 5 are the owner's answers of 2026-12-06 (D1-D4 in the readiness report) or earlier approved specs. The three Recommendations in decisions 1, 4 and 5 were approved by the owner (D5), and the owner then accepted the author's recommendations for the remaining open items and accepted the ADR (D6), so the items marked **Decided, D6** below are the owner's decisions, taken on the author's recommendation. What stays outside the ADR is listed under "Owner steps"; none of it is a design question.
 
+**Amendment 2026-12-28 (in force once the owner merges it; [plan](../plans/cloud-sessions-launch_plan.md)).** (1) Decision 2 opened cloud sessions to any plan with
+the Engineer, which was Pro and Team when it was written; every plan has the Engineer since 2026-12-15. Cloud sessions are now
+their own part of a plan (`PlanLimits.cloud_sessions`), Pro and Team only, refused as `cloud_not_in_plan`. (2) The cloud notice
+has wording, version `2026-12-28`. (3) The 30-day deletion runs with the sandbox
+clean-up job. (4) Held calls are approved from the session's page (KAN-314).
+
 ## Problem
 
 The phone spec promises a session that starts on the phone, is bound to a GitHub repository, runs in a server-side workspace and keeps going when the phone locks. Four things stand in the way, each verified in code on 2026-12-06 at `80478825`:
@@ -38,7 +44,7 @@ Eligibility, checked **on every cloud route**, server-side:
 * the person has accepted the cloud consent notice (the existing Engineer consent still precedes the first turn);
 * allowance and capacity remain (decision 6).
 
-Each failure has its own error code, so the client explains it in words: `engineer_not_entitled`, `cloud_unavailable`, `github_not_connected`, `cloud_consent_required`, `sandbox_hours_exhausted`, `sandbox_capacity`.
+Each failure has its own error code, so the client explains it in words: `engineer_not_entitled`, `cloud_unavailable`, `cloud_not_in_plan` (2026-12-28), `github_not_connected`, `cloud_consent_required`, `sandbox_hours_exhausted`, `sandbox_capacity`.
 
 **The startup refusal changes narrowly.** Only the sandbox clause of the `AURA_ENGINEER_FOR_CUSTOMERS` check is replaced by the per-request rules above. Every other refusal stays and is re-tested: no shared GitHub token, MCP off, no `User` in `AURA_ENGINEER_AGENT_ROLES`, side-effect confirmation required, no operator-telemetry tools. A customer's session keeps its existing cap at `User`. The pinned config test is updated deliberately in the same change, not deleted.
 

@@ -14395,12 +14395,6 @@ abstract class AppLocalizations {
   /// Cloud sessions (ADR-072, WP-09)
   ///
   /// In en, this message translates to:
-  /// **'[Notice wording pending the owner\'s approval — this is a placeholder, not the notice.]'**
-  String get engineerCloudConsentBody;
-
-  /// Cloud sessions (ADR-072, WP-09)
-  ///
-  /// In en, this message translates to:
   /// **'The wording of this notice hasn\'t been approved yet, so cloud sessions can\'t be turned on.'**
   String get engineerCloudConsentPending;
 
@@ -14463,12 +14457,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Expired'**
   String get engineerCloudStatusExpired;
-
-  /// Cloud sessions (ADR-072, WP-09)
-  ///
-  /// In en, this message translates to:
-  /// **'This session is waiting for an approval. Approving from the cloud isn\'t available yet, so it can\'t continue.'**
-  String get engineerCloudApprovalNotYet;
 
   /// Cloud sessions (ADR-072, WP-09)
   ///
@@ -20223,6 +20211,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Continue your last chat'**
   String get chatContinueLast;
+
+  /// Cloud sessions: refusal cloud_not_in_plan (Free has the Engineer on a computer, not the cloud)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions come with Pro and Team'**
+  String get engineerCloudReasonPlan;
+
+  /// Cloud sessions (ADR-072, notice of 2026-12-28)
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions run on AURA\'s servers, not on your computer.'**
+  String get engineerCloudConsentPointWhere;
+
+  /// Cloud sessions (ADR-072, notice of 2026-12-28)
+  ///
+  /// In en, this message translates to:
+  /// **'AURA copies the GitHub repository you choose into a private workspace in the United States.'**
+  String get engineerCloudConsentPointCopy;
+
+  /// Cloud sessions (ADR-072, notice of 2026-12-28)
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s server can read your code, messages and results, because it needs them to do the work.'**
+  String get engineerCloudConsentPointRead;
+
+  /// Cloud sessions (ADR-072, notice of 2026-12-28)
+  ///
+  /// In en, this message translates to:
+  /// **'Parts of your code go to the AI models AURA uses, including Claude by Anthropic.'**
+  String get engineerCloudConsentPointModels;
+
+  /// Cloud sessions (ADR-072, notice of 2026-12-28). The figures are the server settings; aura_backend tests/unit/test_cloud_allowance.py pins them
+  ///
+  /// In en, this message translates to:
+  /// **'An unused workspace is deleted after 72 hours. The session\'s record is deleted 30 days after you last use it, or when you delete it.'**
+  String get engineerCloudConsentPointKept;
+
+  /// Cloud sessions (ADR-072, notice of 2026-12-28)
+  ///
+  /// In en, this message translates to:
+  /// **'You can withdraw this at any time in Settings.'**
+  String get engineerCloudConsentPointWithdraw;
+
+  /// Settings, Code: the row that withdraws agreement to the cloud notice
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions notice: agreed'**
+  String get engineerCloudConsentStatusOn;
+
+  /// Settings, Code: the row that withdraws agreement to the cloud notice
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s servers can copy and run the repositories you choose'**
+  String get engineerCloudConsentStatusOnSubtitle;
+
+  /// Settings, Code: confirm withdrawing agreement to the cloud notice
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using cloud sessions?'**
+  String get engineerCloudConsentWithdrawTitle;
+
+  /// Settings, Code: confirm withdrawing agreement to the cloud notice
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud sessions stop until you agree again. Your existing sessions stay until you delete them or they expire.'**
+  String get engineerCloudConsentWithdrawBody;
+
+  /// Settings, Code: agreement to the cloud notice was withdrawn
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn. Cloud sessions will ask again before they run anything.'**
+  String get engineerCloudConsentWithdrawn;
+
+  /// Cloud sessions: the approval card on a session page
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load what this session is waiting for.'**
+  String get engineerCloudApprovalLoadFailed;
+
+  /// Cloud sessions: the approval card on a session page
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to run: {tools}'**
+  String engineerCloudApprovalTools(String tools);
+
+  /// Cloud sessions: the approval card on a session page
+  ///
+  /// In en, this message translates to:
+  /// **'You said no. Nothing was run. Send a message to carry on.'**
+  String get engineerCloudApprovalDenied;
+
+  /// Cloud sessions: the approval card on a session page
+  ///
+  /// In en, this message translates to:
+  /// **'This was approved on another device. Check again to see the result.'**
+  String get engineerCloudApprovalElsewhere;
+
+  /// Cloud sessions: the approval card on a session page
+  ///
+  /// In en, this message translates to:
+  /// **'This approval has expired. Nothing was run. Send a message to ask again.'**
+  String get engineerCloudApprovalExpired;
+
+  /// Cloud sessions: the approval card on a session page
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is waiting any more. Send a message to carry on.'**
+  String get engineerCloudApprovalGone;
+
+  /// Cloud sessions: the approval card on a session page
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t confirm that your approval reached the server. If it\'s still waiting, try again.'**
+  String get engineerCloudApproveFailed;
+
+  /// Cloud sessions: the session page menu
+  ///
+  /// In en, this message translates to:
+  /// **'Delete session'**
+  String get engineerCloudDelete;
+
+  /// Cloud sessions: confirm deleting a session
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this cloud session?'**
+  String get engineerCloudDeleteTitle;
+
+  /// Cloud sessions: confirm deleting a session
+  ///
+  /// In en, this message translates to:
+  /// **'Its messages, results and copy of the repository are deleted from AURA\'s servers. Your GitHub repository isn\'t touched.'**
+  String get engineerCloudDeleteBody;
+
+  /// Cloud sessions: deleting a session failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete this session. Try again.'**
+  String get engineerCloudDeleteFailed;
 }
 
 class _AppLocalizationsDelegate

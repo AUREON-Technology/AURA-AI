@@ -1,5 +1,5 @@
 // WP-09: the cloud variant of the session page -- a server-run turn followed by sequence number,
-// Stop, refusals in words, and the states that are not built yet (nothing is faked).
+// Stop, and refusals in words. Approving a held call has its own file (cloud_approval_test.dart).
 import 'dart:async';
 
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -22,6 +22,8 @@ class _FakeSessions implements CloudSessionsClient {
   CloudSession? session;
   Object? error;
   final archived = <String>[];
+  final deleted = <String>[];
+  Object? deleteError;
 
   @override
   Future<CloudSession> get(String id) async {
@@ -42,13 +44,24 @@ class _FakeSessions implements CloudSessionsClient {
   Future<List<CloudSession>> list() => throw UnimplementedError();
 
   @override
-  Future<void> delete(String id) => throw UnimplementedError();
+  Future<void> delete(String id) async {
+    if (deleteError != null) throw deleteError!;
+    deleted.add(id);
+  }
 
   @override
   Future<CloudClone> startClone(String id) => throw UnimplementedError();
 
   @override
   Future<CloudClone?> cloneStatus(String id) => throw UnimplementedError();
+}
+
+class _NoApprovals implements CloudApprovalsClient {
+  @override
+  Future<List<CloudApproval>> list(String sessionId) async => const [];
+
+  @override
+  Future<void> reject(String sessionId, String approvalId) => throw UnimplementedError();
 }
 
 class _FakeRuns implements CloudRunsClient {
@@ -68,7 +81,11 @@ class _FakeRuns implements CloudRunsClient {
   Completer<void>? hold;
 
   @override
-  Future<CloudRun> start({required String sessionId, required String message}) async {
+  Future<CloudRun> start({
+    required String sessionId,
+    required String message,
+    List<String> approvalIds = const [],
+  }) async {
     startCalls++;
     await startHold?.future;
     if (startError != null) throw startError!;
@@ -116,6 +133,7 @@ void main() {
       overrides: [
         cloudSessionsClientProvider.overrideWithValue(sessions ?? _FakeSessions(session: record)),
         cloudRunsClientProvider.overrideWithValue(runs),
+        cloudApprovalsClientProvider.overrideWithValue(_NoApprovals()),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.light,
@@ -328,19 +346,37 @@ void main() {
     expect(find.text('Second idea'), findsOneWidget);
   });
 
-  testWidgets('what is not built yet is said, and nothing fake stands in for it', (tester) async {
-    final runs = _FakeRuns()..pages.add(page(const [], status: 'waiting_approval', done: true));
-    await open(tester, runs: runs, first: 'Run npm install');
-    expect(find.text(_en.engineerCloudStatusWaitingApproval), findsOneWidget);
-    expect(find.byKey(const ValueKey('cloud-approval-not-yet')), findsOneWidget);
-    expect(find.text(_en.engineerCloudApprovalNotYet), findsOneWidget);
-    // Changed files and undo are built (the menu opens them): no "not available yet" sentence.
-    expect(find.byKey(const ValueKey('cloud-files-not-yet')), findsNothing);
-    expect(find.textContaining("aren't available for cloud sessions"), findsNothing);
-    // No Approve / Deny / Undo / changed-files control exists.
-    expect(find.text('Approve'), findsNothing);
-    expect(find.text('Deny'), findsNothing);
-    expect(find.textContaining('Undo'), findsNothing);
+  testWidgets('Delete asks first, then deletes the session; a failure says so', (tester) async {
+    final sessions = _FakeSessions(session: record);
+    final runs = _FakeRuns()..pages.add(page(const []));
+    await open(tester, runs: runs, sessions: sessions);
+
+    Future<void> chooseDelete() async {
+      await tester.tap(find.byKey(const ValueKey('cloud-session-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.engineerCloudDelete));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> answer(String label) async {
+      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(label)));
+      await tester.pumpAndSettle();
+    }
+
+    await chooseDelete();
+    expect(find.text(_en.engineerCloudDeleteTitle), findsOneWidget);
+    await answer(_en.cancel);
+    expect(sessions.deleted, isEmpty);
+
+    sessions.deleteError = Exception('offline');
+    await chooseDelete();
+    await answer(_en.engineerCloudDelete);
+    expect(find.text(_en.engineerCloudDeleteFailed), findsOneWidget);
+
+    sessions.deleteError = null;
+    await chooseDelete();
+    await answer(_en.engineerCloudDelete);
+    expect(sessions.deleted, ['s1']);
   });
 
   testWidgets('a session that is gone, and one that cannot be loaded, each say so', (tester) async {

@@ -18,6 +18,7 @@ __all__ = [
     "CloudAllowanceLookups",
     "GithubIdentityConnection",
     "InMemoryCloudConsent",
+    "InMemoryCloudPlans",
     "InMemorySandboxAllowance",
     "InMemorySandboxCapacity",
 ]
@@ -47,7 +48,7 @@ class GithubIdentityConnection:
 
 
 class CloudAllowanceLookups:
-    """The gate's consent, hours and capacity ports, answered by WP-05's ``CloudAllowance``
+    """The gate's plan, consent, hours and capacity ports, answered by WP-05's ``CloudAllowance``
     (``tools/cloud_limits.py``), the same object the workspace manager asks when a sandbox starts,
     so the gate and the manager cannot disagree."""
 
@@ -58,6 +59,9 @@ class CloudAllowanceLookups:
         """Tell the limits who is staff: the role is known here and nowhere below, and its
         fail-closed default is "customer"."""
         self._allowance.vouch(subject.user_id, staff=subject.by_role)
+
+    async def has_cloud_sessions(self, subject: CloudSubject) -> bool:
+        return await self._allowance.scope_for(subject.user_id) is not None
 
     async def has_current_consent(self, user_id: UserId) -> bool:
         return await self._allowance.consent_on_record(user_id)
@@ -70,6 +74,22 @@ class CloudAllowanceLookups:
 
     async def has_capacity(self, subject: CloudSubject) -> bool:
         return await self._allowance.capacity_available(subject.user_id)
+
+
+class InMemoryCloudPlans:
+    """Who has a plan with cloud sessions: nobody until :meth:`include` says so."""
+
+    def __init__(self, *users: UserId) -> None:
+        self._included = {u.value for u in users}
+
+    def include(self, user_id: UserId) -> None:
+        self._included.add(user_id.value)
+
+    def exclude(self, user_id: UserId) -> None:
+        self._included.discard(user_id.value)
+
+    async def has_cloud_sessions(self, subject: CloudSubject) -> bool:
+        return subject.user_id.value in self._included
 
 
 class InMemoryCloudConsent:
