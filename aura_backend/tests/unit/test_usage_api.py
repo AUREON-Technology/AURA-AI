@@ -329,6 +329,7 @@ class TestPlans:
             # WP-17 added the price before checkout (null while billing is off) and any running sale.
             assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
                                  "tokens_per_user_per_month", "messages_per_day", "tokens_per_user_per_day",
+                                 "coding_tokens_per_user_per_month",
                                  "hour_share_percent", "tool_daily_calls", "min_seats", "max_seats", "workspace_kinds",
                                  "price_piastres", "price_per_seat", "sale_percent"}
             assert isinstance(plan["tokens_per_user_per_month"], int)
@@ -391,5 +392,6 @@ class TestPublicPlans:
         for plan in body["plans"]:
             assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
                                  "tokens_per_user_per_month", "messages_per_day", "tokens_per_user_per_day",
+                                 "coding_tokens_per_user_per_month",
                                  "hour_share_percent", "tool_daily_calls", "min_seats", "max_seats", "workspace_kinds",
                                  "price_piastres", "price_per_seat", "sale_percent"}
