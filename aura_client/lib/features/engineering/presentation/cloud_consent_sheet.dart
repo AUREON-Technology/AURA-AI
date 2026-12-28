@@ -1,12 +1,11 @@
 /// The cloud sessions notice (ADR-072 decision 6): shown before the first cloud session, because the
 /// *server* then runs and keeps the person's code.
 ///
-/// **The wording is pending the owner's approval.** It is a legal and privacy text that ADR-072
-/// deliberately does not supply, so [engineerCloudConsentBody] is a neutral placeholder and the
-/// sheet never lets anyone agree to it: while the server says `notice_is_placeholder`, or requires
-/// a version other than [kCloudConsentNoticeVersion], the sheet says so and offers no Agree.
-/// To go live the owner supplies the wording, which replaces `engineerCloudConsentBody` (en and ar)
-/// together with [kCloudConsentNoticeVersion] and the server's version and placeholder flag.
+/// The app carries the text ([cloudConsentPoints]) for one version, [kCloudConsentNoticeVersion]. While
+/// the server requires another version, or says it has no approved wording (`notice_is_placeholder`),
+/// the sheet says so and offers no Agree: nobody can agree to words they were not shown. Changing the
+/// text means changing it in both languages with this version and the server's
+/// `CLOUD_CONSENT_NOTICE_VERSION` in the same commit, and everyone is asked again.
 library;
 
 import 'package:flutter/material.dart';
@@ -16,10 +15,18 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// The version of the notice text this app carries. PENDING OWNER WORDING: it equals the server's
-/// placeholder version (`CLOUD_CONSENT_NOTICE_VERSION`) on purpose, and agreement is refused while the server calls its notice a
-/// placeholder, so this app cannot record consent to words nobody approved.
-const kCloudConsentNoticeVersion = 'placeholder-0';
+/// The version of the notice text this app carries: the server's `CLOUD_CONSENT_NOTICE_VERSION`.
+const kCloudConsentNoticeVersion = '2026-12-28';
+
+/// The notice, one point to a line.
+List<String> cloudConsentPoints(AppLocalizations l10n) => [
+      l10n.engineerCloudConsentPointWhere,
+      l10n.engineerCloudConsentPointCopy,
+      l10n.engineerCloudConsentPointRead,
+      l10n.engineerCloudConsentPointModels,
+      l10n.engineerCloudConsentPointKept,
+      l10n.engineerCloudConsentPointWithdraw,
+    ];
 
 /// Shows the notice; true when the person agreed and the server recorded it.
 Future<bool> showCloudConsentSheet(BuildContext context) async {
@@ -53,6 +60,8 @@ class _CloudConsentSheetState extends ConsumerState<CloudConsentSheet> {
     });
     try {
       await ref.read(cloudConsentClientProvider).accept(kCloudConsentNoticeVersion);
+      // Settings shows the way to withdraw from now on.
+      ref.invalidate(cloudConsentProvider);
       if (mounted) Navigator.of(context).pop(true);
     } on CloudConsentVersionMismatch {
       if (mounted) setState(() => _consent = ref.read(cloudConsentClientProvider).fetch());
@@ -89,7 +98,29 @@ class _CloudConsentSheetState extends ConsumerState<CloudConsentSheet> {
               children: [
                 Text(l10n.engineerCloudConsentTitle, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: AuraSpacing.md),
-                Text(l10n.engineerCloudConsentBody, key: const ValueKey('cloud-consent-body')),
+                Column(
+                  key: const ValueKey('cloud-consent-body'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final point in cloudConsentPoints(l10n))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const ExcludeSemantics(
+                              child: Padding(
+                                padding: EdgeInsets.only(top: 7),
+                                child: Icon(Icons.circle, size: 6),
+                              ),
+                            ),
+                            const SizedBox(width: AuraSpacing.sm),
+                            Expanded(child: Text(point)),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
                 if (blocked != null) ...[
                   const SizedBox(height: AuraSpacing.md),
                   Text(blocked, key: const ValueKey('cloud-consent-blocked')),

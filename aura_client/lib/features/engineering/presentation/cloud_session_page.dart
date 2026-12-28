@@ -6,8 +6,9 @@
 /// and never in Copilot's conversations, so opening one cannot change Copilot's open chat or persona
 /// (UX-003).
 ///
-/// What is **not built yet** is said in words and nothing stands in for it: approving a held action
-/// (WP-06). Changed files and undo are reached from the page's menu (`/engineer-cloud-files/:id`).
+/// A held action is approved or denied here (`cloud_approval_section.dart`); approving starts a new
+/// server-run turn, which the page follows like any other. Changed files and undo are reached from the
+/// page's menu (`/engineer-cloud-files/:id`).
 library;
 
 import 'dart:async';
@@ -24,6 +25,7 @@ import 'package:aura_client/features/chat/presentation/widgets/step_log_panel.da
 import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import 'cloud_approval_section.dart';
 import 'cloud_refusal.dart';
 import 'engineer_composer.dart';
 import 'engineer_session_header.dart';
@@ -107,6 +109,9 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
   bool _gap = false;
   bool _lost = false;
 
+  /// The calls the followed turn ended holding, in full, by approval id.
+  Map<String, PendingToolCall> _held = const {};
+
   /// The server's status for the session, once a run has told us; else the record's.
   String? _status;
   String? _notice;
@@ -148,8 +153,31 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
 
   Future<void> _send([String? override]) async {
     final text = (override ?? _controller.text).trim();
-    if (text.isEmpty || _running || _starting) return;
+    if (text.isEmpty) return;
+    final started = await _start(message: text);
+    if (!mounted) return;
+    if (started) {
+      if (override == null) setState(_controller.clear);
+    } else if (override != null) {
+      // The text stays in the composer on every refusal.
+      setState(() => _controller.text = override);
+    }
+  }
+
+  /// Approves held calls: the server resumes the turn that held them with its own message, so nothing is
+  /// added to the transcript as the person's words.
+  Future<void> _approve(List<String> approvalIds) async {
+    if (approvalIds.isEmpty) return;
+    await _start(message: 'approve', approvalIds: approvalIds);
+  }
+
+  /// Starts a server-run turn and follows it. False when the server did not start one; the reason is then
+  /// in [_notice].
+  Future<bool> _start({required String message, List<String> approvalIds = const []}) async {
+    if (_running || _starting) return false;
+    final approving = approvalIds.isNotEmpty;
     final l10n = context.l10n;
+    final failed = approving ? l10n.engineerCloudApproveFailed : l10n.engineerCloudCreateFailed;
     _starting = true;
     setState(() {
       _notice = null;
@@ -157,20 +185,23 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     });
     final CloudRun run;
     try {
-      run = await ref.read(cloudRunsClientProvider).start(sessionId: widget.sessionId, message: text);
+      run = await ref.read(cloudRunsClientProvider).start(
+            sessionId: widget.sessionId,
+            message: message,
+            approvalIds: approvalIds,
+          );
     } on AuraApiError catch (e) {
       _starting = false;
-      if (!mounted) return;
-      // The text stays in the composer on every refusal.
-      if (override != null) _controller.text = override;
+      if (!mounted) return false;
       // 409 `turn_in_progress` carries the run that holds the session: follow it, so the person
       // sees that turn instead of only being told it exists. The message is not sent.
       final busyRun = e.error == 'turn_in_progress' ? e.details['run_id']?.toString() : null;
       setState(() {
         _notice = switch (e.error) {
-          'turn_in_progress' => l10n.engineerCloudBusy,
+          // An approval has no message to keep, so it gets its own words.
+          'turn_in_progress' when !approving => l10n.engineerCloudBusy,
           'server_run_disabled' || 'server_run_unsupported' => l10n.engineerCloudServerRunOff,
-          _ => cloudRefusalTextFor(l10n, e) ?? l10n.engineerCloudCreateFailed,
+          _ => cloudRefusalTextFor(l10n, e) ?? failed,
         };
         if (busyRun != null && busyRun.isNotEmpty) {
           _busyNotice = true;
@@ -178,22 +209,21 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
         }
       });
       if (busyRun != null && busyRun.isNotEmpty) unawaited(_follow());
-      return;
+      return false;
     } catch (_) {
       _starting = false;
-      if (!mounted) return;
-      if (override != null) _controller.text = override;
-      setState(() => _notice = l10n.engineerCloudCreateFailed);
-      return;
+      if (!mounted) return false;
+      setState(() => _notice = failed);
+      return false;
     }
     _starting = false;
-    if (!mounted) return;
-    if (override == null) _controller.clear();
+    if (!mounted) return true;
     setState(() {
-      _lines.add(_Line(true, text));
+      if (!approving) _lines.add(_Line(true, message));
       _beginFollowing(run.runId);
     });
     unawaited(_follow());
+    return true;
   }
 
   /// Points the page at [runId] with an empty reply line for its frames, from the start of the run.
@@ -204,6 +234,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     _running = true;
     _status = 'running';
     _gap = false;
+    _held = const {};
   }
 
   /// Reads the run's frames after the last one seen until it ends. Safe to start again after a
@@ -235,6 +266,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
             }
           });
           ref.invalidate(cloudSessionProvider(widget.sessionId));
+          ref.invalidate(cloudSessionApprovalsProvider(widget.sessionId));
           return;
         }
         if (page.frames.isEmpty) await Future<void>.delayed(widget.pollGap);
@@ -271,6 +303,15 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
       // A step as it starts and ends: one row per `step_id`, updated in place, exactly as chat does.
       case 'step':
         if (reply != null) upsertStep(reply.steps, TurnStep.fromJson(frame.data));
+      // The turn ended holding calls: the approval card shows them whole.
+      case 'done':
+        final calls = frame.data['pending_tool_calls'];
+        _held = {
+          for (final raw in (calls is List ? calls : const []))
+            if (raw is Map)
+              if (PendingToolCall.fromJson(Map<String, dynamic>.from(raw)) case final call when call.canConfirm)
+                call.approvalId!: call,
+        };
       // `actions`, `citations`, the loop's own frames and any type this app does not know are
       // ignored rather than guessed at: nothing is shown that the server did not say in text.
       default:
@@ -287,6 +328,29 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     } catch (_) {
       // The turn may still be running; the next events page says how it ended.
       if (mounted) setState(() => _notice = context.l10n.engineerCloudStopFailed);
+    }
+  }
+
+  /// Deletes the session with its messages, results and workspace (the notice promises the person can).
+  Future<void> _confirmAndDelete(NavigatorState nav) async {
+    final l10n = context.l10n;
+    final confirmed = await AuraDialog.show<bool>(
+      context: context,
+      title: l10n.engineerCloudDeleteTitle,
+      confirmLabel: l10n.engineerCloudDelete,
+      cancelLabel: l10n.cancel,
+      confirmDestructive: true,
+      onConfirm: () => Navigator.of(context, rootNavigator: true).pop(true),
+      child: Text(l10n.engineerCloudDeleteBody, style: Theme.of(context).textTheme.bodyMedium),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(cloudSessionsClientProvider).delete(widget.sessionId);
+      if (!mounted) return;
+      ref.invalidate(cloudSessionsListProvider);
+      if (nav.canPop()) nav.pop();
+    } catch (_) {
+      if (mounted) setState(() => _notice = l10n.engineerCloudDeleteFailed);
     }
   }
 
@@ -503,6 +567,10 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                   return;
                 }
                 final nav = Navigator.of(context);
+                if (value == 'delete') {
+                  await _confirmAndDelete(nav);
+                  return;
+                }
                 try {
                   await ref.read(cloudSessionsClientProvider).archive(widget.sessionId);
                   if (nav.canPop()) nav.pop();
@@ -513,6 +581,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
               itemBuilder: (_) => [
                 PopupMenuItem(value: 'files', child: Text(l10n.engineerChangedFilesTitle)),
                 PopupMenuItem(value: 'archive', child: Text(l10n.engineerCloudArchive)),
+                PopupMenuItem(value: 'delete', child: Text(l10n.engineerCloudDelete)),
               ],
             ),
         ],
@@ -592,9 +661,22 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                           ),
                         ),
                       if (_gap) Text(l10n.engineerCloudGap, key: const ValueKey('cloud-gap')),
-                      // What is not built yet, said plainly (nothing is faked in its place).
-                      if (status == 'waiting_approval')
-                        _note(l10n.engineerCloudApprovalNotYet, const ValueKey('cloud-approval-not-yet')),
+                      if (record != null && !record.archived && !_running)
+                        CloudApprovalSection(
+                          sessionId: widget.sessionId,
+                          waiting: status == 'waiting_approval',
+                          held: _held,
+                          onApprove: _approve,
+                          onDenied: () => setState(() {
+                            _status = 'stopped';
+                            _notice = l10n.engineerCloudApprovalDenied;
+                          }),
+                          onCheckAgain: () {
+                            setState(() => _status = null);
+                            ref.invalidate(cloudSessionProvider(widget.sessionId));
+                            ref.invalidate(cloudSessionApprovalsProvider(widget.sessionId));
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -620,11 +702,6 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
             ),
     );
   }
-
-  Widget _note(String text, Key key) => Padding(
-        padding: const EdgeInsets.only(top: AuraSpacing.sm),
-        child: Text(text, key: key, style: Theme.of(context).textTheme.bodySmall),
-      );
 
   Widget _loadFailed(Object error) {
     final l10n = context.l10n;

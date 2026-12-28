@@ -168,6 +168,13 @@ void main() {
     expect(agentFetches, greaterThan(before), reason: 'Check again asks the server again');
   });
 
+  testWidgets('a plan without cloud sessions (Free) says which plans have them, and offers nothing to press',
+      (tester) async {
+    await open(tester, execution: _exec(reason: 'cloud_not_in_plan'));
+    expect(find.text(_en.engineerCloudReasonPlan), findsOneWidget);
+    expect(cloudEnabled(tester), isFalse);
+  });
+
   testWidgets('consent needed: the row opens the notice; a placeholder notice cannot be agreed to', (tester) async {
     final consent = _FakeConsent(); // the server still calls its notice a placeholder
     await open(tester, execution: _exec(reason: 'cloud_consent_required', consent: true), consent: consent);
@@ -176,7 +183,9 @@ void main() {
 
     await tester.tap(cloudRow());
     await tester.pumpAndSettle();
-    expect(find.text(_en.engineerCloudConsentBody), findsOneWidget);
+    for (final point in cloudConsentPoints(_en)) {
+      expect(find.text(point), findsOneWidget);
+    }
     expect(find.text(_en.engineerCloudConsentPending), findsOneWidget);
     expect(tester.widget<AuraButton>(find.byKey(const ValueKey('cloud-consent-agree'))).onPressed, isNull);
     expect(consent.accepted, isEmpty);
@@ -264,7 +273,12 @@ void main() {
   test('every cloud string has an Arabic translation that is not the English one', () {
     final ar = AppLocalizationsAr();
     expect(ar.engineerCloudReasonHours, isNot(_en.engineerCloudReasonHours));
-    expect(ar.engineerCloudConsentBody, isNot(_en.engineerCloudConsentBody));
+    final points = cloudConsentPoints(ar), english = cloudConsentPoints(_en);
+    expect(points, hasLength(english.length));
+    for (final (i, point) in points.indexed) {
+      expect(point, isNot(english[i]));
+    }
+    expect(ar.engineerCloudReasonPlan, isNot(_en.engineerCloudReasonPlan));
     expect(ar.engineerCloudExistingSession('acme/api'), contains('acme/api'));
   });
 }

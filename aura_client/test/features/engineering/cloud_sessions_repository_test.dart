@@ -163,6 +163,39 @@ void main() {
     });
   });
 
+  group('CloudApprovalsClient', () {
+    test('list reads the cards and leaves out what it cannot read; reject names the call', () async {
+      final container = containerWith((r) async => http.Response(
+          jsonEncode(r.method == 'POST'
+              ? {'status': 'rejected'}
+              : {
+                  'session_id': 'abc',
+                  'approvals': [
+                    {
+                      'approval_id': 'apr.t.1',
+                      'tool': 'git_push',
+                      'state': 'pending',
+                      'turn_id': 't1',
+                      'expires_at': '2026-12-29T15:30:00+00:00',
+                    },
+                    {'approval_id': 'apr.t.0', 'tool': 'run_command', 'state': 'expired'},
+                    {'tool': 'no id'},
+                    'nonsense',
+                  ],
+                }),
+          200));
+      final client = container.read(cloudApprovalsClientProvider);
+      final rows = await client.list('abc');
+      expect(rows.map((a) => (a.approvalId, a.isPending)), [('apr.t.1', true), ('apr.t.0', false)]);
+      expect(rows.first.expiresAt, DateTime.utc(2026, 12, 29, 15, 30));
+      await client.reject('abc', 'apr.t.1');
+      expect(requests.map((r) => '${r.method} ${r.url.path}'), [
+        'GET /api/v3/cloud/sessions/abc/approvals',
+        'POST /api/v3/cloud/sessions/abc/approvals/apr.t.1/reject',
+      ]);
+    });
+  });
+
   group('CloudRunsClient', () {
     test('start sends detach=true on the engineer persona and returns the run id from X-Run-Id', () async {
       final container = containerWith((_) async => http.Response('', 200, headers: {'x-run-id': 'run1'}));
@@ -175,6 +208,18 @@ void main() {
       expect(body['session_id'], 'abc');
       expect(body['agent'], 'engineer');
       expect(body['message'], 'fix it');
+      expect(body['approval_ids'], isEmpty);
+    });
+
+    test('approving is the same detached turn carrying the approval ids', () async {
+      final container = containerWith((_) async => http.Response('', 200, headers: {'x-run-id': 'run2'}));
+      await container
+          .read(cloudRunsClientProvider)
+          .start(sessionId: 'abc', message: 'approve', approvalIds: ['apr.t.1', 'apr.t.2']);
+      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(body['detach'], isTrue);
+      expect(body['session_id'], 'abc');
+      expect(body['approval_ids'], ['apr.t.1', 'apr.t.2']);
     });
 
     test('a server that streams attached (no X-Run-Id) is refused, never passed off as server-run', () async {
@@ -189,6 +234,7 @@ void main() {
       for (final (status, code) in [
         (409, 'turn_in_progress'),
         (400, 'server_run_disabled'),
+        (403, 'cloud_not_in_plan'),
         (403, 'github_not_connected'),
         (403, 'cloud_consent_required'),
         (429, 'sandbox_hours_exhausted'),

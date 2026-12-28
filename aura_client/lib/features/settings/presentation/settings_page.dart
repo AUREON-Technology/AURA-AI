@@ -6,6 +6,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
+import 'package:aura_client/features/engineering/presentation/cloud_consent_tile.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show NotificationBellIcon;
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
@@ -305,6 +306,7 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => openSettingsPage(context, '/github-connect', inPane: true),
           ),
         const EngineerConsentTile(),
+        if (ref.watch(cloudConsentGivenProvider)) const CloudConsentTile(),
       ]),
       ...settingsSection(l10n.settingsSectionSystem, [
         if (settingsRouted('/models'))

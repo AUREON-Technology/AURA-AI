@@ -8570,10 +8570,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerCloudConsentTitle => 'إشعار جلسات السحابة';
 
   @override
-  String get engineerCloudConsentBody =>
-      '[نص الإشعار في انتظار موافقة المالك — ده نص مؤقت، مش الإشعار.]';
-
-  @override
   String get engineerCloudConsentPending =>
       'نص الإشعار ده لسه ما اتوافقش عليه، فمش هينفع نفعّل جلسات السحابة.';
 
@@ -8607,10 +8603,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudStatusExpired => 'انتهت';
-
-  @override
-  String get engineerCloudApprovalNotYet =>
-      'الجلسة دي مستنية موافقة. الموافقة من السحابة لسه مش متاحة، فمش هتكمل.';
 
   @override
   String get engineerCloudMessageHint => 'ابعت رسالة للجلسة دي…';
@@ -12123,4 +12115,91 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatContinueLast => 'كمّل آخر محادثة';
+
+  @override
+  String get engineerCloudReasonPlan => 'جلسات السحابة بتيجي مع Pro وTeam';
+
+  @override
+  String get engineerCloudConsentPointWhere =>
+      'جلسات السحابة بتشتغل على سيرفرات AURA، مش على الكمبيوتر بتاعك.';
+
+  @override
+  String get engineerCloudConsentPointCopy =>
+      'AURA بتنسخ مشروع GitHub اللي بتختاره في مساحة خاصة في الولايات المتحدة.';
+
+  @override
+  String get engineerCloudConsentPointRead =>
+      'سيرفر AURA يقدر يقرا الكود والرسايل والنتايج، لأنه محتاجهم عشان ينفّذ الشغل.';
+
+  @override
+  String get engineerCloudConsentPointModels =>
+      'أجزاء من الكود بتروح لنماذج الذكاء اللي AURA بتستخدمها، ومنها Claude من Anthropic.';
+
+  @override
+  String get engineerCloudConsentPointKept =>
+      'المساحة اللي مش مستخدمة بتتمسح بعد 72 ساعة. وسجل الجلسة بيتمسح بعد 30 يوم من آخر استخدام، أو لما تمسحها.';
+
+  @override
+  String get engineerCloudConsentPointWithdraw =>
+      'تقدر تسحب الموافقة في أي وقت من الإعدادات.';
+
+  @override
+  String get engineerCloudConsentStatusOn => 'إشعار جلسات السحابة: موافق عليه';
+
+  @override
+  String get engineerCloudConsentStatusOnSubtitle =>
+      'سيرفرات AURA تقدر تنسخ وتشغّل المشاريع اللي بتختارها';
+
+  @override
+  String get engineerCloudConsentWithdrawTitle => 'توقف استخدام جلسات السحابة؟';
+
+  @override
+  String get engineerCloudConsentWithdrawBody =>
+      'جلسات السحابة هتقف لحد ما توافق تاني. الجلسات الموجودة هتفضل لحد ما تمسحها أو تنتهي.';
+
+  @override
+  String get engineerCloudConsentWithdrawn =>
+      'اتسحبت الموافقة. جلسات السحابة هتسألك تاني قبل ما تشغّل أي حاجة.';
+
+  @override
+  String get engineerCloudApprovalLoadFailed =>
+      'مقدرناش نعرض الجلسة مستنية إيه.';
+
+  @override
+  String engineerCloudApprovalTools(String tools) {
+    return 'مستنية تشغّل: $tools';
+  }
+
+  @override
+  String get engineerCloudApprovalDenied =>
+      'إنت رفضت. مفيش حاجة اتنفّذت. ابعت رسالة عشان تكمّل.';
+
+  @override
+  String get engineerCloudApprovalElsewhere =>
+      'اتوافق على ده من جهاز تاني. اتأكد تاني عشان تشوف النتيجة.';
+
+  @override
+  String get engineerCloudApprovalExpired =>
+      'الموافقة دي انتهت. مفيش حاجة اتنفّذت. ابعت رسالة عشان تطلب تاني.';
+
+  @override
+  String get engineerCloudApprovalGone =>
+      'مفيش حاجة مستنية دلوقتي. ابعت رسالة عشان تكمّل.';
+
+  @override
+  String get engineerCloudApproveFailed =>
+      'مش متأكدين إن موافقتك وصلت للسيرفر. لو لسه مستنية، جرّب تاني.';
+
+  @override
+  String get engineerCloudDelete => 'امسح الجلسة';
+
+  @override
+  String get engineerCloudDeleteTitle => 'تمسح جلسة السحابة دي؟';
+
+  @override
+  String get engineerCloudDeleteBody =>
+      'رسايلها ونتايجها ونسخة المشروع بيتمسحوا من سيرفرات AURA. مشروعك على GitHub مش هيتلمس.';
+
+  @override
+  String get engineerCloudDeleteFailed => 'مقدرناش نمسح الجلسة دي. جرّب تاني.';
 }

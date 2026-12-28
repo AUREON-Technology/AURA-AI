@@ -7,6 +7,7 @@ library;
 const kCloudRefusalCodes = {
   'engineer_not_entitled',
   'cloud_unavailable',
+  'cloud_not_in_plan',
   'github_not_connected',
   'cloud_consent_required',
   'sandbox_hours_exhausted',

@@ -273,6 +273,82 @@ final cloudConsentClientProvider = Provider<CloudConsentClient>(
   (ref) => CloudConsentClient(ref.read(auraApiClientProvider)),
 );
 
+/// The person's answer to the cloud notice, for the row in Settings that withdraws it.
+final cloudConsentProvider = FutureProvider.autoDispose<CloudConsent>(
+  (ref) => ref.read(cloudConsentClientProvider).fetch(),
+  retry: (_, _) => null,
+);
+
+/// One held call of a cloud session, as `GET /cloud/sessions/{id}/approvals` lists it: which tool, and
+/// what became of it. Never the arguments ([serverApprovalPreviewProvider] says what it would do).
+class CloudApproval {
+  const CloudApproval({
+    required this.approvalId,
+    required this.tool,
+    required this.state,
+    this.turnId,
+    this.expiresAt,
+  });
+
+  static CloudApproval? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['approval_id']?.toString() ?? '';
+    final state = raw['state']?.toString() ?? '';
+    if (id.isEmpty || state.isEmpty) return null;
+    return CloudApproval(
+      approvalId: id,
+      tool: raw['tool']?.toString() ?? '',
+      state: state,
+      turnId: raw['turn_id']?.toString(),
+      expiresAt: DateTime.tryParse(raw['expires_at']?.toString() ?? ''),
+    );
+  }
+
+  final String approvalId;
+  final String tool;
+
+  /// `pending`, `approved`, `rejected`, `expired` or `superseded`.
+  final String state;
+  final String? turnId;
+  final DateTime? expiresAt;
+
+  bool get isPending => state == 'pending';
+}
+
+/// A cloud session's held calls (KAN-336). Approving is not here: it is a new server-run turn
+/// ([CloudRunsClient.start] with `approvalIds`), because the approval is released by resuming the turn
+/// that held it.
+class CloudApprovalsClient {
+  CloudApprovalsClient(this._api);
+
+  final AuraApiClient _api;
+
+  static String _path(String sessionId) =>
+      '${CloudSessionsClient.base}/${Uri.encodeComponent(sessionId)}/approvals';
+
+  /// Newest first.
+  Future<List<CloudApproval>> list(String sessionId) async {
+    final body = await _api.json(method: 'GET', path: _path(sessionId));
+    final rows = body['approvals'];
+    return (rows is List ? rows : const []).map(CloudApproval.tryParse).whereType<CloudApproval>().toList();
+  }
+
+  /// Refuses one held call, which discards its whole turn. Throws [AuraApiError] 409 when it was already
+  /// decided or has expired.
+  Future<void> reject(String sessionId, String approvalId) async {
+    await _api.json(method: 'POST', path: '${_path(sessionId)}/${Uri.encodeComponent(approvalId)}/reject');
+  }
+}
+
+final cloudApprovalsClientProvider = Provider<CloudApprovalsClient>(
+  (ref) => CloudApprovalsClient(ref.read(auraApiClientProvider)),
+);
+
+final cloudSessionApprovalsProvider = FutureProvider.autoDispose.family<List<CloudApproval>, String>(
+  (ref, sessionId) => ref.read(cloudApprovalsClientProvider).list(sessionId),
+  retry: (_, _) => null,
+);
+
 /// A started server-run turn.
 class CloudRun {
   const CloudRun(this.runId);
@@ -347,12 +423,19 @@ class CloudRunsClient {
   /// the run (the response headers carry `X-Run-Id`); the follower connection is dropped, which by
   /// design never stops the turn.
   ///
+  /// With [approvalIds] the turn is the held one resumed: the server runs the calls it stored, with the
+  /// held turn's own message in place of [message].
+  ///
   /// Throws [AuraApiError]: 409 `turn_in_progress` (its `details`/body carry the running `run_id`),
   /// 400 `server_run_disabled`, or one of [kCloudRefusalCodes].
-  Future<CloudRun> start({required String sessionId, required String message}) async {
+  Future<CloudRun> start({
+    required String sessionId,
+    required String message,
+    List<String> approvalIds = const [],
+  }) async {
     final backend = _ref.read(backendUrlProvider);
     final body = {
-      ...chatStreamBody(message: message, sessionId: sessionId, agentId: 'engineer'),
+      ...chatStreamBody(message: message, sessionId: sessionId, agentId: 'engineer', approvalIds: approvalIds),
       'detach': true,
     };
     final ownsClient = _http == null;

@@ -10,6 +10,7 @@ import 'package:aura_client/l10n/l10n.dart';
 String cloudRefusalText(AppLocalizations l10n, String? code) => switch (code) {
       'engineer_not_entitled' => l10n.engineerCloudReasonNotEntitled,
       'cloud_unavailable' => l10n.engineerCloudReasonUnavailable,
+      'cloud_not_in_plan' => l10n.engineerCloudReasonPlan,
       'github_not_connected' => l10n.engineerCloudReasonGithub,
       'cloud_consent_required' => l10n.engineerCloudReasonConsent,
       'sandbox_hours_exhausted' => l10n.engineerCloudReasonHours,
@@ -18,12 +19,13 @@ String cloudRefusalText(AppLocalizations l10n, String? code) => switch (code) {
     };
 
 /// The sentence for a failed cloud call: the refusal's words when the server answered with one of
-/// the six codes, else null (the caller shows its own "could not" line).
+/// the codes, else null (the caller shows its own "could not" line).
 String? cloudRefusalTextFor(AppLocalizations l10n, Object error) {
   if (error is! AuraApiError) return null;
   return switch (error.error) {
     'engineer_not_entitled' ||
     'cloud_unavailable' ||
+    'cloud_not_in_plan' ||
     'github_not_connected' ||
     'cloud_consent_required' ||
     'sandbox_hours_exhausted' ||
