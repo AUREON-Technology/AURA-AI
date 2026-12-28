@@ -282,6 +282,7 @@ def build_delegation_tools(
                 scope.level if (scope := current_data_scope()) is not None else None),
             # The sub-turn's tokens are the same person's: they count against their plan too.
             on_tokens=(context.metadata or {}).get("on_tokens"),
+            on_coding_tokens=(context.metadata or {}).get("on_coding_tokens"),
             admit_child=(context.metadata or {}).get("admit_child"),
         )
 

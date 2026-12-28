@@ -566,11 +566,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         if inbox is None or caller.is_service or not details.get("limit"):
             return
         window = details.get("resets_at") or container.clock.now().date().isoformat()
+        # Coding tokens and chat tokens refill at the same moment and are two notes.
+        scope = {"scope": details["scope"]} if details.get("scope") else {}
         try:
             await inbox.notify(
                 caller.user_id, "usage_limit_reached",
-                {"limit": details["limit"], "plan": details.get("plan"), "resets_at": details.get("resets_at")},
-                dedupe_key=f"limit:{details['limit']}:{details.get('plan')}:{window}",
+                {"limit": details["limit"], "plan": details.get("plan"), "resets_at": details.get("resets_at"),
+                 **scope},
+                dedupe_key=":".join(["limit", details["limit"], *scope.values(), str(details.get("plan")), window]),
             )
         except Exception:  # noqa: BLE001 -- the 402 must still reach the caller
             logger.debug("could not notify about a plan limit", exc_info=True)
@@ -602,13 +605,25 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             if "engineer_agent" in turn.capabilities or ENGINEER_VIA_PLAN in turn.capabilities:
                 turn = replace(turn, capabilities=tuple(
                     c for c in turn.capabilities if c not in ("engineer_agent", ENGINEER_VIA_PLAN)))
+        user = caller.user_id.value
+        # The same question the kernel asks when it charges the turn: without the capability the Engineer's
+        # name is answered by the assistant, whose tokens are the chat's, so it is held to those.
+        coding = agent == "engineer" and "engineer_agent" in turn.capabilities
+        if not coding and not turn.approval_ids and "engineer_agent" in turn.capabilities \
+                and not await plans.coding_left(workspace_id, user):
+            # The month's coding tokens are used: an "auto" turn is not routed to the Engineer and
+            # nothing here can delegate to it, so the person is answered by chat, which goes on. A
+            # turn that continues held work keeps the capability it was held with.
+            turn = replace(turn, capabilities=tuple(
+                c for c in turn.capabilities if c not in ("engineer_agent", ENGINEER_VIA_PLAN)))
         try:
-            # A workspace over its seats or storage is read-only (D-BILL-5/6). Then tokens: a person
-            # over their monthly tokens must not use up a message too.
+            # A workspace over its seats is read-only (D-BILL-5). Then tokens: a person over their
+            # tokens must not use up a message too. An Engineer turn is held to the coding tokens
+            # where the plan has them, never to the chat's.
             await plans.require_within_limits(workspace_id)
-            user = caller.user_id.value
-            period = await plans.admit_tokens(workspace_id, user)
-            reservation = await plans.admit_message(workspace_id)
+            period = await plans.admit_tokens(
+                workspace_id, user, coding=coding, resuming=bool(turn.approval_ids))
+            reservation = await plans.admit_message(workspace_id, user)
         except PlanLimitError as exc:
             await notify_plan_limit(caller, exc)
             raise
@@ -621,8 +636,21 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         # the two callables when it runs (KAN-197), which the callables themselves cannot do.
         return reservation, replace(
             turn, on_tokens=count_tokens, admit_child=admit_child,
+            on_coding_tokens=plans.coding_hook(workspace_id, user, period),
             plan_charge={"workspace_id": workspace_id, "period": period},
         )
+
+    async def plan_notice(turn: Any) -> dict | None:
+        """What to tell a person whose allowance is nearly used, with the answer that brought them there
+        (2026-12-28), or ``None``. Never raises: an answer must not fail for its notice."""
+        charge = getattr(turn, "plan_charge", None)
+        if plans is None or not charge:
+            return None
+        try:
+            return await plans.near_limit(charge["workspace_id"], turn.user_id.value)
+        except Exception:  # noqa: BLE001
+            logger.warning("could not check how much of a plan is left", exc_info=True)
+            return None
 
     async def engineer_granted(caller: Principal) -> bool:
         """Whether the caller has the Engineer outside a turn: by role (``granted``) or, with
@@ -1200,8 +1228,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 headers={"Retry-After": str(retry_after)} if retry_after else None,
             )
 
+        notice = await plan_notice(turn)
         return JSONResponse(
             content={
+                # Additive (2026-12-28), only when an allowance is nearly used.
+                **({"plan_notice": notice} if notice is not None else {}),
                 "message": result.text,
                 "citations": list(result.citations),
                 # The citations as readable cards, cited first (2026-12-20); additive.
@@ -1335,7 +1366,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                 await notify_plan_limit(caller, exc)
                 raise
             count_tokens, _admit_child = plans.charge_hooks(workspace_id, caller.user_id.value, period)
-            turn = replace(turn, on_tokens=count_tokens)
+            turn = replace(turn, on_tokens=count_tokens, on_coding_tokens=plans.coding_hook(
+                workspace_id, caller.user_id.value, period))
         result = await container.kernel.revise_held_plan(turn)
         body = result.as_dict()
         if "approval_ids" in result.extra:
@@ -1386,17 +1418,23 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
         async def events() -> AsyncIterator[bytes]:
             counted = False
+            # Looked up while the answer is written, so its last frame does not wait for it. What this
+            # very answer used is only counted after ``done``, so the tokens in it are as of now.
+            notice_task = asyncio.create_task(plan_notice(turn))
             try:
                 async for frame in container.kernel.stream(turn):
                     event = frame.get("type", "message")
                     if event in ("token", "done"):
                         counted = True
+                    if event == "done" and (notice := await notice_task) is not None:
+                        frame = {**frame, "plan_notice": notice}
                     yield f"event: {event}\ndata: {json.dumps(frame)}\n\n".encode()
             except Exception as exc:  # pragma: no cover - defensive
                 logger.exception("stream failed")
                 payload_ = {"type": "error", "error": "internal_error", "message": type(exc).__name__}
                 yield f"event: error\ndata: {json.dumps(payload_)}\n\n".encode()
             finally:
+                notice_task.cancel()
                 # The message counts once the first token frame is sent (or the turn reaches
                 # `done` without one): the person has had an answer, so a failure or a client
                 # gone after that point keeps it counted (F6). Only a turn that fails, errors or

@@ -13,7 +13,8 @@ a plan may also give a daily allowance of messages and of tokens, refilled at mi
 ``AURA_LIMITS_DAY_TZ`` (UTC by default), and let any one clock hour use at most
 ``hour_share_percent`` of that day. The month stays as an outer ceiling. The same counters hold all
 three, told apart by their period text: ``2026-12`` (month), ``2026-12-20`` (day) and
-``2026-12-20T14`` (hour).
+``2026-12-20T14`` (hour). The month turns in the same zone as the day (2026-12-28), so on the 1st both
+open together.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ __all__ = [
     "TokenLimitOverride",
     "PlanLimitOverride",
     "PLAN_LIMIT_FIELDS",
+    "CODING_LIMIT_FIELD",
     "PlanToolCap",
     "PLAN_CAPPABLE_TOOLS",
     "DEFAULT_CATALOGUE",
@@ -43,6 +45,8 @@ __all__ = [
     "load_catalogue",
     "monthly_message_limit",
     "token_metric",
+    "coding_token_metric",
+    "member_messages_metric",
     "period_for",
     "period_resets_at",
     "GENERATED_KINDS",
@@ -115,6 +119,10 @@ class PlanLimits:
     #: The most of a day's allowance one clock hour may use, in percent (1-99). 0 or 100: no hourly
     #: limit. What an hour leaves unused stays in the day's total.
     hour_share_percent: int = 0
+    #: Tokens each member may use a month in Engineer turns, counted apart from chat (2026-12-28,
+    #: docs/plans/usable-plan-limits_plan.md). ``None`` (the default, and every built-in plan until the
+    #: owner sets a figure): coding counts against the chat tokens, as before. 0: its own count, no limit.
+    coding_tokens_per_user_per_month: int | None = None
 
     def tool_daily_cap(self, tool: str) -> int | None:
         for name, calls in self.tool_daily_calls:
@@ -147,6 +155,9 @@ PLAN_LIMIT_FIELDS: tuple[str, ...] = (
     "messages_per_month", "tokens_per_user_per_month",
 )
 
+#: The one figure that may also be "not set": ``None`` means coding shares the chat tokens.
+CODING_LIMIT_FIELD = "coding_tokens_per_user_per_month"
+
 
 @dataclass(frozen=True, slots=True)
 class PlanLimitOverride:
@@ -161,9 +172,12 @@ class PlanLimitOverride:
     tokens_per_user_per_month: int
     updated_at: datetime
     updated_by: str
+    #: ``None``: coding shares the chat tokens (``PlanLimits.coding_tokens_per_user_per_month``).
+    coding_tokens_per_user_per_month: int | None = None
 
-    def figures(self) -> dict[str, int]:
-        return {name: int(getattr(self, name)) for name in PLAN_LIMIT_FIELDS}
+    def figures(self) -> dict[str, int | None]:
+        return {**{name: int(getattr(self, name)) for name in PLAN_LIMIT_FIELDS},
+                CODING_LIMIT_FIELD: self.coding_tokens_per_user_per_month}
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,7 +251,8 @@ class PlanLimitError(AuraError):
 
     def __init__(
         self, message: str, *, limit: str, plan: str, used: int, allowed: int,
-        resets_at: datetime | None = None, window: str | None = None,
+        resets_at: datetime | None = None, window: str | None = None, scope: str | None = None,
+        upgrade: Mapping[str, Any] | None = None,
     ) -> None:
         details: dict[str, Any] = {
             "limit": limit, "plan": plan, "used": used, "allowed": allowed,
@@ -247,12 +262,30 @@ class PlanLimitError(AuraError):
         # ignore it and still read ``resets_at``, which is always that window's own refill time.
         if window is not None:
             details["window"] = window
+        # ``coding`` on a tokens limit that is the coding allowance's own (2026-12-28): chat goes on.
+        # An older app reads it as this month's tokens, with the right refill date.
+        if scope is not None:
+            details["scope"] = scope
+        # What a day of the next plan gives, for a person on the default plan whose day is used up.
+        if upgrade is not None:
+            details["upgrade"] = dict(upgrade)
         super().__init__(message, details=details)
 
 
 def token_metric(user_id: str) -> str:
     """The usage-counter metric that holds one member's tokens in a workspace for a month."""
     return f"tokens:{user_id}"
+
+
+def coding_token_metric(user_id: str) -> str:
+    """The metric that holds one member's Engineer tokens for a month, when the plan counts them apart."""
+    return f"coding_tokens:{user_id}"
+
+
+def member_messages_metric(user_id: str) -> str:
+    """The metric that holds one member's messages in an hour or a day of a pooled (Team) plan: the
+    month is the pool, but nobody can use up a teammate's day (2026-12-28)."""
+    return f"messages:{user_id}"
 
 
 #: The kinds of made things a plan counts per person a month (ADR-084).
@@ -320,15 +353,15 @@ def hour_resets_at(at: datetime, tz: tzinfo = timezone.utc) -> datetime:
     return (start + timedelta(hours=1)).astimezone(timezone.utc)
 
 
-def period_for(at: datetime) -> str:
-    at = at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
-    return f"{at.year:04d}-{at.month:02d}"
+def period_for(at: datetime, tz: tzinfo = timezone.utc) -> str:
+    local = _local(at, tz)
+    return f"{local.year:04d}-{local.month:02d}"
 
 
-def period_resets_at(period: str) -> datetime:
+def period_resets_at(period: str, tz: tzinfo = timezone.utc) -> datetime:
     year, month = (int(part) for part in period.split("-"))
     year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    return datetime(year, month, 1, tzinfo=timezone.utc)
+    return datetime(year, month, 1, tzinfo=tz).astimezone(timezone.utc)
 
 
 def _non_negative_int(raw: Any, field: str, plan_id: str) -> int:
@@ -416,5 +449,8 @@ def load_catalogue(raw_json: str) -> Mapping[str, PlanLimits]:
                 spec.get("tokens_per_user_per_day", 0), "tokens_per_user_per_day", plan_id,
             ),
             hour_share_percent=_share(spec.get("hour_share_percent", 0), plan_id),
+            # Optional (2026-12-28): a catalogue that does not name it counts coding with chat.
+            coding_tokens_per_user_per_month=None if spec.get(CODING_LIMIT_FIELD) is None else _non_negative_int(
+                spec[CODING_LIMIT_FIELD], CODING_LIMIT_FIELD, plan_id),
         )
     return MappingProxyType(plans)

@@ -144,10 +144,10 @@ def register_workspace_ops(
         Owners and admins get every member's line; anyone else only their own."""
         me = person(caller)
         _ws, mine = await tenancy.resolve(me, workspace_id)
-        body = await container.plans.usage(workspace_id)
+        body = await container.plans.usage(workspace_id, me)
         sees_all = mine.role in (WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
         members = await tenancy.list_members(me, workspace_id) if sees_all else [mine]
-        used = await container.plans.member_tokens(workspace_id, [m.user_id for m in members])
+        used = await container.plans.member_tokens(workspace_id, [m.user_id for m in members], me)
         rows = []
         for m in members:
             # A SuperAdmin may have set this person's own limit (console); otherwise the plan's.
