@@ -58,6 +58,7 @@ TRIAGE = (
     ("/api/v3/billing/google/notify", "server-only: Play RTDN via Pub/Sub push (SaaS P1-D2)"),
     ("/api/v3/public/plans$", "website-only: the public plans and prices page (aura_web/site/plans/assets/plans.js) reads it without a session; the app reads GET /plans"),
     ("/api/v3/chat$", "server-to-server: the non-streaming turn is for integrating systems (ADR-029 service keys, AR-6 structured output); the app streams via /chat/stream"),
+    ("/api/v3/blueprint/", "server-to-server: a company's own application (ADR-086) calls these with its member's access token -- chat, stream, and the lists of the agents and tools it may use. AURA's phone app and console never act as a company member; the console manages companies under /admin/blueprint/ and /admin/companies"),
     ("/api/v3/chat/plan-feedback", "to wire: free-text feedback on a plan held by plan_mode review (ADR-047, row 51); the client's review screen only approves or walks away so far"),
     ("/api/v3/chat/runs", "to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED"),
     ("/api/v3/auth/desktop/", "to wire: desktop pairing flow (ADR-011), no caller in client or hostd yet"),

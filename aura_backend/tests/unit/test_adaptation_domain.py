@@ -463,9 +463,10 @@ class TestBlueprintInvariants:
         # ... and the project every install had before companies keeps the old one
         legacy = _blueprint(project=replace(blueprint.project, id="p0"))
         assert legacy.tool_registry_names() == {"employee_search": "bp1_employee_search"}
-        longest = generated_tool_name(99_999, "t" * 48)
-        assert len(longest) <= 64
-        ToolSpec(name=longest, description="namespaced generated tool")  # ToolSpec's own name rule
+        # the longest names either format can produce still satisfy ToolSpec and the provider cap
+        for longest in (generated_tool_name(99_999, "t" * 48), generated_tool_name(999, "t" * 48, "hr")):
+            assert len(longest) <= 64
+            ToolSpec(name=longest, description="namespaced generated tool")  # ToolSpec's own name rule
 
 
 class TestTwinBinding:

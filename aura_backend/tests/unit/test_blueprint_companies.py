@@ -81,6 +81,13 @@ class TestNamespacing:
         worst = generated_tool_name(999, "x" * 48, "a" + "b" * 30)
         assert len(worst) <= 64 and re.fullmatch(r"[a-z][a-z0-9_]*", worst)
 
+    def test_a_name_that_would_pass_the_provider_limit_is_refused_here_not_by_the_provider(self) -> None:
+        with pytest.raises(ValidationError, match="function-name limit") as refused:
+            generated_tool_name(1000, "x" * 48, "velvet")
+        assert refused.value.details["length"] == 65
+        assert len(generated_tool_name(1000, "x" * 47, "velvet")) == 64  # one character shorter still fits
+        assert len(generated_tool_name(1000, "x" * 48)) <= 64  # the legacy format has room to spare
+
     def test_capabilities_are_qualified_by_company_and_the_legacy_ones_are_unchanged(self) -> None:
         legacy, velvet = _blueprint("p0"), _blueprint("velvet")
         assert {tool_capability(legacy, t) for t in legacy.tools} == {"project_data"}
