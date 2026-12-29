@@ -251,10 +251,13 @@ class OpenAICompatibleProvider(BaseProvider):
         # several upstreams with different prices may answer. 0 is "not billed here", not a price.
         charge = raw.get("cost")
         billed = float(charge) if isinstance(charge, (int, float)) and charge > 0 else None
+        details = raw.get("prompt_tokens_details")
+        cached = details.get("cached_tokens") if isinstance(details, Mapping) else 0
         return TokenUsage(
             prompt_tokens=int(raw.get("prompt_tokens", 0) or 0),
             completion_tokens=int(raw.get("completion_tokens", 0) or 0),
             billed_usd=billed,
+            cached_tokens=int(cached) if isinstance(cached, (int, float)) else 0,
         )
 
     @staticmethod

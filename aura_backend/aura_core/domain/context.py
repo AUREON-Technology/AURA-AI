@@ -235,6 +235,26 @@ class ContextBudget:
     def scaled_to(self, total: int) -> "ContextBudget":
         return replace(self, total=total)
 
+    def shared_out(self, wanted: Mapping[ContextSection, int]) -> "ContextBudget":
+        """This budget with each section's cap raised by whatever the others leave unused (ADR-089).
+
+        The fixed fractions are what a section is *sure* of when every section is full. On their own they
+        also left room empty: a tool result was dropped with 3,000 of 5,000 tokens free, because tool
+        output stopped at a fifth. ``wanted`` is what each section would take if it could (pinned items
+        included, which are placed first and uncapped); a cap never goes down and the whole budget still
+        bounds the sum."""
+        available = self.available
+        caps = dict(self.section_caps)
+        for section in ContextSection:
+            others = sum(
+                min(tokens, self.cap_for(other)) for other, tokens in wanted.items() if other is not section
+            )
+            spare = available - others
+            if spare > self.cap_for(section):
+                # `cap_for` rounds down; half a token keeps the fraction on the intended side.
+                caps[section] = min(1.0, (spare + 0.5) / available)
+        return replace(self, section_caps=caps)
+
 
 @dataclass(frozen=True, slots=True)
 class ContextBundle:

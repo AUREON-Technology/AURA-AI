@@ -224,7 +224,7 @@ class TestWhatACallReallyCost:
 
     def test_the_estimate_covers_thinking(self) -> None:
         most = self._claude().most_it_can_cost_usd(_request(), 1_000)
-        assert most == pytest.approx((1_250 * 0.004 + (100 + THINKING_HEADROOM_TOKENS) * 0.02) / 1000)
+        assert most == pytest.approx((1_000 * 0.004 + (100 + THINKING_HEADROOM_TOKENS) * 0.02) / 1000)
 
     @staticmethod
     def _claude() -> ClaudeProvider:

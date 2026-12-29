@@ -659,7 +659,8 @@ class AgenticExecutor:
             """Tokens the run has used: everything the turn's generations were charged (planning,
             file authoring, answers), and never less than the planner's own count (KAN-194)."""
             ledger = current_turn_budget()
-            return max(planner_tokens, ledger.usage.total_tokens if ledger is not None else 0)
+            # Text the provider re-used counts for little (ADR-089): the run sends its files each time.
+            return max(planner_tokens, ledger.usage.charged_tokens if ledger is not None else 0)
 
         gate.tokens_spent = spent
         tools_ms = 0.0

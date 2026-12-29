@@ -364,7 +364,8 @@ class TestClaudeAdapter:
         assert body["max_tokens"] == 700 + 8000  # answer budget + thinking headroom
         assert body["output_config"] == {"effort": "high"}
         assert body["fallbacks"] == "default"
-        assert body["cache_control"] == {"type": "ephemeral"}
+        # Nothing marked for the cache: this prompt has no part a later one repeats (ADR-089).
+        assert "cache_control" not in json.dumps(body)
         assert body["stop_sequences"] == ["END"]
         assert "temperature" not in body and "top_p" not in body
         assert body["tools"] == [{"name": "search", "description": "Search.", "input_schema": {
