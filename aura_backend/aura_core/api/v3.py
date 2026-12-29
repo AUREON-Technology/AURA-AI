@@ -2927,6 +2927,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: always sends it.
         session_id: str | None = Field(default=None, min_length=1, max_length=200)
 
+    class StopPartReply(BaseModel):
+        stopped: bool
+        parts_stopped: int
+        scope: Literal["all_workers", "this_process"]
+
     async def _audit_control(request: Request, caller: Principal, action: str, detail: dict[str, Any]) -> None:
         try:
             await container.audit.record(AuditEvent(
@@ -2984,10 +2989,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "redirected": n > 0 or sent["published"], "turns_redirected": n,
             "scope": "all_workers" if sent["published"] else "this_process"})
 
-    @router.post("/agents/stop-part")
+    @router.post("/agents/stop-part", response_model=StopPartReply)
     async def stop_part(
         request: Request, payload: StopPartRequest, caller: Principal = Depends(principal),
-    ) -> JSONResponse:
+    ) -> StopPartReply:
         """Stop one helper of a task divided between agents (ADR-090). The others go on, and the main
         agent carries on knowing that the person stopped this part. ``step_id`` is the part's own step
         in the turn's frames. Idempotent; a part that has ended is left as it is."""
@@ -2997,9 +3002,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         n = sent["local"]
         await _audit_control(request, caller, "agents.stop_part", {
             "parts_stopped": n, "published": sent["published"], "one_session": payload.session_id is not None})
-        return JSONResponse(content={
-            "stopped": n > 0 or sent["published"], "parts_stopped": n,
-            "scope": "all_workers" if sent["published"] else "this_process"})
+        return StopPartReply(stopped=n > 0 or sent["published"], parts_stopped=n,
+                             scope="all_workers" if sent["published"] else "this_process")
 
     @router.get("/host/folders")
     async def host_folders(caller: Principal = Depends(principal)) -> JSONResponse:
