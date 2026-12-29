@@ -91,6 +91,14 @@ class TestStore:
         with pytest.raises(ValidationError):
             await store.update("alice", "s1", at=at, status="bogus")
 
+    async def test_a_conditional_update_writes_only_over_what_was_read(self) -> None:
+        store = InMemoryCloudSessionStore()
+        read, _ = await store.create_or_get(_s("s1"))
+        at = T0 + timedelta(minutes=1)
+        assert await store.update("alice", "s1", at=at, status="done", if_updated_at=read.updated_at)
+        assert await store.update("alice", "s1", at=at, status="failed", if_updated_at=read.updated_at) is None
+        assert (await store.get("alice", "s1")).status == "done"
+
     async def test_another_owner_finds_nothing_and_changes_nothing(self) -> None:
         store = InMemoryCloudSessionStore()
         await store.create_or_get(_s("s1"))

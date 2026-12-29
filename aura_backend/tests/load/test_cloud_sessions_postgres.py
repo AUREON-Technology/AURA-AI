@@ -107,6 +107,17 @@ async def test_payload_is_ciphertext_in_the_column_and_round_trips(stores) -> No
     assert only_status.payload.title == "t2"  # status-only update leaves the sealed payload alone
 
 
+async def test_a_conditional_update_has_one_winner_across_workers(stores) -> None:
+    _, a, b, _ = stores
+    await a.create_or_get(_s("s1"))
+    for n in range(1, 6):
+        read = await a.get("alice", "s1")
+        got = await asyncio.gather(*(
+            s.update("alice", "s1", at=T0 + timedelta(minutes=n, microseconds=i + 1), status="done",
+                     if_updated_at=read.updated_at) for i, s in enumerate([a, b] * 4)))
+        assert sum(1 for row in got if row is not None) == 1
+
+
 async def test_a_payload_moved_to_another_row_fails_authentication(stores) -> None:
     _, a, _, pool = stores
     await a.create_or_get(_s("s1", payload=CloudSessionPayload(title="alice only")))

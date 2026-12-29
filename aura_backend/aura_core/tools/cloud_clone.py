@@ -12,9 +12,14 @@ Guarantees, each pinned by ``tests/unit/test_cloud_clone.py``:
   removes everything it wrote, and ends ``failed`` with a stable reason code.
 * **A half-checkout never looks ready.** git clones into a staging folder; the checkout is moved into
   the workspace in one step only after every check passed, and ``ready`` is written after that.
-* **Retry is a fresh attempt.** ``failed`` -> start again; ``queued``/``cloning`` with a live task ->
-  the same job comes back; an in-flight state with no live task (the process restarted) reads as
-  ``failed`` / ``clone_interrupted``.
+* **Retry is a fresh attempt.** ``failed`` -> start again; ``queued``/``cloning`` that is still
+  running, in this process or another worker's -> the same job comes back.
+* **Several worker processes, one clone.** The gateway runs more than one process, and a request may
+  reach any of them. The session record is what they share: the process running a clone writes it at
+  least every ``heartbeat_s``, so an in-flight state reads as ``failed`` / ``clone_interrupted`` only
+  once it has been silent for ``stale_after_s`` (that process is gone). Every write is a
+  compare-and-set on the record, so two starts at the same moment give one clone, and a clone that
+  another attempt has replaced stops without touching the record or the checkout.
 * **The token stays on the host.** It is handed to ``HostGitService`` (``GIT_ASKPASS``, never argv,
   never the checkout) and every message written to a status, an error or a log goes through
   ``scrub_secrets`` first.
@@ -32,13 +37,14 @@ import secrets
 import shutil
 import tempfile
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from ..domain.cloud_clone import (
     CloneLimits, CloneRefused, CloneStatus, GitRefusal, human_bytes, scrub_secrets,
 )
-from ..domain.errors import NotFoundError
+from ..domain.errors import ConflictError, NotFoundError
 from ..domain.identifiers import UserId
 from ..observability.logging import get_logger
 from ..ports.runtime import AuditEvent
@@ -46,6 +52,13 @@ from ..ports.runtime import AuditEvent
 __all__ = ["CloneService", "parse_progress", "tree_stats"]
 
 logger = get_logger("tools.cloud_clone")
+
+#: Compare-and-set tries before giving up. Each loss means someone else wrote the record in between.
+_WRITE_TRIES = 8
+
+
+class _Replaced(Exception):
+    """A newer attempt owns the session's clone now; this one must stop and write nothing."""
 
 #: git's progress lines -> (phase, overall percent range). Overall = lo + (hi - lo) * git's own percent.
 _PHASES: tuple[tuple[str, str, int, int], ...] = (
@@ -125,13 +138,14 @@ class CloneService:
         token_resolver: Callable[[UserId], Awaitable[str | None]] | None = None,
         size_probe: Callable[[UserId, str], Awaitable[int | None]] | None = None,
         transfer_for: Callable[[Any, Any], Any] | None = None, audit: Any = None,
-        watch_interval_s: float = 2.0,
+        watch_interval_s: float = 2.0, heartbeat_s: float = 10.0, stale_after_s: float = 60.0,
     ) -> None:
         self._store, self._clock, self._limits = store, clock, limits.validated()
         self._git, self._runner, self._open = host_git, runner, open_workspace
         self._token, self._probe, self._audit = token_resolver, size_probe, audit
         self._transfer_for = transfer_for
         self._interval = watch_interval_s
+        self._heartbeat, self._stale_after = heartbeat_s, timedelta(seconds=stale_after_s)
         self._tasks: dict[tuple[str, str], asyncio.Task] = {}
         self._live: dict[tuple[str, str], CloneStatus] = {}
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
@@ -150,17 +164,34 @@ class CloneService:
         live = self._live.get(key)
         if live is not None and key in self._tasks:
             return live
-        stored = CloneStatus.from_mapping((await self._session(owner, session_id)).payload.clone)
-        if stored is not None and stored.active and key not in self._tasks:
-            # Said to be running, but nothing in this process is running it: the server restarted
-            # mid-clone. Reporting it as running forever would hang the client; staging was in a
-            # temp folder or a hidden workspace folder that is never the checkout.
-            stored = await self._write(owner, session_id, replace(
+        return (await self._settled(owner, await self._session(owner, session_id)))[0]
+
+    def _running_elsewhere(self, status: CloneStatus) -> bool:
+        """An in-flight state this process is not running: is another worker still writing it?"""
+        return status.updated_at is not None and self._clock.now() - status.updated_at < self._stale_after
+
+    async def _settled(self, owner: str, session: Any) -> tuple[CloneStatus | None, Any]:
+        """What the record says, with a clone nobody is running any more ended as interrupted, and
+        the record as it now stands.
+
+        Reporting that one as running forever would hang the client; its staging was in a temp
+        folder or a hidden workspace folder that is never the checkout."""
+        for _ in range(_WRITE_TRIES):
+            stored = CloneStatus.from_mapping(session.payload.clone)
+            if (stored is None or not stored.active or (owner, session.session_id) in self._tasks
+                    or self._running_elsewhere(stored)):
+                break
+            now = self._clock.now()
+            ended = replace(
                 stored, state="failed", phase="failed", percent=None, reason_code="clone_interrupted",
-                message=CloneRefused("clone_interrupted", repo=(await self._session(owner, session_id)).repo).reason,
-                finished_at=self._clock.now(),
-            ))
-        return stored
+                message=CloneRefused("clone_interrupted", repo=session.repo).reason,
+                finished_at=now, updated_at=now,
+            )
+            written = await self._save(owner, session, ended)
+            if written is not None:
+                return ended, written
+            session = await self._session(owner, session.session_id)  # written meanwhile: look again
+        return stored, session
 
     # -- start -----------------------------------------------------------------------------
 
@@ -169,16 +200,20 @@ class CloneService:
         in-flight or finished clone was returned instead."""
         key = (owner, session_id)
         async with self._locks.setdefault(key, asyncio.Lock()):
-            session = await self._session(owner, session_id)
-            current = await self.status(owner, session_id)
-            if current is not None and (current.active or current.state == "ready"):
-                return current, False
-            now = self._clock.now()
-            fresh = CloneStatus(
-                state="queued", phase="queued", percent=0, attempts=(current.attempts + 1) if current else 1,
-                started_at=now, updated_at=now,
-            )
-            await self._write(owner, session_id, fresh)
+            for _ in range(_WRITE_TRIES):
+                current, session = await self._settled(owner, await self._session(owner, session_id))
+                if current is not None and (current.active or current.state == "ready"):
+                    return (self._live.get(key, current) if key in self._tasks else current), False
+                now = self._clock.now()
+                fresh = CloneStatus(
+                    state="queued", phase="queued", percent=0, attempts=(current.attempts + 1) if current else 1,
+                    started_at=now, updated_at=now,
+                )
+                if await self._save(owner, session, fresh) is not None:
+                    break  # else another worker wrote first: look at what it wrote
+            else:
+                raise ConflictError("the session is being changed by another request; try again",
+                                    details={"session_id": session_id})
             self._live[key] = fresh
             task = asyncio.ensure_future(self._run(owner, session_id, session.repo))
             self._tasks[key] = task
@@ -201,13 +236,26 @@ class CloneService:
 
     # -- the clone itself -------------------------------------------------------------------
 
+    async def _save(self, owner: str, session: Any, status: CloneStatus) -> Any:
+        """Write ``status`` over ``session`` as it was read; ``None`` when the record has changed."""
+        return await self._store.update(
+            owner, session.session_id, at=status.updated_at,
+            payload=replace(session.payload, clone=status.as_dict()), if_updated_at=session.updated_at,
+        )
+
     async def _write(self, owner: str, session_id: str, status: CloneStatus) -> CloneStatus:
-        status = replace(status, updated_at=self._clock.now())
-        # Only the clone part, under the row's lock: a message sent while the copy runs is stored in the
-        # same payload.
-        await self._store.edit_payload(
-            owner, session_id, lambda payload: replace(payload, clone=status.as_dict()), at=self._clock.now())
-        return status
+        """The running clone's own write. :class:`_Replaced` when a newer attempt has taken over."""
+        for _ in range(_WRITE_TRIES):
+            session = await self._store.get(owner, session_id)
+            status = replace(status, updated_at=self._clock.now())
+            if session is None:
+                return status  # deleted meanwhile: there is nothing left to tell
+            stored = CloneStatus.from_mapping(session.payload.clone)
+            if stored is not None and stored.attempts > status.attempts:
+                raise _Replaced
+            if await self._save(owner, session, status) is not None:
+                return status
+        raise ConflictError("the cloud session kept changing while its clone was being recorded")
 
     async def _audit_event(self, owner: str, session_id: str, repo: str, outcome: str, **detail: Any) -> None:
         if self._audit is None:
@@ -225,15 +273,47 @@ class CloneService:
         status = self._live[key]
         staging: Path | None = None
         token: str | None = None
-        persisted_at, persisting = status.updated_at, False
+        persisting = replaced = closed = False
+        writing = asyncio.Lock()  # one write at a time, so an older state never lands on a newer one
+
+        async def persist() -> None:
+            nonlocal status
+            async with writing:
+                if closed:
+                    return
+                written = await self._write(owner, session_id, status)
+                status = replace(status, updated_at=written.updated_at)
+                self._live[key] = status
 
         async def set_state(**changes: Any) -> None:
-            nonlocal status, persisted_at
+            nonlocal status
             status = replace(status, **changes)
             self._live[key] = status
-            status = await self._write(owner, session_id, status)
-            self._live[key] = status
-            persisted_at = status.updated_at
+            await persist()
+
+        async def fail(exc: BaseException) -> None:
+            nonlocal closed
+            async with writing:
+                closed = True  # nothing written later may bring this attempt back to "running"
+                await self._fail(owner, session_id, repo, status, exc, token)
+
+        me = asyncio.current_task()
+
+        async def beat() -> None:
+            """Says "still running" to the other worker processes, whatever step the clone is in."""
+            nonlocal replaced
+            while True:
+                await asyncio.sleep(self._heartbeat)
+                try:
+                    await persist()
+                except _Replaced:
+                    replaced = True
+                    me.cancel()  # type: ignore[union-attr]
+                    return
+                except Exception:
+                    logger.warning("clone heartbeat write failed", exc_info=True)
+
+        heart = asyncio.ensure_future(beat())
 
         def on_progress(line: str) -> None:
             nonlocal status, persisting
@@ -250,7 +330,7 @@ class CloneService:
                 async def flush() -> None:
                     nonlocal persisting
                     try:
-                        await self._write(owner, session_id, status)
+                        await persist()
                     except Exception:
                         logger.debug("clone progress write failed", exc_info=True)
                     finally:
@@ -310,18 +390,27 @@ class CloneService:
                 try:
                     await transfer.import_repository(opened.handle, checkout, subdir)
                 except BaseException:
-                    with contextlib.suppress(Exception):
-                        await self._runner.run(opened.handle, ["rm", "-rf", "--", subdir], timeout_s=60.0)
+                    if not replaced:  # the newer attempt's checkout is in the same place
+                        with contextlib.suppress(Exception):
+                            await self._runner.run(opened.handle, ["rm", "-rf", "--", subdir], timeout_s=60.0)
                     raise
             await set_state(state="ready", phase="done", percent=100, path=subdir,
                             reason_code=None, message=None, finished_at=self._clock.now())
             await self._audit_event(owner, session_id, repo, "ok", files=files, bytes=size)
+        except _Replaced:
+            logger.info("cloud clone replaced by a newer attempt", extra={"repo": repo})
         except asyncio.CancelledError:
-            await self._fail(owner, session_id, repo, status, CloneRefused("clone_interrupted", repo=repo), token)
+            heart.cancel()
+            if replaced:
+                logger.info("cloud clone replaced by a newer attempt", extra={"repo": repo})
+                return
+            await fail(CloneRefused("clone_interrupted", repo=repo))
             raise
         except Exception as exc:
-            await self._fail(owner, session_id, repo, status, exc, token)
+            heart.cancel()
+            await fail(exc)
         finally:
+            heart.cancel()
             if staging is not None:
                 shutil.rmtree(staging, ignore_errors=True)
             self._live.pop(key, None)

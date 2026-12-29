@@ -844,6 +844,15 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             logger.warning("could not read model settings; using the server defaults", exc_info=True)
             return ModelSettings()
 
+    async def session_repo(payload: ChatRequest, caller: Principal) -> str | None:
+        """The repository of the caller's own cloud session this server-run turn belongs to, or
+        ``None``. Read here rather than trusted from the app: without it the turn's tools opened
+        whichever workspace the person used last, not the one the session is about."""
+        if not (payload.detach and payload.session_id and settings.cloud_sessions.enabled):
+            return None
+        found = await container.cloud_sessions.get(caller.user_id.value, payload.session_id)
+        return found.repo if found is not None else None
+
     async def to_turn(payload: ChatRequest, caller: Principal, request: Request) -> TurnRequest:
         # Phase I: shared transcript/message normalize before the kernel (same path live voice uses).
         from ..nlp import normalize_for_turn
@@ -1042,7 +1051,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             temperature=_first(payload.temperature, preferences.temperature, SERVER_DEFAULTS["temperature"]),
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
-            chat_repo=payload.repo,
+            chat_repo=await session_repo(payload, caller) or payload.repo,
             host_device_id=payload.host_device_id,
             # WP8: from the token's signed claim, never from the request body -- except that a
             # relayed phone message (`remote_link_id`) narrows it to "remote".

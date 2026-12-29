@@ -336,3 +336,51 @@ def _sse_replay(client, container, run_id) -> str:
         return "".join([c.decode() async for c in _follow(container, "alice", run_id, after=0)])
 
     return client.portal.call(collect)
+
+
+# -- a cloud session's turn works in that session's repository --------------------------------------
+
+@pytest.fixture
+def cloud(enabled_env, monkeypatch):
+    monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
+    container = Container(load_settings(refresh=True, validate=False))
+    turns: list = []
+
+    async def stream(turn):
+        turns.append(turn)
+        yield {"type": "done", "answer": "ok"}
+
+    monkeypatch.setattr(container.kernel, "stream", stream)
+    with _app(container) as c:
+        yield c, turns
+
+
+def _turn_of(cloud, session: str, user: str = "alice", **extra):
+    client, turns = cloud
+    turns.clear()
+    out, _ = _drive(client, _auth(user), _body(session, **extra), leave_after=None)
+    assert out["status"] == 200
+    _until_done(client, out["headers"]["x-run-id"], user)
+    return turns[0]
+
+
+def _new_session(client, repo: str, user: str = "alice") -> str:
+    made = client.post("/api/v3/cloud/sessions", headers=_auth(user), json={"repo": repo})
+    assert made.status_code == 201, made.text
+    return made.json()["session_id"]
+
+
+def test_a_cloud_sessions_turn_is_told_its_repository(cloud):
+    client, _ = cloud
+    one, two = _new_session(client, "acme/widgets"), _new_session(client, "acme/gadgets")
+    assert _turn_of(cloud, one).chat_repo == "acme/widgets"
+    assert _turn_of(cloud, two).chat_repo == "acme/gadgets"
+    # The session decides, not what the app sends beside it.
+    assert _turn_of(cloud, one, repo="acme/other").chat_repo == "acme/widgets"
+
+
+def test_a_session_that_is_not_the_callers_names_no_repository(cloud):
+    client, _ = cloud
+    hers = _new_session(client, "acme/widgets")
+    assert _turn_of(cloud, hers, user="bob").chat_repo is None
+    assert _turn_of(cloud, "an-ordinary-chat", repo="acme/other").chat_repo == "acme/other"

@@ -85,6 +85,22 @@ their email, and their workspaces' plans are listed under it (Change plan sets P
 **The clean-up job and the two retention settings must be on before anyone is asked to agree to the notice**: it promises
 them.
 
+## Faults found in the first live session (Dec 29, 2026)
+
+- **The copy said "interrupted when the server restarted", and nothing had restarted.** AURA-AI runs two worker processes and
+  each knew only its own copies, so a progress check that reached the other one ended a healthy copy, and Retry started a second
+  one that collided with it. The session record is now what the workers share: the one running a copy writes it at least every
+  10 seconds, it reads as interrupted only after 60 seconds of silence, and every write is a compare-and-set
+  (`CloudSessionStore.update(if_updated_at=...)`), so two starts give one copy. After a real restart the page therefore shows
+  "Copying" for up to a minute before it says the copy was interrupted.
+- **The website said the server can't run turns in the background, while it was running one.** A browser hides response headers
+  the server doesn't list. `X-Run-Id` is now in `expose_headers` (`aura_service.py`).
+- **A turn wasn't told its session's repository.** Its tools opened the last workspace the person had used, or an empty one. The
+  server now reads the repository from the caller's own session (`v3.py`, `session_repo`) and the workspace tools use it when a
+  call names none.
+
+No setting, migration or app change: the fixes work on the website as soon as the server is live.
+
 ## Manual test (after the settings)
 
 The website works now. Phones and Windows need a new app build.

@@ -807,8 +807,9 @@ class _WorkspaceResolver:
     async def open(self, context: ToolContext, repo: str | None = None) -> Any:
         """The workspace for this call, running, with its activity recorded.
 
-        When the call names no repository and this turn has not bound one, fall back to the
-        user's most recently used workspace rather than to scratch. That fallback is what makes
+        When the call names no repository and this turn has not bound one, the repository chosen for
+        the chat is used (a cloud session's own repository, or the chat's Repository button). With
+        none chosen, fall back to the user's most recently used workspace rather than to scratch. That fallback is what makes
         the feature work across messages at all: a second message is a new correlation id with no
         binding, so binding alone would send "now run the tests" to an empty scratch workspace
         while the checkout sat in another one, and the agent would report that the files it just
@@ -816,7 +817,11 @@ class _WorkspaceResolver:
         the "write me a script and run it" case, which should not have to invent a repository.
         """
         async with self._lock:
-            target = repo or self._bindings.get(context.correlation_id)
+            chosen = _chat_repo(context)
+            target = repo or self._bindings.get(context.correlation_id) or chosen
+            if target and chosen and target.lower() == chosen.lower():
+                # GitHub names ignore case, a workspace key does not: one repository, one workspace.
+                target = chosen
             if target is None:
                 target = await self._most_recent_repo(context) or self.SCRATCH
             opened = await self._manager.open(context.user_id, target)
