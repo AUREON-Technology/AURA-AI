@@ -195,6 +195,15 @@ class RunBudgetGate:
         #: helper stops when the task as a whole is at its limit.
         self.over_task_limit: Callable[[], bool] | None = None
 
+    def _stop_asked(self) -> bool:
+        """Whether this run, or one it is a part of, was asked to stop; each that was is told that it
+        was honoured."""
+        asked = [g for g in self._chain() if g.cancelled is not None and g.cancelled()]
+        for gate in asked:
+            if gate.honor_stop is not None:
+                gate.honor_stop()
+        return bool(asked)
+
     def _task_limit_reached(self) -> bool:
         return any(g.over_task_limit is not None and g.over_task_limit() for g in self._chain())
 
@@ -210,9 +219,7 @@ class RunBudgetGate:
     def admit_generation(self, step: PlanStep) -> str | None:
         """Admission for a generate step (the Engineer writing a file): only the token budget
         applies to it, since it dispatches no tool and so spends neither tool nor risk budget."""
-        if self.cancelled is not None and self.cancelled():
-            if self.honor_stop is not None:
-                self.honor_stop()
+        if self._stop_asked():
             return "run_cancelled"
         if self._task_limit_reached():
             return "task_limit_reached"
@@ -234,10 +241,8 @@ class RunBudgetGate:
         cost = risk_cost(sensitivity, side_effecting=side_effecting) if spec is not None else 0
         reason: str | None = None
         chain = self._chain()
-        if self.cancelled is not None and self.cancelled():
+        if self._stop_asked():
             reason = "run_cancelled"
-            if self.honor_stop is not None:
-                self.honor_stop()
         elif self._task_limit_reached():
             reason = "task_limit_reached"
         elif self._tokens_exhausted():
@@ -889,7 +894,7 @@ class AgenticExecutor:
                 if verdict.event == "success":
                     go("success")  # OBSERVE -> VERIFY
                     findings = (
-                        await critic.outcome_findings(outcome.plan, observations)
+                        await critic.outcome_findings(outcome.plan, observations, available_tools=tool_names)
                         if critic is not None else []
                     )
                     if findings:

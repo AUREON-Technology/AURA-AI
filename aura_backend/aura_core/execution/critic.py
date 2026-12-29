@@ -171,6 +171,14 @@ def _is_read(step: PlanStep, spec_for: Callable[[str], Any] | None) -> bool:
     return spec is not None and not getattr(spec, "side_effecting", True)
 
 
+def can_verify(available_tools: Collection[str]) -> bool:
+    """Whether an agent with these tools could check a change at all. A helper on one part of a divided
+    task (ADR-090) cannot: whoever joins the parts runs the tests, so asking it to would only cost a
+    second plan it cannot carry out. With no list given, it can."""
+    known = {t for t in available_tools if t}
+    return not known or "run_command" in known or bool(known & set(VERIFY_TOOLS))
+
+
 # -- plan --------------------------------------------------------------------------------------
 
 
@@ -218,7 +226,7 @@ def critique_plan(
         (i for i, s in enumerate(steps) if s.status is StepStatus.PENDING and _changes_code(s)),
         default=None,
     )
-    if last_change is not None and not any(
+    if last_change is not None and can_verify(known) and not any(
         _is_verification(s) for s in steps[last_change + 1:]
     ):
         findings.append(CriticFinding(
@@ -234,7 +242,8 @@ def critique_plan(
 
 
 def critique_outcome(
-    plan: Plan, observations: Sequence[tuple[str, ToolObservation]] = (),
+    plan: Plan, observations: Sequence[tuple[str, ToolObservation]] = (), *,
+    available_tools: Collection[str] = (),
 ) -> list[CriticFinding]:
     """Findings on a finished pass, before an answer is written.
 
@@ -246,7 +255,7 @@ def critique_outcome(
     changed = [
         i for i, s in enumerate(steps) if s.status is StepStatus.SUCCEEDED and _changes_code(s)
     ]
-    if changed and not any(
+    if changed and can_verify(available_tools) and not any(
         s.status is StepStatus.SUCCEEDED and _is_verification(s) for s in steps[changed[-1] + 1:]
     ):
         findings.append(CriticFinding(
@@ -433,11 +442,12 @@ class Critic:
         return findings
 
     async def outcome_findings(
-        self, plan: Plan, observations: Sequence[tuple[str, ToolObservation]],
+        self, plan: Plan, observations: Sequence[tuple[str, ToolObservation]], *,
+        available_tools: Collection[str] = (),
     ) -> list[CriticFinding]:
         if not self.enabled:
             return []
-        findings = critique_outcome(plan, observations)
+        findings = critique_outcome(plan, observations, available_tools=available_tools)
         if self.llm is not None:
             findings += await self.llm.review(
                 "outcome", plan.goal.description,

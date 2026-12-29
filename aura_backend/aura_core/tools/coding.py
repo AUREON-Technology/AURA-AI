@@ -1049,6 +1049,7 @@ def build_sandbox_tools(
     server_gate: Any = None,
     git_audit: Any = None,
     push_limit_bytes: int | None = None,
+    part_reading: bool = False,
 ) -> list[Tool]:
     """Filesystem, command-execution, and git tools against one shared per-task sandbox.
 
@@ -1064,6 +1065,9 @@ def build_sandbox_tools(
     tools (``tools/desktop_ops.py``: ``docker_build``, ``docker_compose``, ``profile_python``). They
     are built here, not by ``default_tools``, because they share this function's ``sessions``
     adapter -- the workspace the agent's own file and command tools just used.
+
+    ``part_reading`` additionally registers how a helper agent reads the project (ADR-090,
+    ``tools/part_reading.py``), built here because it reads the same workspace.
 
     ``code_host_resolver`` -- the same ``(UserId) -> Awaitable[CodeHostClient | None]`` callable
     :func:`build_github_tools` takes -- additionally wires ``clone_repository``. It is built here,
@@ -2958,6 +2962,10 @@ def build_sandbox_tools(
     from .background_commands import build_background_job_tools
 
     tools += build_background_job_tools(sandbox_runner, sessions)
+    if part_reading:
+        from .part_reading import build_part_reading_tools
+
+        tools += build_part_reading_tools(sandbox_runner, sessions)
     if desktop_ops and host_agent_registry is not None:
         tools += build_desktop_ops_tools(sandbox_runner, sessions, host_agent_registry)
     if code_host_resolver is None:

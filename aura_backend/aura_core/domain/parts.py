@@ -24,7 +24,8 @@ from .errors import ExecutionError, PlanningError
 from .identifiers import StepId
 
 __all__ = [
-    "MAX_PARTS", "MAX_PARTS_AT_ONCE", "PART_WRITE_TOOLS", "Difficulty", "PartFailed", "PartModels", "PartSpec",
+    "MAX_PARTS", "MAX_PARTS_AT_ONCE", "PART_OWN_TOOLS", "PART_READ_TOOLS",
+    "PART_WRITE_TOOLS", "Difficulty", "PartFailed", "PartModels", "PartSpec",
     "arrange", "can_overlap", "clean_path", "may_write", "written_paths",
 ]
 
@@ -38,6 +39,13 @@ _MAX_WHY_CHARS = 200
 #: The only tools that change something a helper may ever hold. Each names every path it writes in its
 #: arguments, which is what makes "only its own files" something a check can enforce.
 PART_WRITE_TOOLS = frozenset({"write_file", "edit_file", "write_files"})
+#: How a helper reads the project, since it runs no commands. Offered to helpers alone.
+PART_OWN_TOOLS = frozenset({"read_code", "search_code"})
+#: What else it may look at, where the main agent may. Named one by one: nothing about the person's own
+#: records, nothing that starts another agent, nothing that asks.
+PART_READ_TOOLS = PART_OWN_TOOLS | {
+    "web_search", "fetch_url", "github_get_file_contents", "github_get_issue", "github_get_pull_request",
+}
 
 
 class PartFailed(ExecutionError):

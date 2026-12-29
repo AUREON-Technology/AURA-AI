@@ -335,6 +335,25 @@ class PlanService:
         metric = f"{account.prefix}{coding_token_metric(user_id)}"
         return await self.meter.get(account.workspace_id, metric, self.month()[0]) < allowed
 
+    async def coding_tokens_left(self, workspace_id: str, user_id: str) -> int | None:
+        """What ``user_id``'s coding work may still use now, in tokens: the least any of its windows has
+        left, or ``None`` where nothing limits it. What a task divided between agents checks before it
+        starts one more (ADR-090); a turn's own admission is :meth:`admit_tokens`."""
+        plan, _seats = await self.entitlement(workspace_id)
+        account = await self._account(workspace_id, user_id, plan)
+        if await self.coding_is_separate(user_id, plan):
+            windows = [(self.month()[0], plan.coding_tokens_per_user_per_month or 0)]
+            metric = f"{account.prefix}{coding_token_metric(user_id)}"
+        else:
+            windows = [(period, allowed) for _w, period, allowed, _r in
+                       await self._token_windows(workspace_id, user_id, plan)]
+            metric = f"{account.prefix}{token_metric(user_id)}"
+        left = [
+            allowed - await self.meter.get(account.workspace_id, metric, period)
+            for period, allowed in windows if allowed > 0
+        ]
+        return max(0, min(left)) if left else None
+
     async def _token_windows(self, workspace_id: str, user_id: str, plan: PlanLimits) -> list[tuple[str, str, int, Any]]:
         now, tz = self.clock.now(), self._tz()
         month, month_resets_at = self.month()

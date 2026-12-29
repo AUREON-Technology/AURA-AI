@@ -4195,6 +4195,11 @@ class ParallelAgentsSettings:
         return self.enabled or user_id in self.test_accounts
 
     @property
+    def configured(self) -> bool:
+        """Whether anybody's task may be divided on this deployment."""
+        return self.enabled or bool(self.test_accounts)
+
+    @property
     def provider_names(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys((*self.simple, *self.reading, *self.medium, *self.hard)))
 
@@ -4204,7 +4209,7 @@ class ParallelAgentsSettings:
         if bad:
             found.append(f"AURA_PARALLEL_AGENTS_TEST_ACCOUNTS has {bad} entries that are not account ids: "
                          "list the ids shown on the console's People page, separated by commas")
-        if (self.enabled or self.test_accounts) and not self.provider_names:
+        if self.configured and not self.provider_names:
             found.append("AURA_PARALLEL_AGENTS_* is on but names no provider for any part: set "
                          "AURA_PARALLEL_AGENTS_MEDIUM at least")
         return found

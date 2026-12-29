@@ -1,0 +1,449 @@
+"""One part of a divided coding task, done by a helper agent (ADR-090).
+
+A ``delegate`` step reaches :meth:`PartRunner.work`. The helper is not a turn of its own: it is a planner
+pass and the same bounded agent loop, with less of everything the main agent has:
+
+* **its own prompt**: the part's job and a workbench of its own. It never sees the conversation, and the
+  main agent never sees what the helper read, only its report;
+* **its own model**: by the part's rating and the operator's table (``PartModels``). A part that fails is
+  tried once more, on the next stronger line of the table;
+* **fewer tools**: what only reads, and the three file tools for exactly the files it was given. No
+  commands, no commits or pushes, no questions, no helpers of its own. ``ToolPolicy`` enforces the files;
+* **its own taint**, handed to the main agent with the report;
+* **a share of the task's limit**: its budget is chained to the turn's, so every dollar and generation
+  counts there too, and it stops when the task as a whole is at its limit.
+
+A helper that does not finish raises :class:`~aura_core.domain.parts.PartFailed`. The other helpers go on,
+and the main agent plans the rest knowing why.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+from dataclasses import dataclass, field, replace
+from typing import Any, Awaitable, Callable, Mapping, Sequence
+
+from ..domain.agent_runs import AgentBudget
+from ..domain.context import _head_and_tail, fence_untrusted
+from ..domain.errors import AuraError, BudgetExceededError, PlanningError
+from ..domain.failure_kinds import FailureKind
+from ..domain.llm import CompletionRequest, SamplingParams, WorkloadHint
+from ..domain.messages import Conversation, Message
+from ..domain.parts import (
+    MAX_PARTS_AT_ONCE, PART_OWN_TOOLS, PART_READ_TOOLS, PART_WRITE_TOOLS, Difficulty, PartFailed, PartModels,
+    PartSpec,
+)
+from ..domain.planning import StepKind, StepStatus
+from ..execution.agentic_loop import RunBudgetGate
+from ..execution.authoring import earlier_outputs
+from ..execution.engine import ExecutionOutcome, StepEvent
+from ..llm.router import TurnBudget, turn_budget_scope
+from ..llm.workload import workload_scope
+from ..ports.runtime import ToolContext
+from .turn_scope import turn_lookup_scope
+
+__all__ = ["PartRunner", "part_tools"]
+
+logger = logging.getLogger("aura_core.kernel.parts")
+
+#: How long one try at a part may take, its report included.
+PART_SECONDS = 360.0
+#: Revised plans, tool calls and engine generations one try may use.
+_REPLANS = 2
+_TOOL_CALLS = 40
+_GENERATIONS = 14
+#: The most of the task's limit one part may use, all its tries together.
+_LIMIT_SHARE = 0.5
+#: Tokens set aside from the person's allowance while a part runs, so parts that start in the same moment
+#: cannot each count on the same remainder. What a part does not use is free again when it ends.
+HOLD_TOKENS = 60_000
+_REPORT_TOKENS = 700
+_REPORT_CHARS = 3_200
+#: The whole request, for the helper's orientation only.
+_TASK_CHARS = 1_500
+_RESULT_CHARS = 1_500
+#: How much of the files it read a helper's file writer is shown when coding turns have no workbench.
+_AUTHOR_CHARS = 6_000
+
+
+def part_tools(tools: Sequence[Mapping[str, Any]], *, writes: bool) -> list[Mapping[str, Any]]:
+    """Those of ``tools`` a helper is offered: what reads, and the file tools when it has files of its
+    own."""
+    allowed = PART_READ_TOOLS | (PART_WRITE_TOOLS if writes else frozenset())
+    return [t for t in tools if t.get("name") in allowed]
+
+
+def _clip(text: str, chars: int) -> str:
+    return text if len(text) <= chars else _head_and_tail(text, chars)
+
+
+class _Unfinished(Exception):
+    """One try did not finish the part. ``again``: whether a stronger model may still do it."""
+
+    def __init__(self, why: str, *, again: bool = True) -> None:
+        super().__init__(why)
+        self.again = again
+
+
+@dataclass(slots=True)
+class _Progress:
+    """What the person sees of one part, kept as its step's live frame."""
+
+    report: Callable[[Mapping[str, Any]], Awaitable[None]]
+    spec: PartSpec
+    model: str = ""
+    difficulty: str = ""
+    activity: str = ""
+    tried: int = 0
+    done: set[str] = field(default_factory=set)
+    total: int = 0
+    changed: dict[str, list[int]] = field(default_factory=dict)
+
+    async def show(self) -> None:
+        await self.report({"part": {
+            "job": self.spec.job[:600], "why": self.spec.why, "difficulty": self.difficulty,
+            "model": self.model, "files": list(self.spec.files), "activity": self.activity[:160],
+            "steps_done": len(self.done), "steps_total": max(self.total, len(self.done)),
+            "tries": self.tried,
+            "changed": [{"path": p, "added": a, "removed": r} for p, (a, r) in self.changed.items()],
+        }})
+
+    def take(self, event: StepEvent) -> None:
+        if event.kind != StepKind.RESPOND.value:
+            if event.status == "running":
+                self.activity = event.description or self.activity
+            elif event.status == "succeeded":
+                self.done.add(f"{self.tried}:{event.step_id}")
+        output = event.output or {}
+        if event.status != "succeeded" or event.tool not in PART_WRITE_TOOLS:
+            return
+        for block in (output, *(output.get("blocks") or ())):
+            path = block.get("path") if isinstance(block, Mapping) else None
+            if path:
+                counts = self.changed.setdefault(str(path), [0, 0])
+                counts[0] += int(block.get("added") or 0)
+                counts[1] += int(block.get("removed") or 0)
+
+
+@dataclass
+class PartRunner:
+    """Runs the parts of one turn. Built by the kernel for a turn whose task may be divided."""
+
+    planner: Any
+    loop: Any
+    author: Any
+    router: Any
+    prompts: Any
+    #: ``ActiveTurns``: where the person's Pause and "Stop this part" arrive.
+    turns: Any
+    models: PartModels
+    #: The main agent's side: its tool context, gate, budget and workload, and the declarations of every
+    #: tool on hand (a helper is offered some of them, :func:`part_tools`).
+    context: ToolContext
+    gate: RunBudgetGate
+    budget: TurnBudget
+    hint: WorkloadHint
+    tools: Sequence[Mapping[str, Any]]
+    capabilities: Sequence[str]
+    turn_id: str
+    #: The person's request, as guarded.
+    message: str
+    #: What one divided task may cost before the person is asked.
+    task_limit_usd: float
+    #: A provider's name as the person knows the model.
+    label: Callable[[str], str] = str
+    #: A workbench for a helper on these providers, or ``None`` when coding turns have none.
+    bench_for: Callable[[Sequence[str]], Any] = lambda names: None
+    #: The main agent's own workbench, to tell it which of its files a helper changed.
+    bench: Any = None
+    #: Reference material of the turn (an approved plan), as ``(source, text)``.
+    reference: Sequence[tuple[str, str]] = ()
+    #: What the person's plan still allows, asked once when the task is first divided.
+    tokens_left: Callable[[], Awaitable[int | None]] | None = None
+    seconds: float = PART_SECONDS
+    agents_at_once: int = MAX_PARTS_AT_ONCE
+    _allowance: int | None = None
+    _used_before: int = 0
+    _divided: bool = False
+    _holds: int = 0
+
+    async def __call__(self, step: Any, plan: Any, progress: Any) -> str:
+        return await self.work(step, plan, progress)
+
+    # -- the task as a whole --------------------------------------------------------------------
+
+    async def _divide(self) -> None:
+        """Once per turn: from here on the task has its limit."""
+        if self._divided:
+            return
+        self._divided = True
+        self.gate.over_task_limit = self.over_limit
+        if self.tokens_left is not None:
+            self._used_before = self.budget.usage.charged_tokens
+            try:
+                self._allowance = await self.tokens_left()
+            except Exception:  # noqa: BLE001 -- the turn itself was admitted; its other limits still hold
+                logger.warning("the person's allowance could not be read", exc_info=True)
+
+    def over_limit(self) -> bool:
+        return self.task_limit_usd > 0 and self.budget.cost_used_usd >= self.task_limit_usd
+
+    def limit_percent(self) -> int:
+        """How much of the task's limit is used: what a person sees instead of a price."""
+        if self.task_limit_usd <= 0:
+            return 0
+        return min(100, round(100 * self.budget.cost_used_usd / self.task_limit_usd))
+
+    def _room(self) -> bool:
+        if self._allowance is None:
+            return True
+        used = self.budget.usage.charged_tokens - self._used_before
+        return self._allowance - used - self._holds >= HOLD_TOKENS
+
+    # -- one part -------------------------------------------------------------------------------
+
+    async def work(self, step: Any, plan: Any, progress: Any) -> str:
+        """Do ``step``'s part and return the report for the main agent, or raise ``PartFailed``."""
+        try:
+            spec = PartSpec.of(step.arguments)
+        except PlanningError as exc:
+            raise PartFailed(exc.message) from exc
+        await self._divide()
+        if not self._room():
+            raise PartFailed("not started: too little of the person's token allowance is left for another "
+                             "agent. Do what is most important of it yourself, and say what is left.")
+        shown = _Progress(progress, spec)
+        ceiling = TurnBudget(
+            max_cost_usd=self.task_limit_usd * _LIMIT_SHARE, max_generations=4, parent=self.budget,
+        )
+        self._holds += HOLD_TOKENS
+        try:
+            return await self._tries(step, plan, spec, shown, ceiling)
+        finally:
+            self._holds -= HOLD_TOKENS
+
+    async def _tries(self, step: Any, plan: Any, spec: PartSpec, shown: _Progress, ceiling: TurnBudget) -> str:
+        rating: Difficulty | None = spec.difficulty
+        before: tuple[str, ...] = ()
+        why = "no model is available for this part"
+        while rating is not None and shown.tried < 2:
+            names = self.models.names(rating)
+            if names and names != before:
+                before = names
+                shown.tried += 1
+                shown.model, shown.difficulty = self.label(names[0]), rating.value
+                shown.activity, shown.total = "", 0
+                await shown.show()
+                try:
+                    return await self._one_try(step, plan, spec, shown, names, ceiling, earlier=why
+                                               if shown.tried > 1 else "")
+                except _Unfinished as exc:
+                    why = str(exc)
+                    if not exc.again or self.gate.admit_generation(step) is not None:
+                        break
+            rating = rating.stronger
+        raise PartFailed(self._with_files(f"not finished: {why}", shown))
+
+    @staticmethod
+    def _with_files(text: str, shown: _Progress) -> str:
+        if not shown.changed:
+            return text
+        return f"{text}\nFiles it changed: {', '.join(shown.changed)}."
+
+    async def _one_try(
+        self, step: Any, plan: Any, spec: PartSpec, shown: _Progress, names: Sequence[str],
+        ceiling: TurnBudget, *, earlier: str,
+    ) -> str:
+        """One helper, in a task of its own so the person can stop it alone."""
+        task = asyncio.ensure_future(self._helper(step, plan, spec, shown, names, ceiling, earlier))
+        user = self.context.user_id.value
+        try:
+            with self.turns.part(user, self.turn_id, step.id.value, task):
+                done, _ = await asyncio.wait({task}, timeout=self.seconds)
+        except asyncio.CancelledError:
+            # The whole turn was stopped: the helper goes with it, before the turn says it ended.
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            raise
+        if not done:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            self._stale(shown)
+            raise _Unfinished(f"it was still working after {int(self.seconds // 60)} minutes", again=False)
+        if task.cancelled():
+            self._stale(shown)
+            raise PartFailed(self._with_files(
+                "the person stopped this part. Do not do it another way unless they ask; say it is not done",
+                shown), reason=FailureKind.PART_STOPPED.value)
+        try:
+            return task.result()
+        finally:
+            self._stale(shown)
+
+    def _stale(self, shown: _Progress) -> None:
+        """Tell the main agent's workbench which files it holds are no longer as it read them."""
+        if self.bench is None:
+            return
+        for path in shown.changed:
+            if any(e.path == path for e in self.bench.entries):
+                self.bench.add("note", f"{path} was changed by a helper since the block above that shows it. "
+                                       "Read it again before relying on it.", path=path)
+
+    async def _helper(
+        self, step: Any, plan: Any, spec: PartSpec, shown: _Progress, names: Sequence[str],
+        ceiling: TurnBudget, earlier: str,
+    ) -> str:
+        names_of = frozenset(t["name"] for t in part_tools(self.tools, writes=bool(spec.files)))
+        child = self.context.for_part(
+            tools=names_of - PART_OWN_TOOLS, own_tools=names_of & PART_OWN_TOOLS,
+            write_paths=frozenset(spec.files), deadline_s=self.seconds,
+        )
+        budget = TurnBudget(max_generations=2, max_engine_generations=_GENERATIONS, parent=ceiling)
+        try:
+            with turn_lookup_scope() as lookups, turn_budget_scope(budget), workload_scope(
+                replace(self.hint, assigned=tuple(names))
+            ):
+                lookups.workbench = bench = self.bench_for(names)
+                outcome = await self._run(step, plan, spec, shown, child, bench, earlier)
+                if outcome is None:
+                    raise _Unfinished("it ended without a result")
+                self._judge(spec, shown, outcome)
+                shown.activity = ""
+                return self._with_files(await self._report(spec, outcome, bench), shown)
+        except (_Unfinished, PartFailed):
+            raise
+        except BudgetExceededError as exc:
+            raise _Unfinished("it used all that one part may use", again=False) from exc
+        except AuraError as exc:
+            raise _Unfinished(f"its model could not be used ({exc.kind})") from exc
+        finally:
+            self._hand_back(child)
+
+    def _hand_back(self, child: ToolContext) -> None:
+        """What a helper read is what the main agent read: its report is made of it."""
+        if child.tainted and not self.context.tainted:
+            self.context.tainted = True
+        for source in child.taint_sources:
+            if source not in self.context.taint_sources:
+                self.context.taint_sources.append(source)
+        self.context.search_result_urls |= child.search_result_urls
+
+    async def _run(
+        self, step: Any, plan: Any, spec: PartSpec, shown: _Progress, child: ToolContext, bench: Any,
+        earlier: str,
+    ) -> ExecutionOutcome | None:
+        tools = [t for t in self.tools if t.get("name") in (child.allowed_tools or ())]
+        goal = self.planner.goal_from_message(self._job(step, plan, spec, shown, earlier))
+        if bench is not None:
+            goal = replace(goal, workbench=bench)
+        steps = await self.planner.plan(goal, available_tools=tools, agentic=True, authoring=bool(spec.files))
+        if steps.fallback_reason:
+            raise _Unfinished("its model could not plan the work")
+        if not any(s.kind in (StepKind.TOOL, StepKind.GENERATE) for s in steps.steps):
+            raise _Unfinished("it planned nothing to do")
+        shown.total = sum(1 for s in steps.steps if s.kind is not StepKind.RESPOND)
+        user = self.context.user_id.value
+
+        async def on_event(event: StepEvent) -> None:
+            if event.status == "running":
+                # Emitted before the step is dispatched: where a paused turn holds a helper too. An
+                # instruction the person sent is the main agent's, so nothing is taken here.
+                await self.turns.hold(user, self.turn_id)
+            shown.take(event)
+            await shown.show()
+
+        return await self.loop.run(
+            steps, context=child, capabilities=self.capabilities, available_tools=tools,
+            max_iterations=_REPLANS, deadline_s=max(1.0, self.seconds - 30.0),
+            budget=AgentBudget(max_iterations=_REPLANS),
+            gate=RunBudgetGate(AgentBudget(tool_budget=_TOOL_CALLS), parent=self.gate),
+            handlers=self._handlers(spec, bench), on_event=on_event,
+        )
+
+    def _handlers(self, spec: PartSpec, bench: Any) -> dict[StepKind, Any]:
+        async def generate(step: Any, so_far: Any) -> str:
+            if not step.arguments.get("path"):
+                return "No file was named for this step, so nothing was written."
+            extra: dict[str, Any] = {}
+            if bench is not None:
+                bench.note(so_far.steps)
+                extra["workbench"] = bench
+            # On a workbench the outputs are already in front of the request; else those named go with it.
+            step, read = earlier_outputs(step, so_far, max_chars=0 if bench is not None else _AUTHOR_CHARS)
+            return await self.author.author(
+                step, goal=spec.job, planned_paths=spec.files, context=(*self.reference, *read), **extra)
+
+        generate.takes_plan = True  # type: ignore[attr-defined]
+        return {StepKind.GENERATE: generate}
+
+    def _job(self, step: Any, plan: Any, spec: PartSpec, shown: _Progress, earlier: str) -> str:
+        lines = [
+            "This is one part of a larger task. Other agents are doing the other parts now, so do only this.",
+            f"You may change only these files: {', '.join(spec.files)}." if spec.files
+            else "Change no file: read, and find out what is asked.",
+            "You cannot run commands. Whoever gave you this part runs the tests afterwards.",
+            f"\nYour part:\n{spec.job}",
+        ]
+        done = {s.id: s for s in plan.steps if s.status is StepStatus.SUCCEEDED and s.result}
+        for needed in step.depends_on:
+            if needed in done:
+                before = done[needed]
+                lines.append(f"\nFrom an earlier step ({before.description[:120]}):\n"
+                             + _clip(str(before.result), _RESULT_CHARS))
+        if earlier:
+            tried = f"\nAn earlier try at this part did not finish: {earlier}."
+            if shown.changed:
+                tried += f" It changed {', '.join(shown.changed)}: read what is there first."
+            lines.append(tried)
+        lines.append("\nThe whole task, only so you know what this is for:\n"
+                     + _clip(self.message, _TASK_CHARS))
+        return "\n".join(lines)
+
+    @staticmethod
+    def _judge(spec: PartSpec, shown: _Progress, outcome: ExecutionOutcome) -> None:
+        """Whether the helper did its part. Raises when it did not."""
+        reason = outcome.blocked_reason or getattr(outcome.loop, "stop_reason", None)
+        if outcome.pending_calls or reason == "needs_confirmation":
+            raise _Unfinished("a step of it needs the person's approval, which only you can ask for", again=False)
+        if not outcome.succeeded:
+            failed = next(iter(outcome.failure_messages.values()), "")
+            raise _Unfinished(" ".join(f"it stopped ({reason or 'a step failed'}) {failed}".split())[:300],
+                              again=reason not in ("task_limit_reached", "budget_exceeded", "run_cancelled"))
+        if spec.files and not shown.changed:
+            raise _Unfinished("it changed none of its files")
+
+    # -- the report -----------------------------------------------------------------------------
+
+    async def _report(self, spec: PartSpec, outcome: ExecutionOutcome, bench: Any) -> str:
+        """The helper's own account of its part, a page at most. What its tools said is not in it."""
+        ran = [s for s in outcome.plan.steps if s.tool and s.status is StepStatus.SUCCEEDED]
+        job = self.prompts.render("task.part_report", {"job": spec.job}).text
+        if bench is not None:
+            bench.note(outcome.plan.steps)
+            conversation = bench.conversation(Message.user(job))
+        else:
+            nonce = secrets.token_hex(8)
+            room = max(400, 12_000 // max(1, len(ran)))
+            found = "\n".join(
+                fence_untrusted(_clip(str(s.result or ""), room), nonce=nonce, source=s.tool or "step")
+                for s in ran
+            )
+            conversation = Conversation.of([Message.user(f"{found}\n\n{job}")])
+        try:
+            response = await self.router.complete(CompletionRequest(
+                conversation=conversation,
+                sampling=SamplingParams(temperature=0.0, max_output_tokens=_REPORT_TOKENS),
+                metadata={"purpose": "engine"}, timeout_s=60.0,
+            ))
+            text = str(getattr(response, "text", "") or "").strip()
+        except AuraError as exc:
+            logger.info("a helper wrote no report", extra={"error": exc.kind})
+            text = ""
+        if text:
+            return text[:_REPORT_CHARS]
+        # The files are written either way: say what was done, from the steps themselves.
+        return "Done, without a report. Steps: " + "; ".join(s.description[:80] for s in ran)[:_REPORT_CHARS]
+
+

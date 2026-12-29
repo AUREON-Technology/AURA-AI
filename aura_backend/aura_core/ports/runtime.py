@@ -149,8 +149,11 @@ class ToolContext:
 
     def for_part(
         self, *, tools: frozenset[str], write_paths: frozenset[str], deadline_s: float,
+        own_tools: frozenset[str] = frozenset(),
     ) -> "ToolContext":
         """The context one helper agent works in: this one, with fewer tools and only its own files.
+        ``own_tools`` are those the main agent has no grant for because it has a stronger one: ways to
+        read the project, given only when this context may run commands there.
 
         A copy, so what one helper reads taints that helper and not the ones beside it; the kernel
         taints the main agent when the helper's report comes back. It holds no connector sign-ins and
@@ -158,7 +161,8 @@ class ToolContext:
         child = ToolContext(
             user_id=self.user_id, correlation_id=self.correlation_id, deadline_s=deadline_s,
             tainted=self.tainted, metadata=self.metadata, agent_id=self.agent_id,
-            allowed_tools=frozenset(t for t in tools if self.permits_tool(t)),
+            allowed_tools=frozenset(t for t in tools if self.permits_tool(t))
+            | (own_tools if self.permits_tool("run_command") else frozenset()),
             max_sensitivity=self.max_sensitivity, memory_scope=self.memory_scope,
             capabilities=self.capabilities, delegation_depth=self.delegation_depth + 1,
             knowledge_owner=self.knowledge_owner, session_id=self.session_id, autonomy=self.autonomy,

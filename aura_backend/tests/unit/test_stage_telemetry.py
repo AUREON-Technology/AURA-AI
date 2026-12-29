@@ -99,7 +99,7 @@ class TestLoopAccumulates:
                 return [CriticFinding(code="blocked", severity="error", message="revise it",
                                       blocking=True)]
 
-            async def outcome_findings(self, plan, observations):
+            async def outcome_findings(self, plan, observations, **_):
                 return []
 
         class _Succeeds:
