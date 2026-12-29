@@ -65,6 +65,11 @@ def _get_play_integrity_service():
     return None
 
 
+# What a release client sends when it could not get an attestation at all
+# (aura_client/lib/core/security/device_validation_service.dart, `unsupportedMarker`).
+UNSUPPORTED_ATTESTATION_MARKER = "aura_attestation_unsupported"
+
+
 def _reject_attestation(reason: str) -> bool:
     attestation_failure_reason.set(reason)
     return False
@@ -133,6 +138,12 @@ def verify_device_integrity(attestation_token: Optional[str], platform: Optional
         logger.warning("Production mode: missing attestation token header.")
         return _reject_attestation("missing_token")
 
+    # Not a token, so there is nothing for Google or Apple to verify: refused here, with its own
+    # reason, instead of spending a call that can only answer "App is not found".
+    if attestation_token == UNSUPPORTED_ATTESTATION_MARKER:
+        logger.warning("Attestation failure: the device could not get an attestation token.")
+        return _reject_attestation("unsupported_marker")
+
     # Nonce Replay Protection validation
     if expected_nonce:
         if redis_client:
@@ -180,9 +191,21 @@ def verify_device_integrity(attestation_token: Optional[str], platform: Optional
                 logger.warning("Android Integrity failure: empty Play Integrity payload.")
                 return _reject_attestation("empty_payload")
 
-            # Check app integrity package
             request_details = payload.get("requestDetails", {})
-            pkg_name = request_details.get("packageName")
+            device_integrity = payload.get("deviceIntegrity", {})
+            verdicts = device_integrity.get("deviceRecognitionVerdict", [])
+            # Google's labels only, so a refusal can be read from the log. Never the token, the
+            # nonce or the certificate digest.
+            logger.info(
+                "Play Integrity verdict: device=%s app=%s licence=%s",
+                verdicts,
+                payload.get("appIntegrity", {}).get("appRecognitionVerdict"),
+                payload.get("accountDetails", {}).get("appLicensingVerdict"),
+            )
+
+            # Google names this field `requestPackageName`; `packageName` exists only under
+            # `appIntegrity`. Reading the wrong one refused every real token.
+            pkg_name = request_details.get("requestPackageName")
             token_nonce = request_details.get("nonce")
 
             if pkg_name != settings.android_package_name:
@@ -190,13 +213,10 @@ def verify_device_integrity(attestation_token: Optional[str], platform: Optional
                 return _reject_attestation("package_mismatch")
 
             if expected_nonce and token_nonce != expected_nonce:
-                logger.warning(f"Play Integrity error: nonce mismatch '{token_nonce}' != expected '{expected_nonce}'")
+                logger.warning("Play Integrity error: nonce mismatch")
                 return _reject_attestation("nonce_mismatch")
 
             # Check device integrity verdicts
-            device_integrity = payload.get("deviceIntegrity", {})
-            verdicts = device_integrity.get("deviceRecognitionVerdict", [])
-            
             if not any(v in verdicts for v in ["MEETS_STRONG_INTEGRITY", "MEETS_DEVICE_INTEGRITY", "MEETS_VIRTUAL_INTEGRITY"]):
                 logger.warning(f"Play Integrity error: device recognition failure verdicts {verdicts}")
                 return _reject_attestation("device_verdict")

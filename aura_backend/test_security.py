@@ -165,7 +165,7 @@ class TestSecurityHardening(unittest.TestCase):
         mock_response = {
             "tokenPayloadExternal": {
                 "requestDetails": {
-                    "packageName": settings.android_package_name,
+                    "requestPackageName": settings.android_package_name,
                     "nonce": "test_nonce"
                 },
                 "deviceIntegrity": {
@@ -195,7 +195,7 @@ class TestSecurityHardening(unittest.TestCase):
         mock_response = {
             "tokenPayloadExternal": {
                 "requestDetails": {
-                    "packageName": "com.hacker.app",  # Wrong package
+                    "requestPackageName": "com.hacker.app",  # Wrong package
                     "nonce": "test_nonce"
                 },
                 "deviceIntegrity": {
@@ -222,7 +222,7 @@ class TestSecurityHardening(unittest.TestCase):
 
         payload = {
             "requestDetails": {
-                "packageName": settings.android_package_name,
+                "requestPackageName": settings.android_package_name,
                 "nonce": "test_nonce",
             },
             "deviceIntegrity": {
