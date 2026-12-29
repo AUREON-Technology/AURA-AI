@@ -11918,5 +11918,7 @@
   "alertsReplies": "Replies",
   "@alertsReplies": {"description": "Notifications page: switch for reply alerts"},
   "alertsRepliesHelp": "AURA answered in a session on your computer.",
-  "@alertsRepliesHelp": {"description": "Notifications page: help under Replies"}
+  "@alertsRepliesHelp": {"description": "Notifications page: help under Replies"},
+  "alertsSwitchedOff": "This phone is ready. You have switched all alerts off below.",
+  "@alertsSwitchedOff": {"description": "Notifications page: the phone can receive alerts, the person switched them all off"}
 }

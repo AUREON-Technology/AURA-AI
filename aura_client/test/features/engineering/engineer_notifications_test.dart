@@ -265,6 +265,8 @@ void main() {
       await tester.tap(find.byKey(const Key('notif-all')));
       await tester.pumpAndSettle();
       expect(repo.saves.last.toJson(), containsPair('push_enabled', false));
+      expect(find.text(_en.alertsSwitchedOff), findsOneWidget);
+      expect(find.text(_en.alertsOn), findsNothing, reason: 'their own switch keeps this phone quiet');
       await tester.tap(find.byKey(const Key('notif-replies')));
       await tester.pumpAndSettle();
       expect(repo.saves.last.disabledKinds, {'renewal_due', 'chat_reply'});

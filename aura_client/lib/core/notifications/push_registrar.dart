@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../features/auth/presentation/auth_provider.dart';
+import '../../features/chat/data/chat_repository.dart' show activeConversationIdProvider;
 import '../../features/notifications/notifications_client.dart';
 import '../config/app_links.dart' show desktopSignInPath;
 import '../network/aura_api_error.dart';
@@ -238,8 +239,7 @@ final pushLifecycleProvider = Provider<void>((ref) {
 
   final arrivals = source.foreground.listen((alert) {
     if (ref.read(authProvider).value == null) return;
-    final route = routeForPush(alert.open);
-    if (route != null && Uri.decodeFull(route) == Uri.decodeFull(location.current())) {
+    if (_isOnScreen(ref, alert.open, location.current())) {
       // They are looking at it: no message, and nothing left unread for it.
       unawaited(_markSeen(ref, alert.open));
       return;
@@ -255,6 +255,14 @@ final pushLifecycleProvider = Provider<void>((ref) {
     location.listenable?.removeListener(onMoved);
   });
 });
+
+/// Whether the page on screen already shows what the alert is about: its own page, or, for a held call,
+/// the chat it was asked in.
+bool _isOnScreen(Ref ref, PushOpen open, String location) {
+  final route = routeForPush(open);
+  if (route != null && Uri.decodeFull(route) == Uri.decodeFull(location)) return true;
+  return location == '/chat' && open.sessionId.isNotEmpty && ref.read(activeConversationIdProvider) == open.sessionId;
+}
 
 /// Marks the inbox rows about the session on screen as read. Best effort: a row that stays unread is
 /// cleared when the inbox is opened.

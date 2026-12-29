@@ -20601,6 +20601,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AURA answered in a session on your computer.'**
   String get alertsRepliesHelp;
+
+  /// Notifications page: the phone can receive alerts, the person switched them all off
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is ready. You have switched all alerts off below.'**
+  String get alertsSwitchedOff;
 }
 
 class _AppLocalizationsDelegate

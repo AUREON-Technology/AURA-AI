@@ -180,7 +180,7 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
             children: [
               Text(l10n.engineerNotifIntro, style: text.bodyMedium?.copyWith(color: palette.textSecondary)),
               const SizedBox(height: AuraSpacing.md),
-              _alertStatus(l10n, palette),
+              _alertStatus(l10n, palette, allOn: settings.pushEnabled),
               const SizedBox(height: AuraSpacing.md),
               AuraCard(
                 padding: EdgeInsets.zero,
@@ -276,7 +276,7 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
   }
 
   /// One line that is true for this phone right now, with the one thing to do about it.
-  Widget _alertStatus(AppLocalizations l10n, AuraPalette palette) {
+  Widget _alertStatus(AppLocalizations l10n, AuraPalette palette, {required bool allOn}) {
     Widget action(String key, String label, Future<void> Function() onPressed) => Align(
           alignment: AlignmentDirectional.centerStart,
           child: Padding(
@@ -310,6 +310,9 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
             action('alerts-retry', l10n.retry, () => _whileBusy(_checkAlerts)),
           ],
         ),
+      // The phone is ready, and the person's own switch below keeps it quiet.
+      AlertStatus.on when !allOn =>
+        _Note(key: const Key('alerts-switched-off'), text: l10n.alertsSwitchedOff, color: palette.info),
       AlertStatus.on => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

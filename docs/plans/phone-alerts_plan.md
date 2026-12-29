@@ -73,6 +73,6 @@ build (no Android SDK here; CI builds it).
 6. Sign out, sign in without closing the app, send a test. Expected: it arrives.
 7. Start a cloud session, leave the app, wait for it to end. Expected: "A code session has finished", opening that session.
 8. Have a cloud session ask for approval. Expected: the alert and the inbox row both open that session.
-9. Turn off **All alerts on this phone**, send a test. Expected: the test still arrives (it was asked for); a finished
-   session sends none, and the inbox still lists it.
+9. Turn off **All alerts on your phones**. Expected: the page says so; a finished session sends none, and the inbox
+   still lists it.
 10. Switch the app to Arabic and open the inbox. Expected: every row in Arabic, none reads "Update the app".

@@ -11,6 +11,7 @@ import 'package:aura_client/core/notifications/push_registrar.dart';
 import 'package:aura_client/core/notifications/push_registration.dart';
 import 'package:aura_client/core/notifications/push_token_source.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
+import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/notifications/notifications_client.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -224,6 +225,21 @@ void main() {
       source.arrivals.add(const PushAlert(open: PushOpen(type: 'plan_ready', taskId: 't'), body: 'A plan is ready.'));
       await _settle();
       expect(container.read(foregroundAlertProvider)?.body, 'A plan is ready.');
+    });
+
+    test('a held call in the chat on screen is not announced over its own approval card', () async {
+      final container = start(signedInAs: 'ann');
+      await _settle();
+      page.at = '/chat';
+      container.read(activeConversationIdProvider.notifier).setSession('s1');
+      source.arrivals
+          .add(const PushAlert(open: PushOpen(type: 'approval_needed', sessionId: 's1', sessionKind: 'local'), body: 'x'));
+      await _settle();
+      expect(container.read(foregroundAlertProvider), isNull);
+      source.arrivals
+          .add(const PushAlert(open: PushOpen(type: 'approval_needed', sessionId: 's2', sessionKind: 'local'), body: 'y'));
+      await _settle();
+      expect(container.read(foregroundAlertProvider)?.body, 'y');
     });
 
     test('an alert about the page on screen says nothing and leaves nothing unread', () async {

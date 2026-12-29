@@ -12428,4 +12428,8 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertsRepliesHelp => 'AURA ردّ في جلسة على جهازك.';
+
+  @override
+  String get alertsSwitchedOff =>
+      'الموبايل جاهز. إنت قافل كل التنبيهات من تحت.';
 }

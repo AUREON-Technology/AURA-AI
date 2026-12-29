@@ -3417,5 +3417,6 @@
   "alertsAll": "كل التنبيهات على موبايلاتك",
   "alertsAllHelp": "لو قفلتها كل حاجة هتفضل جوه التطبيق ومش هيوصل حاجة لموبايلاتك.",
   "alertsReplies": "الردود",
-  "alertsRepliesHelp": "AURA ردّ في جلسة على جهازك."
+  "alertsRepliesHelp": "AURA ردّ في جلسة على جهازك.",
+  "alertsSwitchedOff": "الموبايل جاهز. إنت قافل كل التنبيهات من تحت."
 }

@@ -12387,4 +12387,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get alertsRepliesHelp =>
       'AURA answered in a session on your computer.';
+
+  @override
+  String get alertsSwitchedOff =>
+      'This phone is ready. You have switched all alerts off below.';
 }
