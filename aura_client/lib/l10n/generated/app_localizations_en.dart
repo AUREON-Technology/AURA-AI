@@ -182,7 +182,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by hosted AI providers (Groq, OpenRouter or Claude), if the server’s operator allows it.';
+      'Nothing is processed on this device. AURA works with more than one AI model, and other companies run them. To answer you, AURA sends them your message and what the answer needs, which can include your documents, memories and files. Once you agree in the app, the Engineer sends what it reads and runs to Claude, by Anthropic. The Privacy Policy says who receives what.';
 
   @override
   String get onboardingTourTitle => 'Chats, Code, Tasks and Settings';
@@ -355,7 +355,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAboutBody =>
-      'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by hosted AI providers: Groq, OpenRouter or Claude.';
+      'Requests are handled by AURA’s servers, never on this device. AURA works with more than one AI model, and other companies run them. They receive what an answer needs: your message and, when the answer uses them, your documents, memories, files and tool results. Once you agree in the app, the Engineer sends what it reads and runs to Claude, by Anthropic. The Privacy Policy says who receives what.';
 
   @override
   String get themeSystem => 'System';

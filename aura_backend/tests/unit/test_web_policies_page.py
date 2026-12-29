@@ -83,6 +83,14 @@ def test_contact_details_are_exactly_the_owners(html: str) -> None:
     assert 'href="mailto:anas.ibrahim.gnedy@gmail.com"' in html
 
 
+def test_the_privacy_policy_names_the_ai_companies(html: str) -> None:
+    # The app's onboarding and About texts send people here for the names, so they must be here.
+    privacy = html[html.index('<section id="privacy"'):html.index('<section id="billing"')]
+    for company in ("Groq", "Anthropic", "OpenRouter", "Cloudflare"):
+        assert f"<li><strong>{company}</strong>" in privacy, f"{company} is not listed"
+    assert "currently Groq" not in privacy
+
+
 def test_the_page_needs_nothing_the_strict_policy_forbids(page: _Page) -> None:
     # security-headers.conf: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'.
     assert page.scripts == 0
