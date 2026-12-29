@@ -14,7 +14,7 @@ from typing import Any, Mapping, Sequence
 from ..context.engine import AssembledContext, ContextRequest
 from ..domain.engineer_output import COMMAND_TOOLS, run_detail
 from ..domain.messages import Conversation
-from ..domain.planning import StepStatus
+from ..domain.planning import StepKind, StepStatus
 from ..domain.workbench import Workbench
 from ..memory.work_log import WorkRecord, render_records
 from ..observability.logging import get_logger
@@ -50,6 +50,8 @@ def work_record(message: str, steps: Sequence[Any]) -> str:
     left = 0
     used = False
     for step in steps:
+        if step.kind is StepKind.DELEGATE and step.status is StepStatus.SUCCEEDED:
+            changed.update(dict.fromkeys(map(str, step.arguments.get("files") or ())))
         if not step.tool:
             continue
         used = True
@@ -94,14 +96,18 @@ class WorkbenchMixin:
         agent = self._resolve_agent(request)
         return agent is not None and agent.max_plan_iterations > 1
 
-    def _coding_limits(self, request: Any) -> tuple[tuple[str, int], ...]:
+    def _coding_limits(
+        self, request: Any, names: Sequence[str] | None = None,
+    ) -> tuple[tuple[str, int], ...]:
         """``(provider, most prompt tokens)`` for a coding turn, in the order they would be tried.
 
         The setting is the ceiling. Below it each provider's own limits decide: its context window less
         room for a reply, its declared prompt cap, its tokens per minute (a larger request is refused
         whole), half of what is left of its daily cap at the price of a prompt nothing re-uses, and half of
         what is left of today's token allowances, the person's own included. Without the last one a large
-        request is refused while small ones still pass, and the turn moves to the backup model early."""
+        request is refused while small ones still pass, and the turn moves to the backup model early.
+
+        ``names`` sizes for those providers instead of the turn's own: a helper agent's (ADR-090)."""
         settings = getattr(self._deps.settings, "llm", None) if self._deps.settings is not None else None
         ceiling = int(getattr(settings, "coding_max_prompt_tokens", 0) or 0)
         if ceiling <= 0:
@@ -114,7 +120,7 @@ class WorkbenchMixin:
         spend, quota = getattr(router, "spend", None), getattr(router, "quota", None)
         tokens_left = getattr(router, "room_tokens", None)
         found: list[tuple[str, int]] = []
-        for name in self._turn_providers(request):
+        for name in self._turn_providers(request) if names is None else names:
             provider = router.get(name)
             if provider is None:
                 continue

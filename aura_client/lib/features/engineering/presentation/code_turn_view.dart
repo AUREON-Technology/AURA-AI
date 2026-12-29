@@ -13,6 +13,7 @@ import 'package:aura_client/features/chat/presentation/widgets/message_bubble.da
 import 'package:aura_client/features/chat/presentation/widgets/step_log_panel.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import 'agents_card.dart';
 import 'turn_result_card.dart';
 
 /// What the person sent.
@@ -107,9 +108,12 @@ class CodeReplyView extends ConsumerWidget {
     this.steered = const [],
     this.onReview,
     this.onDraftPullRequest,
+    this.onStopPart,
   });
 
   final String text;
+
+  /// The turn's own steps, and the parts of it that other agents do ([AgentsCard]).
   final List<TurnStep> steps;
 
   /// The turn is still running: only then can a step be running, and there is no result yet.
@@ -123,28 +127,32 @@ class CodeReplyView extends ConsumerWidget {
   final List<String> steered;
   final VoidCallback? onReview;
   final VoidCallback? onDraftPullRequest;
+  final Future<void> Function(String stepId)? onStopPart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final mode = ref.watch(stepViewModeProvider);
+    final parts = agentPartsOf(steps);
+    final own = parts.isEmpty ? steps : [for (final s in steps) if (s.part == null) s];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (text.isNotEmpty) CodeReplyText(text: text, streaming: live),
         // Nothing has come yet: say that it works rather than leave the page still.
-        if (live && text.isEmpty && StepLogPanel.rowsFor(steps, mode).isEmpty)
+        if (live && text.isEmpty && parts.isEmpty && StepLogPanel.rowsFor(own, mode).isEmpty)
           Text(
             context.l10n.codeWorking,
             key: const ValueKey('code-working'),
             style: TextStyle(color: palette.textSecondary),
           ),
-        if (StepLogPanel.rowsFor(steps, mode).isNotEmpty)
+        AgentsCard(steps: steps, live: live, onStopPart: onStopPart),
+        if (StepLogPanel.rowsFor(own, mode).isNotEmpty)
           Padding(
-            padding: EdgeInsets.only(top: text.isEmpty ? 0 : AuraSpacing.md),
+            padding: EdgeInsets.only(top: text.isEmpty && parts.isEmpty ? 0 : AuraSpacing.md),
             child: StepLogPanel(
               key: const ValueKey('cloud-reply-steps'),
-              steps: steps,
+              steps: own,
               live: live,
               showCount: true,
               mode: mode,

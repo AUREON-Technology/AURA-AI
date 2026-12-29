@@ -73,6 +73,8 @@ def _paths(arguments: Mapping[str, Any]) -> list[str]:
 
 
 def _headline(tool: str, args: Mapping[str, Any], paths: list[str]) -> str:
+    if tool == "delegate":  # one part of a task divided between agents (ADR-090)
+        return f"Another agent: {_clip(args.get('job'), 100)}"
     if tool == "run_command":
         lines = [ln for ln in str(args.get("command") or "").splitlines() if ln.strip()]
         # A device that has only the headline must not take the first line for the whole command.

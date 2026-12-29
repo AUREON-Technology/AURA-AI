@@ -74,6 +74,10 @@ class TrackedTurn:
     #: does not steer twice.
     instruction_ids: set = field(default_factory=set)
     watcher: "asyncio.Task | None" = None
+    #: The helpers working for this turn right now, by the step each one is (ADR-090), and the steps the
+    #: person stopped. A stop that comes before the helper starts still counts.
+    parts: dict[str, "asyncio.Task"] = field(default_factory=dict)
+    stopped_parts: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +179,15 @@ class ActiveTurns:
             entry.resumed.set()
         elif op == "redirect" and text:
             self._queue(entry, " ".join(text.split())[:MAX_REDIRECT_CHARS], instruction_id)
+        elif op == "stop_part" and text:
+            self._stop_part(entry, text)
+
+    @staticmethod
+    def _stop_part(entry: "TrackedTurn", step_id: str) -> None:
+        entry.stopped_parts.add(step_id)
+        task = entry.parts.get(step_id)
+        if task is not None and not task.done():
+            task.cancel()
 
     @staticmethod
     def _queue(entry: "TrackedTurn", text: str, instruction_id: str | None) -> bool:
@@ -203,15 +216,18 @@ class ActiveTurns:
         self, user_id: str, op: str, text: str = "", *, session_id: str | None = None,
         instruction_id: str | None = None,
     ) -> dict[str, Any]:
-        """Apply ``op`` ("stop" | "pause" | "resume" | "redirect") to this process's turns and publish it
-        for the other workers. Returns ``{"local": <turns reached here>, "published": bool}``.
-        ``session_id`` limits a redirect to the turn answering in that session."""
+        """Apply ``op`` ("stop" | "pause" | "resume" | "redirect" | "stop_part") to this process's turns and
+        publish it for the other workers. Returns ``{"local": <turns reached here>, "published": bool}``.
+        ``session_id`` limits a redirect or a stopped part (``text`` is then its step) to the turn
+        answering in that session."""
         if op == "stop":
             local = len(self.stop_user(user_id))
         elif op == "pause":
             local = self.pause_user(user_id)
         elif op == "resume":
             local = self.resume_user(user_id)
+        elif op == "stop_part":
+            local = self.stop_part(user_id, text, session_id=session_id)
         else:
             local = self.redirect_user(user_id, text, session_id=session_id, instruction_id=instruction_id)
         return {"local": local, "published": await self._publish(
@@ -286,6 +302,38 @@ class ActiveTurns:
             self._stopped_tasks.discard(task)
             return True
         return False
+
+    # -- one part of a divided task (ADR-090) -------------------------------------------------
+
+    def stop_part(self, user_id: str, step_id: str, *, session_id: str | None = None) -> int:
+        """Stop one helper of ``user_id``'s running turn and leave the others working; how many turns
+        were told. Told twice, it is still one stop."""
+        n = 0
+        for entry in self._live(user_id):
+            if session_id is None or entry.session_id == session_id:
+                self._stop_part(entry, step_id)
+                n += 1
+        return n
+
+    @contextmanager
+    def part(self, user_id: str, turn_id: str, step_id: str, task: "asyncio.Task") -> Iterator[None]:
+        """Make ``task`` the one a stop of ``step_id`` cancels, while the block runs."""
+        entry = self.entry_for(user_id, turn_id)
+        if entry is None:
+            yield
+            return
+        entry.parts[step_id] = task
+        if step_id in entry.stopped_parts:
+            task.cancel()
+        try:
+            yield
+        finally:
+            entry.parts.pop(step_id, None)
+
+    def part_stopped(self, user_id: str, turn_id: str, step_id: str) -> bool:
+        """Whether the person stopped this part."""
+        entry = self.entry_for(user_id, turn_id)
+        return entry is not None and step_id in entry.stopped_parts
 
     # -- pause / resume / redirect (ADR-059) ------------------------------------------------
 

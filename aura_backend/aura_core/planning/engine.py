@@ -31,6 +31,7 @@ from ..domain.errors import PlanningError, UserQuotaExhaustedError
 from ..domain.identifiers import PlanId, StepId
 from ..domain.llm import CompletionRequest, SamplingParams
 from ..domain.messages import Conversation, Message, Role
+from ..domain.parts import MAX_PARTS, arrange, can_overlap
 from ..domain.planning import Goal, Plan, PlanStep, Priority, StepKind, StepStatus
 from ..observability.logging import get_logger
 from ..tools.coding import matching_repository_tool
@@ -173,6 +174,8 @@ _MULTI_STEP_MARKERS = (
 #: kernel passes a file-author handler.
 _PLANNABLE_KINDS = frozenset({StepKind.TOOL.value, StepKind.RESPOND.value})
 _AUTHORING_KINDS = _PLANNABLE_KINDS | {StepKind.GENERATE.value}
+#: The steps that do the work, as opposed to the ones that word it.
+_WORK_KINDS = frozenset({StepKind.TOOL, StepKind.DELEGATE})
 
 #: ``${step_id.output}`` -- the data-flow token a plan step's argument uses to say "the actual
 #: value here is whatever an earlier step produced", instead of the model authoring free-text
@@ -319,8 +322,8 @@ def _tools_before_answer_steps(steps: list[PlanStep]) -> list[PlanStep]:
     non-tool step (only an authoring plan's ``generate`` step feeds a tool), since that order is
     the data flow itself.
     """
-    tools = [s for s in steps if s.kind is StepKind.TOOL]
-    others = [s for s in steps if s.kind is not StepKind.TOOL]
+    tools = [s for s in steps if s.kind in _WORK_KINDS]
+    others = [s for s in steps if s.kind not in _WORK_KINDS]
     if not tools or not others:
         return steps
     other_ids = {s.id for s in others}
@@ -332,7 +335,7 @@ def _tools_before_answer_steps(steps: list[PlanStep]) -> list[PlanStep]:
     renumbered: list[PlanStep] = []
     for step in ordered:
         depends = {StepId(mapping[d.value]) for d in step.depends_on if d.value in mapping}
-        if step.kind is not StepKind.TOOL:
+        if step.kind not in _WORK_KINDS:
             depends.update(tool_ids)
         renumbered.append(
             replace(
@@ -574,7 +577,7 @@ class PlanningEngine:
 
     def _render_prompt(
         self, goal_text: str, tools: Sequence[Mapping[str, Any]], limit: int, cap: int,
-        authoring: bool = False, conversation: str = "",
+        authoring: bool = False, conversation: str = "", parts: int = 0,
     ) -> Any:
         """Render ``task.plan_decomposition`` within ``cap`` characters (plus ``conversation``, which is
         bounded on its own and never takes the tools' room).
@@ -583,7 +586,8 @@ class PlanningEngine:
         usable floor, and the tool block gets what is left, filled with the tools most relevant
         to the goal.
         """
-        variables = {"max_steps": str(limit), "authoring": "true" if authoring else ""}
+        variables = {"max_steps": str(limit), "authoring": "true" if authoring else "",
+                     "dividing": str(parts) if parts else ""}
         base = len(self._prompts.render(
             "task.plan_decomposition", {"goal": "", "tools": "", **variables}
         ).text)
@@ -616,8 +620,14 @@ class PlanningEngine:
         total_steps: int | None = None,
         authoring: bool = False,
         skip_model: bool = False,
+        dividing: bool = False,
+        parts_left: int = MAX_PARTS,
     ) -> Plan:
         """Decompose a goal into a step DAG.
+
+        ``dividing`` (ADR-090) lets the planner give parts of the goal to helper agents. It costs nothing
+        when the goal is one piece of work. A division in which no two parts could run at the same time is
+        only overhead, so it is planned again as one agent's work.
 
         ``skip_model`` is for a goal that carries ``research`` and a turn that asked for the fast
         path (``plan_mode=fast``): the plan is the one search and the answer, built here with no
@@ -654,6 +664,7 @@ class PlanningEngine:
             cap = max(cap, _WORKBENCH_PROMPT_CHARS)
         rendered = self._render_prompt(
             _goal_text(goal), available_tools, limit, cap, authoring, goal.conversation,
+            parts_left if dividing else 0,
         )
         job = Message.user(rendered.text)
 
@@ -693,8 +704,18 @@ class PlanningEngine:
             )
             steps = self._parse_steps(
                 response.text, available_tools={t.get("name") for t in available_tools},
-                authoring=authoring,
+                authoring=authoring, dividing=dividing,
             )
+            if any(step.kind is StepKind.DELEGATE for step in steps):
+                steps = self._divided(steps[:limit], parts_left)
+                if not steps:
+                    logger.info("a divided plan could not run in parallel; planning it as one agent's work")
+                    whole = await self.plan(
+                        goal, available_tools=available_tools, max_steps=max_steps,
+                        prompt_max_chars=prompt_max_chars, agentic=agentic, total_steps=total_steps,
+                        authoring=authoring,
+                    )
+                    return replace(whole, generation_tokens=whole.generation_tokens + generation_tokens)
             if not steps:
                 # The router call succeeded -- this is not the except-block's "provider is
                 # down" case -- but the response still produced nothing usable. Without this,
@@ -731,12 +752,12 @@ class PlanningEngine:
             searched = _web_search_steps(goal, names)
             if searched:
                 self._count_web_fallback(fallback_reason or "assessed_research")
-                if any(step.kind is StepKind.TOOL for step in steps):
+                if any(step.kind in _WORK_KINDS for step in steps):
                     steps = [replace(searched[0], id=StepId("r1")), *steps]
                 else:
                     steps = searched
                 fallback_reason = None
-        elif not any(step.kind is StepKind.TOOL for step in steps):
+        elif not any(step.kind in _WORK_KINDS for step in steps):
             searched = _web_search_steps(goal, names)
             if searched:
                 logger.info(
@@ -766,7 +787,7 @@ class PlanningEngine:
 
         plan = Plan(
             id=PlanId.new(), goal=goal, steps=tuple(steps[:limit]), max_steps=budget,
-            authoring=authoring,
+            authoring=authoring, dividing=dividing,
             generation_tokens=generation_tokens, fallback_reason=fallback_reason,
             fallback_details=fallback_details,
         )
@@ -779,6 +800,17 @@ class PlanningEngine:
         )
         return plan
 
+    @staticmethod
+    def _divided(steps: list[PlanStep], most: int) -> list[PlanStep]:
+        """``steps`` in an order in which no two agents hold one file and nobody works beside a half-written
+        tree (:func:`~aura_core.domain.parts.arrange`), or ``[]`` when dividing them gains nothing."""
+        try:
+            arranged = arrange(steps, most=most)
+        except PlanningError as exc:
+            logger.info("a divided plan was refused", extra={"reason": exc.message})
+            return []
+        return arranged if can_overlap(arranged) else []
+
     def _count_web_fallback(self, reason: str) -> None:
         if self._metrics is None:
             return
@@ -789,6 +821,7 @@ class PlanningEngine:
 
     def _parse_steps(
         self, text: str, *, available_tools: set[str | None], authoring: bool = False,
+        dividing: bool = False,
     ) -> list[PlanStep]:
         """Parse and *validate* the model's plan.
 
@@ -812,6 +845,8 @@ class PlanningEngine:
             if not isinstance(raw, Mapping):
                 continue
             allowed = _AUTHORING_KINDS if authoring else _PLANNABLE_KINDS
+            if dividing:
+                allowed = allowed | {StepKind.DELEGATE.value}
             kind_value = str(raw.get("kind", "respond")).strip().lower()
             if kind_value not in allowed:
                 # Normalise to RESPOND rather than drop: dropping would orphan `depends_on`
@@ -859,11 +894,13 @@ class PlanningEngine:
                 if str(d) in declared and declared[str(d)] != self_id
             }
 
+            arguments = dict(raw.get("arguments") or {})
             description = str(raw.get("description", "")).strip()
+            if kind is StepKind.DELEGATE and not description:
+                description = " ".join(str(arguments.get("job") or "").split())[:80]
             if not description:
                 continue
 
-            arguments = dict(raw.get("arguments") or {})
             declared_ids = set(declared.values())
             arguments = _normalise_output_references(arguments, set(declared) | declared_ids)
             # A token may name the model's own raw step id or the canonical "sN" id directly (a
@@ -891,6 +928,8 @@ class PlanningEngine:
                     tool=tool,
                     arguments=arguments,
                     priority=Priority.NORMAL,
+                    # A helper has its own second try, on a stronger model; the same step again is not one.
+                    max_attempts=1 if kind is StepKind.DELEGATE else 2,
                 )
             )
         return _tools_before_answer_steps(steps)
@@ -1007,6 +1046,16 @@ class PlanningEngine:
                 extra["agentic"] = True
         if plan.authoring:
             extra["authoring"] = True
+        parts = [s for s in plan.steps if s.kind is StepKind.DELEGATE]
+        waiting = [s for s in parts if s.status not in (StepStatus.SUCCEEDED, StepStatus.FAILED)]
+        parts_left = MAX_PARTS - len(parts) + len(waiting)
+        if (
+            plan.dividing and not any(s.status is StepStatus.FAILED for s in parts)
+            and (waiting or not parts) and parts_left >= 2
+        ):
+            # Parts nobody has started (the person changed the task) may be given out again. A part that
+            # failed twice is the main agent's, and so is what is left once every part is done.
+            extra.update(dividing=True, parts_left=parts_left)
         fresh = await self.plan(
             revised_goal,
             available_tools=available_tools,
@@ -1019,9 +1068,11 @@ class PlanningEngine:
         # References follow the renumbering -- `depends_on` and the `${sN.output}` data-flow
         # tokens alike -- or a new step would be fed a preserved step's output instead.
         offset = max(
-            (int(m.group(1)) for s in completed if (m := _CANONICAL_STEP_ID.match(s.id.value))),
+            (int(m.group(1)) for s in (plan.steps if parts else completed)
+             if (m := _CANONICAL_STEP_ID.match(s.id.value))),
             default=0,
         )
+        offset = max(offset, plan.ids_used)
         mapping = {
             step.id.value: f"s{offset + i + 1}" for i, step in enumerate(fresh.steps)
         }
@@ -1036,16 +1087,20 @@ class PlanningEngine:
                 tool=step.tool,
                 arguments=_remap_output_tokens(step.arguments, mapping),
                 priority=step.priority,
+                max_attempts=step.max_attempts,
             )
             for step in fresh.steps
         ]
 
         if self._metrics is not None:
             self._metrics.plan_revisions_total.labels(reason=reason[:40]).inc()
-        return plan.revised(
+        revised = plan.revised(
             steps=[*completed, *renumbered], reason=reason,
             generation_tokens=fresh.generation_tokens,
         )
+        if not (parts or plan.dividing or plan.ids_used):
+            return revised
+        return replace(revised, dividing=fresh.dividing, ids_used=offset + len(renumbered))
 
     @staticmethod
     def goal_from_message(

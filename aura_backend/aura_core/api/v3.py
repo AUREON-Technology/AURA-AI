@@ -22,6 +22,7 @@ from dataclasses import replace
 import json
 import os
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, AsyncIterator, Literal, Mapping
 
 from ..domain.errors import (
@@ -637,6 +638,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         return reservation, replace(
             turn, on_tokens=count_tokens, admit_child=admit_child,
             on_coding_tokens=plans.coding_hook(workspace_id, user, period),
+            coding_tokens_left=partial(plans.coding_tokens_left, workspace_id, user),
             plan_charge={"workspace_id": workspace_id, "period": period},
         )
 
@@ -844,14 +846,14 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             logger.warning("could not read model settings; using the server defaults", exc_info=True)
             return ModelSettings()
 
-    async def session_repo(payload: ChatRequest, caller: Principal) -> str | None:
-        """The repository of the caller's own cloud session this server-run turn belongs to, or
-        ``None``. Read here rather than trusted from the app: without it the turn's tools opened
+    async def code_session(payload: ChatRequest, caller: Principal) -> tuple[bool, str | None]:
+        """Whether this server-run turn belongs to a cloud session of the caller's, and that session's
+        repository. Read here rather than trusted from the app: without it the turn's tools opened
         whichever workspace the person used last, not the one the session is about."""
         if not (payload.detach and payload.session_id and settings.cloud_sessions.enabled):
-            return None
+            return False, None
         found = await container.cloud_sessions.get(caller.user_id.value, payload.session_id)
-        return found.repo if found is not None else None
+        return found is not None, found.repo if found is not None else None
 
     async def to_turn(payload: ChatRequest, caller: Principal, request: Request) -> TurnRequest:
         # Phase I: shared transcript/message normalize before the kernel (same path live voice uses).
@@ -1010,6 +1012,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         notifier = getattr(container, "push_notifier", None)
         if notifier is not None and not caller.is_service and hasattr(notifier, "remember_language"):
             await notifier.remember_language(caller.user_id.value, _client_language(request))
+        in_code_session, repo = await code_session(payload, caller)
         return TurnRequest(
             message=message,
             user_id=caller.user_id,
@@ -1052,7 +1055,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             temperature=_first(payload.temperature, preferences.temperature, SERVER_DEFAULTS["temperature"]),
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
-            chat_repo=await session_repo(payload, caller) or payload.repo,
+            chat_repo=repo or payload.repo,
+            code_session=in_code_session,
             host_device_id=payload.host_device_id,
             # WP8: from the token's signed claim, never from the request body -- except that a
             # relayed phone message (`remote_link_id`) narrows it to "remote".
@@ -2917,6 +2921,17 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: taken, and sending the same id again does not steer twice.
         instruction_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
 
+    class StopPartRequest(BaseModel):
+        step_id: str = Field(min_length=1, max_length=120)
+        #: Only the turn answering in this session. A step's id is only unique within one turn, so the app
+        #: always sends it.
+        session_id: str | None = Field(default=None, min_length=1, max_length=200)
+
+    class StopPartReply(BaseModel):
+        stopped: bool
+        parts_stopped: int
+        scope: Literal["all_workers", "this_process"]
+
     async def _audit_control(request: Request, caller: Principal, action: str, detail: dict[str, Any]) -> None:
         try:
             await container.audit.record(AuditEvent(
@@ -2973,6 +2988,22 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         return JSONResponse(content={
             "redirected": n > 0 or sent["published"], "turns_redirected": n,
             "scope": "all_workers" if sent["published"] else "this_process"})
+
+    @router.post("/agents/stop-part", response_model=StopPartReply)
+    async def stop_part(
+        request: Request, payload: StopPartRequest, caller: Principal = Depends(principal),
+    ) -> StopPartReply:
+        """Stop one helper of a task divided between agents (ADR-090). The others go on, and the main
+        agent carries on knowing that the person stopped this part. ``step_id`` is the part's own step
+        in the turn's frames. Idempotent; a part that has ended is left as it is."""
+        _refuse_service_key(caller, "stop a part of a person's task")
+        sent = await container.kernel.active_turns.signal(
+            caller.user_id.value, "stop_part", payload.step_id, session_id=payload.session_id)
+        n = sent["local"]
+        await _audit_control(request, caller, "agents.stop_part", {
+            "parts_stopped": n, "published": sent["published"], "one_session": payload.session_id is not None})
+        return StopPartReply(stopped=n > 0 or sent["published"], parts_stopped=n,
+                             scope="all_workers" if sent["published"] else "this_process")
 
     @router.get("/host/folders")
     async def host_folders(caller: Principal = Depends(principal)) -> JSONResponse:

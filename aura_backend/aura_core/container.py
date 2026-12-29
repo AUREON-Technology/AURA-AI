@@ -3024,6 +3024,8 @@ class Container:
             graph_store=self.graph if self.settings.knowledge.graph_enabled else None,
             enable_open_exec_tools=self._open_exec_registrable(),
             enable_desktop_ops_tools=self.settings.open_tools.desktop_ops_enabled,
+            # ADR-090: how a helper reads the project; built only where a task may be divided.
+            enable_part_reading_tools=self.settings.parallel_agents.configured,
             enable_open_pure_tools=self.settings.open_tools.pure_enabled,  # ADR-044
             episodic_memory=self.episodic,
             # ADR-045 project_status: the owner-scoped run stores (None when not configured).

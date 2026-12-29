@@ -983,6 +983,9 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           onDraftPullRequest: last && !_running && !_starting && !waiting
               ? () => unawaited(_send(l10n.codeDraftPullRequestMessage))
               : null,
+          onStopPart: live
+              ? (stepId) => ref.read(steerClientProvider).stopPart(sessionId: widget.sessionId, stepId: stepId)
+              : null,
         ),
         if (line.stoppedEarly case final reason? when !live)
           StoppedEarlyCard(

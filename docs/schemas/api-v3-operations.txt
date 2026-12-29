@@ -331,6 +331,7 @@ POST /api/v3/agents/redirect  query=-  body=RedirectRequest  ok=200=untyped
 POST /api/v3/agents/resume  query=-  body=-  ok=200=untyped
 POST /api/v3/agents/runs/{run_id}/cancel  query=-  body=-  ok=200=object
 POST /api/v3/agents/stop-all  query=-  body=StopAllRequest|null  ok=200=untyped
+POST /api/v3/agents/stop-part  query=-  body=StopPartRequest  ok=200=StopPartReply
 POST /api/v3/agents/subtasks/{task_id}/cancel  query=-  body=-  ok=200=untyped
 POST /api/v3/agents/tasks  query=-  body=TaskCreateRequest  ok=200=untyped
 POST /api/v3/agents/tasks/attachments  query=-  body=Body_upload_attachment_api_v3_agents_tasks_attachments_post  ok=201=untyped

@@ -478,7 +478,9 @@ Why each value:
   CPU model therefore raises the global value and sets the small cap on the CPU provider. Coding
   turns have their own ceiling, `AURA_LLM_CODING_MAX_PROMPT_TOKENS`, sized per provider instead of
   to the smallest (ADR-089; values and order in
-  [the plan](../plans/larger-coding-context_plan.md)).
+  [the plan](../plans/larger-coding-context_plan.md)). A coding task can be divided between agents on
+  several models: `AURA_PARALLEL_AGENTS_*`, off by default (ADR-090; values in
+  [its plan](../plans/parallel-agents_plan.md)).
 
 ### Chat backups
 

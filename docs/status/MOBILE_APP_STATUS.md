@@ -8,7 +8,18 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-29 (the agents of a divided coding task, branch `claude/parallel-agents`, draft PR)
+
+Plan: [`parallel-agents_plan.md`](../plans/parallel-agents_plan.md). BUILT, widget tests in English and Arabic,
+not tried on a device. Needs a new app build, and shows nothing until the server divides a task
+(`AURA_PARALLEL_AGENTS_*`).
+
+- A cloud session's reply has one card for a task that AURA divided: each part, its model, what it is doing and the
+  share of the task's limit that is used.
+- A tap opens the part: why that model, its files, its work, and Stop for that part alone.
+- At the task limit the reply offers Finish the rest or Keep what's ready.
 
 ## Update 2026-12-29 (updates that install themselves, branch `claude/deploy-app-updates`, draft PR)
 

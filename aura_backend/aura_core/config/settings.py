@@ -60,6 +60,7 @@ __all__ = [
     "Environment",
     "AuraSettings",
     "AgentRoutingSettings",
+    "ParallelAgentsSettings",
     "TenancySettings",
     "BillingSettings",
     "LLMSettings",
@@ -4170,6 +4171,63 @@ class ApprovalHoldSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ParallelAgentsSettings:
+    """Several agents on one coding task at the same time (ADR-090).
+
+    **Off by default.** With ``enabled=False`` nobody's task is divided, except that the accounts in
+    ``test_accounts`` may try it first. The lists name configured providers (``AURA_LLM_PROVIDERS``),
+    first choice first, for each rating the main agent can give a part; the main agent rates, this
+    table chooses. With no name that exists here, no task is divided.
+    """
+
+    enabled: bool = False
+    #: Account ids, as the console's People page shows them.
+    test_accounts: tuple[str, ...] = ()
+    simple: tuple[str, ...] = ()
+    reading: tuple[str, ...] = ()
+    medium: tuple[str, ...] = ()
+    hard: tuple[str, ...] = ()
+    #: What one divided task may cost before it stops and asks the person. Every other limit (the
+    #: person's own, each provider's day) still applies.
+    task_limit_usd: float = 1.0
+
+    def on_for(self, user_id: str) -> bool:
+        return self.enabled or user_id in self.test_accounts
+
+    @property
+    def configured(self) -> bool:
+        """Whether anybody's task may be divided on this deployment."""
+        return self.enabled or bool(self.test_accounts)
+
+    @property
+    def provider_names(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((*self.simple, *self.reading, *self.medium, *self.hard)))
+
+    def problems(self) -> list[str]:
+        found: list[str] = []
+        bad = sum(1 for entry in self.test_accounts if not _ACCOUNT_ID.fullmatch(entry))
+        if bad:
+            found.append(f"AURA_PARALLEL_AGENTS_TEST_ACCOUNTS has {bad} entries that are not account ids: "
+                         "list the ids shown on the console's People page, separated by commas")
+        if self.configured and not self.provider_names:
+            found.append("AURA_PARALLEL_AGENTS_* is on but names no provider for any part: set "
+                         "AURA_PARALLEL_AGENTS_MEDIUM at least")
+        return found
+
+    @classmethod
+    def from_env(cls) -> "ParallelAgentsSettings":
+        return cls(
+            enabled=_bool("PARALLEL_AGENTS_ENABLED", False),
+            test_accounts=_list("PARALLEL_AGENTS_TEST_ACCOUNTS"),
+            simple=_list("PARALLEL_AGENTS_SIMPLE"),
+            reading=_list("PARALLEL_AGENTS_READING"),
+            medium=_list("PARALLEL_AGENTS_MEDIUM"),
+            hard=_list("PARALLEL_AGENTS_HARD"),
+            task_limit_usd=_float("PARALLEL_AGENTS_TASK_LIMIT_USD", 1.0, minimum=0.05, maximum=20.0),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AuraSettings:
     environment: Environment = Environment.LOCAL
     debug: bool = False
@@ -4214,6 +4272,7 @@ class AuraSettings:
     image_generation: ImageGenerationSettings = field(default_factory=ImageGenerationSettings)
     server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
     approval_hold: ApprovalHoldSettings = field(default_factory=ApprovalHoldSettings)
+    parallel_agents: ParallelAgentsSettings = field(default_factory=ParallelAgentsSettings)
 
     @classmethod
     def from_env(cls) -> "AuraSettings":
@@ -4273,6 +4332,7 @@ class AuraSettings:
             image_generation=ImageGenerationSettings.from_env(),
             server_run_turns=ServerRunTurnSettings.from_env(),
             approval_hold=ApprovalHoldSettings.from_env(),
+            parallel_agents=ParallelAgentsSettings.from_env(),
         )
 
     # -- validation --------------------------------------------------------------------
@@ -4403,6 +4463,7 @@ class AuraSettings:
             problems.append("AURA_SANDBOX_ALLOWED_EGRESS_HOSTS lists more than 100 hosts")
         problems.extend(self.sandbox.broker_problems())
         problems.extend(self.sandbox.test_account_problems())
+        problems.extend(self.parallel_agents.problems())
         for host in self.tools.http_allowed_hosts:
             if host.strip() == "*":
                 continue  # any public host (ADR-042, amendment 1); the only wildcard there is

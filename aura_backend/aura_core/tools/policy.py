@@ -45,6 +45,7 @@ from typing import Sequence
 
 from typing import Any, Mapping
 
+from ..domain.parts import may_write
 from ..domain.tools import PREAPPROVED_ON_TAINTED_RUN
 from ..domain.tools import (
     NETWORK_TAG, PERSONAL_DATA_TAG, ToolPolicyDecision, ToolSensitivity, ToolSpec,
@@ -134,6 +135,15 @@ class ToolPolicy:
         before them still applies, and so do an operator rule that says confirm and a tool's own
         ``confirm_when``. The always-asks list is never permitted (the decider locks it first)."""
         profile = self.effective_autonomy(context)
+        if context.write_paths is not None and spec.side_effecting and not may_write(
+            context.write_paths, spec.name, arguments
+        ):
+            # ADR-090: a helper changes its own files and nothing else. Before every other rule, and no
+            # confirmation lifts it: two agents writing one file lose one of the two versions.
+            return ToolPolicyDecision.deny(
+                "outside_part_files", tool=spec.name, sensitivity=spec.sensitivity.name,
+                side_effecting=True, tainted=context.tainted, host_routed=host_routed, autonomy=profile,
+            )
         if PERSONAL_DATA_TAG in spec.tags and context.team_scoped:
             # ADR-034 §5: a team turn's answer is read by teammates, so it may not read the
             # person's never-shared data. A refusal, not a confirmation: the person approving

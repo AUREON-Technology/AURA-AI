@@ -86,6 +86,7 @@ from ..domain.workspace_text import ScreenText, restore_markers
 from ..domain.delivery import chat_repo_note, delivery_note
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
+from ..domain.parts import PART_OWN_TOOLS
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import (
@@ -162,6 +163,7 @@ from .endings import MAX_CARRY_ONS, AnswerEnd, allowance_spent, stream_whole_ans
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
 from .research_handoff import lacking_steps
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
+from .divided_turns import DividedTurnsMixin
 from .workbench import _CONVERSATION_ROOM, WorkbenchMixin
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
@@ -338,6 +340,9 @@ class TurnRequest:
     #: when a call names no repo, after a task's delivery target. It grants nothing on its own --
     #: every call still goes through the person's own GitHub connection. `None`: as before.
     chat_repo: str | None = None
+    #: The turn belongs to a cloud coding session, which the API layer looked up as the caller's own.
+    #: Only there may a task be divided between agents for now (ADR-090).
+    code_session: bool = False
     #: The paired computer the desktop app runs on (its daemon's device id, audit D1). Rides
     #: `ToolContext.metadata` to the sandbox runner, which sends the task to that computer only --
     #: never to another computer this person paired. `None` (phone, web, older apps): the most
@@ -433,6 +438,9 @@ class TurnRequest:
     #: Called instead of ``on_tokens`` when the Engineer ran the turn, so a plan can count coding apart
     #: from chat (2026-12-28). ``None``: ``on_tokens`` takes every turn. Inherited like it. Never persisted.
     on_coding_tokens: Callable[[int], Awaitable[None]] | None = None
+    #: What the person's coding allowance still holds, in tokens (``None``: no limit). Asked before a task
+    #: divided between agents starts one more of them (ADR-090). Never persisted.
+    coding_tokens_left: Callable[[], Awaitable[int | None]] | None = None
     #: What ``on_tokens`` and ``admit_child`` were built from, as plain values (``workspace_id``,
     #: ``period``), set beside them by the API layer. The callables cannot be stored with a queued
     #: task; this can, and the task runner rebuilds them from it (KAN-197). ``None``: unmetered.
@@ -910,7 +918,7 @@ class _ResearchPlan:
     helper: RouteHelper | None = None
 
 
-class AIKernel(WorkbenchMixin):
+class AIKernel(WorkbenchMixin, DividedTurnsMixin):
     """Runs one turn through the pipeline."""
 
     def __init__(self, deps: KernelDependencies) -> None:
@@ -938,6 +946,7 @@ class AIKernel(WorkbenchMixin):
         if deps.agentic_executor is not None and hasattr(deps.agentic_executor, "turn_controls"):
             deps.agentic_executor.turn_controls = self.active_turns
             deps.agentic_executor.instruction_guard = self._guard_instruction
+        self._warn_of_unknown_part_models()
         #: Work a streamed turn does after its ``done`` frame (KAN-110), held so it is neither
         #: garbage-collected nor lost on shutdown, and indexed by session so the session's next
         #: turn can wait for it before reading history.
@@ -2180,6 +2189,8 @@ class AIKernel(WorkbenchMixin):
                     "stopped_early": stopped_early_reason(
                         (loop_summary or {}).get("stop_reason"), waiting=bool(needs_confirmation),
                         unplanned=planning_failed and coding, cut=end.cut),
+                    # ADR-090: how much of its limit a task divided between agents used; null for others.
+                    "parts": self._parts_summary(),
                     "plan_mode": plan_decision.as_dict(
                         awaiting_approval=bool(held is not None and held.held),
                         planning_failed=planning_failed,
@@ -3940,6 +3951,13 @@ class AIKernel(WorkbenchMixin):
         return frozenset()
 
     async def _tool_declarations(self, request: TurnRequest) -> tuple[Mapping[str, Any], ...]:
+        """What this turn's agent is offered: its grant, less the tools only a helper on one part of a
+        divided task uses (ADR-090). The main agent has the workspace's own."""
+        return tuple(
+            d for d in await self._granted_declarations(request) if d.get("name") not in PART_OWN_TOOLS
+        )
+
+    async def _granted_declarations(self, request: TurnRequest) -> tuple[Mapping[str, Any], ...]:
         deps = self._deps
         if not (request.use_tools and deps.tools is not None):
             return ()
@@ -4252,6 +4270,9 @@ class AIKernel(WorkbenchMixin):
             return False
         if any(t.ok and t.allowed and t.side_effecting for t in tools):
             return False
+        lookups = current_turn_lookups()
+        if lookups is not None and lookups.parts is not None and lookups.parts.wrote:
+            return False  # a helper of this turn wrote files (ADR-090)
         return claims_completed_action(answer)
 
     def _resolved_agent_id(self, request: TurnRequest) -> str:
@@ -4458,6 +4479,8 @@ class AIKernel(WorkbenchMixin):
             extra["total_steps"] = total
         if self._authors_files(agent) and _accepts(deps.planner.plan, "authoring"):
             extra["authoring"] = True
+            if await self._may_divide(request, tools):
+                extra["dividing"] = True
         if research and self._fast_mode(request) and _accepts(deps.planner.plan, "skip_model"):
             # Fast mode reduces planning overhead; it does not skip a verification the turn needs.
             # The plan is the search and the answer, built without a planner call.
@@ -4677,15 +4700,17 @@ class AIKernel(WorkbenchMixin):
         if plan is None:
             return None
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
-        handlers = self._authoring_handlers(request, message, plan, caller_context)
-        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         # ADR-066: a caller listening for step progress (a background task) gets the events the
         # streaming path already turns into SSE frames. No sink, nothing passed: as before.
         sink = progress_sink()
-        if sink is not None:
-            extra["on_event"] = sink
         placed = await self._place_files(request, files, plan, context, sink) if files else None
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
+        handlers = await self._with_part_handler(
+            self._authoring_handlers(request, message, plan, caller_context),
+            request, message, plan, context, loop, turn_id, caller_context)
+        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
+        if sink is not None:
+            extra["on_event"] = sink
         if loop is not None:
             outcome = await deps.agentic_executor.run(
                 plan,
@@ -4873,9 +4898,11 @@ class AIKernel(WorkbenchMixin):
         caller_context: Sequence[CallerContext],
     ) -> AsyncIterator[StepEvent | LoopEvent | ExecutionOutcome]:
         deps = self._deps
-        handlers = self._authoring_handlers(request, message, plan, caller_context)
-        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
+        handlers = await self._with_part_handler(
+            self._authoring_handlers(request, message, plan, caller_context),
+            request, message, plan, context, loop, turn_id, caller_context)
+        extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         if loop is not None:
             async for item in deps.agentic_executor.stream(
                 plan,
@@ -4935,12 +4962,17 @@ class AIKernel(WorkbenchMixin):
         plan = await self._compose_plan(request, message, tools)
         if plan is None:
             return _ReviewHold()
-        tool_steps = [step for step in plan.steps if step.kind is StepKind.TOOL and step.tool]
+        # A part given to another agent is work the person approves too, though no tool of this agent does it.
+        tool_steps = [
+            step for step in plan.steps
+            if (step.kind is StepKind.TOOL and step.tool) or step.kind is StepKind.DELEGATE
+        ]
         if not tool_steps:
             return _ReviewHold(plan=plan)
         calls = [
             PendingCall(
-                step_id=step.id.value, call_id=f"step_{step.id.value}", tool=str(step.tool),
+                step_id=step.id.value, call_id=f"step_{step.id.value}",
+                tool=str(step.tool or step.kind),
                 arguments=dict(step.arguments),
             )
             for step in tool_steps
@@ -4986,7 +5018,7 @@ class AIKernel(WorkbenchMixin):
         list), so the plan card can mark it "Asks". A step whose tool asks only after private content is
         read cannot be known yet, and is not marked."""
         tools = self._deps.tools
-        if tools is None:
+        if tools is None or tool == StepKind.DELEGATE.value:
             return {}
         try:
             from ..tools.permissions import lock_reason
@@ -5600,7 +5632,7 @@ class AIKernel(WorkbenchMixin):
             "type": "done", "tainted": False, "guards_complete": True, "citations": [],
             "needs_confirmation": [], "pending_tool_calls": [], "plan_summary": [],
             "resolved_agent": telemetry.agent, "agent_run_id": None, "agent_loop": None,
-            "stopped_early": None, "plan_mode": None, "turn_id": telemetry.turn_id.value,
+            "stopped_early": None, "parts": None, "plan_mode": None, "turn_id": telemetry.turn_id.value,
             "correlation_id": telemetry.correlation_id.value, "provider": None, "model": None,
             "confidence": None, "degraded": False, "degraded_reasons": [],
             "searched_but_empty": False, "empty_generation_fallback": False, "tools": [],

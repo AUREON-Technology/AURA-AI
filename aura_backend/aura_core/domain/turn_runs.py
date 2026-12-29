@@ -61,16 +61,18 @@ def stopped_early_reason(
     """Why a turn that ended by itself left work undone, or ``None`` when it did not.
 
     The run still ends as ``done`` -- nothing crashed and there is an answer -- but "finished" is not what
-    a person should read when the plan was given up. Four words, because a client can say no more than
-    these: ``withheld`` (a safety guard kept a result back), ``limit`` (time, tokens or tries ran out),
+    a person should read when the plan was given up. Five words, because a client can say no more than
+    these: ``task_limit`` (a task divided between agents reached what one task may use, and asks; ADR-090), ``withheld`` (a safety guard kept a result back), ``limit`` (time, tokens or tries ran out),
     ``unfinished`` (it was stuck, refused, could not be repaired, or could not be planned) and ``cut``
-    (the steps are over; only the answer's text stops short). A cloud session adds a fifth, ``allowance``,
+    (the steps are over; only the answer's text stops short). A cloud session adds a sixth, ``allowance``,
     for a turn refused because the person's daily allowance is used up (``cloud_transcript``). A turn ``waiting`` for an approval is none of them, and an unknown reason claims nothing."""
     if waiting:
         return None
     reason = stop_reason or ""
     if reason.startswith("unrecoverable:"):
         return "withheld"
+    if reason == "task_limit_reached":
+        return "task_limit"
     if reason in _LIMIT_STOPS:
         return "limit"
     if unplanned or reason in ("stuck", "replan_failed") or reason.startswith(("escalated:", "not_retried:")):

@@ -41,6 +41,9 @@ class _Steer implements SteerClient {
     calls++;
     return answer.future;
   }
+
+  @override
+  Future<void> stopPart({required String sessionId, required String stepId}) async {}
 }
 
 void main() {
@@ -69,6 +72,13 @@ void main() {
         'instruction': 'Use a cursor', 'session_id': 'eng', 'instruction_id': 'm1',
       });
     }
+  });
+
+  test('one part of a task is stopped by its step, in one session', () async {
+    final c = ProviderContainer(overrides: [auraApiClientProvider.overrideWith((ref) => _Api(ref, {'stopped': true}))]);
+    addTearDown(c.dispose);
+    await c.read(steerClientProvider).stopPart(sessionId: 'eng', stepId: 's2');
+    expect(_Api.sent, {'path': 'POST /api/v3/agents/stop-part', 'step_id': 's2', 'session_id': 'eng'});
   });
 
   test('sending, sent, then gone once the run names it; another id changes nothing', () async {

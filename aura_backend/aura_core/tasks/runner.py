@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import replace
+from functools import partial
 from typing import Any, Mapping
 
 from ..domain.caller_context import CallerContext
@@ -80,6 +81,8 @@ REBUILT_FIELDS: dict[str, str] = {
                  "against the plan's monthly allowance (KAN-197)",
     "on_coding_tokens": "rebuilt from plan_charge like on_tokens: what an Engineer task uses counts "
                         "against the plan's coding tokens where it has them",
+    "coding_tokens_left": "rebuilt from plan_charge like on_coding_tokens: a task divided between agents "
+                          "asks what is left before it starts one more (ADR-090)",
     "admit_child": "rebuilt from plan_charge like on_tokens: a background child started by a queued "
                    "task is charged a message, as one started by a live turn is (KAN-193)",
     "skill": "set by the kernel alone, from the skill match it makes when the task's turn runs "
@@ -103,6 +106,8 @@ NOT_CARRIED_FIELDS: dict[str, str] = {
     "permission_paid": "recomputed from the plan per request (ADR-085); only modes and remember use it",
     "remember": "rules saved with one approval at claim time (ADR-085); a task's approvals go through "
                 "the task queue, which saves no rules",
+    "code_session": "says that the turn answers in a cloud coding session (ADR-090); a queued task has "
+                    "no such screen, and is done by one agent",
     "route_custom_agents": "loaded per request under the caller's ownership (ADR-079); a stored "
                            "copy would go stale, so a queued auto turn routes to built-in agents",
 }
@@ -356,7 +361,9 @@ class KernelTaskRunner:
         on_tokens, admit_child = plans.charge_hooks(
             str(charge["workspace_id"]), turn.user_id.value, str(charge["period"]))
         return replace(turn, on_tokens=on_tokens, admit_child=admit_child, on_coding_tokens=plans.coding_hook(
-            str(charge["workspace_id"]), turn.user_id.value, str(charge["period"])))
+            str(charge["workspace_id"]), turn.user_id.value, str(charge["period"])),
+            coding_tokens_left=partial(
+                plans.coding_tokens_left, str(charge["workspace_id"]), turn.user_id.value))
 
     async def __call__(self, task: AgentTask, spec: Mapping[str, Any]) -> TaskOutcome:
         left = await self._left_workspace(task, spec)

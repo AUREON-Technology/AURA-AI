@@ -95,7 +95,7 @@ _TERMINAL_BLOCKS = frozenset(
     {
         "deadline_exceeded", "step_budget_exceeded", "budget_exceeded", "needs_confirmation",
         "tool_budget_exceeded", "risk_budget_exceeded", "run_cancelled",
-        "token_budget_exhausted",
+        "token_budget_exhausted", "task_limit_reached",
     }
 )
 
@@ -109,6 +109,7 @@ _BLOCK_BUDGET = {
     "tool_budget_exceeded": BudgetKind.TOOLS,
     "risk_budget_exceeded": BudgetKind.RISK,
     "token_budget_exhausted": BudgetKind.TOKENS,
+    "task_limit_reached": BudgetKind.TOKENS,
 }
 
 
@@ -189,6 +190,25 @@ class RunBudgetGate:
         #: dispatch and every generate step: once it is at or over ``token_budget``, nothing
         #: further is admitted (KAN-194).
         self.tokens_spent: Callable[[], int] | None = None
+        #: Set for a task divided between agents (ADR-090) to whether it has used what it may cost
+        #: before the person is asked. Consulted like the token budget, along the whole chain, so a
+        #: helper stops when the task as a whole is at its limit.
+        self.over_task_limit: Callable[[], bool] | None = None
+        #: The tokens helpers of a divided task have used (ADR-090). They have limits of their own, so
+        #: they are not taken from what the agent that joins their work may use.
+        self.tokens_apart: Callable[[], int] | None = None
+
+    def _stop_asked(self) -> bool:
+        """Whether this run, or one it is a part of, was asked to stop; each that was is told that it
+        was honoured."""
+        asked = [g for g in self._chain() if g.cancelled is not None and g.cancelled()]
+        for gate in asked:
+            if gate.honor_stop is not None:
+                gate.honor_stop()
+        return bool(asked)
+
+    def _task_limit_reached(self) -> bool:
+        return any(g.over_task_limit is not None and g.over_task_limit() for g in self._chain())
 
     def _tokens_exhausted(self) -> bool:
         spent = self.tokens_spent
@@ -202,10 +222,10 @@ class RunBudgetGate:
     def admit_generation(self, step: PlanStep) -> str | None:
         """Admission for a generate step (the Engineer writing a file): only the token budget
         applies to it, since it dispatches no tool and so spends neither tool nor risk budget."""
-        if self.cancelled is not None and self.cancelled():
-            if self.honor_stop is not None:
-                self.honor_stop()
+        if self._stop_asked():
             return "run_cancelled"
+        if self._task_limit_reached():
+            return "task_limit_reached"
         return "token_budget_exhausted" if self._tokens_exhausted() else None
 
     def _chain(self) -> list["RunBudgetGate"]:
@@ -224,10 +244,10 @@ class RunBudgetGate:
         cost = risk_cost(sensitivity, side_effecting=side_effecting) if spec is not None else 0
         reason: str | None = None
         chain = self._chain()
-        if self.cancelled is not None and self.cancelled():
+        if self._stop_asked():
             reason = "run_cancelled"
-            if self.honor_stop is not None:
-                self.honor_stop()
+        elif self._task_limit_reached():
+            reason = "task_limit_reached"
         elif self._tokens_exhausted():
             reason = "token_budget_exhausted"
         else:
@@ -660,7 +680,8 @@ class AgenticExecutor:
             file authoring, answers), and never less than the planner's own count (KAN-194)."""
             ledger = current_turn_budget()
             # Text the provider re-used counts for little (ADR-089): the run sends its files each time.
-            return max(planner_tokens, ledger.usage.charged_tokens if ledger is not None else 0)
+            apart = gate.tokens_apart() if gate.tokens_apart is not None else 0
+            return max(planner_tokens, ledger.usage.charged_tokens - apart if ledger is not None else 0)
 
         gate.tokens_spent = spent
         tools_ms = 0.0
@@ -877,7 +898,7 @@ class AgenticExecutor:
                 if verdict.event == "success":
                     go("success")  # OBSERVE -> VERIFY
                     findings = (
-                        await critic.outcome_findings(outcome.plan, observations)
+                        await critic.outcome_findings(outcome.plan, observations, available_tools=tool_names)
                         if critic is not None else []
                     )
                     if findings:

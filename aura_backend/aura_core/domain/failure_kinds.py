@@ -51,6 +51,12 @@ class FailureKind(str, enum.Enum):
     POLICY_DENIED = "policy_denied"
     CONFIRMATION_REQUIRED = "confirmation_required"
 
+    # A part of a divided coding task (ADR-090, kernel/parts.py).
+    PART_FAILED = "part_failed"
+    """A helper could not finish its part, on its first model or on the stronger one after it."""
+    PART_STOPPED = "part_stopped"
+    """The person stopped this one part; the rest of the task goes on without it."""
+
     # Plan/execution-loop-level outcomes (execution/engine.py, execution/agentic_loop.py) --
     # these are `ExecutionOutcome.blocked_reason` values, not per-step `error_kind`, but they
     # flow into the same replan-context vocabulary (Item 5).

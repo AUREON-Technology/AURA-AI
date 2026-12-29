@@ -6,11 +6,12 @@ import 'package:aura_client/l10n/l10n.dart';
 
 /// Under a reply whose turn ended by itself with work left to do (`stopped_early`): how much, why, and,
 /// where asking again helps, a way to go on: without a result a safety guard kept back, or from where an
-/// answer was cut.
-class StoppedEarlyCard extends StatelessWidget {
+/// answer was cut. A task divided between agents that reached its limit asks: finish it, or keep what
+/// is ready.
+class StoppedEarlyCard extends StatefulWidget {
   const StoppedEarlyCard({super.key, required this.reason, required this.steps, this.resetsAt, this.onCarryOn});
 
-  /// `allowance`, `withheld`, `limit`, `unfinished` or `cut`; a word this app does not know reads as
+  /// `allowance`, `withheld`, `limit`, `task_limit`, `unfinished` or `cut`; a word this app does not know reads as
   /// `unfinished`.
   final String reason;
   final List<TurnStep> steps;
@@ -21,17 +22,27 @@ class StoppedEarlyCard extends StatelessWidget {
   /// Sends the message it is given, which asks the Engineer to go on; null where it cannot be asked now.
   final ValueChanged<String>? onCarryOn;
 
+  @override
+  State<StoppedEarlyCard> createState() => _StoppedEarlyCardState();
+}
+
+class _StoppedEarlyCardState extends State<StoppedEarlyCard> {
   static const _done = {'succeeded', 'done', 'skipped'};
+
+  /// "Keep what's ready" was chosen: nothing is sent, because nothing runs and the files are there.
+  bool _kept = false;
 
   @override
   Widget build(BuildContext context) {
+    final StoppedEarlyCard(:reason, :steps, :resetsAt, :onCarryOn) = widget;
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final left = steps.where((s) => s.status != null && !_done.contains(s.status)).length;
-    final resets = resetsAt == null ? null : TimeOfDay.fromDateTime(resetsAt!.toLocal()).format(context);
+    final resets = resetsAt == null ? null : TimeOfDay.fromDateTime(resetsAt.toLocal()).format(context);
     final (button, message) = switch (reason) {
       'withheld' => (l10n.codeCarryOnWithout, l10n.codeCarryOnWithoutMessage),
       'cut' => (l10n.codeCarryOn, l10n.codeCarryOnMessage),
+      'task_limit' => (l10n.codeFinishTheRest, l10n.codeFinishTheRestMessage),
       _ => (null, null),
     };
     return Container(
@@ -57,6 +68,7 @@ class StoppedEarlyCard extends StatelessWidget {
                   switch (reason) {
                     'allowance' => l10n.codeStoppedEarlyAllowance,
                     'cut' => l10n.codeStoppedEarlyCut,
+                    'task_limit' => l10n.codeStoppedEarlyTask,
                     _ => l10n.codeStoppedEarlySteps(left),
                   },
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.textPrimary),
@@ -77,19 +89,35 @@ class StoppedEarlyCard extends StatelessWidget {
               'cut' => left == 0 ? l10n.codeStoppedEarlyCutText : l10n.codeStoppedEarlyCutSteps(left),
               'withheld' => l10n.codeStoppedEarlyWithheld,
               'limit' => l10n.codeStoppedEarlyLimit,
+              'task_limit' => _kept ? l10n.codeStoppedEarlyTaskKept : l10n.codeStoppedEarlyTaskText,
               _ => l10n.codeStoppedEarlyUnfinished,
             },
             style: TextStyle(fontSize: 13, color: palette.textSecondary),
           ),
-          if (button != null && onCarryOn != null) ...[
+          if (button != null && onCarryOn != null && !_kept) ...[
             const SizedBox(height: AuraSpacing.sm),
-            IntrinsicWidth(
-              child: AuraButton(
-                key: const Key('stopped-early-carry-on'),
-                label: button,
-                variant: AuraButtonVariant.secondary,
-                onPressed: () => onCarryOn!(message!),
-              ),
+            Wrap(
+              spacing: AuraSpacing.sm,
+              runSpacing: AuraSpacing.sm,
+              children: [
+                IntrinsicWidth(
+                  child: AuraButton(
+                    key: const Key('stopped-early-carry-on'),
+                    label: button,
+                    variant: AuraButtonVariant.secondary,
+                    onPressed: () => onCarryOn(message!),
+                  ),
+                ),
+                if (reason == 'task_limit')
+                  IntrinsicWidth(
+                    child: AuraButton(
+                      key: const Key('stopped-early-keep'),
+                      label: l10n.codeKeepWhatIsReady,
+                      variant: AuraButtonVariant.ghost,
+                      onPressed: () => setState(() => _kept = true),
+                    ),
+                  ),
+              ],
             ),
           ],
         ],

@@ -351,6 +351,16 @@ from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
 session takes it; without it, every running turn of the person) and `instruction_id`. It answers before the turn
 has read the message: if no `redirected` frame names the id before the turn ends, it was not used.
 
+**A task divided between agents** (ADR-090, cloud coding sessions, off by default). A part is a `step` frame of kind
+`delegate`. Its `part` has `job`, `model` (its everyday name), `difficulty` (`simple`, `reading`, `medium`, `hard`),
+`why`, `files[]` (what it may write), `activity`, `did[]`, `steps_done`, `steps_total`, `tries`, `changed[]` (`path`,
+`added`, `removed`), `limit_percent` (of the whole task) and `waiting[]` (`step_id`, `title` of parts nobody has
+started). The frame comes again as the part moves; the last one says how it ended, with `error_kind` `part_failed` or
+`part_stopped`. `done` has `parts`: `null`, or `limit_percent`, `limit_reached` and a count for each way parts ended.
+`stopped_early` is then `task_limit` when the task reached what one task may use.
+
+`POST /api/v3/agents/stop-part` takes `step_id` and optionally `session_id`, and stops that part alone.
+
 `GET /api/v3/cloud/sessions/{id}` carries the conversation in `events` (a `message` or a `reply` each, oldest
 first; the first one says `trimmed` when older ones are gone) and the turn that is running now in `run`
 (`{run_id, status}` or `null`), to follow with `GET /api/v3/chat/runs/{run_id}/events?after=0`.

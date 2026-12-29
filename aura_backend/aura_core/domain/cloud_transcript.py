@@ -32,7 +32,7 @@ _MAX_STEP_TEXT_CHARS = 2_000
 #: What a step keeps when room runs out: enough for its row and the changed-files totals.
 _STEP_ROW_KEYS = (
     "step_id", "kind", "status", "description", "elapsed_ms", "tool", "outcome", "error_kind", "path",
-    "added", "removed", "files",
+    "added", "removed", "files", "part",
 )
 
 
@@ -101,6 +101,8 @@ def reply_entry(
         elif kind == "done":
             if isinstance(data.get("context"), Mapping):
                 entry["context"] = dict(data["context"])
+            if isinstance(data.get("parts"), Mapping):
+                entry["parts"] = dict(data["parts"])
             if data.get("stopped_early"):
                 entry["stopped_early"] = str(data["stopped_early"])
             if data.get("turn_id"):

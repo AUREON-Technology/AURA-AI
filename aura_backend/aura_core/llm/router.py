@@ -459,6 +459,9 @@ class TurnBudget:
     fallbacks: int = 0
     #: The kind of chat backup that wrote this turn's answer (``backups.PAID``/``OWN``), or ``""``.
     backup: str = ""
+    #: The provider that wrote this turn's latest generation, or ``""``: what a helper agent is shown to
+    #: run on is the model that answered, not the one first asked (ADR-090).
+    served_by: str = ""
     #: The budget of the turn this one was started from (a delegated sub-turn), which is
     #: charged every dollar and token this one spends: the same person is paying for both.
     parent: "TurnBudget | None" = field(default=None, repr=False, compare=False)
@@ -1053,14 +1056,19 @@ class ProviderRouter:
         chatting = hint.workload in CHAT_WORKLOADS
         pinned = request.pinned_provider
 
+        assigned = hint.assigned
         for name, provider in self._providers.items():
-            if provider.capabilities.pick_only and pinned != name:
+            if assigned and name not in assigned:
+                # A helper agent's request (ADR-090): only the models named for work this hard.
+                excluded[name] = "not_assigned"
+                continue
+            if provider.capabilities.pick_only and pinned != name and not assigned:
                 excluded[name] = "pick_only"
                 continue
             if pinned == name and self._choices is not None and self._choices.refusal(name):
                 excluded[name] = "not_offered"
                 continue
-            if name in roles:
+            if name in roles and not assigned:
                 reason = self._backup_exclusion(name, request, hint, classification, purpose)
                 if reason:
                     excluded[name] = reason
@@ -1081,7 +1089,10 @@ class ProviderRouter:
             caps = provider.capabilities
             # Pool tiering. With no pool requested, or a generalist provider (no pools
             # declared), there is nothing to tier on -- the legacy behaviour.
-            if wanted is not None and caps.pools and wanted not in caps.pools and pinned is None:
+            if (
+                wanted is not None and caps.pools and wanted not in caps.pools and pinned is None
+                and not assigned
+            ):
                 if hint.strict_pool or not any(p in FALLBACK_POOLS for p in caps.pools):
                     excluded[name] = "pool_mismatch"
                     continue
@@ -1106,7 +1117,7 @@ class ProviderRouter:
                 continue
             if wanted is not None and wanted in caps.pools:
                 members.append(stats)
-            elif wanted is not None and hint.strict_pool:
+            elif wanted is not None and hint.strict_pool and not assigned:
                 excluded[name] = "pool_mismatch"
             else:
                 fallbacks.append(stats)
@@ -1118,6 +1129,9 @@ class ProviderRouter:
 
         members.sort(key=key)
         fallbacks.sort(key=key)
+        if assigned:
+            # The operator's order is the choice; scores would undo it.
+            fallbacks, members = sorted(members + fallbacks, key=lambda s: assigned.index(s.name)), []
         in_order = self._backups.order(
             backups, {n: self.prompt_tokens(request, self._providers[n]) for n in backups}
         ) if backups else ()
@@ -1611,6 +1625,7 @@ class ProviderRouter:
                 verdict = True
                 self._record_success(name, latency_ms=elapsed, ttft_ms=None, response=response)
                 if budget is not None:
+                    budget.served_by = name
                     budget.consume(
                         cost_usd=response.cost_usd,
                         generation=explicit,
@@ -1917,6 +1932,7 @@ class ProviderRouter:
                         charged.billed_usd if charged.billed_usd is not None
                         else charged.cost_usd(caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd)
                     )
+                    budget.served_by = name
                     budget.consume(
                         cost_usd=cost, generation=explicit, usage=charged, purpose=purpose
                     )

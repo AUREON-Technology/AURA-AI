@@ -126,6 +126,11 @@ class _Steer implements SteerClient {
     if (error != null) throw error!;
     return reached;
   }
+
+  final stopped = <(String, String)>[];
+
+  @override
+  Future<void> stopPart({required String sessionId, required String stepId}) async => stopped.add((sessionId, stepId));
 }
 
 /// The follower waits between frames of its own, so one settled frame is not the end of it.
@@ -349,6 +354,44 @@ void main() {
       expect(find.byKey(const Key('stopped-early-card')), findsNothing);
       expect(find.text(_en.engineerCloudStatusDone), findsOneWidget);
     });
+  });
+
+  testWidgets('a task divided between agents: one part is stopped from its sheet, and the limit asks', (tester) async {
+    Map<String, dynamic> part(String status, {int limit = 20}) => {
+          'step_id': 's1', 'kind': 'delegate', 'status': status, 'description': 'Export API',
+          'part': {'job': 'Add it', 'model': 'Sonnet', 'files': ['a.py'], 'limit_percent': limit},
+        };
+    await open(tester, session());
+    await type(tester, 'Add an export');
+    await tester.tap(key('cloud-send'));
+    await settle(tester);
+    // A running part spins, so there is nothing to settle on.
+    Future<void> frames() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    runs.send([('step', part('running'))]);
+    await frames();
+    expect(find.text(_en.codeAgentsRunning(1, 1)), findsOneWidget);
+    await tester.tap(find.text('Export API'));
+    await frames();
+    await tester.tap(find.byKey(const Key('agent-part-stop')));
+    await frames();
+    expect(steer.stopped, [('s1', 's1')]);
+    await tester.tap(find.byKey(const Key('agent-part-close')));
+    await frames();
+
+    runs.send([('step', part('succeeded', limit: 100)), ('token', {'text': 'Two parts are ready.'}),
+        ('done', {'stopped_early': 'task_limit'})], status: 'done');
+    await settle(tester);
+    expect(find.text(_en.engineerStatusStoppedEarly), findsOneWidget);
+    expect(find.text(_en.codeStoppedEarlyTask), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('stopped-early-carry-on')));
+    await tester.tap(find.byKey(const Key('stopped-early-carry-on')));
+    await settle(tester);
+    expect(runs.started.last, _en.codeFinishTheRestMessage);
   });
 
   group('a turn that is already running', () {

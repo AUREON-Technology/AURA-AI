@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:aura_client/core/ai/chat_files/chat_files.dart' show ChatFileMode, chatFileModeFrom;
 import 'package:aura_client/core/ai/skills_client.dart' show SkillProposal;
 import 'package:aura_client/features/generated_files/data/generated_file.dart';
+import 'package:aura_client/features/chat/data/agent_part.dart';
 import 'package:aura_client/features/chat/data/context_snapshot.dart';
 import 'package:aura_client/features/chat/data/plan_notice.dart';
 import 'package:aura_client/features/chat/data/answer_sources.dart';
@@ -634,6 +635,9 @@ class TurnStep {
   /// Empty for a step that changed one: [path], [added], [removed] and [diff] say it.
   final List<StepFileChange> changes;
 
+  /// The helper agent that does this step, when it is one part of a divided task (ADR-090).
+  final AgentPart? part;
+
   const TurnStep({
     this.stepId,
     this.kind,
@@ -652,6 +656,7 @@ class TurnStep {
     this.files = const [],
     this.tests,
     this.changes = const [],
+    this.part,
   });
 
   /// The same step with another status.
@@ -673,6 +678,7 @@ class TurnStep {
         files: files,
         tests: tests,
         changes: changes,
+        part: part,
       );
 
   /// This frame of the step, filled in from [earlier] where this one says nothing: a step's
@@ -695,6 +701,7 @@ class TurnStep {
         files: files.isNotEmpty ? files : earlier.files,
         tests: tests ?? earlier.tests,
         changes: changes.isNotEmpty ? changes : earlier.changes,
+        part: part ?? earlier.part,
       );
 
   Map<String, dynamic> toJson() => {
@@ -715,6 +722,7 @@ class TurnStep {
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
         if (tests != null) 'tests': tests!.toJson(),
         if (changes.isNotEmpty) 'changes': [for (final c in changes) c.toJson()],
+        if (part != null) 'part': part!.toJson(),
       };
 
   /// The counts of a live frame's `test` block; a stored step keeps them under `tests`.
@@ -731,6 +739,11 @@ class TurnStep {
   /// The files of a live frame that carries more than one `diff` block; a stored step keeps them
   /// under `changes`.
   static List<StepFileChange> _changesOf(Map<String, dynamic> json) {
+    final part = json['part'];
+    if (part is Map && part['changed'] is List) {
+      // A helper's files count as the turn's, like a step of its own that changed several.
+      return (part['changed'] as List).map(StepFileChange.tryParse).whereType<StepFileChange>().toList();
+    }
     final blocks = json['blocks'];
     final raw = blocks is List
         ? [for (final b in blocks) if (b is Map && b['type'] == 'diff' && b['path'] != null) b]
@@ -801,6 +814,7 @@ class TurnStep {
       files: GeneratedFile.listFrom(json['files']),
       tests: _testsOf(json),
       changes: _changesOf(json),
+      part: AgentPart.tryParse(json['part']),
     );
   }
 }
