@@ -104,7 +104,7 @@ from .deadline import time_left
 from .quota import QuotaReservation, QuotaTracker
 from .sensitivity import effective_classification
 from .spend import DailySpend
-from .workload import effective_workload
+from .workload import current_workload, effective_workload
 
 __all__ = [
     "GENERATION_PURPOSES",
@@ -2094,6 +2094,12 @@ class ProviderRouter:
     @property
     def quota(self) -> QuotaTracker:
         return self._quota
+
+    def room_tokens(self, name: str) -> int | None:
+        """What today's token allowances leave ``name`` for the turn being served now, whose person the
+        ambient workload names (:meth:`QuotaTracker.room_tokens`)."""
+        hint = current_workload()
+        return self._quota.room_tokens(name, user_key=_quota_user(hint) if hint is not None else None)
 
     @property
     def backups(self) -> ChatBackups:

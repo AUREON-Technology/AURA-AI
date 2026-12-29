@@ -6370,7 +6370,9 @@ def _skill_context_entries(skill: Skill) -> tuple[CallerContext, ...]:
 
 def _context_meter(assembled: Any, provider: str | None, model: str | None) -> dict[str, Any] | None:
     """The assembled context's snapshot plus who answered, or ``None`` when there is none."""
-    snapshot = getattr(assembled, "snapshot", None)
+    snapshot = (getattr(assembled, "provider_snapshots", None) or {}).get(provider) or getattr(
+        assembled, "snapshot", None
+    )
     if not snapshot:
         return None
     return {**snapshot, "provider": provider, "model": model}

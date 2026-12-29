@@ -369,6 +369,21 @@ class QuotaTracker:
                 return "user_quota_tpd"
         return None
 
+    def room_tokens(self, name: str, *, user_key: str | None = None) -> int | None:
+        """The largest request (prompt and reply) today's token allowances still admit: ``name``'s own
+        and this person's. ``None`` when neither is declared. A coding prompt is sized to it instead of
+        being refused (ADR-089)."""
+        limits = self.limits(name)
+        now = self._wall()
+        room: list[int] = []
+        if limits.tpd:
+            state = self._state(name)
+            self._roll(state, now)
+            room.append(limits.tpd - state.day_tokens)
+        if limits.user_tpd and user_key:
+            room.append(limits.user_tpd - self._user_state(name, user_key, now).tokens)
+        return max(0, min(room)) if room else None
+
     def try_reserve(
         self, name: str, estimated_tokens: int, *, user_key: str | None = None
     ) -> tuple[QuotaReservation | None, str | None]:

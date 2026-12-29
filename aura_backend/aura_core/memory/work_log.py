@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 from ..domain.identifiers import SessionId, UserId
-from ..domain.workbench import MaterialEntry, Workbench
+from ..domain.workbench import Workbench
 from ..observability.logging import get_logger
 from ..ports.storage import Cache
 
@@ -90,7 +90,7 @@ class WorkLog:
         """Fill ``bench`` with what the session left on it. Returns whether any of it is tainted."""
         data = await self._read(self._BENCH, session, owner)
         entries = [
-            MaterialEntry(str(e[0]), str(e[1]), bench.count(str(e[1])) + 48, str(e[2]))
+            bench.entry(str(e[0]), str(e[1]), str(e[2]))
             for e in data.get("entries", ()) if isinstance(e, list) and len(e) == 3
         ]
         if not entries or not data.get("nonce"):

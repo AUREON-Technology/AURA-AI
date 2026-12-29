@@ -286,7 +286,9 @@ AURA_ENGINEER_AGENT_ROLES=Developer,Admin,SuperAdmin   # D-04
 
 The numbers for `RPM`, `TPD` and `USER_TPD` are starting points, not measurements: size `TPD` to
 the monthly spend you accept (`TPD × 30 × blended $/token`), and `USER_TPD` so a handful of
-operators cannot exhaust it between them.
+operators cannot exhaust it between them. With a daily dollar cap set, make `USER_TPD` large enough that
+the dollars decide: a request is counted with its whole reply reserved, so a coding turn's large requests
+are the first to be refused. Coding prompts shrink as the allowance runs down (ADR-089).
 
 The key itself, `AURA_PROVIDER_CLAUDE1_API_KEY`, is a **sensitive** variable (§4), created in the
 Claude Console (Settings → API keys). Never name it `ANTHROPIC_API_KEY`: that name is on

@@ -99,7 +99,9 @@ class WorkbenchMixin:
 
         The setting is the ceiling. Below it each provider's own limits decide: its context window less
         room for a reply, its declared prompt cap, its tokens per minute (a larger request is refused
-        whole), and half of what is left of its daily cap at the price of a prompt nothing re-uses."""
+        whole), half of what is left of its daily cap at the price of a prompt nothing re-uses, and half of
+        what is left of today's token allowances, the person's own included. Without the last one a large
+        request is refused while small ones still pass, and the turn moves to the backup model early."""
         settings = getattr(self._deps.settings, "llm", None) if self._deps.settings is not None else None
         ceiling = int(getattr(settings, "coding_max_prompt_tokens", 0) or 0)
         if ceiling <= 0:
@@ -110,6 +112,7 @@ class WorkbenchMixin:
             for c in (getattr(settings, "providers", ()) or ())
         }
         spend, quota = getattr(router, "spend", None), getattr(router, "quota", None)
+        tokens_left = getattr(router, "room_tokens", None)
         found: list[tuple[str, int]] = []
         for name in self._turn_providers(request):
             provider = router.get(name)
@@ -128,6 +131,9 @@ class WorkbenchMixin:
                 reply_usd = reply * caps.cost_per_1k_output_usd / 1000
                 paid = (room * _ROOM_SHARE - reply_usd) / (caps.cost_per_1k_input_usd * 1.25) * 1000
                 limit = min(limit, int(paid))
+            left = tokens_left(name) if tokens_left is not None else None
+            if left is not None:
+                limit = min(limit, int(left * _ROOM_SHARE) - min(caps.max_output_tokens, _ANSWER_TOKENS))
             if limit >= min(_SMALLEST_LIMIT, ceiling):
                 found.append((name, limit))
         return tuple(found)
@@ -191,7 +197,8 @@ class WorkbenchMixin:
 
         def build(name: str, limit: int) -> AssembledContext:
             prefix, used = bench.prefix(limit)
-            window = self._deps.router.get(name).capabilities.context_window
+            caps = self._deps.router.get(name).capabilities
+            window = caps.context_window
             built = engine.assemble(replace(
                 context, tool_results=(*finished, *others),
                 context_window=max(1024, window - used), max_prompt_tokens=max(512, limit - used),
@@ -202,6 +209,8 @@ class WorkbenchMixin:
                 snapshot = {
                     **snapshot, "used": total, "budget": limit, "window": window,
                     "percent": min(100, round(100 * total / max(limit, 1))),
+                    # What this model can really write, not what its window has free.
+                    "reply_reserve": min(snapshot["reply_reserve"], caps.max_output_tokens),
                     "parts": {**snapshot["parts"], "tools": snapshot["parts"]["tools"] + used},
                 }
             return replace(
@@ -212,9 +221,15 @@ class WorkbenchMixin:
         first_name, first_limit = bench.limits[0]
         first = build(first_name, first_limit)
         smaller = {
-            name: build(name, limit).conversation for name, limit in bench.limits[1:] if limit < first_limit
+            name: build(name, limit) for name, limit in bench.limits[1:] if limit < first_limit
         }
-        return replace(first, conversation=replace(first.conversation, per_provider=smaller))
+        return replace(
+            first,
+            conversation=replace(
+                first.conversation, per_provider={n: b.conversation for n, b in smaller.items()}
+            ),
+            provider_snapshots={n: b.snapshot for n, b in smaller.items() if b.snapshot is not None},
+        )
 
     async def _keep_work(self, request: Any, *, tainted: bool) -> None:
         """Leave the workbench and a record of this job for the session's next message. Never raises."""

@@ -12,15 +12,24 @@ import pytest
 
 from aura_core.domain.context import ContextBudget, ContextSection
 from aura_core.domain.identifiers import CorrelationId, SessionId, StepId, TurnId, UserId
-from aura_core.domain.llm import CompletionRequest, ProviderCapabilities, SamplingParams, TokenUsage
+from aura_core.domain.llm import (
+    CompletionRequest,
+    ProviderCapabilities,
+    RoutingPolicy,
+    SamplingParams,
+    TokenUsage,
+    WorkloadClass,
+)
 from aura_core.domain.messages import STABLE_PREFIX_KEY, Conversation, Message, Role
 from aura_core.domain.planning import PlanStep, StepKind, StepStatus
 from aura_core.domain.telemetry import TurnTelemetry
 from aura_core.domain.workbench import Workbench
 from aura_core.kernel.workbench import work_record
-from aura_core.llm import DailySpend, ProviderRouter
+from aura_core.kernel.kernel import _context_meter
+from aura_core.llm import DailySpend, ProviderRouter, QuotaLimits, QuotaTracker
 from aura_core.llm.providers.claude import ClaudeProvider, to_claude_messages
 from aura_core.llm.providers.echo import EchoProvider, ScriptedTurn
+from aura_core.llm.workload import hint_for, workload_scope
 from aura_core.memory.work_log import WorkLog, WorkRecord, render_records
 
 from ._loop_harness import ENGINEER, collect_stream, engineer_turn, make_container, ready_engineer, tool_step
@@ -98,6 +107,25 @@ class TestWorkbench:
         assert asked.append(Message.user("more")).for_provider("small").messages[-1].content == "more"
 
 
+    @pytest.mark.parametrize("limit", [8_000, 30_105, 60_000])
+    @pytest.mark.parametrize("part", [0.1, 0.3, 0.6, 0.75])
+    def test_a_long_job_makes_the_material_shorter_never_the_prompt_too_large(
+        self, limit: int, part: float
+    ) -> None:
+        bench = Workbench(limits=(("a", limit),))
+        bench.note([_step(i, "word " * 3_000) for i in range(1, 40)])
+        job = Message.user("plan " * int(limit * part))
+        asked = bench.conversation(job)
+        assert asked.approx_tokens() <= limit and asked.messages[-1] is job
+        assert len(asked) > 1 or part > 0.7
+
+    def test_jobs_of_about_the_same_size_are_sent_the_same_material(self) -> None:
+        bench = Workbench(limits=(("a", 60_000),))
+        bench.note([_step(i, "word " * 3_000) for i in range(1, 40)])
+        first, second = (_texts(bench.conversation(Message.user("plan " * n))) for n in (20_000, 20_100))
+        assert len(first) > 2 and first[:-1] == second[:-1]
+
+
 class TestSharedRoom:
     def test_an_empty_section_lends_its_room_and_a_full_one_keeps_its_share(self) -> None:
         budget = ContextBudget(total=1_001, reserved_for_output=1)
@@ -169,8 +197,6 @@ class TestFailover:
             return P(name=name, capabilities=ProviderCapabilities(
                 model_id=name, context_window=window, max_output_tokens=512, quality_tier=tier))
 
-        from aura_core.domain.llm import RoutingPolicy
-
         router = ProviderRouter([provider("big", 100_000, 3), provider("small", 9_600, 1)],
                                 default_policy=RoutingPolicy.QUALITY_FIRST)
         bench = Workbench(limits=(("big", 60_000), ("small", 8_000)))
@@ -178,6 +204,35 @@ class TestFailover:
         reply = await router.complete(CompletionRequest(
             conversation=bench.conversation(Message.user("go")), sampling=SamplingParams(max_output_tokens=256)))
         assert reply.provider == "small" and sent["small"] < 8_000 < sent["big"]
+
+    async def test_a_spent_allowance_moves_a_long_plan_to_the_backup_instead_of_failing(self) -> None:
+        """Dec 29: a session's plan request was refused by Claude (the person's allowance) and too large
+        for the backup's window, so the turn did no work and said nothing."""
+        def provider(name: str, window: int, reply: int, tier: int) -> EchoProvider:
+            return EchoProvider(name=name, capabilities=ProviderCapabilities(
+                model_id=name, context_window=window, max_output_tokens=reply, quality_tier=tier))
+
+        quota = QuotaTracker({"claude": QuotaLimits(user_tpd=250_000)})
+        router = ProviderRouter([provider("claude", 200_000, 32_000, 3), provider("backup", 32_768, 1_024, 2)],
+                                default_policy=RoutingPolicy.QUALITY_FIRST, quota=quota)
+        quota.try_reserve("claude", 232_000, user_key="u")
+        bench = Workbench(limits=(("backup", 30_105),), count=router.tokenizer("backup").count)
+        bench.note([_step(i, "def handler(request): return 1\n" * 400) for i in range(1, 8)])
+        job = Message.user('{"path": "a_1.py", "n": 3},' * 1_400)
+        with workload_scope(hint_for(WorkloadClass.ENGINEER, user_key="u")):
+            assert router.room_tokens("claude") == 18_000 and router.room_tokens("backup") is None
+            reply = await router.complete(CompletionRequest(
+                conversation=bench.conversation(job), sampling=SamplingParams(max_output_tokens=700),
+                preferred_max_output_tokens=8_000))
+        assert reply.provider == "backup"
+
+    def test_what_today_still_admits(self) -> None:
+        quota = QuotaTracker({"a": QuotaLimits(tpd=1_000, user_tpd=400), "b": QuotaLimits(rpm=5)})
+        quota.try_reserve("a", 300, user_key="u")
+        quota.try_reserve("a", 350, user_key="v")
+        assert quota.room_tokens("a", user_key="u") == 100
+        assert quota.room_tokens("a", user_key="new") == 350 == quota.room_tokens("a")
+        assert quota.room_tokens("b", user_key="u") is None and quota.room_tokens("c") is None
 
     def test_what_is_left_of_a_daily_cap(self) -> None:
         spend = DailySpend({"a": 3.0})
@@ -325,8 +380,34 @@ class TestCodingTurn:
 
         meter = frames[-1].get("context") or {}
         assert meter["window"] == 400_000 and meter["budget"] > 90_000
+        assert meter["reply_reserve"] == 8_192
         assert meter["used"] <= meter["budget"] and meter["parts"]["tools"] > 5_000
         await c.shutdown()
+
+    async def test_a_prompt_shrinks_to_what_is_left_of_the_persons_allowance(self, monkeypatch: Any) -> None:
+        c, _ = await _coding_container(monkeypatch, LLM_CODING_MAX_PROMPT_TOKENS="100000")
+        turn = engineer_turn("go", session_id=SessionId("work-3"))
+        quota = c.router.quota
+        quota._limits["echo"] = QuotaLimits(user_tpd=600_000)
+        with workload_scope(hint_for(WorkloadClass.ENGINEER, user_key="u")):
+            assert c.kernel._coding_limits(turn) == (("echo", 100_000),)
+            quota.try_reserve("echo", 500_000, user_key="u")
+            assert c.kernel._coding_limits(turn) == (("echo", 50_000 - 8_192),)
+            quota.try_reserve("echo", 80_000, user_key="u")
+            assert c.kernel._coding_limits(turn) == ()  # too little left to be worth a cut-down prompt
+        with workload_scope(hint_for(WorkloadClass.ENGINEER, user_key="someone-else")):
+            assert c.kernel._coding_limits(turn) == (("echo", 100_000),)
+        await c.shutdown()
+
+    def test_the_meter_shows_the_prompt_of_the_model_that_answered(self) -> None:
+        class Assembled:
+            snapshot = {"budget": 100_000}
+            provider_snapshots = {"backup": {"budget": 60_000}}
+
+        shown = [_context_meter(Assembled(), name, "m")["budget"] for name in ("first", "backup")]
+        assert shown == [100_000, 60_000]
+        Assembled.provider_snapshots = {}
+        assert _context_meter(Assembled(), "backup", "m")["budget"] == 100_000
 
     async def test_without_the_setting_prompts_keep_their_size_and_the_writer_sees_what_it_names(
         self, monkeypatch: Any

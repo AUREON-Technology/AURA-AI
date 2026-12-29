@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Sequence
 
 from ..domain.cag import CagPrefix
@@ -194,6 +194,9 @@ class AssembledContext:
     #: How full the context is, for the chat's context meter (2026-12-20): see :func:`context_snapshot`.
     #: ``None`` for a hand-built value.
     snapshot: dict[str, Any] | None = None
+    #: The same for each later provider that is sent a shorter prompt (ADR-089): the meter shows the
+    #: prompt of the model that answered.
+    provider_snapshots: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def utilisation(self) -> float:
