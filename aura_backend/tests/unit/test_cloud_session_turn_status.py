@@ -268,7 +268,8 @@ def test_the_container_wires_the_hook_only_when_cloud_sessions_are_on(monkeypatc
     assert Container(load_settings(refresh=True, validate=False)).turn_runner._session_status is None
     monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
     wired = Container(load_settings(refresh=True, validate=False)).turn_runner._session_status
-    assert isinstance(wired, CloudSessionTurnStatus)
+    # ``AnnouncedTurnStatus`` stands around it and tells the person when a turn ends the session.
+    assert isinstance(wired._inner, CloudSessionTurnStatus)
 
 
 def test_a_detached_turn_over_http_moves_the_session_and_a_new_one_moves_it_back(monkeypatch) -> None:
