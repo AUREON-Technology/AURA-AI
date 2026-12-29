@@ -27,7 +27,7 @@ import time
 from dataclasses import replace
 from typing import Any, Mapping, Sequence
 
-from ..domain.errors import PlanningError
+from ..domain.errors import PlanningError, UserQuotaExhaustedError
 from ..domain.identifiers import PlanId, StepId
 from ..domain.llm import CompletionRequest, SamplingParams
 from ..domain.messages import Conversation, Message, Role
@@ -635,6 +635,7 @@ class PlanningEngine:
         budget = min(_HARD_MAX_STEPS, max(limit, total_steps or self._max_steps))
         generation_tokens = 0
         fallback_reason: str | None = None
+        fallback_details: Mapping[str, Any] = {}
 
         if skip_model and goal.research:
             direct = _web_search_steps(goal, {t.get("name") for t in available_tools})
@@ -711,6 +712,8 @@ class PlanningEngine:
                            extra={"error": type(exc).__name__})
             steps = []
             fallback_reason = "planner_error"
+            if isinstance(exc, UserQuotaExhaustedError):
+                fallback_reason, fallback_details = exc.kind, dict(exc.details)
 
         # The planner was gated in because the message asks for something only the web can answer
         # (`matching_web_tool`), yet it planned no tool -- it answered directly, produced nothing
@@ -765,6 +768,7 @@ class PlanningEngine:
             id=PlanId.new(), goal=goal, steps=tuple(steps[:limit]), max_steps=budget,
             authoring=authoring,
             generation_tokens=generation_tokens, fallback_reason=fallback_reason,
+            fallback_details=fallback_details,
         )
         if self._metrics is not None:
             self._metrics.plans_created_total.labels(agent="planner").inc()

@@ -115,6 +115,24 @@ said "Finished" with a failed step.
 
 The phone alert for such a turn still says that the session has finished. Phones and Windows need a new app build.
 
+## Faults found in the third live session (Dec 29, 2026)
+
+The commands, the messages and saving held, and every sandbox closed. The page then called unfinished answers finished.
+
+- **The allowance ran out.** With no model left to plan, a backup model answered as if it had read the repository. A coding
+  turn that can't be planned because the person's daily allowance is used up now runs no step and asks no model. It is
+  refused with `user_quota_exhausted`, as when no model is left at all, and the session shows it as **Stopped early** with
+  the time the allowance resets (`stopped_early: allowance`).
+- **Answers stopped mid-sentence.** Coding answers get 4,096 tokens instead of 1,024, and a cut answer is carried on, two
+  times at most. If that is not enough, the turn reads **Stopped early** with **Carry on** (`stopped_early: cut`).
+- **Tables lost code.** A `|` inside code no longer ends a cell; `<br>` breaks the line; a code block inside a cell is shown
+  as one. The Engineer is also told to keep code out of tables.
+- **Steps.** A check that had nothing to do is not counted, and the steps card keeps its distance from the text.
+- **Markers.** The person sees `<|name|>` as it is in the file; the model and the history keep the other brackets.
+
+Not covered: a finished message that read "working" for a minute, whose cause is not known, and a step refused after its
+approval because its time limit was over the sandbox's.
+
 ## Manual test (after the settings)
 
 The website works now. Phones and Windows need a new app build.

@@ -92,6 +92,12 @@ def reply_entry(
             elif data.get("message"):
                 entry["error"] = str(data["message"])[:_MAX_STEP_TEXT_CHARS]
                 entry["error_kind"] = str(data.get("error") or "")
+                if data.get("error") == "user_quota_exhausted":
+                    # Nothing broke: the person's day is used up, and it can be said when it comes back.
+                    entry["stopped_early"] = "allowance"
+                    details = data.get("details")
+                    if isinstance(details, Mapping) and details.get("reset_at"):
+                        entry["allowance_resets_at"] = str(details["reset_at"])
         elif kind == "done":
             if isinstance(data.get("context"), Mapping):
                 entry["context"] = dict(data["context"])

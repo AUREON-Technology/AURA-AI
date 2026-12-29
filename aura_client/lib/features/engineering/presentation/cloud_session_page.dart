@@ -78,6 +78,9 @@ class _Line {
   /// Why the turn left work undone though it ended by itself (`stopped_early`); null when it did not.
   String? stoppedEarly;
 
+  /// When the allowance that stopped the turn comes back (`allowance_resets_at`).
+  DateTime? resetsAt;
+
   /// The answer was withheld after it was shown: the notice takes its place.
   bool withheld = false;
 
@@ -112,6 +115,7 @@ List<_Line> _storedLines(List<Map<String, dynamic>> events) {
           ..status = e['status']?.toString() ?? 'done'
           ..error = error == null || error.isEmpty ? null : error
           ..stoppedEarly = e['stopped_early']?.toString()
+          ..resetsAt = DateTime.tryParse(e['allowance_resets_at']?.toString() ?? '')
           ..withheld = e['withheld'] == true
           ..partial = e['partial'] == true
           ..context = ContextSnapshot.tryParse(e['context']);
@@ -521,6 +525,13 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
         }
         final message = frame.data['message'];
         if (message is String && message.isNotEmpty) reply.error = message;
+        // Nothing broke: today's allowance is used up, and the card says when it comes back.
+        if (frame.data['error'] == 'user_quota_exhausted') {
+          final details = frame.data['details'];
+          reply
+            ..stoppedEarly = 'allowance'
+            ..resetsAt = DateTime.tryParse(details is Map ? details['reset_at']?.toString() ?? '' : '');
+        }
       // A step as it starts and ends: one row per `step_id`, updated in place, exactly as chat does.
       case 'step':
         if (reply != null) upsertStep(reply.steps, TurnStep.fromJson(frame.data));
@@ -731,10 +742,10 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
     );
   }
 
-  /// The session's status for its header: `done`, but `stopped_early` while the last reply left work
-  /// undone. The server's word stays `done` everywhere else.
+  /// The session's status for its header: `done` (or `failed`, for want of allowance), but `stopped_early` while the last reply left work
+  /// undone. The server's word stays as it is everywhere else.
   static String? _headerStatus(String? status, List<_Line> shown) =>
-      status == 'done' && shown.where((l) => !l.mine).lastOrNull?.stoppedEarly != null ? 'stopped_early' : status;
+      (status == 'done' || status == 'failed') && shown.where((l) => !l.mine).lastOrNull?.stoppedEarly != null ? 'stopped_early' : status;
 
   String _statusText(String status) {
     final l10n = context.l10n;
@@ -946,6 +957,8 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
   Widget _reply(_Line line, {required bool last, required bool waiting}) {
     final l10n = context.l10n;
     final live = _running && line.runId == _runId;
+    // The card under such a reply says it in the person's words, and when to come back.
+    final noAllowance = line.stoppedEarly == 'allowance' && !live;
     final text = line.withheld ? l10n.chatWithheldNotice : line.text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -954,9 +967,9 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           text: text,
           steps: line.steps,
           live: live,
-          error: line.error,
+          error: noAllowance ? null : line.error,
           // Said only when the reply itself does not: a stop, or an end with nothing in it.
-          note: live || line.status == null
+          note: live || line.status == null || noAllowance
               ? null
               : switch (line.status) {
                   'stopped' => l10n.engineerCloudStatusStopped,
@@ -975,9 +988,8 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           StoppedEarlyCard(
             reason: reason,
             steps: line.steps,
-            onCarryOn: last && !_running && !_starting && !waiting
-                ? () => unawaited(_send(l10n.codeCarryOnWithoutMessage))
-                : null,
+            resetsAt: line.resetsAt,
+            onCarryOn: last && !_running && !_starting && !waiting ? (message) => unawaited(_send(message)) : null,
           ),
         if (line.partial)
           Text(

@@ -53,6 +53,16 @@ class StepLogPanel extends StatelessWidget {
     return rows;
   }
 
+  /// A check that looked and had nothing to do ("No skill matched this request"). It is no step of the
+  /// work: counted, it left a finished turn at "13 of 14". Only Detailed lists it.
+  static bool _isIdleCheck(TurnStep s) => s.kind == 'skill' && s.status == 'skipped';
+
+  /// The rows this panel is about in [mode]; with none it draws nothing.
+  static List<TurnStep> rowsFor(List<TurnStep> steps, StepViewMode mode) => [
+        for (final step in dedupe(steps))
+          if (mode == StepViewMode.detailed || !_isIdleCheck(step)) step,
+      ];
+
   static bool _isDone(TurnStep s) => s.status == 'succeeded' || s.status == 'done' || s.status == 'degraded';
 
   /// The steps Summary still shows: anything that went wrong, and the step running now.
@@ -61,11 +71,13 @@ class StepLogPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = dedupe(this.steps);
+    final steps = rowsFor(this.steps, mode);
     if (steps.isEmpty) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final shown = mode == StepViewMode.summary ? steps.where((s) => _needsShowing(s, live)).toList() : steps;
+    final counted = steps.where((s) => !_isIdleCheck(s)).toList();
+    final done = counted.where(_isDone).length;
     final failed = steps.where((s) => s.status == 'failed').length;
     final note = TextStyle(fontSize: 12, color: palette.textSecondary);
 
@@ -86,7 +98,10 @@ class StepLogPanel extends StatelessWidget {
                   child: mode == StepViewMode.summary || showCount
                       ? Text(
                           [
-                            l10n.chatStepsDoneCount(steps.where(_isDone).length, steps.length),
+                            if (counted.isNotEmpty)
+                              done == counted.length
+                                  ? l10n.chatStepsAllDone(done)
+                                  : l10n.chatStepsDoneCount(done, counted.length),
                             if (failed > 0) l10n.chatStepsFailedCount(failed),
                           ].join(' · '),
                           key: const Key('step-log-summary'),

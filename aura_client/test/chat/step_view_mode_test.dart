@@ -17,12 +17,16 @@ const _steps = [
   TurnStep(stepId: 's4', kind: 'tool', status: 'running', label: 'Lint'),
 ];
 
-Future<void> _pump(WidgetTester tester, StepViewMode mode, {bool live = false, ValueChanged<StepViewMode>? onChanged}) =>
+// The skill check that found nothing: no step of the work.
+const _idle = TurnStep(stepId: 'skill', kind: 'skill', status: 'skipped', label: 'No skill matched this request');
+
+Future<void> _pump(WidgetTester tester, StepViewMode mode,
+        {bool live = false, ValueChanged<StepViewMode>? onChanged, List<TurnStep> steps = _steps, bool count = false}) =>
     tester.pumpWidget(MaterialApp(
       theme: AuraThemeV2.light,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: StepLogPanel(steps: _steps, live: live, mode: mode, onModeChanged: onChanged)),
+      home: Scaffold(body: StepLogPanel(steps: steps, live: live, mode: mode, onModeChanged: onChanged, showCount: count)),
     ));
 
 void main() {
@@ -60,6 +64,18 @@ void main() {
     expect(find.text('Skipped · generate'), findsOneWidget);
     expect(find.text('Not finished · tool'), findsOneWidget);
     expect(find.text('2.0 s in all'), findsOneWidget);
+  });
+
+  testWidgets('a check with nothing to do is not counted, and only Detailed lists it', (tester) async {
+    final steps = [_idle, _steps.first];
+    await _pump(tester, StepViewMode.normal, steps: steps, count: true);
+    expect(find.text('1 step done'), findsOneWidget);
+    expect(find.text(_idle.label!), findsNothing);
+    await _pump(tester, StepViewMode.detailed, steps: steps, count: true);
+    expect(find.text('1 step done'), findsOneWidget);
+    expect(find.text(_idle.label!), findsOneWidget);
+    await _pump(tester, StepViewMode.normal, steps: const [_idle], count: true);
+    expect(find.byKey(const Key('step-log-panel')), findsNothing, reason: 'nothing else to show');
   });
 
   testWidgets('the menu offers the three views and reports the pick', (tester) async {

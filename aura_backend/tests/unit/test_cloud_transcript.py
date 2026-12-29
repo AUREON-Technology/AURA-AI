@@ -243,6 +243,18 @@ class TestStoppedEarly:
         assert _reply([("done", {"stopped_early": "withheld"})])["stopped_early"] == "withheld"
         assert "stopped_early" not in _reply([("done", {"stopped_early": None})])
 
+    def test_when_the_allowance_comes_back_is_kept_too(self) -> None:
+        at = "2026-12-30T00:00:00+00:00"
+        frame = {"error": "user_quota_exhausted", "message": "spent", "details": {"reset_at": at}}
+        spent = _reply([("error", frame)])
+        assert (spent["stopped_early"], spent["allowance_resets_at"], spent["error"]) == ("allowance", at, "spent")
+        other = _reply([("error", {"error": "all_providers_failed", "message": "down"})])
+        assert "stopped_early" not in other and "allowance_resets_at" not in other
+        # The run failed, and the session says why in the word an app has a card for.
+        shown = self._session(spent, status="failed").as_dict()
+        assert (shown["status"], shown["stopped_early"]) == ("failed", "allowance")
+        assert self._session(other, status="failed").as_dict()["stopped_early"] is None
+
     def test_the_session_says_it_beside_a_status_older_apps_know(self) -> None:
         early = _reply([("done", {"stopped_early": "limit"})])
         shown = self._session(message_entry("r1", "go", T0), early).as_dict()

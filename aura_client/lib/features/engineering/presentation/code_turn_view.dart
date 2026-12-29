@@ -127,25 +127,29 @@ class CodeReplyView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
+    final mode = ref.watch(stepViewModeProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (text.isNotEmpty) CodeReplyText(text: text, streaming: live),
         // Nothing has come yet: say that it works rather than leave the page still.
-        if (live && text.isEmpty && steps.isEmpty) 
+        if (live && text.isEmpty && StepLogPanel.rowsFor(steps, mode).isEmpty)
           Text(
             context.l10n.codeWorking,
             key: const ValueKey('code-working'),
             style: TextStyle(color: palette.textSecondary),
           ),
-        if (steps.isNotEmpty)
-          StepLogPanel(
-            key: const ValueKey('cloud-reply-steps'),
-            steps: steps,
-            live: live,
-            showCount: true,
-            mode: ref.watch(stepViewModeProvider),
-            onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
+        if (StepLogPanel.rowsFor(steps, mode).isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: text.isEmpty ? 0 : AuraSpacing.md),
+            child: StepLogPanel(
+              key: const ValueKey('cloud-reply-steps'),
+              steps: steps,
+              live: live,
+              showCount: true,
+              mode: mode,
+              onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
+            ),
           ),
         SteeredNotes(texts: steered),
         if (error != null)

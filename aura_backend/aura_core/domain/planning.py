@@ -201,7 +201,10 @@ class Plan:
     #: Set when the planner could not plan at all (its generation raised or timed out) and this
     #: is the single-RESPOND stand-in. ``None`` for a real plan, including one where the model
     #: chose to just answer. The kernel reads it to mark the turn degraded (CB-14).
+    #: ``user_quota_exhausted`` names the one failure the person can wait out; ``fallback_details`` then
+    #: holds its ``reset_at``.
     fallback_reason: str | None = None
+    fallback_details: Mapping[str, Any] = field(default_factory=dict)
     #: The planner was told to author files as ``generate`` + ``write_file`` steps (ADR-062): an
     #: Engineer turn with a file author wired. Carried so every replan is told the same.
     authoring: bool = False

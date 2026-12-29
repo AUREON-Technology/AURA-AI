@@ -587,17 +587,19 @@ void main() {
     );
 
     testWidgets('a cloud session whose last turn left work undone is not called done', (tester) async {
-      CloudSession row(String id, String title, Object? early) => CloudSession.fromJson({
-            'session_id': id, 'repo': 'acme/$id', 'status': 'done', 'title': title, 'stopped_early': early,
+      CloudSession row(String id, String title, Object? early, [String status = 'done']) => CloudSession.fromJson({
+            'session_id': id, 'repo': 'acme/$id', 'status': status, 'title': title, 'stopped_early': early,
             'updated_at': DateTime.now().toIso8601String(),
           });
       await pump(
         tester,
-        app(sessions: const [], cloud: [row('c1', 'Review it', 'withheld'), row('c2', 'Fix it', null)], ide: const [], projects: const []),
+        app(sessions: const [], cloud: [row('c1', 'Review it', 'withheld'), row('c2', 'Fix it', null), row('c3', 'Test it', 'allowance', 'failed'), row('c4', 'Ship it', null, 'failed')], ide: const [], projects: const []),
         size: const Size(420, 1400),
       );
-      expect(find.text(_en.engineerStatusStoppedEarly), findsOneWidget);
+      // Out of allowance is not a failure either.
+      expect(find.text(_en.engineerStatusStoppedEarly), findsNWidgets(2));
       expect(find.text(_en.engineerStatusDone), findsOneWidget);
+      expect(find.text(_en.engineerStatusFailed), findsOneWidget);
     });
 
     testWidgets('lists local, cloud and IDE sessions together, sorted by the existing rules', (tester) async {
