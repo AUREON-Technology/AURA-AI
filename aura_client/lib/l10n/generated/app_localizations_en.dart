@@ -9845,6 +9845,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String chatStepsAllDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count steps done',
+      one: '1 step done',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String chatStepsFailedCount(int count) {
     return '$count failed';
   }
@@ -12521,6 +12532,43 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get codeStoppedEarlyUnfinished =>
       'AURA couldn\'t get past a step. The answer above says what it needs.';
+
+  @override
+  String get codeStoppedEarlyAllowance => 'Today\'s allowance is used up';
+
+  @override
+  String codeStoppedEarlyAllowanceResets(String time) {
+    return 'I didn\'t open your repository for this message. The allowance resets at $time.';
+  }
+
+  @override
+  String get codeStoppedEarlyAllowanceText =>
+      'I didn\'t open your repository for this message. Send it again after the allowance resets.';
+
+  @override
+  String get codeStoppedEarlyCut => 'The answer ran out of room';
+
+  @override
+  String get codeStoppedEarlyCutText =>
+      'All the steps are done, and only the text is incomplete.';
+
+  @override
+  String codeStoppedEarlyCutSteps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'The text is incomplete, and $count steps weren\'t done.',
+      one: 'The text is incomplete, and 1 step wasn\'t done.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeCarryOn => 'Carry on';
+
+  @override
+  String get codeCarryOnMessage =>
+      'Carry on with your last answer from exactly where it stopped, without repeating it.';
 
   @override
   String get codeCarryOnWithout => 'Carry on without it';

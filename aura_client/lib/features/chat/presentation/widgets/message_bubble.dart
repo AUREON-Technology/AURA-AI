@@ -825,6 +825,14 @@ class AnswerMarkdown extends StatelessWidget {
           sizedImageBuilder: gatedMarkdownImage,
           onTapLink: tap,
         );
+    Widget codeBlock(String language, String code) => LtrContent(
+          child: ChatCodeBlock(
+            language: language,
+            code: code,
+            decoration: styleSheet.codeblockDecoration,
+            style: styleSheet.code,
+          ),
+        );
     final segments = splitAnswer(data);
     if (segments.length == 1 && segments.single is ProseSegment) return prose(data);
 
@@ -840,6 +848,7 @@ class AnswerMarkdown extends StatelessWidget {
                 table: segment,
                 styleSheet: styleSheet,
                 imageBuilder: gatedMarkdownImage,
+                codeBuilder: codeBlock,
                 onTapLink: tap,
               ),
             ),
@@ -848,14 +857,7 @@ class AnswerMarkdown extends StatelessWidget {
             DisplayMath(tex: code.trim(), style: styleSheet.p!),
           CodeSegment(:final language, :final code) => Padding(
               padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
-              child: LtrContent(
-                child: ChatCodeBlock(
-                  language: language,
-                  code: code,
-                  decoration: styleSheet.codeblockDecoration,
-                  style: styleSheet.code,
-                ),
-              ),
+              child: codeBlock(language, code),
             ),
         },
     ];

@@ -97,6 +97,8 @@ def reply_entry(
                 entry["context"] = dict(data["context"])
             if data.get("stopped_early"):
                 entry["stopped_early"] = str(data["stopped_early"])
+            if data.get("allowance_resets_at"):
+                entry["allowance_resets_at"] = str(data["allowance_resets_at"])
             if data.get("turn_id"):
                 entry["turn_id"] = str(data["turn_id"])
     entry["text"] = "".join(text)[:MAX_ENTRY_TEXT_CHARS]

@@ -78,6 +78,9 @@ class _Line {
   /// Why the turn left work undone though it ended by itself (`stopped_early`); null when it did not.
   String? stoppedEarly;
 
+  /// When the allowance that stopped the turn comes back (`allowance_resets_at`).
+  DateTime? resetsAt;
+
   /// The answer was withheld after it was shown: the notice takes its place.
   bool withheld = false;
 
@@ -112,6 +115,7 @@ List<_Line> _storedLines(List<Map<String, dynamic>> events) {
           ..status = e['status']?.toString() ?? 'done'
           ..error = error == null || error.isEmpty ? null : error
           ..stoppedEarly = e['stopped_early']?.toString()
+          ..resetsAt = DateTime.tryParse(e['allowance_resets_at']?.toString() ?? '')
           ..withheld = e['withheld'] == true
           ..partial = e['partial'] == true
           ..context = ContextSnapshot.tryParse(e['context']);
@@ -532,6 +536,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
       case 'done':
         reply?.context = ContextSnapshot.tryParse(frame.data['context']) ?? reply.context;
         reply?.stoppedEarly = frame.data['stopped_early']?.toString();
+        reply?.resetsAt = DateTime.tryParse(frame.data['allowance_resets_at']?.toString() ?? '');
         final calls = frame.data['pending_tool_calls'];
         _held = {
           for (final raw in (calls is List ? calls : const []))
@@ -946,7 +951,9 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
   Widget _reply(_Line line, {required bool last, required bool waiting}) {
     final l10n = context.l10n;
     final live = _running && line.runId == _runId;
-    final text = line.withheld ? l10n.chatWithheldNotice : line.text;
+    // The card under it says the same as such a reply's text, and when to come back.
+    final noAllowance = line.stoppedEarly == 'allowance' && !live;
+    final text = line.withheld ? l10n.chatWithheldNotice : (noAllowance ? '' : line.text);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -956,7 +963,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           live: live,
           error: line.error,
           // Said only when the reply itself does not: a stop, or an end with nothing in it.
-          note: live || line.status == null
+          note: live || line.status == null || noAllowance
               ? null
               : switch (line.status) {
                   'stopped' => l10n.engineerCloudStatusStopped,
@@ -975,9 +982,8 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           StoppedEarlyCard(
             reason: reason,
             steps: line.steps,
-            onCarryOn: last && !_running && !_starting && !waiting
-                ? () => unawaited(_send(l10n.codeCarryOnWithoutMessage))
-                : null,
+            resetsAt: line.resetsAt,
+            onCarryOn: last && !_running && !_starting && !waiting ? (message) => unawaited(_send(message)) : null,
           ),
         if (line.partial)
           Text(

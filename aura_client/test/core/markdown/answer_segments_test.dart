@@ -41,15 +41,51 @@ void main() {
     expect(segments.single, isA<CodeSegment>());
   });
 
-  Future<void> pumpAt(WidgetTester tester, double width) async {
-    final table = splitAnswer(_table).single as TableSegment;
+  // The third cloud session (2026-12-29): commands in a table lost everything after their first `|`.
+  group('code in a table', () {
+    TableSegment table(String row, {String header = '| Test | How |\n|---|---|'}) =>
+        splitAnswer('$header\n$row').single as TableSegment;
+
+    test('keeps its pipes, and escaped ones lose the backslash', () {
+      expect(table(r'| Model file | `assert "<|im_start|>" in text` |').rows.single,
+          ['Model file', '`assert "<|im_start|>" in text`']);
+      expect(table(r"| URL | `process.env.API_URL || 'http://localhost'` and `a \| b` |").rows.single,
+          ['URL', "`process.env.API_URL || 'http://localhost'` and `a | b`"]);
+      expect(table('| Run | ```bash cat a | sort``` |').rows.single, ['Run', '```bash cat a | sort```']);
+    });
+
+    test('a lone backtick in two cells does not join them', () {
+      expect(table('| a ` b | c ` d |').rows.single, ['a ` b', 'c ` d']);
+      expect(table('| `open | plain |').rows.single, ['`open', 'plain']);
+    });
+
+    test('a cell is read into its lines and its code blocks', () {
+      expect((cellSegments('one<br>two<BR/>three').single as ProseSegment).text, 'one  \ntwo  \nthree');
+      final parts = cellSegments(r'Add a test: ```python\ndef test_x():\n    assert a | b\n``` then run it');
+      expect((parts[0] as ProseSegment).text, 'Add a test:');
+      expect((parts[1] as CodeSegment).language, 'python');
+      expect((parts[1] as CodeSegment).code, 'def test_x():\n    assert a | b');
+      expect((parts[2] as ProseSegment).text, 'then run it');
+    });
+
+    test('a written new line that is part of the code, a formula or a path stays', () {
+      expect((cellSegments(r'```printf("a\n")```').single as CodeSegment).code, r'printf("a\n")');
+      for (final cell in [r'`split("\n")` and `<br>`', r'\(\nabla f\)', r'C:\new']) {
+        expect((cellSegments(cell).single as ProseSegment).text, cell);
+      }
+      expect((cellSegments(r'first\n- second').single as ProseSegment).text, 'first  \n- second');
+    });
+  });
+
+  Future<void> pumpAt(WidgetTester tester, double width, {String markdown = _table}) async {
+    final table = splitAnswer(markdown).single as TableSegment;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SingleChildScrollView(
           child: Center(
             child: SizedBox(
               width: width,
-              child: AnswerTable(table: table, styleSheet: MarkdownStyleSheet(), imageBuilder: _image),
+              child: AnswerTable(table: table, styleSheet: MarkdownStyleSheet(), imageBuilder: _image, codeBuilder: (_, code) => Text(code)),
             ),
           ),
         ),
@@ -71,5 +107,33 @@ void main() {
     await pumpAt(tester, 900);
     expect(find.byKey(const Key('answer-table-stacked')), findsNothing);
     expect(find.byType(Table), findsOneWidget);
+  });
+
+  const code = r'''| # | Test | How |
+|---|---|---|
+| 1 | Model file | Check it<br>then: ```python\nassert "<|im_start|>" in text\n``` |''';
+
+  for (final (width, key) in [(360.0, 'answer-table-stacked'), (900.0, 'answer-table-grid')]) {
+    testWidgets('a cell with lines and code shows them, at $width', (tester) async {
+      tester.view.physicalSize = const Size(1600, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpAt(tester, width, markdown: code);
+      expect(find.byKey(Key(key)), findsOneWidget);
+      expect(find.text('assert "<|im_start|>" in text'), findsOneWidget);
+      expect(find.textContaining('<br>', findRichText: true), findsNothing);
+      expect(find.textContaining('```', findRichText: true), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('with room, a pipe inside inline code is drawn in its own cell', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpAt(tester, 900, markdown: '| A | B | C |\n|---|---|---|\n| x | `cat a | sort` | z |');
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.textContaining('cat a | sort', findRichText: true), findsWidgets);
+    expect(find.textContaining('z', findRichText: true), findsWidgets);
   });
 }

@@ -243,6 +243,12 @@ class TestStoppedEarly:
         assert _reply([("done", {"stopped_early": "withheld"})])["stopped_early"] == "withheld"
         assert "stopped_early" not in _reply([("done", {"stopped_early": None})])
 
+    def test_when_the_allowance_comes_back_is_kept_too(self) -> None:
+        at = "2026-12-30T00:00:00+00:00"
+        spent = _reply([("done", {"stopped_early": "allowance", "allowance_resets_at": at})])
+        assert (spent["stopped_early"], spent["allowance_resets_at"]) == ("allowance", at)
+        assert "allowance_resets_at" not in _reply([("done", {"allowance_resets_at": None})])
+
     def test_the_session_says_it_beside_a_status_older_apps_know(self) -> None:
         early = _reply([("done", {"stopped_early": "limit"})])
         shown = self._session(message_entry("r1", "go", T0), early).as_dict()

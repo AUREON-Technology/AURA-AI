@@ -80,8 +80,11 @@ List<AnswerSegment> splitAnswer(String markdown) {
   return out;
 }
 
-/// The cells of one table line: outer pipes dropped, `\|` kept as a pipe inside a cell.
-List<String> tableCells(String line) {
+/// The cells of one table line: outer pipes dropped, `\|` kept as a pipe inside a cell. A pipe inside a
+/// code span (or a fence written on one line) belongs to the code: GFM ends the cell there, which threw
+/// away the rest of commands and conditions a model had written without escaping them.
+/// [codeKeepsPipes] off reads the line as GFM does.
+List<String> tableCells(String line, {bool codeKeepsPipes = true}) {
   var t = line.trim();
   if (t.startsWith('|')) t = t.substring(1);
   if (t.endsWith('|') && !t.endsWith(r'\|')) t = t.substring(0, t.length - 1);
@@ -91,6 +94,10 @@ List<String> tableCells(String line) {
     if (t[k] == r'\' && k + 1 < t.length && t[k + 1] == '|') {
       cell.write('|');
       k++;
+    } else if (codeKeepsPipes && t[k] == '`') {
+      final end = _codeEnd(t, k);
+      cell.write(t.substring(k, end).replaceAll(r'\|', '|'));
+      k = end - 1;
     } else if (t[k] == '|') {
       cells.add(cell.toString().trim());
       cell.clear();
@@ -101,6 +108,90 @@ List<String> tableCells(String line) {
   cells.add(cell.toString().trim());
   return cells;
 }
+
+/// Where the code span that opens at [start] ends (past its closing backticks), or, when it never
+/// closes, past its opening ones.
+int _codeEnd(String t, int start) {
+  int runEnd(int from) {
+    var e = from;
+    while (e < t.length && t[e] == '`') {
+      e++;
+    }
+    return e;
+  }
+
+  final opened = runEnd(start);
+  final length = opened - start;
+  for (var k = t.indexOf('`', opened); k >= 0; k = t.indexOf('`', k)) {
+    final e = runEnd(k);
+    if (e - k == length) return e;
+    k = e;
+    if (k >= t.length) break;
+  }
+  return opened;
+}
+
+/// A row's cells. A backtick alone in two cells would read as one code span over both: where that leaves
+/// too few cells and the plain reading gives exactly [columns], the plain reading is right.
+List<String> _rowCells(String line, int columns) {
+  final cells = tableCells(line);
+  if (cells.length >= columns) return cells;
+  final plain = tableCells(line, codeKeepsPipes: false);
+  return plain.length == columns ? plain : cells;
+}
+
+/// [cells] as one line of markdown again, with every pipe inside a cell escaped.
+String _asLine(List<String> cells) => '| ${cells.map((c) => c.replaceAll('|', r'\|')).join(' | ')} |';
+
+final _break = RegExp(r'<br\s*/?>', caseSensitive: false);
+final _cellFence = RegExp(r'(`{3,}|~{3,})(.*?)\1');
+// A `\n` a model wrote for a new line. Not the start of a word: `\nabla`, `C:\new`.
+final _newline = RegExp(r'(?<!\\)\\n(?=[\s\d\-*`]|$)');
+final _codeNewline = RegExp(r'(?<!\\)\\n');
+final _codeSpan = RegExp(r'(`+)(?!`).*?(?<!`)\1(?!`)');
+final _info = RegExp(r'^\s*([\w+#.-]*)\s*(?:\\n|<br\s*/?>)', caseSensitive: false);
+
+/// A table cell as what it stands for. A cell is one line of markdown, so a model writes a line break as
+/// `<br>` or `\n` and a code block as a fence on that line; none of them means anything to the renderer,
+/// which showed the marks themselves.
+List<AnswerSegment> cellSegments(String cell) {
+  final out = <AnswerSegment>[];
+  void prose(String text) {
+    final broken = StringBuffer();
+    var at = 0;
+    String lines(String s) => s.replaceAll(_break, '  \n').replaceAll(_newline, '  \n');
+    for (final code in _codeSpan.allMatches(text)) {
+      broken
+        ..write(lines(text.substring(at, code.start)))
+        ..write(code.group(0));
+      at = code.end;
+    }
+    broken.write(lines(text.substring(at)));
+    final t = broken.toString().trim();
+    if (t.isNotEmpty) out.add(ProseSegment(t));
+  }
+
+  var at = 0;
+  for (final fence in _cellFence.allMatches(cell)) {
+    prose(cell.substring(at, fence.start));
+    at = fence.end;
+    var code = fence.group(2)!;
+    final info = _info.firstMatch(code);
+    // Only a fence whose first line ends in a written `\n` uses them for its lines; in any other, `\n` is
+    // part of the code.
+    final written = info != null && info.group(0)!.endsWith(r'\n');
+    if (info != null) code = code.substring(info.end);
+    code = code.replaceAll(_break, '\n');
+    if (written) code = code.replaceAll(_codeNewline, '\n');
+    if (code.trim().isNotEmpty) out.add(CodeSegment(info?.group(1) ?? '', code.trim()));
+  }
+  prose(cell.substring(at));
+  return out;
+}
+
+/// Whether [cell] holds a line break or a code block, which the one-line markdown table can't draw.
+bool cellHasLines(String cell) =>
+    cellSegments(cell).any((s) => s is CodeSegment || (s is ProseSegment && s.text.contains('\n')));
 
 /// A table's line with the bars of its formulas (`\(|x|\)`) escaped, so that they do not end a cell.
 String _tableLine(String line) => mapMaths(
@@ -134,7 +225,7 @@ List<AnswerSegment> _splitTables(String text) {
         final rows = <List<String>>[];
         var j = i + 2;
         while (j < lines.length && lines[j].trim().isNotEmpty && lines[j].contains('|')) {
-          final cells = tableCells(_tableLine(lines[j]));
+          final cells = _rowCells(_tableLine(lines[j]), header.length);
           // GFM: a short row is padded, a long one cut to the header's width.
           rows.add([
             for (var c = 0; c < header.length; c++) c < cells.length ? cells[c] : '',
@@ -142,7 +233,7 @@ List<AnswerSegment> _splitTables(String text) {
           j++;
         }
         flush();
-        out.add(TableSegment(header, rows, lines.sublist(i, j).map(_tableLine).join('\n')));
+        out.add(TableSegment(header, rows, [_asLine(header), lines[i + 1], ...rows.map(_asLine)].join('\n')));
         i = j;
         continue;
       }

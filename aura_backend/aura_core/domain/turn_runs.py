@@ -55,21 +55,27 @@ _LIMIT_STOPS = frozenset({
 })
 
 
-def stopped_early_reason(stop_reason: str | None, *, waiting: bool = False) -> str | None:
+def stopped_early_reason(
+    stop_reason: str | None, *, waiting: bool = False, allowance: bool = False, unplanned: bool = False,
+    cut: bool = False,
+) -> str | None:
     """Why a turn that ended by itself left work undone, or ``None`` when it did not.
 
     The run still ends as ``done`` -- nothing crashed and there is an answer -- but "finished" is not what
-    a person should read when the plan was given up. Three words, because a client can say no more than
-    these: ``withheld`` (a safety guard kept a result back), ``limit`` (time, tokens or tries ran out) and
-    ``unfinished`` (it was stuck, refused, or could not be repaired). A turn ``waiting`` for an approval is
-    not one of them, and an unknown reason claims nothing."""
-    reason = stop_reason or ""
-    if waiting or not reason:
+    a person should read when the plan was given up. Five words, because a client can say no more than
+    these: ``allowance`` (today's is used up, so no step ran), ``withheld`` (a safety guard kept a result
+    back), ``limit`` (time, tokens or tries ran out), ``unfinished`` (it was stuck, refused, could not be
+    repaired, or could not be planned) and ``cut`` (every step is done; only the answer's text stops
+    short). A turn ``waiting`` for an approval is none of them, and an unknown reason claims nothing."""
+    if waiting:
         return None
+    if allowance:
+        return "allowance"
+    reason = stop_reason or ""
     if reason.startswith("unrecoverable:"):
         return "withheld"
     if reason in _LIMIT_STOPS:
         return "limit"
-    if reason in ("stuck", "replan_failed") or reason.startswith(("escalated:", "not_retried:")):
+    if unplanned or reason in ("stuck", "replan_failed") or reason.startswith(("escalated:", "not_retried:")):
         return "unfinished"
-    return None
+    return "cut" if cut else None

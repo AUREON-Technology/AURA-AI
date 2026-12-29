@@ -16558,6 +16558,12 @@ abstract class AppLocalizations {
   /// **'{done} of {total} steps done'**
   String chatStepsDoneCount(int done, int total);
 
+  /// Step list summary line when every step is done
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 step done} other{{count} steps done}}'**
+  String chatStepsAllDone(int count);
+
   /// Step list summary: failed steps
   ///
   /// In en, this message translates to:
@@ -20775,6 +20781,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AURA couldn\'t get past a step. The answer above says what it needs.'**
   String get codeStoppedEarlyUnfinished;
+
+  /// Card under a turn that could not start: heading
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s allowance is used up'**
+  String get codeStoppedEarlyAllowance;
+
+  /// Card under a turn that could not start: nothing was read, and when to try again
+  ///
+  /// In en, this message translates to:
+  /// **'I didn\'t open your repository for this message. The allowance resets at {time}.'**
+  String codeStoppedEarlyAllowanceResets(String time);
+
+  /// The same when the server did not say when the allowance resets
+  ///
+  /// In en, this message translates to:
+  /// **'I didn\'t open your repository for this message. Send it again after the allowance resets.'**
+  String get codeStoppedEarlyAllowanceText;
+
+  /// Card under an answer that was cut by its size limit: heading
+  ///
+  /// In en, this message translates to:
+  /// **'The answer ran out of room'**
+  String get codeStoppedEarlyCut;
+
+  /// Card under an answer that was cut: nothing else is missing
+  ///
+  /// In en, this message translates to:
+  /// **'All the steps are done, and only the text is incomplete.'**
+  String get codeStoppedEarlyCutText;
+
+  /// Card under an answer that was cut in a turn where some steps also failed
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The text is incomplete, and 1 step wasn\'t done.} other{The text is incomplete, and {count} steps weren\'t done.}}'**
+  String codeStoppedEarlyCutSteps(int count);
+
+  /// Button on the stopped early card: asks for the rest of a cut answer
+  ///
+  /// In en, this message translates to:
+  /// **'Carry on'**
+  String get codeCarryOn;
+
+  /// The message the Carry on button sends
+  ///
+  /// In en, this message translates to:
+  /// **'Carry on with your last answer from exactly where it stopped, without repeating it.'**
+  String get codeCarryOnMessage;
 
   /// Button on the stopped early card: goes on without the result that was left out
   ///

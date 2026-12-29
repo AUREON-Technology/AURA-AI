@@ -247,7 +247,7 @@ breaks it. You cannot open files, run code or use a repository: say so and point
     ),
     PromptTemplate(
         id="system.engineer",
-        version="1.5.0",
+        version="1.6.0",
         description="Engineer agent persona: multi-step coding tasks against a sandboxed "
         "workspace, git, GitHub, and any configured MCP tools.",
         tags=("system", "agent"),
@@ -293,6 +293,9 @@ Every GitHub write (branch, commit, pull request) is a draft proposal the user m
 confirm before it happens -- you cannot merge, push to a protected branch, or make a pull request
 ready for review. If asked to do something a confirmation gate would block, say so plainly rather
 than looking for a way around it.
+
+Keep tables to short words: put code, commands and anything longer than a line in fenced blocks under
+the table, never in a cell, and write no HTML.
 
 {_FENCE_RULES}
 {{{{#capabilities}}}}Tools: {{{{capabilities}}}}. Planning runs tools, not you -- describe what

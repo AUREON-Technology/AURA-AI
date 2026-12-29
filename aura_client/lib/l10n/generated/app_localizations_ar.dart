@@ -9833,6 +9833,19 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String chatStepsAllDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count خطوة خلصت',
+      few: '$count خطوات خلصت',
+      two: 'خطوتين خلصوا',
+      one: 'خطوة واحدة خلصت',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String chatStepsFailedCount(int count) {
     return '$count فشلت';
   }
@@ -12566,6 +12579,45 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get codeStoppedEarlyUnfinished =>
       'AURA ماقدرتش تعدّي خطوة. الرد اللي فوق بيقول محتاجة إيه.';
+
+  @override
+  String get codeStoppedEarlyAllowance => 'حد الاستخدام بتاع النهارده خلص';
+
+  @override
+  String codeStoppedEarlyAllowanceResets(String time) {
+    return 'مافتحتش المشروع بتاعك في الرسالة دي. الحد بيتجدد الساعة $time.';
+  }
+
+  @override
+  String get codeStoppedEarlyAllowanceText =>
+      'مافتحتش المشروع بتاعك في الرسالة دي. ابعتها تاني بعد ما الحد يتجدد.';
+
+  @override
+  String get codeStoppedEarlyCut => 'الرد طلع أطول من المساحة';
+
+  @override
+  String get codeStoppedEarlyCutText =>
+      'كل الخطوات خلصت، والناقص هو باقي الكلام بس.';
+
+  @override
+  String codeStoppedEarlyCutSteps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'الكلام ناقص، وفيه $count خطوة ماتعملوش.',
+      few: 'الكلام ناقص، وفيه $count خطوات ماتعملوش.',
+      two: 'الكلام ناقص، وفيه خطوتين ماتعملوش.',
+      one: 'الكلام ناقص، وفيه خطوة ماتعملتش.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeCarryOn => 'كمّل';
+
+  @override
+  String get codeCarryOnMessage =>
+      'كمّل آخر رد من المكان اللي وقف عنده بالظبط، من غير ما تعيده.';
 
   @override
   String get codeCarryOnWithout => 'كمّل من غيرها';

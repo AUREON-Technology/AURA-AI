@@ -82,6 +82,7 @@ from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
 from ..domain.text import fold_arabic, restates
 from ..domain.turn_runs import stopped_early_reason
+from ..domain.workspace_text import ScreenText, restore_markers
 from ..domain.delivery import chat_repo_note, delivery_note
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
@@ -156,6 +157,9 @@ from ..planning.engine import follow_up_goal, planner_conversation
 from ..planning.evidence import (
     EvidenceDecision, EvidenceInput, has_freshness_cue, is_small_talk, looks_self_contained,
     results_support_query,
+)
+from .endings import (
+    MAX_CARRY_ONS, AnswerEnd, allowance_answer, allowance_spent, fixed_stream, stream_whole_answer,
 )
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
 from .research_handoff import lacking_steps
@@ -1722,6 +1726,9 @@ class AIKernel(WorkbenchMixin):
                 tool_telemetry: list[ToolTelemetry] = []
                 execution_notes: list[str] = []
                 planning_failed = False
+                # Set when a coding turn could not even be planned because today's allowance is used up:
+                # no model answers it, since nothing was read that an answer could rest on.
+                allowance: Mapping[str, Any] | None = None
                 if self._private_tools_skipped():
                     execution_notes.append(self._private_tools_note())
                 outcome: ExecutionOutcome | None = None
@@ -1762,13 +1769,15 @@ class AIKernel(WorkbenchMixin):
                                         yield item.as_frame()
                                     elif isinstance(item, ExecutionOutcome):
                                         outcome = item
-                    except Exception:
+                    except Exception as exc:
                         logger.warning(
                             "planning or execution failed; answering directly", exc_info=True
                         )
                         outcome = None
                         planning_failed = True
                         execution_notes.append(PLANNING_FAILED_NOTE)
+                        if self._codes(request):
+                            allowance = allowance_spent(exc)
                     timings["planning"] = (time.perf_counter() - stage_start) * 1000.0
                     self._split_execution_timings(timings, outcome)
                 if outcome is not None:
@@ -1890,7 +1899,7 @@ class AIKernel(WorkbenchMixin):
                     timeout_s=self._completion_timeout_s(),
                 )
 
-                if self._only_last_resort(completion):
+                if allowance is None and self._only_last_resort(completion):
                     # AURA's own small model needs a minute or two before its first word. Said now,
                     # so the wait does not look like a hang; older apps skip the unknown frame.
                     yield {"type": "backup", "role": "small"}
@@ -1900,8 +1909,21 @@ class AIKernel(WorkbenchMixin):
                 stage_start = time.perf_counter()
                 answer_from_tools = False
                 identity = self._identity_filter(request)
+                coding = self._codes(request)
+                end = AnswerEnd()
+                # The Engineer reads model markers in other brackets; the person sees the real ones, and
+                # the history (`collected`) keeps what the model may be shown again.
+                screen = ScreenText() if coding else None
+                if allowance is not None:
+                    answering = fixed_stream(allowance_answer(
+                        reply_language(request.message, request.preferred_language)))
+                else:
+                    answering = stream_whole_answer(
+                        deps.router, completion, end, budget=budget,
+                        carry_ons=MAX_CARRY_ONS if coding else 0,
+                    )
                 try:
-                    async for chunk in deps.router.stream(completion, budget=budget):
+                    async for chunk in answering:
                         if chunk.usage is not None:
                             last_usage = chunk.usage
                         provider = chunk.provider or provider
@@ -1914,7 +1936,9 @@ class AIKernel(WorkbenchMixin):
                             shown = chunk.delta if identity is None else identity.feed(chunk.delta)
                             if shown:
                                 collected.append(shown)
-                                yield {"type": "token", "text": shown}
+                                visible = shown if screen is None else screen.feed(shown)
+                                if visible:
+                                    yield {"type": "token", "text": visible}
                         if chunk.tool_calls:
                             # Informational only. Dispatching these would bypass taint/confirmation
                             # (ADR-006); planning/execution above is the only execute path.
@@ -1948,8 +1972,13 @@ class AIKernel(WorkbenchMixin):
                     rest = identity.flush()
                     if rest:
                         collected.append(rest)
-                        yield {"type": "token", "text": rest}
+                        visible = rest if screen is None else screen.feed(rest)
+                        if visible:
+                            yield {"type": "token", "text": visible}
                     guard_records.extend(self._identity_records(identity))
+                held_back = screen.flush() if screen is not None else ""
+                if held_back:
+                    yield {"type": "token", "text": held_back}
 
                 answer = "".join(collected)
                 empty_generation_fallback = empty_unanswered = False
@@ -2012,7 +2041,7 @@ class AIKernel(WorkbenchMixin):
                             yield {
                                 "type": "revision",
                                 "reason": "output_guard_redaction",
-                                "text": decision.text,
+                                "text": decision.text if screen is None else restore_markers(decision.text),
                             }
                             # And from here on the redacted text *is* the answer (F26), as in
                             # `run`: session history must not keep what the guard took out, or
@@ -2040,7 +2069,7 @@ class AIKernel(WorkbenchMixin):
                     yield {
                         "type": "revision",
                         "reason": "unbacked_action_claim",
-                        "text": answer,
+                        "text": answer if screen is None else restore_markers(answer),
                     }
 
                 self._dispatch_lessons(
@@ -2051,7 +2080,8 @@ class AIKernel(WorkbenchMixin):
                 # Fire-and-forget shadow, off the turn's critical path (PP-04): failures must not
                 # fail the turn, and its latency must not delay the `done` frame.
                 try:
-                    self._dispatch_shadow(completion)
+                    if allowance is None:
+                        self._dispatch_shadow(completion)
                 except Exception:
                     logger.debug("shadow dispatch failed", exc_info=True)
 
@@ -2157,7 +2187,11 @@ class AIKernel(WorkbenchMixin):
                     "agent_loop": self._with_acceptance(loop_summary, acceptance),
                     # Whether that left work undone, in a word a client can show (`turn_runs`).
                     "stopped_early": stopped_early_reason(
-                        (loop_summary or {}).get("stop_reason"), waiting=bool(needs_confirmation)),
+                        (loop_summary or {}).get("stop_reason"), waiting=bool(needs_confirmation),
+                        allowance=allowance is not None, unplanned=planning_failed and coding,
+                        cut=end.cut),
+                    # When the allowance that stopped the turn comes back (ISO 8601); null otherwise.
+                    "allowance_resets_at": (allowance or {}).get("reset_at"),
                     "plan_mode": plan_decision.as_dict(
                         awaiting_approval=bool(held is not None and held.held),
                         planning_failed=planning_failed,
@@ -4451,7 +4485,7 @@ class AIKernel(WorkbenchMixin):
             # turn that needed no tools.
             raise PlanningError(
                 "the planner could not plan this turn",
-                details={"reason": plan.fallback_reason},
+                details={**plan.fallback_details, "reason": plan.fallback_reason},
             )
         if not plan.steps:
             return None
@@ -5578,7 +5612,7 @@ class AIKernel(WorkbenchMixin):
             "type": "done", "tainted": False, "guards_complete": True, "citations": [],
             "needs_confirmation": [], "pending_tool_calls": [], "plan_summary": [],
             "resolved_agent": telemetry.agent, "agent_run_id": None, "agent_loop": None,
-            "stopped_early": None, "plan_mode": None, "turn_id": telemetry.turn_id.value,
+            "stopped_early": None, "allowance_resets_at": None, "plan_mode": None, "turn_id": telemetry.turn_id.value,
             "correlation_id": telemetry.correlation_id.value, "provider": None, "model": None,
             "confidence": None, "degraded": False, "degraded_reasons": [],
             "searched_but_empty": False, "empty_generation_fallback": False, "tools": [],

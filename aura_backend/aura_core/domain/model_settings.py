@@ -18,7 +18,8 @@ from typing import Any
 from .errors import ValidationError
 
 __all__ = [
-    "MAX_OUTPUT_TOKENS", "MIN_OUTPUT_TOKENS", "ROUTING_POLICIES", "SERVER_DEFAULTS", "ModelSettings",
+    "CODING_OUTPUT_TOKENS", "MAX_OUTPUT_TOKENS", "MIN_OUTPUT_TOKENS", "ROUTING_POLICIES", "SERVER_DEFAULTS",
+    "ModelSettings", "answer_room",
 ]
 
 #: ``RoutingPolicy``'s values, spelled out so this module stays stdlib-only.
@@ -30,6 +31,21 @@ MIN_TEMPERATURE, MAX_TEMPERATURE = 0.0, 2.0
 SERVER_DEFAULTS: dict[str, Any] = {
     "routing_policy": None, "require_local": False, "temperature": 0.3, "max_output_tokens": 1024,
 }
+
+#: The same for the Engineer: its answers list files, findings and code, and 1,024 tokens stop them in the
+#: middle of a sentence.
+CODING_OUTPUT_TOKENS = 4096
+
+
+def answer_room(sent: int | None, preferred: int | None, *, coding: bool) -> int:
+    """How long an answer may be: what the request says, else what the person prefers, else the default.
+
+    The app sends the ordinary default with every message, so for a coding turn that figure says nothing
+    about what anyone chose and is read as "not said"."""
+    default = SERVER_DEFAULTS["max_output_tokens"]
+    if coding:
+        sent, default = (None if sent == default else sent), CODING_OUTPUT_TOKENS
+    return next(v for v in (sent, preferred, default) if v is not None)
 
 
 @dataclass(frozen=True, slots=True)

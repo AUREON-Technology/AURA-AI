@@ -52,7 +52,7 @@ from ..domain.delivery import REPO_PATTERN
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.llm import RoutingPolicy, WorkloadClass
-from ..domain.model_settings import SERVER_DEFAULTS, ModelSettings
+from ..domain.model_settings import SERVER_DEFAULTS, ModelSettings, answer_room
 from ..domain.plans import PlanLimitError
 from ..llm.workload import workload_class_for_turn
 from ..text.language import CLIENT_LANGUAGE_HEADER, normalize_language
@@ -1047,7 +1047,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             confirm_model_override=bool(payload.model) and payload.confirm_model_override,
             capabilities=granted(caller),
             approval_ids=tuple(payload.approval_ids),
-            max_output_tokens=_first(payload.max_output_tokens, preferences.max_output_tokens, SERVER_DEFAULTS["max_output_tokens"]),
+            max_output_tokens=answer_room(
+                payload.max_output_tokens, preferences.max_output_tokens, coding=agent_id == "engineer"),
             temperature=_first(payload.temperature, preferences.temperature, SERVER_DEFAULTS["temperature"]),
             desktop_task_isolation=payload.desktop_task_isolation,
             workspace_root=payload.workspace_root,
