@@ -212,14 +212,12 @@ class ShellLayout extends ConsumerWidget {
   /// redirects; a shell built without that redirect (a test) still routes it.
   static bool isSettingsRoot(String path) => path == '/settings' || path == '/you';
 
-  /// Pages with a floating button of their own, which the Ask Copilot button would cover
-  /// (plan decision 12): Memory's Add, Custom agents' New agent, Life hub's add, and Library, whose
-  /// tabs are those pages.
-  static const ownFloatingButtonPaths = ['/memory', '/custom-agents', '/life', '/library'];
-
-  /// Whether the page at [path] has its own floating button.
-  static bool hasOwnFloatingButton(String path) =>
-      ownFloatingButtonPaths.any((root) => path == root || path.startsWith('$root/'));
+  /// Where the Ask Copilot button is shown: three of the menu's own pages. Everywhere else it sat
+  /// over the page's last row or button (Sign out on the profile page, among 25 pages), and each
+  /// new page would have had to remember it. These three leave [askCopilotClearance] under their
+  /// last row.
+  static bool showsAskCopilot(String path) =>
+      path == InboxPage.path || path == PlannerHubPage.path || isSettingsRoot(path);
 
   /// Pages that draw the side menu button in their own AppBar (or header), so the phone shell adds
   /// none: the side menu's destinations.
@@ -243,13 +241,8 @@ class ShellLayout extends ConsumerWidget {
 
   bool _showCaptureFab(BuildContext context) {
     final path = GoRouterState.of(context).uri.path;
-    // It asks Copilot, so a build without Copilot (the desktop app) has no button. On the
-    // Engineer screens it would cover the composer, and on a page with its own floating button it
-    // would cover that one.
-    return !path.startsWith('/chat') &&
-        !isEngineerPath(path) &&
-        !hasOwnFloatingButton(path) &&
-        isReachableRoute('/chat', desktop: isDesktopIde);
+    // It asks Copilot, so a build without Copilot (the desktop app) has no button.
+    return showsAskCopilot(path) && isReachableRoute('/chat', desktop: isDesktopIde);
   }
 
   @override

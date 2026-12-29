@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/token_manager.dart';
-import '../security/device_validation_service.dart';
 import 'backend_url_settings.dart';
 
 /// Runtime backend base URL (no trailing slash). Defaults to the compile-time
@@ -45,7 +44,6 @@ class BackendUrlNotifier extends Notifier<String> {
 
     await BackendUrlSettings.saveEnvironment(environment);
     state = url;
-    DeviceValidationService.clearCache();
     await ref.read(tokenManagerProvider).clear();
     return true;
   }

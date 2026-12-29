@@ -13,7 +13,6 @@ import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
-import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart';
@@ -187,13 +186,9 @@ void main() {
   late AppDatabase db;
   late IdeEventBus bus;
 
-  // Device attestation does real I/O that never completes inside a widget test's fake clock.
-  // Resolve it once for real; requests then reuse the cache.
+  // The device's time zone is asked of the platform once, outside a widget test's fake clock.
   setUpAll(() async {
-    final container = ProviderContainer();
-    final backendUrl = container.read(backendUrlProvider);
-    container.dispose();
-    await DeviceValidationService.getAttestationHeaders(backendUrl: backendUrl);
+    await DeviceValidationService.requestHeaders();
   });
 
   setUp(() async {

@@ -2,6 +2,7 @@
 // header), so a desktop user -- who lands on /ide -- never synced in the background. It now runs
 // at app scope for as long as someone is signed in, and stops at sign-out.
 // F5: the saved team is checked against the server's list once after sign-in.
+import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
@@ -101,6 +102,34 @@ void main() {
     await tester.pump(_tick);
     await tester.pump(_tick);
     expect(sync.runs, atSignOut + 1, reason: 'the next sign-in starts it again');
+
+    (container.read(authProvider.notifier) as _SwitchableAuth).signOutNow();
+    await tester.pump(_tick);
+  });
+
+  testWidgets('a phone the server accepts after refusing it catches up without a new sign-in', (tester) async {
+    late _CountingSync sync;
+    late _ListedWorkspaces workspaces;
+    final container = ProviderContainer(overrides: [
+      authProvider.overrideWith(() => _SwitchableAuth(_ann())),
+      syncClientProvider.overrideWith((ref) => sync = _CountingSync(ref)),
+      workspacesClientProvider.overrideWith((ref) => workspaces = _ListedWorkspaces(ref, [personal, team()])),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(activeWorkspaceProvider.notifier).select(team());
+    container.listen(signedInSessionProvider, (_, _) {});
+    await tester.pump(_tick);
+    await tester.pump(_tick);
+    expect((sync.runs, workspaces.lists), (1, 1));
+
+    final failure = container.read(authExchangeFailureProvider.notifier);
+    failure.set(AuthExchangeFailure.deviceAttestationRejected);
+    await tester.pump(_tick);
+    expect((sync.runs, workspaces.lists), (1, 1), reason: 'a refusal starts nothing');
+    failure.set(AuthExchangeFailure.none);
+    await tester.pump(_tick);
+    await tester.pump(_tick);
+    expect((sync.runs, workspaces.lists), (2, 2));
 
     (container.read(authProvider.notifier) as _SwitchableAuth).signOutNow();
     await tester.pump(_tick);

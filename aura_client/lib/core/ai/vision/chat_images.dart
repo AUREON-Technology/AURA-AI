@@ -80,7 +80,7 @@ class VisionCapabilities {
   bool get canAttach => enabled && available && maxImages > 0;
 }
 
-/// Thin client for `GET /api/v3/capabilities`, with the same JWT and attestation headers as
+/// Thin client for `GET /api/v3/capabilities`, with the same JWT and device headers as
 /// every other v3 client.
 class CapabilitiesClient {
   final Ref _ref;
@@ -97,7 +97,7 @@ class CapabilitiesClient {
     final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
     final headers = <String, String>{
       if (token != null) 'Authorization': 'Bearer $token',
-      ...await DeviceValidationService.getAttestationHeaders(backendUrl: backendUrl),
+      ...await DeviceValidationService.requestHeaders(),
     };
     final uri = Uri.parse('$backendUrl/api/v3/capabilities');
     final client = _http;

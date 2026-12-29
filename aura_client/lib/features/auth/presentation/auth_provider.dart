@@ -529,7 +529,6 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
         id: _mockUserId,
         email: email,
         displayName: name,
-        photoUrl: 'https://api.dicebear.com/7.x/bottts/png?seed=$name',
       );
       await _forgetDataOfOtherAccount(profile.id);
 

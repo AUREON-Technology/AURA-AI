@@ -53,7 +53,6 @@ class SyncClient {
       _sharedAcrossTabs ? _ref.read(tabCoordinatorProvider).withLock(syncLockName, action) : action();
 
   String get _syncUrl => '${_ref.read(backendUrlProvider)}/api/v3/sync';
-  String get _backendUrl => _ref.read(backendUrlProvider);
 
   // v3 endpoints authenticate via TokenManager's backend-issued JWT
   // (Doc/V2_BLUEPRINT.md §9), not the raw Google ID token older endpoints used.
@@ -65,7 +64,7 @@ class SyncClient {
       "Authorization": "Bearer $token",
     };
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(backendUrl: _backendUrl),
+      await DeviceValidationService.requestHeaders(),
     );
     return headers;
   }

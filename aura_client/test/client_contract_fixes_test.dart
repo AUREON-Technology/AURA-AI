@@ -75,8 +75,8 @@ ProviderContainer _scope(http.Client httpClient, {Duration? timeout}) {
 void _expectAuthenticatedRetry(List<http.Request> requests) {
   expect(requests, hasLength(2), reason: 'one 401, then exactly one retry');
   for (final request in requests) {
-    expect(request.headers['X-Device-Platform'], isNotNull, reason: 'attestation headers');
-    expect(request.headers['X-Device-Attestation'], isNotNull);
+    expect(request.headers['X-Device-Platform'], isNotNull, reason: 'device headers');
+    expect(request.headers['X-Device-Attestation'], isNull, reason: 'checked at sign-in only');
   }
   expect(requests[0].headers['Authorization'], 'Bearer jwt-0');
   expect(requests[1].headers['Authorization'], 'Bearer jwt-1',

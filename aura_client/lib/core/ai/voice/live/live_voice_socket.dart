@@ -12,7 +12,6 @@ import '../../../security/device_validation_service.dart';
 import '../../../workspaces/active_workspace.dart';
 import 'live_voice_protocol.dart';
 
-/// Fetches the attestation headers sent inside `auth` / `reauth` frames.
 /// No access token to open live voice with: the sign-in needs renewing. Typed so the screen says
 /// that in its own words (MOB-8).
 class LiveVoiceSignedOut implements Exception {
@@ -22,14 +21,16 @@ class LiveVoiceSignedOut implements Exception {
   String toString() => 'LiveVoiceSignedOut: no access token for live voice';
 }
 
+/// Fetches the device headers sent in the `attestation` map of `auth` / `reauth` frames: platform,
+/// language and time zone. A device attestation is checked at sign-in only, so none goes here.
 typedef LiveAttestationFetcher = Future<Map<String, String>> Function(String backendUrl);
 
 Future<Map<String, String>> _defaultAttestation(String backendUrl) =>
-    DeviceValidationService.getAttestationHeaders(backendUrl: backendUrl);
+    DeviceValidationService.requestHeaders();
 
 /// WebSocket client for `/api/v3/voice/live`.
 ///
-/// Auth mirrors [VoiceClient]: bearer token + attestation inside the `auth` /
+/// Auth mirrors [VoiceClient]: bearer token + device headers inside the `auth` /
 /// `reauth` frames (WS clients cannot always set HTTP Authorization).
 class LiveVoiceSocket {
   LiveVoiceSocket(
@@ -109,7 +110,7 @@ class LiveVoiceSocket {
 
   String get _backendUrl => _ref.read(backendUrlProvider);
 
-  /// What goes in the `auth` / `reauth` frame's `attestation` map: the attestation headers plus
+  /// What goes in the `auth` / `reauth` frame's `attestation` map: the device headers plus
   /// `X-Aura-Workspace` when a team is active. The server copies every entry of that map into the
   /// request headers it authenticates the socket with (`voice_live.py` `_authenticate_frame`), and
   /// resolves the workspace from that header like it does for typed chat. Without it a live
@@ -127,8 +128,7 @@ class LiveVoiceSocket {
   /// Opens the socket and sends the `auth` frame as its first message.
   ///
   /// The server allows 5 s from accept to a valid `auth` frame (`_AUTH_TIMEOUT_S`). A cold
-  /// token refresh plus attestation (`/auth/nonce` and Play Integrity / App Attest) can take
-  /// longer than that, so both are fetched *before* connecting (INT-014); once the socket is
+  /// token refresh can take longer than that, so the token and the headers are fetched *before* connecting (INT-014); once the socket is
   /// open the auth frame goes out with nothing left to wait for.
   ///
   /// Subscribe to [frames] before calling this: a server that refuses the socket at once

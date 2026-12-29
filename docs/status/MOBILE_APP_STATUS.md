@@ -8,7 +8,19 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-29 (the profile page and phones that cannot be verified, branch `claude/profile-and-phone-sign-in`, draft PR)
+
+Plan and phone checklist: [`profile-security-phone-sign-in_plan.md`](../plans/profile-security-phone-sign-in_plan.md).
+BUILT, TESTED locally in English and Arabic, not tried on a device. Needs a new app build. The server fix that lets a
+real phone in is separate (`claude/play-integrity-app-name`).
+
+- Google is asked to vouch for the phone at sign-in only, not with every request; after a refusal the app waits before
+  asking again.
+- One notice below the status bar says what is off, with Try again. Nothing tells the person to sign out.
+- Profile and security: no developer card, Sign out is whole, and no name is sent to an image service.
+- Ask Copilot shows on Inbox, Plan and the Settings menu only.
 
 ## Update 2026-12-29 (the agents of a divided coding task, branch `claude/parallel-agents`, draft PR)
 

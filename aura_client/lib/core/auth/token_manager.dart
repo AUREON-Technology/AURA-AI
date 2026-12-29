@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import '../config/backend_url_policy.dart';
 import '../config/backend_url_provider.dart';
+import '../network/aura_api_error.dart';
 import '../platform/tab_coordinator.dart';
 import '../security/device_validation_service.dart';
 import '../../features/auth/presentation/auth_provider.dart';
@@ -19,9 +20,17 @@ enum AuthExchangeFailure { none, deviceAttestationRejected, other }
 
 class AuthExchangeFailureNotifier extends Notifier<AuthExchangeFailure> {
   @override
-  AuthExchangeFailure build() => AuthExchangeFailure.none;
+  AuthExchangeFailure build() {
+    AuraApiError.deviceUnverified = false;
+    ref.onDispose(() => AuraApiError.deviceUnverified = false);
+    return AuthExchangeFailure.none;
+  }
 
-  void set(AuthExchangeFailure value) => state = value;
+  void set(AuthExchangeFailure value) {
+    state = value;
+    // Every client turns a 401 into words through AuraApiError, which has no Ref to ask.
+    AuraApiError.deviceUnverified = value == AuthExchangeFailure.deviceAttestationRejected;
+  }
 }
 
 final authExchangeFailureProvider =
@@ -66,7 +75,7 @@ class DesktopDeviceToken {
 typedef TokenExchangeAttestation = Future<Map<String, String>> Function(String backendUrl);
 
 Future<Map<String, String>> _freshAttestationHeaders(String backendUrl) =>
-    DeviceValidationService.getAttestationHeaders(backendUrl: backendUrl, singleUse: true);
+    DeviceValidationService.getAttestationHeaders(backendUrl: backendUrl);
 
 /// Sent on `/token` when a person has just signed in, as opposed to a silent re-exchange
 /// (`api/v2/auth.py`'s `SIGN_IN_HEADER`). Only the former may start a fresh account under a
@@ -85,12 +94,62 @@ class TokenManager {
     TokenExchangeAttestation? attestationHeaders,
     bool? isWeb,
     TabCoordinator? tabs,
-  })  : _http = httpClient,
+    DateTime Function()? now,
+  })  : _now = now ?? DateTime.now,
+        _http = httpClient,
         _store = store ?? const SecureRefreshTokenStore(),
         _attestationHeaders = attestationHeaders ?? _freshAttestationHeaders,
         _attested = platformHasDeviceAttestation(isWeb: isWeb ?? kIsWeb),
         _tabs = tabs ?? tabCoordinator {
     _peerSubscription = _tabs.messages.listen(_onPeerMessage);
+  }
+
+  final DateTime Function() _now;
+
+  /// How long the app waits after the server refused this phone's check before asking Google for
+  /// another one by itself: longer after each refusal in a row. Google allows five a minute per
+  /// install, and every API call without a session used to ask for one.
+  static const deviceCheckWaits = [
+    Duration(minutes: 1),
+    Duration(minutes: 2),
+    Duration(minutes: 5),
+    Duration(minutes: 15),
+  ];
+
+  /// The least time between two checks when a person presses "Try again" ([retryDeviceCheck]).
+  static const deviceCheckMinGap = Duration(seconds: 15);
+
+  int _deviceRefusals = 0;
+  DateTime? _deviceRefusedAt;
+  DateTime? _nextDeviceCheck;
+
+  void _noteDeviceRefused() {
+    final wait = deviceCheckWaits[min(_deviceRefusals, deviceCheckWaits.length - 1)];
+    _deviceRefusals++;
+    final at = _now();
+    _deviceRefusedAt = at;
+    _nextDeviceCheck = at.add(wait);
+  }
+
+  void _forgetDeviceRefusals() {
+    _deviceRefusals = 0;
+    _deviceRefusedAt = null;
+    _nextDeviceCheck = null;
+  }
+
+  /// Checks this phone again because a person asked, without waiting out [deviceCheckWaits].
+  /// Waits only for what is left of [deviceCheckMinGap], so pressing twice cannot use up Google's
+  /// limit. True when the phone passed and the app has a session.
+  Future<bool> retryDeviceCheck() async {
+    final generation = _generation;
+    final refusedAt = _deviceRefusedAt;
+    if (refusedAt != null) {
+      final left = refusedAt.add(deviceCheckMinGap).difference(_now());
+      if (left > Duration.zero) await Future<void>.delayed(left);
+      if (generation != _generation) return false; // signed out meanwhile
+    }
+    _nextDeviceCheck = null;
+    return await getValidAccessToken() != null;
   }
 
   /// Cross-tab lock and broadcast (W-02, W-03). Only used when [_sharedAcrossTabs].
@@ -331,7 +390,7 @@ class TokenManager {
     _accessToken = null;
     _accessTokenExpiry = null;
     _foreignStoredToken = false;
-    DeviceValidationService.clearCache();
+    _forgetDeviceRefusals();
   }
 
   Future<void> _rememberUnanswered(UnansweredRefresh pending) async {
@@ -691,6 +750,14 @@ class TokenManager {
   }
 
   Future<String?> _tryExchange({required int generation, String? idToken, bool interactive = false}) async {
+    final nextCheck = _nextDeviceCheck;
+    if (_attested && !interactive && nextCheck != null && _now().isBefore(nextCheck)) {
+      // Refused moments ago; asking again this soon only spends Google's limit. Not a verdict on
+      // the session, so nothing signs the user out.
+      debugPrint("[TokenManager] token exchange skipped: this device was refused recently");
+      _renewalRefused = false;
+      return null;
+    }
     try {
       idToken ??= await _ref.read(authProvider.notifier).getIdToken();
       if (idToken == null) {
@@ -717,7 +784,6 @@ class TokenManager {
         debugPrint(
           "[TokenManager] token exchange failed: ${response.statusCode} ${response.body}",
         );
-        DeviceValidationService.clearCache();
         if (_isAccountDeleted(response)) {
           _accountDeleted = true;
           _renewalRefused = true;
@@ -727,12 +793,13 @@ class TokenManager {
         if (failure == AuthExchangeFailure.deviceAttestationRejected) {
           final fallback = await _tryDebugOperatorExchange(idToken, generation);
           if (fallback != null) return fallback;
+          _noteDeviceRefused();
         }
         // A device-attestation 403 won't self-resolve on retry the way a
         // network hiccup will (C1) — surface it distinctly so the UI can
         // tell a user "this device could not be verified" instead of
         // silently degrading to "sync/chat unavailable" forever.
-        _ref.read(authExchangeFailureProvider.notifier).set(failure);
+        _noteFailure(failure, answered: _isRefusal(response.statusCode));
         // An attestation 403 is about this device, not the session: signing
         // in again cannot fix it, so it must not bounce the user to login.
         _renewalRefused = failure != AuthExchangeFailure.deviceAttestationRejected &&
@@ -749,11 +816,22 @@ class TokenManager {
       return _accessToken;
     } catch (e) {
       debugPrint("[TokenManager] exchange failed: $e");
-      _ref.read(authExchangeFailureProvider.notifier).set(AuthExchangeFailure.other);
+      _noteFailure(AuthExchangeFailure.other, answered: false);
       // A thrown exchange is a network failure, not an answer.
       _renewalRefused = false;
       return null;
     }
+  }
+
+  /// A device the server refused stays refused until an answer says otherwise: a dropped connection
+  /// or a 5xx on the next try is not news about the phone, and must not take the notice away.
+  void _noteFailure(AuthExchangeFailure failure, {required bool answered}) {
+    if (!answered &&
+        failure == AuthExchangeFailure.other &&
+        _ref.read(authExchangeFailureProvider) == AuthExchangeFailure.deviceAttestationRejected) {
+      return;
+    }
+    _ref.read(authExchangeFailureProvider.notifier).set(failure);
   }
 
   /// Debug APKs are debug-signed and cannot satisfy production Play Integrity.
@@ -906,6 +984,7 @@ class TokenManager {
       statusCode == 400 || statusCode == 401 || statusCode == 403;
 
   Future<void> _applyTokenResponse(Map<String, dynamic> body, {String? owner}) async {
+    _forgetDeviceRefusals();
     _accessToken = body['access_token'] as String;
     _refreshToken = body['refresh_token'] as String;
     final expiresIn = body['expires_in'] as int;
@@ -948,14 +1027,14 @@ class TokenManager {
   ///
   /// It also ends this session for anything still in flight: a refresh or exchange answered
   /// after this point is discarded (and what it issued revoked) rather than written back
-  /// (INT-027), and the cached device attestation is dropped (INT-011).
+  /// (INT-027).
   Future<void> clear({bool revoke = false}) async {
     // Synchronously, before the first await, so a response already on its way sees it.
     _generation++;
     _inFlightAccessToken = null;
     _unansweredRefresh = null;
     _unansweredLoaded = true;
-    DeviceValidationService.clearCache();
+    _forgetDeviceRefusals();
     _accessToken = null;
     _accessTokenExpiry = null;
     // Under the refresh lock, so a sibling tab's refresh cannot land between the revoke and the

@@ -413,8 +413,12 @@ class AccountClient {
 
 final accountClientProvider = Provider<AccountClient>((ref) => AccountClient(ref.read(auraApiClientProvider)));
 
-final accountProfileProvider =
-    FutureProvider.autoDispose<AccountProfile>((ref) => ref.read(accountClientProvider).profile());
+/// No automatic retry: Riverpod would otherwise ask ten times over, and show a spinner between
+/// them, before the page could say why the details are missing.
+final accountProfileProvider = FutureProvider.autoDispose<AccountProfile>(
+  (ref) => ref.read(accountClientProvider).profile(),
+  retry: (_, _) => null,
+);
 
 final modelSettingsProvider =
     FutureProvider.autoDispose<ModelSettingsView>((ref) => ref.read(accountClientProvider).modelSettings());

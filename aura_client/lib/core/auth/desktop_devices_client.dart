@@ -58,7 +58,7 @@ class DesktopDevicesClient {
       'Content-Type': 'application/json',
     };
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(backendUrl: _ref.read(backendUrlProvider)),
+      await DeviceValidationService.requestHeaders(),
     );
     return headers;
   }

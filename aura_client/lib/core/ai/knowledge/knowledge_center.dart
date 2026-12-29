@@ -101,9 +101,7 @@ class KnowledgeCenter {
     final headers = <String, String>{"Content-Type": "application/json"};
     if (token != null) headers['Authorization'] = 'Bearer $token';
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(
-        backendUrl: _ref.read(backendUrlProvider),
-      ),
+      await DeviceValidationService.requestHeaders(),
     );
     // In a team, documents belong to the team's corpus (ADR-034).
     headers.addAll(await workspaceHeaders(_ref));
@@ -390,9 +388,7 @@ class KnowledgeCenter {
       request.headers.addAll(await workspaceHeaders(_ref));
       request.headers[idempotencyKeyHeader] = key;
       request.headers.addAll(
-        await DeviceValidationService.getAttestationHeaders(
-          backendUrl: _ref.read(backendUrlProvider),
-        ),
+        await DeviceValidationService.requestHeaders(),
       );
       return client.send(request);
     }

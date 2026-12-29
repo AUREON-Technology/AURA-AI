@@ -1031,7 +1031,7 @@ abstract class AppLocalizations {
   /// Profile screen title
   ///
   /// In en, this message translates to:
-  /// **'User Profile & Security'**
+  /// **'Profile and security'**
   String get profileTitle;
 
   /// Profile screen when no user is signed in
@@ -1039,12 +1039,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not signed in'**
   String get profileNotSignedIn;
-
-  /// Button that reveals device attestation details
-  ///
-  /// In en, this message translates to:
-  /// **'Show Attestation Status'**
-  String get profileShowAttestation;
 
   /// Generic add action
   ///
@@ -1781,14 +1775,44 @@ abstract class AppLocalizations {
   /// Persistent banner after device attestation was rejected
   ///
   /// In en, this message translates to:
-  /// **'This device could not be verified. Some features may be unavailable.'**
+  /// **'AURA can\'t verify this phone yet, so new chats, sync and alerts are off.'**
   String get deviceUnverifiedBanner;
 
-  /// Generic button: close a banner or notice
+  /// Notice shown while the server cannot verify this phone: checks the phone again
   ///
   /// In en, this message translates to:
-  /// **'Dismiss'**
-  String get commonDismiss;
+  /// **'Try again'**
+  String get deviceUnverifiedTryAgain;
+
+  /// The same button while the check runs
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get deviceUnverifiedChecking;
+
+  /// Title of a failed request while the server cannot verify this phone
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can\'t verify this phone yet'**
+  String get failureDeviceUnverifiedTitle;
+
+  /// Explanation of a failed request while the server cannot verify this phone
+  ///
+  /// In en, this message translates to:
+  /// **'This will work once AURA can verify this phone. Signing out won\'t fix it, and changes that haven\'t synced would be lost.'**
+  String get failureDeviceUnverifiedMessage;
+
+  /// Profile page: in place of the details while the server cannot verify this phone
+  ///
+  /// In en, this message translates to:
+  /// **'Your details can\'t load yet'**
+  String get accountDetailsWaitTitle;
+
+  /// Profile page: explanation under that title
+  ///
+  /// In en, this message translates to:
+  /// **'They\'ll show once AURA can verify this phone. Signing out won\'t fix it, and changes that haven\'t synced would be lost.'**
+  String get accountDetailsWaitBody;
 
   /// Generic button: save changes
   ///
@@ -7649,48 +7673,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No matches'**
   String get paletteNoMatches;
-
-  /// Profile page: attestation check result on a debug build
-  ///
-  /// In en, this message translates to:
-  /// **'Debug marker only — hardware attestation is not enabled in this app'**
-  String get authAttestationDebugOnly;
-
-  /// Profile page: attestation check result when a hardware token was produced
-  ///
-  /// In en, this message translates to:
-  /// **'Hardware attestation token ready'**
-  String get authAttestationReady;
-
-  /// Profile page: attestation check result when no hardware token could be produced
-  ///
-  /// In en, this message translates to:
-  /// **'Hardware attestation unavailable on this device'**
-  String get authAttestationUnavailable;
-
-  /// Profile page: badge under the signed-in user's name
-  ///
-  /// In en, this message translates to:
-  /// **'Authorized User'**
-  String get authAuthorizedUser;
-
-  /// Profile page: device attestation card title
-  ///
-  /// In en, this message translates to:
-  /// **'Device Attestation Status'**
-  String get authAttestationHeading;
-
-  /// Profile page: explanation on the device attestation card
-  ///
-  /// In en, this message translates to:
-  /// **'This client does not request Google Play Integrity or Apple App Attest tokens. Debug builds send an explicit development marker; release builds advertise that hardware attestation is unsupported. Backend verification of real Play Integrity tokens exists, but this app cannot produce them without a vendor SDK and Play Console keys.'**
-  String get authAttestationExplainer;
-
-  /// Profile page: title of the sign-out card
-  ///
-  /// In en, this message translates to:
-  /// **'Session Operations'**
-  String get authSessionOperations;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code command_hard_denied)
   ///

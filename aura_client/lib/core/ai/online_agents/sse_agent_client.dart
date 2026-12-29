@@ -422,7 +422,7 @@ class SseAgentClient {
         final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
         if (token != null) req.headers['Authorization'] = 'Bearer $token';
         req.headers.addAll(
-          await DeviceValidationService.getAttestationHeaders(backendUrl: _backendUrl),
+          await DeviceValidationService.requestHeaders(),
         );
         // A team turn retrieves the team's corpus and is metered to the team (ADR-034).
         req.headers.addAll(await workspaceHeaders(_ref));

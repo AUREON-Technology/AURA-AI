@@ -38,12 +38,10 @@ void main() {
   final realLookup = ClientTimezone.lookup;
   setUp(() {
     ClientTimezone.clearCache();
-    DeviceValidationService.clearCache();
   });
   tearDown(() {
     ClientTimezone.lookup = realLookup;
     ClientTimezone.clearCache();
-    DeviceValidationService.clearCache();
   });
 
   test('the header name is the one the backend reads', () {
@@ -52,8 +50,8 @@ void main() {
 
   test('rides the headers every API client sends, chat and sign-in included', () async {
     ClientTimezone.lookup = () async => 'Asia/Riyadh';
-    final headers = await _headers();
-    expect(headers[clientTimezoneHeader], 'Asia/Riyadh');
+    expect((await _headers())[clientTimezoneHeader], 'Asia/Riyadh');
+    expect((await DeviceValidationService.requestHeaders())[clientTimezoneHeader], 'Asia/Riyadh');
   });
 
   test('is left out when the platform cannot say, rather than sent empty', () async {

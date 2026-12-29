@@ -301,7 +301,7 @@ Future<TaskAttachment> _uploadAttachment(Ref ref, String name, Uint8List bytes) 
       ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name));
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     request.headers.addAll(await workspaceHeaders(ref));
-    request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
+    request.headers.addAll(await DeviceValidationService.requestHeaders());
     return client.send(request);
   }
 

@@ -67,7 +67,7 @@ class AuraApiClient {
     final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
     if (token != null) headers['Authorization'] = 'Bearer $token';
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(backendUrl: _backendUrl),
+      await DeviceValidationService.requestHeaders(),
     );
     if (workspaceScoped) headers.addAll(await workspaceHeaders(_ref));
     return headers;

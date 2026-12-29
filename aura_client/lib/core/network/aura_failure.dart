@@ -82,6 +82,10 @@ enum AuraFailureKind {
   /// The session is no longer valid.
   authRequired,
 
+  /// The server could not verify this phone, so there is no session. Signing in again does not
+  /// help; the notice at the top of the app carries "Try again".
+  deviceUnverified,
+
   /// Signed in, but not allowed to do this.
   forbidden,
 
@@ -340,6 +344,13 @@ class AuraFailure {
           message: currentL10n.failureAuthRequiredMessage,
           canRetry: false,
           detail: detail,
+        );
+      case AuraApiError.deviceUnverifiedError:
+        return AuraFailure(
+          kind: AuraFailureKind.deviceUnverified,
+          title: currentL10n.failureDeviceUnverifiedTitle,
+          message: currentL10n.failureDeviceUnverifiedMessage,
+          canRetry: false,
         );
       case 'authorization_error':
         return AuraFailure(

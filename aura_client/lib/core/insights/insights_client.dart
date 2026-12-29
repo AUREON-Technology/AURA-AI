@@ -46,14 +46,13 @@ class InsightsClient {
         _timezone = timezone ?? deviceTimezone;
 
   String get _baseUrl => '${_ref.read(backendUrlProvider)}/api/v3/insights';
-  String get _backendUrl => _ref.read(backendUrlProvider);
 
   Future<Map<String, String>> _headers() async {
     final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
     final headers = <String, String>{"Content-Type": "application/json"};
     if (token != null) headers["Authorization"] = "Bearer $token";
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(backendUrl: _backendUrl),
+      await DeviceValidationService.requestHeaders(),
     );
     // The backend stores it, so its hourly and 06:00 runs know where this user's day starts.
     final zone = await _timezone();

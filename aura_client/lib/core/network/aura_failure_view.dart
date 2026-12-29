@@ -55,6 +55,7 @@ class AuraFailureView extends StatelessWidget {
         AuraFailureKind.rateLimited => Icons.speed_outlined,
         AuraFailureKind.turnInFlight => Icons.pending_outlined,
         AuraFailureKind.authRequired => Icons.lock_outline,
+        AuraFailureKind.deviceUnverified => Icons.phonelink_lock_outlined,
         AuraFailureKind.forbidden => Icons.block_outlined,
         AuraFailureKind.budgetExceeded => Icons.account_balance_wallet_outlined,
         AuraFailureKind.planLimit => Icons.workspace_premium_outlined,
@@ -76,7 +77,8 @@ class AuraFailureView extends StatelessWidget {
         AuraFailureKind.turnInFlight ||
         AuraFailureKind.indexing ||
         AuraFailureKind.degraded ||
-        AuraFailureKind.inferenceUnavailable =>
+        AuraFailureKind.inferenceUnavailable ||
+        AuraFailureKind.deviceUnverified =>
           AuraStateTone.warning,
         AuraFailureKind.authRequired ||
         AuraFailureKind.forbidden ||

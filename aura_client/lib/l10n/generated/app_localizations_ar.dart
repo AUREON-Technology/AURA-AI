@@ -515,9 +515,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get profileNotSignedIn => 'مش مسجّل دخول';
 
   @override
-  String get profileShowAttestation => 'عرض حالة التحقق من الجهاز';
-
-  @override
   String get add => 'إضافة';
 
   @override
@@ -945,10 +942,28 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deviceUnverifiedBanner =>
-      'مقدرناش نتأكد من الجهاز ده. ممكن شوية مميزات متشتغلش.';
+      'AURA لسه مش قادر يتأكد من الموبايل ده، فالمحادثات الجديدة والمزامنة والتنبيهات واقفة.';
 
   @override
-  String get commonDismiss => 'إخفاء';
+  String get deviceUnverifiedTryAgain => 'جرّب تاني';
+
+  @override
+  String get deviceUnverifiedChecking => 'بنتأكد…';
+
+  @override
+  String get failureDeviceUnverifiedTitle =>
+      'AURA لسه مش قادر يتأكد من الموبايل ده';
+
+  @override
+  String get failureDeviceUnverifiedMessage =>
+      'ده هيشتغل أول ما AURA يتأكد من الموبايل ده. تسجيل الخروج مش هيحلها، والتغييرات اللي لسه متزامنتش هتضيع.';
+
+  @override
+  String get accountDetailsWaitTitle => 'بياناتك مش هتظهر دلوقتي';
+
+  @override
+  String get accountDetailsWaitBody =>
+      'هتظهر أول ما AURA يتأكد من الموبايل ده. تسجيل الخروج مش هيحلها، والتغييرات اللي لسه متزامنتش هتضيع.';
 
   @override
   String get commonSave => 'حفظ';
@@ -4608,30 +4623,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get paletteNoMatches => 'مفيش نتايج';
 
   @override
-  String get authAttestationDebugOnly =>
-      'علامة Debug بس — توثيق الهاردوير مش مفعّل في التطبيق ده';
-
-  @override
-  String get authAttestationReady => 'token توثيق الهاردوير جاهز';
-
-  @override
-  String get authAttestationUnavailable =>
-      'توثيق الهاردوير مش متاح على الجهاز ده';
-
-  @override
-  String get authAuthorizedUser => 'مستخدم مصرّح له';
-
-  @override
-  String get authAttestationHeading => 'حالة توثيق الجهاز';
-
-  @override
-  String get authAttestationExplainer =>
-      'التطبيق ده مش بيطلب tokens من Google Play Integrity أو Apple App Attest. نسخ الـ Debug بتبعت علامة تطوير واضحة، ونسخ الـ Release بتعلن إن توثيق الهاردوير مش مدعوم. السيرفر عنده تحقق من tokens الـ Play Integrity الحقيقية، بس التطبيق ده مقدرش يطلّعها من غير SDK من الشركة ومفاتيح Play Console.';
-
-  @override
-  String get authSessionOperations => 'إدارة الجلسة';
-
-  @override
   String get hostdCodeCommandHardDenied =>
       'الأمر ده ممنوع في أي مساحة شغل لأنه ممكن يعمل ضرر كبير.';
 
@@ -6646,7 +6637,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get usageHistoryTitle => 'الرسائل حسب الشهر';
 
   @override
-  String get accountDataTitle => 'بياناتك';
+  String get accountDataTitle => 'نسخة من بياناتك';
 
   @override
   String get accountDataExplainer =>

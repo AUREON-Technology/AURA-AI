@@ -85,9 +85,7 @@ class MemoryRepository {
     if (jsonBody) headers['Content-Type'] = 'application/json';
     if (token != null) headers['Authorization'] = 'Bearer $token';
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(
-        backendUrl: _ref.read(backendUrlProvider),
-      ),
+      await DeviceValidationService.requestHeaders(),
     );
     return headers;
   }

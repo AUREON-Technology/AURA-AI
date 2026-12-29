@@ -91,7 +91,7 @@ class InboxPage extends ConsumerWidget {
           child: ListView(
             key: const Key('inbox-list'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AuraSpacing.lg),
+            padding: const EdgeInsets.all(AuraSpacing.lg).copyWith(bottom: askCopilotClearance),
             children: [
               AuraSectionLabel(l10n.inboxNeedsYou(items.length)),
               if (items.isEmpty)
