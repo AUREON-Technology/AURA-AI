@@ -1,7 +1,7 @@
 # ADR-060: push notification when an agent run waits for approval
 
-Status: Proposed (server side built and tested with a recording sender; **no real push has been
-sent**, and the app cannot yet obtain a token)
+Status: Proposed (server and Android app built and tested with a recording sender; **no real push has
+been sent**; amended 2026-12-29)
 
 ## Problem
 An Engineer run that holds a call for approval (ADR-006/040) waits silently until the person opens
@@ -40,11 +40,27 @@ the app. On a phone that means a run can sit for hours.
 - `include_detail` text is the held action's own headline and is never translated; it stays refused
   in staging and production.
 
+## Amendment 2026-12-29: alerts that arrive ([plan](../plans/phone-alerts_plan.md))
+Production had registered no phone in 30 days and sent nothing, because the only accepted key was a file and
+Railway holds the key as a variable. This changes the decision above where it says so.
+- **The key** may also be the service-account JSON in the environment: `AURA_PUSH_FCM_CREDENTIALS_JSON`, else
+  `FIREBASE_CREDENTIALS_JSON`, which sign-in already uses. A file still wins. The value is still not a setting:
+  `PushSettings.credentials_info` reads it when it is needed, and it is never logged. `AURA_PUSH_ENABLED=true` is
+  still required, so a merge sends nothing by itself. Push on with no usable key logs a warning at start.
+- **One nudge per 20 s is per session (or task, or run)**, no longer per user: a second session's approval was
+  dropped in silence. The collapse key follows it.
+- **An approval alert expires with the approval** (an hour for a chat turn, the hold's window otherwise).
+- **One more try** for a passing failure, 3 s later and in the background; each attempt is cut off at 10 s;
+  `aura_push_sends_total{kind,outcome}` counts them. The tag makes a repeat replace the alert already showing.
+- `SENDER_ID_MISMATCH` is recognised as the SDK reports it (`SenderIdMismatchError`), so a token from another
+  Firebase project is forgotten too.
+- **Cloud sessions**: a turn that ends one `done` or `failed` is announced with `session_kind: cloud`.
+- `POST /api/v3/push/devices/{id}/test` sends one alert to that device of the caller. It skips the person's
+  switches and quiet hours, because they asked for it while looking at the phone.
+- The Android app has the channel `aura_alerts`, an icon and a colour, and shows alerts that arrive while it is open.
+
 ## Not built (stated, not hidden)
-- **The app has no token source.** `lib/core/notifications/push_registration.dart` is the tested
-  contract; obtaining an FCM token needs the `firebase_messaging` plugin plus a Firebase project's
-  platform files and an iOS APNs key, which cannot be set up or checked from a headless build host.
-- No real FCM delivery has been run: the sender is covered by a recording sender, and
-  `FcmPushSender`'s error classification is untested against Google.
-- Only "approval needed" is pushed; run-finished and run-failed are not.
-- Tapping a notification does not yet deep-link to the held call.
+- **No real FCM delivery has been seen.** The message and the errors are checked against the SDK's own types, not
+  against Google.
+- **iPhone.** It needs Apple's push key and a Firebase iOS file in the app.
+- The retry lives in memory: a server that stops within those 3 s loses it. The inbox still has the row.

@@ -54,6 +54,15 @@ switch is named `AURA_PUSH_ENABLED`.
 Server first or app first, both are safe. Nothing is sent until the owner sets `AURA_PUSH_ENABLED=true`. iPhone is not
 part of this: it needs Apple's push key.
 
+Owner steps, in order: merge; set `AURA_PUSH_ENABLED=true` on the `AURA-AI` service (`FIREBASE_CREDENTIALS_JSON` is
+already there); build and install the Android app; run the test below. The unprefixed `PUSH_ENABLED` does nothing and
+can be removed.
+
+## What the tests here cannot show
+
+Google accepting the key and delivering to a real phone, the Android channel and icon on a device, and the Android
+build (no Android SDK here; CI builds it).
+
 ## Manual test (a real Android phone, after merge, the setting and a new build)
 
 1. Sign in, open Engineer > Notifications. Expected: "Alerts are off on this phone" with **Turn on alerts**.
