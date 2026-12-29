@@ -2909,6 +2909,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
 
     class RedirectRequest(BaseModel):
         instruction: str = Field(min_length=1, max_length=1000)
+        #: Only the turn answering in this session takes it. Absent: every running turn of the person, as
+        #: before.
+        session_id: str | None = Field(default=None, min_length=1, max_length=200)
+        #: The app's own id for this message. The ``redirected`` frame repeats it when the message is
+        #: taken, and sending the same id again does not steer twice.
+        instruction_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
 
     async def _audit_control(request: Request, caller: Principal, action: str, detail: dict[str, Any]) -> None:
         try:
@@ -2949,14 +2955,20 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     async def redirect_agents(
         request: Request, payload: RedirectRequest, caller: Principal = Depends(principal),
     ) -> JSONResponse:
-        """Send an instruction to the caller's running agent turns. At the next checkpoint the agent
+        """Send an instruction to the caller's running agent turns, or to one session's. At the next checkpoint the agent
         replans with it as the person's own words (it also resumes a paused turn). The text is
-        audited by length only, not stored."""
+        audited by length only, not stored.
+
+        This answers before the turn has read it. ``redirected`` in the turn's own frames, naming
+        ``instruction_id``, is what says that it was taken; a turn can end first."""
         _refuse_service_key(caller, "redirect a person's agent")
-        sent = await container.kernel.active_turns.signal(caller.user_id.value, "redirect", payload.instruction)
+        sent = await container.kernel.active_turns.signal(
+            caller.user_id.value, "redirect", payload.instruction,
+            session_id=payload.session_id, instruction_id=payload.instruction_id)
         n = sent["local"]
         await _audit_control(request, caller, "agents.redirect", {
-            "turns_redirected": n, "instruction_chars": len(payload.instruction), "published": sent["published"]})
+            "turns_redirected": n, "instruction_chars": len(payload.instruction), "published": sent["published"],
+            "one_session": payload.session_id is not None})
         return JSONResponse(content={
             "redirected": n > 0 or sent["published"], "turns_redirected": n,
             "scope": "all_workers" if sent["published"] else "this_process"})

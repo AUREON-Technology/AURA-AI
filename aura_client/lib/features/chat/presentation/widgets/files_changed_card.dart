@@ -29,20 +29,28 @@ const _fileTools = {'write_file', 'write_files', 'edit_file'};
 List<ChangedFile> changedFiles(List<TurnStep> steps) {
   final byPath = <String, ChangedFile>{};
   for (final s in StepLogPanel.dedupe(steps)) {
-    final path = s.path?.trim();
-    if (!_fileTools.contains(s.tool) || path == null || path.isEmpty) continue;
+    if (!_fileTools.contains(s.tool)) continue;
     if (s.status != 'succeeded' && s.status != 'done') continue;
-    final before = byPath[path];
-    final diff = s.diff;
-    final createdHere =
-        (s.tool != 'edit_file' && (s.removed ?? 0) == 0) || (diff != null && diff.contains('@@ -0,0 '));
-    byPath[path] = ChangedFile(
-      path: path,
-      added: (before?.added ?? 0) + (s.added ?? 0),
-      removed: (before?.removed ?? 0) + (s.removed ?? 0),
-      isNew: before?.isNew ?? createdHere,
-      diffs: [...?before?.diffs, ?diff],
-    );
+    final path = s.path?.trim() ?? '';
+    final touched = s.changes.isNotEmpty
+        ? s.changes
+        : [
+            if (path.isNotEmpty)
+              StepFileChange(path: path, added: s.added ?? 0, removed: s.removed ?? 0, diff: s.diff),
+          ];
+    for (final change in touched) {
+      final before = byPath[change.path];
+      final diff = change.diff;
+      final createdHere =
+          (s.tool != 'edit_file' && change.removed == 0) || (diff != null && diff.contains('@@ -0,0 '));
+      byPath[change.path] = ChangedFile(
+        path: change.path,
+        added: (before?.added ?? 0) + change.added,
+        removed: (before?.removed ?? 0) + change.removed,
+        isNew: before?.isNew ?? createdHere,
+        diffs: [...?before?.diffs, ?diff],
+      );
+    }
   }
   return byPath.values.toList();
 }
@@ -154,7 +162,7 @@ class FilesChangedCard extends StatelessWidget {
                   minimumSize: const Size(0, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                onPressed: () => _showAllChanges(context, files),
+                onPressed: () => showAllChanges(context, files),
                 child: Text(l10n.chatOpenChanges),
               ),
             ),
@@ -165,7 +173,7 @@ class FilesChangedCard extends StatelessWidget {
 }
 
 /// Every file's change, one after the other, in one sheet.
-Future<void> _showAllChanges(BuildContext context, List<ChangedFile> files) {
+Future<void> showAllChanges(BuildContext context, List<ChangedFile> files) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,

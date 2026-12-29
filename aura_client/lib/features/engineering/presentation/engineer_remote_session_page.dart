@@ -26,7 +26,9 @@ import 'package:aura_client/features/engineering/presentation/output_blocks_view
 import 'package:aura_client/features/engineering/presentation/engineer_composer.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_header.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_tool_row.dart';
-import 'package:aura_client/core/locale/text_direction.dart';
+import 'package:aura_client/features/engineering/presentation/code_turn_view.dart';
+import 'package:aura_client/features/engineering/presentation/turn_result_card.dart';
+import 'package:aura_client/features/chat/presentation/widgets/files_changed_card.dart' show ChangedFile;
 import 'package:go_router/go_router.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -55,6 +57,38 @@ List<Object> remoteDisplayItems(List<RemoteEvent> events) {
     groupOf[id] = group;
   }
   return items;
+}
+
+/// The files one turn of a desktop session changed, for the card at its end.
+class RemoteTurnResult {
+  const RemoteTurnResult(this.files);
+
+  final List<ChangedFile> files;
+}
+
+/// [items] with a result after each turn that changed files. A turn runs from one message of the
+/// person's to the next; the last one has no result while the session is [running]. The desktop app
+/// reports a file's latest state, so the last report of a file is its count, never a sum.
+List<Object> withRemoteResults(List<Object> items, {required bool running}) {
+  final out = <Object>[];
+  var files = <String, ChangedFile>{};
+  void close() {
+    if (files.isNotEmpty) out.add(RemoteTurnResult(files.values.toList()));
+    files = {};
+  }
+
+  for (final item in items) {
+    if (item is RemoteEvent) {
+      if (item.kind == RemoteEventKind.message && item.role == 'user') close();
+      final path = item.filePath;
+      if (item.kind == RemoteEventKind.fileChange && path != null) {
+        files[path] = ChangedFile(path: path, added: item.added ?? 0, removed: item.removed ?? 0);
+      }
+    }
+    out.add(item);
+  }
+  if (!running) close();
+  return out;
 }
 
 /// What opening a remote session can carry as the route's `extra` besides a plain message: the file
@@ -265,12 +299,13 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
   /// The file view (phone spec 6.4): Changes and Full file, from what the IDE reported.
   void _openFile(RemoteEvent e) {
     final path = e.filePath;
-    if (path == null) return;
-    unawaited(context.push(
-      '/engineer-file',
-      extra: EngineerFileTarget.ide(widget.sessionId, path: path, added: e.added, removed: e.removed),
-    ));
+    if (path != null) _openPath(path, added: e.added, removed: e.removed);
   }
+
+  void _openPath(String path, {int? added, int? removed}) => unawaited(context.push(
+        '/engineer-file',
+        extra: EngineerFileTarget.ide(widget.sessionId, path: path, added: added, removed: removed),
+      ));
 
   /// Every file the IDE reported changing in this session (`GET /remote/sessions/{id}/files`), as a
   /// list to open one from, not only the ones that scrolled past in the feed.
@@ -346,7 +381,12 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final session = _session;
-    final items = remoteDisplayItems(_events);
+    final items = withRemoteResults(
+      remoteDisplayItems(_events),
+      running: session == null ||
+          session.status == RemoteSessionStatus.running ||
+          session.status == RemoteSessionStatus.waitingApproval,
+    );
     // This session's computer among the paired ones, and what that says (phone spec 6.3).
     final paired = ref.watch(pairedComputersProvider).value;
     final mine = paired?.computers.where((c) => c.linkId == session?.linkId).firstOrNull;
@@ -417,6 +457,11 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
                                   live: i == items.length - 1 && session?.status == RemoteSessionStatus.running,
                                 ),
                               ),
+                            final RemoteTurnResult r => TurnResultCard(
+                                files: r.files,
+                                onOpenFile: (f) => _openPath(f.path, added: f.added, removed: f.removed),
+                                onReview: _showChangedFiles,
+                              ),
                             _ => const SizedBox.shrink(),
                           },
                         ),
@@ -473,33 +518,15 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
   Widget _eventTile(RemoteEvent e, AuraPalette palette) {
     switch (e.kind) {
       case RemoteEventKind.message:
-        final mine = e.role == 'user';
-        // The person's message is a flat rounded bubble; the Engineer's reply is plain text.
-        if (!mine) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
-            child: SelectableText(
-              e.text,
-              textDirection: directionOfText(e.text),
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-          );
-        }
-        return Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Container(
-            margin: const EdgeInsetsDirectional.only(top: AuraSpacing.xs, bottom: AuraSpacing.xs, start: AuraSpacing.xxl),
-            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.md),
-            decoration: BoxDecoration(
-              gradient: palette.userBubbleGradient,
-              borderRadius: BorderRadius.circular(AuraRadius.xl),
-            ),
-            child: SelectableText(
-              e.text,
-              textDirection: directionOfText(e.text),
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: palette.onUserBubble),
-            ),
-          ),
+        // The person's message is a flat rounded bubble; the Engineer's reply is formatted text. Both can
+        // be selected and copied.
+        return SelectionArea(
+          child: e.role == 'user'
+              ? CodeMessageBubble(text: e.text)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+                  child: CodeReplyText(text: e.text),
+                ),
         );
       case RemoteEventKind.step:
         return Padding(

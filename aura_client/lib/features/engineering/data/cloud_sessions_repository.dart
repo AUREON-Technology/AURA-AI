@@ -13,6 +13,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:aura_client/core/ai/chat_model_choice.dart';
+import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart' show chatStreamBody;
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
@@ -87,8 +89,25 @@ class CloudClone {
   bool get isFailed => state == 'failed';
 }
 
-/// One cloud session as `/cloud/sessions` shows it. [text], [output] and [events] come only from
-/// the single-session read.
+/// The turn that is running in a session now (`run` of the single-session read): what a page opened
+/// halfway through it follows.
+class CloudSessionRun {
+  const CloudSessionRun({required this.runId, required this.status});
+
+  static CloudSessionRun? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['run_id']?.toString() ?? '';
+    return id.isEmpty ? null : CloudSessionRun(runId: id, status: raw['status']?.toString() ?? 'running');
+  }
+
+  final String runId;
+  final String status;
+
+  bool get isRunning => status == 'running';
+}
+
+/// One cloud session as `/cloud/sessions` shows it. [text], [output], [events] and [run] come only
+/// from the single-session read.
 class CloudSession {
   const CloudSession({
     required this.sessionId,
@@ -102,6 +121,7 @@ class CloudSession {
     this.updatedAt,
     this.archived = false,
     this.clone,
+    this.run,
   });
 
   factory CloudSession.fromJson(Map<String, dynamic> json) => CloudSession(
@@ -119,6 +139,7 @@ class CloudSession {
         updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '')?.toLocal(),
         archived: json['archived_at'] != null,
         clone: CloudClone.tryParse(json['clone']),
+        run: CloudSessionRun.tryParse(json['run']),
       );
 
   final String sessionId;
@@ -129,6 +150,9 @@ class CloudSession {
   final String title;
   final String text;
   final String output;
+
+  /// The conversation the server kept, oldest first: what the person sent and what came back, one entry
+  /// each (aura_core/domain/cloud_transcript.py). Empty from a server that keeps none.
   final List<Map<String, dynamic>> events;
 
   /// On a create: false when the person already had an open session for the repository and that one
@@ -143,6 +167,9 @@ class CloudSession {
 
   /// The repository checkout's state; null until a clone was started (and from an older server).
   final CloudClone? clone;
+
+  /// The running turn, or null when none is (and from an older server).
+  final CloudSessionRun? run;
 }
 
 /// `/api/v3/cloud/sessions`, through [AuraApiClient] (JWT, attestation, one retry on 401, a
@@ -434,8 +461,21 @@ class CloudRunsClient {
     List<String> approvalIds = const [],
   }) async {
     final backend = _ref.read(backendUrlProvider);
+    // The session's own model and permission mode, chosen under its message box, as an ordinary chat
+    // sends them.
+    final choice = await _ref.read(chatModelChoiceStoreProvider).load(sessionId);
+    final confirmed = _ref.read(chatModelConfirmationsProvider.notifier).consume(sessionId);
+    final mode = await permissionModeForRequest(_ref, sessionId);
     final body = {
-      ...chatStreamBody(message: message, sessionId: sessionId, agentId: 'engineer', approvalIds: approvalIds),
+      ...chatStreamBody(
+        message: message,
+        sessionId: sessionId,
+        agentId: 'engineer',
+        approvalIds: approvalIds,
+        modelFields: choice.toRequestFields(),
+        confirmModelOverride: confirmed,
+        permissionMode: mode == null ? null : cloudPermissionMode(mode),
+      ),
       'detach': true,
     };
     final ownsClient = _http == null;

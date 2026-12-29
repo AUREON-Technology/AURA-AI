@@ -20607,6 +20607,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Coding tokens: {used} of {allowed}'**
   String usageCodingTokens(String used, String allowed);
+
+  /// Button while AURA works: hands the typed message to the running turn
+  ///
+  /// In en, this message translates to:
+  /// **'Send now'**
+  String get codeSteerNow;
+
+  /// Button while AURA works: keeps the typed message and sends it when the turn ends
+  ///
+  /// In en, this message translates to:
+  /// **'After this turn'**
+  String get codeSteerAfter;
+
+  /// Explains Send now under the two buttons
+  ///
+  /// In en, this message translates to:
+  /// **'Send now: AURA reads it before its next step. Nothing running is cut off.'**
+  String get codeSteerHint;
+
+  /// Under the two buttons when the message is over the length a running turn takes
+  ///
+  /// In en, this message translates to:
+  /// **'Too long to send now. It can go after this turn.'**
+  String get codeSteerTooLong;
+
+  /// The message is on its way to the running turn
+  ///
+  /// In en, this message translates to:
+  /// **'Sending it to AURA…'**
+  String get codeSteerSending;
+
+  /// The running turn has the message and has not read it yet
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. AURA reads it before its next step.'**
+  String get codeSteerSent;
+
+  /// The message did not reach the running turn; it stays queued
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send it now. It goes when this turn ends.'**
+  String get codeSteerFailed;
+
+  /// Label over a message the running turn took in
+  ///
+  /// In en, this message translates to:
+  /// **'You added while it worked'**
+  String get codeSteered;
+
+  /// Shown when a cloud session is opened while its turn is running
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re back. It carried on while you were away.'**
+  String get codeBackToRunning;
+
+  /// Top of a long cloud session whose oldest messages were dropped
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages in this session are no longer kept.'**
+  String get codeEarlierTrimmed;
+
+  /// A finished turn with no text
+  ///
+  /// In en, this message translates to:
+  /// **'This turn ended without an answer.'**
+  String get codeReplyNone;
+
+  /// Button on the result card: opens every change
+  ///
+  /// In en, this message translates to:
+  /// **'Review changes'**
+  String get codeReviewChanges;
+
+  /// Button on the result card: asks AURA to open a draft pull request
+  ///
+  /// In en, this message translates to:
+  /// **'Draft pull request'**
+  String get codeDraftPullRequest;
+
+  /// The message the Draft pull request button sends
+  ///
+  /// In en, this message translates to:
+  /// **'Open a draft pull request with the changes from this session.'**
+  String get codeDraftPullRequestMessage;
+
+  /// Result card line once a step opened one
+  ///
+  /// In en, this message translates to:
+  /// **'Draft pull request opened'**
+  String get codePullRequestOpened;
+
+  /// Result card line for a clean test run
+  ///
+  /// In en, this message translates to:
+  /// **'{passed, plural, =1{1 test passed} other{{passed} tests passed}}'**
+  String codeTestsPassed(int passed);
+
+  /// Result card line for a test run with failures
+  ///
+  /// In en, this message translates to:
+  /// **'{failed} of {total} tests failed'**
+  String codeTestsFailed(int failed, int total);
+
+  /// Result card line after the first files
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{and 1 more file} other{and {count} more files}}'**
+  String codeMoreFiles(int count);
+
+  /// Under a cloud session's message box: where it runs
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get codePlaceCloud;
+
+  /// In place of a reply that has not said anything yet
+  ///
+  /// In en, this message translates to:
+  /// **'Working on it…'**
+  String get codeWorking;
 }
 
 class _AppLocalizationsDelegate

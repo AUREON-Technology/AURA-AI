@@ -1,0 +1,441 @@
+// The one-screen Code session in the cloud: the conversation the server kept, joining a turn that is
+// already running, adding to it or queueing for after it, and the result card.
+import 'dart:async';
+
+import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/features/chat/data/session_steer.dart';
+import 'package:aura_client/features/chat/presentation/chat_message_queue.dart';
+import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
+import 'package:aura_client/features/engineering/presentation/cloud_session_page.dart';
+import 'package:aura_client/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
+final AppLocalizations _ar = lookupAppLocalizations(const Locale('ar'));
+
+const _editStep = {
+  'step_id': 's1', 'tool': 'edit_file', 'status': 'succeeded', 'title': 'Editing server.js',
+  'path': 'server.js', 'added': 9, 'removed': 2,
+  'blocks': [
+    {'type': 'diff', 'path': 'server.js', 'added': 9, 'removed': 2, 'diff': '@@ -1 +1 @@\n-a\n+b'},
+  ],
+};
+const _testStep = {
+  'step_id': 's2', 'tool': 'run_command', 'status': 'succeeded', 'title': 'Running npm test',
+  'blocks': [
+    {'type': 'test', 'passed': 44, 'failed': 0, 'summary': '44 passed', 'command': 'npm test', 'exit_code': 0},
+  ],
+};
+
+List<Map<String, dynamic>> _turn(String run, String message, String reply, {Map<String, dynamic> more = const {}}) => [
+      {'id': '$run:message', 'kind': 'message', 'run_id': run, 'text': message},
+      {'id': '$run:reply', 'kind': 'reply', 'run_id': run, 'text': reply, 'status': 'done', 'steps': <Object>[], ...more},
+    ];
+
+class _Sessions implements CloudSessionsClient {
+  _Sessions(this.session);
+
+  CloudSession session;
+  int reads = 0;
+
+  @override
+  Future<CloudSession> get(String id) async {
+    reads++;
+    return session;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoApprovals implements CloudApprovalsClient {
+  @override
+  Future<List<CloudApproval>> list(String sessionId) async => const [];
+
+  @override
+  Future<void> reject(String sessionId, String approvalId) => throw UnimplementedError();
+}
+
+/// Runs whose pages the test hands over one at a time: `events` waits until there is one.
+class _Runs implements CloudRunsClient {
+  final started = <String>[];
+  final startErrors = <Object>[];
+  final after = <(String, int)>[];
+  final stops = <String>[];
+  final _pages = <CloudRunPage>[];
+  Completer<void> _arrived = Completer<void>();
+
+  void send(List<(String, Map<String, dynamic>)> frames, {String status = 'running'}) {
+    final from = _seq;
+    _seq += frames.length;
+    _pages.add(CloudRunPage(
+      status: status,
+      frames: [
+        for (final (i, f) in frames.indexed) CloudRunFrame(seq: from + i + 1, type: f.$1, data: f.$2),
+      ],
+      lastSeq: _seq,
+      gap: false,
+      done: status != 'running',
+    ));
+    if (!_arrived.isCompleted) _arrived.complete();
+  }
+
+  int _seq = 0;
+
+  @override
+  Future<CloudRun> start({required String sessionId, required String message, List<String> approvalIds = const []}) async {
+    if (startErrors.isNotEmpty) throw startErrors.removeAt(0);
+    started.add(message);
+    _seq = 0;
+    return CloudRun('new${started.length}');
+  }
+
+  @override
+  Future<CloudRunPage> events(String runId, {int after = 0, Duration wait = CloudRunsClient.pollWait}) async {
+    this.after.add((runId, after));
+    while (_pages.isEmpty) {
+      await _arrived.future;
+      _arrived = Completer<void>();
+    }
+    return _pages.removeAt(0);
+  }
+
+  @override
+  Future<String> stop(String runId) async {
+    stops.add(runId);
+    return 'stopped';
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Steer implements SteerClient {
+  final sent = <(String, String, String)>[];
+  bool reached = true;
+  Object? error;
+
+  @override
+  Future<bool> steer({required String sessionId, required String id, required String text}) async {
+    sent.add((sessionId, id, text));
+    if (error != null) throw error!;
+    return reached;
+  }
+}
+
+/// The follower waits between frames of its own, so one settled frame is not the end of it.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 10));
+  }
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  late _Runs runs;
+  late _Steer steer;
+  late ProviderContainer container;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  CloudSession session({List<Map<String, dynamic>> events = const [], String? running, String text = '', String status = 'done'}) =>
+      CloudSession(
+        sessionId: 's1', repo: 'acme/api', status: running == null ? status : 'running', text: text, events: events,
+        run: running == null ? null : CloudSessionRun(runId: running, status: 'running'),
+      );
+
+  Future<_Sessions> open(WidgetTester tester, CloudSession record, {String locale = 'en', Size size = const Size(420, 900)}) async {
+    // Made in the test's own clock, which a completer made in setUp would not follow.
+    runs = _Runs();
+    steer = _Steer();
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final sessions = _Sessions(record);
+    container = ProviderContainer(retry: (_, _) => null, overrides: [
+      cloudSessionsClientProvider.overrideWithValue(sessions),
+      cloudRunsClientProvider.overrideWithValue(runs),
+      cloudApprovalsClientProvider.overrideWithValue(_NoApprovals()),
+      steerClientProvider.overrideWithValue(steer),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp.router(
+        theme: AuraThemeV2.light,
+        locale: Locale(locale),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: GoRouter(routes: [
+          GoRoute(path: '/', builder: (_, _) => const CloudSessionPage(sessionId: 's1', pollGap: Duration.zero)),
+          GoRoute(
+            path: '/engineer-cloud-files/:id',
+            builder: (_, state) => Scaffold(body: Text('files of ${state.pathParameters['id']}')),
+          ),
+        ]),
+      ),
+    ));
+    await settle(tester);
+    return sessions;
+  }
+
+  Finder key(String k) => find.byKey(ValueKey(k));
+  Future<void> type(WidgetTester tester, String text) async {
+    await tester.enterText(key('cloud-message'), text);
+    await tester.pump();
+  }
+
+  QueuedChatMessage? queued() => container.read(chatMessageQueueProvider('s1'));
+
+  group('the conversation the server kept', () {
+    testWidgets('is shown again, oldest first, with formatted replies, results and errors', (tester) async {
+      await open(tester, session(events: [
+        ..._turn('r1', 'Add pagination', '## Done\nIt takes a `limit` now.', more: {
+          'steps': [_editStep, _testStep], 'steered': ['Use a cursor'],
+          'context': {'used': 380, 'budget': 1000},
+        }),
+        ..._turn('r2', 'And /orders', '', more: {'status': 'failed', 'error': 'The model is busy'}),
+      ]));
+
+      expect(find.text('Add pagination'), findsOneWidget);
+      expect(find.textContaining('Done', findRichText: true), findsWidgets);
+      expect(find.textContaining('##', findRichText: true), findsNothing, reason: 'formatted, not raw marks');
+      expect(find.text('Use a cursor'), findsOneWidget);
+      expect(find.text(_en.codeSteered), findsOneWidget);
+      expect(find.text(_en.chatFilesChangedCount(1)), findsOneWidget);
+      expect(find.text(_en.codeTestsPassed(44)), findsOneWidget);
+      expect(find.text('The model is busy'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Add pagination')).dy, lessThan(tester.getTopLeft(find.text('And /orders')).dy));
+      expect(find.text('38%'), findsOneWidget, reason: 'the last reply that said how full its context was');
+      expect(runs.after, isEmpty, reason: 'nothing runs, so nothing is followed');
+      expect(find.byKey(const Key('code-place-cloud')), findsOneWidget);
+    });
+
+    testWidgets('says when older messages are gone, and when a turn ended with nothing or was stopped', (tester) async {
+      final events = [
+        ..._turn('r1', 'one', ''),
+        ..._turn('r2', 'two', 'Half', more: {'status': 'stopped', 'partial': true}),
+      ];
+      events[0]['trimmed'] = true;
+      await open(tester, session(events: events));
+      expect(find.text(_en.codeEarlierTrimmed), findsOneWidget);
+      expect(find.text(_en.codeReplyNone), findsOneWidget);
+      expect(find.text(_en.engineerCloudStatusStopped), findsOneWidget);
+      expect(find.text(_en.engineerCloudGap), findsOneWidget);
+    });
+
+    testWidgets('a server that keeps none still shows the last reply', (tester) async {
+      await open(tester, session(text: 'The last reply'));
+      expect(key('cloud-record-text'), findsOneWidget);
+    });
+
+    testWidgets('an entry of an unknown kind or shape is left out', (tester) async {
+      await open(tester, session(events: [
+        {'kind': 'hologram'},
+        {'kind': 'reply', 'run_id': 'r0', 'text': 'Fine', 'steps': 'x', 'steered': 3},
+      ]));
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Fine', findRichText: true), findsWidgets);
+    });
+  });
+
+  group('a turn that is already running', () {
+    testWidgets('is joined from its first frame, with Stop, and its stored copy replaces it at the end', (tester) async {
+      final sessions = await open(
+        tester,
+        session(running: 'r2', events: [
+          ..._turn('r1', 'one', 'First answer'),
+          {'id': 'r2:message', 'kind': 'message', 'run_id': 'r2', 'text': 'two'},
+        ]),
+      );
+      expect(runs.after.first, ('r2', 0));
+      expect(find.text(_en.codeBackToRunning), findsOneWidget);
+      expect(find.text(_en.codeWorking), findsOneWidget);
+      expect(key('cloud-stop'), findsOneWidget);
+      expect(find.text('two'), findsOneWidget);
+
+      runs.send([('token', {'text': 'Second answer'})]);
+      await settle(tester);
+      expect(find.textContaining('Second answer', findRichText: true), findsWidgets);
+
+      sessions.session = session(events: [..._turn('r1', 'one', 'First answer'), ..._turn('r2', 'two', 'Second answer.')]);
+      runs.send([('done', {})], status: 'done');
+      await settle(tester);
+      expect(find.text('two'), findsOneWidget);
+      expect(find.byKey(const ValueKey('cloud-line-r2-false')), findsOneWidget, reason: 'once, not twice');
+      expect(find.text(_en.codeBackToRunning), findsNothing);
+      expect(key('cloud-stop'), findsNothing);
+    });
+
+    testWidgets('coming back to the app reads the session again', (tester) async {
+      final sessions = await open(tester, session(events: _turn('r1', 'one', 'First answer')));
+      final reads = sessions.reads;
+      sessions.session = session(running: 'r2', events: _turn('r1', 'one', 'First answer'));
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await settle(tester);
+      expect(sessions.reads, greaterThan(reads));
+      expect(runs.after.first.$1, 'r2', reason: 'started on another device meanwhile');
+      runs.send([], status: 'done');
+      await settle(tester);
+    });
+  });
+
+  group('a message while it works', () {
+    testWidgets('Send now goes to this session, and leaves the queue once the run says it read it', (tester) async {
+      await open(tester, session(running: 'r1'));
+      await type(tester, 'Use a cursor');
+      expect(find.text(_en.codeSteerHint), findsOneWidget);
+      await tester.tap(key('steer-send-now'));
+      await settle(tester);
+
+      expect(steer.sent.single.$1, 's1');
+      expect(steer.sent.single.$3, 'Use a cursor');
+      expect(find.text(_en.codeSteerSent), findsOneWidget);
+      expect(key('chat-queued-remove'), findsNothing, reason: 'the run may have it already');
+
+      runs.send([('redirected', {'instructions': ['Use a cursor'], 'ids': [steer.sent.single.$2], 'iteration': 1})]);
+      await settle(tester);
+      expect(queued(), isNull);
+      expect(find.text(_en.codeSteered), findsOneWidget);
+
+      runs.send([('done', {})], status: 'done');
+      await settle(tester);
+      expect(runs.started, isEmpty, reason: 'taken, so not sent again');
+    });
+
+    testWidgets('one the turn ended before reading is sent as the next message', (tester) async {
+      await open(tester, session(running: 'r1'));
+      await type(tester, 'Use a cursor');
+      await tester.tap(key('steer-send-now'));
+      await settle(tester);
+      runs.send([('done', {})], status: 'done');
+      await settle(tester);
+      expect(runs.started, ['Use a cursor']);
+      expect(queued(), isNull);
+      runs.send([], status: 'done');
+      await settle(tester);
+    });
+
+    testWidgets('one the run would not take, or that did not arrive, waits for the end', (tester) async {
+      await open(tester, session(running: 'r1'));
+      await type(tester, 'Use a cursor');
+      await tester.tap(key('steer-send-now'));
+      await settle(tester);
+      runs.send([('redirect_failed', {'ids': [steer.sent.single.$2], 'iteration': 1})]);
+      await settle(tester);
+      expect(find.text(_en.codeSteerFailed), findsOneWidget);
+
+      steer.error = Exception('offline');
+      await tester.tap(key('queued-steer'));
+      await settle(tester);
+      expect(find.text(_en.codeSteerFailed), findsOneWidget);
+      expect(queued()?.text, 'Use a cursor');
+      runs.send([], status: 'stopped');
+      await settle(tester);
+    });
+
+    testWidgets('After this turn sends it when the turn ends, once, though the server is still closing it', (tester) async {
+      await open(tester, session(running: 'r1'));
+      await type(tester, 'Now /orders');
+      await tester.tap(key('chat-queue-button'));
+      await settle(tester);
+      expect(find.text(_en.chatQueuedWaiting), findsOneWidget);
+      expect(steer.sent, isEmpty);
+
+      runs.startErrors.add(const AuraApiError(
+        error: 'turn_in_progress', message: 'busy', retryable: true, statusCode: 409, details: {'run_id': 'r1'}));
+      runs.send([('done', {})], status: 'done');
+      await settle(tester);
+      expect(runs.started, ['Now /orders']);
+      expect(key('cloud-notice'), findsNothing);
+      runs.send([], status: 'done');
+      await settle(tester);
+    });
+
+    testWidgets('a stopped turn holds it for the person', (tester) async {
+      await open(tester, session(running: 'r1'));
+      await type(tester, 'Now /orders');
+      await tester.tap(key('chat-queue-button'));
+      await tester.pump();
+      await tester.tap(key('cloud-stop'));
+      runs.send([], status: 'stopped');
+      await settle(tester);
+      expect(runs.stops, ['r1']);
+      expect(runs.started, isEmpty);
+      expect(queued()?.held, isTrue);
+      await tester.tap(key('chat-queued-send-now'));
+      await settle(tester);
+      expect(runs.started, ['Now /orders']);
+      runs.send([], status: 'done');
+      await settle(tester);
+    });
+
+    testWidgets('one over the length a run takes can only go after', (tester) async {
+      await open(tester, session(running: 'r1'));
+      await type(tester, 'x' * (kSteerMaxChars + 1));
+      expect(find.text(_en.codeSteerTooLong), findsOneWidget);
+      await tester.tap(key('steer-send-now'), warnIfMissed: false);
+      await settle(tester);
+      expect(steer.sent, isEmpty);
+      runs.send([], status: 'done');
+      await settle(tester);
+    });
+  });
+
+  group('the result card', () {
+    final events = _turn('r1', 'Add pagination', 'Done.', more: {'steps': [_editStep, _testStep]});
+
+    testWidgets('Review changes opens the session\'s files', (tester) async {
+      await open(tester, session(events: events));
+      await tester.tap(find.byKey(const Key('turn-result-review')));
+      await settle(tester);
+      expect(find.text('files of s1'), findsOneWidget);
+    });
+
+    testWidgets('Draft pull request asks AURA, and leaves what is typed alone', (tester) async {
+      await open(tester, session(events: events));
+      await type(tester, 'half a thought');
+      await tester.ensureVisible(find.byKey(const Key('turn-result-draft-pr')));
+      await tester.tap(find.byKey(const Key('turn-result-draft-pr')));
+      await settle(tester);
+      expect(runs.started, [_en.codeDraftPullRequestMessage]);
+      expect(find.byKey(const Key('turn-result-draft-pr')), findsNothing, reason: 'a turn runs');
+      expect(find.widgetWithText(TextField, 'half a thought'), findsOneWidget);
+      runs.send([], status: 'done');
+      await settle(tester);
+    });
+
+    testWidgets('is not offered while a reply waits for an approval, nor once a pull request is open', (tester) async {
+      await open(tester, session(status: 'waiting_approval', events: events));
+      expect(find.byKey(const Key('turn-result-draft-pr')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, session(events: _turn('r1', 'x', 'y', more: {'steps': [
+        _editStep, {'step_id': 's3', 'tool': 'github_create_draft_pull_request', 'status': 'succeeded'},
+      ]})));
+      expect(find.byKey(const Key('turn-result-draft-pr')), findsNothing);
+      expect(find.text(_en.codePullRequestOpened), findsOneWidget);
+    });
+  });
+
+  testWidgets('reads right to left in Arabic on a narrow phone, with paths left to right', (tester) async {
+    await open(tester, session(events: _turn('r1', 'ضيف تقسيم', 'خلصت.', more: {'steps': [_editStep, _testStep]}), running: 'r2'),
+        locale: 'ar', size: const Size(360, 740));
+    await type(tester, 'استخدم cursor');
+    expect(find.text(_ar.codeSteerNow), findsOneWidget);
+    expect(find.text(_ar.codeSteerAfter), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'nothing overflows');
+    expect(tester.widget<Text>(find.text('server.js').first).textDirection, TextDirection.ltr);
+    runs.send([], status: 'done');
+    await settle(tester);
+  });
+}

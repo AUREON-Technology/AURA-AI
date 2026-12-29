@@ -49,7 +49,13 @@ final _snapshotProvider = Provider.autoDispose.family<ContextSnapshot?, String>(
 /// The ring in the chat's top bar: how full the last reply's context was. Tap for the breakdown.
 /// Shows nothing until a reply from a server that reports its context.
 class ContextMeterButton extends ConsumerWidget {
-  const ContextMeterButton({super.key, required this.conversationId, this.compact = false});
+  const ContextMeterButton({
+    super.key,
+    required this.conversationId,
+    this.compact = false,
+    this.snapshot,
+    this.newChat = true,
+  });
 
   final String conversationId;
 
@@ -57,9 +63,16 @@ class ContextMeterButton extends ConsumerWidget {
   /// the percent is in the tooltip, the screen reader's label and the sheet.
   final bool compact;
 
+  /// The figure itself, for a conversation the server holds (a cloud session); null reads it from the
+  /// replies on this device.
+  final ContextSnapshot? snapshot;
+
+  /// Whether the sheet offers a new Copilot chat; off in a Code session, which is not one.
+  final bool newChat;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final snapshot = ref.watch(_snapshotProvider(conversationId));
+    final snapshot = this.snapshot ?? ref.watch(_snapshotProvider(conversationId));
     if (snapshot == null) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
     final percent = snapshot.percent;
@@ -75,7 +88,7 @@ class ContextMeterButton extends ConsumerWidget {
         child: InkWell(
           key: const ValueKey('chat-context-meter'),
           borderRadius: BorderRadius.circular(AuraRadius.md),
-          onTap: () => showContextMeterSheet(context, conversationId),
+          onTap: () => showContextMeterSheet(context, conversationId, snapshot: this.snapshot, newChat: newChat),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             child: Padding(
@@ -146,21 +159,30 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.fraction != fraction || old.color != color || old.track != track;
 }
 
-Future<void> showContextMeterSheet(BuildContext context, String conversationId) {
+Future<void> showContextMeterSheet(
+  BuildContext context,
+  String conversationId, {
+  ContextSnapshot? snapshot,
+  bool newChat = true,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => ContextMeterSheet(conversationId: conversationId),
+    builder: (_) => ContextMeterSheet(conversationId: conversationId, snapshot: snapshot, newChat: newChat),
   );
 }
 
 /// What fills the context: each part, how much of the conversation is in full, and a way to start
 /// over with an empty context.
 class ContextMeterSheet extends ConsumerWidget {
-  const ContextMeterSheet({super.key, required this.conversationId});
+  const ContextMeterSheet({super.key, required this.conversationId, this.snapshot, this.newChat = true});
 
   final String conversationId;
+
+  /// As on [ContextMeterButton].
+  final ContextSnapshot? snapshot;
+  final bool newChat;
 
   static const _order = ['instructions', 'files', 'knowledge', 'memory', 'tools', 'conversation', 'summary'];
 
@@ -168,7 +190,7 @@ class ContextMeterSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final snapshot = ref.watch(_snapshotProvider(conversationId));
+    final snapshot = this.snapshot ?? ref.watch(_snapshotProvider(conversationId));
     if (snapshot == null) return const SizedBox.shrink();
     final colors = {
       'instructions': palette.brand,
@@ -290,17 +312,19 @@ class ContextMeterSheet extends ConsumerWidget {
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ),
-                const SizedBox(width: AuraSpacing.md),
-                Expanded(
-                  child: AuraButton(
-                    key: const ValueKey('chat-context-new-chat'),
-                    label: l10n.chatContextNewChat,
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      ref.read(chatViewModelProvider.notifier).startNewSession();
-                    },
+                if (newChat) ...[
+                  const SizedBox(width: AuraSpacing.md),
+                  Expanded(
+                    child: AuraButton(
+                      key: const ValueKey('chat-context-new-chat'),
+                      label: l10n.chatContextNewChat,
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        ref.read(chatViewModelProvider.notifier).startNewSession();
+                      },
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ],

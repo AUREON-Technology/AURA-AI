@@ -25,10 +25,14 @@ List<String> allowedPermissionModes(WidgetRef ref) =>
     ref.watch(permissionsInfoProvider).asData?.value.modes ?? const [kDefaultPermissionMode];
 
 class PermissionModeChip extends ConsumerWidget {
-  const PermissionModeChip({super.key, required this.conversationId, this.enabled = true, this.compact = false});
+  const PermissionModeChip({super.key, required this.conversationId, this.enabled = true, this.compact = false, this.cloud = false});
 
   final String conversationId;
   final bool enabled;
+
+  /// A cloud session: Auto is not offered, and one saved as Auto reads as Ask first
+  /// ([cloudPermissionMode]).
+  final bool cloud;
 
   /// Icon only, with the mode in its tooltip (the Code composer's row of small buttons).
   final bool compact;
@@ -38,10 +42,11 @@ class PermissionModeChip extends ConsumerWidget {
     if (!permissionsSupported(ref)) return const SizedBox.shrink();
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
-    final mode = ref.watch(chatPermissionModeProvider(conversationId));
+    final chosen = ref.watch(chatPermissionModeProvider(conversationId));
+    final mode = cloud ? cloudPermissionMode(chosen) : chosen;
     final label = permissionModeLabel(l10n, mode);
     final tooltip = l10n.permModeChipTooltip(label);
-    final onTap = enabled ? () => showPermissionModeSheet(context, conversationId) : null;
+    final onTap = enabled ? () => showPermissionModeSheet(context, conversationId, cloud: cloud) : null;
     if (compact) {
       return IconButton(
         key: const Key('permission-mode-chip'),
@@ -94,7 +99,7 @@ class PermissionModeChip extends ConsumerWidget {
 
 /// Opens the mode picker for [conversationId]: a bottom sheet on a phone, a dialog on a wide
 /// window or the desktop app.
-Future<void> showPermissionModeSheet(BuildContext context, String conversationId) {
+Future<void> showPermissionModeSheet(BuildContext context, String conversationId, {bool cloud = false}) {
   final wide = isDesktopApp || MediaQuery.sizeOf(context).width >= 720;
   if (wide) {
     return showDialog<void>(
@@ -104,7 +109,7 @@ Future<void> showPermissionModeSheet(BuildContext context, String conversationId
           constraints: const BoxConstraints(maxWidth: 460),
           child: Padding(
             padding: const EdgeInsets.only(top: AuraSpacing.lg),
-            child: PermissionModeSheet(conversationId: conversationId),
+            child: PermissionModeSheet(conversationId: conversationId, cloud: cloud),
           ),
         ),
       ),
@@ -114,22 +119,26 @@ Future<void> showPermissionModeSheet(BuildContext context, String conversationId
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => PermissionModeSheet(conversationId: conversationId),
+    builder: (_) => PermissionModeSheet(conversationId: conversationId, cloud: cloud),
   );
 }
 
 /// The four modes with one line each. Picking one sets this chat's mode and closes the sheet; a
 /// mode the plan does not include (Auto on Free) is shown, disabled, with "Pro and Team".
 class PermissionModeSheet extends ConsumerWidget {
-  const PermissionModeSheet({super.key, required this.conversationId});
+  const PermissionModeSheet({super.key, required this.conversationId, this.cloud = false});
 
   final String conversationId;
+
+  /// Leaves Auto out: automatic approval does not apply in a cloud session (ADR-072).
+  final bool cloud;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
-    final current = ref.watch(chatPermissionModeProvider(conversationId));
+    final chosen = ref.watch(chatPermissionModeProvider(conversationId));
+    final current = cloud ? cloudPermissionMode(chosen) : chosen;
     final allowed = allowedPermissionModes(ref);
     return SafeArea(
       child: SingleChildScrollView(
@@ -142,7 +151,7 @@ class PermissionModeSheet extends ConsumerWidget {
             const SizedBox(height: AuraSpacing.xs),
             Text(l10n.permModeSheetIntro, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: AuraSpacing.sm),
-            for (final mode in kPermissionModes)
+            for (final mode in kPermissionModes.where((m) => !cloud || m != kAutoPermissionMode))
               _ModeRow(
                 mode: mode,
                 selected: mode == current,

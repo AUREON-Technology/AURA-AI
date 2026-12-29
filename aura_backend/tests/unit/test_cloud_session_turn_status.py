@@ -327,7 +327,62 @@ def test_a_detached_turn_over_http_moves_the_session_and_a_new_one_moves_it_back
             return status, got
 
         assert run_turn() == ("done", "done")
+        # The conversation comes back with the session (2026-12-29), and nothing is running any more.
+        kept = client.get(f"/api/v3/cloud/sessions/{sid}", headers=auth).json()
+        assert [(e["kind"], e["text"]) for e in kept["events"]] == [("message", "hi"), ("reply", "x")]
+        assert kept["run"] is None
+        assert "events" not in client.get("/api/v3/cloud/sessions", headers=auth).json()["sessions"][0]
         outcome["fail"] = True
         assert run_turn() == ("failed", "failed")
         listed = client.get("/api/v3/cloud/sessions", headers=auth).json()["sessions"]
         assert [s["status"] for s in listed] == ["failed"]
+
+
+def test_a_running_turn_is_named_so_another_device_can_follow_and_stop_it(monkeypatch) -> None:
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from aura_core.api import Principal, build_app
+    from aura_core.config.settings import load_settings
+    from aura_core.container import Container
+    from aura_core.domain.identifiers import UserId
+    from tests.unit.test_autonomy_profile import CAPS
+
+    monkeypatch.setenv("AURA_SERVER_RUN_TURNS_ENABLED", "true")
+    monkeypatch.setenv("AURA_CLOUD_SESSIONS_ENABLED", "true")
+    container = Container(load_settings(refresh=True, validate=False))
+
+    async def slow(turn):
+        yield {"type": "token", "text": "working"}
+        await asyncio.sleep(30)
+        yield {"type": "done"}
+
+    monkeypatch.setattr(container.kernel, "stream", slow)
+
+    async def authenticator(request):
+        who = request.headers.get("authorization", "Bearer alice").removeprefix("Bearer ")
+        return Principal(user_id=UserId(who), role="Developer", capabilities=CAPS)
+
+    with TestClient(build_app(container, authenticator=authenticator)) as client:
+        sid = client.post("/api/v3/cloud/sessions", json={"repo": "acme/app"}).json()["session_id"]
+        assert client.get(f"/api/v3/cloud/sessions/{sid}").json()["run"] is None
+
+        async def start():
+            from types import SimpleNamespace
+
+            async def nothing() -> None: ...
+
+            return (await container.turn_runner.start(
+                SimpleNamespace(message="go", approval_ids=()), owner_id="alice",
+                session_key=turn_log_session_key("alice", sid), on_counted=nothing,
+                on_failed_uncounted=nothing)).run_id
+
+        run_id = client.portal.call(start)
+        got = client.get(f"/api/v3/cloud/sessions/{sid}").json()
+        assert got["run"] == {"run_id": run_id, "status": "running"}
+        assert [e["text"] for e in got["events"]] == ["go"]
+        assert client.get(f"/api/v3/cloud/sessions/{sid}", headers={"authorization": "Bearer mallory"}).status_code == 404
+        assert client.post(f"/api/v3/chat/runs/{run_id}/stop").json()["status"] == "stopped"
+        after = client.get(f"/api/v3/cloud/sessions/{sid}").json()
+        assert after["run"] is None and after["events"][-1]["status"] == "stopped"
+        assert after["events"][-1]["text"] == "working"

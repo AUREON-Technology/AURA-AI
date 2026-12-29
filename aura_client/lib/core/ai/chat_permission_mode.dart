@@ -21,6 +21,13 @@ const kPermissionModes = ['ask', 'plan', 'edits', 'auto'];
 /// The mode a chat is in when nothing else is known: today's behaviour.
 const kDefaultPermissionMode = 'ask';
 
+/// The mode that runs everything except what always asks.
+const kAutoPermissionMode = 'auto';
+
+/// The mode a cloud session works in when the person's choice or default is [mode]: automatic approval
+/// does not apply to work on AURA's servers (ADR-072), so Auto is Ask first there.
+String cloudPermissionMode(String mode) => mode == kAutoPermissionMode ? kDefaultPermissionMode : mode;
+
 /// The scopes an approval can be remembered with (`once` is the plain approval and sends nothing).
 const kRememberScopes = ['chat', 'always'];
 

@@ -4,7 +4,9 @@ The model is ``domain/cloud_sessions.py``. This module is only the owner-scoped 
 
     POST   /cloud/sessions                    create (201) -- or return the open one for that repo (200)
     GET    /cloud/sessions                    list the caller's open sessions
-    GET    /cloud/sessions/{session_id}       read one, with its text, output and events
+    GET    /cloud/sessions/{session_id}       read one, with its conversation (``events``: a ``message`` or
+                                              ``reply`` each, ``domain/cloud_transcript.py``) and the ``run``
+                                              that is going on now (``{run_id, status}`` or null)
     POST   /cloud/sessions/{session_id}/clone     start or retry the clone (202); GET the same path for its state
     POST   /cloud/sessions/{session_id}/archive   free the repository slot, keep the record
     DELETE /cloud/sessions/{session_id}       delete the record, with its chat and turn logs (WP-07)
@@ -38,7 +40,7 @@ import logging
 import uuid
 from typing import Any, Callable
 
-from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, normalize_repo
+from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, normalize_repo, turn_log_session_key
 from ..domain.approvals import ApprovalStatus
 from ..domain.errors import ConfirmationInvalidError, ConflictError, NotFoundError
 from ..domain.identifiers import UserId
@@ -91,6 +93,20 @@ def register_cloud_session_ops(
             raise NotFoundError("cloud session not found", details={"session_id": session_id})
         return found
 
+    async def current_run(owner: str, session_id: str) -> dict[str, Any] | None:
+        """The turn running on this session, so a device that opens it can follow it from the start and
+        stop it. ``None`` when nothing runs, or when it cannot be read (the session is still shown)."""
+        runner, log = getattr(container, "turn_runner", None), getattr(container, "turn_run_log", None)
+        if runner is None or log is None:
+            return None
+        try:
+            run_id = await log.session_holder(turn_log_session_key(owner, session_id))
+            meta = await runner.reconcile(owner, run_id) if run_id else None
+        except Exception:  # noqa: BLE001 -- the conversation must open even while the run log is away
+            logger.warning("could not read a cloud session's running turn", exc_info=True)
+            return None
+        return {"run_id": meta.run_id, "status": meta.status} if meta and meta.status == "running" else None
+
     @router.post("/cloud/sessions")
     async def create_cloud_session(request: Request, payload: CreateRequest, caller: Any = Depends(principal)) -> Any:
         """Open a session on ``owner/name``. The caller already has an open one for that repository
@@ -117,8 +133,12 @@ def register_cloud_session_ops(
     @router.get("/cloud/sessions/{session_id}")
     async def get_cloud_session(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
         await enforce_rate_limit(request, caller, "read")
-        found = await session_or_404(owner_of(caller), session_id)
-        return JSONResponse(content=found.as_dict(with_payload=True))
+        owner = owner_of(caller)
+        await session_or_404(owner, session_id)
+        # The run first, then the record: closing a run whose worker died writes its reply.
+        run = await current_run(owner, session_id)
+        found = await session_or_404(owner, session_id)
+        return JSONResponse(content={**found.as_dict(with_payload=True), "run": run})
 
     def approval_ledger() -> Any:
         found = getattr(container, "approval_ledger", None)

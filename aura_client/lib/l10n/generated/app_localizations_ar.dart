@@ -12432,4 +12432,86 @@ class AppLocalizationsAr extends AppLocalizations {
   String usageCodingTokens(String used, String allowed) {
     return 'رموز البرمجة: $used من $allowed';
   }
+
+  @override
+  String get codeSteerNow => 'ابعتها دلوقتي';
+
+  @override
+  String get codeSteerAfter => 'بعد الدور ده';
+
+  @override
+  String get codeSteerHint =>
+      'ابعتها دلوقتي: AURA هيقراها قبل خطوته الجاية، ومفيش حاجة شغالة هتتقطع.';
+
+  @override
+  String get codeSteerTooLong =>
+      'طويلة على إنها تتبعت دلوقتي. ممكن تتبعت بعد الدور ده.';
+
+  @override
+  String get codeSteerSending => 'بنبعتها لـAURA…';
+
+  @override
+  String get codeSteerSent => 'اتبعتت. AURA هيقراها قبل خطوته الجاية.';
+
+  @override
+  String get codeSteerFailed =>
+      'معرفناش نبعتها دلوقتي. هتتبعت لما الدور ده يخلص.';
+
+  @override
+  String get codeSteered => 'أضفتها وهو شغال';
+
+  @override
+  String get codeBackToRunning => 'أهلًا برجوعك. الشغل كمّل وإنت مش هنا.';
+
+  @override
+  String get codeEarlierTrimmed => 'الرسايل الأقدم في الجلسة دي مبقتش محفوظة.';
+
+  @override
+  String get codeReplyNone => 'الدور ده خلص من غير رد.';
+
+  @override
+  String get codeReviewChanges => 'راجع التغييرات';
+
+  @override
+  String get codeDraftPullRequest => 'مسودة pull request';
+
+  @override
+  String get codeDraftPullRequestMessage =>
+      'افتح مسودة pull request بالتغييرات اللي في الجلسة دي.';
+
+  @override
+  String get codePullRequestOpened => 'مسودة الـpull request اتفتحت';
+
+  @override
+  String codeTestsPassed(int passed) {
+    String _temp0 = intl.Intl.pluralLogic(
+      passed,
+      locale: localeName,
+      other: '$passed اختبارات نجحت',
+      one: 'اختبار واحد نجح',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeTestsFailed(int failed, int total) {
+    return '$failed من $total اختبارات فشلت';
+  }
+
+  @override
+  String codeMoreFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'و$count ملفات كمان',
+      one: 'وملف كمان',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codePlaceCloud => 'السحابة';
+
+  @override
+  String get codeWorking => 'شغال عليها…';
 }

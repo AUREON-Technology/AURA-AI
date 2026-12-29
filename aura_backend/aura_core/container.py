@@ -934,7 +934,7 @@ class Container:
             if self.settings.cloud_sessions.enabled:  # audit S3: a finished turn moves the session off "running"
                 from .tools.cloud_session_turns import CloudSessionTurnStatus
 
-                session_status = CloudSessionTurnStatus(self.cloud_sessions, self.clock.now)
+                session_status = CloudSessionTurnStatus(self.cloud_sessions, self.clock.now, runs=self.turn_run_log)
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
                 clock=self.clock.now, telemetry=self.cloud_telemetry,

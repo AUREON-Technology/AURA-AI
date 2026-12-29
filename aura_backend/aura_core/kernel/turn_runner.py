@@ -73,7 +73,8 @@ class TurnRunner:
         #: ``CloudTelemetry`` (WP-11) or ``None``. Observation only: it never decides anything.
         self._telemetry = telemetry
         #: ``CloudSessionTurnStatus`` or ``None``: moves a cloud session's status when a turn starts
-        #: and when it ends (``turn_started`` / ``turn_finished``). Bookkeeping only; never raises.
+        #: and when it ends (``turn_started`` / ``turn_finished``), and keeps its conversation (the
+        #: message at the start, the reply at ``turn_closing``). Bookkeeping only; never raises.
         self._session_status = session_status
         self._tasks: set[asyncio.Task] = set()
 
@@ -106,7 +107,7 @@ class TurnRunner:
                 await self._log.release_session(session_key, run_id)
             raise
         self._observe("turn_started", run_id=run_id, owner_id=owner_id, session_key=session_key)
-        await self._session_hook("turn_started", owner_id, session_key)
+        await self._session_hook("turn_started", owner_id, session_key, run_id=run_id, turn=turn)
         task = asyncio.get_running_loop().create_task(
             self._run(turn, run_id, owner_id, session_key, on_counted, on_failed_uncounted),
             name=f"turn-run-{run_id}",
@@ -181,6 +182,9 @@ class TurnRunner:
             if stream is not None and hasattr(stream, "aclose"):
                 await self._safe(stream.aclose)
             final = status or "interrupted"
+            # Before the log says the run is over: a device that sees the end and reads the session finds
+            # the reply already there.
+            await self._session_hook("turn_closing", owner_id, session_key, run_id=run_id, outcome=final)
             recorded = final  # what the log says; differs when reconcile() ended the run first
             try:
                 recorded = (await self._log.finish(run_id, final)).status
@@ -220,11 +224,11 @@ class TurnRunner:
         except Exception:  # pragma: no cover - observation never fails a run
             logger.debug("turn telemetry failed", exc_info=True)
 
-    async def _session_hook(self, method: str, *args: Any) -> None:
+    async def _session_hook(self, method: str, *args: Any, **fields: Any) -> None:
         if self._session_status is None:
             return
         try:
-            await getattr(self._session_status, method)(*args)
+            await getattr(self._session_status, method)(*args, **fields)
         except Exception:  # pragma: no cover - bookkeeping never fails a run
             logger.debug("cloud session status update failed", exc_info=True)
 
@@ -276,6 +280,8 @@ class TurnRunner:
         await self._append_quietly(meta.run_id, "error", {
             "type": "error", "error": "run_interrupted",
             "message": "The server running this turn went away before it finished."})
+        await self._session_hook(
+            "turn_closing", meta.owner_id, meta.session_key, run_id=meta.run_id, outcome="interrupted")
         ended = await self._log.finish(meta.run_id, "interrupted")
         if meta.session_key is not None:
             await self._log.release_session(meta.session_key, meta.run_id)

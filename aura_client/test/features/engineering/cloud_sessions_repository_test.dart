@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _StubTokenManager extends TokenManager {
   _StubTokenManager(super.ref);
@@ -80,6 +81,39 @@ void main() {
       expect(CloudExecution.fromJson({'cloud_available': true, 'reason': null}).cloudAvailable, isTrue);
       expect(CloudExecution.fromJson({'reason': null}).cloudAvailable, isFalse);
     });
+  });
+
+  group('the session\'s model and permission mode', () {
+    Future<Map<String, dynamic>> bodyWith(Map<String, Object> saved) async {
+      SharedPreferences.setMockInitialValues(saved);
+      final container = containerWith((r) async => http.Response('', 200, headers: {'x-run-id': 'r1'}));
+      await container.read(cloudRunsClientProvider).start(sessionId: 's1', message: 'Go');
+      return jsonDecode(requests.single.body) as Map<String, dynamic>;
+    }
+
+    test('go with the turn', () async {
+      final body = await bodyWith({
+        'chat.permission_mode.s1': 'edits', 'chat.model_choice.s1': jsonEncode({'model': 'sonnet', 'name': 'Sonnet'}),
+      });
+      expect((body['permission_mode'], body['model'], body['detach']), ('edits', 'sonnet', true));
+    });
+
+    test('with none chosen the server applies its own', () async {
+      final body = await bodyWith({});
+      expect(body.containsKey('permission_mode'), isFalse);
+      expect(body.containsKey('model'), isFalse);
+    });
+
+    test('Auto is Ask first: automatic approval does not apply on AURA\'s servers', () async {
+      expect((await bodyWith({'chat.permission_mode.s1': 'auto'}))['permission_mode'], 'ask');
+    });
+  });
+
+  test('the running turn of a session is read, and a shape that names none is no turn', () {
+    expect(CloudSession.fromJson({..._session, 'run': {'run_id': 'r1', 'status': 'running'}}).run?.isRunning, isTrue);
+    for (final run in [null, 'x', <String, dynamic>{}, {'status': 'running'}]) {
+      expect(CloudSession.fromJson({..._session, 'run': run}).run, isNull);
+    }
   });
 
   group('CloudSessionsClient', () {
