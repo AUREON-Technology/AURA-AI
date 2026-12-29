@@ -586,6 +586,20 @@ void main() {
       branch: 'feature/pagination',
     );
 
+    testWidgets('a cloud session whose last turn left work undone is not called done', (tester) async {
+      CloudSession row(String id, String title, Object? early) => CloudSession.fromJson({
+            'session_id': id, 'repo': 'acme/$id', 'status': 'done', 'title': title, 'stopped_early': early,
+            'updated_at': DateTime.now().toIso8601String(),
+          });
+      await pump(
+        tester,
+        app(sessions: const [], cloud: [row('c1', 'Review it', 'withheld'), row('c2', 'Fix it', null)], ide: const [], projects: const []),
+        size: const Size(420, 1400),
+      );
+      expect(find.text(_en.engineerStatusStoppedEarly), findsOneWidget);
+      expect(find.text(_en.engineerStatusDone), findsOneWidget);
+    });
+
     testWidgets('lists local, cloud and IDE sessions together, sorted by the existing rules', (tester) async {
       await pump(
         tester,

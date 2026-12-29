@@ -52,6 +52,29 @@ Runs on the user message *and separately* on every retrieved chunk and every too
 Each guard returns a `GuardVerdict(action, confidence, reason, spans)`. The pipeline's aggregate
 action is the strictest verdict. Every non-`ALLOW` verdict emits a metric and an audit event.
 
+**The text of the session's own workspace is judged line by line (amendment 2, 2026-12-29).** Code
+legitimately names what the injection guard looks for: a chat template spells `<|im_start|>`, a prompt test
+quotes an attack. Withholding the whole output of a command for one such line lost every file in it, and since
+a withheld result ends the run (ADR-039), one table in a document ended a cloud session. For the tools tagged
+`workspace_output` -- `run_command`, `git_diff`, `git_status`, pinned by
+`tests/security/test_workspace_output_guard.py` -- `SafetyPipeline.guard_workspace_result` runs the same chain at
+the same threshold and changes only what follows from it:
+
+- **Model markers** (`<|name|>`) are shown in other brackets, so no provider tokenises them. Alone they are a name
+  in a document; beside any other signal they count towards the score as before.
+- **Quarantined text loses every line that carries a signal, however weak**, and the rest goes on with a note to the
+  Engineer. The turn is tainted exactly as when everything was withheld. What is left is judged again, and if it
+  does not pass, or the quarantine came from a guard that names no lines, the whole result is withheld and the run
+  stops, as everywhere else.
+- **Characters stay the file's own.** Judging still happens on the NFKC-folded text; only invisible characters are
+  removed from what is returned. The folded text used to be returned, so an `edit_file` of a line with `…` or `²`
+  could not find it.
+- **Writing goes back exactly.** `write_file`, `edit_file` and `write_files` spell markers as the file does and refuse
+  text that holds the placeholder of a line left out.
+
+Everything else -- the web, connected systems, forges, uploaded files, and workspace tools that return JSON -- keeps
+the whole-result rule.
+
 ### 3. Output guard pipeline
 
 | Guard | Detects |

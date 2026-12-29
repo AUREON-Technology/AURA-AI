@@ -51,6 +51,7 @@ from .context.engine import ContextEngine
 from .context.tokenizer import get_tokenizer, tokenizer_for
 from .domain.errors import ConfigurationError
 from .domain.identifiers import SessionId
+from .domain.tools import WORKSPACE_OUTPUT_TAG
 from .execution.agentic_loop import AgenticExecutor
 from .execution.authoring import FileAuthor
 from .tasks.artifacts import TaskArtifactStore
@@ -2930,8 +2931,11 @@ class Container:
         """Tool output through the safety pipeline's TOOL_RESULT stage (inventory row 34).
 
         Credentials are redacted and injection-looking output is withheld. ``SafetyPipeline`` is a
-        pass-through when ``AURA_SAFETY_ENABLED`` is off, so this needs no flag of its own.
+        pass-through when ``AURA_SAFETY_ENABLED`` is off, so this needs no flag of its own. The text of
+        the session's own workspace loses only the lines that look like instructions.
         """
+        if WORKSPACE_OUTPUT_TAG in self.tools.tags(tool):
+            return await self.safety.guard_workspace_result(text, tool=tool, user_id=context.user_id)
         return await self.safety.guard_tool_result(text, tool=tool, user_id=context.user_id)
 
     def _open_exec_registrable(self) -> bool:

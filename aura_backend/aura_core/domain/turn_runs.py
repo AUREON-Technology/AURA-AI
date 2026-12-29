@@ -12,7 +12,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-__all__ = ["RUN_STATUSES", "TERMINAL_STATUSES", "RunFrame", "RunMeta", "status_for_done_frame"]
+__all__ = [
+    "RUN_STATUSES", "TERMINAL_STATUSES", "RunFrame", "RunMeta", "status_for_done_frame", "stopped_early_reason",
+]
 
 RUN_STATUSES = ("running", "waiting_approval", "done", "failed", "stopped", "interrupted")
 #: Every status except ``running``: once a run is in one it never leaves it.
@@ -44,3 +46,30 @@ def status_for_done_frame(frame: Mapping[str, Any]) -> str:
     """A turn that ends holding calls for approval ends the *run* as ``waiting_approval``;
     resuming is a new request carrying ``approval_ids``, exactly as without server-run."""
     return "waiting_approval" if frame.get("needs_confirmation") else "done"
+
+
+#: The agent loop's stop reasons (``execution/state_graph.py``) that mean a limit ran out.
+_LIMIT_STOPS = frozenset({
+    "time_budget_exhausted", "token_budget_exhausted", "iteration_budget_exhausted", "deadline_exceeded",
+    "step_budget_exceeded", "budget_exceeded", "tool_budget_exceeded", "risk_budget_exceeded",
+})
+
+
+def stopped_early_reason(stop_reason: str | None, *, waiting: bool = False) -> str | None:
+    """Why a turn that ended by itself left work undone, or ``None`` when it did not.
+
+    The run still ends as ``done`` -- nothing crashed and there is an answer -- but "finished" is not what
+    a person should read when the plan was given up. Three words, because a client can say no more than
+    these: ``withheld`` (a safety guard kept a result back), ``limit`` (time, tokens or tries ran out) and
+    ``unfinished`` (it was stuck, refused, or could not be repaired). A turn ``waiting`` for an approval is
+    not one of them, and an unknown reason claims nothing."""
+    reason = stop_reason or ""
+    if waiting or not reason:
+        return None
+    if reason.startswith("unrecoverable:"):
+        return "withheld"
+    if reason in _LIMIT_STOPS:
+        return "limit"
+    if reason in ("stuck", "replan_failed") or reason.startswith(("escalated:", "not_retried:")):
+        return "unfinished"
+    return None

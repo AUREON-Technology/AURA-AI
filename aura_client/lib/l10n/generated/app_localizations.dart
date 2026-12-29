@@ -13062,6 +13062,12 @@ abstract class AppLocalizations {
   /// **'Failed'**
   String get engineerStatusFailed;
 
+  /// A code session whose last turn ended with work left to do
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped early'**
+  String get engineerStatusStoppedEarly;
+
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
@@ -20673,6 +20679,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This turn ended without an answer.'**
   String get codeReplyNone;
+
+  /// Card under a turn that ended with work left: heading
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Some of the work wasn\'t done} =1{1 step wasn\'t done} other{{count} steps weren\'t done}}'**
+  String codeStoppedEarlySteps(int count);
+
+  /// Card under a turn that ended with work left: a safety guard kept a result back
+  ///
+  /// In en, this message translates to:
+  /// **'A result looked unsafe to read, so AURA left it out and stopped there.'**
+  String get codeStoppedEarlyWithheld;
+
+  /// Card under a turn that ended with work left: a limit ran out
+  ///
+  /// In en, this message translates to:
+  /// **'The time or tries for one turn ran out. Send a message to carry on.'**
+  String get codeStoppedEarlyLimit;
+
+  /// Card under a turn that ended with work left: stuck, refused or not repairable
+  ///
+  /// In en, this message translates to:
+  /// **'AURA couldn\'t get past a step. The answer above says what it needs.'**
+  String get codeStoppedEarlyUnfinished;
+
+  /// Button on the stopped early card: goes on without the result that was left out
+  ///
+  /// In en, this message translates to:
+  /// **'Carry on without it'**
+  String get codeCarryOnWithout;
+
+  /// The message the Carry on without it button sends
+  ///
+  /// In en, this message translates to:
+  /// **'Carry on with the rest of the work, without the result that was left out.'**
+  String get codeCarryOnWithoutMessage;
 
   /// Button on the result card: opens every change
   ///

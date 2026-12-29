@@ -39,6 +39,7 @@ import 'code_session_bar.dart';
 import 'code_turn_view.dart';
 import 'engineer_composer.dart';
 import 'engineer_session_header.dart';
+import 'stopped_early_card.dart';
 
 /// What opening a cloud session carries as the route's `extra`.
 class CloudSessionStart {
@@ -74,6 +75,9 @@ class _Line {
   /// How the reply ended (`done`, `stopped`, `failed`, ...); null while its turn runs.
   String? status;
 
+  /// Why the turn left work undone though it ended by itself (`stopped_early`); null when it did not.
+  String? stoppedEarly;
+
   /// The answer was withheld after it was shown: the notice takes its place.
   bool withheld = false;
 
@@ -107,6 +111,7 @@ List<_Line> _storedLines(List<Map<String, dynamic>> events) {
         final line = _Line(false, text, runId: runId)
           ..status = e['status']?.toString() ?? 'done'
           ..error = error == null || error.isEmpty ? null : error
+          ..stoppedEarly = e['stopped_early']?.toString()
           ..withheld = e['withheld'] == true
           ..partial = e['partial'] == true
           ..context = ContextSnapshot.tryParse(e['context']);
@@ -526,6 +531,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
       // The turn ended holding calls: the approval card shows them whole.
       case 'done':
         reply?.context = ContextSnapshot.tryParse(frame.data['context']) ?? reply.context;
+        reply?.stoppedEarly = frame.data['stopped_early']?.toString();
         final calls = frame.data['pending_tool_calls'];
         _held = {
           for (final raw in (calls is List ? calls : const []))
@@ -725,9 +731,15 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
     );
   }
 
+  /// The session's status for its header: `done`, but `stopped_early` while the last reply left work
+  /// undone. The server's word stays `done` everywhere else.
+  static String? _headerStatus(String? status, List<_Line> shown) =>
+      status == 'done' && shown.where((l) => !l.mine).lastOrNull?.stoppedEarly != null ? 'stopped_early' : status;
+
   String _statusText(String status) {
     final l10n = context.l10n;
     return switch (status) {
+      'stopped_early' => l10n.engineerStatusStoppedEarly,
       'running' => l10n.engineerCloudStatusRunning,
       'waiting_approval' => l10n.engineerCloudStatusWaitingApproval,
       'done' => l10n.engineerCloudStatusDone,
@@ -742,7 +754,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
   static Color _statusColor(AuraPalette palette, String status) => switch (status) {
         'done' => palette.success,
         'running' => palette.brandOnSurfaceText,
-        'waiting_approval' => palette.warning,
+        'waiting_approval' || 'stopped_early' => palette.warning,
         'stopped' || 'expired' => palette.textSecondary,
         _ => palette.danger,
       };
@@ -763,7 +775,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
     }
     final queued = ref.watch(chatMessageQueueProvider(widget.sessionId));
     final shown = _shown;
-    final status = _status ?? record?.status;
+    final status = _headerStatus(_status ?? record?.status, shown);
     final title = record?.title.isNotEmpty == true ? record!.title : (record?.repo ?? '');
     final clone = _clone ?? record?.clone;
     // A copy the record says is running is followed from the moment the page has it.
@@ -959,6 +971,14 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
               ? () => unawaited(_send(l10n.codeDraftPullRequestMessage))
               : null,
         ),
+        if (line.stoppedEarly case final reason? when !live)
+          StoppedEarlyCard(
+            reason: reason,
+            steps: line.steps,
+            onCarryOn: last && !_running && !_starting && !waiting
+                ? () => unawaited(_send(l10n.codeCarryOnWithoutMessage))
+                : null,
+          ),
         if (line.partial)
           Text(
             l10n.engineerCloudGap,

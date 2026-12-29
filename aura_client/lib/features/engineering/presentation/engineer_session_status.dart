@@ -21,6 +21,7 @@ class EngineerStatusLabel extends StatelessWidget {
         EngineerSessionStatus.needsApproval => palette.warning,
         EngineerSessionStatus.running => palette.brandOnSurfaceText,
         EngineerSessionStatus.done => palette.success,
+        EngineerSessionStatus.stoppedEarly => palette.warning,
         EngineerSessionStatus.failed => palette.danger,
         EngineerSessionStatus.stopped => palette.textSecondary,
       };
@@ -29,6 +30,7 @@ class EngineerStatusLabel extends StatelessWidget {
         EngineerSessionStatus.needsApproval => l10n.engineerStatusNeedsApproval,
         EngineerSessionStatus.running => l10n.engineerStatusRunning,
         EngineerSessionStatus.done => l10n.engineerStatusDone,
+        EngineerSessionStatus.stoppedEarly => l10n.engineerStatusStoppedEarly,
         EngineerSessionStatus.failed => l10n.engineerStatusFailed,
         EngineerSessionStatus.stopped => l10n.engineerStatusStopped,
       };

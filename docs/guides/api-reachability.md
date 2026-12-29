@@ -251,7 +251,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:136`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+6) | — | — | called |  |
 | GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:89`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+8) | — | — | called |  |
 | PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+5) | — | — | called |  |
-| POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:133`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:212` | — | — | called |  |
+| POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:133`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:218` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/agents/{agent_id}/schedules` | — | — | — | none | to wire: the agent page lists, creates, pauses and resumes recurring schedules (KAN-289). Nothing fires one yet; that is KAN-284 part 8c (api/agent_schedules.py) |
 | POST | `/api/v3/agents/{agent_id}/schedules` | — | — | — | none | to wire: the agent page lists, creates, pauses and resumes recurring schedules (KAN-289). Nothing fires one yet; that is KAN-284 part 8c (api/agent_schedules.py) |
@@ -264,7 +264,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}` | `aura_client/lib/features/permissions/data/permissions_repository.dart:267` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_ref}/tool-preapprovals/{tool}` | — | — | — | none | to wire: the agent-setup screen will list, grant and revoke a standing tool approval per agent (WP-TL-03, ADR-077). The routes only store a record; nothing honours it until ADR-077 is accepted, so there is no screen yet (api/tool_preapprovals.py) |
 | GET | `/api/v3/approvals` | `aura_client/lib/features/approvals/data/approvals_history.dart:1`, `aura_client/lib/features/approvals/data/approvals_history.dart:79` (+3) | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:73`, `aura_admin/app/(console)/adaptation/page.tsx:149` | — | called |  |
-| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:945`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:197` | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:71` | — | called |  |
+| GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:945`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:203` | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:71` | — | called |  |
 | GET | `/api/v3/approvals/{approval_id}/preview` | `aura_client/lib/features/chat/data/server_approvals.dart:132` | — | — | called |  |
 | POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:922`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:519` (+1) | — | — | called |  |
 | POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:114`, `aura_client/lib/core/auth/token_manager.dart:710` | — | — | called |  |
@@ -296,8 +296,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/chat` | — | `aura_admin/src/components/platform/service-keys-panel.tsx:30`, `aura_admin/src/components/platform/service-keys-panel.tsx:34` | — | called |  |
 | POST | `/api/v3/chat/plan-feedback` | `aura_client/lib/features/chat/data/chat_repository.dart:83`, `aura_client/lib/features/chat/data/chat_repository.dart:1067` (+1) | — | — | called |  |
 | GET | `/api/v3/chat/runs/{run_id}` | — | — | — | none | to wire: server-run turns (ADR-072 WP-02) -- detach, follow, status and stop are backend-only until the cloud-session client work (WP-09); off by default behind AURA_SERVER_RUN_TURNS_ENABLED |
-| GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:554` | — | — | called |  |
-| POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:562` | — | — | called |  |
+| GET | `/api/v3/chat/runs/{run_id}/events` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:560` | — | — | called |  |
+| POST | `/api/v3/chat/runs/{run_id}/stop` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:568` | — | — | called |  |
 | POST | `/api/v3/chat/stream` | `aura_client/lib/core/ai/online_agents/llm_timeouts.dart:10`, `aura_client/lib/core/ai/online_agents/sse_agent_client.dart:40` (+4) | — | — | called |  |
 | GET | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
 | POST | `/api/v3/chats` | — | — | — | none | to wire: the app lists, pins, archives and renames chats locally (Drift) today; no screen calls the server list or the pin/archive/title routes yet (api/chats.py) |
@@ -317,21 +317,21 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | DELETE | `/api/v3/chats/{session_id}/files/{file_id}` | `aura_client/lib/core/ai/chat_files/chat_files.dart:149` | — | — | called |  |
 | POST | `/api/v3/chats/{session_id}/files/{file_id}/knowledge` | `aura_client/lib/core/ai/chat_files/chat_files.dart:156` | — | — | called |  |
 | GET | `/api/v3/client/update-policy` | `aura_client/lib/core/update/update_required.dart:74`, `aura_client/lib/core/update/update_required.dart:83` | — | — | called |  |
-| GET | `/api/v3/cloud/sessions` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:2`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:175` | — | — | called |  |
-| POST | `/api/v3/cloud/sessions` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:2`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:175` (+1) | — | — | called |  |
-| DELETE | `/api/v3/cloud/sessions/{session_id}` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:203` | — | — | called |  |
-| GET | `/api/v3/cloud/sessions/{session_id}` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:197` | — | — | called |  |
-| GET | `/api/v3/cloud/sessions/{session_id}/approvals` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:354` | — | — | called |  |
+| GET | `/api/v3/cloud/sessions` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:2`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:181` | — | — | called |  |
+| POST | `/api/v3/cloud/sessions` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:2`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:181` (+1) | — | — | called |  |
+| DELETE | `/api/v3/cloud/sessions/{session_id}` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:209` | — | — | called |  |
+| GET | `/api/v3/cloud/sessions/{session_id}` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:203` | — | — | called |  |
+| GET | `/api/v3/cloud/sessions/{session_id}/approvals` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:360` | — | — | called |  |
 | POST | `/api/v3/cloud/sessions/{session_id}/approvals/{approval_id}/reject` | — | — | — | none | to wire: ADR-072 cloud sessions. WP-03 is the record only (off by default, AURA_CLOUD_SESSIONS_ENABLED); the phone's new-session sheet and session list come with the client work package once server-run turns (WP-02) exist (api/cloud_sessions.py) |
-| POST | `/api/v3/cloud/sessions/{session_id}/archive` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:200` | — | — | called |  |
-| GET | `/api/v3/cloud/sessions/{session_id}/clone` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:219` | — | — | called |  |
-| POST | `/api/v3/cloud/sessions/{session_id}/clone` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:212` | — | — | called |  |
+| POST | `/api/v3/cloud/sessions/{session_id}/archive` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:206` | — | — | called |  |
+| GET | `/api/v3/cloud/sessions/{session_id}/clone` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:225` | — | — | called |  |
+| POST | `/api/v3/cloud/sessions/{session_id}/clone` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:218` | — | — | called |  |
 | GET | `/api/v3/cloud/sessions/{session_id}/files` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:199` | — | — | called |  |
 | GET | `/api/v3/cloud/sessions/{session_id}/files/content` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:161` | — | — | called |  |
 | POST | `/api/v3/cloud/sessions/{session_id}/files/undo` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:223` | — | — | called |  |
 | POST | `/api/v3/complete` | `aura_client/lib/core/ai/inline_completion_client.dart:9`, `aura_client/lib/core/ai/inline_completion_client.dart:25` | — | — | called |  |
 | DELETE | `/api/v3/engineering/cloud-consent` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:3` | — | — | called |  |
-| GET | `/api/v3/engineering/cloud-consent` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:3`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:277` | — | — | called |  |
+| GET | `/api/v3/engineering/cloud-consent` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:3`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:283` | — | — | called |  |
 | POST | `/api/v3/engineering/cloud-consent` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:3` | — | — | called |  |
 | DELETE | `/api/v3/engineering/consent` | `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:17`, `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:66` (+1) | — | — | called |  |
 | GET | `/api/v3/engineering/consent` | `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:17`, `aura_client/lib/core/ai/engineer/engineer_consent_repository.dart:66` (+2) | — | — | called |  |
@@ -447,7 +447,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/remote/sessions/{session_id}/files` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:212` | — | — | called |  |
 | GET | `/api/v3/remote/sessions/{session_id}/files/content` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:184` | — | — | called |  |
 | GET | `/api/v3/runtime/status` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:42`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:46` | — | — | called |  |
-| DELETE | `/api/v3/sessions/{session_id}` | `aura_client/lib/core/sync/remote_deletes.dart:96`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:203` | — | — | called |  |
+| DELETE | `/api/v3/sessions/{session_id}` | `aura_client/lib/core/sync/remote_deletes.dart:96`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:209` | — | — | called |  |
 | GET | `/api/v3/sessions/{session_id}/checkpoint` | `aura_client/lib/features/chat/data/session_client.dart:3` | — | — | called |  |
 | POST | `/api/v3/sessions/{session_id}/checkpoint` | `aura_client/lib/features/chat/data/session_client.dart:3` | — | — | called |  |
 | GET | `/api/v3/sessions/{session_id}/export` | `aura_client/lib/features/chat/data/session_client.dart:8` | — | — | called |  |

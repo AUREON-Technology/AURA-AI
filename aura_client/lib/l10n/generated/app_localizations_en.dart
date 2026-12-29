@@ -7768,6 +7768,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerStatusFailed => 'Failed';
 
   @override
+  String get engineerStatusStoppedEarly => 'Stopped early';
+
+  @override
   String get engineerStatusStopped => 'Stopped';
 
   @override
@@ -12429,6 +12432,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get codeReplyNone => 'This turn ended without an answer.';
+
+  @override
+  String codeStoppedEarlySteps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count steps weren\'t done',
+      one: '1 step wasn\'t done',
+      zero: 'Some of the work wasn\'t done',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeStoppedEarlyWithheld =>
+      'A result looked unsafe to read, so AURA left it out and stopped there.';
+
+  @override
+  String get codeStoppedEarlyLimit =>
+      'The time or tries for one turn ran out. Send a message to carry on.';
+
+  @override
+  String get codeStoppedEarlyUnfinished =>
+      'AURA couldn\'t get past a step. The answer above says what it needs.';
+
+  @override
+  String get codeCarryOnWithout => 'Carry on without it';
+
+  @override
+  String get codeCarryOnWithoutMessage =>
+      'Carry on with the rest of the work, without the result that was left out.';
 
   @override
   String get codeReviewChanges => 'Review changes';

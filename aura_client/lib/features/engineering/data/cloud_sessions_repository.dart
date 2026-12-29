@@ -120,6 +120,7 @@ class CloudSession {
     this.created = false,
     this.updatedAt,
     this.archived = false,
+    this.stoppedEarly,
     this.clone,
     this.run,
   });
@@ -138,6 +139,7 @@ class CloudSession {
         created: json['created'] == true,
         updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '')?.toLocal(),
         archived: json['archived_at'] != null,
+        stoppedEarly: json['stopped_early']?.toString(),
         clone: CloudClone.tryParse(json['clone']),
         run: CloudSessionRun.tryParse(json['run']),
       );
@@ -164,6 +166,10 @@ class CloudSession {
 
   /// The person archived it: it no longer holds its repository's slot.
   final bool archived;
+
+  /// Why the last turn left work undone while [status] is `done`: `withheld`, `limit` or `unfinished`;
+  /// null when it did not (and from an older server).
+  final String? stoppedEarly;
 
   /// The repository checkout's state; null until a clone was started (and from an older server).
   final CloudClone? clone;

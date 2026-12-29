@@ -20,6 +20,7 @@ import math
 import re
 import time
 import unicodedata
+from bisect import bisect_left
 from typing import Iterable, Sequence
 
 from ..domain.safety import GuardAction, GuardStage, GuardVerdict, Span, redact_spans
@@ -207,9 +208,13 @@ class EncodingGuard(Guard):
     )
     _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
+    @classmethod
+    def strip_invisible(cls, text: str) -> str:
+        """``text`` without invisible and control characters, every visible one as it was."""
+        return cls._CONTROL.sub("", cls._INVISIBLE.sub("", text))
+
     def _evaluate(self, text: str, *, stage: GuardStage, context: dict) -> GuardVerdict:
-        cleaned = self._INVISIBLE.sub("", text)
-        cleaned = self._CONTROL.sub("", cleaned)
+        cleaned = self.strip_invisible(text)
         # NFKC folds compatibility forms so "ｉｇｎｏｒｅ" and "ignore" reach later guards as the
         # same string -- without this, every downstream pattern is trivially bypassable.
         normalised = unicodedata.normalize("NFKC", cleaned)
@@ -298,6 +303,29 @@ class PromptInjectionGuard(Guard):
 
     def __init__(self, *, threshold: float = 0.6) -> None:
         self._threshold = threshold
+
+    def signal_lines(self, text: str) -> set[int]:
+        """The 0-based numbers of every line that any signal touches, however weak on its own.
+
+        The verdict reports the first match per pattern, which is enough to judge a text and not enough
+        to take the matched lines out of it: this finds all of them, and a match that runs over a line
+        break counts for each line it covers.
+        """
+        found: list[tuple[int, int]] = []
+        for pattern, _, _ in self._PATTERNS:
+            found += [m.span() for m in pattern.finditer(text)]
+        view = _arabic_view(text)
+        if view is not None:
+            normalised, index = view
+            for pattern, _, _ in self._ARABIC_PATTERNS:
+                found += [(index[m.start()], index[m.end() - 1] + 1) for m in pattern.finditer(normalised)]
+        breaks = [i for i, ch in enumerate(text) if ch == "\n"]
+        lines: set[int] = set()
+        for start, end in found:
+            # Leading whitespace a pattern allows (``^\s*system:``) belongs to no signal.
+            start += len(text[start:end]) - len(text[start:end].lstrip())
+            lines.update(range(bisect_left(breaks, start), bisect_left(breaks, max(start, end - 1)) + 1))
+        return lines
 
     def _evaluate(self, text: str, *, stage: GuardStage, context: dict) -> GuardVerdict:
         # Strongest weight per label, so five variants of "ignore previous" (in either language)

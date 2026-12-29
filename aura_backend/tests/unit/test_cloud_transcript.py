@@ -229,3 +229,29 @@ async def test_a_store_that_cannot_write_never_fails_the_turn(rig) -> None:
     run_id = await rig.turn(key, "Go")
     await rig.finish()
     assert (await rig.log.meta(run_id)).status == "done"
+
+
+class TestStoppedEarly:
+    """A turn that gave up on its plan ends as ``done``; the session must not read as finished."""
+
+    @staticmethod
+    def _session(*entries, status: str = "done") -> CloudSession:
+        payload = CloudSessionPayload(events=tuple(entries))
+        return CloudSession("s1", "u1", "o/r", status, T0, T0, T0, payload=payload)
+
+    def test_the_done_frame_s_word_is_kept_with_the_reply(self) -> None:
+        assert _reply([("done", {"stopped_early": "withheld"})])["stopped_early"] == "withheld"
+        assert "stopped_early" not in _reply([("done", {"stopped_early": None})])
+
+    def test_the_session_says_it_beside_a_status_older_apps_know(self) -> None:
+        early = _reply([("done", {"stopped_early": "limit"})])
+        shown = self._session(message_entry("r1", "go", T0), early).as_dict()
+        assert (shown["status"], shown["stopped_early"]) == ("done", "limit")
+
+    def test_only_the_newest_reply_of_a_session_at_rest_counts(self) -> None:
+        early = _reply([("done", {"stopped_early": "limit"})])
+        fine = {**_reply([("done", {})]), "id": "r2:reply"}
+        assert self._session(early, fine).as_dict()["stopped_early"] is None
+        assert self._session(early, message_entry("r2", "more", T0)).as_dict()["stopped_early"] is None
+        assert self._session(early, status="running").as_dict()["stopped_early"] is None
+        assert self._session().as_dict()["stopped_early"] is None

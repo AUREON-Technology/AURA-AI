@@ -40,6 +40,7 @@ __all__ = [
     "PERSONAL_DATA_TAG",
     "MAY_TAINT_TAG",
     "PUBLIC_WEB_OUTPUT_TAG",
+    "WORKSPACE_OUTPUT_TAG",
     "may_taint",
 ]
 
@@ -81,6 +82,13 @@ MAY_TAINT_TAG = "may_taint"
 #: set by ``tests/security/test_public_web_output_tag.py``: a tool that can reach the person's
 #: own data (``research_topic`` reads their documents too) must never carry it.
 PUBLIC_WEB_OUTPUT_TAG = "public_web_output"
+
+#: Marks a tool whose *whole* result is the plain text of the session's own workspace, line by line (a
+#: command's output, a diff). The output guard then leaves out the lines that read like instructions
+#: instead of withholding everything (ADR-006 amendment 2, ``SafetyPipeline.guard_workspace_result``).
+#: Pinned to an exact set by ``tests/security/test_workspace_output_guard.py``: never a tool that returns
+#: the web, a connected system or a forge, and never one that returns JSON (it is one line).
+WORKSPACE_OUTPUT_TAG = "workspace_output"
 
 
 def may_taint(spec: object) -> bool:
