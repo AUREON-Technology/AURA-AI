@@ -206,7 +206,8 @@ def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict
     (UX-TL-01). The outcome is read from the registry's own report of the call, never guessed."""
     tool = getattr(step, "tool", None)
     if not tool:
-        return {}
+        # Another agent's part has no tool, but how it ended matters: failed, or stopped by the person.
+        return {"error_kind": report.error_kind} if isinstance(report, _PartReport) else {}
     if running or report is None:
         return {"tool": tool, "outcome": "running"}
     ok = bool(getattr(report, "ok", False))
@@ -263,6 +264,8 @@ class StepEvent:
             frame["outcome"] = self.outcome or "running"
             if self.error_kind:
                 frame["error_kind"] = self.error_kind
+        elif self.error_kind:
+            frame["error_kind"] = self.error_kind
         return frame
 
 
@@ -575,7 +578,8 @@ class ExecutionEngine:
                 if step.kind in agents and gate is not None:
                     # An agent that stopped because the whole run is at a limit leaves the run nothing
                     # to replan with: say the limit, not that the part failed.
-                    blocked_reason = getattr(gate, "admit_generation", lambda _s: None)(step)
+                    # A reason the pass already stopped for (a message from the person) stands.
+                    blocked_reason = blocked_reason or getattr(gate, "admit_generation", lambda _s: None)(step)
 
             return updated
 

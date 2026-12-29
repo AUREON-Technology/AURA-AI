@@ -194,6 +194,9 @@ class RunBudgetGate:
         #: before the person is asked. Consulted like the token budget, along the whole chain, so a
         #: helper stops when the task as a whole is at its limit.
         self.over_task_limit: Callable[[], bool] | None = None
+        #: The tokens helpers of a divided task have used (ADR-090). They have limits of their own, so
+        #: they are not taken from what the agent that joins their work may use.
+        self.tokens_apart: Callable[[], int] | None = None
 
     def _stop_asked(self) -> bool:
         """Whether this run, or one it is a part of, was asked to stop; each that was is told that it
@@ -677,7 +680,8 @@ class AgenticExecutor:
             file authoring, answers), and never less than the planner's own count (KAN-194)."""
             ledger = current_turn_budget()
             # Text the provider re-used counts for little (ADR-089): the run sends its files each time.
-            return max(planner_tokens, ledger.usage.charged_tokens if ledger is not None else 0)
+            apart = gate.tokens_apart() if gate.tokens_apart is not None else 0
+            return max(planner_tokens, ledger.usage.charged_tokens - apart if ledger is not None else 0)
 
         gate.tokens_spent = spent
         tools_ms = 0.0

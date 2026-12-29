@@ -138,6 +138,26 @@ async def test_a_part_that_ends_on_the_task_limit_ends_the_run_there() -> None:
     assert outcome.blocked_reason == "task_limit_reached"
 
 
+@pytest.mark.asyncio
+async def test_a_part_that_fails_does_not_hide_that_the_person_wrote() -> None:
+    gate, asked = RunBudgetGate(AgentBudget()), {"n": 0}
+
+    def hold() -> bool:
+        asked["n"] += 1
+        return asked["n"] > 1
+
+    slow_failure = _Agents({"s2": PartFailed("no")})
+
+    async def handler(step: PlanStep, plan: Plan, progress: Any) -> str:
+        if step.id.value == "s2":
+            await asyncio.sleep(0.05)
+        return await slow_failure(step, plan, progress)
+
+    handler.agents_at_once = 3  # type: ignore[attr-defined]
+    outcome, _ = await _run(_plan(_step(1), _step(2), _step(3, 1)), handler, gate=gate, hold=hold)
+    assert outcome.blocked_reason == "redirected"
+
+
 def test_a_helpers_gate_stops_when_the_whole_task_is_at_its_limit() -> None:
     parent = RunBudgetGate(AgentBudget())
     child = RunBudgetGate(AgentBudget(), parent=parent)

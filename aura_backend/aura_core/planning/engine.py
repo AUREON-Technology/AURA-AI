@@ -577,7 +577,7 @@ class PlanningEngine:
 
     def _render_prompt(
         self, goal_text: str, tools: Sequence[Mapping[str, Any]], limit: int, cap: int,
-        authoring: bool = False, conversation: str = "", dividing: bool = False,
+        authoring: bool = False, conversation: str = "", parts: int = 0,
     ) -> Any:
         """Render ``task.plan_decomposition`` within ``cap`` characters (plus ``conversation``, which is
         bounded on its own and never takes the tools' room).
@@ -587,7 +587,7 @@ class PlanningEngine:
         to the goal.
         """
         variables = {"max_steps": str(limit), "authoring": "true" if authoring else "",
-                     "dividing": "true" if dividing else ""}
+                     "dividing": str(parts) if parts else ""}
         base = len(self._prompts.render(
             "task.plan_decomposition", {"goal": "", "tools": "", **variables}
         ).text)
@@ -621,6 +621,7 @@ class PlanningEngine:
         authoring: bool = False,
         skip_model: bool = False,
         dividing: bool = False,
+        parts_left: int = MAX_PARTS,
     ) -> Plan:
         """Decompose a goal into a step DAG.
 
@@ -662,7 +663,8 @@ class PlanningEngine:
         if workbench is not None:
             cap = max(cap, _WORKBENCH_PROMPT_CHARS)
         rendered = self._render_prompt(
-            _goal_text(goal), available_tools, limit, cap, authoring, goal.conversation, dividing,
+            _goal_text(goal), available_tools, limit, cap, authoring, goal.conversation,
+            parts_left if dividing else 0,
         )
         job = Message.user(rendered.text)
 
@@ -705,7 +707,7 @@ class PlanningEngine:
                 authoring=authoring, dividing=dividing,
             )
             if any(step.kind is StepKind.DELEGATE for step in steps):
-                steps = self._divided(steps[:limit])
+                steps = self._divided(steps[:limit], parts_left)
                 if not steps:
                     logger.info("a divided plan could not run in parallel; planning it as one agent's work")
                     whole = await self.plan(
@@ -799,11 +801,11 @@ class PlanningEngine:
         return plan
 
     @staticmethod
-    def _divided(steps: list[PlanStep]) -> list[PlanStep]:
+    def _divided(steps: list[PlanStep], most: int) -> list[PlanStep]:
         """``steps`` in an order in which no two agents hold one file and nobody works beside a half-written
         tree (:func:`~aura_core.domain.parts.arrange`), or ``[]`` when dividing them gains nothing."""
         try:
-            arranged = arrange(steps)
+            arranged = arrange(steps, most=most)
         except PlanningError as exc:
             logger.info("a divided plan was refused", extra={"reason": exc.message})
             return []
@@ -1046,13 +1048,14 @@ class PlanningEngine:
             extra["authoring"] = True
         parts = [s for s in plan.steps if s.kind is StepKind.DELEGATE]
         waiting = [s for s in parts if s.status not in (StepStatus.SUCCEEDED, StepStatus.FAILED)]
+        parts_left = MAX_PARTS - len(parts) + len(waiting)
         if (
             plan.dividing and not any(s.status is StepStatus.FAILED for s in parts)
-            and (waiting or not parts) and MAX_PARTS - len(parts) + len(waiting) >= 2
+            and (waiting or not parts) and parts_left >= 2
         ):
             # Parts nobody has started (the person changed the task) may be given out again. A part that
             # failed twice is the main agent's, and so is what is left once every part is done.
-            extra["dividing"] = True
+            extra.update(dividing=True, parts_left=parts_left)
         fresh = await self.plan(
             revised_goal,
             available_tools=available_tools,
@@ -1065,9 +1068,11 @@ class PlanningEngine:
         # References follow the renumbering -- `depends_on` and the `${sN.output}` data-flow
         # tokens alike -- or a new step would be fed a preserved step's output instead.
         offset = max(
-            (int(m.group(1)) for s in completed if (m := _CANONICAL_STEP_ID.match(s.id.value))),
+            (int(m.group(1)) for s in (plan.steps if parts else completed)
+             if (m := _CANONICAL_STEP_ID.match(s.id.value))),
             default=0,
         )
+        offset = max(offset, plan.ids_used)
         mapping = {
             step.id.value: f"s{offset + i + 1}" for i, step in enumerate(fresh.steps)
         }
@@ -1093,7 +1098,9 @@ class PlanningEngine:
             steps=[*completed, *renumbered], reason=reason,
             generation_tokens=fresh.generation_tokens,
         )
-        return revised if fresh.dividing or not plan.dividing else replace(revised, dividing=False)
+        if not (parts or plan.dividing or plan.ids_used):
+            return revised
+        return replace(revised, dividing=fresh.dividing, ids_used=offset + len(renumbered))
 
     @staticmethod
     def goal_from_message(

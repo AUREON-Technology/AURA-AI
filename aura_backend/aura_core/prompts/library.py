@@ -480,7 +480,7 @@ Rules:
   Never put file contents in a plan. A generate step is only for files: to summarise, explain or
   answer in text, use a respond step (or just answer), never a generate step with no path.
 {{/authoring}}{{#dividing}}- You lead helper agents. "delegate" is also a valid kind on this turn: it gives one part of the goal
-  to a helper. Up to three helpers work at the same time, and one goal may have six parts at most.
+  to a helper. Up to three helpers work at the same time, and this plan may have {{dividing}} parts at most.
   Delegate only when at least two sizeable parts need nothing from each other and share no file.
   Otherwise delegate nothing: a small goal, one file, or work where each piece builds on the last is
   done sooner and better by you alone.

@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from aura_core.domain.parts import PART_OWN_TOOLS
+from aura_core.kernel.turn_scope import turn_lookup_scope
 from aura_core.llm.providers.echo import ScriptedTurn
 from aura_core.llm.workload import current_workload
 
@@ -208,3 +210,14 @@ async def test_a_part_that_waits_for_a_free_agent_is_shown_from_the_start(divide
     parts = [f["part"] for f in frames_of(frames, "step") if f.get("part")]
     assert parts[0]["waiting"] == [{"step_id": "s4", "title": "Part job-d"}] and parts[-1]["waiting"] == []
     assert frames_of(frames, "done")[0]["parts"]["done"] == 4
+
+
+async def test_an_answer_may_say_what_helpers_wrote(divided: Any) -> None:
+    container = await divided(Models([TWO], PARTS))
+    claim = ("I've created a.py for you.", (), (), ())
+    with turn_lookup_scope() as lookups:
+        assert container.kernel._is_unbacked_claim(*claim)
+        lookups.parts = SimpleNamespace(wrote=False)
+        assert container.kernel._is_unbacked_claim(*claim)
+        lookups.parts.wrote = True
+        assert not container.kernel._is_unbacked_claim(*claim)

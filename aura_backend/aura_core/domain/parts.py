@@ -210,18 +210,18 @@ def can_overlap(steps: Sequence[Any]) -> bool:
     )
 
 
-def arrange(steps: Sequence[Any]) -> list[Any]:
+def arrange(steps: Sequence[Any], *, most: int = MAX_PARTS) -> list[Any]:
     """``steps`` in an order that can run, with the waits that keep agents out of each other's way:
 
     * a part waits for every step of the main agent before it, and the main agent's next step waits for
       every part before it;
     * a part that writes a file an earlier part writes waits for that one.
 
-    Raises :class:`PlanningError` for more than :data:`MAX_PARTS` parts or one that cannot be read."""
+    Raises :class:`PlanningError` for more than ``most`` parts or one that cannot be read."""
     ordered = _in_order(steps)
     parts = {s.id: PartSpec.of(s.arguments) for s in ordered if _is_part(s)}
-    if len(parts) > MAX_PARTS:
-        raise PlanningError(f"a task may have at most {MAX_PARTS} parts", details={"reason": "too_many_parts"})
+    if len(parts) > most:
+        raise PlanningError(f"a task may have at most {most} parts here", details={"reason": "too_many_parts"})
     out: list[Any] = []
     for index, step in enumerate(ordered):
         waits = dict.fromkeys(step.depends_on)

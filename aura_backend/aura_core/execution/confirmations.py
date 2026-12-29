@@ -619,6 +619,7 @@ def _plan_to_dict(plan: Plan) -> dict[str, Any]:
         "max_steps": plan.max_steps,
         "generation_tokens": plan.generation_tokens,
         "dividing": plan.dividing,
+        "ids_used": plan.ids_used,
     }
 
 
@@ -658,6 +659,7 @@ def _plan_from_dict(data: Mapping[str, Any]) -> Plan:
     created = _dt(data.get("created_at"))
     if created is not None:
         kwargs["created_at"] = created
+    kwargs["ids_used"] = int(data.get("ids_used") or 0)
     if data.get("dividing"):
         # Only an agent that writes files divides its task (ADR-090), so the one says the other.
         kwargs.update(dividing=True, authoring=True)

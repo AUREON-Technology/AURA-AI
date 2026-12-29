@@ -214,6 +214,9 @@ class Plan:
     #: The planner may give parts to helper agents (ADR-090). Carried so a replan may still do so, as long
     #: as no part has failed.
     dividing: bool = False
+    #: The highest step number a divided plan has used so far. New steps are numbered after it, because a
+    #: part's row on the person's screen is known by its step: another step must not take its place.
+    ids_used: int = 0
 
     def __post_init__(self) -> None:
         ids = [s.id for s in self.steps]

@@ -4270,6 +4270,9 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
             return False
         if any(t.ok and t.allowed and t.side_effecting for t in tools):
             return False
+        lookups = current_turn_lookups()
+        if lookups is not None and lookups.parts is not None and lookups.parts.wrote:
+            return False  # a helper of this turn wrote files (ADR-090)
         return claims_completed_action(answer)
 
     def _resolved_agent_id(self, request: TurnRequest) -> str:

@@ -108,6 +108,26 @@ class TestThePlan:
         await engine.replan(plan, reason="go on", available_tools=TOOLS)
         assert ("You lead helper agents" in router.prompts[-1]) is again
 
+    async def test_no_step_takes_the_place_of_a_part_that_was_not_done(self) -> None:
+        engine, _ = planner([delegate("s1", "a.py"), delegate("s2", "b.py")], [command("s1")], [command("s1")])
+        plan = await self.plan(engine)
+        plan = plan.with_steps([plan.steps[0].succeeded("ok", 1.0), plan.steps[1].failed("part_stopped", 1.0)])
+        plan = await engine.replan(plan, reason="x", available_tools=TOOLS)
+        assert [s.id.value for s in plan.steps] == ["s1", "s3"]
+        plan = plan.with_steps([plan.steps[1].failed("exit_code", 1.0)])
+        plan = _plan_from_dict(json.loads(json.dumps(_plan_to_dict(plan))))
+        plan = await engine.replan(plan, reason="x", available_tools=TOOLS)
+        assert [s.id.value for s in plan.steps] == ["s1", "s4"]
+
+    async def test_parts_done_before_count_towards_the_most_a_task_may_have(self) -> None:
+        six = [delegate(f"s{i}", f"{i}.py") for i in range(1, 7)]
+        engine, router = planner(six, six, [command("s1")])
+        plan = await self.plan(engine)
+        plan = plan.with_steps([s.succeeded("ok", 1.0) for s in plan.steps[:3]])
+        plan = await engine.replan(plan, reason="the person changed it", available_tools=TOOLS)
+        assert "may have 3 parts at most" in router.prompts[1]
+        assert sum(s.kind is StepKind.DELEGATE for s in plan.steps) == 3
+
     async def test_a_held_plan_still_knows_it_was_divided(self) -> None:
         engine, _ = planner([delegate("s1", "a.py"), delegate("s2", "b.py")])
         plan = await self.plan(engine)
