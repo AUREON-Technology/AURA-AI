@@ -6243,6 +6243,84 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notifUnknownMessage => 'حدّث التطبيق عشان تشوف التفاصيل.';
 
   @override
+  String get notifAgentPausedTitle => 'وكيل اتوقف مؤقتًا';
+
+  @override
+  String get notifAgentPausedMessage =>
+      'فشل كذا مرة ورا بعض، فبطّل يشتغل لوحده.';
+
+  @override
+  String get notifChatReplyTitle => 'رد جديد';
+
+  @override
+  String get notifChatReplyMessage => 'AURA ردّ في جلسة على جهازك.';
+
+  @override
+  String get notifSessionFinishedTitle => 'الجلسة خلصت';
+
+  @override
+  String get notifSessionFinishedMessage => 'افتحها عشان تشوف اللي اتعمل.';
+
+  @override
+  String get notifSessionFailedTitle => 'الجلسة فشلت';
+
+  @override
+  String get notifSessionFailedMessage => 'افتحها عشان تعرف إيه اللي حصل.';
+
+  @override
+  String get notifMembershipEndedTitle => 'إنت مبقتش في الفريق';
+
+  @override
+  String get notifMembershipEndedMessage =>
+      'مهامك اللي كانت مستنية وبتستخدم الفريق اتلغت.';
+
+  @override
+  String get alertsOff => 'التنبيهات مقفولة على الموبايل ده.';
+
+  @override
+  String get alertsTurnOn => 'شغّل التنبيهات';
+
+  @override
+  String get alertsOn => 'التنبيهات شغالة على الموبايل ده.';
+
+  @override
+  String get alertsSendTest => 'ابعت تنبيه تجربة';
+
+  @override
+  String get alertsWaiting =>
+      'الموبايل جاهز، بس AURA لسه مش بيبعت تنبيهات. بتظهر جوه التطبيق.';
+
+  @override
+  String get alertsNotRegistered =>
+      'التنبيهات مسموح بيها، بس معرفناش نوصل لـ AURA عشان نظبطها.';
+
+  @override
+  String get alertsTestSent => 'اتبعت تنبيه تجربة.';
+
+  @override
+  String get alertsTestTooSoon => 'لسه باعتين واحد حالًا. استنى كام ثانية.';
+
+  @override
+  String get alertsTestFailed => 'معرفناش نبعت تنبيه التجربة. جرّب تاني.';
+
+  @override
+  String get alertsAll => 'كل التنبيهات على موبايلاتك';
+
+  @override
+  String get alertsAllHelp =>
+      'لو قفلتها كل حاجة هتفضل جوه التطبيق ومش هيوصل حاجة لموبايلاتك.';
+
+  @override
+  String get alertsReplies => 'الردود';
+
+  @override
+  String get alertsRepliesHelp => 'AURA ردّ في جلسة على جهازك.';
+
+  @override
+  String get alertsSwitchedOff =>
+      'الموبايل جاهز. إنت قافل كل التنبيهات من تحت.';
+
+  @override
   String get coreEngineerWorkspaceStart => 'شغّل';
 
   @override
@@ -12354,82 +12432,4 @@ class AppLocalizationsAr extends AppLocalizations {
   String usageCodingTokens(String used, String allowed) {
     return 'رموز البرمجة: $used من $allowed';
   }
-
-  @override
-  String get notifAgentPausedTitle => 'وكيل اتوقف مؤقتًا';
-
-  @override
-  String get notifAgentPausedMessage =>
-      'فشل كذا مرة ورا بعض، فبطّل يشتغل لوحده.';
-
-  @override
-  String get notifChatReplyTitle => 'رد جديد';
-
-  @override
-  String get notifChatReplyMessage => 'AURA ردّ في جلسة على جهازك.';
-
-  @override
-  String get notifSessionFinishedTitle => 'الجلسة خلصت';
-
-  @override
-  String get notifSessionFinishedMessage => 'افتحها عشان تشوف اللي اتعمل.';
-
-  @override
-  String get notifSessionFailedTitle => 'الجلسة فشلت';
-
-  @override
-  String get notifSessionFailedMessage => 'افتحها عشان تعرف إيه اللي حصل.';
-
-  @override
-  String get notifMembershipEndedTitle => 'إنت مبقتش في الفريق';
-
-  @override
-  String get notifMembershipEndedMessage =>
-      'مهامك اللي كانت مستنية وبتستخدم الفريق اتلغت.';
-
-  @override
-  String get alertsOff => 'التنبيهات مقفولة على الموبايل ده.';
-
-  @override
-  String get alertsTurnOn => 'شغّل التنبيهات';
-
-  @override
-  String get alertsOn => 'التنبيهات شغالة على الموبايل ده.';
-
-  @override
-  String get alertsSendTest => 'ابعت تنبيه تجربة';
-
-  @override
-  String get alertsWaiting =>
-      'الموبايل جاهز، بس AURA لسه مش بيبعت تنبيهات. بتظهر جوه التطبيق.';
-
-  @override
-  String get alertsNotRegistered =>
-      'التنبيهات مسموح بيها، بس معرفناش نوصل لـ AURA عشان نظبطها.';
-
-  @override
-  String get alertsTestSent => 'اتبعت تنبيه تجربة.';
-
-  @override
-  String get alertsTestTooSoon => 'لسه باعتين واحد حالًا. استنى كام ثانية.';
-
-  @override
-  String get alertsTestFailed => 'معرفناش نبعت تنبيه التجربة. جرّب تاني.';
-
-  @override
-  String get alertsAll => 'كل التنبيهات على موبايلاتك';
-
-  @override
-  String get alertsAllHelp =>
-      'لو قفلتها كل حاجة هتفضل جوه التطبيق ومش هيوصل حاجة لموبايلاتك.';
-
-  @override
-  String get alertsReplies => 'الردود';
-
-  @override
-  String get alertsRepliesHelp => 'AURA ردّ في جلسة على جهازك.';
-
-  @override
-  String get alertsSwitchedOff =>
-      'الموبايل جاهز. إنت قافل كل التنبيهات من تحت.';
 }

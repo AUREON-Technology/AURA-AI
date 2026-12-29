@@ -185,6 +185,8 @@ COVERED = {
         "TestRemoteControl::test_bob_cannot_command_alices_session",
     ("DELETE", "/api/v3/push/devices/{device_id}"):
         "TestPushDevices::test_bob_cannot_remove_alices_push_device",
+    ("POST", "/api/v3/push/devices/{device_id}/test"):
+        "TestPushDevices::test_bob_cannot_send_a_test_alert_to_alices_phone",
     ("DELETE", "/api/v3/knowledge/documents/{document_id}"):
         "TestKnowledgeDocuments::test_bob_cannot_delete_alices_document",
     ("GET", "/api/v3/knowledge/documents/{document_id}"):
@@ -956,6 +958,26 @@ class TestPushDevices:
             "Bob can tell Alice's device id from a missing one")
         assert [d.device_id for d in still] == ["alice-phone"], "Bob's delete removed Alice's device"
         assert mine.json() == {"removed": True}
+
+    def test_bob_cannot_send_a_test_alert_to_alices_phone(self, container) -> None:
+        from fastapi.testclient import TestClient
+
+        from aura_core.adapters.push_memory import RecordingPushSender
+
+        container.push_notifier._sender = sender = RecordingPushSender()
+        with TestClient(_app(container)) as client:
+            client.post(
+                "/api/v3/push/devices", headers=AUTH_A,
+                json={"device_id": "alice-phone", "token": "tok-alice-1234567890", "platform": "android"},
+            )
+            theirs = client.post("/api/v3/push/devices/alice-phone/test", headers=AUTH_B)
+            missing = client.post("/api/v3/push/devices/no-such-device/test", headers=AUTH_B)
+            assert sender.sent == [], "Bob's request reached Alice's phone"
+            mine = client.post("/api/v3/push/devices/alice-phone/test", headers=AUTH_A)
+
+        assert theirs.json() == missing.json() == {"status": "not_registered"}, (
+            "Bob can tell Alice's device id from a missing one")
+        assert mine.json() == {"status": "sent"} and len(sender.sent) == 1
 
 
 class TestApprovals:

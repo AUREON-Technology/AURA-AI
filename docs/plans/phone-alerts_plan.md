@@ -25,8 +25,8 @@ switch is named `AURA_PUSH_ENABLED`.
    `aura_push_sends_total{kind,outcome}`; the 20 s limit is per person *and* session or build; an approval alert expires
    with the approval; a token from another Firebase project is forgotten.
 3. **Session details** (fix 7). `approval_pending` inbox rows carry `session_kind`, `link_id` and `task_id`.
-4. **Cloud endings** (fix 8). `CloudSessionTurnStatus` tells the container when a turn ends a session `done` or
-   `failed`; the inbox row and the alert carry `session_kind: cloud`. A turn the person stopped, or one that waits for
+4. **Cloud endings** (fix 8). `AnnouncedTurnStatus` (`tools/cloud_session_alerts.py`), around the turn hooks the code
+   sessions work is changing, tells the container when a turn ends a session `done` or `failed`; the inbox row and the alert carry `session_kind: cloud`. A turn the person stopped, or one that waits for
    approval, is not announced as finished.
 5. **Test alert** (fix 4). `POST /api/v3/push/devices/{device_id}/test` sends one alert to that device of the caller and
    nobody else, at most one per 10 s.

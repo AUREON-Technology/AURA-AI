@@ -934,11 +934,11 @@ class Container:
             if self.settings.cloud_sessions.enabled:  # audit S3: a finished turn moves the session off "running"
                 from .tools.cloud_session_turns import CloudSessionTurnStatus
 
-                session_status = CloudSessionTurnStatus(
-                    self.cloud_sessions, self.clock.now, on_ended=self._announce_cloud_session_end)
+                session_status = CloudSessionTurnStatus(self.cloud_sessions, self.clock.now)
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
-                clock=self.clock.now, telemetry=self.cloud_telemetry, session_status=session_status,
+                clock=self.clock.now, telemetry=self.cloud_telemetry,
+                session_status=self._announced(session_status),
             )
         # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
         self.cloud_retention = self._build_cloud_retention()
@@ -2737,6 +2737,14 @@ class Container:
             session_resolver=self._push_session_kind, language_cache=self.cache_backend,
             metrics=self.metrics,
         )
+
+    def _announced(self, session_status: Any) -> Any:
+        """The cloud sessions' turn hooks, with the end of a session told to its owner."""
+        if session_status is None:
+            return None
+        from .tools.cloud_session_alerts import AnnouncedTurnStatus
+
+        return AnnouncedTurnStatus(session_status, self.cloud_sessions, self._announce_cloud_session_end)
 
     async def _announce_cloud_session_end(self, owner_id: str, session_id: str, status: str) -> None:
         """Tell the person a cloud session's turn finished or failed, in the inbox and on their phone.

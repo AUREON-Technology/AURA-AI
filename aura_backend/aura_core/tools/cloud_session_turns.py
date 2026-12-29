@@ -14,15 +14,13 @@ Rules:
   ``waiting_approval`` for a turn that ended holding calls for approval. Any other status is left
   as it is -- ``waiting_approval``, ``expired`` and ``stopped`` are written by ``approval_holds``
   and must not be overwritten by the turn's own end.
-* A session a turn has just moved to ``done`` or ``failed`` is announced through ``on_ended``, so a
-  person who closed the app learns of it. A stop was their own doing, and a held call has its own alert.
 * A turn whose session key is not a cloud session of that owner (an ordinary chat) is a no-op.
 * **Never raises**: bookkeeping must not fail or delay a turn.
 """
 
 from __future__ import annotations
 
-from typing import Any, Awaitable, Callable
+from typing import Any, Callable
 
 from ..observability.logging import get_logger
 
@@ -34,7 +32,6 @@ _OUTCOME_TO_STATUS = {
     "done": "done", "failed": "failed", "interrupted": "failed", "stopped": "stopped",
     "waiting_approval": "waiting_approval",
 }
-_ANNOUNCED = ("done", "failed")
 _RESTARTABLE = ("done", "failed", "stopped", "waiting_approval")
 
 
@@ -44,14 +41,9 @@ def session_status_for_outcome(outcome: str) -> str | None:
 
 
 class CloudSessionTurnStatus:
-    def __init__(
-        self, store: Any, clock: Callable[[], Any], *,
-        on_ended: Callable[[str, str, str], Awaitable[None]] | None = None,
-    ) -> None:
+    def __init__(self, store: Any, clock: Callable[[], Any]) -> None:
         self._store = store
         self._clock = clock
-        #: ``(owner_id, session_id, status)``, called once a turn has ended the session.
-        self._on_ended = on_ended
 
     @staticmethod
     def _split(owner_id: str, session_key: str | None) -> str | None:
@@ -68,30 +60,18 @@ class CloudSessionTurnStatus:
         target = session_status_for_outcome(outcome)
         if target is None:
             return
-        moved = await self._move(owner_id, session_key, lambda current: target if current == "running" else None)
-        if moved is None or target not in _ANNOUNCED or self._on_ended is None:
-            return
-        try:
-            await self._on_ended(owner_id, moved, target)
-        except Exception:
-            logger.debug("could not announce a cloud session's end", exc_info=True)
+        await self._move(owner_id, session_key, lambda current: target if current == "running" else None)
 
-    async def _move(
-        self, owner_id: str, session_key: str | None, decide: Callable[[str], str | None],
-    ) -> str | None:
-        """The session's id when its status was changed, else ``None``."""
+    async def _move(self, owner_id: str, session_key: str | None, decide: Callable[[str], str | None]) -> None:
         session_id = self._split(owner_id, session_key)
         if session_id is None:
-            return None
+            return
         try:
             found = await self._store.get(owner_id, session_id)
             if found is None:
-                return None
+                return
             status = decide(found.status)
-            if status is None:
-                return None
-            await self._store.update(owner_id, session_id, at=self._clock(), status=status)
-            return session_id
+            if status is not None:
+                await self._store.update(owner_id, session_id, at=self._clock(), status=status)
         except Exception:
             logger.debug("could not move a cloud session's status", exc_info=True)
-            return None
