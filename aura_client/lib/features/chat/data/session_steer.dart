@@ -15,7 +15,7 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 /// The most a running turn takes in one message (`RedirectRequest.instruction`).
 const kSteerMaxChars = 1000;
 
-/// Sends a message to the turn running in one session.
+/// Sends a message to the turn running in one session, or stops one part of it.
 class SteerClient {
   const SteerClient(this._api);
 
@@ -32,6 +32,14 @@ class SteerClient {
     final count = decoded['turns_redirected'];
     return decoded['redirected'] == true || (count is num && count > 0);
   }
+
+  /// Stops the helper agent that does one part of the task running in [sessionId]; the others go on.
+  /// How the part ended comes with the turn's own frames.
+  Future<void> stopPart({required String sessionId, required String stepId}) => _api.json(
+        method: 'POST',
+        path: '/api/v3/agents/stop-part',
+        body: {'step_id': stepId, 'session_id': sessionId},
+      );
 }
 
 final steerClientProvider = Provider<SteerClient>((ref) => SteerClient(ref.read(auraApiClientProvider)));

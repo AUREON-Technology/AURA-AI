@@ -20854,6 +20854,186 @@ abstract class AppLocalizations {
   /// **'Carry on with the rest of the work, without the result that was left out.'**
   String get codeCarryOnWithoutMessage;
 
+  /// Card under a task divided between agents that used what one task may use: heading
+  ///
+  /// In en, this message translates to:
+  /// **'This task has reached its limit'**
+  String get codeStoppedEarlyTask;
+
+  /// The same card: what happened, and what going on costs
+  ///
+  /// In en, this message translates to:
+  /// **'What is ready is saved, and nothing else is running. Going on uses more of today\'s allowance.'**
+  String get codeStoppedEarlyTaskText;
+
+  /// The same card after Keep what's ready was chosen
+  ///
+  /// In en, this message translates to:
+  /// **'What is ready is kept. Send a message whenever you want the rest.'**
+  String get codeStoppedEarlyTaskKept;
+
+  /// Button on the task limit card: goes on with the parts that are not done
+  ///
+  /// In en, this message translates to:
+  /// **'Finish the rest'**
+  String get codeFinishTheRest;
+
+  /// The message the Finish the rest button sends
+  ///
+  /// In en, this message translates to:
+  /// **'Finish the parts of the task that aren\'t done yet, then join everything and run the tests.'**
+  String get codeFinishTheRestMessage;
+
+  /// Button on the task limit card: goes no further
+  ///
+  /// In en, this message translates to:
+  /// **'Keep what\'s ready'**
+  String get codeKeepWhatIsReady;
+
+  /// Heading of the agents card while helpers work
+  ///
+  /// In en, this message translates to:
+  /// **'{running, plural, =1{1 of {total} parts running} other{{running} of {total} parts running}}'**
+  String codeAgentsRunning(int running, int total);
+
+  /// Heading of the agents card when no helper is running
+  ///
+  /// In en, this message translates to:
+  /// **'{total, plural, other{{done} of {total} parts done}}'**
+  String codeAgentsDone(int done, int total);
+
+  /// Under the bar on the agents card: how much of what one task may use is used
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% of this task\'s limit'**
+  String codeAgentsLimitUsed(int percent);
+
+  /// A part of the task that no agent has started yet
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for its turn'**
+  String get codeAgentWaiting;
+
+  /// A part that was never started before the turn ended
+  ///
+  /// In en, this message translates to:
+  /// **'Not started'**
+  String get codeAgentNotStarted;
+
+  /// A finished part that only read and reported
+  ///
+  /// In en, this message translates to:
+  /// **'Report is ready'**
+  String get codeAgentReported;
+
+  /// A part whose agent failed
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished'**
+  String get codeAgentFailed;
+
+  /// A part whose agent failed twice
+  ///
+  /// In en, this message translates to:
+  /// **'Failed once, then tried again on a stronger model. Not finished'**
+  String get codeAgentFailedTwice;
+
+  /// A part the person stopped
+  ///
+  /// In en, this message translates to:
+  /// **'You stopped this part'**
+  String get codeAgentStopped;
+
+  /// Part sheet: which model does it
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get codeAgentModel;
+
+  /// Part sheet: how hard the part is and why
+  ///
+  /// In en, this message translates to:
+  /// **'Why this model'**
+  String get codeAgentWhy;
+
+  /// How hard a part is
+  ///
+  /// In en, this message translates to:
+  /// **'Simple'**
+  String get codeAgentSimple;
+
+  /// How hard a part is
+  ///
+  /// In en, this message translates to:
+  /// **'A lot to read'**
+  String get codeAgentReading;
+
+  /// How hard a part is
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get codeAgentMedium;
+
+  /// How hard a part is
+  ///
+  /// In en, this message translates to:
+  /// **'Hard'**
+  String get codeAgentHard;
+
+  /// Part sheet: the files this agent may write
+  ///
+  /// In en, this message translates to:
+  /// **'May change'**
+  String get codeAgentMayChange;
+
+  /// Part sheet: an agent with no files of its own
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing. It only reads and reports.'**
+  String get codeAgentReadsOnly;
+
+  /// Part sheet: what the main agent asked for
+  ///
+  /// In en, this message translates to:
+  /// **'Asked to'**
+  String get codeAgentAskedTo;
+
+  /// Part sheet: the agent's finished steps
+  ///
+  /// In en, this message translates to:
+  /// **'What it did'**
+  String get codeAgentWork;
+
+  /// Part sheet: why a part was not finished
+  ///
+  /// In en, this message translates to:
+  /// **'How it ended'**
+  String get codeAgentEnded;
+
+  /// Part sheet: stops this agent alone
+  ///
+  /// In en, this message translates to:
+  /// **'Stop this part'**
+  String get codeAgentStop;
+
+  /// Part sheet: the stop was sent
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping…'**
+  String get codeAgentStopping;
+
+  /// Part sheet: what stopping one part does
+  ///
+  /// In en, this message translates to:
+  /// **'The other parts go on.'**
+  String get codeAgentStopNote;
+
+  /// Part sheet: the stop did not reach the server
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t stop it. Try again.'**
+  String get codeAgentStopFailed;
+
   /// Button on the result card: opens every change
   ///
   /// In en, this message translates to:

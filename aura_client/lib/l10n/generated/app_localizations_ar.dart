@@ -12636,6 +12636,120 @@ class AppLocalizationsAr extends AppLocalizations {
       'كمّل باقي الشغل من غير النتيجة اللي اتسابت.';
 
   @override
+  String get codeStoppedEarlyTask => 'المهمة دي وصلت لحدها';
+
+  @override
+  String get codeStoppedEarlyTaskText =>
+      'اللي خلص محفوظ، ومفيش حاجة شغالة دلوقتي. لو كمّلنا هنستخدم أكتر من المتاح ليك النهارده.';
+
+  @override
+  String get codeStoppedEarlyTaskKept =>
+      'اللي خلص متساب زي ما هو. ابعت رسالة وقت ما تحب نكمّل الباقي.';
+
+  @override
+  String get codeFinishTheRest => 'كمّل الباقي';
+
+  @override
+  String get codeFinishTheRestMessage =>
+      'كمّل الأجزاء اللي لسه ماخلصتش في المهمة، وبعدها اجمع كل حاجة وشغّل الاختبارات.';
+
+  @override
+  String get codeKeepWhatIsReady => 'سيب اللي خلص بس';
+
+  @override
+  String codeAgentsRunning(int running, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      running,
+      locale: localeName,
+      other: '$running أجزاء شغالين من $total',
+      two: 'جزئين شغالين من $total',
+      one: 'جزء واحد شغال من $total',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeAgentsDone(int done, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: 'خلص $done من $total أجزاء',
+      two: 'خلص $done من جزئين',
+      one: 'خلص $done من جزء واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeAgentsLimitUsed(int percent) {
+    return '$percent% من حد المهمة دي';
+  }
+
+  @override
+  String get codeAgentWaiting => 'مستني دوره';
+
+  @override
+  String get codeAgentNotStarted => 'ما بدأش';
+
+  @override
+  String get codeAgentReported => 'التقرير جاهز';
+
+  @override
+  String get codeAgentFailed => 'ماخلصش';
+
+  @override
+  String get codeAgentFailedTwice =>
+      'ماخلصش من أول مرة، واتجرب تاني على موديل أقوى، وبرضه ماخلصش';
+
+  @override
+  String get codeAgentStopped => 'إنت وقّفت الجزء ده';
+
+  @override
+  String get codeAgentModel => 'الموديل';
+
+  @override
+  String get codeAgentWhy => 'ليه الموديل ده';
+
+  @override
+  String get codeAgentSimple => 'بسيط';
+
+  @override
+  String get codeAgentReading => 'قراية كتير';
+
+  @override
+  String get codeAgentMedium => 'متوسط';
+
+  @override
+  String get codeAgentHard => 'صعب';
+
+  @override
+  String get codeAgentMayChange => 'يقدر يغيّر';
+
+  @override
+  String get codeAgentReadsOnly => 'ولا حاجة. بيقرا ويكتب تقرير بس.';
+
+  @override
+  String get codeAgentAskedTo => 'المطلوب منه';
+
+  @override
+  String get codeAgentWork => 'عمل إيه';
+
+  @override
+  String get codeAgentEnded => 'انتهى إزاي';
+
+  @override
+  String get codeAgentStop => 'وقّف الجزء ده';
+
+  @override
+  String get codeAgentStopping => 'بيقف…';
+
+  @override
+  String get codeAgentStopNote => 'باقي الأجزاء هتكمّل.';
+
+  @override
+  String get codeAgentStopFailed => 'ماقدرناش نوقفه. جرّب تاني.';
+
+  @override
   String get codeReviewChanges => 'راجع التغييرات';
 
   @override

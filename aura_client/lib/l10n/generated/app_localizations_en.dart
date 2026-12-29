@@ -12587,6 +12587,117 @@ class AppLocalizationsEn extends AppLocalizations {
       'Carry on with the rest of the work, without the result that was left out.';
 
   @override
+  String get codeStoppedEarlyTask => 'This task has reached its limit';
+
+  @override
+  String get codeStoppedEarlyTaskText =>
+      'What is ready is saved, and nothing else is running. Going on uses more of today\'s allowance.';
+
+  @override
+  String get codeStoppedEarlyTaskKept =>
+      'What is ready is kept. Send a message whenever you want the rest.';
+
+  @override
+  String get codeFinishTheRest => 'Finish the rest';
+
+  @override
+  String get codeFinishTheRestMessage =>
+      'Finish the parts of the task that aren\'t done yet, then join everything and run the tests.';
+
+  @override
+  String get codeKeepWhatIsReady => 'Keep what\'s ready';
+
+  @override
+  String codeAgentsRunning(int running, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      running,
+      locale: localeName,
+      other: '$running of $total parts running',
+      one: '1 of $total parts running',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeAgentsDone(int done, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$done of $total parts done',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeAgentsLimitUsed(int percent) {
+    return '$percent% of this task\'s limit';
+  }
+
+  @override
+  String get codeAgentWaiting => 'Waiting for its turn';
+
+  @override
+  String get codeAgentNotStarted => 'Not started';
+
+  @override
+  String get codeAgentReported => 'Report is ready';
+
+  @override
+  String get codeAgentFailed => 'Not finished';
+
+  @override
+  String get codeAgentFailedTwice =>
+      'Failed once, then tried again on a stronger model. Not finished';
+
+  @override
+  String get codeAgentStopped => 'You stopped this part';
+
+  @override
+  String get codeAgentModel => 'Model';
+
+  @override
+  String get codeAgentWhy => 'Why this model';
+
+  @override
+  String get codeAgentSimple => 'Simple';
+
+  @override
+  String get codeAgentReading => 'A lot to read';
+
+  @override
+  String get codeAgentMedium => 'Medium';
+
+  @override
+  String get codeAgentHard => 'Hard';
+
+  @override
+  String get codeAgentMayChange => 'May change';
+
+  @override
+  String get codeAgentReadsOnly => 'Nothing. It only reads and reports.';
+
+  @override
+  String get codeAgentAskedTo => 'Asked to';
+
+  @override
+  String get codeAgentWork => 'What it did';
+
+  @override
+  String get codeAgentEnded => 'How it ended';
+
+  @override
+  String get codeAgentStop => 'Stop this part';
+
+  @override
+  String get codeAgentStopping => 'Stopping…';
+
+  @override
+  String get codeAgentStopNote => 'The other parts go on.';
+
+  @override
+  String get codeAgentStopFailed => 'Couldn\'t stop it. Try again.';
+
+  @override
   String get codeReviewChanges => 'Review changes';
 
   @override

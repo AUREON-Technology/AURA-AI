@@ -29,8 +29,10 @@ const _fileTools = {'write_file', 'write_files', 'edit_file'};
 List<ChangedFile> changedFiles(List<TurnStep> steps) {
   final byPath = <String, ChangedFile>{};
   for (final s in StepLogPanel.dedupe(steps)) {
-    if (!_fileTools.contains(s.tool)) continue;
-    if (s.status != 'succeeded' && s.status != 'done') continue;
+    // What a helper agent wrote stays in the project also when its part failed or was stopped.
+    final part = s.part != null;
+    if (!part && !_fileTools.contains(s.tool)) continue;
+    if (!part && s.status != 'succeeded' && s.status != 'done') continue;
     final path = s.path?.trim() ?? '';
     final touched = s.changes.isNotEmpty
         ? s.changes
@@ -42,7 +44,7 @@ List<ChangedFile> changedFiles(List<TurnStep> steps) {
       final before = byPath[change.path];
       final diff = change.diff;
       final createdHere =
-          (s.tool != 'edit_file' && change.removed == 0) || (diff != null && diff.contains('@@ -0,0 '));
+          (!part && s.tool != 'edit_file' && change.removed == 0) || (diff != null && diff.contains('@@ -0,0 '));
       byPath[change.path] = ChangedFile(
         path: change.path,
         added: (before?.added ?? 0) + change.added,
