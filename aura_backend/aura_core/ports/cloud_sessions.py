@@ -28,10 +28,14 @@ class CloudSessionStore(Protocol):
 
     async def update(
         self, owner_id: str, session_id: str, *, at: datetime, status: str | None = None,
-        payload: CloudSessionPayload | None = None,
+        payload: CloudSessionPayload | None = None, if_updated_at: datetime | None = None,
     ) -> CloudSession | None:
         """Change status and/or replace the payload, and move ``last_activity_at`` to ``at``;
-        ``None`` when the session is not the owner's."""
+        ``None`` when the session is not the owner's.
+
+        ``if_updated_at`` makes it a compare-and-set: nothing is written, and the answer is ``None``,
+        when the row changed since the caller read that ``updated_at``. The gateway runs several
+        worker processes, so a payload that was read, changed and written back needs it."""
 
     async def archive(self, owner_id: str, session_id: str, at: datetime) -> CloudSession | None:
         """Free the repository slot; the record stays. Idempotent."""

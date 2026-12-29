@@ -6,7 +6,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ import pytest
 
 from aura_core.adapters.cloud_sessions import InMemoryCloudSessionStore
 from aura_core.adapters.host_git import GitAborted, GitCommandError, GitTimeout, HostGitService
-from aura_core.adapters.runtime import FrozenClock
+from aura_core.adapters.runtime import FrozenClock, SystemClock
 from aura_core.domain.cloud_clone import CloneLimits, CloneStatus
 from aura_core.domain.cloud_sessions import CloudSession, CloudSessionPayload
 from aura_core.domain.errors import NotFoundError
@@ -77,11 +78,11 @@ def rig(tmp_path):
     async def open_workspace(user, repo):
         return SimpleNamespace(handle="h", evicted=())
 
-    def build(limits=None, *, git_impl=None, size_probe=None, transfer_for=None):
+    def build(limits=None, *, git_impl=None, size_probe=None, transfer_for=None, clock=None, **timing):
         return CloneService(
-            store=store, clock=FrozenClock(T0), limits=limits or CloneLimits(), host_git=git_impl or git, runner=runner,
+            store=store, clock=clock or FrozenClock(T0), limits=limits or CloneLimits(), host_git=git_impl or git, runner=runner,
             open_workspace=open_workspace, token_resolver=_token, size_probe=size_probe, transfer_for=transfer_for,
-            audit=audit, watch_interval_s=0.02,
+            audit=audit, watch_interval_s=0.02, **timing,
         )
 
     async def _token(_user):
@@ -350,7 +351,8 @@ class TestFailureAndRetry:
 
     async def test_a_clone_left_running_by_a_restart_reads_as_interrupted_and_can_be_retried(self, rig) -> None:
         sid = await _session(rig.store)
-        stale = CloneStatus(state="cloning", phase="receiving", percent=40, started_at=T0, updated_at=T0)
+        quiet = T0 - timedelta(minutes=2)  # nobody has written it since: the process running it is gone
+        stale = CloneStatus(state="cloning", phase="receiving", percent=40, started_at=quiet, updated_at=quiet)
         row = await rig.store.get("alice", sid)
         await rig.store.update("alice", sid, at=T0, payload=CloudSessionPayload(clone=stale.as_dict()))
         service = rig.build()  # a new process: no live task
@@ -449,3 +451,125 @@ class TestTokenStaysOnTheHost:
         needle = TOKEN.encode()
         files = [p for p in (rig.root / "widgets").rglob("*") if p.is_file()]
         assert files and not [p for p in files if needle in p.read_bytes()]
+
+
+class _HeldGit:
+    """The rig's git, except that a clone waits for ``gate`` first; counts the clones asked for."""
+
+    def __init__(self, git) -> None:
+        self._git, self.gate, self.clones = git, asyncio.Event(), 0
+
+    def __getattr__(self, name):
+        return getattr(self._git, name)
+
+    async def clone(self, *args, **kwargs):
+        self.clones += 1
+        await self.gate.wait()
+        return await self._git.clone(*args, **kwargs)
+
+
+async def _until(true, timeout_s: float = 10.0) -> None:
+    end = time.monotonic() + timeout_s
+    while not true():
+        assert time.monotonic() < end, "never happened"
+        await asyncio.sleep(0.01)
+
+
+class TestSeveralWorkerProcesses:
+    """The gateway runs several processes over one session record, and any of them may be asked. Two
+    services over one store are two of them (live, 2026-12-29: a poll that reached the other process
+    ended a healthy clone as "interrupted", and Retry started a second one that collided with it)."""
+
+    async def test_the_other_worker_reports_the_running_clone_and_a_retry_there_starts_nothing(self, rig) -> None:
+        sid, git, clock = await _session(rig.store), _HeldGit(rig.git), SystemClock()
+        one, two = rig.build(git_impl=git, clock=clock), rig.build(git_impl=git, clock=clock)
+        await one.start("alice", sid)
+        await _until(lambda: git.clones == 1)
+
+        seen = await two.status("alice", sid)
+        assert seen.state == "cloning" and seen.reason_code is None
+        again, started = await two.start("alice", sid)
+        assert not started and again.active and again.attempts == 1
+
+        git.gate.set()
+        await one.wait("alice", sid)
+        assert (await two.status("alice", sid)).state == "ready" and git.clones == 1
+        assert _leftovers(rig.root) == ["widgets"]
+
+    async def test_two_starts_at_the_same_moment_give_one_clone(self, rig) -> None:
+        sid, git, clock = await _session(rig.store), _HeldGit(rig.git), SystemClock()
+        workers = [rig.build(git_impl=git, clock=clock) for _ in range(4)]
+        read, together = rig.store.get, asyncio.Barrier(4)
+        waiting = 4
+
+        async def get(owner, session_id):  # every worker reads the record before any of them writes it
+            nonlocal waiting
+            row = await read(owner, session_id)
+            if waiting:
+                waiting -= 1
+                await together.wait()
+            return row
+
+        rig.store.get = get
+        results = await asyncio.gather(*(w.start("alice", sid) for w in workers))
+        assert [started for _, started in results].count(True) == 1
+        assert {status.attempts for status, _ in results} == {1}
+
+        git.gate.set()
+        await asyncio.gather(*(w.wait("alice", sid) for w in workers))
+        assert git.clones == 1 and (await workers[0].status("alice", sid)).state == "ready"
+
+    async def test_a_long_silent_step_is_not_taken_for_a_dead_worker(self, rig) -> None:
+        sid, git, clock = await _session(rig.store), _HeldGit(rig.git), SystemClock()
+        timing = {"heartbeat_s": 0.05, "stale_after_s": 1.0}
+        one, two = (rig.build(git_impl=git, clock=clock, **timing) for _ in range(2))
+        await one.start("alice", sid)
+        await asyncio.sleep(1.3)  # git says nothing for longer than ``stale_after_s``
+        assert (await two.status("alice", sid)).state == "cloning"
+        git.gate.set()
+        await one.wait("alice", sid)
+        assert (await two.status("alice", sid)).state == "ready"
+
+    async def test_a_worker_that_died_is_interrupted_once_it_has_been_silent(self, rig) -> None:
+        sid = await _session(rig.store)
+        clock = FrozenClock(T0)
+        await rig.store.update("alice", sid, at=T0, payload=CloudSessionPayload(clone=CloneStatus(
+            state="cloning", phase="receiving", percent=40, started_at=T0, updated_at=T0).as_dict()))
+        service = rig.build(clock=clock)
+        clock._now = T0 + timedelta(seconds=59)
+        assert (await service.status("alice", sid)).state == "cloning"
+        clock._now = T0 + timedelta(seconds=60)
+        got = await service.status("alice", sid)
+        assert got.state == "failed" and got.reason_code == "clone_interrupted"
+        assert (await _run(service, sid)).state == "ready"
+
+    async def test_a_clone_another_attempt_replaced_stops_and_leaves_it_alone(self, rig) -> None:
+        sid, git, clock = await _session(rig.store), _HeldGit(rig.git), SystemClock()
+        old = rig.build(git_impl=git, clock=clock, heartbeat_s=0.02)
+        await old.start("alice", sid)
+        await _until(lambda: git.clones == 1)
+        newer = CloneStatus(state="ready", phase="done", percent=100, attempts=2, path="widgets", updated_at=clock.now())
+        await rig.store.update("alice", sid, at=clock.now(), payload=CloudSessionPayload(clone=newer.as_dict()))
+
+        await asyncio.wait_for(old.wait("alice", sid), 10)  # its heartbeat finds out; the gate stays shut
+        stored = CloneStatus.from_mapping((await rig.store.get("alice", sid)).payload.clone)
+        assert stored.state == "ready" and stored.attempts == 2
+        assert _leftovers(rig.root) == [] and rig.runner.ran == []
+
+    async def test_what_another_writer_put_in_the_session_meanwhile_is_kept(self, rig) -> None:
+        sid, git, clock = await _session(rig.store), _HeldGit(rig.git), SystemClock()
+        service = rig.build(git_impl=git, clock=clock, heartbeat_s=0.01)
+        await service.start("alice", sid)
+        await _until(lambda: git.clones == 1)
+        for n in range(20):  # a turn writing its output while the clone writes its progress
+            while True:
+                row = await rig.store.get("alice", sid)
+                await asyncio.sleep(0)
+                payload = CloudSessionPayload(output=row.payload.output + f"{n},", clone=row.payload.clone)
+                if await rig.store.update("alice", sid, at=clock.now(), payload=payload, if_updated_at=row.updated_at):
+                    break
+            await asyncio.sleep(0.005)
+        git.gate.set()
+        await service.wait("alice", sid)
+        row = await rig.store.get("alice", sid)
+        assert row.payload.output == "".join(f"{n}," for n in range(20)) and row.payload.clone["state"] == "ready"

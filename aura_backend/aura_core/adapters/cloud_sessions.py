@@ -43,13 +43,13 @@ class InMemoryCloudSessionStore:
 
     async def update(
         self, owner_id: str, session_id: str, *, at: datetime, status: str | None = None,
-        payload: CloudSessionPayload | None = None,
+        payload: CloudSessionPayload | None = None, if_updated_at: datetime | None = None,
     ) -> CloudSession | None:
         if status is not None:
             require_status(status)
         async with self._lock:
             row = self._rows.get((owner_id, session_id))
-            if row is None:
+            if row is None or (if_updated_at is not None and row.updated_at != if_updated_at):
                 return None
             row = replace(row, updated_at=at, last_activity_at=at, status=status or row.status,
                           payload=payload if payload is not None else row.payload)

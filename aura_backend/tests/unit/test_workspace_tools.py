@@ -101,6 +101,24 @@ class TestPersistenceAcrossTurns:
 
         assert "secret.txt" not in listing
 
+    async def test_the_repository_chosen_for_the_chat_wins_over_the_last_one_used(self, tools) -> None:
+        """A cloud session's turn carries its session's repository. Before, a call that named none
+        opened whichever workspace the person had used last, or an empty one."""
+        def chosen(correlation_id: str, repo: str = "acme/widgets") -> ToolContext:
+            return ToolContext(user_id=_ALICE, correlation_id=correlation_id, deadline_s=60.0,
+                               metadata={"chat_repo": repo})
+
+        await tools["write_file"].execute({"path": "mine.txt", "content": "widgets"}, chosen("t1"))
+        await tools["open_workspace"].execute({"repo": "acme/gadgets"}, _ctx("t2"))  # used last
+
+        assert "mine.txt" in await tools["run_command"].execute({"command": "ls -A"}, chosen("t3"))
+        # A model writing the name its own way still lands in the same workspace.
+        await tools["open_workspace"].execute({"repo": "Acme/Widgets"}, chosen("t4"))
+        assert "mine.txt" in await tools["run_command"].execute({"command": "ls -A"}, chosen("t4"))
+        # Another repository named on purpose is still another one.
+        await tools["open_workspace"].execute({"repo": "acme/gadgets"}, chosen("t5"))
+        assert "mine.txt" not in await tools["run_command"].execute({"command": "ls -A"}, chosen("t5"))
+
     async def test_work_without_a_repository_still_works(self, tools) -> None:
         """"Write me a script and run it" names no repository and should not be made to invent
         one; it gets the per-user scratch workspace."""

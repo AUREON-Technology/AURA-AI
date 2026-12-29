@@ -108,7 +108,7 @@ class PostgresCloudSessionStore:
 
     async def update(
         self, owner_id: str, session_id: str, *, at: datetime, status: str | None = None,
-        payload: CloudSessionPayload | None = None,
+        payload: CloudSessionPayload | None = None, if_updated_at: datetime | None = None,
     ) -> CloudSession | None:
         if status is not None:
             require_status(status)
@@ -117,8 +117,9 @@ class PostgresCloudSessionStore:
         async with pool.acquire() as conn:
             r = await conn.fetchrow(
                 "UPDATE aura_cloud_sessions SET status = COALESCE($3, status), payload = COALESCE($4::jsonb, payload), "
-                "updated_at = $5, last_activity_at = $5 WHERE owner_id = $1 AND session_id = $2 RETURNING *",
-                owner_id, session_id, status, sealed, at)
+                "updated_at = $5, last_activity_at = $5 WHERE owner_id = $1 AND session_id = $2 "
+                "AND ($6::timestamptz IS NULL OR updated_at = $6) RETURNING *",
+                owner_id, session_id, status, sealed, at, if_updated_at)
         return self._row(r) if r is not None else None
 
     async def archive(self, owner_id: str, session_id: str, at: datetime) -> CloudSession | None:
