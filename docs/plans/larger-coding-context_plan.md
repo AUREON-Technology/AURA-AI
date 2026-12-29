@@ -6,7 +6,7 @@ Owner request 2026-12-29: "check the context window capacity, and check if it en
 
 1. Build it as one draft pull request, with the project's packages installed on a cloud machine to test it.
 2. Merging changes no size. Raising the limits on Railway needs a separate yes.
-3. The daily caps stay: $3 for Claude, $2 for OpenRouter, $2 for Groq.
+3. The daily caps of every provider stay as they are.
 
 ## Built
 
