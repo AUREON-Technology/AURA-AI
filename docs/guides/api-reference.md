@@ -385,6 +385,8 @@ attached behind your back), and a request without `detach` behaves exactly as be
 
 * The response carries `X-Run-Id`, and every SSE message an `id: <seq>` line (1, 2, 3, ...). Frame types and
   `data` are the ones above. A `: keepalive` comment is sent every 15 s.
+* When `session_id` is one of the caller's own cloud sessions, the turn works in that session's repository, whatever
+  `repo` says.
 * A second detached send for the same `session_id` while its run is going is `409`
   `{"error":"turn_in_progress","run_id":...}`; the first run is untouched. Sessions are per person.
 * A turn that ends holding calls for approval ends the *run* as `waiting_approval`; approve with a new request

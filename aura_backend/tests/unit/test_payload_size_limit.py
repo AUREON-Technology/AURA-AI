@@ -219,3 +219,6 @@ def test_cors_exposes_retry_after_to_web_clients(monkeypatch) -> None:
     assert "x-aura-refusal" in exposed
     # The client reads the server's correlation id off every failed response (AUD-15).
     assert "x-correlation-id" in exposed
+    # A server-run turn is named only in this header; unread, the web app says the server cannot
+    # run turns although it is running this one.
+    assert "x-run-id" in exposed
