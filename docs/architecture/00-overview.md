@@ -157,6 +157,7 @@ aura_backend/aura_core/
 | [087](087-unattended-and-team-agents.md) | Unattended runs (schedules, triggers) and team-owned agents; amends ADR-039 to 042 | Runs with no person present and agents with several editors need their rules decided before the code |
 | [088](088-remote-control-pairing.md) | *(Proposed)* Remote Control pairing: the 12-character key, who redeems it, what a paired phone may do (was 073) | A pairing key is a credential, so its redemption and limits are written down |
 | [089](089-coding-workbench-and-prompt-sizes.md) | *(Proposed; built, not proven)* A coding turn's workbench: planner, file author, answer and next message read the same files; each model has its own prompt size; re-used text counts at its price | A larger prompt is affordable only when each request begins like the one before |
+| [090](090-parallel-coding-agents.md) | *(Proposed; built, not proven)* A coding task divided between agents: the agent that answers leads, each helper owns its files, a table picks its model, one task has a limit | Several agents on one project need one owner per file and one place that decides |
 
 
 This table stops at ADR-047. ADR-039, ADR-040 and ADR-048 onwards are listed only in this directory.
