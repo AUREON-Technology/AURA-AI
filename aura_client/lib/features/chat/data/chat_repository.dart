@@ -25,6 +25,7 @@ import 'chat_opening.dart';
 import 'live_command_output.dart';
 import 'pending_action_types.dart';
 import 'server_approvals.dart';
+import 'session_steer.dart';
 import 'tool_chips.dart';
 import 'turn_meta.dart';
 import '../../../core/ai/chat_model_choice.dart';
@@ -1400,6 +1401,7 @@ class ChatRepository {
               steps: steps,
               // The loop's own frames arrive before `done`, which does not repeat them.
               loopNotes: loopNotes,
+              steered: meta.steered,
               // Client-side: where the turn ran, so approving its held calls after a restart
               // resumes it in the same folder and worktree (G-14a, WP4).
               workspaceRoot: workspaceRoot,
@@ -1433,6 +1435,14 @@ class ChatRepository {
             // guessed entry from informational `tool_calls` frames could never be confirmed.
             break;
           case SseEventKind.loop:
+            // A message sent to this turn while it ran: whether the run read it, and its words.
+            _ref.read(steerReceiptsProvider(sessionId).notifier).read(event.loopType, event.loopData);
+            final added = event.loopType == 'redirected' ? steeredTexts(event.loopData) : const <String>[];
+            if (added.isNotEmpty) {
+              meta = meta.copyWith(steered: [...meta.steered, ...added]);
+              await _updateMessageTurnMeta(assistantMsgId, meta);
+              break;
+            }
             final note = loopFrameNote(event.loopType, event.loopData);
             if (note != null && !loopNotes.contains(note)) {
               loopNotes.add(note);

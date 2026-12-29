@@ -55,6 +55,7 @@ class EngineerComposer extends StatelessWidget {
     this.onStop,
     this.stopTooltip,
     this.footer,
+    this.below,
     this.leading = const <Widget>[],
     this.trailing = const <Widget>[],
     this.above = const <Widget>[],
@@ -86,6 +87,9 @@ class EngineerComposer extends StatelessWidget {
 
   /// A small line under the pill, in the secondary colour.
   final String? footer;
+
+  /// A row of controls under the pill (`code_session_bar.dart`), over [footer].
+  final Widget? below;
 
   /// Controls inside the pill before the field (options, model, attachments) and after it
   /// (voice, queue), as the chat composer has them.
@@ -189,6 +193,7 @@ class EngineerComposer extends StatelessWidget {
               ],
             ),
           ),
+          ?below,
           if (footer != null)
             Padding(
               padding: const EdgeInsets.only(top: AuraSpacing.xs + 2),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart' show kEngineerAgentId;
+import 'package:aura_client/features/engineering/presentation/code_session_bar.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_composer.dart';
 import 'package:aura_client/features/permissions/presentation/permission_mode_chip.dart';
 
@@ -17,6 +20,7 @@ import '../../data/agents_repository.dart';
 import '../../data/chat_repository.dart';
 import '../chat_message_queue.dart';
 import '../chat_view_model.dart';
+import 'context_meter.dart';
 import 'enter_to_send.dart';
 import 'chat_skill_chip.dart';
 import 'chat_add_menu.dart';
@@ -28,6 +32,7 @@ import 'chat_plan_sheet.dart';
 import 'chat_repo_picker.dart';
 import 'chat_settings_sheet.dart';
 import 'chat_slash_menu.dart';
+import 'queued_message_bar.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -319,6 +324,13 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     _forgetHistory();
   }
 
+  /// Hands what is typed to the turn that is running. It is queued first, so a turn that ends before
+  /// reading it still gets it as the next message.
+  void _steer() {
+    _queue();
+    unawaited(ref.read(chatMessageQueueProvider(widget.conversationId).notifier).steer());
+  }
+
   /// The reply the queue waited for has ended: send the queued message only if that reply
   /// finished on its own and the field is still empty; otherwise keep it for the person.
   Future<void> _onTurnEnded() async {
@@ -328,15 +340,17 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     final replyId = _replyId;
     _replyId = null;
     if (queued == null || queued.held) return;
+    if (queued.givenToRun) await queue.steerSettled();
     final reply = replyId == null ? null : await ref.read(chatRepositoryProvider).messageById(replyId);
     if (!mounted || id != widget.conversationId) return;
-    if (!identical(ref.read(chatMessageQueueProvider(id)), queued)) return;
+    final still = ref.read(chatMessageQueueProvider(id));
+    if (still == null || still.id != queued.id) return;
     if (ref.read(chatComposerBusyProvider(id))) return;
     if (!widget.enabled || !replyFinishedCleanly(reply, DateTime.now()) || widget.controller.text.trim().isNotEmpty) {
       queue.hold();
       return;
     }
-    _sendQueued(queued);
+    _sendQueued(still);
   }
 
   void _sendQueued(QueuedChatMessage queued) {
@@ -449,7 +463,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (queued != null)
-            _QueuedMessageBar(
+            QueuedMessageBar(
               queued: queued,
               waiting: busy,
               onSendNow: widget.enabled && !busy ? () => _sendQueued(queued) : null,
@@ -617,8 +631,6 @@ extension on _ChatComposerState {
     required bool fieldEnabled,
     required bool enterSends,
   }) {
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
     final id = widget.conversationId;
     return EngineerComposer(
       controller: widget.controller,
@@ -627,16 +639,27 @@ extension on _ChatComposerState {
       fieldKey: const ValueKey('chat-composer-field'),
       textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
       footer: widget.footer,
+      // The mode, the model and how full the context is, in words under the box.
+      below: CodeSessionBar(
+        conversationId: id,
+        enabled: !locked,
+        meter: ContextMeterButton(conversationId: id, newChat: false),
+      ),
       safeArea: false,
       above: [
         if (queued != null)
-          _QueuedMessageBar(
+          QueuedMessageBar(
             queued: queued,
             waiting: busy,
             onSendNow: widget.enabled && !busy ? () => _sendQueued(queued) : null,
             onEdit: () => _editQueued(queued),
             onRemove: () => ref.read(chatMessageQueueProvider(id).notifier).clear(),
+            onSteer: isStreaming && widget.agentId == kEngineerAgentId
+                ? () => unawaited(ref.read(chatMessageQueueProvider(id).notifier).steer())
+                : null,
           ),
+        if (isStreaming && fieldEnabled)
+          SendWhileWorking(controller: widget.controller, onNow: _steer, onAfter: _queue),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: widget.controller,
           builder: (context, _, _) {
@@ -656,11 +679,6 @@ extension on _ChatComposerState {
       ],
       leading: [
         ContextOptionsButton(enabled: !locked, conversationId: id),
-        // ADR-085: the chat's permission mode, icon only in this row of small buttons.
-        PermissionModeChip(conversationId: id, enabled: !locked, compact: true),
-        ChatModelChip(
-          conversationId: id, enabled: !locked, compact: true, coding: widget.agentId == kEngineerAgentId,
-        ),
         AttachImageButton(conversationId: id, enabled: !locked),
         AttachDocumentButton(key: _documentButton, enabled: !locked),
       ],
@@ -683,18 +701,6 @@ extension on _ChatComposerState {
               final existing = widget.controller.text;
               _setText(existing.isEmpty ? text : '$existing $text');
             },
-          ),
-        if (isStreaming && fieldEnabled)
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: widget.controller,
-            builder: (context, value, _) => value.text.trim().isEmpty
-                ? const SizedBox.shrink()
-                : IconButton(
-                    key: const ValueKey('chat-queue-button'),
-                    tooltip: l10n.chatQueueButton,
-                    icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
-                    onPressed: _queue,
-                  ),
           ),
       ],
       // While a response streams, Send becomes Stop (F-31), as in the chat look.
@@ -724,90 +730,6 @@ class _PillFrame extends StatelessWidget {
         borderRadius: BorderRadius.circular(AuraRadius.xl),
       ),
       child: child,
-    );
-  }
-}
-
-/// The queued message above the field: what it is, whether it is still waiting for the reply or
-/// was held back, and Send now, Edit and Remove. It never says the message was sent.
-class _QueuedMessageBar extends StatelessWidget {
-  const _QueuedMessageBar({
-    required this.queued,
-    required this.waiting,
-    required this.onSendNow,
-    required this.onEdit,
-    required this.onRemove,
-  });
-
-  final QueuedChatMessage queued;
-  final bool waiting;
-  final VoidCallback? onSendNow;
-  final VoidCallback onEdit;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    final status = waiting
-        ? l10n.chatQueuedWaiting
-        : (queued.held ? l10n.chatQueuedHeld : l10n.chatQueuedNotSent);
-    return Container(
-      key: const ValueKey('chat-queued-message'),
-      margin: const EdgeInsets.only(bottom: AuraSpacing.sm),
-      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm),
-      decoration: BoxDecoration(
-        color: palette.surfaceVariant,
-        border: Border.all(color: queued.held ? palette.warning : palette.border),
-        borderRadius: BorderRadius.circular(AuraRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                queued.held ? Icons.pause_circle_outline : Icons.schedule_send_outlined,
-                size: 18,
-                color: queued.held ? palette.warning : palette.textSecondary,
-              ),
-              const SizedBox(width: AuraSpacing.sm),
-              Expanded(
-                child: Text(
-                  status,
-                  key: const ValueKey('chat-queued-status'),
-                  style: TextStyle(color: palette.textSecondary, fontSize: 13),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AuraSpacing.xs),
-          Text(
-            queued.text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textDirection: directionOfText(queued.text) ?? Directionality.of(context),
-            style: TextStyle(color: palette.textPrimary),
-          ),
-          Wrap(
-            spacing: AuraSpacing.sm,
-            children: [
-              if (!waiting)
-                TextButton(
-                  key: const ValueKey('chat-queued-send-now'),
-                  onPressed: onSendNow,
-                  child: Text(l10n.chatQueuedSendNow),
-                ),
-              TextButton(key: const ValueKey('chat-queued-edit'), onPressed: onEdit, child: Text(l10n.chatQueuedEdit)),
-              TextButton(
-                key: const ValueKey('chat-queued-remove'),
-                onPressed: onRemove,
-                child: Text(l10n.chatQueuedRemove),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

@@ -17,6 +17,7 @@ import 'package:aura_client/features/chat/data/approval_gate.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/chat_message_queue.dart';
 import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
@@ -137,14 +138,15 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     };
   }
 
-  Future<void> _send() async {
+  /// Sends what is typed, or [preset] (a button's own message), which leaves what is typed alone.
+  Future<void> _send([String? preset]) async {
     final messages = ref.read(chatMessagesStreamProvider(_id)).value;
     if (messages == null) return;
     final folder = _folderFor(messages);
     // The question is on screen; the message stays in the composer until it is answered.
     if (!folder.known) return;
 
-    final text = _controller.text;
+    final text = preset ?? _controller.text;
     final canSend = ref.read(chatViewModelProvider).canSend(
           text,
           conversationId: _id,
@@ -155,7 +157,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     // Before the composer is cleared: after "Not now" the message is still there.
     if (!await ensureEngineerConsent(context, ref) || !mounted) return;
 
-    _controller.clear();
+    if (preset == null) _controller.clear();
     FocusScope.of(context).unfocus();
     final root = folder.path;
     if (root == null) ref.read(chatRepositoryProvider).forgetWorkspace(_id);
@@ -356,7 +358,11 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             Expanded(
               child: AuraReadableWidth(
                 child: messagesAsync.when(
-                  data: _transcript,
+                  data: (messages) => _transcript(
+                    messages,
+                    // Only a session that works in a folder has changes to open one from.
+                    canDraft: path != null && problem == null && notice == null,
+                  ),
                   loading: () => Center(child: CircularProgressIndicator(color: palette.brand)),
                   error: (err, _) => Center(child: AuraFailureView(failure: AuraFailure.from(err))),
                 ),
@@ -391,7 +397,13 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     );
   }
 
-  Widget _transcript(List<Message> messages) {
+  Widget _transcript(List<Message> messages, {required bool canDraft}) {
+    final idle = !ref.watch(chatComposerBusyProvider(_id));
+    final latestReply = messages.isEmpty || messages.last.role != 'assistant' ? null : messages.last;
+    final draftable = canDraft &&
+        idle &&
+        latestReply != null &&
+        !TurnMeta.decode(latestReply.turnMetaJson).needsConfirmation;
     final limit = ref.watch(chatVisibleMessageLimitProvider(_id));
     final hasMore = messages.length >= limit;
     final promptFor = <String, String>{};
@@ -424,6 +436,9 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             userPrompt: promptFor[message.id],
             engineerApproval: true,
             engineerLayout: true,
+            onDraftPullRequest: draftable && message.id == latestReply.id
+                ? () => unawaited(_send(context.l10n.codeDraftPullRequestMessage))
+                : null,
           );
         },
       ),

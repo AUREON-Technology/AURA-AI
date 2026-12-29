@@ -12310,4 +12310,88 @@ class AppLocalizationsEn extends AppLocalizations {
   String usageCodingTokens(String used, String allowed) {
     return 'Coding tokens: $used of $allowed';
   }
+
+  @override
+  String get codeSteerNow => 'Send now';
+
+  @override
+  String get codeSteerAfter => 'After this turn';
+
+  @override
+  String get codeSteerHint =>
+      'Send now: AURA reads it before its next step. Nothing running is cut off.';
+
+  @override
+  String get codeSteerTooLong =>
+      'Too long to send now. It can go after this turn.';
+
+  @override
+  String get codeSteerSending => 'Sending it to AURA…';
+
+  @override
+  String get codeSteerSent => 'Sent. AURA reads it before its next step.';
+
+  @override
+  String get codeSteerFailed =>
+      'Couldn\'t send it now. It goes when this turn ends.';
+
+  @override
+  String get codeSteered => 'You added while it worked';
+
+  @override
+  String get codeBackToRunning =>
+      'You\'re back. It carried on while you were away.';
+
+  @override
+  String get codeEarlierTrimmed =>
+      'Earlier messages in this session are no longer kept.';
+
+  @override
+  String get codeReplyNone => 'This turn ended without an answer.';
+
+  @override
+  String get codeReviewChanges => 'Review changes';
+
+  @override
+  String get codeDraftPullRequest => 'Draft pull request';
+
+  @override
+  String get codeDraftPullRequestMessage =>
+      'Open a draft pull request with the changes from this session.';
+
+  @override
+  String get codePullRequestOpened => 'Draft pull request opened';
+
+  @override
+  String codeTestsPassed(int passed) {
+    String _temp0 = intl.Intl.pluralLogic(
+      passed,
+      locale: localeName,
+      other: '$passed tests passed',
+      one: '1 test passed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String codeTestsFailed(int failed, int total) {
+    return '$failed of $total tests failed';
+  }
+
+  @override
+  String codeMoreFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'and $count more files',
+      one: 'and 1 more file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codePlaceCloud => 'Cloud';
+
+  @override
+  String get codeWorking => 'Working on it…';
 }

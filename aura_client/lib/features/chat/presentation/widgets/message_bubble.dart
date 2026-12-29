@@ -51,6 +51,8 @@ import 'turn_status_row.dart';
 import 'user_facing_citations.dart';
 import '../../data/answer_sources.dart';
 import 'voice_playback_button.dart';
+import 'package:aura_client/features/engineering/presentation/code_turn_view.dart' show SteeredNotes;
+import 'package:aura_client/features/engineering/presentation/turn_result_card.dart';
 import 'package:aura_client/features/workspaces/presentation/plan_limit_card.dart';
 import 'package:aura_client/features/generated_files/data/generated_file.dart';
 import 'package:aura_client/features/generated_files/presentation/generated_file_card.dart';
@@ -68,6 +70,7 @@ class MessageBubble extends ConsumerWidget {
     this.userPrompt,
     this.engineerApproval = false,
     this.engineerLayout = false,
+    this.onDraftPullRequest,
   });
 
   /// Whether this bubble's approval card uses the Engineer tab's wording.
@@ -77,6 +80,10 @@ class MessageBubble extends ConsumerWidget {
   /// card, its tool calls as rows, and the person's message as a flat rounded bubble. Copilot keeps
   /// the chat look.
   final bool engineerLayout;
+
+  /// The Code screens' result card asks the Engineer for a draft pull request with this; null hides
+  /// that button.
+  final VoidCallback? onDraftPullRequest;
 
   List<String> _decodeCitations() {
     final raw = message.citationsJson;
@@ -579,10 +586,16 @@ class MessageBubble extends ConsumerWidget {
                       StepLogPanel(
                         steps: turnMeta.steps,
                         live: isStreaming,
+                        showCount: engineerLayout,
                         mode: ref.watch(stepViewModeProvider),
                         onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
                       ),
                     ],
+                    // What the person added while it worked, and in the Code screens the turn's result on
+                    // one card.
+                    if (turnMeta.steered.isNotEmpty) SteeredNotes(texts: turnMeta.steered),
+                    if (engineerLayout && !isStreaming)
+                      TurnResultCard.ofSteps(turnMeta.steps, onDraftPullRequest: onDraftPullRequest),
                     // Only once the turn has finished: mid-stream, a step that
                     // has not completed yet is simply a step in progress.
                     if (showIncompletePlanNotice(turnMeta, isStreaming: isStreaming))
