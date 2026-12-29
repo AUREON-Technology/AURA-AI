@@ -25,6 +25,7 @@ from typing import Iterable, Sequence
 from ..domain.safety import GuardAction, GuardStage, GuardVerdict, Span, redact_spans
 from ..domain.secret_catalog import find_secrets
 from ..text import ARABIC_STOPWORDS, arabic_view, fold, is_arabic_token, light_stem
+from .identity import without_identity
 
 __all__ = [
     "Guard",
@@ -594,7 +595,8 @@ class SystemPromptLeakGuard(Guard):
         return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
 
     def _evaluate(self, text: str, *, stage: GuardStage, context: dict) -> GuardVerdict:
-        system_prompt = context.get("system_prompt") or ""
+        # Who made AURA is said on purpose: an answer that repeats it is not a leak.
+        system_prompt = without_identity(context.get("system_prompt") or "")
         if not system_prompt or len(text.split()) < self._n:
             return GuardVerdict.allow(self.name)
 

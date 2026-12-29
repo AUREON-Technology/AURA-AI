@@ -142,6 +142,9 @@ from ..planning.modes import PlanDecision, decide_plan, normalise_mode
 from ..planning.private_intent import asks_for_private
 from ..reasoning.engine import ReasoningRequest
 from ..safety.guards import redact_secrets
+from ..safety.identity import (
+    IDENTITY_NOTE, IdentityFilter, ProviderNames, concerns_identity, fixed_answer,
+)
 from ..text import supports
 from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
@@ -911,6 +914,13 @@ class AIKernel:
         #: The one shadow generation allowed in flight (see `_dispatch_shadow`). Holding the
         #: reference also keeps the task from being garbage-collected mid-run.
         self._shadow_task: asyncio.Task[None] | None = None
+        #: The names no answer may claim as AURA's maker or model, or `None` when that is switched off
+        #: (`safety/identity.py`).
+        safety_settings = getattr(deps.settings, "safety", None)
+        self._provider_names = (
+            ProviderNames.from_settings(deps.settings)
+            if getattr(safety_settings, "identity_guard_enabled", True) else None
+        )
         #: Lesson-extraction tasks in flight (strong references; see `_dispatch_lessons`).
         self._lesson_tasks: set[asyncio.Task[None]] = set()
         #: The turns each user has running here, so ``POST /agents/stop-all`` can cancel them
@@ -1042,6 +1052,21 @@ class AIKernel:
             # planner gate and the reasoner all read `request.message`, and before this they
             # got what the input guard had redacted -- history then replayed it on every turn.
             request = replace(request, message=message)
+
+        # 1a. A question that is only about AURA has a fixed answer, whichever model is on ----
+        about_aura = None if resume is not None else self._identity_answer(request)
+        if about_aura is not None:
+            resolved_agent, resolved_base = self._identity_agent(request, resolved_spec)
+            await self._await_session_post_turn(request)
+            telemetry = self._identity_telemetry(
+                request, correlation, turn_id, started, budget, resolved_agent, guard_records, timings
+            )
+            await self._persist_exchange(request, about_aura)
+            await self._record(telemetry, request)
+            return TurnResult(
+                text=about_aura, telemetry=telemetry, resolved_agent=resolved_agent,
+                resolved_base_agent=resolved_base,
+            )
 
         # 1b. Images become DATA evidence before anything reads the turn (ADR-031) ----
         request, perception = await self._perceive_images(request, message)
@@ -1298,6 +1323,12 @@ class AIKernel:
         if caveat:
             answer = f"{answer}\n\n{caveat}"
 
+        # 8c. No sentence credits another company with AURA ----------------------------
+        identity = None if request.response_schema is not None else self._identity_filter(request)
+        if identity is not None:
+            answer = identity.feed(answer) + identity.flush()
+            guard_records.extend(self._identity_records(identity))
+
         # 9. Output guards -----------------------------------------------------------
         groundedness = None
         if deps.safety is not None:
@@ -1531,6 +1562,25 @@ class AIKernel:
                     timings["guards_in"] = (time.perf_counter() - stage_start) * 1000.0
                     # As in `run` (audit B3): history keeps the guarded text, not the raw one.
                     request = replace(request, message=message)
+
+                about_aura = None if resume is not None else self._identity_answer(request)
+                if about_aura is not None:
+                    resolved_agent, _ = self._identity_agent(request, resolved_spec)
+                    await self._await_session_post_turn(request)
+                    yield {"type": "token", "text": about_aura}
+                    telemetry = self._identity_telemetry(
+                        request, correlation, turn_id, started, budget, resolved_agent, guard_records,
+                        timings,
+                    )
+                    clean = scope.level.rank <= DataClassification.INTERNAL.rank
+                    if not clean:
+                        await self._remember_session_classification(request, scope)
+                    self._observe_turn(telemetry)
+                    self._schedule_post_turn(request, self._finish_streamed_turn(
+                        request, about_aura, scope if clean else None, telemetry,
+                    ))
+                    yield self._identity_done_frame(request, telemetry, budget)
+                    return
 
                 perception = None
                 if request.images:
@@ -1826,6 +1876,7 @@ class AIKernel:
                 ttft_ms: float | None = None
                 stage_start = time.perf_counter()
                 answer_from_tools = False
+                identity = self._identity_filter(request)
                 try:
                     async for chunk in deps.router.stream(completion, budget=budget):
                         if chunk.usage is not None:
@@ -1835,8 +1886,12 @@ class AIKernel:
                         if chunk.delta:
                             if ttft_ms is None:
                                 ttft_ms = (time.perf_counter() - started) * 1000.0
-                            collected.append(chunk.delta)
-                            yield {"type": "token", "text": chunk.delta}
+                            # Held back only from "I am ..." to the end of that sentence, and
+                            # corrected before it is sent: a spoken word cannot be revised.
+                            shown = chunk.delta if identity is None else identity.feed(chunk.delta)
+                            if shown:
+                                collected.append(shown)
+                                yield {"type": "token", "text": shown}
                         if chunk.tool_calls:
                             # Informational only. Dispatching these would bypass taint/confirmation
                             # (ADR-006); planning/execution above is the only execute path.
@@ -1852,7 +1907,8 @@ class AIKernel:
                     # Every provider failed on the answer itself, after the plan's steps had run.
                     # When nothing was streamed yet and the web steps found pages, the turn still
                     # gives the person what they found instead of losing it all to an error.
-                    found = None if collected else _web_results_answer(tool_results)
+                    begun = bool(collected) or (identity is not None and identity.pending)
+                    found = None if begun else _web_results_answer(tool_results)
                     if found is None:
                         raise
                     logger.warning(
@@ -1864,6 +1920,13 @@ class AIKernel:
                     answer_from_tools = True
                     collected.append(found)
                     yield {"type": "token", "text": found}
+
+                if identity is not None:
+                    rest = identity.flush()
+                    if rest:
+                        collected.append(rest)
+                        yield {"type": "token", "text": rest}
+                    guard_records.extend(self._identity_records(identity))
 
                 answer = "".join(collected)
                 empty_generation_fallback = empty_unanswered = False
@@ -5332,12 +5395,106 @@ class AIKernel:
                     ),
                 },
             )
-            return _with_skill(self._with_persona_notes(rendered.text, agent), request.skill)
+            text = rendered.text
+            if self._provider_names is not None and concerns_identity(request.message):
+                text = f"{text}\n\n{IDENTITY_NOTE}"
+            return _with_skill(self._with_persona_notes(text, agent), request.skill)
         except Exception:
             logger.warning("prompt render failed; using the orchestrator default")
             return self._deps.prompts.render(
                 AGENT_PROMPT_IDS["orchestrator"], {"fence_rules": ""}
             ).text
+
+    # -- questions about AURA itself (``safety/identity.py``) ------------------------------
+
+    def _identity_answer(self, request: TurnRequest) -> str | None:
+        """The fixed answer when the message only asks about AURA itself, else ``None``.
+
+        Not for a turn a program reads (a delegated one, a response schema) or one with pictures, whose
+        question may be about them.
+        """
+        if (
+            self._provider_names is None or request.delegation_depth > 0
+            or request.response_schema is not None or request.images
+        ):
+            return None
+        custom = request.custom_agent
+        return fixed_answer(
+            request.message, reply_language(request.message, request.preferred_language),
+            agent_name=custom.name if custom is not None else None,
+        )
+
+    def _identity_agent(self, request: TurnRequest, spec: AgentSpec | None) -> tuple[str, str]:
+        """Whose fixed answer it is. An ``"auto"`` turn is not routed for it, so the chat stays with the
+        agent that answered last, when that is one the turn could be routed to."""
+        if request.agent != AUTO_AGENT:
+            return (spec.id, spec.base_id or spec.id) if spec is not None else (request.agent, request.agent)
+        candidates = route_candidates(
+            self._deps.agents, capabilities=request.capabilities,
+            custom_agents=request.route_custom_agents,
+        )
+        return next(
+            ((c.id, c.base_id) for c in candidates if c.id == request.previous_agent),
+            (DEFAULT_AGENT, DEFAULT_AGENT),
+        )
+
+    def _identity_filter(self, request: TurnRequest) -> IdentityFilter | None:
+        if self._provider_names is None:
+            return None
+        custom = request.custom_agent
+        return IdentityFilter(
+            self._provider_names, request.message,
+            reply_language(request.message, request.preferred_language),
+            agent_name=custom.name if custom is not None else None,
+        )
+
+    @staticmethod
+    def _identity_records(identity: IdentityFilter) -> list[Mapping[str, Any]]:
+        """The guard record of an answer the filter changed: that it did, never what it said."""
+        if not identity.replaced:
+            return []
+        return [{"guard": "identity", "stage": "output", "action": "redact",
+                 "reason": "credited_another_maker", "confidence": 1.0, "spans": identity.replaced}]
+
+    def _identity_telemetry(
+        self, request: TurnRequest, correlation: CorrelationId, turn_id: TurnId, started: float,
+        budget: TurnBudget, resolved_agent: str, guard_records: Sequence[Mapping[str, Any]],
+        timings: Mapping[str, float],
+    ) -> TurnTelemetry:
+        """A normal, successful turn that no model answered: no provider, no tokens, no cost."""
+        elapsed = (time.perf_counter() - started) * 1000.0
+        return TurnTelemetry(
+            correlation_id=correlation, turn_id=turn_id, session_id=request.session_id,
+            owner_ref=self._owner_ref(request), route=request.route, agent=resolved_agent,
+            requested_agent=request.agent, strategy="fixed",
+            **self._turn_usage_fields(budget), cost_usd=budget.cost_used_usd,
+            total_ms=elapsed, ttft_ms=elapsed, timings=StageTiming(**timings),
+            guards=(*guard_records, {"guard": "identity", "stage": "input", "action": "allow",
+                                     "reason": "fixed_answer", "confidence": 1.0, "spans": 0}),
+        )
+
+    def _identity_done_frame(
+        self, request: TurnRequest, telemetry: TurnTelemetry, budget: TurnBudget
+    ) -> dict[str, Any]:
+        """The ``done`` frame of a fixed answer: every key of an ordinary one, with nothing planned,
+        read, cited or made."""
+        return {
+            "type": "done", "tainted": False, "guards_complete": True, "citations": [],
+            "needs_confirmation": [], "pending_tool_calls": [], "plan_summary": [],
+            "resolved_agent": telemetry.agent, "agent_run_id": None, "agent_loop": None,
+            "plan_mode": None, "turn_id": telemetry.turn_id.value,
+            "correlation_id": telemetry.correlation_id.value, "provider": None, "model": None,
+            "confidence": None, "degraded": False, "degraded_reasons": [],
+            "searched_but_empty": False, "empty_generation_fallback": False, "tools": [],
+            "vision": None, "chat_files": self._chat_files_summary(request), "sources": [],
+            "elapsed_ms": round(telemetry.total_ms, 2), "skill": None, "skill_proposal": None,
+            "route": None, "context": None,
+            "usage": {
+                **budget.usage.as_dict(), "engine_generations": budget.engine_generations_used,
+                "cost_usd": round(budget.cost_used_usd, 6),
+            },
+            "files": [],
+        }
 
     @staticmethod
     def _with_persona_notes(system_prompt: str, agent: AgentSpec | None) -> str:

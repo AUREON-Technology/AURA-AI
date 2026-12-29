@@ -1462,6 +1462,9 @@ class SafetySettings:
     redact_secrets_in_context: bool = False
     redact_secrets_in_input: bool = False
     redact_secrets_in_history: bool = False
+    #: Questions about AURA itself (``safety/identity.py``): the fixed answers, the facts added for other
+    #: wordings, and the check that no sentence credits another company with AURA.
+    identity_guard_enabled: bool = True
 
     @classmethod
     def from_env(cls) -> "SafetySettings":
@@ -1480,6 +1483,7 @@ class SafetySettings:
             redact_secrets_in_context=_bool("SAFETY_REDACT_CONTEXT_SECRETS", False),
             redact_secrets_in_input=_bool("SAFETY_REDACT_INPUT_SECRETS", False),
             redact_secrets_in_history=_bool("SAFETY_REDACT_HISTORY_SECRETS", False),
+            identity_guard_enabled=_bool("SAFETY_IDENTITY_GUARD", True),
         )
 
 
