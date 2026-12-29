@@ -106,6 +106,8 @@ NOT_CARRIED_FIELDS: dict[str, str] = {
     "permission_paid": "recomputed from the plan per request (ADR-085); only modes and remember use it",
     "remember": "rules saved with one approval at claim time (ADR-085); a task's approvals go through "
                 "the task queue, which saves no rules",
+    "code_session": "says that the turn answers in a cloud coding session (ADR-090); a queued task has "
+                    "no such screen, and is done by one agent",
     "route_custom_agents": "loaded per request under the caller's ownership (ADR-079); a stored "
                            "copy would go stale, so a queued auto turn routes to built-in agents",
 }

@@ -15,12 +15,17 @@ from aura_core.llm.providers.echo import ScriptedTurn
 from aura_core.llm.workload import current_workload
 
 from ._loop_harness import (
-    ENGINEER, PARTS_ENV, PLAN_MARKER, PYTEST, collect_stream, engineer_turn, frames_of, make_container, ready_engineer,
+    ENGINEER, PARTS_ENV, PLAN_MARKER, PYTEST, collect_stream, frames_of, make_container, ready_engineer,
     script_every_model, tool_step, write_step,
 )
+from ._loop_harness import engineer_turn as _engineer_turn
 
 DIVIDING = "You lead helper agents"
 SHOW = tool_step("s3", "run_command", "Run the tests", {"command": "cat a.py b.py; " + PYTEST + " --version"}, ["s1", "s2"])
+
+
+def engineer_turn(message: str = "Add a.py and b.py", **extra: Any) -> Any:
+    return _engineer_turn(message, code_session=True, **extra)
 
 
 def part_step(step_id: str, job: str, *files: str, difficulty: str = "simple", after: tuple[str, ...] = ()) -> dict:
@@ -85,6 +90,7 @@ async def test_two_parts_are_done_by_two_models_and_joined_by_the_main_agent(div
     a, b = last_of(frames, "s1")["part"], last_of(frames, "s2")["part"]
     assert (a["model"], b["model"]) == ("Small", "Mid")
     assert a["changed"] == [{"path": "a.py", "added": 1, "removed": 0}]
+    assert a["did"] == ["Write a.py"] and a["waiting"] == []
     # The main agent ran its command after both parts, and read their reports, not their work.
     assert "A = 1" in json.dumps(last_of(frames, "s3"))
     assert len(models.main_prompts) == 1 and DIVIDING in models.main_prompts[0]
@@ -110,7 +116,7 @@ async def test_nobody_elses_turn_changes(divided: Any) -> None:
 
 
 @pytest.mark.parametrize("change", [
-    {"unattended": True}, {"pinned_model": "big"}, {"require_local": True}, {"delegation_depth": 1},
+    {"code_session": False}, {"unattended": True}, {"pinned_model": "big"}, {"require_local": True}, {"delegation_depth": 1},
     {"agent": "orchestrator"},
 ])
 async def test_turns_that_are_never_divided(divided: Any, change: dict[str, Any]) -> None:
@@ -189,3 +195,16 @@ async def test_plan_mode_shows_the_parts_and_waits(divided: Any) -> None:
         turn, message="go", plan_mode=None, approval_ids=tuple(c["approval_id"] for c in calls)))
     done = frames_of(frames, "done")[0]
     assert done["parts"]["done"] == 2 and last_of(frames, "s1")["part"]["model"] == "Small"
+
+
+async def test_a_part_that_waits_for_a_free_agent_is_shown_from_the_start(divided: Any) -> None:
+    jobs = "abcd"
+    models = Models(
+        [[part_step(f"s{i}", f"job-{j}", f"{j}.py") for i, j in enumerate(jobs, 1)] + [
+            tool_step("s5", "run_command", "Run", {"command": PYTEST + " --version"}, ["s1"])]],
+        {f"job-{j}": [write_step("s1", f"{j}.py", "X = 1\n")] for j in jobs})
+    container = await divided(models)
+    frames = await collect_stream(container, engineer_turn())
+    parts = [f["part"] for f in frames_of(frames, "step") if f.get("part")]
+    assert parts[0]["waiting"] == [{"step_id": "s4", "title": "Part job-d"}] and parts[-1]["waiting"] == []
+    assert frames_of(frames, "done")[0]["parts"]["done"] == 4

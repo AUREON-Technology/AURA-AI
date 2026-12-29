@@ -60,14 +60,15 @@ class DividedTurnsMixin:
     async def _may_divide(self, request: Any, tools: Sequence[Mapping[str, Any]]) -> bool:
         """Whether this turn's planner may give parts to other agents.
 
-        Only the Engineer's own turn in a workspace it can write to, with someone there to ask when the
+        Only in a coding session for now (owner's choice: chats once a live test went well), only the
+        Engineer's own turn in a workspace it can write to, with someone there to ask when the
         task reaches its limit. Not when the person picked the model themselves, and not on their own
         computer yet: there every write asks them, and three agents asking at once is no help."""
         settings, deps = self._parallel_settings(), self._deps
         if settings is None or not settings.on_for(request.user_id.value):
             return False
         if (
-            request.delegation_depth > 0 or request.unattended or request.pinned_model is not None
+            not request.code_session or request.delegation_depth > 0 or request.unattended or request.pinned_model is not None
             or request.require_local or request.custom_agent is not None
             or deps.agentic_executor is None or not self._authors_files(self._resolve_agent(request))
             or not PART_WRITE_TOOLS & {str(t.get("name")) for t in tools}

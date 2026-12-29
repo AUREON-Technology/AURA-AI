@@ -65,6 +65,8 @@ _REPORT_CHARS = 3_200
 #: The whole request, for the helper's orientation only.
 _TASK_CHARS = 1_500
 _RESULT_CHARS = 1_500
+#: How many of a helper's finished steps its frame lists.
+_SHOWN_STEPS = 6
 #: How much of the files it read a helper's file writer is shown when coding turns have no workbench.
 _AUTHOR_CHARS = 6_000
 
@@ -96,12 +98,15 @@ class _Progress:
     spec: PartSpec
     #: How much of the whole task's limit is used by now, in percent.
     used: Callable[[], int] = lambda: 0
+    #: The parts nobody has started yet.
+    waiting: Callable[[], list[dict[str, str]]] = list
     model: str = ""
     difficulty: str = ""
     activity: str = ""
     tried: int = 0
     done: set[str] = field(default_factory=set)
     total: int = 0
+    did: list[str] = field(default_factory=list)
     changed: dict[str, list[int]] = field(default_factory=dict)
 
     async def show(self) -> None:
@@ -109,6 +114,7 @@ class _Progress:
             "job": self.spec.job[:600], "why": self.spec.why, "difficulty": self.difficulty,
             "model": self.model, "files": list(self.spec.files), "activity": self.activity[:160],
             "steps_done": len(self.done), "steps_total": max(self.total, len(self.done)),
+            "did": self.did[-_SHOWN_STEPS:], "waiting": self.waiting(),
             "tries": self.tried, "limit_percent": self.used(),
             "changed": [{"path": p, "added": a, "removed": r} for p, (a, r) in self.changed.items()],
         }})
@@ -119,6 +125,8 @@ class _Progress:
                 self.activity = event.description or self.activity
             elif event.status == "succeeded":
                 self.done.add(f"{self.tried}:{event.step_id}")
+                if event.description:
+                    self.did.append(event.description[:120])
         output = event.output or {}
         if event.status != "succeeded" or event.tool not in PART_WRITE_TOOLS:
             return
@@ -172,6 +180,7 @@ class PartRunner:
     _used_before: int = 0
     _divided: bool = False
     _holds: int = 0
+    _started: set[str] = field(default_factory=set)
     _ended: dict[str, int] = field(default_factory=dict)
 
     async def __call__(self, step: Any, plan: Any, progress: Any) -> str:
@@ -218,6 +227,12 @@ class PartRunner:
         if self.metrics is not None:
             self.metrics.agent_parts_total.labels(difficulty=spec.difficulty.value, outcome=ended).inc()
 
+    def _waiting(self, plan: Any) -> list[dict[str, str]]:
+        return [
+            {"step_id": s.id.value, "title": s.description[:160]} for s in plan.steps
+            if s.kind is StepKind.DELEGATE and s.status is StepStatus.PENDING and s.id.value not in self._started
+        ]
+
     def _room(self) -> bool:
         if self._allowance is None:
             return True
@@ -236,7 +251,8 @@ class PartRunner:
         if not self._room():
             raise PartFailed("not started: too little of the person's token allowance is left for another "
                              "agent. Do what is most important of it yourself, and say what is left.")
-        shown = _Progress(progress, spec, self.limit_percent)
+        self._started.add(step.id.value)
+        shown = _Progress(progress, spec, self.limit_percent, lambda: self._waiting(plan))
         ceiling = TurnBudget(
             max_cost_usd=self.task_limit_usd * _LIMIT_SHARE, max_generations=4, parent=self.budget,
         )

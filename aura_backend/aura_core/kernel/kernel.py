@@ -340,6 +340,9 @@ class TurnRequest:
     #: when a call names no repo, after a task's delivery target. It grants nothing on its own --
     #: every call still goes through the person's own GitHub connection. `None`: as before.
     chat_repo: str | None = None
+    #: The turn belongs to a cloud coding session, which the API layer looked up as the caller's own.
+    #: Only there may a task be divided between agents for now (ADR-090).
+    code_session: bool = False
     #: The paired computer the desktop app runs on (its daemon's device id, audit D1). Rides
     #: `ToolContext.metadata` to the sandbox runner, which sends the task to that computer only --
     #: never to another computer this person paired. `None` (phone, web, older apps): the most
