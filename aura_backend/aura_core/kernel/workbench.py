@@ -14,7 +14,7 @@ from typing import Any, Mapping, Sequence
 from ..context.engine import AssembledContext, ContextRequest
 from ..domain.engineer_output import COMMAND_TOOLS, run_detail
 from ..domain.messages import Conversation
-from ..domain.planning import StepStatus
+from ..domain.planning import StepKind, StepStatus
 from ..domain.workbench import Workbench
 from ..memory.work_log import WorkRecord, render_records
 from ..observability.logging import get_logger
@@ -50,6 +50,8 @@ def work_record(message: str, steps: Sequence[Any]) -> str:
     left = 0
     used = False
     for step in steps:
+        if step.kind is StepKind.DELEGATE and step.status is StepStatus.SUCCEEDED:
+            changed.update(dict.fromkeys(map(str, step.arguments.get("files") or ())))
         if not step.tool:
             continue
         used = True

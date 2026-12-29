@@ -4697,17 +4697,17 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
         if plan is None:
             return None
         context = self._tool_context(request, tainted, await self._user_autonomy(request))
+        # ADR-066: a caller listening for step progress (a background task) gets the events the
+        # streaming path already turns into SSE frames. No sink, nothing passed: as before.
+        sink = progress_sink()
+        placed = await self._place_files(request, files, plan, context, sink) if files else None
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         handlers = await self._with_part_handler(
             self._authoring_handlers(request, message, plan, caller_context),
             request, message, plan, context, loop, turn_id, caller_context)
         extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
-        # ADR-066: a caller listening for step progress (a background task) gets the events the
-        # streaming path already turns into SSE frames. No sink, nothing passed: as before.
-        sink = progress_sink()
         if sink is not None:
             extra["on_event"] = sink
-        placed = await self._place_files(request, files, plan, context, sink) if files else None
         if loop is not None:
             outcome = await deps.agentic_executor.run(
                 plan,

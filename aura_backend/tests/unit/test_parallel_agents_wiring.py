@@ -162,6 +162,28 @@ class TestTheCritic:
 
 
 class TestTheFrames:
+    async def test_no_credential_reaches_the_screen(self) -> None:
+        from aura_core.domain.parts import PartSpec
+        from aura_core.kernel.parts import _Progress
+
+        sent: list[Any] = []
+
+        async def report(frame: Any) -> None:
+            sent.append(frame)
+
+        key = "sk-ant-api03-" + "a1B2" * 22
+        await _Progress(report, PartSpec.of({"job": f"Use {key} to call it", "files": ["a.py"]})).show()
+        assert key not in json.dumps(sent) and "to call it" in sent[0]["part"]["job"]
+
+    async def test_a_finished_job_remembers_what_helpers_changed(self) -> None:
+        from aura_core.kernel.workbench import work_record
+
+        part = PlanStep(id=StepId("s1"), kind=StepKind.DELEGATE, description="p",
+                        arguments={"job": "j", "files": ["a.py"]}).succeeded("ok", 1.0)
+        ran = PlanStep(id=StepId("s2"), kind=StepKind.TOOL, tool="run_command", description="t",
+                       arguments={"command": "pytest"}).succeeded("exit_code: 0", 1.0)
+        assert "Changed: a.py" in work_record("Add it", [part, ran])
+
     async def test_the_limit_has_its_own_word(self) -> None:
         assert stopped_early_reason("task_limit_reached") == "task_limit"
         assert stopped_early_reason("token_budget_exhausted") == "limit"

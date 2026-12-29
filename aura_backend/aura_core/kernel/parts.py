@@ -43,6 +43,7 @@ from ..execution.engine import ExecutionOutcome, StepEvent
 from ..llm.router import TurnBudget, current_turn_budget, turn_budget_scope
 from ..llm.workload import workload_scope
 from ..ports.runtime import ToolContext
+from ..safety.guards import redact_secrets
 from .turn_scope import turn_lookup_scope
 
 __all__ = ["PartRunner", "part_tools"]
@@ -78,6 +79,11 @@ def part_tools(tools: Sequence[Mapping[str, Any]], *, writes: bool) -> list[Mapp
     return [t for t in tools if t.get("name") in allowed]
 
 
+def _shown(text: str, chars: int) -> str:
+    """``text`` for the person's screen: a model's words about their project, with no credential in them."""
+    return redact_secrets(text)[0][:chars]
+
+
 def _clip(text: str, chars: int) -> str:
     return text if len(text) <= chars else _head_and_tail(text, chars)
 
@@ -111,8 +117,8 @@ class _Progress:
 
     async def show(self) -> None:
         await self.report({"part": {
-            "job": self.spec.job[:600], "why": self.spec.why, "difficulty": self.difficulty,
-            "model": self.model, "files": list(self.spec.files), "activity": self.activity[:160],
+            "job": _shown(self.spec.job, 600), "why": _shown(self.spec.why, 200), "difficulty": self.difficulty,
+            "model": self.model, "files": list(self.spec.files), "activity": _shown(self.activity, 160),
             "steps_done": len(self.done), "steps_total": max(self.total, len(self.done)),
             "did": self.did[-_SHOWN_STEPS:], "waiting": self.waiting(),
             "tries": self.tried, "limit_percent": self.used(),
@@ -126,7 +132,7 @@ class _Progress:
             elif event.status == "succeeded":
                 self.done.add(f"{self.tried}:{event.step_id}")
                 if event.description:
-                    self.did.append(event.description[:120])
+                    self.did.append(_shown(event.description, 120))
         output = event.output or {}
         if event.status != "succeeded" or event.tool not in PART_WRITE_TOOLS:
             return
