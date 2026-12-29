@@ -905,6 +905,8 @@ services:
       AURA_SAFETY_REDACT_CONTEXT_SECRETS: ${AURA_SAFETY_REDACT_CONTEXT_SECRETS:-false}
       AURA_SAFETY_REDACT_INPUT_SECRETS: ${AURA_SAFETY_REDACT_INPUT_SECRETS:-false}
       AURA_SAFETY_REDACT_HISTORY_SECRETS: ${AURA_SAFETY_REDACT_HISTORY_SECRETS:-false}
+      # Questions about AURA itself: fixed answers, and no sentence credits another company with it.
+      AURA_SAFETY_IDENTITY_GUARD: ${AURA_SAFETY_IDENTITY_GUARD:-true}
       # Agent task gateway and queue, per-turn usage records, run-history search (ADR-043).
       # All additive: /chat and /chat/stream are unchanged. Queue limits are per gateway process.
       # Goal previews for run search are OFF: with it off a run stores only a digest of its goal.
