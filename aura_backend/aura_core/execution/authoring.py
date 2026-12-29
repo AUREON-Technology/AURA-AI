@@ -22,18 +22,49 @@ from __future__ import annotations
 
 import re
 import secrets
+from dataclasses import replace
 from typing import Any, Sequence
 
-from ..domain.context import fence_untrusted
+from ..domain.context import _head_and_tail, fence_untrusted
 from ..domain.errors import ExecutionError
 from ..domain.llm import CompletionRequest, SamplingParams
 from ..domain.messages import Conversation, Message
 from ..domain.planning import PlanStep
 
-__all__ = ["FileAuthor", "strip_wrapping_fence"]
+__all__ = ["FileAuthor", "earlier_outputs", "strip_wrapping_fence"]
+
+_OUTPUT_REFERENCE = re.compile(r"\$\{([A-Za-z0-9_-]+)\.output\}")
+
+
+def earlier_outputs(step: PlanStep, plan: Any, *, max_chars: int) -> tuple[PlanStep, list[tuple[str, str]]]:
+    """``step`` with each ``${sN.output}`` in its instructions replaced by a plain mention of that step,
+    and the outputs themselves as ``(source, text)`` reference material (ADR-089).
+
+    The author used to receive the reference as literal text. It is not put into the instructions either:
+    an output is whatever a file or a page said, and belongs inside the DATA fence."""
+    text = str(step.arguments.get("instructions") or "")
+    done = {s.id.value: s for s in getattr(plan, "steps", ()) if s.result}
+    found: list[tuple[str, str]] = []
+    for name in dict.fromkeys(_OUTPUT_REFERENCE.findall(text)):
+        if name in done and max_chars > 0:
+            result = str(done[name].result)
+            if len(result) > max_chars:
+                result = _head_and_tail(result, max_chars)
+            max_chars -= len(result)
+            found.append((f"output of step {name}", result))
+    if text:
+        text = _OUTPUT_REFERENCE.sub(lambda m: f"(the output of step {m.group(1)}, given as reference)", text)
+        step = replace(step, arguments={**step.arguments, "instructions": text})
+    return step, found
 
 #: One Markdown fence wrapping the whole answer: ```lang ... ``` and nothing outside it.
 _WRAPPING_FENCE = re.compile(r"\A\s*```[^\n`]*\n(?P<body>.*?)\n?```\s*\Z", re.S)
+
+
+_CURRENT_FILE = (
+    "If the blocks above show this file, its latest version there is what you are changing: keep every "
+    "part of it that this step does not ask you to change."
+)
 
 
 def strip_wrapping_fence(text: str) -> str:
@@ -78,12 +109,15 @@ class FileAuthor:
         goal: str,
         planned_paths: Sequence[str] = (),
         context: Sequence[tuple[str, str]] = (),
+        workbench: Any = None,
     ) -> str:
         """The file's contents. Raises ``ExecutionError`` for a step without a path or
         instructions, and for an answer with nothing in it -- the step then fails, its
         ``write_file`` is blocked, and the agent loop replans; an empty file is never written.
 
-        ``context`` is ``(source, text)`` pairs of reference material, fenced here as DATA."""
+        ``context`` is ``(source, text)`` pairs of reference material, fenced here as DATA.
+        ``workbench`` (ADR-089) puts the session's files and output in front of the request, so an
+        existing file is rewritten from what it says now."""
         path = str(step.arguments.get("path") or "").strip()
         instructions = str(step.arguments.get("instructions") or step.description or "").strip()
         if not path or not step.arguments.get("instructions"):
@@ -103,8 +137,11 @@ class FileAuthor:
                 "files": others, "context": fenced, "nonce": nonce,
             },
         )
+        job = Message.user(rendered.text if workbench is None else f"{rendered.text}\n\n{_CURRENT_FILE}")
         request: dict[str, Any] = {
-            "conversation": Conversation.of([Message.user(rendered.text)]),
+            "conversation": (
+                Conversation.of([job]) if workbench is None else workbench.conversation(job)
+            ),
             "sampling": SamplingParams(temperature=0.2, max_output_tokens=self._max_tokens),
             # Sized exactly as the planner call is (CLAUDE.md): 700 on a provider that cannot
             # finish more inside its deadline (the CPU tier), more on one that declares it can.

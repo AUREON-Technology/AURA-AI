@@ -827,7 +827,8 @@ class ExecutionEngine:
             )
 
         try:
-            output = handler(step)
+            # The file author reads what earlier steps found (ADR-089), so it is given the plan so far.
+            output = handler(step, plan) if getattr(handler, "takes_plan", False) else handler(step)
             if asyncio.iscoroutine(output):
                 output = await output
             return str(output), True, (time.perf_counter() - started) * 1000.0, None

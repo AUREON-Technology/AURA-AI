@@ -103,7 +103,8 @@ class Workbench:
     entries: list[MaterialEntry] = field(default_factory=list)
     #: Larger outputs the coding turn may ask for; 0 keeps the caller's own size.
     plan_tokens: int = 0
-    _seen: set[Any] = field(default_factory=set)
+    #: The step runs already taken in, across the session's messages (a resumed plan brings its own back).
+    seen: set[str] = field(default_factory=set)
     _views: dict[int, _View] = field(default_factory=dict)
 
     # -- filling -----------------------------------------------------------------------------
@@ -118,12 +119,15 @@ class Workbench:
             result = getattr(step, "result", None)
             if not result:
                 continue
-            # A step's id is used again after a replan, so the attempt's own times tell two runs apart.
-            key = (step.id.value, step.tool, step.description, str(step.status),
-                   getattr(step, "finished_at", None))
-            if key in self._seen:
+            # A step's id is used again after a replan, and by the next message, so the time the run
+            # ended tells two runs apart.
+            ended = getattr(step, "finished_at", None)
+            key = f"{ended.isoformat() if ended is not None else ''}|{step.id.value}|{step.tool}|" + (
+                step.description[:80]
+            )
+            if key in self.seen:
                 continue
-            self._seen.add(key)
+            self.seen.add(key)
             source, path = entry_source(step.tool or str(step.kind), step.arguments)
             self.add(source, str(result), path=path)
 
@@ -152,6 +156,10 @@ class Workbench:
         if sum(e.tokens for e in view.entries) > limit:
             view.entries = _compact(view.entries, int(limit * _COMPACT_TO), self.count)
         return tuple(view.entries)
+
+    def shown(self) -> tuple[MaterialEntry, ...]:
+        """The material as the first provider's prompts carry it."""
+        return self.material(int(self.limit * WORKBENCH_SHARE)) if self.limit else tuple(self.entries)
 
     def prefix(self, limit: int) -> tuple[tuple[Message, ...], int]:
         """``(messages, tokens)``: the rules and the material, for a prompt of ``limit`` tokens."""

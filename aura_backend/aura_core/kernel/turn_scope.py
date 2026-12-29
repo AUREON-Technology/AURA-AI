@@ -68,6 +68,11 @@ class TurnLookups:
     generated_files: list[dict[str, Any]] = field(default_factory=list)
     #: How many of ``generated_files`` have already been put on a step frame.
     generated_files_shown: int = 0
+    #: ADR-089: this coding turn's workbench, the records of the session's finished work, and the steps
+    #: this turn ran, for the record it leaves. A delegated sub-turn has its own.
+    workbench: Any = None
+    work_records: tuple[Any, ...] = ()
+    finished_steps: tuple[Any, ...] = ()
 
 
 def record_generated_file(ref: dict[str, Any]) -> None:
