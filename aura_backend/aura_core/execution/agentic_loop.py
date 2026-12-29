@@ -95,7 +95,7 @@ _TERMINAL_BLOCKS = frozenset(
     {
         "deadline_exceeded", "step_budget_exceeded", "budget_exceeded", "needs_confirmation",
         "tool_budget_exceeded", "risk_budget_exceeded", "run_cancelled",
-        "token_budget_exhausted",
+        "token_budget_exhausted", "task_limit_reached",
     }
 )
 
@@ -109,6 +109,7 @@ _BLOCK_BUDGET = {
     "tool_budget_exceeded": BudgetKind.TOOLS,
     "risk_budget_exceeded": BudgetKind.RISK,
     "token_budget_exhausted": BudgetKind.TOKENS,
+    "task_limit_reached": BudgetKind.TOKENS,
 }
 
 
@@ -189,6 +190,13 @@ class RunBudgetGate:
         #: dispatch and every generate step: once it is at or over ``token_budget``, nothing
         #: further is admitted (KAN-194).
         self.tokens_spent: Callable[[], int] | None = None
+        #: Set for a task divided between agents (ADR-090) to whether it has used what it may cost
+        #: before the person is asked. Consulted like the token budget, along the whole chain, so a
+        #: helper stops when the task as a whole is at its limit.
+        self.over_task_limit: Callable[[], bool] | None = None
+
+    def _task_limit_reached(self) -> bool:
+        return any(g.over_task_limit is not None and g.over_task_limit() for g in self._chain())
 
     def _tokens_exhausted(self) -> bool:
         spent = self.tokens_spent
@@ -206,6 +214,8 @@ class RunBudgetGate:
             if self.honor_stop is not None:
                 self.honor_stop()
             return "run_cancelled"
+        if self._task_limit_reached():
+            return "task_limit_reached"
         return "token_budget_exhausted" if self._tokens_exhausted() else None
 
     def _chain(self) -> list["RunBudgetGate"]:
@@ -228,6 +238,8 @@ class RunBudgetGate:
             reason = "run_cancelled"
             if self.honor_stop is not None:
                 self.honor_stop()
+        elif self._task_limit_reached():
+            reason = "task_limit_reached"
         elif self._tokens_exhausted():
             reason = "token_budget_exhausted"
         else:

@@ -24,13 +24,14 @@ import asyncio
 import re
 import time
 from dataclasses import replace
-from typing import Any, AsyncIterator, Callable, Mapping, Sequence
+from typing import Any, AsyncIterator, Callable, Collection, Iterable, Mapping, Sequence
 
 from ..domain.engineer_output import COMMAND_TOOLS, DIFF_TOOLS, run_detail
 from ..domain.errors import BudgetExceededError, ExecutionError
 from ..domain.failure_kinds import FailureKind
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
+from ..domain.parts import PartFailed
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.telemetry import tool_outcome
 from ..domain.tools import may_taint
@@ -55,6 +56,27 @@ _NO_HANDLER = object()
 # happened, so this is not a tool report either. See `_resolve_output_tokens`.
 _UNRESOLVED_REFERENCE = object()
 
+
+class _PartReport:
+    """The 4th ``_run_step`` slot of a step another agent did not finish: why, in the vocabulary a
+    replan reads. Not a tool report either."""
+
+    __slots__ = ("error_kind",)
+
+    def __init__(self, error_kind: str) -> None:
+        self.error_kind = error_kind
+
+
+def _agents_at_once(handler: Any) -> int:
+    """How many steps of this handler may run at the same moment when each is another agent's work
+    (ADR-090), or 0 for an ordinary handler.
+
+    A handler says so with ``agents_at_once``. It is then called ``handler(step, plan, progress)``,
+    where ``await progress({...})`` puts data on the step's live frame; it is asked of the gate like a
+    generate step; it is never retried in place, since it may have written files; and it counts as a
+    step that taints, because nobody knows beforehand what the agent will read."""
+    return int(getattr(handler, "agents_at_once", 0) or 0)
+
 #: Mirrors `planning/engine.py`'s `_STEP_OUTPUT_TOKEN` -- the same token syntax, resolved here
 #: against real step results instead of merely being detected at parse time. Kept as a separate
 #: compiled pattern (rather than imported) so `execution/` does not import from `planning/`: the
@@ -66,6 +88,26 @@ _OUTPUT_TOKEN = re.compile(r"\$\{\s*([A-Za-z0-9_.\-]+)\.output\s*\}")
 #: levels (`operations[].content`); the cap exists only so a pathologically nested value cannot
 #: exhaust the stack.
 _MAX_RESOLVE_DEPTH = 32
+
+
+def _within_agent_limit(
+    ready: Sequence[PlanStep], agents: Mapping[StepKind, int], in_flight: Iterable[tuple[int, PlanStep]],
+) -> list[PlanStep]:
+    """``ready`` without the agent steps that would exceed their limit now; they stay ready."""
+    if not agents:
+        return list(ready)
+    room = dict(agents)
+    for _, step in in_flight:
+        if step.kind in room:
+            room[step.kind] -= 1
+    out: list[PlanStep] = []
+    for step in ready:
+        if step.kind in room:
+            if room[step.kind] <= 0:
+                continue
+            room[step.kind] -= 1
+        out.append(step)
+    return out
 
 
 def _resolve_output_tokens(
@@ -376,6 +418,18 @@ class ExecutionEngine:
         steps_run = 0
         blocked_reason: str | None = None
         current = plan
+        agents = {kind: n for kind, h in (handlers or {}).items() if (n := _agents_at_once(h))}
+        # The last thing each agent step reported, so its final frame still says who did it.
+        progress: dict[str, dict[str, Any]] = {}
+
+        def _progress(step: PlanStep) -> Callable[[Mapping[str, Any]], Any]:
+            async def report(output: Mapping[str, Any]) -> None:
+                progress[step.id.value] = dict(output)
+                await self._emit(on_event, StepEvent(
+                    step_id=step.id.value, kind=str(step.kind), status="running",
+                    description=step.description, output=progress[step.id.value],
+                ))
+            return report
 
         async def _settle(step: PlanStep, outcome: Any) -> list[PlanStep]:
             """Fold one finished step's outcome into the run state; returns the step updates."""
@@ -430,7 +484,7 @@ class ExecutionEngine:
                     ),
                 )
                 return updated
-            if report is not None:
+            if report is not None and not isinstance(report, _PartReport):
                 tool_reports.append(report)
             if report is not None and getattr(report, "needs_confirmation", False):
                 # A confirm-gated call is not a failure a replan could work around -- it is
@@ -470,7 +524,7 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="succeeded",
                         description=step.description, elapsed_ms=elapsed,
-                        output=_step_output(step, report, text),
+                        output=progress.get(step.id.value) or _step_output(step, report, text),
                         **_tool_frame(step, report),
                     ),
                 )
@@ -486,7 +540,7 @@ class ExecutionEngine:
                 failure_messages[step.id.value] = text[:400]
                 # Retry only when the step can be safely repeated. A side-effecting tool that
                 # failed may have already acted, so retrying could duplicate the effect.
-                side_effecting = self._is_side_effecting(step)
+                side_effecting = self._is_side_effecting(step) or step.kind in agents
                 retry = failed.can_retry and not side_effecting
                 delay = 0.0
                 if retry and self._recovery is not None:
@@ -514,9 +568,14 @@ class ExecutionEngine:
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="failed",
                         description=step.description, detail=text[:200], elapsed_ms=elapsed,
+                        output=progress.get(step.id.value),
                         **_tool_frame(step, report),
                     ),
                 )
+                if step.kind in agents and gate is not None:
+                    # An agent that stopped because the whole run is at a limit leaves the run nothing
+                    # to replan with: say the limit, not that the part failed.
+                    blocked_reason = getattr(gate, "admit_generation", lambda _s: None)(step)
 
             return updated
 
@@ -554,11 +613,12 @@ class ExecutionEngine:
                     # A step held for its backoff may be a tainting step that has not run yet:
                     # it counts as in flight for ordering, or a gated step could start before it.
                     candidates = await self._taint_ordered(
-                        ready[:slots], context,
+                        _within_agent_limit(ready, agents, in_flight.values())[:slots], context,
                         inflight=[
                             *(s for _, s in in_flight.values()),
                             *(s for s in current.steps if s.id.value in held),
                         ],
+                        agents=agents,
                     ) if ready else []
                     if candidates:
                         admitted: list[PlanStep] = []
@@ -566,7 +626,7 @@ class ExecutionEngine:
                             reason = None
                             if gate is not None and step.kind is StepKind.TOOL and step.tool:
                                 reason = gate.admit(step, self._tool_spec(step))
-                            elif gate is not None and step.kind is StepKind.GENERATE:
+                            elif gate is not None and (step.kind is StepKind.GENERATE or step.kind in agents):
                                 # Only the token budget applies to a generate step (KAN-194).
                                 reason = getattr(gate, "admit_generation", lambda _s: None)(step)
                             if reason is None:
@@ -606,6 +666,7 @@ class ExecutionEngine:
                                     step, context=context, capabilities=capabilities,
                                     confirmations=confirmations,
                                     handlers=handlers or {}, plan=current,
+                                    progress=_progress(step),
                                 )
                             )
                             in_flight[task] = (launched, step)
@@ -694,7 +755,7 @@ class ExecutionEngine:
 
     async def _taint_ordered(
         self, batch: Sequence[PlanStep], context: ToolContext,
-        inflight: Sequence[PlanStep] = (),
+        inflight: Sequence[PlanStep] = (), agents: Collection[StepKind] = (),
     ) -> Sequence[PlanStep]:
         """Keep a taint-gated step out of a batch that contains a tainting step.
 
@@ -729,7 +790,7 @@ class ExecutionEngine:
             # Rolling scheduler: a tainting step already running will taint the context when it
             # returns, so a taint-gated step must not start until it has (same rule as a batch).
             running_tainting = any(
-                (spec := self._tool_spec(s)) is not None and may_taint(spec)
+                s.kind in agents or ((spec := self._tool_spec(s)) is not None and may_taint(spec))
                 for s in inflight
             )
             if running_tainting:
@@ -739,7 +800,7 @@ class ExecutionEngine:
         specs = [self._tool_spec(step) for step in batch]
         tainting = [
             i for i, spec in enumerate(specs)
-            if spec is not None and may_taint(spec)
+            if batch[i].kind in agents or (spec is not None and may_taint(spec))
         ]
         if not tainting:
             return batch
@@ -769,6 +830,7 @@ class ExecutionEngine:
         confirmations: ConfirmationGrant | None,
         handlers: Mapping[StepKind, Callable[[PlanStep], Any]],
         plan: Plan,
+        progress: Callable[[Mapping[str, Any]], Any] | None = None,
     ) -> tuple[str, bool, float, Any]:
         started = time.perf_counter()
 
@@ -828,12 +890,17 @@ class ExecutionEngine:
 
         try:
             # The file author reads what earlier steps found (ADR-089), so it is given the plan so far.
-            output = handler(step, plan) if getattr(handler, "takes_plan", False) else handler(step)
+            if _agents_at_once(handler):
+                output = handler(step, plan, progress)
+            else:
+                output = handler(step, plan) if getattr(handler, "takes_plan", False) else handler(step)
             if asyncio.iscoroutine(output):
                 output = await output
             return str(output), True, (time.perf_counter() - started) * 1000.0, None
         except BudgetExceededError:
             raise
+        except PartFailed as exc:
+            return exc.message, False, (time.perf_counter() - started) * 1000.0, _PartReport(exc.reason)
         except Exception as exc:
             raise ExecutionError(
                 f"step {step.id.value} failed: {type(exc).__name__}",

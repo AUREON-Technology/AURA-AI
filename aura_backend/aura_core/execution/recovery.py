@@ -72,6 +72,9 @@ _TRANSIENT = frozenset({
 _VALIDATION = frozenset({
     "validation_error", "unresolved_argument", "unresolved_reference", "invalid_output",
     "output_invalid", "tool_not_found", "not_found", "result_too_large", "conflict",
+    # A helper already had its second try on a stronger model, or the person stopped it (ADR-090): the
+    # same part again is not the answer, a plan that knows about it is.
+    "part_failed", "part_stopped",
 })
 _DENIED = frozenset({
     "policy_denied", "confirmation_required", "needs_confirmation", "approval_required",

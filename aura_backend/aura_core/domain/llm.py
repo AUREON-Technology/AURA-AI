@@ -231,6 +231,11 @@ class WorkloadHint:
     #: account, by the owner's decision (2026-12-01). Only that limit: the provider-wide budget,
     #: rates and per-user fair queueing (``user_key`` is kept) still apply.
     user_quota_exempt: bool = False
+    #: The providers this work was given to, first choice first (ADR-090): a part of a coding task goes
+    #: to a model by how hard the part is. Set, no other provider is a candidate and the order is this
+    #: one. It lets a provider that otherwise waits to be picked take part, and lifts no other rule:
+    #: what a provider may read, its limits and its daily cap still decide.
+    assigned: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.priority_override is not None and not 1 <= self.priority_override <= 9:
