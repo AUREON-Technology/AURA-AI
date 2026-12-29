@@ -64,6 +64,33 @@ def test_customer_sandbox_flag_defaults_off(monkeypatch) -> None:
     assert AuraSettings.from_env().sandbox.customers_enabled is True
 
 
+def test_test_accounts_default_to_nobody_and_reach_the_gate(monkeypatch) -> None:
+    from aura_core.container import Container
+
+    monkeypatch.delenv("AURA_SANDBOX_TEST_ACCOUNTS", raising=False)
+    assert AuraSettings.from_env().sandbox.test_accounts == ()
+    monkeypatch.setenv("AURA_SANDBOX_TEST_ACCOUNTS", " 1234567890123456 , aBcDeFgHiJkLmNoPqRsTuVwXyZ12,, ")
+    settings = AuraSettings.from_env()
+    assert settings.sandbox.test_accounts == ("1234567890123456", "aBcDeFgHiJkLmNoPqRsTuVwXyZ12")
+    assert settings.sandbox.customers_enabled is False  # naming a tester never opens it to customers
+    assert Container(settings).cloud_gate._test_accounts == frozenset(settings.sandbox.test_accounts)
+
+
+@pytest.mark.parametrize("entry", ["someone@example.com", "*", "two words", "a/b", "'quoted'"])
+def test_a_test_account_that_is_not_an_id_is_refused_without_repeating_it(entry) -> None:
+    settings = _on(sandbox={"test_accounts": ("1234567890123456", entry)})
+    _refused(settings, "SANDBOX_TEST_ACCOUNTS")
+    with pytest.raises(ConfigurationError) as exc:
+        settings.validate()
+    assert entry not in str([p for p in exc.value.details["problems"] if "TEST_ACCOUNTS" in p])
+
+
+def test_test_accounts_need_per_person_github() -> None:
+    listed = {"enabled": True, "test_accounts": ("1234567890123456",)}
+    _refused(_on(sandbox=listed, github={"enabled": False, "oauth_enabled": False}), "SANDBOX_TEST_ACCOUNTS")
+    _accepted(_on(sandbox=listed, github={"enabled": False, "oauth_enabled": True}))
+
+
 def test_customer_sandbox_needs_per_person_github() -> None:
     """A customer's cloud session uses their own GitHub; without OAuth they could never connect."""
     _refused(_on(sandbox={"enabled": True, "customers_enabled": True},

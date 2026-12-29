@@ -39,7 +39,7 @@ A **cloud session** is one server-side record bound for life to one GitHub repos
 Eligibility, checked **on every cloud route**, server-side:
 
 * the caller holds the Engineer capability by role, **or** their plan includes `engineer` (Pro, Team) (the existing `engineer_granted` rule);
-* the cloud sandbox is on, and for a customer `AURA_SANDBOX_CUSTOMERS_ENABLED` is on (default off until staff verification passes, plan step 6);
+* the cloud sandbox is on, and for a customer `AURA_SANDBOX_CUSTOMERS_ENABLED` is on (default off until staff verification passes, plan step 6), or the account is named in `AURA_SANDBOX_TEST_ACCOUNTS` (2026-12-29, default nobody: it waives this line only, for a live test on the website, where every sign-in is a customer's);
 * the person has connected **their own** GitHub (per-person OAuth); a shared operator token is never used for a customer;
 * the person has accepted the cloud consent notice (the existing Engineer consent still precedes the first turn);
 * allowance and capacity remain (decision 6).

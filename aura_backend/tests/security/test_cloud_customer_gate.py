@@ -73,9 +73,10 @@ class World:
             max_running=4, max_workspaces=8, disk_quota_mb=64)
         self.set_customers(True)
 
-    def set_customers(self, on: bool, *, sandbox: bool = True) -> None:
+    def set_customers(self, on: bool, *, sandbox: bool = True, testers: tuple[str, ...] = ()) -> None:
         self.container.cloud_gate = CloudGate(
-            sandbox_available=lambda: sandbox, customers_enabled=on, github=self.github,
+            sandbox_available=lambda: sandbox, customers_enabled=on, test_accounts=testers,
+            github=self.github,
             # The real plans, through the scope the workspace manager charges hours to.
             plan=CloudAllowanceLookups(self.container.cloud_allowance),
             consent=self.consent, allowance=self.allowance, capacity=self.capacity)
@@ -152,6 +153,32 @@ async def test_the_customer_flag_off_keeps_every_customer_out_but_not_staff(worl
             assert refused.status_code == 503 and _kind(refused) == "cloud_unavailable", refused.text
         assert _create(client, STAFF).status_code == 201  # staff are never governed by the flag
         assert client.get(WS, headers=hdr(CAROL)).json()["workspaces"] == []
+
+
+async def test_a_test_account_gets_in_and_every_other_customer_stays_out(world) -> None:
+    """``AURA_SANDBOX_TEST_ACCOUNTS`` through the real routes: carol is on the list, dan is not."""
+    world.set_customers(False, testers=(CAROL,))
+    with TestClient(world.app()) as client:
+        assert _execution(client, CAROL)["cloud_available"] is True
+        assert _execution(client, CAROL)["customer"] is True
+        assert _create(client, CAROL, "carol/app").status_code == 201
+        assert _execution(client, DAN)["reason"] == "cloud_unavailable"
+        refused = _create(client, DAN, "dan/app")
+        assert (refused.status_code, _kind(refused)) == (503, "cloud_unavailable"), refused.text
+        assert client.get(WS, headers=hdr(DAN)).json()["workspaces"] == []
+
+
+async def test_a_test_account_gets_no_staff_standing(container) -> None:
+    """On the list and on Free, or without GitHub: refused like any customer, and never the role."""
+    world = World(container)
+    await world.plans()
+    world.set_customers(False, testers=(CAROL, ERIN))
+    with TestClient(world.app()) as client:
+        refused = _create(client, ERIN)
+        assert (refused.status_code, _kind(refused)) == (403, "cloud_not_in_plan"), refused.text
+        world.github.users.discard(CAROL)
+        assert _kind(_create(client, CAROL)) == "github_not_connected"
+        assert client.get("/api/v3/admin/users", headers=hdr(CAROL)).status_code in (403, 404)
 
 
 async def test_a_free_customer_is_refused_server_side(world) -> None:
@@ -300,6 +327,16 @@ async def test_a_customers_tool_call_is_refused_while_the_flag_is_off(world) -> 
     result, _ = await _call(registry, CAROL, via_plan=True, command="echo hi")
     assert not result.ok and "not available" in result.content  # the gate's own words reach the model
     assert await world.container.workspace_manager.list_for_user(UserId(CAROL)) == []  # nothing opened
+
+
+async def test_a_test_accounts_tool_call_runs_while_the_flag_is_off(world) -> None:
+    world.set_customers(False, testers=(CAROL,))
+    registry = _tools(world)
+    allowed, _ = await _call(registry, CAROL, via_plan=True, command="echo hi")
+    assert allowed.ok, allowed.content
+    refused, _ = await _call(registry, DAN, via_plan=True, command="echo hi")
+    assert not refused.ok
+    assert await world.container.workspace_manager.list_for_user(UserId(DAN)) == []
 
 
 async def test_the_same_call_for_staff_is_unchanged(world) -> None:

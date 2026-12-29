@@ -45,12 +45,12 @@ class _Boom:
         raise RuntimeError("store down")
 
 
-def _gate(*, sandbox=True, customers=True, plan=None, github=None, consent=None, allowance=None, capacity=None):
+def _gate(*, sandbox=True, customers=True, testers=(), plan=None, github=None, consent=None, allowance=None, capacity=None):
     consent = consent if consent is not None else InMemoryCloudConsent()
     allowance = allowance if allowance is not None else InMemorySandboxAllowance()
     capacity = capacity if capacity is not None else InMemorySandboxCapacity()
     return CloudGate(
-        sandbox_available=lambda: sandbox, customers_enabled=customers,
+        sandbox_available=lambda: sandbox, customers_enabled=customers, test_accounts=testers,
         plan=plan if plan is not None else InMemoryCloudPlans(ALICE, BOB),
         github=github if github is not None else _Github(ALICE, BOB),
         consent=consent, allowance=allowance, capacity=capacity,
@@ -98,6 +98,56 @@ async def test_customers_flag_off_refuses_customers_only() -> None:
     decision = await gate.evaluate(CUSTOMER)
     assert (decision.code, decision.reason) == ("cloud_unavailable", "customers_off")
     assert await _code(gate, STAFF) is None  # staff are never governed by the customer flag
+
+
+async def test_a_test_account_passes_the_customer_switch_and_stays_a_customer() -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    for person in (ALICE, BOB):
+        consent.grant(person)
+        allowance.set_hours(person, 5.0)
+    gate = _gate(customers=False, testers=(ALICE.value,), consent=consent, allowance=allowance)
+    decision = await gate.evaluate(CUSTOMER)
+    assert (decision.eligible, decision.customer, decision.hours_left) == (True, True, 5.0)
+    # Bob has everything Alice has except his name on the list.
+    other = await gate.evaluate(CloudSubject(BOB, plan_engineer=True))
+    assert (other.eligible, other.code, other.reason) == (False, "cloud_unavailable", "customers_off")
+
+
+@pytest.mark.parametrize("broken, code", [
+    (dict(sandbox=False), "cloud_unavailable"),
+    (dict(plan=InMemoryCloudPlans()), "cloud_not_in_plan"),
+    (dict(github=_Github()), "github_not_connected"),
+    (dict(consent=InMemoryCloudConsent()), "cloud_consent_required"),
+    (dict(allowance=InMemorySandboxAllowance()), "sandbox_hours_exhausted"),
+    (dict(plan=_Boom()), "cloud_unavailable"),
+    (dict(github=_Boom()), "cloud_unavailable"),
+    (dict(consent=_Boom()), "cloud_unavailable"),
+    (dict(allowance=_Boom()), "cloud_unavailable"),
+    (dict(capacity=_Boom()), "cloud_unavailable"),
+])
+async def test_a_test_account_still_needs_every_other_step(broken, code) -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 5.0)
+    gate = _gate(**{"customers": False, "testers": (ALICE.value,), "consent": consent,
+                    "allowance": allowance, **broken})
+    assert await _code(gate, CUSTOMER) == code
+
+
+async def test_a_test_account_with_no_hours_or_no_engineer_is_refused() -> None:
+    consent, allowance = InMemoryCloudConsent(), InMemorySandboxAllowance()
+    consent.grant(ALICE)
+    allowance.set_hours(ALICE, 0.0)
+    gate = _gate(customers=False, testers=(ALICE.value,), consent=consent, allowance=allowance)
+    assert await _code(gate, CUSTOMER) == "sandbox_hours_exhausted"
+    assert await _code(gate, CloudSubject(ALICE)) == "engineer_not_entitled"
+
+
+@pytest.mark.parametrize("entry", ["", "*", "ali", "ALICE", "alice ", "alice@example.com"])
+async def test_only_the_exact_account_id_matches(entry) -> None:
+    assert ALICE.value == "alice"
+    decision = await _gate(customers=False, testers=(entry,)).evaluate(CUSTOMER)
+    assert decision.reason == "customers_off"
 
 
 async def test_a_plan_with_the_engineer_but_no_cloud_sessions_is_refused_first() -> None:

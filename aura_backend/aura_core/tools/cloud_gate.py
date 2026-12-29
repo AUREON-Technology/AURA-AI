@@ -9,7 +9,8 @@ wired and a check that raises all refuse a customer; none of them grants.
 Order, so the client explains the first thing the person can act on:
 
 1. ``engineer_not_entitled``    -- neither the role nor the plan has the Engineer
-2. ``cloud_unavailable``        -- the sandbox is off, or (customer) ``AURA_SANDBOX_CUSTOMERS_ENABLED`` is
+2. ``cloud_unavailable``        -- the sandbox is off, or so is ``AURA_SANDBOX_CUSTOMERS_ENABLED`` for a
+                                 customer whose account is not in ``AURA_SANDBOX_TEST_ACCOUNTS``
 3. ``cloud_not_in_plan``        -- (customer) no workspace of theirs has a plan with cloud sessions
 4. ``github_not_connected``     -- the person's *own* GitHub (a shared operator token never counts)
 5. ``cloud_consent_required``   -- the cloud notice is not on record
@@ -23,7 +24,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Collection
 
 from ..domain.errors import CloudRefusedError
 from ..ports.cloud_gate import (
@@ -81,6 +82,7 @@ class CloudGate:
         *,
         sandbox_available: Callable[[], bool],
         customers_enabled: bool = False,
+        test_accounts: Collection[str] = (),
         plan: CloudPlanLookup | None = None,
         github: GithubConnectionLookup | None = None,
         consent: CloudConsentLookup | None = None,
@@ -91,6 +93,9 @@ class CloudGate:
     ) -> None:
         self._sandbox_available = sandbox_available
         self._customers_enabled = customers_enabled
+        #: Account ids the owner named to try cloud sessions while customers are kept out. A test
+        #: account is still a customer: it skips the customer switch and no other step.
+        self._test_accounts = frozenset(test_accounts)
         self._plan = plan
         self._github = github
         self._consent = consent
@@ -113,7 +118,7 @@ class CloudGate:
             return CloudDecision(False, "engineer_not_entitled", customer=customer)
         if not self._sandbox_available():
             return CloudDecision(False, "cloud_unavailable", "sandbox_off", customer=customer)
-        if customer and not self._customers_enabled:
+        if customer and not self._customers_enabled and subject.user_id.value not in self._test_accounts:
             return CloudDecision(False, "cloud_unavailable", "customers_off", customer=customer)
 
         # The Engineer comes with every plan; the server sandbox does not. Asked before the steps a

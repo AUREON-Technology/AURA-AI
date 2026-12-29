@@ -136,6 +136,10 @@ def _is_fernet_key(key: str) -> bool:
         return False
 _FALSE = {"0", "false", "no", "off"}
 
+#: What an account id (``users.auth_subject``) can look like: a Firebase uid or a Google ``sub``. No
+#: ``@``, so an email address is caught, and no ``*``, so there is no "everyone".
+_ACCOUNT_ID = re.compile(r"[A-Za-z0-9_\-.:]{1,255}")
+
 
 class Environment(str, Enum):
     LOCAL = "local"
@@ -3114,6 +3118,11 @@ class SandboxSettings:
     #: sandbox at all. Off until staff verification passes; only the owner turns it on. Staff are
     #: never affected by it.
     customers_enabled: bool = False
+    #: Account ids (``users.auth_subject``, shown on the console's People page) let past the switch
+    #: above while it is off, so the owner can try cloud sessions on the website, where every sign-in
+    #: is a customer's. It waives that one refusal and nothing else: each account stays a customer and
+    #: needs a plan with cloud sessions, its own GitHub, the notice, hours and room. Empty = nobody.
+    test_accounts: tuple[str, ...] = ()
     #: Cloud sandbox limits (ADR-072 decision 6; the Railway plan's adopted defaults). Settings,
     #: not constants: changing any is a variable, not a release. They bind the ``railway``
     #: provider only; the Docker runner keeps ``max_workspaces`` / ``max_running`` above.
@@ -3144,6 +3153,15 @@ class SandboxSettings:
             problems.append("AURA_SANDBOX_BROKER_TOKEN must be set to the broker's shared secret "
                             "(at least 32 characters)")
         return problems
+
+    def test_account_problems(self) -> list[str]:
+        """Entries that can never be an account id. Said at startup, because an email address here
+        would match nobody and look like the list does not work. The entries are never repeated."""
+        bad = sum(1 for entry in self.test_accounts if not _ACCOUNT_ID.fullmatch(entry))
+        if not bad:
+            return []
+        return [f"AURA_SANDBOX_TEST_ACCOUNTS has {bad} entries that are not account ids: list the ids "
+                "shown on the console's People page, separated by commas, never emails or patterns"]
 
     def __post_init__(self) -> None:
         if self.provider not in ("docker", "railway"):
@@ -3192,6 +3210,7 @@ class SandboxSettings:
             provider=(_env("SANDBOX_PROVIDER", "docker") or "docker").strip().lower(),
             broker_url=(_env("SANDBOX_BROKER_URL", "") or "").strip(),
             customers_enabled=_bool("SANDBOX_CUSTOMERS_ENABLED", False),
+            test_accounts=_list("SANDBOX_TEST_ACCOUNTS"),
             monthly_hours_per_seat=_float("SANDBOX_MONTHLY_HOURS_PER_SEAT", 20.0, minimum=0.0, maximum=744.0),
             platform_monthly_hours=_float("SANDBOX_PLATFORM_MONTHLY_HOURS", 200.0, minimum=0.0, maximum=1_000_000.0),
             platform_max_running=_int("SANDBOX_PLATFORM_MAX_RUNNING", 20, minimum=1, maximum=1000),
@@ -4258,6 +4277,9 @@ class AuraSettings:
             if self.sandbox.enabled and self.sandbox.customers_enabled and not self.github.oauth_enabled:
                 problems.append("AURA_SANDBOX_CUSTOMERS_ENABLED needs AURA_GITHUB_OAUTH_ENABLED: a "
                                 "customer's cloud session uses their own GitHub, never a shared token")
+            if self.sandbox.enabled and self.sandbox.test_accounts and not self.github.oauth_enabled:
+                problems.append("AURA_SANDBOX_TEST_ACCOUNTS needs AURA_GITHUB_OAUTH_ENABLED: a test "
+                                "account's cloud session uses its own GitHub, never a shared token")
             if self.github.enabled and not self.github.oauth_enabled:
                 problems.append("AURA_ENGINEER_FOR_CUSTOMERS needs AURA_GITHUB_OAUTH_ENABLED (or GitHub off): "
                                 "AURA_GITHUB_ENABLED alone shares the operator's token with every customer")
@@ -4340,6 +4362,7 @@ class AuraSettings:
         if len(self.sandbox.allowed_egress_hosts) > 100:
             problems.append("AURA_SANDBOX_ALLOWED_EGRESS_HOSTS lists more than 100 hosts")
         problems.extend(self.sandbox.broker_problems())
+        problems.extend(self.sandbox.test_account_problems())
         for host in self.tools.http_allowed_hosts:
             if host.strip() == "*":
                 continue  # any public host (ADR-042, amendment 1); the only wildcard there is
