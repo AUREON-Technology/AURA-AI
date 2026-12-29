@@ -2,10 +2,11 @@
 
 Operational helpers that run from the repository root. Each script resolves paths relative to
 the repo root, so they work whether invoked directly or via the thin wrappers at the repository
-root (`deploy_client.sh`, `deploy_client.ps1`, etc.).
+root (`deploy_app.ps1`, `deploy_client.sh`, etc.).
 
 | Script | Purpose |
 | --- | --- |
+| `deploy_app.ps1` | Publishes one release of the phone and Windows apps: pulls origin main, builds, signs, puts it on GitHub Releases. Installed apps then update themselves. Setup and options: `docs/guides/app-updates.md`. Tests: `tests/deploy_app.tests.ps1` |
 | `deploy_client.sh` / `.ps1` | Production Flutter build with `BACKEND_URL` from `deploy/.env` |
 | `deploy_client_desktop.sh` / `.ps1` | Desktop Flutter build (Linux/macOS via `.sh`, Windows via `.ps1`) with the same `BACKEND_URL` resolution; does not build or bundle `aura_hostd` |
 | `run_desktop_stack.sh` / `.ps1` | Build (or `--skip-build`/`-SkipBuild` reuse) `aura_hostd` + the desktop client, then run both together on this machine — the one-shot way to actually use the desktop Engineer agent locally |

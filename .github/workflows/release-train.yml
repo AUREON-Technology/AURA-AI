@@ -1,13 +1,17 @@
 name: Release Train
 
-# Every merge to main that reaches production publishes new app builds to the PREVIEW update
-# channel, on GitHub Releases. Installed apps on the preview channel update themselves from it;
-# the stable channel gets a build only when the owner runs release-promote.yml.
-# Guide: docs/guides/app-updates.md. Plan: docs/plans/auto-update-on-merge_plan.md.
+# Builds every app on GitHub's machines and publishes them to the PREVIEW update channel. Run by hand
+# only (Actions > Release Train > Run workflow), for a Linux build, the standalone daemon, or a trial.
 #
-#   gate            decides whether this event is a train: Railway's production deploy of the
-#                   CURRENT main commit succeeded, the train is not paused, and no build exists for
-#                   this commit yet. Picks the build number and which apps changed.
+# This is NOT how releases reach people. `deploy_app.ps1` is: the owner runs it on their PC and it
+# publishes to the stable channel, which is the only one the phone and desktop apps read. Until
+# 2026-12-29 this workflow also ran by itself after every merge; the owner chose updates only from the
+# releases they publish, so that trigger is gone. Without it a missing key or a broken build here can no
+# longer leave a failed run on the live commit, which makes Railway skip restarts for changed settings.
+# Guide: docs/guides/app-updates.md. Plan: docs/plans/deploy-app-releases_plan.md.
+#
+#   gate            checks the update key is set up and no build exists for this commit yet. Picks
+#                   the build number and which apps to build.
 #   desktop-windows Flutter Windows app + aura_hostd + Inno Setup installer (Authenticode-signed
 #                   when the AURA_WINDOWS_SIGNING_* secrets exist).
 #   desktop-linux   Flutter Linux bundle + aura_hostd, tar.gz.
@@ -16,22 +20,15 @@ name: Release Train
 #                   while those secrets are missing: an APK signed with a throwaway key could never
 #                   be updated by the next one.
 #   publish         GitHub prerelease build-<N> with every file, a signed manifest per app kind,
-#                   then the same manifests on the `channel-preview` release the apps read.
-#
-# Why deployment_status and not push: Railway's "Wait for CI" holds the backend deploy until
-# every Actions run on the commit finishes. App builds take 20+ minutes, so they start only after
-# Railway reports the deploy as successful. That also means an app build never reaches people
-# before the backend it was built against is live.
+#                   then the same manifests on the `channel-preview` release.
 #
 # One-time setup (owner): see docs/guides/app-updates.md "Owner setup". In short: an environment
 # named `release-train` (no reviewers needed) holding the secret DESKTOP_UPDATE_SIGNING_KEY, and
 # the repository variable DESKTOP_UPDATE_PUBLIC_KEY with its public half. Without the public key
-# nothing is published, because builds that cannot verify an update would never update: a deploy's
-# train is skipped with a notice, and a manual run fails.
-# Pause the train: repository variable AURA_AUTO_RELEASE=off.
+# nothing is published, because builds that cannot verify an update would never update: the run ends
+# with a notice. The key must be the one deploy_app.ps1 uses, or apps refuse these builds.
 
 on:
-  deployment_status:
   workflow_dispatch:
     inputs:
       all_apps:
@@ -58,19 +55,10 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Cheap filter first: only successful deploys (or a manual run) go further.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.deployment_status.state == 'success'
     env:
       GH_TOKEN: ${{ github.token }}
-      EVENT: ${{ github.event_name }}
-      DEPLOY_ENV: ${{ github.event.deployment.environment }}
-      WANT_ENV: ${{ vars.RELEASE_TRAIN_DEPLOY_ENVIRONMENT || 'intuitive-adaptation / production' }}
-      SHA: ${{ github.event.deployment.sha || github.sha }}
-      PAUSED: ${{ vars.AURA_AUTO_RELEASE == 'off' }}
+      SHA: ${{ github.sha }}
       ALL_APPS: ${{ github.event.inputs.all_apps || 'false' }}
-      RUN_NUMBER: ${{ github.run_number }}
     outputs:
       run: ${{ steps.decide.outputs.run }}
       sha: ${{ steps.decide.outputs.sha }}
@@ -81,8 +69,6 @@ jobs:
       android: ${{ steps.decide.outputs.android }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.event.deployment.sha || github.sha }}
 
       - name: Decide
         id: decide
@@ -92,22 +78,17 @@ jobs:
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
           no() { echo "::notice::No train: $1"; out run false; exit 0; }
 
-          [ "$PAUSED" = "true" ] && no "paused (repository variable AURA_AUTO_RELEASE=off)"
-          if [ "$EVENT" = "deployment_status" ]; then
-            [ "$DEPLOY_ENV" = "$WANT_ENV" ] || no "deploy to '$DEPLOY_ENV', not '$WANT_ENV'"
-            # Railway reports one success per service; older commits are superseded by newer ones.
-            head="$(gh api "repos/$repo/commits/main" --jq .sha)"
-            [ "$head" = "$SHA" ] || no "$SHA is not main's head ($head); the newer commit gets its own train"
-          fi
-          # One build per commit: Railway sends several successes for one deploy.
+          # One build per commit.
           existing="$(gh api "repos/$repo/releases?per_page=50" \
             --jq "[.[] | select(.tag_name | startswith(\"build-\")) | select(.target_commitish == \"$SHA\")] | length")"
           [ "$existing" = "0" ] || no "build already published for $SHA"
 
           version="$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' aura_client/pubspec.yaml | head -1)"
-          # One counter for every app: Android's versionCode, the desktop and daemon build. The
-          # offset keeps it above the versionCodes release-apk.yml's manual builds used.
-          build=$((1000 + RUN_NUMBER))
+          # One counter for every app and for deploy_app.ps1 (Get-NextBuildNumber): one above every
+          # build-<N> release, drafts included, starting at 2000. Android only installs a higher one.
+          highest="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name' \
+            | sed -n 's/^build-\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)"
+          build=$(( ${highest:-1999} < 1999 ? 2000 : ${highest:-1999} + 1 ))
 
           # What changed since the last published build. No earlier build, a manual run asking for
           # everything, a too-large diff or a change to the train itself: build everything.
@@ -130,13 +111,9 @@ jobs:
             no "this commit changes none of the apps"
           fi
           if [ -z "$UPDATE_PUBLIC_KEY" ]; then
-            # After a deploy this is "not set up yet", not a failure: Railway's "Wait for CI" counts a
-            # failed run on the live commit, and then skips every restart for a changed setting.
-            if [ "$EVENT" = "deployment_status" ]; then
-              no "repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set; nothing publishes until it is (docs/guides/app-updates.md, Owner setup)"
-            fi
-            echo "::error::Repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set. Builds without it can never verify an update, so the train refuses to publish them. See docs/guides/app-updates.md, Owner setup."
-            exit 1
+            # Not a failure: Railway's "Wait for CI" counts a failed run on the live commit, and then
+            # skips every restart for a changed setting.
+            no "repository variable DESKTOP_UPDATE_PUBLIC_KEY is not set; nothing publishes until it is (docs/guides/app-updates.md)"
           fi
           out run true; out sha "$SHA"; out build "$build"; out version "$version"
           out desktop "$desktop"; out hostd "$hostd"; out android "$android"

@@ -1,5 +1,5 @@
-/// Settings › Updates (phone settings and the desktop IDE's settings): this build's version, the
-/// channel it follows, background downloads and -- on the desktop -- the daemon's build.
+/// Settings › Updates (phone settings and the desktop IDE's settings): this build's version, whether
+/// updates are automatic and -- on the desktop -- the daemon's build.
 library;
 
 import 'dart:async';
@@ -40,6 +40,12 @@ class AppUpdatesCard extends ConsumerWidget {
     final check = ref.watch(desktop ? desktopUpdateProvider : androidUpdateProvider);
     final download = ref.watch(desktop ? desktopUpdateDownloadProvider : androidUpdateDownloadProvider);
     final released = appBuild > 0;
+    final phone = desktop ? null : ref.watch(androidInstallStatusProvider).value;
+    final remoteControl = desktop && (ref.watch(hostdStatusProvider).value?.remoteControl ?? false);
+    // Linux opens the download in the browser, so there is nothing to do by itself.
+    final canInstall =
+        ref.read((desktop ? desktopUpdateDownloadProvider : androidUpdateDownloadProvider).notifier).canInstallInApp;
+    final checkedAt = ref.watch(lastUpdateCheckProvider);
 
     final String status;
     Color statusColor = palette.textSecondary;
@@ -51,10 +57,24 @@ class AppUpdatesCard extends ConsumerWidget {
       status = l10n.updatesCheckFailed('${check.error}');
       statusColor = palette.danger;
     } else if (check.value == null) {
-      status = l10n.updatesUpToDate;
+      status = checkedAt == null
+          ? l10n.updatesUpToDate
+          : _upToDate(l10n, ref.read(updateClockProvider)().difference(checkedAt));
       statusColor = palette.success;
     } else if (download is DesktopUpdateReady) {
-      status = l10n.updatesReady(check.value!.build);
+      final version = check.value!.version.toString();
+      if (desktop && !download.installOnQuit && prefs.autoUpdate && remoteControl) {
+        status = l10n.updatesReadyRemoteControl(version);
+      } else if (desktop && (download.installOnQuit || prefs.autoUpdate)) {
+        status = l10n.updatesReadyOnClose(version);
+      } else if (!desktop && prefs.autoUpdate && (phone?.quietFor(check.value!.build) ?? false)) {
+        status = l10n.updatesReadyOnLeave(version);
+      } else {
+        status = l10n.updatesReady(check.value!.build);
+      }
+      statusColor = palette.warning;
+    } else if (!desktop && prefs.autoUpdate && (phone?.metered ?? false)) {
+      status = l10n.updatesWaitingForWifi(check.value!.build);
       statusColor = palette.warning;
     } else {
       status = l10n.updatesAvailable(check.value!.build);
@@ -92,28 +112,36 @@ class AppUpdatesCard extends ConsumerWidget {
               ),
           ]),
           const SizedBox(height: AuraSpacing.lg),
-          Text(l10n.updatesChannelLabel, style: text.titleSmall),
-          const SizedBox(height: AuraSpacing.sm),
-          SegmentedButton<UpdateChannel>(
-            key: const ValueKey('updates-channel'),
-            segments: [
-              ButtonSegment(value: UpdateChannel.stable, label: Text(l10n.updatesChannelStable)),
-              ButtonSegment(value: UpdateChannel.preview, label: Text(l10n.updatesChannelPreview)),
-            ],
-            selected: {prefs.channel},
-            onSelectionChanged: (picked) =>
-                unawaited(ref.read(updatePreferencesProvider.notifier).setChannel(picked.first)),
-          ),
-          const SizedBox(height: AuraSpacing.sm),
-          Text(l10n.updatesChannelHelp, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
-          const SizedBox(height: AuraSpacing.sm),
-          SwitchListTile(
-            key: const ValueKey('updates-auto-download'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.updatesAutoDownload, style: text.bodyMedium),
-            value: prefs.autoDownload,
-            onChanged: (value) => unawaited(ref.read(updatePreferencesProvider.notifier).setAutoDownload(value)),
-          ),
+          if (canInstall)
+            SwitchListTile(
+              key: const ValueKey('updates-auto'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.updatesAuto, style: text.bodyMedium),
+              subtitle: Text(
+                desktop
+                    ? l10n.updatesAutoHelpDesktop
+                    : phone?.installsQuietly ?? true
+                        ? l10n.updatesAutoHelpPhone
+                        : l10n.updatesAutoHelpPhoneConfirm,
+                style: text.bodySmall?.copyWith(color: palette.textSecondary),
+              ),
+              value: prefs.autoUpdate,
+              onChanged: (value) => unawaited(ref.read(updatePreferencesProvider.notifier).setAutoUpdate(value)),
+            ),
+          if (prefs.autoUpdate && phone != null && !phone.canInstall) ...[
+            const SizedBox(height: AuraSpacing.sm),
+            Text(l10n.updatesPermissionMissing, style: text.bodySmall?.copyWith(color: palette.warning)),
+            const SizedBox(height: AuraSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AuraButton(
+                key: const ValueKey('updates-permission'),
+                label: l10n.updatePermissionOpen,
+                variant: AuraButtonVariant.secondary,
+                onPressed: () => unawaited(ref.read(androidApkInstallerProvider).openPermissionPage()),
+              ),
+            ),
+          ],
         ],
         if (desktop) ...[
           const SizedBox(height: AuraSpacing.sm),
@@ -124,6 +152,9 @@ class AppUpdatesCard extends ConsumerWidget {
       ],
     );
   }
+
+  static String _upToDate(AppLocalizations l10n, Duration ago) =>
+      ago.inHours > 0 ? l10n.updatesUpToDateHours(ago.inHours) : l10n.updatesUpToDateMinutes(ago.isNegative ? 0 : ago.inMinutes);
 
   Future<void> _install(BuildContext context, WidgetRef ref, AvailableUpdate update) async {
     if (desktop) return confirmDesktopUpdate(context, ref, update);

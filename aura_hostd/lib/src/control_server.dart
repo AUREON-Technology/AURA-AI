@@ -60,6 +60,7 @@ class ControlServer {
     bool Function()? isCredentialsRejected,
     int? Function()? lastCloseCode,
     List<Map<String, Object?>> Function()? orphanedCommands,
+    int Function()? runningCommandCount,
     Future<int> Function()? stopOrphanedCommands,
     Duration minPairingPollInterval = const Duration(seconds: 1),
     GitService? gitService,
@@ -71,6 +72,7 @@ class ControlServer {
         isCredentialsRejected = isCredentialsRejected ?? (() => false),
         lastCloseCode = lastCloseCode ?? (() => null),
         orphanedCommands = orphanedCommands ?? (() => const []),
+        runningCommandCount = runningCommandCount ?? (() => 0),
         _operatorSecret = operatorSecret ?? _randomToken(),
         stopOrphanedCommands = stopOrphanedCommands ?? (() async => 0),
         _minPairingPollInterval = minPairingPollInterval,
@@ -139,6 +141,10 @@ class ControlServer {
 
   /// Commands still running from a connection that dropped (audit D7), reported with the token.
   final List<Map<String, Object?>> Function() orphanedCommands;
+
+  /// How many of the agent's commands are running now, reported with the token as
+  /// `running_commands`: the desktop app does not install an update over them.
+  final int Function() runningCommandCount;
 
   /// Ends every command in [orphanedCommands] and says how many (audit D-P3, 2026-12-10).
   final Future<int> Function() stopOrphanedCommands;
@@ -392,6 +398,7 @@ class ControlServer {
       // Which paired computer this is (audit D1): the app sends it with each turn.
       body['device_id'] = deviceIdFromToken(config.authToken);
       body['orphaned_commands'] = orphanedCommands();
+      body['running_commands'] = runningCommandCount();
     }
     await _respond(request, 200, body);
   }

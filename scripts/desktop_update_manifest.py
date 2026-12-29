@@ -36,7 +36,7 @@ signature. The format, which the client's verifier relies on byte for byte:
     DESKTOP_UPDATE_SIGNING_KEY=... desktop_update_manifest.py public-key
     desktop_update_manifest.py verify --manifest desktop-update.json --public-key <base64>
 
-Release-train mode (schema 2), run by ``release-train.yml`` on every merge that reaches production.
+Release mode (schema 2), run by ``deploy_app.ps1`` and by the manual ``release-train.yml``.
 One manifest per kind -- ``desktop-update.json``, ``hostd-update.json``, ``android-update.json`` --
 with a build number that orders every build, the channel it is published to, and the commit::
 

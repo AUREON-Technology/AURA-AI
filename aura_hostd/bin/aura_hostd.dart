@@ -245,6 +245,7 @@ Future<void> _runDaemon(ConfigStore configStore, WorkspaceStore workspaceStore) 
     isCredentialsRejected: () => backend.credentialsRejected,
     lastCloseCode: () => backend.lastCloseCode,
     orphanedCommands: () => backend.orphanedCommands,
+    runningCommandCount: () => backend.runningCommandCount,
     stopOrphanedCommands: backend.stopOrphanedCommands,
     onShutdown: () async {
       backend.stop();

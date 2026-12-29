@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 
 import '../../voice_live/presentation/live_voice_view_model.dart';
@@ -70,6 +71,21 @@ class ChatReturn {
       _ref.read(chatDraftProbeProvider).hasText ||
       _ref.read(pendingChatImagesProvider(id)).isNotEmpty ||
       _ref.read(pendingActionsProvider(id)).isNotEmpty;
+
+  /// Whether anything in any chat, or in the open one, would be lost if the app closed now: a reply
+  /// being written, a live voice call, a file being read, unsent text or pictures, or an action waiting
+  /// for the person.
+  bool get unfinished {
+    final id = _ref.read(activeConversationIdProvider);
+    final voice = _ref.exists(liveVoiceViewModelProvider) ? _ref.read(liveVoiceViewModelProvider).phase : 'idle';
+    return _ref.read(streamingMessagesProvider).isNotEmpty ||
+        _ref.read(chatViewModelProvider).sendingIn.isNotEmpty ||
+        (voice != 'idle' && voice != 'error') ||
+        (_ref.exists(chatFilesProvider(id)) && (_ref.read(chatFilesProvider(id)).value?.uploading.isNotEmpty ?? false)) ||
+        _ref.read(chatDraftProbeProvider).hasText ||
+        _ref.read(pendingChatImagesProvider(id)).isNotEmpty ||
+        _ref.read(pendingActionsProvider(id)).isNotEmpty;
+  }
 
   /// The app is back in sight. Starts a new chat when it was away long enough, unless the open
   /// chat is still empty or something in it is unfinished: unsent text or pictures, a reply that

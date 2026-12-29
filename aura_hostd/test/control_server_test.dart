@@ -232,6 +232,7 @@ void main() {
       orphanedCommands: () => [
         {'command': 'npm install', 'cwd': workspaceRoot, 'started_at': '2026-12-01T10:00:00Z'},
       ],
+      runningCommandCount: () => 2,
       logger: (_) {},
     );
     await server.start(configDir);
@@ -243,10 +244,13 @@ void main() {
 
     final (_, anonymous) = await c.request('GET', '/status', withToken: false);
     expect(anonymous.containsKey('orphaned_commands'), isFalse);
+    expect(anonymous.containsKey('running_commands'), isFalse);
     final (_, body) = await c.request('GET', '/status');
     final listed = body['orphaned_commands'] as List;
     expect(listed, hasLength(1));
     expect((listed.single as Map)['command'], 'npm install');
+    // The desktop app installs no update over them.
+    expect(body['running_commands'], 2);
   });
 
   group('the per-launch operator secret (OD-5, audit ENG-D06)', () {

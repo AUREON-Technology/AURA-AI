@@ -12007,9 +12007,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appUpdateLater => 'بعدين';
 
   @override
-  String appUpdateReadyMeta(String channel) {
-    return 'قناة $channel · التوقيع وSHA-256 اتراجعوا';
-  }
+  String get appUpdateReadyMeta => 'التوقيع وSHA-256 اتراجعوا';
 
   @override
   String get appUpdateNeedsPermission =>
@@ -12080,20 +12078,91 @@ class AppLocalizationsAr extends AppLocalizations {
   String get updatesCheckNow => 'دوّر على تحديثات';
 
   @override
-  String get updatesChannelLabel => 'قناة التحديث';
+  String get updatePermissionTitle => 'خلّي AURA يحدّث نفسه';
 
   @override
-  String get updatesChannelStable => 'المستقرة';
+  String get updatePermissionBody =>
+      'Android بيطلب ده مرة واحدة. في الصفحة الجاية شغّل \"السماح من هذا المصدر\"، وبعدين ارجع هنا.';
 
   @override
-  String get updatesChannelPreview => 'المعاينة';
+  String get updatePermissionThenQuiet =>
+      'بعد كده الإصدارات الجديدة هتتثبت لما تسيب AURA. ومحادثاتك هتفضل مكانها.';
 
   @override
-  String get updatesChannelHelp =>
-      'المعاينة بتوصلها كل دمجة في main، وغالبًا كذا مرة في اليوم. المستقرة بتوصلها الإصدارات اللي بتتعتمد.';
+  String get updatePermissionThenConfirm =>
+      'بعد كده AURA هينزّل الإصدارات الجديدة، وAndroid هيطلب منك تأكد كل واحد. ومحادثاتك هتفضل مكانها.';
 
   @override
-  String get updatesAutoDownload => 'نزّل التحديثات لوحدها';
+  String get updatePermissionOpen => 'افتح الإعداد';
+
+  @override
+  String get updatePermissionNotNow => 'مش دلوقتي';
+
+  @override
+  String updatesUpToDateMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'محدّث · اتراجع من $minutes دقيقة',
+      few: 'محدّث · اتراجع من $minutes دقايق',
+      two: 'محدّث · اتراجع من دقيقتين',
+      one: 'محدّث · اتراجع من دقيقة',
+      zero: 'محدّث · اتراجع دلوقتي',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String updatesUpToDateHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: 'محدّث · اتراجع من $hours ساعة',
+      few: 'محدّث · اتراجع من $hours ساعات',
+      two: 'محدّث · اتراجع من ساعتين',
+      one: 'محدّث · اتراجع من ساعة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String updatesReadyOnClose(String version) {
+    return '$version جاهز. هيتثبت لما تقفل AURA.';
+  }
+
+  @override
+  String updatesReadyOnLeave(String version) {
+    return '$version جاهز. هيتثبت بعد ما تسيب AURA.';
+  }
+
+  @override
+  String updatesReadyRemoteControl(String version) {
+    return '$version جاهز. طول ما الكمبيوتر ده متاح للتحكم من موبايلك، هيستناك تثبّته من هنا.';
+  }
+
+  @override
+  String updatesWaitingForWifi(int build) {
+    return 'الإصدار $build متاح. هينزل لما تكون على Wi-Fi.';
+  }
+
+  @override
+  String get updatesAuto => 'حدّث لوحدك';
+
+  @override
+  String get updatesAutoHelpPhone =>
+      'بينزّل على Wi-Fi ويثبّت بعد ما تسيب AURA.';
+
+  @override
+  String get updatesAutoHelpPhoneConfirm =>
+      'بينزّل على Wi-Fi. وAndroid بيطلب منك تأكد كل تثبيت.';
+
+  @override
+  String get updatesAutoHelpDesktop =>
+      'بينزّل في الخلفية ويثبّت لما تقفل AURA. اقفله لو عايز تختار امتى كل تحديث يتثبت.';
+
+  @override
+  String get updatesPermissionMissing =>
+      'Android لسه مش سامح لـ AURA يثبّت التحديثات.';
 
   @override
   String get updatesTrust =>

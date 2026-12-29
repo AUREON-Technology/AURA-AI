@@ -66,6 +66,9 @@ class BackendConnection {
   /// Commands from a dropped connection that are still running (audit D7).
   List<Map<String, Object?>> get orphanedCommands => _client?.taskHandler.orphanedCommands() ?? const [];
 
+  /// How many of the agent's commands are running now.
+  int get runningCommandCount => _client?.taskHandler.runningCommandCount ?? 0;
+
   /// Ends those commands (the Host panel's Stop button); returns how many.
   Future<int> stopOrphanedCommands() async => await _client?.taskHandler.stopOrphanedCommands() ?? 0;
 

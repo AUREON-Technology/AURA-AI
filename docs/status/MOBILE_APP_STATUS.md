@@ -8,7 +8,17 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-29 (updates that install themselves, branch `claude/deploy-app-updates`, draft PR)
+
+Plan and manual checklist: [`deploy-app-releases_plan.md`](../plans/deploy-app-releases_plan.md). Built and tested locally;
+the Android build is left to CI and nothing has updated a real phone. No release has been published yet.
+
+- New versions come from the releases the owner publishes with `deploy_app.ps1`. The Stable and Preview choice is gone.
+- Android 12 and later: downloads on Wi-Fi and installs after the person has left AURA, once they have allowed it
+  (asked once, after sign-in). Android 11 and earlier still confirm each install.
+- Settings › Updates has one switch, *Update automatically*, and says when it last looked and what a ready update waits for.
 
 ## Update 2026-12-29 (phone alerts, branch `claude/phone-alerts`, draft PR)
 

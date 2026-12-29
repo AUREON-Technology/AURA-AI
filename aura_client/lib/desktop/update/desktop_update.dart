@@ -1,13 +1,14 @@
-/// Desktop updates with rollback (M8.10).
+/// App updates with rollback (M8.10): the check, the download and the hand-off to an installer.
 ///
-/// Releases are GitHub Releases on this repository, published by `desktop-package.yml` for a
-/// `desktop-v<version>` tag. Each carries the installer, the Linux bundle, their checksums and a
-/// `desktop-update.json` manifest (written by `scripts/desktop_update_manifest.py`; the two sides
-/// share one format and both are tested against it). The app fetches the manifest from the
-/// release GitHub marks "latest".
+/// Releases are GitHub Releases on this repository, published by `deploy_app.ps1` (guide:
+/// docs/guides/app-updates.md). Each carries the installer, the APK and a manifest per app (written
+/// by `scripts/desktop_update_manifest.py`; the two sides share one format and both are tested
+/// against it). The app reads its manifest from the `channel-stable` release.
 ///
-/// * **The person decides.** A check only finds out; nothing downloads or installs until they
-///   choose to.
+/// * **When it installs.** By itself, once nobody is using the app: as the desktop app closes
+///   (`desktop_update_providers.dart`) or after the person has left the phone app
+///   (`core/update/android_background_install.dart`). With Settings > Updates > Update
+///   automatically off, only when the person says so.
 /// * **Authenticity (F18).** The manifest is signed: Ed25519 over its exact bytes, published next
 ///   to it as `desktop-update.json.sig` (base64). Nothing in the manifest is read until that
 ///   signature verifies against the public key compiled into the app
@@ -22,14 +23,13 @@
 ///   the update, and Inno Setup installs over the newer one.
 /// * **Off in development.** The packaging workflow bakes in [kAppVersion] and
 ///   [kUpdateManifestUrl]; a build from source has neither, so it never offers anything.
-/// * **Release train (schema 2).** `release-train.yml` publishes every production merge to the
-///   preview channel and `release-promote.yml` moves a build to stable. Those builds also carry
-///   their build number ([kAppBuild]) and the feed base ([kUpdateFeedBase]); the app then reads
-///   `<base>/channel-<channel>/desktop-update.json` for the channel the person picked, and compares
-///   build numbers rather than versions. The same manifest format (with `kind` `android` or
-///   `hostd`) serves the Android app and the daemon.
+/// * **Build numbers (schema 2).** Released builds carry their build number ([kAppBuild]) and the feed
+///   base ([kUpdateFeedBase]); the app reads `<base>/channel-stable/desktop-update.json` and compares
+///   build numbers rather than versions. The same manifest format (with `kind` `android` or `hostd`)
+///   serves the Android app and the daemon.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -330,14 +330,25 @@ typedef DetachedLauncher = Future<void> Function(String executable, List<String>
 typedef ApkInstaller = Future<void> Function(File apk);
 
 /// Inno Setup flags for an update from inside the app: progress only, no questions, close the
-/// running app and daemon (`CloseApplications=yes` in aura.iss), and relaunch afterwards (the
-/// `skipifnotsilent` [Run] entry).
+/// running app (`CloseApplications=yes` in aura.iss, which also stops the installed daemon), and
+/// relaunch afterwards (the `skipifnotsilent` [Run] entry).
 const List<String> kSilentInstallerArguments = [
   '/SILENT',
   '/SUPPRESSMSGBOXES',
   '/NORESTART',
   '/CLOSEAPPLICATIONS',
   '/SP-',
+];
+
+/// The same for an update as AURA closes: no window at all, and AURA stays closed (`/NORELAUNCH=1`,
+/// read by aura.iss's `ShouldRelaunch`).
+const List<String> kQuietInstallerArguments = [
+  '/VERYSILENT',
+  '/SUPPRESSMSGBOXES',
+  '/NORESTART',
+  '/CLOSEAPPLICATIONS',
+  '/SP-',
+  '/NORELAUNCH=1',
 ];
 
 class DesktopUpdater {
@@ -352,7 +363,7 @@ class DesktopUpdater {
     String feedBase = kUpdateFeedBase,
     String? platformKey,
     this.signingPublicKey = kUpdateSigningPublicKeyBase64,
-    Directory Function()? downloadDir,
+    FutureOr<Directory> Function()? downloadDir,
     DetachedLauncher? launch,
   })  : manifestUrl = manifestUrl ??
             updateFeedUrl(kind, channel, base: feedBase) ??
@@ -384,7 +395,7 @@ class DesktopUpdater {
   final String signingPublicKey;
   final http.Client _client;
   final String? _platformKey;
-  final Directory Function() _downloadDir;
+  final FutureOr<Directory> Function() _downloadDir;
   final DetachedLauncher _launch;
 
   /// Whether this build can update at all: it knows its version, where to look, and has an
@@ -410,11 +421,21 @@ class DesktopUpdater {
     return decideUpdate(AppVersion.tryParse(appVersion)!, manifest, _platformKey!, currentBuild: appBuild);
   }
 
+  /// The folder downloads go to, of their own so that old ones can be cleared.
+  static const _folder = 'aura-updates';
+
   /// Downloads [update]'s asset, hashing it as it streams, and returns the file only if its
-  /// SHA-256 matches the manifest. A mismatch deletes the file and throws.
+  /// SHA-256 matches the manifest. A mismatch deletes the file and throws. A file an earlier run
+  /// already downloaded is checked again and used; downloads of other builds are deleted.
   Future<File> download(AvailableUpdate update, {void Function(int received, int? total)? onProgress}) async {
     final name = update.asset.url.pathSegments.isEmpty ? 'aura-update' : update.asset.url.pathSegments.last;
-    final file = File('${_downloadDir().path}${Platform.pathSeparator}$name');
+    final folder = Directory('${(await _downloadDir()).path}${Platform.pathSeparator}$_folder');
+    await folder.create(recursive: true);
+    final file = File('${folder.path}${Platform.pathSeparator}$name');
+    await for (final other in folder.list()) {
+      if (other is File && other.path != file.path) await other.delete().catchError((_) => other);
+    }
+    if (await file.exists() && await _sha256Of(file) == update.asset.sha256) return file;
     final response = await _client.send(http.Request('GET', update.asset.url));
     if (response.statusCode != 200) {
       throw http.ClientException('update download returned ${response.statusCode}');
@@ -442,11 +463,12 @@ class DesktopUpdater {
     return file;
   }
 
+  static Future<String> _sha256Of(File file) async => (await sha256.bind(file.openRead()).first).toString();
+
   /// Starts the Windows installer silently and detached. The caller quits the app afterwards so
   /// the installer can replace its files; the installer relaunches it when done.
   ///
-  /// With [relaunch] false (the person chose "When I quit") the installer is told not to reopen
-  /// the app: `/NORELAUNCH=1`, read by aura.iss's `ShouldRelaunch`.
+  /// With [relaunch] false (AURA is closing) the installer shows nothing and leaves AURA closed.
   Future<void> install(File installer, {bool relaunch = true}) async {
     if (_platformKey == 'android') {
       final apk = _apkInstaller;
@@ -457,7 +479,7 @@ class DesktopUpdater {
     if (_platformKey != 'windows-x64') {
       throw UnsupportedError('in-app install is Windows-only; Linux updates are a manual download');
     }
-    await _launch(installer.path, [...kSilentInstallerArguments, if (!relaunch) '/NORELAUNCH=1']);
+    await _launch(installer.path, relaunch ? kSilentInstallerArguments : kQuietInstallerArguments);
   }
 }
 

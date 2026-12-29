@@ -322,6 +322,46 @@ void main() {
         expect(file.readAsBytesSync(), bytes);
       });
 
+      test('a finished download is used again after a restart, once it is checked again', () async {
+        final bytes = utf8.encode('the real installer');
+        var requests = 0;
+        DesktopUpdater updater() => DesktopUpdater(
+              appVersion: '3.0.1',
+              manifestUrl: 'https://x/desktop-update.json',
+              platformKey: 'windows-x64',
+              downloadDir: () => dir,
+              client: MockClient((_) async {
+                requests++;
+                return http.Response.bytes(bytes, 200);
+              }),
+            );
+        final file = await updater().download(updateFor(bytes));
+        expect((await updater().download(updateFor(bytes))).path, file.path);
+        expect(requests, 1);
+
+        file.writeAsStringSync('swapped on disk');
+        expect((await updater().download(updateFor(bytes))).readAsBytesSync(), bytes);
+        expect(requests, 2);
+      });
+
+      test('the installer of an older update is deleted, and nothing else in the folder', () async {
+        final other = File('${dir.path}/notes.txt')..writeAsStringSync('not ours');
+        final bytes = utf8.encode('the real installer');
+        final updater = DesktopUpdater(
+          appVersion: '3.0.1',
+          manifestUrl: 'https://x/desktop-update.json',
+          platformKey: 'windows-x64',
+          downloadDir: () => dir,
+          client: MockClient((_) async => http.Response.bytes(bytes, 200)),
+        );
+        final file = await updater.download(updateFor(bytes));
+        final old = File('${file.parent.path}/older-setup.exe')..writeAsStringSync('old');
+        await updater.download(updateFor(bytes));
+        expect(file.existsSync(), isTrue);
+        expect(old.existsSync(), isFalse);
+        expect(other.existsSync(), isTrue);
+      });
+
       test('refuses and deletes a file that does not match the checksum', () async {
         final expected = utf8.encode('the real installer');
         final updater = DesktopUpdater(
@@ -333,7 +373,7 @@ void main() {
         );
 
         await expectLater(updater.download(updateFor(expected)), throwsA(isA<UpdateIntegrityException>()));
-        expect(dir.listSync(), isEmpty, reason: 'a mismatched installer must never be left to run');
+        expect(dir.listSync(recursive: true).whereType<File>(), isEmpty, reason: 'a mismatched installer must never be left to run');
       });
     });
 

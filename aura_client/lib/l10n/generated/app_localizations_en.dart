@@ -11983,9 +11983,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appUpdateLater => 'Later';
 
   @override
-  String appUpdateReadyMeta(String channel) {
-    return '$channel channel · signature and SHA-256 checked';
-  }
+  String get appUpdateReadyMeta => 'Signature and SHA-256 checked';
 
   @override
   String get appUpdateNeedsPermission =>
@@ -12056,20 +12054,87 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updatesCheckNow => 'Check for updates';
 
   @override
-  String get updatesChannelLabel => 'Update channel';
+  String get updatePermissionTitle => 'Let AURA update itself';
 
   @override
-  String get updatesChannelStable => 'Stable';
+  String get updatePermissionBody =>
+      'Android asks for this once. On the next page, turn on \"Allow from this source\", then come back.';
 
   @override
-  String get updatesChannelPreview => 'Preview';
+  String get updatePermissionThenQuiet =>
+      'After that, new versions install when you leave AURA. Your chats stay where they are.';
 
   @override
-  String get updatesChannelHelp =>
-      'Preview gets every merge to main, often several a day. Stable gets the builds that are promoted.';
+  String get updatePermissionThenConfirm =>
+      'After that, AURA downloads new versions and Android asks you to confirm each one. Your chats stay where they are.';
 
   @override
-  String get updatesAutoDownload => 'Download updates automatically';
+  String get updatePermissionOpen => 'Open the setting';
+
+  @override
+  String get updatePermissionNotNow => 'Not now';
+
+  @override
+  String updatesUpToDateMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Up to date · checked $minutes minutes ago',
+      one: 'Up to date · checked 1 minute ago',
+      zero: 'Up to date · checked just now',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String updatesUpToDateHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: 'Up to date · checked $hours hours ago',
+      one: 'Up to date · checked 1 hour ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String updatesReadyOnClose(String version) {
+    return '$version is ready. It installs when you close AURA.';
+  }
+
+  @override
+  String updatesReadyOnLeave(String version) {
+    return '$version is ready. It installs after you leave AURA.';
+  }
+
+  @override
+  String updatesReadyRemoteControl(String version) {
+    return '$version is ready. While this computer can be controlled from your phone, it waits for you to install it here.';
+  }
+
+  @override
+  String updatesWaitingForWifi(int build) {
+    return 'Build $build is available. It downloads when you\'re on Wi-Fi.';
+  }
+
+  @override
+  String get updatesAuto => 'Update automatically';
+
+  @override
+  String get updatesAutoHelpPhone =>
+      'Downloads on Wi-Fi and installs after you leave AURA.';
+
+  @override
+  String get updatesAutoHelpPhoneConfirm =>
+      'Downloads on Wi-Fi. Android asks you to confirm each install.';
+
+  @override
+  String get updatesAutoHelpDesktop =>
+      'Downloads in the background and installs when you close AURA. Turn this off to choose when each update installs.';
+
+  @override
+  String get updatesPermissionMissing =>
+      'Android doesn\'t let AURA install updates yet.';
 
   @override
   String get updatesTrust =>

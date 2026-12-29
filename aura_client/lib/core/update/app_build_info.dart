@@ -1,6 +1,6 @@
 /// What this build is and where it looks for updates (release train, docs/guides/app-updates.md).
 ///
-/// `release-train.yml` bakes every value in with `--dart-define`; a build from source has none of
+/// `deploy_app.ps1` (or `release-train.yml`) bakes every value in with `--dart-define`; a build from source has none of
 /// them, so it reports build 0, sends no build header and never offers an update.
 library;
 
