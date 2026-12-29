@@ -398,6 +398,11 @@ class ToolRegistry:
     def spec(self, name: str) -> ToolSpec:
         return self.get(name).spec
 
+    def tags(self, name: str) -> tuple[str, ...]:
+        """The tags of the registered tool ``name``; none for a name this registry does not hold."""
+        tool = self._tools.get(name)
+        return tuple(tool.spec.tags) if tool is not None else ()
+
     # -- execution ---------------------------------------------------------------------
 
     async def execute(
@@ -834,6 +839,11 @@ class ToolRegistry:
                     error_kind="output_withheld",
                     policy_reason=decision.reason,
                 )
+            if getattr(verdict, "tainted", False):
+                # Let through without the lines that looked like instructions: still a suspected
+                # injection, so later side effects need confirmation all the same.
+                context.tainted = True
+                _note_taint(context, f"output_guard:{name}")
             if verdict.text != content:
                 logger.info("tool result redacted by the output guard", extra={"tool": name})
                 if spec.output_schema is not None:

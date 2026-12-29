@@ -54,7 +54,10 @@ from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import REPO_PATTERN, build_workspace_zip
 from ..domain.repository_identity import RepositoryIdentity
-from ..domain.tools import NETWORK_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec
+from ..domain.tools import (
+    NETWORK_TAG, WORKSPACE_OUTPUT_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec,
+)
+from ..domain.workspace_text import has_left_out_line, restore_markers
 from ..observability.logging import get_logger
 from ..ports.coding import (
     TOOL_CALL_CONFIRMED,
@@ -291,6 +294,18 @@ def _require_encodable(text: str, what: str, tool_name: str) -> None:
             f"position {exc.start}); remove it or replace it with the intended character",
             tool=tool_name,
         ) from exc
+
+
+def _as_written(text: str, what: str, tool_name: str) -> str:
+    """``text`` as it goes into (or is looked for in) a file: a model marker the output guard showed in
+    other brackets is spelled as the file spells it, and a line the guard left out is never written."""
+    if has_left_out_line(text):
+        raise ToolExecutionError(
+            f"{what} contains a line that the safety guard left out of what you read, so writing it "
+            "would lose the real one. Change only the lines around it, with edit_file",
+            tool=tool_name,
+        )
+    return restore_markers(text)
 
 
 def _norm_path(path: str) -> str:
@@ -1099,6 +1114,7 @@ def build_sandbox_tools(
         _refuse_directory_path(path, "write_file")
         _refuse_binary_path(path, "write_file")
         _require_encodable(content, "content", "write_file")
+        content = _as_written(content, "content", "write_file")
         handle = await sessions.write_handle(context, tool_name="write_file")
         note = None
         counts = ""
@@ -1171,6 +1187,7 @@ def build_sandbox_tools(
         _refuse_binary_path(path, "edit_file")
         _require_encodable(find, "find", "edit_file")
         _require_encodable(replace, "replace", "edit_file")
+        find, replace = _as_written(find, "find", "edit_file"), _as_written(replace, "replace", "edit_file")
         if find == "":
             raise ToolExecutionError(
                 "`find` is empty; give the exact existing text to replace (to create or "
@@ -1317,6 +1334,7 @@ def build_sandbox_tools(
                         tool="write_files",
                     )
                 _require_encodable(content, f"{where} ({path!r}) content", "write_files")
+                content = _as_written(content, f"{where} ({path!r}) content", "write_files")
                 ops.append(FileWriteOp(path=path, content=content))
             elif "find" in raw and "replace" in raw:
                 find, replace = raw["find"], raw["replace"]
@@ -1333,6 +1351,8 @@ def build_sandbox_tools(
                     )
                 _require_encodable(find, f"{where} ({path!r}) find", "write_files")
                 _require_encodable(replace, f"{where} ({path!r}) replace", "write_files")
+                find = _as_written(find, f"{where} ({path!r}) find", "write_files")
+                replace = _as_written(replace, f"{where} ({path!r}) replace", "write_files")
                 ops.append(FileWriteOp(path=path, find=find, replace=replace))
             else:
                 raise ToolExecutionError(
@@ -1544,7 +1564,7 @@ def build_sandbox_tools(
         max_result_chars=20_000,
         # Command output can echo file contents, comments, or anything else in the sandbox
         # workspace -- attacker-influenceable exactly like fetch_url's page content.
-        tags=("untrusted_content",),
+        tags=("untrusted_content", WORKSPACE_OUTPUT_TAG),
         # SYSTEM + side_effecting would otherwise force confirmation on *every* command, which
         # in an eight-iteration engineering task is a prompt per step. The effect is confined to
         # the workspace container and its checkout; anything that leaves (git_push, forge
@@ -1944,6 +1964,7 @@ def build_sandbox_tools(
         required_capability=_ENGINEER_CAPABILITY,
         timeout_s=45.0,
         max_result_chars=20_000,
+        tags=(WORKSPACE_OUTPUT_TAG,),
     )
     async def git_diff(
         context: ToolContext, repo_path: str | None = None, staged: bool = False, base: str | None = None,
@@ -2260,6 +2281,7 @@ def build_sandbox_tools(
         sensitivity=ToolSensitivity.PERSONAL,
         required_capability=_ENGINEER_CAPABILITY,
         timeout_s=30.0,
+        tags=(WORKSPACE_OUTPUT_TAG,),
     )
     async def git_status(context: ToolContext, repo_path: str | None = None) -> str:
         handle = await sessions.handle(context)

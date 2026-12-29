@@ -81,6 +81,7 @@ from ..domain.memory import MemoryHit, MemoryKind, MemoryQuery, readable_scopes
 from ..domain.output_schema import parse_structured
 from ..domain.messages import Conversation, Message, Role
 from ..domain.text import fold_arabic, restates
+from ..domain.turn_runs import stopped_early_reason
 from ..domain.delivery import chat_repo_note, delivery_note
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
@@ -2135,6 +2136,7 @@ class AIKernel:
                 degraded_reasons.extend(self._private_skip_reasons(lookups))
                 if request.chat_files_skipped:
                     degraded_reasons.append("chat_files_skipped")
+                loop_summary = self._loop_summary(outcome)
                 yield {
                     "type": "done",
                     "tainted": tainted,
@@ -2146,7 +2148,10 @@ class AIKernel:
                     "resolved_agent": resolved_agent,
                     "agent_run_id": getattr(outcome, "run_id", None),
                     # Why the loop stopped and what it concluded (ADR-039); null with no loop.
-                    "agent_loop": self._with_acceptance(self._loop_summary(outcome), acceptance),
+                    "agent_loop": self._with_acceptance(loop_summary, acceptance),
+                    # Whether that left work undone, in a word a client can show (`turn_runs`).
+                    "stopped_early": stopped_early_reason(
+                        (loop_summary or {}).get("stop_reason"), waiting=bool(needs_confirmation)),
                     "plan_mode": plan_decision.as_dict(
                         awaiting_approval=bool(held is not None and held.held),
                         planning_failed=planning_failed,
@@ -5541,7 +5546,7 @@ class AIKernel:
             "type": "done", "tainted": False, "guards_complete": True, "citations": [],
             "needs_confirmation": [], "pending_tool_calls": [], "plan_summary": [],
             "resolved_agent": telemetry.agent, "agent_run_id": None, "agent_loop": None,
-            "plan_mode": None, "turn_id": telemetry.turn_id.value,
+            "stopped_early": None, "plan_mode": None, "turn_id": telemetry.turn_id.value,
             "correlation_id": telemetry.correlation_id.value, "provider": None, "model": None,
             "confidence": None, "degraded": False, "degraded_reasons": [],
             "searched_but_empty": False, "empty_generation_fallback": False, "tools": [],

@@ -20,7 +20,7 @@ import 'package:aura_client/features/engineering/data/host_devices_repository.da
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 
 /// How a session stands, most urgent first.
-enum EngineerSessionStatus { needsApproval, running, done, failed, stopped }
+enum EngineerSessionStatus { needsApproval, running, done, stoppedEarly, failed, stopped }
 
 /// Where a session runs: a chat this device holds (on the person's computer or with no code), a
 /// server-run cloud session, or a session the IDE publishes from a linked computer.
@@ -221,11 +221,12 @@ final engineerSessionsProvider = Provider.autoDispose<AsyncValue<List<EngineerSe
   return AsyncData(sessions);
 });
 
-EngineerSessionStatus _cloudStatus(String status) => switch (status) {
+EngineerSessionStatus _cloudStatus(CloudSession session) => switch (session.status) {
       'waiting_approval' => EngineerSessionStatus.needsApproval,
       'running' => EngineerSessionStatus.running,
       'failed' => EngineerSessionStatus.failed,
       'stopped' || 'expired' => EngineerSessionStatus.stopped,
+      _ when session.stoppedEarly != null => EngineerSessionStatus.stoppedEarly,
       _ => EngineerSessionStatus.done,
     };
 
@@ -256,7 +257,7 @@ List<EngineerSession> mergeEngineerSessions({
           id: c.sessionId,
           origin: EngineerSessionOrigin.cloud,
           title: c.title.isNotEmpty ? c.title : null,
-          status: _cloudStatus(c.status),
+          status: _cloudStatus(c),
           updatedAt: c.updatedAt ?? epoch,
           project: c.repo.isNotEmpty ? c.repo : null,
           archived: c.archived,

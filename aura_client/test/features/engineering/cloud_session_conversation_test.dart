@@ -247,6 +247,51 @@ void main() {
     });
   });
 
+  group('a turn that left work undone', () {
+    const failed = {'step_id': 's3', 'tool': 'run_command', 'status': 'failed', 'title': 'Reading the documents'};
+
+    for (final locale in ['en', 'ar']) {
+      testWidgets('reads "Stopped early", says why, and can go on without what was left out ($locale)', (tester) async {
+        final l10n = locale == 'en' ? _en : _ar;
+        await open(tester, session(events: _turn('r1', 'Review it', 'Five of six parts.', more: {
+          'steps': [_editStep, failed], 'stopped_early': 'withheld',
+        })), locale: locale);
+        expect(find.text(l10n.engineerStatusStoppedEarly), findsOneWidget);
+        expect(find.text(l10n.engineerCloudStatusDone), findsNothing);
+        expect(find.text(l10n.codeStoppedEarlySteps(1)), findsOneWidget);
+        expect(find.text(l10n.codeStoppedEarlyWithheld), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('stopped-early-carry-on')));
+        await tester.tap(find.byKey(const Key('stopped-early-carry-on')));
+        await settle(tester);
+        expect(runs.started, [l10n.codeCarryOnWithoutMessage]);
+        expect(find.byKey(const Key('stopped-early-carry-on')), findsNothing, reason: 'the next turn runs');
+        expect(find.text(l10n.engineerStatusStoppedEarly), findsNothing);
+        runs.send([('token', {'text': 'All done.'}), ('done', {'stopped_early': null})], status: 'done');
+        await settle(tester);
+        expect(find.text(l10n.engineerCloudStatusDone), findsOneWidget, reason: 'only the newest reply counts');
+      });
+    }
+
+    testWidgets('is said for a turn this page followed, and a limit has no such button', (tester) async {
+      await open(tester, session());
+      await type(tester, 'Go');
+      await tester.tap(key('cloud-send'));
+      await settle(tester);
+      runs.send([('token', {'text': 'Half.'}), ('done', {'stopped_early': 'limit'})], status: 'done');
+      await settle(tester);
+      expect(find.text(_en.engineerStatusStoppedEarly), findsOneWidget);
+      expect(find.text(_en.codeStoppedEarlySteps(0)), findsOneWidget);
+      expect(find.text(_en.codeStoppedEarlyLimit), findsOneWidget);
+      expect(find.byKey(const Key('stopped-early-carry-on')), findsNothing);
+    });
+
+    testWidgets('a finished turn has no card', (tester) async {
+      await open(tester, session(events: _turn('r1', 'one', 'Done.')));
+      expect(find.byKey(const Key('stopped-early-card')), findsNothing);
+      expect(find.text(_en.engineerCloudStatusDone), findsOneWidget);
+    });
+  });
+
   group('a turn that is already running', () {
     testWidgets('is joined from its first frame, with Stop, and its stored copy replaces it at the end', (tester) async {
       final sessions = await open(

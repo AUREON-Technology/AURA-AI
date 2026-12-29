@@ -95,6 +95,8 @@ def reply_entry(
         elif kind == "done":
             if isinstance(data.get("context"), Mapping):
                 entry["context"] = dict(data["context"])
+            if data.get("stopped_early"):
+                entry["stopped_early"] = str(data["stopped_early"])
             if data.get("turn_id"):
                 entry["turn_id"] = str(data["turn_id"])
     entry["text"] = "".join(text)[:MAX_ENTRY_TEXT_CHARS]

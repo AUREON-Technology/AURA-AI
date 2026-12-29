@@ -19,15 +19,19 @@ four more guards over text that is already refused, and the latency is paid on e
 from __future__ import annotations
 
 import time
+import unicodedata
 from typing import Any, Mapping, Sequence
 
 from ..domain.errors import SafetyViolationError
 from ..domain.events import SafetyTriggered
 from ..domain.identifiers import TurnId, UserId
 from ..domain.safety import GuardAction, GuardStage, GuardVerdict, SafetyReport
+from ..domain.workspace_text import LINE_LEFT_OUT, left_out_note, show_markers
 from ..observability.logging import get_logger
 from .guards import (
+    EncodingGuard,
     Guard,
+    PromptInjectionGuard,
     SecretGuard,
     default_context_guards,
     default_input_guards,
@@ -44,9 +48,11 @@ class SafetyDecision:
 
     __slots__ = ("report", "text", "allowed", "tainted")
 
-    def __init__(self, report: SafetyReport, *, allowed: bool, tainted: bool) -> None:
+    def __init__(
+        self, report: SafetyReport, *, allowed: bool, tainted: bool, text: str | None = None
+    ) -> None:
         self.report = report
-        self.text = report.text
+        self.text = report.text if text is None else text
         self.allowed = allowed
         # True when a data-channel item was quarantined. Propagates to the ExecutionContext so
         # side-effecting tools require confirmation for the rest of the turn.
@@ -265,6 +271,73 @@ class SafetyPipeline:
             user_id=user_id,
             turn_id=turn_id,
         )
+
+    async def guard_workspace_result(
+        self, text: str, *, tool: str, user_id: UserId | None = None, turn_id: TurnId | None = None
+    ) -> SafetyDecision:
+        """The text of the session's own workspace: a command's output, a diff (ADR-006 amendment 2).
+
+        Still third-party content, judged by the same chain at the same threshold, on the same
+        NFKC-folded text. What differs is what happens next, because this is source code the Engineer has
+        to read and edit exactly:
+
+        * a model marker is shown in harmless brackets instead of counting as an attack;
+        * text that does read like instructions loses **the lines that carry a signal**, and the rest goes
+          through with a note. The turn is tainted exactly as when the whole result was withheld;
+        * the characters are the file's own (only invisible ones are removed), so text read here can be
+          found again by ``edit_file``.
+
+        If what is left still does not pass, the whole result is withheld as :meth:`guard_tool_result`
+        would.
+        """
+        if not self._enabled:
+            return await self.guard_tool_result(text, tool=tool, user_id=user_id, turn_id=turn_id)
+
+        async def judge(candidate: str) -> SafetyDecision:
+            return await self.evaluate(
+                candidate, stage=GuardStage.TOOL_RESULT, context={"tool": tool},
+                user_id=user_id, turn_id=turn_id,
+            )
+
+        plain = EncodingGuard.strip_invisible(text)
+        shown = show_markers(plain)
+        folded = unicodedata.normalize("NFKC", shown)
+        # Folding neither adds nor removes a line break, so a line number means the same in both.
+        flagged: set[int] = set()
+        for guard in self._by_stage.get(GuardStage.TOOL_RESULT, ()):
+            if isinstance(guard, PromptInjectionGuard):
+                flagged |= guard.signal_lines(folded)
+        # A marker beside any other signal still counts towards the score, as it does everywhere else; on
+        # its own it is a name in a document.
+        decision = await judge(unicodedata.normalize("NFKC", plain) if flagged else folded)
+        left_out = 0
+        if flagged and not decision.allowed and decision.tainted:
+            shown = "\n".join(
+                LINE_LEFT_OUT if i in flagged else line for i, line in enumerate(shown.split("\n")))
+            folded = unicodedata.normalize("NFKC", shown)
+            left_out = len(flagged)
+            decision = await judge(folded)
+        if not decision.allowed:
+            return decision
+        if flagged and not left_out:
+            folded = show_markers(decision.text)  # allowed as it is: only the markers change
+            result = folded
+        else:
+            result = decision.text
+        if unicodedata.normalize("NFKC", self._redacted(shown)) == result:
+            # The same redactions, on the file's own characters. Where folding was what revealed a
+            # credential the two differ, and the folded, redacted text is the one that goes on.
+            result = self._redacted(shown)
+        if left_out:
+            result = f"{result}\n{left_out_note(left_out)}"
+        return SafetyDecision(
+            decision.report, allowed=True, tainted=decision.tainted or bool(left_out), text=result)
+
+    def _redacted(self, text: str) -> str:
+        for guard in self._by_stage.get(GuardStage.TOOL_RESULT, ()):
+            if isinstance(guard, SecretGuard):
+                text = guard.evaluate(text, stage=GuardStage.TOOL_RESULT).sanitised or text
+        return text
 
     async def guard_output(
         self,

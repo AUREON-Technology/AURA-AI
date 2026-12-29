@@ -101,6 +101,20 @@ them.
 
 No setting, migration or app change: the fixes work on the website as soon as the server is live.
 
+## Fault found in the second live session (Dec 29, 2026)
+
+The copy, the messages, plan approval and saving held. Then one command read several documents, one of which names the
+turn markers of a chat model in a table. The output guard withheld the whole result, which ends a run by rule, and the page
+said "Finished" with a failed step.
+
+- The output guard now leaves out only the lines that read like instructions, for the workspace's own text
+  (ADR-006 amendment 2). A lone marker is shown in other brackets and stops nothing.
+- A turn that gives its plan up reads **Stopped early** in the session and in the list, with how many steps weren't done and
+  why, and **Carry on without it** where a result was left out. The stored status stays `done` (no migration), with
+  `stopped_early` beside it, so older apps read what they always did.
+
+The phone alert for such a turn still says that the session has finished. Phones and Windows need a new app build.
+
 ## Manual test (after the settings)
 
 The website works now. Phones and Windows need a new app build.

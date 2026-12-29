@@ -125,13 +125,23 @@ class CloudSession:
         return self.payload.title
 
     @property
+    def stopped_early(self) -> str | None:
+        """Why the newest reply left work undone (``domain.turn_runs.stopped_early_reason``), while the
+        session stands as ``done``; else ``None``."""
+        last = self.payload.events[-1] if self.status == "done" and self.payload.events else {}
+        return str(last.get("stopped_early") or "") or None if last.get("kind") == "reply" else None
+
+    @property
     def is_open(self) -> bool:
         return self.archived_at is None
 
     def as_dict(self, *, with_payload: bool = False) -> dict[str, Any]:
         out: dict[str, Any] = {
             "session_id": self.session_id, "repo": self.repo, "title": self.payload.title,
-            "status": self.status, "created_at": self.created_at.isoformat(),
+            "status": self.status,
+            # Beside `status`, which stays `done`: an app that does not know this reads what it always did.
+            "stopped_early": self.stopped_early,
+            "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
             "last_activity_at": self.last_activity_at.isoformat(),
             "archived_at": self.archived_at.isoformat() if self.archived_at else None,

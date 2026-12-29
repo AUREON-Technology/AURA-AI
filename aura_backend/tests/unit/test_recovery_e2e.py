@@ -176,6 +176,8 @@ class TestStream:
         assert probe2.calls == {"git_diff": 2}
         text = "".join(f.get("text", "") for f in frames if f["type"] == "token")
         assert frames[-1]["agent_loop"]["escalation"] in text
+        # What a client shows: the first turn finished, this one left work undone.
+        assert done["stopped_early"] is None and frames[-1]["stopped_early"] == "unfinished"
 
 
 class TestValidation:

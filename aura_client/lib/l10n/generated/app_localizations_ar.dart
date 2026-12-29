@@ -7785,6 +7785,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerStatusFailed => 'فشلت';
 
   @override
+  String get engineerStatusStoppedEarly => 'وقفت قبل ما تخلص';
+
+  @override
   String get engineerStatusStopped => 'اتوقفت';
 
   @override
@@ -12468,6 +12471,39 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get codeReplyNone => 'الدور ده خلص من غير رد.';
+
+  @override
+  String codeStoppedEarlySteps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'فيه $count خطوة ماتعملوش',
+      few: 'فيه $count خطوات ماتعملوش',
+      two: 'فيه خطوتين ماتعملوش',
+      one: 'فيه خطوة ماتعملتش',
+      zero: 'فيه شغل ماتعملش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeStoppedEarlyWithheld =>
+      'فيه نتيجة شكلها مش آمن، فـAURA سابتها ووقفت عندها.';
+
+  @override
+  String get codeStoppedEarlyLimit =>
+      'الوقت أو المحاولات المتاحة للدور ده خلصت. ابعت رسالة عشان تكمّل.';
+
+  @override
+  String get codeStoppedEarlyUnfinished =>
+      'AURA ماقدرتش تعدّي خطوة. الرد اللي فوق بيقول محتاجة إيه.';
+
+  @override
+  String get codeCarryOnWithout => 'كمّل من غيرها';
+
+  @override
+  String get codeCarryOnWithoutMessage =>
+      'كمّل باقي الشغل من غير النتيجة اللي اتسابت.';
 
   @override
   String get codeReviewChanges => 'راجع التغييرات';
