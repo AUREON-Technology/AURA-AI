@@ -17,13 +17,16 @@ decision 2026-12-15, `docs/plans/desktop-ide-all-plans_plan.md`). If `AURA_PLAN_
 on Railway, it replaces these numbers: set `"engineer": true` on every plan there too, or that
 plan's customers are still refused at desktop sign-in.
 
-The built-in numbers are placeholders until prices are set (spec §8.1):
+The built-in numbers (owner decision 2026-12-28, [plan](../plans/recommended-plan-defaults_plan.md)):
 
-| Plan | Messages / month | Tokens / member / month | Engineer | Storage | Seats | Workspaces |
+| Plan | Messages: day / hour / month | Tokens per member: day / month | Engineer | Storage | Seats | Workspaces |
 |---|---|---|---|---|---|---|
-| free | 50 | 200,000 | yes (since 2026-12-15) | 25 MiB | 1–3 | personal, team |
-| pro | 1500 | 3,000,000 | yes | 1 GiB | 1 | personal |
-| team | 1500 per seat, pooled | 3,000,000 each | yes | 5 GiB | 2–50 | team |
+| free | 25 / no limit / 500 | 100,000 / 1,500,000 | yes | 25 MiB | 1-3 | personal, team |
+| pro | 150 / 60 / 3,000 | 500,000 / 7,000,000 | yes | 1 GiB | 1 | personal |
+| team | 150 / 60 per member, 3,000 a seat pooled | 500,000 / 7,000,000 | yes | 5 GiB | 2-50 | team |
+
+The console (People, Plan limits) changes a plan's messages and tokens at once, with no deploy, and its figures win over
+the built-in ones. **Use catalogue** there goes back to this table. The environment setting below is for the rest.
 
 To change them, set `AURA_PLAN_CATALOGUE` on the Railway `AURA-AI` service to JSON of the same
 shape and redeploy. It must define `free`. A malformed catalogue stops the service at start with a
@@ -32,15 +35,15 @@ leaves it out, or sets 0, has no token limit (tokens are still counted and shown
 
 ```json
 {
-  "free": {"messages_per_month": 50, "messages_pooled_per_seat": false, "engineer": true,
+  "free": {"messages_per_month": 500, "messages_per_day": 25, "messages_pooled_per_seat": false, "engineer": true,
            "storage_bytes": 26214400, "min_seats": 1, "max_seats": 3, "workspace_kinds": ["personal", "team"],
-           "tokens_per_user_per_month": 200000},
-  "pro":  {"messages_per_month": 1500, "messages_pooled_per_seat": false, "engineer": true,
+           "tokens_per_user_per_day": 100000, "tokens_per_user_per_month": 1500000},
+  "pro":  {"messages_per_month": 3000, "messages_per_day": 150, "hour_share_percent": 40, "messages_pooled_per_seat": false, "engineer": true,
            "storage_bytes": 1073741824, "min_seats": 1, "max_seats": 1, "workspace_kinds": ["personal"],
-           "tokens_per_user_per_month": 3000000},
-  "team": {"messages_per_month": 1500, "messages_pooled_per_seat": true, "engineer": true,
+           "tokens_per_user_per_day": 500000, "tokens_per_user_per_month": 7000000},
+  "team": {"messages_per_month": 3000, "messages_per_day": 150, "hour_share_percent": 40, "messages_pooled_per_seat": true, "engineer": true,
            "storage_bytes": 5368709120, "min_seats": 2, "max_seats": 50, "workspace_kinds": ["team"],
-           "tokens_per_user_per_month": 3000000}
+           "tokens_per_user_per_day": 500000, "tokens_per_user_per_month": 7000000}
 }
 ```
 

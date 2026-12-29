@@ -46,7 +46,7 @@ def test_member_reads_plan_and_usage(client) -> None:
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["plan"] == "free" and body["messages_used"] == 0
-    assert body["messages_allowed"] == 150 and body["seat_limit"] == 3 and body["engineer"] is True
+    assert body["messages_allowed"] == 500 and body["seat_limit"] == 3 and body["engineer"] is True
     assert body["resets_at"]
 
 
@@ -159,7 +159,7 @@ def test_superadmin_upgrades_a_persons_personal_workspace(client) -> None:
     after = client.get("/api/v3/admin/users/eli/plans", headers=_as("sa")).json()["workspaces"]
     row = next(w for w in after if w["kind"] == "personal")
     assert row["plan"] == "pro" and row["plan_source"] == "manual"
-    assert row["tokens_allowed"] == 3_000_000
+    assert row["tokens_allowed"] == 7_000_000
 
 
 def test_only_a_superadmin_reads_or_sets_plan_tool_caps(client) -> None:
@@ -219,13 +219,13 @@ def test_a_superadmin_sets_and_resets_a_plans_limits_and_the_app_sees_them(clien
     listed = client.get("/api/v3/admin/plans/limits", headers=_as("sa")).json()
     assert listed["day_tz"] == "UTC"
     free = next(r for r in listed["plans"] if r["plan"] == "free")
-    assert free["source"] == "catalogue" and free["limits"]["messages_per_day"] == 10
+    assert free["source"] == "catalogue" and free["limits"]["messages_per_day"] == 25
 
     body = client.put("/api/v3/admin/plans/free/limits", headers=_as("sa"), json=_LIMITS).json()
     free = next(r for r in body["plans"] if r["plan"] == "free")
     assert (free["source"], free["limits"]) == (
         "console", {**_LIMITS, "coding_tokens_per_user_per_month": None})
-    assert free["catalogue"]["messages_per_day"] == 10
+    assert free["catalogue"]["messages_per_day"] == 25
 
     plans = {p["id"]: p for p in client.get("/api/v3/plans", headers=_as("dan")).json()["plans"]}
     assert plans["free"]["messages_per_day"] == 3 and plans["free"]["hour_share_percent"] == 0

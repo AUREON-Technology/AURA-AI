@@ -18,7 +18,6 @@ from aura_core.adapters.tenancy import InMemoryTenancyStore
 from aura_core.config.settings import TenancySettings
 from aura_core.domain.errors import ValidationError
 from aura_core.domain.plans import (
-    DEFAULT_CATALOGUE,
     PlanLimitError,
     day_period,
     day_resets_at,
@@ -30,6 +29,7 @@ from aura_core.domain.plans import (
 )
 from aura_core.plans import PlanService
 from aura_core.tenancy import TenancyService
+from tests.plan_figures import RULES_CATALOGUE
 
 START = datetime(2026, 12, 20, 14, 10, tzinfo=timezone.utc)
 
@@ -44,7 +44,7 @@ def audit(clock):
     return InMemoryAuditSink(clock=clock)
 
 
-def _services(clock, audit, *, catalogue=DEFAULT_CATALOGUE, day_tz="UTC"):
+def _services(clock, audit, *, catalogue=RULES_CATALOGUE, day_tz="UTC"):
     tenancy = TenancyService(store=InMemoryTenancyStore(), clock=clock, audit=audit,
                              settings=TenancySettings(default_team_seats=5))
     plans = PlanService(entitlements=InMemoryEntitlementStore(), meter=InMemoryUsageMeter(), tenancy=tenancy,
@@ -126,7 +126,7 @@ async def test_the_day_runs_out_before_the_month_and_refills_at_midnight(clock, 
 
 
 async def test_the_month_stays_a_ceiling(clock, audit) -> None:
-    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_month=3)}
+    catalogue = {**RULES_CATALOGUE, "free": replace(RULES_CATALOGUE["free"], messages_per_month=3)}
     tenancy, plans = _services(clock, audit, catalogue=catalogue)
     ws = (await tenancy.ensure_personal("u1")).id
     for _ in range(3):
@@ -140,7 +140,7 @@ async def test_the_month_stays_a_ceiling(clock, audit) -> None:
 
 
 async def test_a_month_of_zero_with_a_daily_limit_has_no_ceiling(clock, audit) -> None:
-    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_month=0,
+    catalogue = {**RULES_CATALOGUE, "free": replace(RULES_CATALOGUE["free"], messages_per_month=0,
                                                        hour_share_percent=0)}
     tenancy, plans = _services(clock, audit, catalogue=catalogue)
     ws = (await tenancy.ensure_personal("u1")).id
@@ -248,7 +248,7 @@ async def test_console_zeros_mean_no_limit_even_for_both_message_fields(clock, a
 
 
 async def test_a_catalogue_with_no_messages_still_admits_none(clock, audit) -> None:
-    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_month=0,
+    catalogue = {**RULES_CATALOGUE, "free": replace(RULES_CATALOGUE["free"], messages_per_month=0,
                                                        messages_per_day=0)}
     tenancy, plans = _services(clock, audit, catalogue=catalogue)
     ws = (await tenancy.ensure_personal("u1")).id
@@ -259,7 +259,7 @@ async def test_a_catalogue_with_no_messages_still_admits_none(clock, audit) -> N
 async def test_a_full_day_is_named_over_a_full_hour(clock, audit) -> None:
     """When the message that fills the day also fills the hour, the refusal names the day: the
     hour refilling would not let the person send again."""
-    catalogue = {**DEFAULT_CATALOGUE, "free": replace(DEFAULT_CATALOGUE["free"], messages_per_day=2,
+    catalogue = {**RULES_CATALOGUE, "free": replace(RULES_CATALOGUE["free"], messages_per_day=2,
                                                        hour_share_percent=50)}
     tenancy, plans = _services(clock, audit, catalogue=catalogue)
     ws = (await tenancy.ensure_personal("u1")).id
