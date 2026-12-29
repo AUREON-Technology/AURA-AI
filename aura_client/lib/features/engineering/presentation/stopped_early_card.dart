@@ -67,6 +67,10 @@ class StoppedEarlyCard extends StatelessWidget {
           const SizedBox(height: AuraSpacing.xs),
           Text(
             switch (reason) {
+              // It can also run out between two steps: then the project was opened.
+              'allowance' when steps.any((s) => s.kind != 'skill' && s.kind != 'route') => resets == null
+                  ? l10n.codeStoppedEarlyAllowanceMidText
+                  : l10n.codeStoppedEarlyAllowanceMid(resets),
               'allowance' => resets == null
                   ? l10n.codeStoppedEarlyAllowanceText
                   : l10n.codeStoppedEarlyAllowanceResets(resets),

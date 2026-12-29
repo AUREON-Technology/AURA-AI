@@ -224,7 +224,7 @@ final engineerSessionsProvider = Provider.autoDispose<AsyncValue<List<EngineerSe
 EngineerSessionStatus _cloudStatus(CloudSession session) => switch (session.status) {
       'waiting_approval' => EngineerSessionStatus.needsApproval,
       'running' => EngineerSessionStatus.running,
-      'failed' => EngineerSessionStatus.failed,
+      'failed' when session.stoppedEarly == null => EngineerSessionStatus.failed,
       'stopped' || 'expired' => EngineerSessionStatus.stopped,
       _ when session.stoppedEarly != null => EngineerSessionStatus.stoppedEarly,
       _ => EngineerSessionStatus.done,

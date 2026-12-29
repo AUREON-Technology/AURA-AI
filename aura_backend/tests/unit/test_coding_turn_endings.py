@@ -1,6 +1,6 @@
 """A coding turn that could not be planned, or whose answer was cut, says so (cloud session, 2026-12-29).
 
-* no allowance left to plan with: no model answers in the plan's place, and the turn names the reset;
+* no allowance left to plan with: no model answers in the plan's place, and the refusal names the reset;
 * an answer cut by its size limit is carried on, twice at most, and otherwise reported as cut;
 * model markers are the real ones on the person's screen and stay in brackets in the history;
 * a coding answer gets more room than the ordinary default the app sends.
@@ -68,28 +68,29 @@ class _NoAllowance:
 
 
 class TestAllowance:
-    async def test_the_turn_says_so_and_no_model_answers(self, container) -> None:
+    async def test_the_turn_is_refused_with_the_reset_and_no_model_answers(self, container) -> None:
         echo = await _ready(container)
         container.planner._router = _NoAllowance(container.planner._router)
         before = len(echo.calls)
         frames = await _frames(container, "Read my repository and list the tests", plan=True)
-        done = frames[-1]
-        assert done["type"] == "done"
-        assert (done["stopped_early"], done["allowance_resets_at"]) == ("allowance", RESET)
-        assert "planning_failed" in done["degraded_reasons"]
-        assert "allowance is used up" in _text(frames) and len(echo.calls) == before
-        assert done["provider"] is None
-
-        # What the next turn's model reads is that same line, not findings nobody made.
+        last = frames[-1]
+        # The frame a client already words when no model is left at all.
+        assert (last["type"], last["error"], last["retryable"]) == ("error", "user_quota_exhausted", False)
+        assert last["details"] == {"reset_at": RESET, "limit_tokens": 250_000}
+        assert _text(frames) == "" and len(echo.calls) == before
+        # Nothing made up reaches the next turn's prompt.
         await container.kernel.wait_for_post_turn()
         history, _ = await container.episodic.history(SessionId("s-end"), USER)
-        assert [m.content for m in history if str(m.role) == "assistant"] == [_text(frames)]
+        assert not [m for m in history if str(m.role) == "assistant"]
 
-    async def test_it_is_said_in_arabic_to_an_arabic_message(self, container) -> None:
-        await _ready(container)
+    async def test_the_non_streaming_turn_is_refused_too(self, container) -> None:
+        echo = await _ready(container)
         container.planner._router = _NoAllowance(container.planner._router)
-        frames = await _frames(container, "اقرا المشروع بتاعي وقولّي الاختبارات فين", plan=True)
-        assert "حد الاستخدام" in _text(frames)
+        before = len(echo.calls)
+        result = await container.kernel.run(TurnRequest(
+            message="Read my repository", user_id=USER, session_id=SessionId("s-run"), agent="engineer",
+            capabilities=("engineer_agent",), use_knowledge=False, use_memory=False, plan=True))
+        assert result.telemetry.error_kind == "user_quota_exhausted" and len(echo.calls) == before
 
     async def test_an_ordinary_chat_is_still_answered(self, container) -> None:
         echo = await _ready(container)
@@ -97,7 +98,7 @@ class TestAllowance:
         echo.queue(ScriptedTurn(text="Here is what I know."))
         frames = await _frames(container, "Remind me to call Sam", agent="orchestrator", plan=True)
         assert "Here is what I know." in _text(frames)
-        assert frames[-1]["stopped_early"] is None and frames[-1]["allowance_resets_at"] is None
+        assert frames[-1]["type"] == "done" and frames[-1]["stopped_early"] is None
 
     async def test_another_planning_failure_is_unfinished_not_the_allowance(self, container) -> None:
         echo = await _ready(container)
@@ -109,7 +110,7 @@ class TestAllowance:
         container.planner._router = _Down(container.planner._router)
         echo.queue(ScriptedTurn(text="I could not do that just now."))
         done = (await _frames(container, "Read my repository", plan=True))[-1]
-        assert (done["stopped_early"], done["allowance_resets_at"]) == ("unfinished", None)
+        assert (done["type"], done["stopped_early"]) == ("done", "unfinished")
 
     async def test_the_planner_names_the_reason(self, container) -> None:
         await _ready(container)

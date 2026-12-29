@@ -525,6 +525,13 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
         }
         final message = frame.data['message'];
         if (message is String && message.isNotEmpty) reply.error = message;
+        // Nothing broke: today's allowance is used up, and the card says when it comes back.
+        if (frame.data['error'] == 'user_quota_exhausted') {
+          final details = frame.data['details'];
+          reply
+            ..stoppedEarly = 'allowance'
+            ..resetsAt = DateTime.tryParse(details is Map ? details['reset_at']?.toString() ?? '' : '');
+        }
       // A step as it starts and ends: one row per `step_id`, updated in place, exactly as chat does.
       case 'step':
         if (reply != null) upsertStep(reply.steps, TurnStep.fromJson(frame.data));
@@ -536,7 +543,6 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
       case 'done':
         reply?.context = ContextSnapshot.tryParse(frame.data['context']) ?? reply.context;
         reply?.stoppedEarly = frame.data['stopped_early']?.toString();
-        reply?.resetsAt = DateTime.tryParse(frame.data['allowance_resets_at']?.toString() ?? '');
         final calls = frame.data['pending_tool_calls'];
         _held = {
           for (final raw in (calls is List ? calls : const []))
@@ -736,10 +742,10 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
     );
   }
 
-  /// The session's status for its header: `done`, but `stopped_early` while the last reply left work
-  /// undone. The server's word stays `done` everywhere else.
+  /// The session's status for its header: `done` (or `failed`, for want of allowance), but `stopped_early` while the last reply left work
+  /// undone. The server's word stays as it is everywhere else.
   static String? _headerStatus(String? status, List<_Line> shown) =>
-      status == 'done' && shown.where((l) => !l.mine).lastOrNull?.stoppedEarly != null ? 'stopped_early' : status;
+      (status == 'done' || status == 'failed') && shown.where((l) => !l.mine).lastOrNull?.stoppedEarly != null ? 'stopped_early' : status;
 
   String _statusText(String status) {
     final l10n = context.l10n;
@@ -951,9 +957,9 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
   Widget _reply(_Line line, {required bool last, required bool waiting}) {
     final l10n = context.l10n;
     final live = _running && line.runId == _runId;
-    // The card under it says the same as such a reply's text, and when to come back.
+    // The card under such a reply says it in the person's words, and when to come back.
     final noAllowance = line.stoppedEarly == 'allowance' && !live;
-    final text = line.withheld ? l10n.chatWithheldNotice : (noAllowance ? '' : line.text);
+    final text = line.withheld ? l10n.chatWithheldNotice : line.text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -961,7 +967,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           text: text,
           steps: line.steps,
           live: live,
-          error: line.error,
+          error: noAllowance ? null : line.error,
           // Said only when the reply itself does not: a stop, or an end with nothing in it.
           note: live || line.status == null || noAllowance
               ? null

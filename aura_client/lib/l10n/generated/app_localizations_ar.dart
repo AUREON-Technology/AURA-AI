@@ -12593,6 +12593,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'مافتحتش المشروع بتاعك في الرسالة دي. ابعتها تاني بعد ما الحد يتجدد.';
 
   @override
+  String codeStoppedEarlyAllowanceMid(String time) {
+    return 'AURA وقفت قبل ما تخلّص الرسالة دي. الحد بيتجدد الساعة $time.';
+  }
+
+  @override
+  String get codeStoppedEarlyAllowanceMidText =>
+      'AURA وقفت قبل ما تخلّص الرسالة دي. ابعتها تاني بعد ما الحد يتجدد.';
+
+  @override
   String get codeStoppedEarlyCut => 'الرد طلع أطول من المساحة';
 
   @override

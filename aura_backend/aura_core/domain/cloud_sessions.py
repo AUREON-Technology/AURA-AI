@@ -127,8 +127,9 @@ class CloudSession:
     @property
     def stopped_early(self) -> str | None:
         """Why the newest reply left work undone (``domain.turn_runs.stopped_early_reason``), while the
-        session stands as ``done``; else ``None``."""
-        last = self.payload.events[-1] if self.status == "done" and self.payload.events else {}
+        session stands as ``done``, or as ``failed`` for want of allowance; else ``None``."""
+        at_rest = self.status in ("done", "failed")
+        last = self.payload.events[-1] if at_rest and self.payload.events else {}
         return str(last.get("stopped_early") or "") or None if last.get("kind") == "reply" else None
 
     @property

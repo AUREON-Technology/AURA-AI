@@ -12546,6 +12546,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'I didn\'t open your repository for this message. Send it again after the allowance resets.';
 
   @override
+  String codeStoppedEarlyAllowanceMid(String time) {
+    return 'AURA stopped before it could finish this message. The allowance resets at $time.';
+  }
+
+  @override
+  String get codeStoppedEarlyAllowanceMidText =>
+      'AURA stopped before it could finish this message. Send it again after the allowance resets.';
+
+  @override
   String get codeStoppedEarlyCut => 'The answer ran out of room';
 
   @override

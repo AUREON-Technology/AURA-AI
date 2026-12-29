@@ -3451,6 +3451,8 @@
   "codeStoppedEarlyAllowance": "حد الاستخدام بتاع النهارده خلص",
   "codeStoppedEarlyAllowanceResets": "مافتحتش المشروع بتاعك في الرسالة دي. الحد بيتجدد الساعة {time}.",
   "codeStoppedEarlyAllowanceText": "مافتحتش المشروع بتاعك في الرسالة دي. ابعتها تاني بعد ما الحد يتجدد.",
+  "codeStoppedEarlyAllowanceMid": "AURA وقفت قبل ما تخلّص الرسالة دي. الحد بيتجدد الساعة {time}.",
+  "codeStoppedEarlyAllowanceMidText": "AURA وقفت قبل ما تخلّص الرسالة دي. ابعتها تاني بعد ما الحد يتجدد.",
   "codeStoppedEarlyCut": "الرد طلع أطول من المساحة",
   "codeStoppedEarlyCutText": "كل الخطوات خلصت، والناقص هو باقي الكلام بس.",
   "codeStoppedEarlyCutSteps": "{count, plural, =1{الكلام ناقص، وفيه خطوة ماتعملتش.} =2{الكلام ناقص، وفيه خطوتين ماتعملوش.} few{الكلام ناقص، وفيه {count} خطوات ماتعملوش.} other{الكلام ناقص، وفيه {count} خطوة ماتعملوش.}}",

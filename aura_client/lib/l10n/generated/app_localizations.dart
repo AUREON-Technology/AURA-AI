@@ -20800,6 +20800,18 @@ abstract class AppLocalizations {
   /// **'I didn\'t open your repository for this message. Send it again after the allowance resets.'**
   String get codeStoppedEarlyAllowanceText;
 
+  /// Card under a turn whose allowance ran out after some steps, with when to try again
+  ///
+  /// In en, this message translates to:
+  /// **'AURA stopped before it could finish this message. The allowance resets at {time}.'**
+  String codeStoppedEarlyAllowanceMid(String time);
+
+  /// The same when the server did not say when the allowance resets
+  ///
+  /// In en, this message translates to:
+  /// **'AURA stopped before it could finish this message. Send it again after the allowance resets.'**
+  String get codeStoppedEarlyAllowanceMidText;
+
   /// Card under an answer that was cut by its size limit: heading
   ///
   /// In en, this message translates to:

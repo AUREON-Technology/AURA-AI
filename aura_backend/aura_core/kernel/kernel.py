@@ -158,9 +158,7 @@ from ..planning.evidence import (
     EvidenceDecision, EvidenceInput, has_freshness_cue, is_small_talk, looks_self_contained,
     results_support_query,
 )
-from .endings import (
-    MAX_CARRY_ONS, AnswerEnd, allowance_answer, allowance_spent, fixed_stream, stream_whole_answer,
-)
+from .endings import MAX_CARRY_ONS, AnswerEnd, allowance_spent, stream_whole_answer
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
 from .research_handoff import lacking_steps
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
@@ -1203,8 +1201,10 @@ class AIKernel(WorkbenchMixin):
                             precomposed=held.plan if held is not None else None,
                             caller_context=caller_context,
                     )
-            except Exception:
+            except Exception as exc:
                 logger.warning("planning or execution failed; answering directly", exc_info=True)
+                if self._codes(request) and (spent := allowance_spent(exc)) is not None:
+                    raise spent from exc
                 outcome = None
                 planning_failed = True
                 execution_notes.append(PLANNING_FAILED_NOTE)
@@ -1726,9 +1726,6 @@ class AIKernel(WorkbenchMixin):
                 tool_telemetry: list[ToolTelemetry] = []
                 execution_notes: list[str] = []
                 planning_failed = False
-                # Set when a coding turn could not even be planned because today's allowance is used up:
-                # no model answers it, since nothing was read that an answer could rest on.
-                allowance: Mapping[str, Any] | None = None
                 if self._private_tools_skipped():
                     execution_notes.append(self._private_tools_note())
                 outcome: ExecutionOutcome | None = None
@@ -1773,11 +1770,12 @@ class AIKernel(WorkbenchMixin):
                         logger.warning(
                             "planning or execution failed; answering directly", exc_info=True
                         )
+                        # Nothing was read that an answer could rest on, so no model writes one.
+                        if self._codes(request) and (spent := allowance_spent(exc)) is not None:
+                            raise spent from exc
                         outcome = None
                         planning_failed = True
                         execution_notes.append(PLANNING_FAILED_NOTE)
-                        if self._codes(request):
-                            allowance = allowance_spent(exc)
                     timings["planning"] = (time.perf_counter() - stage_start) * 1000.0
                     self._split_execution_timings(timings, outcome)
                 if outcome is not None:
@@ -1899,7 +1897,7 @@ class AIKernel(WorkbenchMixin):
                     timeout_s=self._completion_timeout_s(),
                 )
 
-                if allowance is None and self._only_last_resort(completion):
+                if self._only_last_resort(completion):
                     # AURA's own small model needs a minute or two before its first word. Said now,
                     # so the wait does not look like a hang; older apps skip the unknown frame.
                     yield {"type": "backup", "role": "small"}
@@ -1914,14 +1912,8 @@ class AIKernel(WorkbenchMixin):
                 # The Engineer reads model markers in other brackets; the person sees the real ones, and
                 # the history (`collected`) keeps what the model may be shown again.
                 screen = ScreenText() if coding else None
-                if allowance is not None:
-                    answering = fixed_stream(allowance_answer(
-                        reply_language(request.message, request.preferred_language)))
-                else:
-                    answering = stream_whole_answer(
-                        deps.router, completion, end, budget=budget,
-                        carry_ons=MAX_CARRY_ONS if coding else 0,
-                    )
+                answering = stream_whole_answer(
+                    deps.router, completion, end, budget=budget, carry_ons=MAX_CARRY_ONS if coding else 0)
                 try:
                     async for chunk in answering:
                         if chunk.usage is not None:
@@ -2080,8 +2072,7 @@ class AIKernel(WorkbenchMixin):
                 # Fire-and-forget shadow, off the turn's critical path (PP-04): failures must not
                 # fail the turn, and its latency must not delay the `done` frame.
                 try:
-                    if allowance is None:
-                        self._dispatch_shadow(completion)
+                    self._dispatch_shadow(completion)
                 except Exception:
                     logger.debug("shadow dispatch failed", exc_info=True)
 
@@ -2188,10 +2179,7 @@ class AIKernel(WorkbenchMixin):
                     # Whether that left work undone, in a word a client can show (`turn_runs`).
                     "stopped_early": stopped_early_reason(
                         (loop_summary or {}).get("stop_reason"), waiting=bool(needs_confirmation),
-                        allowance=allowance is not None, unplanned=planning_failed and coding,
-                        cut=end.cut),
-                    # When the allowance that stopped the turn comes back (ISO 8601); null otherwise.
-                    "allowance_resets_at": (allowance or {}).get("reset_at"),
+                        unplanned=planning_failed and coding, cut=end.cut),
                     "plan_mode": plan_decision.as_dict(
                         awaiting_approval=bool(held is not None and held.held),
                         planning_failed=planning_failed,
@@ -5612,7 +5600,7 @@ class AIKernel(WorkbenchMixin):
             "type": "done", "tainted": False, "guards_complete": True, "citations": [],
             "needs_confirmation": [], "pending_tool_calls": [], "plan_summary": [],
             "resolved_agent": telemetry.agent, "agent_run_id": None, "agent_loop": None,
-            "stopped_early": None, "allowance_resets_at": None, "plan_mode": None, "turn_id": telemetry.turn_id.value,
+            "stopped_early": None, "plan_mode": None, "turn_id": telemetry.turn_id.value,
             "correlation_id": telemetry.correlation_id.value, "provider": None, "model": None,
             "confidence": None, "degraded": False, "degraded_reasons": [],
             "searched_but_empty": False, "empty_generation_fallback": False, "tools": [],

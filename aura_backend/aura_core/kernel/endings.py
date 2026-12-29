@@ -3,8 +3,8 @@
 Two endings a person used to read as "Finished":
 
 * **no allowance left to plan with**: no step ran, yet a backup model wrote a full answer from what was
-  said earlier, as if the project had just been read. :func:`allowance_spent` recognises it and the turn
-  says so instead (:func:`allowance_answer`), with no generation at all;
+  said earlier, as if the project had just been read. :func:`allowance_spent` recognises it, and the turn
+  ends with the same refusal as when no model is left at all (``user_quota_exhausted``, with its reset);
 * **an answer cut by its own size limit**: :func:`stream_whole_answer` asks for the rest, twice at most,
   and reports when that was still not enough.
 """
@@ -12,7 +12,7 @@ Two endings a person used to read as "Finished":
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -20,8 +20,7 @@ from ..domain.errors import AuraError, PlanningError, UserQuotaExhaustedError
 from ..domain.llm import CompletionRequest, FinishReason, StreamChunk
 from ..domain.messages import Message
 
-__all__ = ["MAX_CARRY_ONS", "AnswerEnd", "allowance_answer", "allowance_spent", "fixed_stream",
-           "stream_whole_answer"]
+__all__ = ["MAX_CARRY_ONS", "AnswerEnd", "allowance_spent", "stream_whole_answer"]
 
 logger = logging.getLogger(__name__)
 
@@ -36,37 +35,19 @@ CARRY_ON = (
     "stopped inside a code block or a table, continue inside it without opening it again."
 )
 
-_ALLOWANCE = {
-    "en": (
-        "Today's allowance is used up, so I didn't open your project or run any step for this message. "
-        "Send it again after the allowance resets."
-    ),
-    "ar": (
-        "حد الاستخدام بتاع النهارده خلص، فمافتحتش مشروعك ومانفذتش أي خطوة في الرسالة دي. "
-        "ابعتها تاني بعد ما الحد يتجدد."
-    ),
-}
 
+def allowance_spent(exc: BaseException) -> UserQuotaExhaustedError | None:
+    """The refusal to end a turn with when ``exc`` says that it could not be *planned* because this
+    person's allowance is used up, else ``None``.
 
-def allowance_spent(exc: BaseException) -> Mapping[str, Any] | None:
-    """What is known about the allowance (``reset_at``) when ``exc`` says the turn could not be *planned*
-    because this person's is used up, else ``None``.
-
-    Only the planner's own report counts: it comes before any step, so "nothing was opened" is true. A
-    model that could still plan would have been used, so this is never one provider's trouble."""
-    if isinstance(exc, PlanningError) and exc.details.get("reason") == UserQuotaExhaustedError.kind:
-        return exc.details
-    return None
-
-
-def allowance_answer(language: str | None) -> str:
-    """The turn's whole answer, for the history and for an app that shows no card."""
-    return _ALLOWANCE["ar" if language == "ar" else "en"]
-
-
-async def fixed_stream(text: str) -> AsyncIterator[StreamChunk]:
-    """``text`` as an answer's stream, with no model behind it."""
-    yield StreamChunk(delta=text)
+    Only the planner's own report counts, and it comes before any step. A model that could still plan
+    would have been used, so this is never one provider's trouble."""
+    if not isinstance(exc, PlanningError) or exc.details.get("reason") != UserQuotaExhaustedError.kind:
+        return None
+    return UserQuotaExhaustedError(
+        "today's token allowance for this user is spent, so nothing could be planned or run",
+        details={k: v for k, v in exc.details.items() if k != "reason"},
+    )
 
 
 @dataclass(slots=True)

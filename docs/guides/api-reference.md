@@ -354,19 +354,19 @@ has read the message: if no `redirected` frame names the id before the turn ends
 `GET /api/v3/cloud/sessions/{id}` carries the conversation in `events` (a `message` or a `reply` each, oldest
 first; the first one says `trimmed` when older ones are gone) and the turn that is running now in `run`
 (`{run_id, status}` or `null`), to follow with `GET /api/v3/chat/runs/{run_id}/events?after=0`.
-A session (also in the list) has `stopped_early` beside `status`: `null`, or, while `status` is `done`, why the newest
-reply left work undone, as the turn's `done` frame said it. That reply's entry in `events` carries it too, with
-`allowance_resets_at` when there is one.
+A session (also in the list) has `stopped_early` beside `status`: `null`, or, once a turn has ended, why the newest
+reply left work undone, as the turn's `done` frame said it. That reply's entry in `events` carries it too. One
+word is the session's own: `allowance`, for a turn refused with `user_quota_exhausted` (`status` is then `failed`), with
+`allowance_resets_at` in the entry.
 
 `done` also carries, on an agentic turn: `agent_run_id` (the run's id for `/agents/runs/{id}`), `agent_loop`
 (`stop_reason`, `trace`, `stuck`, `escalation`, `findings`, `budget`, `critic_active`, `pressure`,
 `history_compacted`; `null` with no loop), `plan_summary`, `plan_mode`, `pending_tool_calls` and
-`resolved_agent`. `stopped_early` says whether the turn left work undone: `null`, `allowance` (the person's daily
-allowance is used up, so a coding turn could not be planned: no step ran and no model answered;
-`allowance_resets_at` says when it comes back), `withheld` (a safety guard kept a result back), `limit` (time, tokens
+`resolved_agent`. `stopped_early` says whether the turn left work undone: `null`, `withheld` (a safety guard kept a result back), `limit` (time, tokens
 or tries ran out), `unfinished` (stuck, refused, not repairable or not plannable) or `cut` (the steps are done and only
 the answer's text stops short). It is `null` for a turn that waits for an approval. Treat a word you don't know as
-`unfinished`.
+`unfinished`. A coding turn that can't be planned because the person's daily allowance is used up has no `done` frame: it
+ends with the `user_quota_exhausted` error and its `reset_at`, even when a backup model could still have written an answer.
 
 A coding answer that hits its size limit is carried on by the server, up to two times, as more `token` frames of the
 same answer. `max_output_tokens` of 1024, the ordinary default the app always sends, counts as "not said" for the

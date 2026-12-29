@@ -167,7 +167,8 @@ class CloudSession {
   /// The person archived it: it no longer holds its repository's slot.
   final bool archived;
 
-  /// Why the last turn left work undone while [status] is `done`: `allowance`, `withheld`,
+  /// Why the last turn left work undone once it ended: `allowance` (its
+  /// [status] is then `failed`), `withheld`,
   /// `limit`, `unfinished` or `cut`; null when it did not (and from an older server).
   final String? stoppedEarly;
 

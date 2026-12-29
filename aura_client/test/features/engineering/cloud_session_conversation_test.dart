@@ -289,14 +289,15 @@ void main() {
       testWidgets('with no allowance left the card is the answer, and says when it comes back ($locale)', (tester) async {
         final l10n = locale == 'en' ? _en : _ar;
         final resets = DateTime.utc(2026, 12, 30);
-        await open(tester, session(events: _turn('r1', 'Check the tests', 'The same in words.', more: {
-          'stopped_early': 'allowance', 'allowance_resets_at': resets.toIso8601String(),
+        await open(tester, session(status: 'failed', events: _turn('r1', 'Check the tests', '', more: {
+          'status': 'failed', 'error': 'spent, in the server\'s words', 'stopped_early': 'allowance', 'allowance_resets_at': resets.toIso8601String(),
         })), locale: locale);
         final at = TimeOfDay.fromDateTime(resets.toLocal()).format(tester.element(find.byKey(const Key('stopped-early-card'))));
         expect(find.text(l10n.engineerStatusStoppedEarly), findsOneWidget);
         expect(find.text(l10n.codeStoppedEarlyAllowance), findsOneWidget);
         expect(find.text(l10n.codeStoppedEarlyAllowanceResets(at)), findsOneWidget);
-        expect(find.textContaining('The same in words', findRichText: true), findsNothing);
+        expect(find.textContaining('spent', findRichText: true), findsNothing);
+        expect(find.text(l10n.engineerCloudStatusFailed), findsNothing);
         expect(find.byKey(const ValueKey('code-reply-note')), findsNothing);
         expect(find.byKey(const Key('stopped-early-carry-on')), findsNothing);
       });
@@ -321,11 +322,19 @@ void main() {
       await tester.tap(key('cloud-send'));
       await settle(tester);
       runs.send([
-        ('token', {'text': 'In words.'}),
-        ('done', {'stopped_early': 'allowance', 'allowance_resets_at': null}),
-      ], status: 'done');
+        ('error', {'error': 'user_quota_exhausted', 'message': 'spent', 'details': {'reset_at': null}}),
+      ], status: 'failed');
       await settle(tester);
       expect(find.text(_en.codeStoppedEarlyAllowanceText), findsOneWidget);
+      expect(find.text('spent'), findsNothing);
+    });
+
+    testWidgets('an allowance that ran out after some steps does not say that nothing was opened', (tester) async {
+      await open(tester, session(status: 'failed', events: _turn('r1', 'Go', '', more: {
+        'status': 'failed', 'steps': [_editStep], 'stopped_early': 'allowance',
+      })));
+      expect(find.text(_en.codeStoppedEarlyAllowanceMidText), findsOneWidget);
+      expect(find.text(_en.codeStoppedEarlyAllowanceText), findsNothing);
     });
 
     testWidgets('the steps card keeps its distance from the text', (tester) async {

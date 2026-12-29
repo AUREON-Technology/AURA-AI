@@ -56,21 +56,18 @@ _LIMIT_STOPS = frozenset({
 
 
 def stopped_early_reason(
-    stop_reason: str | None, *, waiting: bool = False, allowance: bool = False, unplanned: bool = False,
-    cut: bool = False,
+    stop_reason: str | None, *, waiting: bool = False, unplanned: bool = False, cut: bool = False,
 ) -> str | None:
     """Why a turn that ended by itself left work undone, or ``None`` when it did not.
 
     The run still ends as ``done`` -- nothing crashed and there is an answer -- but "finished" is not what
-    a person should read when the plan was given up. Five words, because a client can say no more than
-    these: ``allowance`` (today's is used up, so no step ran), ``withheld`` (a safety guard kept a result
-    back), ``limit`` (time, tokens or tries ran out), ``unfinished`` (it was stuck, refused, could not be
-    repaired, or could not be planned) and ``cut`` (every step is done; only the answer's text stops
-    short). A turn ``waiting`` for an approval is none of them, and an unknown reason claims nothing."""
+    a person should read when the plan was given up. Four words, because a client can say no more than
+    these: ``withheld`` (a safety guard kept a result back), ``limit`` (time, tokens or tries ran out),
+    ``unfinished`` (it was stuck, refused, could not be repaired, or could not be planned) and ``cut``
+    (the steps are over; only the answer's text stops short). A cloud session adds a fifth, ``allowance``,
+    for a turn refused because the person's daily allowance is used up (``cloud_transcript``). A turn ``waiting`` for an approval is none of them, and an unknown reason claims nothing."""
     if waiting:
         return None
-    if allowance:
-        return "allowance"
     reason = stop_reason or ""
     if reason.startswith("unrecoverable:"):
         return "withheld"
