@@ -45,6 +45,9 @@ class LoopReport:
     #: What the user is told when the loop gave up (stuck or escalated); empty when it did not.
     escalation: str = ""
     findings: list[dict[str, Any]] = field(default_factory=list)
+    #: What the person sent while the run worked and the plan took in, in order (ADR-059). The kernel adds
+    #: it to the message the answer is written for, and to the session's history.
+    instructions: list[str] = field(default_factory=list)
     observations: list[dict[str, Any]] = field(default_factory=list)
     #: The last budget status, when the run has a token budget.
     budget: dict[str, Any] | None = None

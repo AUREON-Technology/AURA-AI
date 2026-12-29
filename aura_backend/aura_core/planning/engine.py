@@ -30,7 +30,7 @@ from typing import Any, Mapping, Sequence
 from ..domain.errors import PlanningError
 from ..domain.identifiers import PlanId, StepId
 from ..domain.llm import CompletionRequest, SamplingParams
-from ..domain.messages import Conversation, Message
+from ..domain.messages import Conversation, Message, Role
 from ..domain.planning import Goal, Plan, PlanStep, Priority, StepKind, StepStatus
 from ..observability.logging import get_logger
 from ..tools.coding import matching_repository_tool
@@ -42,7 +42,7 @@ from ..tools.web_intent import (
     with_earlier_question,
 )
 
-__all__ = ["PlanningEngine", "is_follow_up", "follow_up_goal"]
+__all__ = ["PlanningEngine", "is_follow_up", "follow_up_goal", "planner_conversation"]
 
 #: A short reply that only agrees: "yes", "ok do it", "add it", "نعم", "تمام", "ضيفها".
 _AFFIRMATION = re.compile(
@@ -102,6 +102,52 @@ def follow_up_goal(
         return message
     referent = (previous_reply or "").strip()[-_REFERENT_MAX_CHARS:]
     return f"{message.strip()}\n\n(This answers the assistant's previous message: {referent})"
+
+
+#: The most of the session's conversation a planning call carries. It is added on top of the prompt cap
+#: (about 600 tokens), so the tools the planner chooses from keep their room.
+_CONVERSATION_MAX_CHARS = 2400
+_CONVERSATION_USER_CHARS = 600
+_CONVERSATION_REPLY_CHARS = 700
+_CONVERSATION_SUMMARY_CHARS = 500
+
+
+def _clip_middle(text: str, limit: int) -> str:
+    """``text`` on one line within ``limit``: its start and its end, which is where a reply says what
+    it did and what it offers."""
+    flat = " ".join((text or "").split())
+    if len(flat) <= limit:
+        return flat
+    head = limit * 2 // 3
+    return f"{flat[:head]} [...] {flat[-(limit - head - 7):]}"
+
+
+def planner_conversation(history: Any, summary: str | None = None) -> str:
+    """The session so far as the planner reads it, oldest line first; empty when nothing was said.
+
+    The newest messages win the room; the summary of what was folded away comes first when there is
+    room left for it. ``history`` holds the messages before the current one."""
+    lines: list[str] = []
+    left = _CONVERSATION_MAX_CHARS
+    for message in reversed(tuple(history or ())):
+        role = getattr(message, "role", None)
+        if role is Role.USER:
+            line = f"Person: {_clip_middle(message.content, _CONVERSATION_USER_CHARS)}"
+        elif role is Role.ASSISTANT:
+            line = f"Assistant: {_clip_middle(message.content, _CONVERSATION_REPLY_CHARS)}"
+        else:
+            continue
+        if line.endswith(": "):
+            continue
+        if len(line) + 1 > left:
+            break
+        lines.append(line)
+        left -= len(line) + 1
+    earlier = _clip_middle(summary or "", _CONVERSATION_SUMMARY_CHARS)
+    if earlier and len(earlier) + 11 <= left:
+        lines.append(f"Earlier: {earlier}")
+    return "\n".join(reversed(lines))
+
 
 logger = get_logger("planning")
 
@@ -524,9 +570,10 @@ class PlanningEngine:
 
     def _render_prompt(
         self, goal_text: str, tools: Sequence[Mapping[str, Any]], limit: int, cap: int,
-        authoring: bool = False,
+        authoring: bool = False, conversation: str = "",
     ) -> Any:
-        """Render ``task.plan_decomposition`` within ``cap`` characters.
+        """Render ``task.plan_decomposition`` within ``cap`` characters (plus ``conversation``, which is
+        bounded on its own and never takes the tools' room).
 
         The fixed template is measured first; the goal is clamped so the tool block keeps a
         usable floor, and the tool block gets what is left, filled with the tools most relevant
@@ -541,7 +588,14 @@ class PlanningEngine:
             head = goal_max * 3 // 4
             goal_text = goal_text[:head] + "\n[...]\n" + goal_text[-(goal_max - head - 7):]
         tool_budget = max(0, cap - base - len(goal_text) - _TOOL_BLOCK_FRAME_CHARS)
-        lines = select_tool_lines(goal_text, tools, tool_budget) if tools else []
+        # "Do the same for /orders" names no tool; what "the same" was does.
+        lines = select_tool_lines(f"{goal_text}\n{conversation}", tools, tool_budget) if tools else []
+        if conversation:
+            goal_text = (
+                f"{goal_text}\n\n(Background: this session so far, oldest first. Use it only to understand "
+                f"the goal above, for example what \"the same\" or \"it\" means. Plan the goal above, not "
+                f"what is already done here.)\n{conversation}\n(End of background.)"
+            )
         return self._prompts.render(
             "task.plan_decomposition",
             {"goal": goal_text, "tools": "\n".join(lines), **variables},
@@ -591,7 +645,7 @@ class PlanningEngine:
             _goal_text(goal), available_tools, limit,
             prompt_max_chars
             or (self._agentic_prompt_chars if agentic else self._max_prompt_chars),
-            authoring,
+            authoring, goal.conversation,
         )
 
         try:
@@ -917,6 +971,7 @@ class PlanningEngine:
             success_criteria=plan.goal.success_criteria,
             constraints=plan.goal.constraints,
             priority=plan.goal.priority,
+            conversation=plan.goal.conversation,
         )
 
         # `limit` is only set by the agent loop, which only replans for a persona with an

@@ -58,6 +58,7 @@ from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ..domain.agent_runs import AgentBudget, BudgetKind, risk_cost
 from ..domain.cooperative_stop import current_stop
+from ..domain.instruction import Instruction
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..observability.logging import get_logger
 from ..llm.router import current_turn_budget
@@ -289,6 +290,10 @@ class AgenticExecutor:
         #: ``ActiveTurns`` (ADR-059): where a pause or redirect from the person is waiting. The
         #: kernel binds it; ``None`` means the loop has no checkpoints (it is then exactly as before).
         self.turn_controls = turn_controls
+        #: ``async (text, user_id, turn_id) -> text``: the guards a message goes through before anything
+        #: reads it, set by the kernel. An instruction sent mid-run is a message like any other, so it
+        #: is checked too. Raises to refuse it. ``None`` (no safety engine): taken as sent.
+        self.instruction_guard: Any = None
         #: The in-app ``Inbox``: told when a run ends failed or out of budget (``run_recorder.py``).
         self._inbox = inbox
         #: ``RunCancellation`` (``execution/cancellation.py``); ``None`` means runs cannot be
@@ -352,6 +357,26 @@ class AgenticExecutor:
         plan again.
         """
         return any(s.status is StepStatus.BLOCKED for s in plan.steps)
+
+    async def _guarded(self, instructions: Sequence[str], run_context: Any) -> tuple[list[str], list[str]]:
+        """``instructions`` after the message guards, and the ids of the ones they refused. A refused one
+        goes back to the app, which sends it as an ordinary message: there the refusal is explained."""
+        if self.instruction_guard is None:
+            return list(instructions), []
+        kept: list[str] = []
+        refused: list[str] = []
+        for item in instructions:
+            instruction_id = getattr(item, "id", "")
+            try:
+                text = await self.instruction_guard(str(item), run_context.user_id, run_context.turn_id)
+            except Exception:  # noqa: BLE001 -- refused or not checkable: never planned with unchecked
+                logger.info("an instruction sent to a running turn was not accepted")
+                text = ""
+            if text.strip():
+                kept.append(Instruction.of(text, instruction_id))
+            elif instruction_id:
+                refused.append(instruction_id)
+        return kept, refused
 
     async def _replan(
         self,
@@ -693,8 +718,13 @@ class AgenticExecutor:
                         wake=watch.wake if watch is not None else None)
                     if pause_note:
                         yield emit("pause_timeout", detail=pause_note)
+                    redirects, refused = await self._guarded(redirects, run_context)
+                    if refused:
+                        yield emit("redirect_failed", ids=refused, iteration=iteration)
                     if redirects:
-                        yield emit("redirected", instructions=redirects, iteration=iteration)
+                        ids = [i for i in (getattr(r, "id", "") for r in redirects) if i]
+                        yield emit("redirected", instructions=[str(r) for r in redirects], ids=ids,
+                                   iteration=iteration)
                         revised = await self._replan(
                             current, reason="user_redirect", available_tools=available_tools,
                             max_iterations=max_iterations,
@@ -702,10 +732,15 @@ class AgenticExecutor:
                                       "replaces the remaining plan where they conflict: " + " | ".join(redirects)],
                         )
                         if revised is not None:
+                            report.instructions.extend(str(r) for r in redirects)
                             planner_tokens += int(revised.generation_tokens)
                             if recorder is not None:
                                 await recorder.planned(revised, iteration=iteration, replan_reason="user_redirect")
                             current = revised
+                        else:
+                            # The person's words did not make it into a plan. Say so: the app keeps the
+                            # message and sends it as the next one, instead of it being lost.
+                            yield emit("redirect_failed", ids=ids, iteration=iteration)
                 before = current
                 succeeded_before = frozenset(
                     s.id.value for s in current.steps if s.status is StepStatus.SUCCEEDED
@@ -732,6 +767,22 @@ class AgenticExecutor:
                     # The person sent an instruction mid-pass (ADR-059): keep what already ran, and
                     # let the checkpoint at the top replan with their words. Not a failure, so the
                     # recovery and stuck machinery below never sees this pass.
+                    redirect_passes += 1
+                    current = outcome.plan
+                    continue
+                if (
+                    outcome.succeeded and redirect_passes < MAX_REDIRECT_PASSES
+                    and not outcome.blocked_reason and not outcome.pending_calls
+                    and self.turn_controls is not None and run_context is not None
+                    and self.turn_controls.waiting(run_context.user_id.value, run_context.turn_id)
+                    and not stop_asked() and self._monotonic() < deadline
+                    and self._planner.can_replan(outcome.plan, limit=max_iterations)
+                ):
+                    # It arrived while the last step ran, so no step was left to hold it before. The work
+                    # is done but the answer is not written: take the message now, as above.
+                    if recorder is not None:
+                        await recorder.observed(
+                            outcome, iteration=iteration, gate=gate, succeeded_before=succeeded_before)
                     redirect_passes += 1
                     current = outcome.plan
                     continue

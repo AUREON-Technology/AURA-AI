@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, CloudSessionRef, require_status
 from ..domain.errors import DependencyUnavailableError
@@ -119,6 +119,25 @@ class PostgresCloudSessionStore:
                 "UPDATE aura_cloud_sessions SET status = COALESCE($3, status), payload = COALESCE($4::jsonb, payload), "
                 "updated_at = $5, last_activity_at = $5 WHERE owner_id = $1 AND session_id = $2 RETURNING *",
                 owner_id, session_id, status, sealed, at)
+        return self._row(r) if r is not None else None
+
+    async def edit_payload(
+        self, owner_id: str, session_id: str, edit: Callable[[CloudSessionPayload], CloudSessionPayload], *,
+        at: datetime,
+    ) -> CloudSession | None:
+        pool = await self._conn_pool()
+        async with pool.acquire() as conn, conn.transaction():
+            # The row lock is what makes this safe across workers: a second editor waits here and then
+            # reads what the first one wrote.
+            found = await conn.fetchrow(
+                "SELECT * FROM aura_cloud_sessions WHERE owner_id = $1 AND session_id = $2 FOR UPDATE",
+                owner_id, session_id)
+            if found is None:
+                return None
+            sealed = self._seal(owner_id, session_id, edit(self._row(found).payload))
+            r = await conn.fetchrow(
+                "UPDATE aura_cloud_sessions SET payload = $3::jsonb, updated_at = $4, last_activity_at = $4 "
+                "WHERE owner_id = $1 AND session_id = $2 RETURNING *", owner_id, session_id, sealed, at)
         return self._row(r) if r is not None else None
 
     async def archive(self, owner_id: str, session_id: str, at: datetime) -> CloudSession | None:

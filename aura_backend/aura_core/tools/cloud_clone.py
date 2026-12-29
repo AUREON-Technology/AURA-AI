@@ -203,12 +203,10 @@ class CloneService:
 
     async def _write(self, owner: str, session_id: str, status: CloneStatus) -> CloneStatus:
         status = replace(status, updated_at=self._clock.now())
-        session = await self._store.get(owner, session_id)
-        if session is not None:
-            await self._store.update(
-                owner, session_id, at=self._clock.now(),
-                payload=replace(session.payload, clone=status.as_dict()),
-            )
+        # Only the clone part, under the row's lock: a message sent while the copy runs is stored in the
+        # same payload.
+        await self._store.edit_payload(
+            owner, session_id, lambda payload: replace(payload, clone=status.as_dict()), at=self._clock.now())
         return status
 
     async def _audit_event(self, owner: str, session_id: str, repo: str, outcome: str, **detail: Any) -> None:

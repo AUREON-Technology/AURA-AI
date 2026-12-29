@@ -65,14 +65,15 @@ def rig(tmp_path):
     root.mkdir()
     runner = _Runner(root)
     states: list[dict] = []
-    real_update = store.update
+    real_edit = store.edit_payload
 
-    async def spy(owner, sid, **kw):
-        if kw.get("payload") is not None and kw["payload"].clone:
-            states.append(dict(kw["payload"].clone))
-        return await real_update(owner, sid, **kw)
+    async def spy(owner, sid, edit, **kw):
+        written = await real_edit(owner, sid, edit, **kw)
+        if written is not None and written.payload.clone:
+            states.append(dict(written.payload.clone))
+        return written
 
-    store.update = spy  # type: ignore[method-assign]
+    store.edit_payload = spy  # type: ignore[method-assign]
 
     async def open_workspace(user, repo):
         return SimpleNamespace(handle="h", evicted=())

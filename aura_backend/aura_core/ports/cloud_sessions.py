@@ -6,7 +6,7 @@ Every method takes the owner's id and filters on it: another person's session is
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Protocol, Sequence, runtime_checkable
+from typing import Callable, Protocol, Sequence, runtime_checkable
 
 from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, CloudSessionRef
 
@@ -31,6 +31,16 @@ class CloudSessionStore(Protocol):
         payload: CloudSessionPayload | None = None,
     ) -> CloudSession | None:
         """Change status and/or replace the payload, and move ``last_activity_at`` to ``at``;
+        ``None`` when the session is not the owner's."""
+
+    async def edit_payload(
+        self, owner_id: str, session_id: str, edit: Callable[[CloudSessionPayload], CloudSessionPayload], *,
+        at: datetime,
+    ) -> CloudSession | None:
+        """Replace the payload with ``edit(current)``, read and written under one lock on the row, and move
+        ``last_activity_at`` to ``at``. For a caller that changes one part (the clone's progress, the
+        conversation) while another may be changing a different one: :meth:`update` with a payload read
+        earlier would put the other's part back. ``edit`` must be quick and free of side effects.
         ``None`` when the session is not the owner's."""
 
     async def archive(self, owner_id: str, session_id: str, at: datetime) -> CloudSession | None:

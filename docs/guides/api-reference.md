@@ -344,7 +344,16 @@ from `aura_core/execution/agentic_loop.py` and `token_monitor.py`.
 | `budget` | `budget`, `used`, `remaining`, `percent`, `generation_tokens`, `held_output_tokens`, `iteration` | The run's token budget after a pass (sent every pass of a run that has a budget) |
 | `context_pressure` | `percent`, `used`, `budget`, `threshold`, `recommendations[]`, `action`, `characters_saved`, `iteration` | The context crossed the pressure threshold; `action` says whether anything was compressed |
 | `pause_timeout` | `detail` | A paused run was not resumed in time |
-| `redirected` | `instructions[]`, `iteration` | The person redirected the run |
+| `redirected` | `instructions[]`, `ids[]`, `iteration` | The run took what the person sent while it worked; `ids` are the `instruction_id`s they were sent with |
+| `redirect_failed` | `ids[]`, `iteration` | These were not used (the new plan could not be made, or a guard refused the text): send them as the next message |
+
+`POST /api/v3/agents/redirect` takes `instruction`, and optionally `session_id` (only the turn answering in that
+session takes it; without it, every running turn of the person) and `instruction_id`. It answers before the turn
+has read the message: if no `redirected` frame names the id before the turn ends, it was not used.
+
+`GET /api/v3/cloud/sessions/{id}` carries the conversation in `events` (a `message` or a `reply` each, oldest
+first; the first one says `trimmed` when older ones are gone) and the turn that is running now in `run`
+(`{run_id, status}` or `null`), to follow with `GET /api/v3/chat/runs/{run_id}/events?after=0`.
 
 `done` also carries, on an agentic turn: `agent_run_id` (the run's id for `/agents/runs/{id}`), `agent_loop`
 (`stop_reason`, `trace`, `stuck`, `escalation`, `findings`, `budget`, `critic_active`, `pressure`,

@@ -150,7 +150,7 @@ from ..tools.confirmation_summary import describe_pending_call
 from ..tools.personal_os import actions_from_tool_results
 from ..tools.web_intent import has_strong_web_intent
 from .active_turns import ActiveTurns
-from ..planning.engine import follow_up_goal
+from ..planning.engine import follow_up_goal, planner_conversation
 from ..planning.evidence import (
     EvidenceDecision, EvidenceInput, has_freshness_cue, is_small_talk, looks_self_contained,
     results_support_query,
@@ -247,6 +247,9 @@ class TurnRequest:
     #: ADR-085: the chat's permission mode (``ask`` | ``plan`` | ``edits`` | ``auto``), already checked
     #: against the person's plan by the API layer. ``None`` is ``ask``, today's behaviour.
     permission_mode: str | None = None
+    #: What was said in this session before this message, for the Engineer's planner. Set by the kernel
+    #: alone, once the history is loaded and redacted; never by ``to_turn``.
+    planner_background: str = ""
     #: ADR-085: what the person asked to remember with this approval -- ``{"approval_id", "scope",
     #: "pattern"}`` each -- saved as rules once the claim succeeds. Only with ``approval_ids``.
     remember: tuple[Mapping[str, Any], ...] = ()
@@ -929,6 +932,7 @@ class AIKernel:
         # ADR-059: the agent loop's checkpoints read pause / redirect requests from here.
         if deps.agentic_executor is not None and hasattr(deps.agentic_executor, "turn_controls"):
             deps.agentic_executor.turn_controls = self.active_turns
+            deps.agentic_executor.instruction_guard = self._guard_instruction
         #: Work a streamed turn does after its ``done`` frame (KAN-110), held so it is neither
         #: garbage-collected nor lost on shutdown, and indexed by session so the session's next
         #: turn can wait for it before reading history.
@@ -952,7 +956,10 @@ class AIKernel:
         # A background sub-turn (ADR-040) is a task of its own, so nothing above it stops, pauses or
         # redirects it: it is registered like any turn, as a "subtask" (AG-016).
         kind = "subtask" if request.delegation_depth > 0 else "run"
-        with self.active_turns.track(request.user_id.value, turn_id.value, kind=kind) as entry:
+        with self.active_turns.track(
+            request.user_id.value, turn_id.value, kind=kind,
+            session_id=request.session_id.value if request.session_id is not None else None,
+        ) as entry:
             started = time.perf_counter()
             try:
                 return await self._run_untracked(request, turn_id)
@@ -1167,6 +1174,7 @@ class AIKernel:
         planner_message = self._planner_message(
             message, previous_reply, resume, self._previous_user(history)
         )
+        request = self._with_planner_background(request, history, history_summary, resume)
         held: _ReviewHold | None = None
         outcome: Any = None
         if resume is not None or plan_decision.plan:
@@ -1198,6 +1206,8 @@ class AIKernel:
                 plan_outcome = outcome
                 agent_run_id = getattr(outcome, "run_id", None)
                 tools_tainted = bool(getattr(outcome, "tainted", False))
+                message = self._with_instructions(message, outcome)
+                request = replace(request, message=message)
                 await self._relieve_pressure(request, outcome)
                 agent_loop = self._loop_summary(outcome)
                 await self._index_run(request, agent_run_id, message)
@@ -1481,7 +1491,10 @@ class AIKernel:
             async for frame in self._stream_untracked(request, turn_id):
                 yield frame
             return
-        with self.active_turns.track(request.user_id.value, turn_id.value, kind="stream") as entry:
+        with self.active_turns.track(
+            request.user_id.value, turn_id.value, kind="stream",
+            session_id=request.session_id.value if request.session_id is not None else None,
+        ) as entry:
             started = time.perf_counter()
             inner = self._stream_untracked(request, turn_id)
             try:
@@ -1712,6 +1725,7 @@ class AIKernel:
                 planner_message = self._planner_message(
                     message, previous_reply, resume, self._previous_user(history)
                 )
+                request = self._with_planner_background(request, history, history_summary, resume)
                 held: _ReviewHold | None = None
                 if resume is not None or plan_decision.plan:
                     stage_start = time.perf_counter()
@@ -1751,6 +1765,8 @@ class AIKernel:
                     timings["planning"] = (time.perf_counter() - stage_start) * 1000.0
                     self._split_execution_timings(timings, outcome)
                 if outcome is not None:
+                    message = self._with_instructions(message, outcome)
+                    request = replace(request, message=message)
                     await self._index_run(request, getattr(outcome, "run_id", None), message)
                     tool_results = outcome.summary_for_context()
                     # ADR-039: what the loop learned (stopped as stuck, tests still red) -- only
@@ -4092,6 +4108,38 @@ class AIKernel:
             return message
         return follow_up_goal(message, previous_reply, previous_user)
 
+    async def _guard_instruction(self, text: str, user_id: Any, turn_id: Any) -> str:
+        """A message sent to a running turn, after the input guards every message goes through (secrets
+        are taken out of it, an injection is refused by raising). Without a safety engine: as sent."""
+        if self._deps.safety is None:
+            return text
+        turn = turn_id if isinstance(turn_id, TurnId) else TurnId(str(turn_id))
+        return (await self._deps.safety.guard_input(text, user_id=user_id, turn_id=turn)).text
+
+    @staticmethod
+    def _with_instructions(message: str, outcome: Any) -> str:
+        """``message`` plus what the person added while the run worked and the plan took in: the answer is
+        written for all of it, and the next turn's history has it too."""
+        added = getattr(getattr(outcome, "loop", None), "instructions", None)
+        if not added:
+            return message
+        return f"{message}\n\n(Added while you were working on this: {' | '.join(added)})"
+
+    def _with_planner_background(
+        self, request: TurnRequest, history: Any, summary: str | None, resume: Any,
+    ) -> TurnRequest:
+        """``request`` carrying the session so far for the planner, for a persona that works on one thing
+        over many messages (the Engineer). "Now do the same for /orders" reached it with no "the same".
+
+        Everyone else plans from the message alone, as before: most of their messages need no plan, and
+        the planning prompt is sent on every one that does. A resumed turn runs the plan it stored. The
+        history was loaded redacted, and a tainted one already taints this turn (KAN-101)."""
+        agent = self._resolve_agent(request)
+        if resume is not None or agent is None or agent.max_plan_iterations <= 1:
+            return request
+        background = planner_conversation(history, summary)
+        return replace(request, planner_background=background) if background else request
+
     @staticmethod
     def _note_user_statements(request: TurnRequest, message: str, history: Any) -> None:
         """Record what the person wrote this session, for ``remember_fact`` (audit B5).
@@ -4352,6 +4400,8 @@ class AIKernel:
             )
         else:
             goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
+        if request.planner_background:
+            goal = replace(goal, conversation=request.planner_background)
         # Only an agentic persona asks for the larger planner-prompt cap; everyone else calls
         # `plan` exactly as before. A planner without that argument is called without it.
         extra: dict[str, Any] = (

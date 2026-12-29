@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import datetime
-from typing import Sequence
+from typing import Callable, Sequence
 
 from ..domain.cloud_sessions import CloudSession, CloudSessionPayload, CloudSessionRef, repo_key, require_status
 
@@ -53,6 +53,18 @@ class InMemoryCloudSessionStore:
                 return None
             row = replace(row, updated_at=at, last_activity_at=at, status=status or row.status,
                           payload=payload if payload is not None else row.payload)
+            self._rows[(owner_id, session_id)] = row
+            return row
+
+    async def edit_payload(
+        self, owner_id: str, session_id: str, edit: Callable[[CloudSessionPayload], CloudSessionPayload], *,
+        at: datetime,
+    ) -> CloudSession | None:
+        async with self._lock:
+            row = self._rows.get((owner_id, session_id))
+            if row is None:
+                return None
+            row = replace(row, payload=edit(row.payload).validated(), updated_at=at, last_activity_at=at)
             self._rows[(owner_id, session_id)] = row
             return row
 
