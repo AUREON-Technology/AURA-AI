@@ -5323,6 +5323,7 @@ class AIKernel(WorkbenchMixin):
         return {
             "prompt_tokens": usage.prompt_tokens,
             "completion_tokens": usage.completion_tokens,
+            "charged_tokens": usage.charged_tokens,
             "usage_estimated": usage.estimated,
             "generations": usage.generations,
             "engine_generations": budget.engine_generations_used,
@@ -6136,9 +6137,11 @@ class AIKernel(WorkbenchMixin):
             except Exception:
                 logger.debug("telemetry sink failed", exc_info=True)
         charge = None if request is None else self._token_charge(request)
-        if charge is not None and telemetry.total_tokens > 0:
+        charged = telemetry.charged_tokens
+        tokens = int(telemetry.total_tokens if charged is None else charged)
+        if charge is not None and tokens > 0:
             try:
-                await charge(int(telemetry.total_tokens))
+                await charge(tokens)
             except Exception:
                 logger.warning("could not count a turn's tokens against the plan", exc_info=True)
         await self._publish(

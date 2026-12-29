@@ -156,6 +156,7 @@ aura_backend/aura_core/
 | [086](086-blueprint-companies.md) | *(Proposed; built, not proven)* Blueprint projects become companies addressed by name (`/api/v3/blueprint/{company}/chat`); stores shared by `project_id`, services, tool and agent registries and the `project:<company>` capability isolated; per-company member list is the access role; amends ADR-019 | A tenant boundary inside one process instead of one install per project, in exchange for no second database or deployment per company |
 | [087](087-unattended-and-team-agents.md) | Unattended runs (schedules, triggers) and team-owned agents; amends ADR-039 to 042 | Runs with no person present and agents with several editors need their rules decided before the code |
 | [088](088-remote-control-pairing.md) | *(Proposed)* Remote Control pairing: the 12-character key, who redeems it, what a paired phone may do (was 073) | A pairing key is a credential, so its redemption and limits are written down |
+| [089](089-coding-workbench-and-prompt-sizes.md) | *(Proposed; built, not proven)* A coding turn's workbench: planner, file author, answer and next message read the same files; each model has its own prompt size; re-used text counts at its price | A larger prompt is affordable only when each request begins like the one before |
 
 
 This table stops at ADR-047. ADR-039, ADR-040 and ADR-048 onwards are listed only in this directory.

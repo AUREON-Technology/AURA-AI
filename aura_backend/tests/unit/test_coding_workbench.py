@@ -11,10 +11,11 @@ from typing import Any
 import pytest
 
 from aura_core.domain.context import ContextBudget, ContextSection
-from aura_core.domain.identifiers import SessionId, StepId, UserId
+from aura_core.domain.identifiers import CorrelationId, SessionId, StepId, TurnId, UserId
 from aura_core.domain.llm import CompletionRequest, ProviderCapabilities, SamplingParams, TokenUsage
 from aura_core.domain.messages import STABLE_PREFIX_KEY, Conversation, Message, Role
 from aura_core.domain.planning import PlanStep, StepKind, StepStatus
+from aura_core.domain.telemetry import TurnTelemetry
 from aura_core.domain.workbench import Workbench
 from aura_core.kernel.workbench import work_record
 from aura_core.llm import DailySpend, ProviderRouter
@@ -342,6 +343,25 @@ class TestCodingTurn:
             if request is not writer and not _is_plan(request):
                 assert c.router.prompt_tokens(request, "echo") <= 6_000
         assert any("Finished earlier in this session" in _texts(r.conversation)[-1] for r in seen if _is_plan(r))
+        await c.shutdown()
+
+    async def test_a_plan_is_charged_reused_text_at_its_price(self, monkeypatch: Any) -> None:
+        c, _ = await _coding_container(monkeypatch)
+        charged: list[int] = []
+
+        async def on_tokens(count: int) -> None:
+            charged.append(count)
+
+        from aura_core.kernel import TurnRequest
+        from aura_core.llm.router import TurnBudget
+
+        budget = TurnBudget()
+        budget.usage.add(TokenUsage(prompt_tokens=20_000, completion_tokens=100, cached_tokens=19_000), "chat")
+        telemetry = TurnTelemetry(correlation_id=CorrelationId.new(), turn_id=TurnId.new(),
+                                  **c.kernel._turn_usage_fields(budget))
+        await c.kernel._persist_telemetry(
+            telemetry, TurnRequest(message="hi", user_id=ENGINEER, on_tokens=on_tokens))
+        assert charged == [1_000 + 950 + 100] and telemetry.total_tokens == 20_100
         await c.shutdown()
 
     async def test_other_personas_have_no_workbench(self, monkeypatch: Any) -> None:

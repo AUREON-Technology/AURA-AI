@@ -473,7 +473,10 @@ Why each value:
   `AURA_KNOWLEDGE_TOP_K` and `AURA_KNOWLEDGE_PROMPT_CHUNK_CHARS` were. The variable is the global
   ceiling; a provider can narrow it with `AURA_PROVIDER_<NAME>_MAX_PROMPT_TOKENS`, and a turn is
   sized to the smallest cap among the providers eligible for it (KAN-98). A mixed deployment with a
-  CPU model therefore raises the global value and sets the small cap on the CPU provider.
+  CPU model therefore raises the global value and sets the small cap on the CPU provider. Coding
+  turns have their own ceiling, `AURA_LLM_CODING_MAX_PROMPT_TOKENS`, sized per provider instead of
+  to the smallest (ADR-089; values and order in
+  [the plan](../plans/larger-coding-context_plan.md)).
 
 ### Chat backups
 

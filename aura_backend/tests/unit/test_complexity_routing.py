@@ -35,7 +35,7 @@ from aura_core.domain.llm import (
     SamplingParams,
     WorkloadClass,
 )
-from aura_core.domain.messages import Role, ToolCall
+from aura_core.domain.messages import STABLE_PREFIX_KEY, Role, ToolCall
 from aura_core.llm import ProviderRouter
 from aura_core.llm.complexity import assess_complexity
 from aura_core.llm.providers.echo import EchoProvider
@@ -344,6 +344,20 @@ def _conversation() -> Conversation:
 
 
 class TestClaudeAdapter:
+    async def test_a_coding_prompts_stable_part_is_marked_and_read_back_cheaply(self) -> None:
+        upstream = _Upstream()
+        flag = {STABLE_PREFIX_KEY: True}
+        await _provider(upstream).complete(CompletionRequest(conversation=Conversation.of([
+            Message.system("Rules.", metadata=flag), Message.user("file a", metadata=flag),
+            Message.system("You are AURA."), Message.user("Fix it."),
+        ])))
+        body = upstream.json()
+        assert body["system"] == "Rules."
+        assert body["messages"][0]["content"] == [
+            {"type": "text", "text": "file a", "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": "Fix it."}]
+        assert body["messages"][1] == {"role": "system", "content": "You are AURA."}
+
     async def test_request_shape(self) -> None:
         upstream = _Upstream()
         provider = _provider(upstream)

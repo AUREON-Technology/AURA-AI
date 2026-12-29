@@ -207,6 +207,9 @@ class TurnTelemetry:
     #: a repair (KAN-106) -- the same scope as ``cost_usd``. A cache hit made none: 0.
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    #: ``total_tokens`` with re-used prompt text at its real price (``TokenUsage.charged_tokens``,
+    #: ADR-089): what the person's plan is charged. ``None`` when it was not worked out.
+    charged_tokens: int | None = None
     cost_usd: float = 0.0
     #: Some generation's usage was AURA's estimate, not the provider's report.
     usage_estimated: bool = False
@@ -343,6 +346,7 @@ class TurnTelemetry:
                 "prompt": self.prompt_tokens,
                 "completion": self.completion_tokens,
                 "total": self.total_tokens,
+                "charged": self.total_tokens if self.charged_tokens is None else self.charged_tokens,
                 "estimated": self.usage_estimated,
                 "generations": self.generations,
                 "engine_generations": self.engine_generations,
