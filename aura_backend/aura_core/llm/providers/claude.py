@@ -32,8 +32,13 @@ Choices that differ from the OpenAI-compatible adapter, and why:
 * **Refusal fallback on by default.** A safety-classifier decline is retried server-side on a
   model Anthropic chooses (``fallbacks: "default"``), inside the same call. Disable it with
   ``AURA_PROVIDER_<NAME>_EXTRA_BODY='{"fallbacks": null}'``.
-* **Prompt caching on.** AURA's system prompt is stable across turns, so automatic caching cuts
-  the repeated-prefix cost of every follow-up.
+* **Prompt caching only where it is read back.** Storing a prompt costs a quarter more than sending it,
+  and pays only when a later prompt begins with the same bytes. A coding turn's do (its workbench,
+  ADR-089): the end of that part is marked, and each later step reads it at a twentieth of the price.
+  Every other prompt changes near its start, so nothing in it is marked and nothing extra is paid.
+* **Instructions that change go after the stable part**, as a ``system`` message in the conversation: the
+  top-level system field comes before everything, so changing it would lose the whole re-used part. A
+  model that refuses such a message gets them at the top instead, from then on.
 """
 
 from __future__ import annotations
@@ -54,7 +59,7 @@ from ...domain.llm import (
     TokenUsage,
     ToolChoice,
 )
-from ...domain.messages import Conversation, Role, ToolCall
+from ...domain.messages import STABLE_PREFIX_KEY, Conversation, Role, ToolCall
 from ...ports.llm import HealthStatus
 from .base import BaseProvider
 
@@ -63,10 +68,17 @@ __all__ = ["ClaudeProvider", "THINKING_HEADROOM_TOKENS", "to_claude_messages"]
 #: Added to the visible-answer budget so adaptive thinking cannot starve the answer.
 THINKING_HEADROOM_TOKENS = 8000
 
-#: What cached input costs next to ordinary input: writing it to the 5-minute cache, and the highest
-#: rate any current model charges for reading it (some charge less, so a cap errs on the safe side).
+#: What cached input costs next to ordinary input: writing it to the 5-minute cache, and reading it.
 _CACHE_WRITE_RATE = 1.25
 _CACHE_READ_RATE = 0.1
+#: Models that charge half that for reading ($0.20 of $4 and $0.10 of $2 per million, 2026-12-29). Any
+#: other model keeps the higher rate, so a daily cap errs on the safe side.
+_CHEAP_READ_MODELS = ("claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6")
+_CHEAP_READ_RATE = 0.05
+#: A marker finds an earlier stored prompt only within 20 blocks of itself, and a request may carry
+#: four. One at the end of the stable part, and more every 15 blocks before it.
+_MARKERS = 4
+_MARKER_EVERY = 15
 #: The models that may answer a declined request are older and cost up to a quarter more
 #: ($5/$25 against $4/$20 per million, 2026-12-24).
 _FALLBACK_RATE = 1.25
@@ -95,7 +107,21 @@ def _tool_id(raw: str, index: int) -> str:
     return cleaned or f"call_{index}"
 
 
-def to_claude_messages(conversation: Conversation) -> tuple[str, list[dict[str, Any]]]:
+def _cache_read_rate(model: str) -> float:
+    return _CHEAP_READ_RATE if model.startswith(_CHEAP_READ_MODELS) else _CACHE_READ_RATE
+
+
+def _mark_stable(blocks: list[dict[str, Any]]) -> None:
+    """Mark where the part of the prompt that later prompts repeat may be stored and read back."""
+    last = len(blocks) - 1
+    fixed = [i for i in range(_MARKER_EVERY - 1, last, _MARKER_EVERY)]
+    for i in (*fixed[-(_MARKERS - 1):], last):
+        blocks[i]["cache_control"] = {"type": "ephemeral"}
+
+
+def to_claude_messages(
+    conversation: Conversation, *, late_system: bool = False
+) -> tuple[str, list[dict[str, Any]]]:
     """Split a conversation into (system, messages) in the Messages API shape.
 
     * System messages are joined into the top-level ``system`` field.
@@ -108,8 +134,14 @@ def to_claude_messages(conversation: Conversation) -> tuple[str, list[dict[str, 
 
     Trust channels collapse here exactly as in :func:`base.flatten_conversation`: the context
     engine already rendered untrusted material into nonce-fenced blocks inside the content.
+
+    Messages marked :data:`STABLE_PREFIX_KEY` begin the conversation (ADR-089): the end of them carries
+    the cache markers. With ``late_system``, the system messages after them are sent as one ``system``
+    message at the end instead of in the top-level field, which would change the start of the prompt.
     """
     system_parts: list[str] = []
+    late_parts: list[str] = []
+    stable: list[dict[str, Any]] = []
     messages: list[dict[str, Any]] = []
     declared: set[str] = set()
 
@@ -124,7 +156,8 @@ def to_claude_messages(conversation: Conversation) -> tuple[str, list[dict[str, 
     for index, message in enumerate(conversation):
         if message.role is Role.SYSTEM:
             if message.content.strip():
-                system_parts.append(message.content)
+                late = late_system and stable and not message.metadata.get(STABLE_PREFIX_KEY)
+                (late_parts if late else system_parts).append(message.content)
             continue
         if message.role is Role.TOOL:
             call_id = _tool_id(message.tool_call_id.value if message.tool_call_id else "", index)
@@ -154,8 +187,17 @@ def to_claude_messages(conversation: Conversation) -> tuple[str, list[dict[str, 
             append("assistant", blocks)
             continue
         if message.content.strip():
-            append("user", [{"type": "text", "text": message.content}])
+            block = {"type": "text", "text": message.content}
+            if message.metadata.get(STABLE_PREFIX_KEY):
+                stable.append(block)
+            append("user", [block])
 
+    if stable:
+        _mark_stable(stable)
+    if late_parts and messages and messages[-1]["role"] == "user":
+        messages.append({"role": "system", "content": "\n\n".join(late_parts)})
+    else:
+        system_parts += late_parts
     if not messages or messages[0]["role"] != "user":
         messages.insert(0, {"role": "user", "content": [{"type": "text", "text": "Continue."}]})
     return "\n\n".join(system_parts), messages
@@ -188,6 +230,9 @@ class ClaudeProvider(BaseProvider):
         #: An ``httpx2.AsyncClient`` for the SDK to use instead of its own -- the tests pass one
         #: with a mock transport so the real SDK's request building and SSE parsing are exercised.
         self._http_client = http_client
+        #: Whether this model takes a ``system`` message after the conversation has begun. Every current
+        #: one does; the first refusal turns it off for good (``_refused_late_system``).
+        self._late_system = True
 
     # -- client ------------------------------------------------------------------------
 
@@ -231,14 +276,25 @@ class ClaudeProvider(BaseProvider):
         return min(answer + THINKING_HEADROOM_TOKENS, self._capabilities.max_output_tokens)
 
     def most_it_can_cost_usd(self, request: CompletionRequest, prompt_tokens: int) -> float:
-        """The whole prompt written to the cache, and every token this request may produce,
-        thinking included."""
+        """The whole prompt, written to the cache where this request stores any of it, and every token it
+        may produce, thinking included."""
+        stored = any(m.metadata.get(STABLE_PREFIX_KEY) for m in request.conversation)
         return self._capabilities.projected_cost_usd(
-            math.ceil(prompt_tokens * _CACHE_WRITE_RATE), self._max_tokens(request)
+            math.ceil(prompt_tokens * (_CACHE_WRITE_RATE if stored else 1.0)), self._max_tokens(request)
         )
 
+    def _refused_late_system(self, exc: BaseException) -> bool:
+        """Whether ``exc`` says this model takes no ``system`` message mid-conversation. Then the
+        instructions go to the top from now on, and the request is worth one more try."""
+        if not self._late_system or getattr(exc, "status_code", None) != 400:
+            return False
+        if "role 'system'" not in str(exc):
+            return False
+        self._late_system = False
+        return True
+
     def _kwargs(self, request: CompletionRequest) -> dict[str, Any]:
-        system, messages = to_claude_messages(request.conversation)
+        system, messages = to_claude_messages(request.conversation, late_system=self._late_system)
         output_config = dict(self._output_config)
         if request.response_schema and self._capabilities.supports_json_mode:
             output_config["format"] = {
@@ -250,7 +306,6 @@ class ClaudeProvider(BaseProvider):
             "max_tokens": self._max_tokens(request),
             "messages": messages,
             "output_config": output_config,
-            "cache_control": {"type": "ephemeral"},
         }
         if system:
             kwargs["system"] = system
@@ -312,6 +367,7 @@ class ClaudeProvider(BaseProvider):
                 prompt_tokens=fresh + read + written,
                 completion_tokens=int(getattr(usage_raw, "output_tokens", 0) or 0),
                 billed_usd=sum(self._attempt_usd(attempt) for attempt in attempts),
+                cached_tokens=read,
             )
         stop = getattr(message, "stop_reason", None) or "end_turn"
         finish = _STOP_REASONS.get(stop, FinishReason.STOP)
@@ -326,7 +382,7 @@ class ClaudeProvider(BaseProvider):
         written = int(getattr(counts, "cache_creation_input_tokens", 0) or 0)
         caps = self._capabilities
         usd = (
-            (fresh + read * _CACHE_READ_RATE + written * _CACHE_WRITE_RATE)
+            (fresh + read * _cache_read_rate(self._model) + written * _CACHE_WRITE_RATE)
             * caps.cost_per_1k_input_usd
             + int(getattr(counts, "output_tokens", 0) or 0) * caps.cost_per_1k_output_usd
         ) / 1000.0
@@ -343,6 +399,8 @@ class ClaudeProvider(BaseProvider):
         except ProviderError:
             raise
         except Exception as exc:
+            if self._refused_late_system(exc):
+                return await self.complete(request)
             raise self._translate(exc, operation="complete") from exc
 
         text, tool_calls, usage, finish = self._parse(message)
@@ -374,6 +432,10 @@ class ClaudeProvider(BaseProvider):
             manager = client.beta.messages.stream(**self._kwargs(request))
             stream = await manager.__aenter__()
         except Exception as exc:
+            if self._refused_late_system(exc):
+                async for chunk in self.stream(request):
+                    yield chunk
+                return
             raise self._translate(exc, operation="stream") from exc
 
         try:

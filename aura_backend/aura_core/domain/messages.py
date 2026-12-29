@@ -24,7 +24,12 @@ __all__ = [
     "ToolResult",
     "Message",
     "Conversation",
+    "STABLE_PREFIX_KEY",
 ]
+
+#: ``Message.metadata`` key for a message whose bytes stay the same from one prompt to the next, at the
+#: start of the conversation (ADR-089). A provider that re-uses a prompt's beginning marks its end there.
+STABLE_PREFIX_KEY = "stable_prefix"
 
 
 class Role(str, enum.Enum):
@@ -184,16 +189,26 @@ class Conversation:
     """
 
     messages: tuple[Message, ...] = ()
+    #: The same conversation with less in it, for providers that cannot take the whole of it: ``{name:
+    #: conversation}`` (ADR-089). Empty for all but large coding prompts; never part of equality.
+    per_provider: Mapping[str, "Conversation"] = field(default_factory=dict, compare=False, repr=False)
+
+    def for_provider(self, name: str) -> "Conversation":
+        """What provider ``name`` is sent."""
+        return self.per_provider.get(name, self)
 
     @classmethod
     def of(cls, messages: Iterable[Message]) -> "Conversation":
         return cls(tuple(messages))
 
     def append(self, *messages: Message) -> "Conversation":
-        return Conversation(self.messages + tuple(messages))
+        return self.extend(messages)
 
     def extend(self, messages: Sequence[Message]) -> "Conversation":
-        return Conversation(self.messages + tuple(messages))
+        return Conversation(
+            self.messages + tuple(messages),
+            {name: smaller.extend(messages) for name, smaller in self.per_provider.items()},
+        )
 
     def __iter__(self):
         return iter(self.messages)

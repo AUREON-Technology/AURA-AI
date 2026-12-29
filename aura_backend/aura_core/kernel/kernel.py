@@ -109,6 +109,7 @@ from ..domain.approval_holds import (
     REASON_CANCELLED, REASON_EXPIRED, REASON_LOST, REASON_RESTORE_FAILED,
 )
 from ..execution.confirmations import NEEDS_CONFIRMATION, PendingCall, PendingConfirmationStore, ResumedTurn
+from ..execution.authoring import earlier_outputs
 from ..execution.critic import critique_answer
 from ..execution.engine import ExecutionOutcome, StepEvent
 from ..execution.loop_events import LoopEvent
@@ -158,6 +159,7 @@ from ..planning.evidence import (
 from .claims import answer_abstains, claims_completed_action, unbacked_action_note
 from .research_handoff import lacking_steps
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
+from .workbench import _CONVERSATION_ROOM, WorkbenchMixin
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
 
@@ -905,7 +907,7 @@ class _ResearchPlan:
     helper: RouteHelper | None = None
 
 
-class AIKernel:
+class AIKernel(WorkbenchMixin):
     """Runs one turn through the pipeline."""
 
     def __init__(self, deps: KernelDependencies) -> None:
@@ -1099,6 +1101,8 @@ class AIKernel:
             memories, retrieval, history, history_summary, goals, cag_prefix, history_tainted,
         ) = await self._gather_context(request, message)
         timings["memory"] = timings["retrieval"] = (time.perf_counter() - stage_start) * 1000.0
+        request, work_tainted = await self._open_workbench(request)
+        history_tainted = history_tainted or work_tainted
         self._note_user_statements(request, message, history)
         previous_reply = self._previous_reply(history)
         await self._classify_context(request, memories, retrieval, history, goals, cag_prefix)
@@ -1272,8 +1276,8 @@ class AIKernel:
         # 7. Assemble context --------------------------------------------------------
         stage_start = time.perf_counter()
         system_prompt = await self._render_system_prompt(request, tool_declarations)
-        assembled = deps.context.assemble(
-            ContextRequest(
+        assembled = self._assemble_answer(
+            request, ContextRequest(
                 system_prompt=system_prompt,
                 user_message=self._with_schema_instruction(message, request.response_schema),
                 history=history,
@@ -1288,7 +1292,7 @@ class AIKernel:
                 max_output_tokens=request.max_output_tokens,
                 max_prompt_tokens=self._max_prompt_tokens(request),
                 caller_context=caller_context,
-            )
+            ), exec_outcome
         )
         timings["context"] = (time.perf_counter() - stage_start) * 1000.0
         timings["prompt"] = 0.0
@@ -1656,6 +1660,8 @@ class AIKernel:
                 timings["memory"] = timings["retrieval"] = (
                     time.perf_counter() - stage_start
                 ) * 1000.0
+                request, work_tainted = await self._open_workbench(request)
+                history_tainted = history_tainted or work_tainted
                 self._note_user_statements(request, message, history)
                 previous_reply = self._previous_reply(history)
                 await self._classify_context(
@@ -1835,8 +1841,8 @@ class AIKernel:
                 self._count_unsupported(execution_notes[-1:])
 
                 stage_start = time.perf_counter()
-                assembled = deps.context.assemble(
-                    ContextRequest(
+                assembled = self._assemble_answer(
+                    request, ContextRequest(
                         system_prompt=await self._render_system_prompt(request, tool_declarations),
                         user_message=message,
                         history=history,
@@ -1851,7 +1857,7 @@ class AIKernel:
                         max_output_tokens=request.max_output_tokens,
                         max_prompt_tokens=self._max_prompt_tokens(request),
                         caller_context=caller_context,
-                    )
+                    ), outcome
                 )
 
                 timings["context"] = (time.perf_counter() - stage_start) * 1000.0
@@ -4137,7 +4143,12 @@ class AIKernel:
         agent = self._resolve_agent(request)
         if resume is not None or agent is None or agent.max_plan_iterations <= 1:
             return request
-        background = planner_conversation(history, summary)
+        background = planner_conversation(
+            history, summary, room=_CONVERSATION_ROOM if self._workbench() is not None else 1
+        )
+        finished = self._finished_work()
+        if finished:
+            background = f"Finished earlier in this session:\n{finished}\n{background}".rstrip()
         return replace(request, planner_background=background) if background else request
 
     @staticmethod
@@ -4402,6 +4413,9 @@ class AIKernel:
             goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         if request.planner_background:
             goal = replace(goal, conversation=request.planner_background)
+        workbench = self._workbench()
+        if workbench is not None:
+            goal = replace(goal, workbench=workbench)
         # Only an agentic persona asks for the larger planner-prompt cap; everyone else calls
         # `plan` exactly as before. A planner without that argument is called without it.
         extra: dict[str, Any] = (
@@ -4519,14 +4533,27 @@ class AIKernel:
             if s.kind is StepKind.GENERATE and s.arguments.get("path")
         )
 
-        async def generate(step: Any) -> str:
+        workbench = self._workbench()
+
+        async def generate(step: Any, so_far: Any = None) -> str:
             if not step.arguments.get("path") and not step.arguments.get("instructions"):
                 # Not a file step: a planner (or `_parse_steps`'s unknown-kind fallback) used
                 # ``generate`` for "write a summary / the answer". Failing it would loop the
                 # replan into the same step and strand the turn; the reply composes the answer.
                 return "No file was named for this step, so nothing was written; the reply covers it."
-            return await author.author(step, goal=message, planned_paths=planned, context=context)
+            if workbench is not None and so_far is not None:
+                workbench.note(so_far.steps)
+            # With a workbench the outputs are already in front of the request; otherwise the ones this
+            # step names travel with it, within half of what the turn's prompts may be.
+            step, earlier = earlier_outputs(
+                step, so_far, max_chars=0 if workbench is not None else self._max_prompt_tokens(request) * 2
+            )
+            extra = {} if workbench is None else {"workbench": workbench}
+            return await author.author(
+                step, goal=message, planned_paths=planned, context=(*context, *earlier), **extra
+            )
 
+        generate.takes_plan = True
         return {StepKind.GENERATE: generate}
 
     def _agentic_loop_deadline_s(self) -> float:
@@ -4962,7 +4989,11 @@ class AIKernel:
         one the user approved (F-04). Only a resumed turn carries a grant.
         """
         if resume is not None:
-            return resume.plan, resume.grant
+            workbench, held = self._workbench(), resume.plan
+            if workbench is not None:
+                # The stored plan carries no workbench; a replan of it reads this turn's (ADR-089).
+                held = replace(held, goal=replace(held.goal, workbench=workbench))
+            return held, resume.grant
         if precomposed is not None:
             # A plan already composed this turn (``review`` mode found nothing to approve in it).
             return precomposed, None
@@ -5292,6 +5323,7 @@ class AIKernel:
         return {
             "prompt_tokens": usage.prompt_tokens,
             "completion_tokens": usage.completion_tokens,
+            "charged_tokens": usage.charged_tokens,
             "usage_estimated": usage.estimated,
             "generations": usage.generations,
             "engine_generations": budget.engine_generations_used,
@@ -6105,9 +6137,11 @@ class AIKernel:
             except Exception:
                 logger.debug("telemetry sink failed", exc_info=True)
         charge = None if request is None else self._token_charge(request)
-        if charge is not None and telemetry.total_tokens > 0:
+        charged = telemetry.charged_tokens
+        tokens = int(telemetry.total_tokens if charged is None else charged)
+        if charge is not None and tokens > 0:
             try:
-                await charge(int(telemetry.total_tokens))
+                await charge(tokens)
             except Exception:
                 logger.warning("could not count a turn's tokens against the plan", exc_info=True)
         await self._publish(
@@ -6147,6 +6181,7 @@ class AIKernel:
                 assistant_message=self._persistable(answer) if answered else None,
                 tainted=tainted,
             )
+            await self._keep_work(request, tainted=tainted)
             await self._fold_unshown_history(request, shown_messages)
         except Exception:
             # Losing session persistence degrades the next turn; failing this one would be

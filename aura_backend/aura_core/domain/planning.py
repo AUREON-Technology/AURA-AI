@@ -98,6 +98,9 @@ class Goal:
     #: the same for /orders"): bounded text, already redacted, background and never the request itself.
     #: Empty leaves planning exactly as it was.
     conversation: str = ""
+    #: The session's :class:`~aura_core.domain.workbench.Workbench`, for a coding turn whose planner reads
+    #: the files and output themselves (ADR-089). Runtime only: never stored with a held plan.
+    workbench: Any = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if not self.description.strip():

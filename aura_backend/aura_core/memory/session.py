@@ -32,6 +32,7 @@ from ..observability.logging import get_logger
 from ..ports.storage import Cache
 from .anchors import FALLBACK_SUMMARY_MARKER, merge_anchors, render_summary
 from .checkpoint import SessionCheckpoint, extract_checkpoint, parse_checkpoint_json
+from .work_log import WorkLog
 
 __all__ = [
     "WorkingMemory",
@@ -266,8 +267,11 @@ class EpisodicMemory:
         checkpointer: Any = None,
         auto_checkpoint_every: int = 0,
         metrics: Any = None,
+        work_records: int = 20,
     ) -> None:
         self._cache = cache
+        #: What an Engineer session keeps beside its conversation (ADR-089).
+        self.work = WorkLog(cache, ttl_s=ttl_s, max_records=work_records)
         #: ``Metrics`` (``observability/metrics.py``) or ``None``: summary outcomes and latency.
         self._metrics = metrics
         #: ``async (transcript, previous_summary) -> raw model text``; ``None`` = extractive only.
@@ -644,6 +648,7 @@ class EpisodicMemory:
         async with self._exclusive(key):
             await self._cache.delete(key)
             await self._cache.delete(self._checkpoint_key(session_id, owner_id))
+            await self.work.clear(session_id, owner_id)
             legacy = await self._cache.get(self._key(session_id))
             if legacy is not None:
                 state = SessionState.from_json(legacy)

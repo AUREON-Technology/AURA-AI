@@ -153,6 +153,15 @@ class DailySpend:
             return "daily_budget"
         return None
 
+    def room_usd(self, name: str, *, pick: bool = False) -> float | None:
+        """What is left of today's cap for ``name``, or ``None`` when it has none. A large prompt is cut
+        to what this still pays for instead of being refused (ADR-089)."""
+        counters = self._counters(name, pick)
+        if not counters:
+            return None
+        self._roll()
+        return max(0, min(self._caps[c] - self._day.spent.get(c, 0) for c in counters)) / 1_000_000
+
     def share_used(self, name: str, extra_usd: float = 0.0) -> float:
         """How much of its cap ``name`` has used today, 0 to 1, after ``extra_usd`` more."""
         self._roll()

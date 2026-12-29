@@ -127,6 +127,8 @@ _MIN_OUTPUT_TOKENS = 64
 #: Below this, a shortened item is too small to be useful and is dropped instead -- the same
 #: threshold `pack()` uses before it truncates rather than drops.
 _MIN_TRUNCATED_TOKENS = 24
+#: What each of several tool results keeps when they cannot all be shown in full.
+_TOOL_FLOOR_TOKENS = 400
 #: Item-id prefix of the pinned note standing in for a dropped tool result (KAN-102).
 _DROPPED_NOTE_PREFIX = "tool_dropped:"
 _TOOL_NAME_UNSAFE = re.compile(r"[^A-Za-z0-9_.:\-]")
@@ -561,44 +563,53 @@ class ContextEngine:
 
     # -- history compression ------------------------------------------------------------
 
+    def _recent_history(
+        self, request: ContextRequest, room: int
+    ) -> tuple[list[tuple[Message, int]], int]:
+        """``(recent, older)``: the messages that could still be shown, each with its cost (content plus
+        chat framing, counted here once and reused by every later step, KAN-105), and how many could not:
+        those outside the history window, and those behind more than ``room`` tokens of newer ones.
+        These are never counted at all."""
+        messages = [m for m in request.history if m.role is not Role.SYSTEM]
+        older = 0
+        if self._history_turns > 0 and len(messages) > self._history_turns:
+            older = len(messages) - self._history_turns
+            messages = messages[-self._history_turns :]
+        recent: list[tuple[Message, int]] = []
+        used = 0
+        for message in reversed(messages):
+            if used > room:
+                break
+            cost = self._message_cost(self._tokenizer.count(message.content))
+            recent.append((message, cost))
+            used += cost
+        recent.reverse()
+        return recent, older + len(messages) - len(recent)
+
+    @staticmethod
     def _compress_history(
-        self, request: ContextRequest, allowance: int
-    ) -> tuple[list[tuple[Message, int]], str, int]:
-        """Fit history into ``allowance`` tokens.
+        recent: Sequence[tuple[Message, int]], allowance: int
+    ) -> tuple[list[tuple[Message, int]], int]:
+        """Fit history into ``allowance`` tokens: ``(kept, how many were left out)``.
 
         Strategy: keep the most recent turns verbatim, fold everything older into the running
         summary. Recent turns carry the actual conversational state (what "it" refers to, what
         was just agreed); older turns carry facts, which survive summarisation.
 
-        Returns ``(kept, summary_text, dropped_turn_count)``. ``kept`` pairs each message with
-        its cost (content plus chat framing), counted here once and reused by every later step
-        (KAN-105). Messages outside the window are never counted at all.
+        Every message here is one the session has not yet folded into the summary, so each one left out
+        is in neither the prompt nor the summary. `assemble` adds a one-line marker that says how many
+        (KAN-100); it used to drop them without a word.
         """
-        messages = [m for m in request.history if m.role is not Role.SYSTEM]
-        if not messages:
-            return [], request.history_summary, 0
-
-        dropped_by_window = 0
-        if self._history_turns > 0 and len(messages) > self._history_turns:
-            dropped_by_window = len(messages) - self._history_turns
-            messages = messages[-self._history_turns :]
-
         kept: list[tuple[Message, int]] = []
         used = 0
         # Walk backwards so the newest turns win the budget.
-        for message in reversed(messages):
-            cost = self._message_cost(self._tokenizer.count(message.content))
+        for message, cost in reversed(recent):
             if used + cost > allowance and kept:
                 break
             kept.append((message, cost))
             used += cost
         kept.reverse()
-
-        dropped = dropped_by_window + (len(messages) - len(kept))
-        # Every message here is one the session has not yet folded into the summary, so each
-        # dropped one is in neither the prompt nor the summary. `assemble` adds a one-line
-        # marker that says how many (KAN-100); it used to drop them without a word.
-        return kept, request.history_summary, dropped
+        return kept, len(recent) - len(kept)
 
     # -- assembly ----------------------------------------------------------------------
 
@@ -636,10 +647,32 @@ class ContextEngine:
                 if c.priority >= 100 or c.relevance >= self._min_relevance
             ]
 
+        # Room one section leaves empty goes to the others (ADR-089).
+        user_cost = self._message_cost(self._tokenizer.count(request.user_message))
+        pinned_tokens = sum(c.tokens for c in candidates if c.is_pinned)
+        wanted: dict[ContextSection, int] = {}
+        for item in candidates:
+            if not item.is_pinned:
+                wanted[item.section] = wanted.get(item.section, 0) + item.tokens
+        summary_tokens = self._tokenizer.count(request.history_summary) if request.history_summary else 0
+        free = max(1, budget.available - pinned_tokens - user_cost)
+        recent, outside_window = self._recent_history(
+            request, max(free, budget.cap_for(ContextSection.HISTORY))
+        )
+        conversation_wants = summary_tokens + sum(cost for _, cost in recent)
+        shared = replace(budget, total=free + budget.reserved_for_output).shared_out(
+            {**wanted, ContextSection.HISTORY: conversation_wants}
+        )
+
         # History is packed separately: it is a sequence, not a set of independent items, so
         # greedy density packing would happily drop the middle of a conversation.
-        history_allowance = budget.cap_for(ContextSection.HISTORY)
-        history, summary, dropped_turns = self._compress_history(request, history_allowance)
+        history_allowance = max(
+            budget.cap_for(ContextSection.HISTORY),
+            shared.cap_for(ContextSection.HISTORY) - summary_tokens,
+        )
+        history, dropped_turns = self._compress_history(recent, history_allowance)
+        dropped_turns += outside_window
+        summary = request.history_summary
 
         if summary:
             summary_text = f"Earlier in this conversation: {summary}"
@@ -663,7 +696,6 @@ class ContextEngine:
         # Reserve CAG tokens before packing the variable tail so the 400-token cap still holds.
         cag_reserved = sum(i.tokens for i in cag_items)
         history_tokens = sum(cost for _, cost in history)
-        user_cost = self._message_cost(self._tokenizer.count(request.user_message))
         remaining = budget.total - history_tokens - user_cost - cag_reserved
         # `pack()` drops -- never truncates -- a pinned item that does not fit ("a pinned item
         # that cannot fit at all is a configuration error", domain/context.py). The flat
@@ -687,6 +719,10 @@ class ContextEngine:
             ),
             reserved_for_output=budget.reserved_for_output,
             section_caps=budget.section_caps,
+        )
+        packing_budget = self._raised(packing_budget, budget, shared)
+        candidates = self._fit_tool_results(
+            candidates, packing_budget.cap_for(ContextSection.TOOL_OUTPUT)
         )
 
         bundle = pack(candidates, packing_budget, count=self._tokenizer.count)
@@ -808,6 +844,42 @@ class ContextEngine:
                 if i.section is ContextSection.TOOL_OUTPUT
             ),
         )
+
+    @staticmethod
+    def _raised(
+        packing: ContextBudget, budget: ContextBudget, shared: ContextBudget
+    ) -> ContextBudget:
+        """``packing`` with the caps ``shared`` raised above ``budget``'s, in tokens: the packing budget
+        is what the conversation leaves, so a fraction of it would be a different amount."""
+        caps = dict(packing.section_caps)
+        for section in ContextSection:
+            if section is ContextSection.HISTORY:
+                continue  # only the summary is packed there; the messages already had their share
+            tokens = shared.cap_for(section)
+            if tokens > max(budget.cap_for(section), packing.cap_for(section)):
+                caps[section] = min(1.0, (tokens + 0.5) / packing.available)
+        return replace(packing, section_caps=caps)
+
+    def _fit_tool_results(self, candidates: list[ContextItem], room: int) -> list[ContextItem]:
+        """Share ``room`` between the tool results: every one keeps a start and an end, and what is left
+        goes to the newest first (ADR-089). The first result used to take the whole of it, and the ones
+        after it, usually the test run the turn was about, were dropped."""
+        tools = [i for i, c in enumerate(candidates) if c.section is ContextSection.TOOL_OUTPUT]
+        if len(tools) < 2 or sum(candidates[i].tokens for i in tools) <= room:
+            return candidates
+        floor = min(_TOOL_FLOOR_TOKENS, room // len(tools))
+        if floor < _MIN_TRUNCATED_TOKENS:
+            return candidates  # too little room to share: `pack()` keeps what fits and notes the rest
+        shares = {i: min(candidates[i].tokens, floor) for i in tools}
+        left = room - sum(shares.values())
+        for i in reversed(tools):
+            more = min(left, candidates[i].tokens - shares[i])
+            shares[i] += more
+            left -= more
+        fitted = list(candidates)
+        for i, share in shares.items():
+            fitted[i] = candidates[i].truncated_to(share, keep_tail=True, count=self._tokenizer.count)
+        return fitted
 
     # -- cap enforcement -----------------------------------------------------------------
 

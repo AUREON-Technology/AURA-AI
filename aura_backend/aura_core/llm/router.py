@@ -395,6 +395,8 @@ class TurnUsage:
     generations: int = 0
     estimated: bool = False
     by_purpose: dict[str, PurposeUsage] = field(default_factory=dict)
+    #: The sum of each generation's ``TokenUsage.charged_tokens``: what token budgets count (ADR-089).
+    charged_tokens: int = 0
 
     @property
     def total_tokens(self) -> int:
@@ -403,6 +405,7 @@ class TurnUsage:
     def add(self, usage: TokenUsage, purpose: str) -> None:
         self.prompt_tokens += usage.prompt_tokens
         self.completion_tokens += usage.completion_tokens
+        self.charged_tokens += usage.charged_tokens
         self.generations += 1
         self.estimated = self.estimated or usage.estimated
         part = self.by_purpose.setdefault(purpose, PurposeUsage())
@@ -512,10 +515,10 @@ class TurnBudget:
         was started from (F30, KAN-194)."""
         budget: TurnBudget | None = self
         while budget is not None:
-            if budget.max_tokens and budget.usage.total_tokens >= budget.max_tokens:
+            if budget.max_tokens and budget.usage.charged_tokens >= budget.max_tokens:
                 raise BudgetExceededError(
                     "turn exceeded its token budget",
-                    details={"limit_tokens": budget.max_tokens, "used_tokens": budget.usage.total_tokens},
+                    details={"limit_tokens": budget.max_tokens, "used_tokens": budget.usage.charged_tokens},
                 )
             if budget.max_cost_usd and budget.cost_used_usd >= budget.max_cost_usd:
                 raise BudgetExceededError(
@@ -813,6 +816,10 @@ class ProviderRouter:
         """
         tokenizer = self.tokenizer(provider)
         conversation = request.conversation
+        if provider is not None:
+            conversation = conversation.for_provider(
+                provider if isinstance(provider, str) else provider.name
+            )
         key = (id(conversation), id(tokenizer))
         hit = self._prompt_memo.get(key)
         if hit is not None and hit[0] is conversation:
@@ -1195,7 +1202,10 @@ class ProviderRouter:
         """``request`` as ``name`` should receive it. A backup answers with its own model, never
         one that was chosen for the provider it stands in for, and AURA's own backup has the
         longer deadline it was configured with. A model the person picked answers as itself too: a
-        model promoted for the default provider is not what they chose."""
+        model promoted for the default provider is not what they chose. A large coding prompt carries a
+        shorter version for each provider that could not take the whole of it (ADR-089)."""
+        if name in request.conversation.per_provider:
+            request = replace(request, conversation=request.conversation.for_provider(name))
         if name not in decision.backups:
             if request.model is not None and request.pinned_provider == name and self._choices is not None:
                 return replace(request, model=None)
@@ -1596,7 +1606,7 @@ class ProviderRouter:
             try:
                 response = await asyncio.wait_for(provider.complete(request), timeout=attempt_timeout)
                 outcome = "success"
-                used_tokens = response.usage.total_tokens
+                used_tokens = response.usage.charged_tokens
                 elapsed = (self._clock() - started) * 1000.0
                 verdict = True
                 self._record_success(name, latency_ms=elapsed, ttft_ms=None, response=response)
@@ -1881,7 +1891,7 @@ class ProviderRouter:
 
                 outcome = "success"
                 if usage is not None:
-                    used_tokens = usage.total_tokens
+                    used_tokens = usage.charged_tokens
                 elapsed = (self._clock() - started) * 1000.0
                 ttft = (first_chunk_at - started) * 1000.0 if first_chunk_at else None
                 verdict = True
@@ -1903,8 +1913,9 @@ class ProviderRouter:
                 if budget is not None:
                     caps = provider.capabilities
                     charged = self._settled_usage(request, name, usage, "".join(deltas))
-                    cost = charged.cost_usd(
-                        caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd
+                    cost = (
+                        charged.billed_usd if charged.billed_usd is not None
+                        else charged.cost_usd(caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd)
                     )
                     budget.consume(
                         cost_usd=cost, generation=explicit, usage=charged, purpose=purpose

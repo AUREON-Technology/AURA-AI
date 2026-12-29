@@ -1068,6 +1068,12 @@ class LLMSettings:
     #: Assembled prompt cap (prefill). Independent of the provider context window so a local
     #: 8k model does not ingest 1k+ token RAG prompts that CPU Ollama cannot evaluate in time.
     max_prompt_tokens: int = 400
+    #: The prompt cap of a coding turn (ADR-089). Above 0, an Engineer's planner, file writer and answer
+    #: all read the session's files and command output, up to this many tokens, and the next message
+    #: carries on from them. Each model still gets no more than its own window, its per-minute limit and
+    #: what is left of its daily cap allow. ``0`` keeps coding turns on ``max_prompt_tokens``.
+    #: AURA_LLM_CODING_MAX_PROMPT_TOKENS.
+    coding_max_prompt_tokens: int = 0
     #: Admission defaults (P2.4), per capacity group unless a provider overrides them.
     #: -1 = unbounded queue and 0 = no queue timeout: the pre-P2.4 behaviour, so nothing changes
     #: until an operator opts in (the production compose file does).
@@ -1188,6 +1194,9 @@ class LLMSettings:
             max_tokens_per_turn=_int("LLM_MAX_TOKENS_PER_TURN", 2_000_000, minimum=0),
             max_prompt_tokens=_int(
                 "LLM_MAX_PROMPT_TOKENS", 400, minimum=64, maximum=_MAX_PROMPT_TOKENS_CEILING
+            ),
+            coding_max_prompt_tokens=_int(
+                "LLM_CODING_MAX_PROMPT_TOKENS", 0, minimum=0, maximum=_MAX_PROMPT_TOKENS_CEILING
             ),
             admission_max_queue=_int("LLM_ADMISSION_MAX_QUEUE", -1, minimum=-1),
             admission_queue_timeout_s=_float("LLM_ADMISSION_QUEUE_TIMEOUT_S", 0.0, minimum=0.0),
@@ -1409,6 +1418,9 @@ class MemorySettings:
     #: default -- never does it automatically; ``save_session_checkpoint`` and the checkpoint API
     #: still work on demand. Each one is a model call, so it never runs on the turn's own path.
     auto_checkpoint_every_turns: int = 0
+    #: How many finished jobs an Engineer session keeps a short record of (ADR-089): what was asked, the
+    #: files changed, the commands run and how they ended. Later messages are shown the newest. ``0`` off.
+    work_records: int = 20
 
     @classmethod
     def from_env(cls) -> "MemorySettings":
@@ -1434,6 +1446,7 @@ class MemorySettings:
             auto_checkpoint_every_turns=_int(
                 "MEMORY_AUTO_CHECKPOINT_EVERY_TURNS", 0, minimum=0, maximum=1000
             ),
+            work_records=_int("MEMORY_WORK_RECORDS", 20, minimum=0, maximum=100),
         )
 
 

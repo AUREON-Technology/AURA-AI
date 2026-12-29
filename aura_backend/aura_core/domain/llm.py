@@ -311,16 +311,28 @@ class TokenUsage:
     #: What the provider billed for it in USD, where that is known better than tokens times list
     #: price (a reported charge, cached input). ``None`` otherwise.
     billed_usd: float | None = None
+    #: The part of ``prompt_tokens`` the provider re-used from an earlier prompt instead of reading again.
+    cached_tokens: int = 0
 
     @property
     def total_tokens(self) -> int:
         return self.prompt_tokens + self.completion_tokens
+
+    @property
+    def charged_tokens(self) -> int:
+        """Tokens as budgets count them: re-used ones at a twentieth, near what they cost (ADR-089).
+
+        A coding run sends the same files with every step. Counted in full, ten steps over one large file
+        would use up a run's or a person's allowance on text that was read, and paid for, once."""
+        reused = min(max(self.cached_tokens, 0), self.prompt_tokens)
+        return self.total_tokens - reused + -(-reused // 20)
 
     def __add__(self, other: "TokenUsage") -> "TokenUsage":
         return TokenUsage(
             self.prompt_tokens + other.prompt_tokens,
             self.completion_tokens + other.completion_tokens,
             self.estimated or other.estimated,
+            cached_tokens=self.cached_tokens + other.cached_tokens,
         )
 
     def cost_usd(self, input_per_1k: float, output_per_1k: float) -> float:

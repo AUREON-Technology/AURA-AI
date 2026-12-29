@@ -122,19 +122,20 @@ def _clip_middle(text: str, limit: int) -> str:
     return f"{flat[:head]} [...] {flat[-(limit - head - 7):]}"
 
 
-def planner_conversation(history: Any, summary: str | None = None) -> str:
+def planner_conversation(history: Any, summary: str | None = None, *, room: int = 1) -> str:
     """The session so far as the planner reads it, oldest line first; empty when nothing was said.
 
     The newest messages win the room; the summary of what was folded away comes first when there is
-    room left for it. ``history`` holds the messages before the current one."""
+    room left for it. ``history`` holds the messages before the current one. ``room`` multiplies every
+    size: a planner that reads the workbench has room for more of the conversation too (ADR-089)."""
     lines: list[str] = []
-    left = _CONVERSATION_MAX_CHARS
+    left = _CONVERSATION_MAX_CHARS * room
     for message in reversed(tuple(history or ())):
         role = getattr(message, "role", None)
         if role is Role.USER:
-            line = f"Person: {_clip_middle(message.content, _CONVERSATION_USER_CHARS)}"
+            line = f"Person: {_clip_middle(message.content, _CONVERSATION_USER_CHARS * room)}"
         elif role is Role.ASSISTANT:
-            line = f"Assistant: {_clip_middle(message.content, _CONVERSATION_REPLY_CHARS)}"
+            line = f"Assistant: {_clip_middle(message.content, _CONVERSATION_REPLY_CHARS * room)}"
         else:
             continue
         if line.endswith(": "):
@@ -143,7 +144,7 @@ def planner_conversation(history: Any, summary: str | None = None) -> str:
             break
         lines.append(line)
         left -= len(line) + 1
-    earlier = _clip_middle(summary or "", _CONVERSATION_SUMMARY_CHARS)
+    earlier = _clip_middle(summary or "", _CONVERSATION_SUMMARY_CHARS * room)
     if earlier and len(earlier) + 11 <= left:
         lines.append(f"Earlier: {earlier}")
     return "\n".join(reversed(lines))
@@ -385,6 +386,9 @@ _TOOL_DESC_MAX_CHARS = 100
 _MIN_TOOL_BLOCK_CHARS = 800
 #: Chars the template adds around ``{{tools}}`` (section header and blank lines).
 _TOOL_BLOCK_FRAME_CHARS = 110
+#: The planning prompt's cap for a turn with a workbench (ADR-089): room for every tool, a long request
+#: and a failing test run's output, beside the files themselves, which are not part of it.
+_WORKBENCH_PROMPT_CHARS = 40_000
 #: Replan context: per finished step, and for all of them together, in characters.
 _REPLAN_EXCERPT_CHARS = 160
 _REPLAN_EXCERPT_TOTAL_CHARS = 800
@@ -641,17 +645,24 @@ class PlanningEngine:
                     authoring=authoring, generation_tokens=0, fallback_reason=None,
                 )
 
+        # ADR-089: a coding turn's planner reads the session's files and output in front of this prompt,
+        # and the prompt itself is no longer cut to fit a small model.
+        workbench = goal.workbench
+        cap = prompt_max_chars or (self._agentic_prompt_chars if agentic else self._max_prompt_chars)
+        if workbench is not None:
+            cap = max(cap, _WORKBENCH_PROMPT_CHARS)
         rendered = self._render_prompt(
-            _goal_text(goal), available_tools, limit,
-            prompt_max_chars
-            or (self._agentic_prompt_chars if agentic else self._max_prompt_chars),
-            authoring, goal.conversation,
+            _goal_text(goal), available_tools, limit, cap, authoring, goal.conversation,
         )
+        job = Message.user(rendered.text)
 
         try:
             response = await self._router.complete(
                 CompletionRequest(
-                    conversation=Conversation.of([Message.user(rendered.text)]),
+                    conversation=(
+                        workbench.conversation(job) if workbench is not None
+                        else Conversation.of([job])
+                    ),
                     # A production incident on the self-hosted CPU provider measured this exact
                     # call sustaining ~5 tokens/s: at 1200 it can need up to 240s to finish, well
                     # past even the deployed 180s request_timeout_s, so the provider call was
@@ -667,13 +678,18 @@ class PlanningEngine:
                     # incident above forced it down. A provider that declares a decode speed
                     # fast enough to finish 1200 inside this deadline (a hosted GPU API) gets it;
                     # every other provider, including the CPU one, still gets 700.
-                    preferred_max_output_tokens=1200,
+                    # A coding plan may quote the code it edits, so it asks for more (ADR-089).
+                    preferred_max_output_tokens=max(
+                        1200, workbench.plan_tokens if workbench is not None else 0
+                    ),
                     policy=self._policy,
                     timeout_s=self._request_timeout_s,
                 )
             )
             usage = getattr(response, "usage", None)
-            generation_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+            generation_tokens = int(
+                getattr(usage, "charged_tokens", None) or getattr(usage, "total_tokens", 0) or 0
+            )
             steps = self._parse_steps(
                 response.text, available_tools={t.get("name") for t in available_tools},
                 authoring=authoring,
@@ -972,7 +988,10 @@ class PlanningEngine:
             constraints=plan.goal.constraints,
             priority=plan.goal.priority,
             conversation=plan.goal.conversation,
+            workbench=plan.goal.workbench,
         )
+        if plan.goal.workbench is not None:
+            plan.goal.workbench.note(plan.steps)
 
         # `limit` is only set by the agent loop, which only replans for a persona with an
         # iteration budget -- i.e. the agentic personas that get the larger prompt. A replaced

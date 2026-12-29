@@ -417,7 +417,7 @@ Write the updated summary as compact prose. No preamble.""",
     ),
     PromptTemplate(
         id="task.plan_decomposition",
-        version="1.5.0",
+        version="1.6.0",
         description="Decompose a goal into a dependency-ordered step list.",
         tags=("task", "planning"),
         variables=variables(
@@ -471,6 +471,8 @@ Rules:
 - To create or replace a file, add a generate step with arguments {"path": "<file>",
   "instructions": "<what the file must contain>"}, then a write_file tool step with
   {"path": "<same file>", "content": "${sN.output}"} that depends on it. One file per generate step.
+  To change a file that exists, read it in an earlier step sN, make the generate step depend on sN and
+  put "${sN.output}" in its instructions, so its writer sees the file as it is now.
   Never put file contents in a plan. A generate step is only for files: to summarise, explain or
   answer in text, use a respond step (or just answer), never a generate step with no path.
 {{/authoring}}
