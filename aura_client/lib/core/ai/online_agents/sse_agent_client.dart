@@ -34,6 +34,7 @@ const kLoopFrameTypes = {
   'context_pressure',
   'pause_timeout',
   'redirected',
+  'redirect_failed',
 };
 
 /// One decoded frame from the `/api/v3/chat/stream` SSE stream

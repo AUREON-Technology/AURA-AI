@@ -36,6 +36,16 @@ are still of the answering process's turns only. With an in-memory cache nothing
 stays `this_process`. A cache outage never undoes the local effect. Verified with two `ActiveTurns` over
 one cache and with two real Redis clients (stop, pause and redirect each crossed).
 
+## One session (2026-12-29, [plan](../plans/code-sessions-one-screen_plan.md); built, not run against a live gateway)
+- A redirect can name a `session_id`: only the turn answering there takes it. Without one it is as before. The app's
+  code sessions always name theirs, because a person can have several running.
+- It can carry an `instruction_id`. The `redirected` frame repeats it, and the same id sent again is not queued twice.
+- The text goes through the message guards at the checkpoint. A refused one is never planned with: `redirect_failed`
+  names it and the app sends it as an ordinary message, where the refusal is explained.
+- What was taken is added to the message the answer is written for and to the session's history.
+- An instruction that arrives during the last step is taken before the answer is written (this closes the fifth limit
+  below for a pass that succeeded), and a replan that fails sends `redirect_failed` (this closes the fourth).
+
 ## Limits (stated, not hidden)
 - A single long tool call cannot be paused or redirected until it returns; stop-all is the way to cut one.
 - A control event pressed in the instant between a turn starting and its first poll (well under a second)

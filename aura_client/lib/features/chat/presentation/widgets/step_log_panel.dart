@@ -25,6 +25,7 @@ class StepLogPanel extends StatelessWidget {
     this.live = false,
     this.mode = StepViewMode.normal,
     this.onModeChanged,
+    this.showCount = false,
   });
 
   final List<TurnStep> steps;
@@ -32,6 +33,10 @@ class StepLogPanel extends StatelessWidget {
   final StepViewMode mode;
 
   final ValueChanged<StepViewMode>? onModeChanged;
+
+  /// Says how many steps are done over the rows in every view, not only in the summary (the Code
+  /// sessions, where a turn has many).
+  final bool showCount;
 
   /// Whether the turn is still streaming. Only then can a step be running: in a finished turn a
   /// step stored as `running` never got its final status, and spinning forever would claim
@@ -74,11 +79,11 @@ class StepLogPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (mode == StepViewMode.summary || onModeChanged != null)
+          if (mode == StepViewMode.summary || showCount || onModeChanged != null)
             Row(
               children: [
                 Expanded(
-                  child: mode == StepViewMode.summary
+                  child: mode == StepViewMode.summary || showCount
                       ? Text(
                           [
                             l10n.chatStepsDoneCount(steps.where(_isDone).length, steps.length),

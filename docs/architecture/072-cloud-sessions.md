@@ -10,6 +10,13 @@ their own part of a plan (`PlanLimits.cloud_sessions`), Pro and Team only, refus
 has wording, version `2026-12-28`. (3) The 30-day deletion runs with the sandbox
 clean-up job. (4) Held calls are approved from the session's page (KAN-314).
 
+**Amendment 2026-12-29 (in force once the owner merges it; [plan](../plans/code-sessions-one-screen_plan.md)).** Decisions 1 and 4
+promised that a device that returns follows the same turn, and that the record holds the session's text. Neither was built:
+nothing wrote the conversation. Now a turn stores the person's message when it starts and the reply when it ends (also when its
+worker died), in the encrypted payload that is already deleted after 30 days, with the session and on erasure; at most 400 KB, the
+oldest going first. `GET /cloud/sessions/{id}` names the running turn. Two writers of one payload take a row lock. Auto mode is
+not offered in a cloud session, as decision 1 says.
+
 ## Problem
 
 The phone spec promises a session that starts on the phone, is bound to a GitHub repository, runs in a server-side workspace and keeps going when the phone locks. Four things stand in the way, each verified in code on 2026-12-06 at `80478825`:

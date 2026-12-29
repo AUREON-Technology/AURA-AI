@@ -39,6 +39,9 @@ class TurnMeta {
   // Short, bounded notes from the loop's own frames (`stuck:<rule>`, `critic:<n>`,
   // `context_pressure:<percent>`). Client-built; never carries message text.
   final List<String> loopNotes;
+
+  /// What the person sent while this reply was being worked on and the run took in, in order.
+  final List<String> steered;
   // Client-side only: the stream ended before `done` -- the user pressed Stop, the connection
   // dropped, or it went idle -- and [Message.content] holds only the partial answer (F-31).
   final bool interrupted;
@@ -125,6 +128,7 @@ class TurnMeta {
     this.agentRunId,
     this.loopStopReason,
     this.loopNotes = const [],
+    this.steered = const [],
     this.interrupted = false,
     this.inProgress = false,
     this.smallBackup = false,
@@ -185,6 +189,7 @@ class TurnMeta {
     String? agentRunId,
     String? loopStopReason,
     List<String>? loopNotes,
+    List<String>? steered,
     bool? interrupted,
     bool? inProgress,
     bool? smallBackup,
@@ -224,6 +229,7 @@ class TurnMeta {
       agentRunId: agentRunId ?? this.agentRunId,
       loopStopReason: loopStopReason ?? this.loopStopReason,
       loopNotes: loopNotes ?? this.loopNotes,
+      steered: steered ?? this.steered,
       interrupted: interrupted ?? this.interrupted,
       inProgress: inProgress ?? this.inProgress,
       smallBackup: smallBackup ?? this.smallBackup,
@@ -268,6 +274,7 @@ class TurnMeta {
         'agent_run_id': ?agentRunId,
         'loop_stop_reason': ?loopStopReason,
         if (loopNotes.isNotEmpty) 'loop_notes': loopNotes,
+        if (steered.isNotEmpty) 'steered': steered,
         'interrupted': interrupted,
         if (inProgress) 'in_progress': true,
         if (smallBackup) 'small_backup': true,
@@ -340,6 +347,7 @@ class TurnMeta {
       agentRunId: json['agent_run_id']?.toString(),
       loopStopReason: json['loop_stop_reason']?.toString() ??
           (json['agent_loop'] is Map ? (json['agent_loop'] as Map)['stop_reason']?.toString() : null),
+      steered: json['steered'] is List ? [for (final s in json['steered'] as List) s.toString()] : const [],
       loopNotes: json['loop_notes'] is List
           ? (json['loop_notes'] as List).whereType<String>().toList()
           : const [],
@@ -619,6 +627,13 @@ class TurnStep {
   /// `make_chart`, `create_image`, `make_files_with_code`, `make_video`.
   final List<GeneratedFile> files;
 
+  /// What a test run counted, from its `test` block; null for any other step.
+  final StepTests? tests;
+
+  /// The files of one step that changed several (`write_files`), each with its own counts and diff.
+  /// Empty for a step that changed one: [path], [added], [removed] and [diff] say it.
+  final List<StepFileChange> changes;
+
   const TurnStep({
     this.stepId,
     this.kind,
@@ -635,6 +650,8 @@ class TurnStep {
     this.removed,
     this.diff,
     this.files = const [],
+    this.tests,
+    this.changes = const [],
   });
 
   /// The same step with another status.
@@ -654,6 +671,8 @@ class TurnStep {
         removed: removed,
         diff: diff,
         files: files,
+        tests: tests,
+        changes: changes,
       );
 
   /// This frame of the step, filled in from [earlier] where this one says nothing: a step's
@@ -674,6 +693,8 @@ class TurnStep {
         removed: removed ?? earlier.removed,
         diff: diff ?? earlier.diff,
         files: files.isNotEmpty ? files : earlier.files,
+        tests: tests ?? earlier.tests,
+        changes: changes.isNotEmpty ? changes : earlier.changes,
       );
 
   Map<String, dynamic> toJson() => {
@@ -692,7 +713,31 @@ class TurnStep {
         'removed': ?removed,
         'diff': ?diff,
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
+        if (tests != null) 'tests': tests!.toJson(),
+        if (changes.isNotEmpty) 'changes': [for (final c in changes) c.toJson()],
       };
+
+  /// The counts of a live frame's `test` block; a stored step keeps them under `tests`.
+  static StepTests? _testsOf(Map<String, dynamic> json) {
+    final blocks = json['blocks'];
+    if (blocks is List) {
+      for (final block in blocks) {
+        if (block is Map && block['type'] == 'test') return StepTests.tryParse(block);
+      }
+    }
+    return StepTests.tryParse(json['tests']);
+  }
+
+  /// The files of a live frame that carries more than one `diff` block; a stored step keeps them
+  /// under `changes`.
+  static List<StepFileChange> _changesOf(Map<String, dynamic> json) {
+    final blocks = json['blocks'];
+    final raw = blocks is List
+        ? [for (final b in blocks) if (b is Map && b['type'] == 'diff' && b['path'] != null) b]
+        : (json['changes'] is List ? json['changes'] as List : const []);
+    final found = raw.map(StepFileChange.tryParse).whereType<StepFileChange>().toList();
+    return blocks is List && found.length < 2 ? const [] : found;
+  }
 
   /// The command of a live frame's `command` block; a stored step keeps it under `command`.
   static String? _commandOf(Map<String, dynamic> json) {
@@ -754,8 +799,55 @@ class TurnStep {
       removed: (json['removed'] as num?)?.toInt(),
       diff: _diffOf(json),
       files: GeneratedFile.listFrom(json['files']),
+      tests: _testsOf(json),
+      changes: _changesOf(json),
     );
   }
+}
+
+/// A test run's figures, as the server read them from the runner's own summary line.
+class StepTests {
+  const StepTests({required this.passed, required this.failed});
+
+  static StepTests? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final passed = raw['passed'];
+    final failed = raw['failed'];
+    if (passed is! num) return null;
+    return StepTests(passed: passed.toInt(), failed: failed is num ? failed.toInt() : 0);
+  }
+
+  final int passed;
+  final int failed;
+
+  Map<String, dynamic> toJson() => {'passed': passed, 'failed': failed};
+}
+
+/// One file of a step that changed several.
+class StepFileChange {
+  const StepFileChange({required this.path, this.added = 0, this.removed = 0, this.diff});
+
+  static StepFileChange? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final path = raw['path']?.toString().trim() ?? '';
+    if (path.isEmpty) return null;
+    final diff = raw['diff']?.toString();
+    return StepFileChange(
+      path: path,
+      added: (raw['added'] as num?)?.toInt() ?? 0,
+      removed: (raw['removed'] as num?)?.toInt() ?? 0,
+      diff: diff == null || diff.trim().isEmpty
+          ? null
+          : (diff.length > kStepDiffMaxChars ? diff.substring(0, kStepDiffMaxChars) : diff),
+    );
+  }
+
+  final String path;
+  final int added;
+  final int removed;
+  final String? diff;
+
+  Map<String, dynamic> toJson() => {'path': path, 'added': added, 'removed': removed, 'diff': ?diff};
 }
 
 /// How much of a step's diff is kept with the turn: enough to read a change, not a whole file.
@@ -1000,6 +1092,9 @@ String? loopFrameNote(String? type, Map<String, dynamic>? data) {
       return 'pause_timeout';
     case 'redirected':
       return 'redirected';
+    // Said by the message itself, which goes back to waiting for the turn to end.
+    case 'redirect_failed':
+      return null;
     default:
       return null;
   }

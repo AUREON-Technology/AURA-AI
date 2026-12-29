@@ -94,6 +94,10 @@ class Goal:
     #: query to run. Set, the plan must hold a web step: the planner's own, or one the engine adds.
     #: ``None`` leaves planning exactly as it was.
     research: str | None = None
+    #: What was said in this session before the request, for a planner whose work continues it ("now do
+    #: the same for /orders"): bounded text, already redacted, background and never the request itself.
+    #: Empty leaves planning exactly as it was.
+    conversation: str = ""
 
     def __post_init__(self) -> None:
         if not self.description.strip():

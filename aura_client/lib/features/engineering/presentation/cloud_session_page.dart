@@ -2,6 +2,10 @@
 /// *server* runs. This page only follows them: a closed app or a locked phone does not stop a turn,
 /// and Stop is an explicit request to the server.
 ///
+/// The conversation is the server's too (`events` of the session): opening the session again shows it,
+/// and a turn that is still running is followed from its first frame. While one runs, a message can be
+/// handed to it or kept for after (`../../chat/presentation/chat_message_queue.dart`).
+///
 /// It is its own page, not the local-chat session page: a cloud session's text lives on the server
 /// and never in Copilot's conversations, so opening one cannot change Copilot's open chat or persona
 /// (UX-003).
@@ -18,15 +22,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
-import 'package:aura_client/features/chat/presentation/widgets/step_log_panel.dart';
+import 'package:aura_client/features/chat/data/context_snapshot.dart';
+import 'package:aura_client/features/chat/data/session_steer.dart';
+import 'package:aura_client/features/chat/presentation/chat_message_queue.dart';
+import 'package:aura_client/features/chat/presentation/chat_scroll.dart';
+import 'package:aura_client/features/chat/presentation/widgets/context_meter.dart';
+import 'package:aura_client/features/chat/presentation/widgets/queued_message_bar.dart';
 import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'cloud_approval_section.dart';
 import 'cloud_refusal.dart';
+import 'code_session_bar.dart';
+import 'code_turn_view.dart';
 import 'engineer_composer.dart';
 import 'engineer_session_header.dart';
 
@@ -47,20 +57,67 @@ final cloudSessionProvider = FutureProvider.autoDispose.family<CloudSession, Str
   retry: (_, _) => null,
 );
 
-/// One line of the transcript this page has seen.
+/// One line of the transcript: what the person sent, or one reply.
 class _Line {
-  _Line(this.mine, this.text);
+  _Line(this.mine, this.text, {this.runId});
 
   final bool mine;
   String text;
+
+  /// The run this line belongs to, by which the server's copy of it is known.
+  final String? runId;
 
   /// What the server said went wrong with this reply, kept apart from [text]: an ordinary `error`
   /// frame is not part of the answer, so it is never written into it (audit UX-05).
   String? error;
 
+  /// How the reply ended (`done`, `stopped`, `failed`, ...); null while its turn runs.
+  String? status;
+
+  /// The answer was withheld after it was shown: the notice takes its place.
+  bool withheld = false;
+
+  /// Some of the turn's frames were gone before the server could keep them.
+  bool partial = false;
+
   /// The reply's steps as the run's `step` frames reported them, one per `step_id`, each with its
   /// latest status -- the same rows a chat turn shows, so a cloud run's progress is live too.
   final List<TurnStep> steps = [];
+
+  /// What the person added while the turn worked and the run read.
+  final List<String> steered = [];
+
+  ContextSnapshot? context;
+}
+
+/// The conversation as the server kept it ([CloudSession.events]). An entry this app does not know is
+/// left out.
+List<_Line> _storedLines(List<Map<String, dynamic>> events) {
+  final lines = <_Line>[];
+  for (final e in events) {
+    final runId = e['run_id']?.toString();
+    final text = e['text']?.toString() ?? '';
+    switch (e['kind']) {
+      case 'message':
+        if (text.isNotEmpty) lines.add(_Line(true, text, runId: runId));
+      case 'reply':
+        final error = e['error']?.toString();
+        final steps = e['steps'];
+        final steered = e['steered'];
+        final line = _Line(false, text, runId: runId)
+          ..status = e['status']?.toString() ?? 'done'
+          ..error = error == null || error.isEmpty ? null : error
+          ..withheld = e['withheld'] == true
+          ..partial = e['partial'] == true
+          ..context = ContextSnapshot.tryParse(e['context']);
+        for (final step in steps is List ? steps : const []) {
+          if (step is Map) upsertStep(line.steps, TurnStep.fromJson(Map<String, dynamic>.from(step)));
+        }
+        line.steered.addAll([for (final t in steered is List ? steered : const []) '$t']);
+        lines.add(line);
+    }
+  }
+  return lines;
 }
 
 class CloudSessionPage extends ConsumerStatefulWidget {
@@ -91,9 +148,24 @@ class CloudSessionPage extends ConsumerStatefulWidget {
   ConsumerState<CloudSessionPage> createState() => _CloudSessionPageState();
 }
 
-class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
+class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with WidgetsBindingObserver {
   final _controller = TextEditingController();
+  final _scroll = StickyBottomController();
+
+  /// The turns this page followed itself. The server's copy of a turn takes its place once the session
+  /// is read again after it ended ([_dropStored]).
   final _lines = <_Line>[];
+
+  /// The conversation the server kept, and the record it was read from.
+  List<_Line> _stored = const [];
+  CloudSession? _storedFrom;
+
+  /// The session's last reply as it stood when the page opened, for a server that keeps no conversation.
+  /// Not read again: what follows is on screen as this page followed it.
+  String _openingText = '';
+
+  /// The session was opened while its turn was running.
+  bool _rejoined = false;
 
   String? _runId;
   int _lastSeq = 0;
@@ -132,6 +204,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final first = widget.initialMessage;
     if (first != null && first.trim().isNotEmpty) {
       if (widget.sendInitial) {
@@ -147,21 +220,132 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     // Leaving ends only this follower; the turn keeps running on the server.
     _following = false;
     _cloneTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
+    _scroll.dispose();
     super.dispose();
   }
+
+  /// Back from the background: follow on from the last frame seen, or look whether a turn was started
+  /// meanwhile (on another device).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    if (_running) {
+      if (_lost) unawaited(_follow());
+    } else if (!_starting) {
+      ref.invalidate(cloudSessionProvider(widget.sessionId));
+    }
+  }
+
+  /// Takes the conversation from the session as the server just gave it, and joins the turn it says is
+  /// running.
+  void _takeRecord(CloudSession record) {
+    if (identical(record, _storedFrom)) return;
+    final first = _storedFrom == null;
+    _storedFrom = record;
+    setState(() {
+      if (first) _openingText = record.text;
+      _stored = _storedLines(record.events);
+      _dropStored();
+      final run = record.run;
+      if (run != null && run.isRunning && !_running && !_starting && run.runId != _runId) {
+        _rejoined = true;
+        _beginFollowing(run.runId);
+        unawaited(Future.microtask(_follow));
+      }
+    });
+  }
+
+  /// A turn the server has kept whole is shown from its copy. The one being followed is not: its reply
+  /// is still coming, so the server's copy of it, if any, is left out instead ([_shown]).
+  void _dropStored() {
+    final kept = {for (final l in _stored) if (!l.mine) l.runId};
+    _lines.removeWhere((l) => l.runId != null && kept.contains(l.runId) && !(_running && l.runId == _runId));
+  }
+
+  /// The lines on screen, oldest first: the server's, then the ones this page followed.
+  List<_Line> get _shown {
+    final live = {for (final l in _lines) if (!l.mine) l.runId};
+    final sent = {for (final l in _lines) if (l.mine) l.runId};
+    return [
+      for (final l in _stored)
+        if (l.runId == null || !(l.mine ? sent : live).contains(l.runId)) l,
+      ..._lines,
+    ];
+  }
+
+  /// How full the last reply's context was: what the next message starts from.
+  ContextSnapshot? get _context => _shown.map((l) => l.context).whereType<ContextSnapshot>().lastOrNull;
 
   Future<void> _send([String? override]) async {
     final text = (override ?? _controller.text).trim();
     if (text.isEmpty) return;
+    if (_running) {
+      _queue();
+      return;
+    }
     final started = await _start(message: text);
     if (!mounted) return;
     if (started) {
       if (override == null) setState(_controller.clear);
     } else if (override != null) {
-      // The text stays in the composer on every refusal.
-      setState(() => _controller.text = override);
+      // The text stays in the composer on every refusal, unless something else is typed there.
+      setState(() {
+        if (_controller.text.trim().isEmpty) _controller.text = override;
+      });
     }
+  }
+
+  ChatMessageQueue get _queued => ref.read(chatMessageQueueProvider(widget.sessionId).notifier);
+
+  /// Keeps what is typed for after the running turn.
+  void _queue() {
+    if (_controller.text.trim().isEmpty) return;
+    _queued.queue(_controller.text);
+    setState(_controller.clear);
+  }
+
+  /// Hands what is typed to the running turn. It is queued first, so a turn that ends before reading it
+  /// still gets it as the next message.
+  void _steer() {
+    _queue();
+    unawaited(_queued.steer());
+  }
+
+  /// The turn [runId] has ended: the queued message goes only if it ended on its own and nothing else is
+  /// typed; otherwise it waits for the person.
+  Future<void> _afterTurn(String runId, String status) async {
+    final provider = chatMessageQueueProvider(widget.sessionId);
+    final before = ref.read(provider);
+    if (before == null || before.held) return;
+    if (before.givenToRun) await _queued.steerSettled();
+    if (!mounted) return;
+    final queued = ref.read(provider);
+    if (queued == null || queued.id != before.id || _running || _starting) return;
+    if (status != 'done' || _controller.text.trim().isNotEmpty) {
+      _queued.hold();
+      return;
+    }
+    await _sendQueued(queued, after: runId);
+  }
+
+  /// Sends the queued message as the next turn. A server that says the session is busy with [after], the
+  /// turn that just ended, is only closing it: that is asked again, not shown.
+  Future<void> _sendQueued(QueuedChatMessage queued, {String? after}) async {
+    if (_controller.text.trim().isNotEmpty) return;
+    final taken = _queued.take(queued);
+    if (taken == null) return;
+    final started = await _start(message: taken.text, justEnded: after);
+    // The text goes back to the box on every refusal.
+    if (!started && mounted) setState(() => _controller.text = taken.text);
+  }
+
+  void _editQueued(QueuedChatMessage queued) {
+    final taken = _queued.take(queued);
+    if (taken == null) return;
+    final typed = _controller.text;
+    setState(() => _controller.text = typed.trim().isEmpty ? taken.text : '$typed\n${taken.text}');
   }
 
   /// Approves held calls: the server resumes the turn that held them with its own message, so nothing is
@@ -173,7 +357,11 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
 
   /// Starts a server-run turn and follows it. False when the server did not start one; the reason is then
   /// in [_notice].
-  Future<bool> _start({required String message, List<String> approvalIds = const []}) async {
+  Future<bool> _start({
+    required String message,
+    List<String> approvalIds = const [],
+    String? justEnded,
+  }) async {
     if (_running || _starting) return false;
     final approving = approvalIds.isNotEmpty;
     final l10n = context.l10n;
@@ -182,14 +370,11 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     setState(() {
       _notice = null;
       _busyNotice = false;
+      _rejoined = false;
     });
     final CloudRun run;
     try {
-      run = await ref.read(cloudRunsClientProvider).start(
-            sessionId: widget.sessionId,
-            message: message,
-            approvalIds: approvalIds,
-          );
+      run = await _startRun(message, approvalIds, justEnded);
     } on AuraApiError catch (e) {
       _starting = false;
       if (!mounted) return false;
@@ -219,16 +404,37 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     _starting = false;
     if (!mounted) return true;
     setState(() {
-      if (!approving) _lines.add(_Line(true, message));
+      if (!approving) _lines.add(_Line(true, message, runId: run.runId));
       _beginFollowing(run.runId);
     });
+    _toEnd();
     unawaited(_follow());
     return true;
   }
 
+  Future<CloudRun> _startRun(String message, List<String> approvalIds, String? justEnded) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await ref
+            .read(cloudRunsClientProvider)
+            .start(sessionId: widget.sessionId, message: message, approvalIds: approvalIds);
+      } on AuraApiError catch (e) {
+        final closing = e.error == 'turn_in_progress' && justEnded != null && e.details['run_id'] == justEnded;
+        if (!closing || attempt >= 4 || !mounted) rethrow;
+        await Future<void>.delayed(widget.pollGap);
+      }
+    }
+  }
+
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scroll.scrollToEnd();
+      });
+
   /// Points the page at [runId] with an empty reply line for its frames, from the start of the run.
   void _beginFollowing(String runId) {
-    _lines.add(_Line(false, ''));
+    _lines
+      ..removeWhere((l) => !l.mine && l.runId == runId)
+      ..add(_Line(false, '', runId: runId));
     _runId = runId;
     _lastSeq = 0;
     _running = true;
@@ -256,10 +462,19 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
           _gap = _gap || page.gap;
           if (page.status != 'running') _status = page.status;
         });
+        _scroll.followIfPinned();
         if (page.done || (page.status != 'running' && page.frames.isEmpty)) {
           if (!mounted) return;
           setState(() {
             _running = false;
+            _rejoined = false;
+            final reply = _lines.where((l) => !l.mine && l.runId == runId).lastOrNull;
+            if (reply != null) {
+              reply.status = page.status;
+              for (var i = 0; i < reply.steps.length; i++) {
+                if (reply.steps[i].status == 'running') reply.steps[i] = reply.steps[i].withStatus(kStepUnfinished);
+              }
+            }
             if (_busyNotice) {
               _busyNotice = false;
               _notice = null;
@@ -267,6 +482,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
           });
           ref.invalidate(cloudSessionProvider(widget.sessionId));
           ref.invalidate(cloudSessionApprovalsProvider(widget.sessionId));
+          unawaited(_afterTurn(runId, page.status));
           return;
         }
         if (page.frames.isEmpty) await Future<void>.delayed(widget.pollGap);
@@ -295,7 +511,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
         // `post_hoc`: the streamed answer was withheld after it was shown. It must not stay on
         // screen with the error under it; the reply becomes the withheld notice instead.
         if (frame.data['post_hoc'] == true) {
-          reply.text = context.l10n.chatWithheldNotice;
+          reply.withheld = true;
           break;
         }
         final message = frame.data['message'];
@@ -303,8 +519,13 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
       // A step as it starts and ends: one row per `step_id`, updated in place, exactly as chat does.
       case 'step':
         if (reply != null) upsertStep(reply.steps, TurnStep.fromJson(frame.data));
+      // A message sent to the turn while it ran: whether the run read it, and its words.
+      case 'redirected' || 'redirect_failed':
+        ref.read(steerReceiptsProvider(widget.sessionId).notifier).read(frame.type, frame.data);
+        if (frame.type == 'redirected') reply?.steered.addAll(steeredTexts(frame.data));
       // The turn ended holding calls: the approval card shows them whole.
       case 'done':
+        reply?.context = ContextSnapshot.tryParse(frame.data['context']) ?? reply.context;
         final calls = frame.data['pending_tool_calls'];
         _held = {
           for (final raw in (calls is List ? calls : const []))
@@ -532,6 +753,16 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     final palette = AuraPalette.of(context);
     final session = ref.watch(cloudSessionProvider(widget.sessionId));
     final record = session.value;
+    if (record != null && !identical(record, _storedFrom)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final first = _storedFrom == null;
+        _takeRecord(record);
+        if (first) _toEnd();
+      });
+    }
+    final queued = ref.watch(chatMessageQueueProvider(widget.sessionId));
+    final shown = _shown;
     final status = _status ?? record?.status;
     final title = record?.title.isNotEmpty == true ? record!.title : (record?.repo ?? '');
     final clone = _clone ?? record?.clone;
@@ -591,7 +822,9 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
           : Column(
               children: [
                 Expanded(
-                  child: ListView(
+                  // Everything said here can be selected and copied.
+                  child: SelectionArea(child: ListView(
+                    controller: _scroll,
                     padding: const EdgeInsets.all(AuraSpacing.lg),
                     children: [
                       if (record != null && !record.archived)
@@ -599,65 +832,41 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                           padding: const EdgeInsets.only(bottom: AuraSpacing.md),
                           child: _cloneCard(clone),
                         ),
-                      if (record != null && record.text.isNotEmpty)
-                        Text(record.text, key: const ValueKey('cloud-record-text')),
-                      for (final line in _lines)
+                      // A server from before the conversation was kept: the last reply is all it has.
+                      if (_stored.isEmpty && _openingText.isNotEmpty)
+                        CodeReplyText(key: const ValueKey('cloud-record-text'), text: _openingText),
+                      if (record != null && record.events.firstOrNull?['trimmed'] == true)
                         Padding(
                           padding: const EdgeInsets.only(bottom: AuraSpacing.md),
-                          child: Align(
-                            alignment: line.mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                            child: Column(
-                              crossAxisAlignment: line.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                              children: [
-                                // The person's message is a flat rounded bubble; the reply is plain text.
-                                if (line.mine)
-                                  Container(
-                                    margin: const EdgeInsetsDirectional.only(start: AuraSpacing.xxl),
-                                    padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.md),
-                                    decoration: BoxDecoration(
-                                      gradient: palette.userBubbleGradient,
-                                      borderRadius: BorderRadius.circular(AuraRadius.xl),
-                                    ),
-                                    child: Text(
-                                      line.text,
-                                      textDirection: directionOfText(line.text),
-                                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: palette.onUserBubble),
-                                    ),
-                                  )
-                                else if (line.text.isNotEmpty || line.error == null)
-                                  Text(
-                                    line.text,
-                                    textDirection: directionOfText(line.text),
-                                    style: Theme.of(context).textTheme.bodyLarge,
-                                  ),
-                                if (line.steps.isNotEmpty)
-                                  StepLogPanel(
-                                    key: const ValueKey('cloud-reply-steps'),
-                                    steps: line.steps,
-                                    // Only the reply still being followed can have a running step.
-                                    live: _running && identical(line, _lines.last),
-                                  ),
-                                if (line.error != null)
-                                  Padding(
-                                    padding: EdgeInsets.only(top: line.text.isEmpty ? 0 : AuraSpacing.xs),
-                                    child: Row(
-                                      key: const ValueKey('cloud-reply-error'),
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.error_outline, size: 16, color: palette.danger),
-                                        const SizedBox(width: AuraSpacing.xs),
-                                        Flexible(
-                                          child: Text(
-                                            line.error!,
-                                            textDirection: directionOfText(line.error!),
-                                            style: TextStyle(color: palette.danger),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ),
+                          child: Text(
+                            l10n.codeEarlierTrimmed,
+                            key: const ValueKey('cloud-trimmed'),
+                            style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                          ),
+                        ),
+                      for (final line in shown)
+                        Padding(
+                          key: ValueKey('cloud-line-${line.runId}-${line.mine}'),
+                          padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                          child: line.mine
+                              ? CodeMessageBubble(text: line.text)
+                              : _reply(line, last: identical(line, shown.last), waiting: status == 'waiting_approval'),
+                        ),
+                      if (_rejoined && _running)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                          child: Row(
+                            children: [
+                              Icon(Icons.sync, size: 16, color: palette.textSecondary),
+                              const SizedBox(width: AuraSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  l10n.codeBackToRunning,
+                                  key: const ValueKey('cloud-back'),
+                                  style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       if (_gap) Text(l10n.engineerCloudGap, key: const ValueKey('cloud-gap')),
@@ -678,7 +887,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                           },
                         ),
                     ],
-                  ),
+                  )),
                 ),
                 if (_notice != null)
                   Padding(
@@ -697,7 +906,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
                       ),
                     ]),
                   ),
-                _composer(l10n),
+                _composer(l10n, queued),
               ],
             ),
     );
@@ -722,18 +931,85 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> {
     );
   }
 
-  Widget _composer(AppLocalizations l10n) => EngineerComposer(
+  Widget _reply(_Line line, {required bool last, required bool waiting}) {
+    final l10n = context.l10n;
+    final live = _running && line.runId == _runId;
+    final text = line.withheld ? l10n.chatWithheldNotice : line.text;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CodeReplyView(
+          text: text,
+          steps: line.steps,
+          live: live,
+          error: line.error,
+          // Said only when the reply itself does not: a stop, or an end with nothing in it.
+          note: live || line.status == null
+              ? null
+              : switch (line.status) {
+                  'stopped' => l10n.engineerCloudStatusStopped,
+                  'waiting_approval' => null,
+                  'done' => text.isEmpty && line.steps.isEmpty ? l10n.codeReplyNone : null,
+                  final other => text.isEmpty ? _statusText(other!) : null,
+                },
+          steered: line.steered,
+          onReview: () =>
+              unawaited(context.push('/engineer-cloud-files/${Uri.encodeComponent(widget.sessionId)}')),
+          onDraftPullRequest: last && !_running && !_starting && !waiting
+              ? () => unawaited(_send(l10n.codeDraftPullRequestMessage))
+              : null,
+        ),
+        if (line.partial)
+          Text(
+            l10n.engineerCloudGap,
+            key: ValueKey('cloud-partial-${line.runId}'),
+            style: TextStyle(fontSize: 12, color: AuraPalette.of(context).textSecondary),
+          ),
+      ],
+    );
+  }
+
+  Widget _composer(AppLocalizations l10n, QueuedChatMessage? queued) => EngineerComposer(
         controller: _controller,
-        hintText: l10n.engineerCloudMessageHint,
+        hintText: queued != null
+            ? l10n.chatQueuedFieldHint
+            : (_running ? l10n.chatComposerQueueHintShort : l10n.engineerCloudMessageHint),
+        // One held message at a time, as in Copilot's chat.
+        enabled: queued == null,
         fieldKey: const ValueKey('cloud-message'),
         sendKey: const ValueKey('cloud-send'),
         sendTooltip: l10n.engineerCloudSend,
         maxLines: 5,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) {
+          setState(() {});
+          // The box grows upwards (the two buttons, a second line): the newest text stays in view.
+          _scroll.followIfPinned();
+        },
         onSend: _controller.text.trim().isEmpty || _starting ? null : _send,
         // While a turn runs, the round button is Stop: an explicit request to the server.
         onStop: _running ? _stop : null,
         stopKey: const ValueKey('cloud-stop'),
         stopTooltip: l10n.engineerCloudStop,
+        above: [
+          if (queued != null)
+            QueuedMessageBar(
+              queued: queued,
+              waiting: _running || _starting,
+              onSendNow: _running || _starting ? null : () => unawaited(_sendQueued(queued)),
+              onEdit: () => _editQueued(queued),
+              onRemove: _queued.clear,
+              onSteer: _running ? () => unawaited(_queued.steer()) : null,
+            ),
+          if (_running && queued == null)
+            SendWhileWorking(controller: _controller, onNow: _steer, onAfter: _queue),
+        ],
+        below: CodeSessionBar(
+          conversationId: widget.sessionId,
+          enabled: !_running && !_starting,
+          cloud: true,
+          meter: _context == null
+              ? null
+              : ContextMeterButton(conversationId: widget.sessionId, snapshot: _context, newChat: false),
+        ),
       );
 }

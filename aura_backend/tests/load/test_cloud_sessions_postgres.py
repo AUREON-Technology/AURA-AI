@@ -165,3 +165,20 @@ async def test_list_refs_finds_old_rows_across_owners_without_decrypting(stores)
     wrong_key = PostgresCloudSessionStore(url, pool=pool, cipher=FieldCipher([Fernet.generate_key().decode()]))
     assert len(await wrong_key.list_refs(inactive_before=cutoff)) == 2  # no decryption needed
     assert await wrong_key.delete("alice", "o1") is True
+
+
+async def test_two_workers_editing_one_payload_lose_nothing(stores) -> None:
+    """The conversation and the repository copy's progress share one encrypted payload. Each edit reads
+    and writes it under the row's lock, so edits from two workers at once all stay."""
+    _, a, b, _pool = stores
+    await a.create_or_get(_s("s1"))
+
+    def add(n: int):
+        return lambda p: CloudSessionPayload(title=p.title, text=p.text, output=p.output,
+                                             events=(*p.events, {"id": f"e{n}"}), clone=p.clone)
+
+    await asyncio.gather(*(s.edit_payload("alice", "s1", add(n), at=T0) for n, s in enumerate([a, b] * 10)))
+    found = await a.get("alice", "s1")
+    assert {e["id"] for e in found.payload.events} == {f"e{n}" for n in range(20)}
+    assert await b.edit_payload("mallory", "s1", add(99), at=T0) is None
+    assert len((await a.get("alice", "s1")).payload.events) == 20

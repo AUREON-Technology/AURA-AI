@@ -103,11 +103,15 @@ void main() {
   late bool consented;
   final hosts = _Hosts();
 
+  /// What was sent to the running turn (`POST /agents/redirect`).
+  final steered = <Map<String, dynamic>>[];
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await EncryptionService.init();
     db = AppDatabase.forTesting(NativeDatabase.memory());
     consented = true;
+    steered.clear();
   });
 
   tearDown(() async {
@@ -127,6 +131,10 @@ void main() {
             }),
             200,
           );
+        }
+        if (request.url.path.endsWith('/agents/redirect')) {
+          steered.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return http.Response(jsonEncode({'redirected': true, 'turns_redirected': 1, 'scope': 'this_process'}), 200);
         }
         return http.Response('{}', 404);
       });
@@ -252,6 +260,93 @@ void main() {
     expect(find.descendant(of: find.byType(AppBar), matching: find.text(_en.engineerStatusDone)), findsOneWidget);
     expect(find.textContaining('I will read the route handler.'), findsOneWidget);
     expect(find.textContaining('/home/me/api'), findsOneWidget, reason: 'where it works');
+    await close(tester);
+  });
+
+  testWidgets('the reply ends in a result card, and Draft pull request asks AURA in the same folder', (tester) async {
+    build();
+    await seed(tester, meta: TurnMeta(
+      turnId: 't1', workspaceRoot: '/home/me/api', desktopTaskIsolation: true,
+      steps: [
+        TurnStep.fromJson({'step_id': 's1', 'tool': 'edit_file', 'status': 'succeeded', 'path': 'server.js', 'added': 9, 'removed': 2}),
+        TurnStep.fromJson({
+          'step_id': 's2', 'tool': 'run_command', 'status': 'succeeded',
+          'blocks': [{'type': 'test', 'passed': 44, 'failed': 0}],
+        }),
+      ],
+    ));
+    await open(tester);
+    expect(find.text(_en.chatFilesChangedCount(1)), findsOneWidget);
+    expect(find.text(_en.codeTestsPassed(44)), findsOneWidget);
+    expect(find.byKey(const Key('code-session-bar')), findsOneWidget);
+    expect(find.byKey(const Key('code-place-cloud')), findsNothing);
+
+    await tester.enterText(find.byType(TextField).last, 'half a thought');
+    await tester.ensureVisible(find.byKey(const Key('turn-result-draft-pr')));
+    await tester.tap(find.byKey(const Key('turn-result-draft-pr')));
+    await settle(tester);
+    expect(sse.requests.single.message, _en.codeDraftPullRequestMessage);
+    expect(sse.requests.single.workspaceRoot, '/home/me/api');
+    expect(find.widgetWithText(TextField, 'half a thought'), findsOneWidget);
+    sse.reply('eng').done();
+    await close(tester);
+  });
+
+  testWidgets('a session with no folder offers no draft pull request', (tester) async {
+    build();
+    await seed(tester, meta: TurnMeta(turnId: 't1', steps: [
+      TurnStep.fromJson({'step_id': 's1', 'tool': 'edit_file', 'status': 'succeeded', 'path': 'a.js', 'added': 1}),
+    ]));
+    await open(tester);
+    expect(find.byKey(const Key('turn-result-card')), findsOneWidget);
+    expect(find.byKey(const Key('turn-result-draft-pr')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a message sent while it works is read by the run, and stays with the reply', (tester) async {
+    build();
+    await seed(tester, meta: inFolder);
+    await open(tester);
+    await type(tester, 'Run the tests');
+    await tester.enterText(find.byType(TextField).last, 'Only the API ones');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('steer-send-now')));
+    await settle(tester);
+    expect(steered.single['session_id'], 'eng');
+    expect(steered.single['instruction'], 'Only the API ones');
+    expect(find.text(_en.codeSteerSent), findsOneWidget);
+
+    sse.reply('eng').frame('redirected', {
+      'instructions': ['Only the API ones'], 'ids': [steered.single['instruction_id']], 'iteration': 1,
+    });
+    await settle(tester);
+    expect(find.byKey(const ValueKey('chat-queued-message')), findsNothing);
+    sse.reply('eng')
+      ..token('Ran them.')
+      ..done();
+    await settle(tester);
+    expect(find.text(_en.codeSteered), findsOneWidget);
+    expect(sse.requests, hasLength(1), reason: 'read by the run, so not sent again');
+    await close(tester);
+  });
+
+  testWidgets('one the turn ended before reading goes as the next message', (tester) async {
+    build();
+    await seed(tester, meta: inFolder);
+    await open(tester);
+    await type(tester, 'Run the tests');
+    await tester.enterText(find.byType(TextField).last, 'Only the API ones');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('steer-send-now')));
+    await settle(tester);
+    sse.reply('eng')
+      ..token('Ran them.')
+      ..done();
+    await settle(tester);
+    await settle(tester);
+    expect(sse.requests.last.message, 'Only the API ones');
+    expect(sse.requests, hasLength(2));
+    sse.reply('eng').done();
     await close(tester);
   });
 
