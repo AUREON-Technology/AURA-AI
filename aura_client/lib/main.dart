@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:go_router/go_router.dart';
-import 'core/auth/token_manager.dart';
 import 'core/config/backend_url_policy.dart';
 import 'core/config/config.dart';
 import 'core/config/firebase_startup.dart';
@@ -23,6 +22,7 @@ import 'desktop/state/state_notifiers.dart' show editorNotifierProvider;
 import 'desktop/window/window_chrome.dart';
 import 'desktop/update/desktop_update_providers.dart' show installPendingUpdateOnQuit;
 import 'core/update/presentation/app_update_overlays.dart' show AppUpdateGate;
+import 'features/auth/presentation/device_unverified_notice.dart';
 import 'features/chat/data/chat_opening.dart';
 import 'features/sync/signed_in_session.dart';
 import 'features/workspaces/presentation/store_purchase.dart';
@@ -168,11 +168,6 @@ class AuraApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      // C1: a device-attestation 403 during token exchange previously only
-      // hit debugPrint, indistinguishable from a transient network failure
-      // even though it won't self-resolve on retry. Persistent, dismissible,
-      // and never blocking — everything not requiring a backend session
-      // should stay usable.
       builder: (context, child) {
         if (child == null) return const SizedBox.shrink();
         // Every DateFormat/NumberFormat that names no locale follows the language on screen.
@@ -180,27 +175,10 @@ class AuraApp extends ConsumerWidget {
         Intl.defaultLocale = languageCode;
         setDocumentLanguage(languageCode);
         setCurrentL10n(AppLocalizations.of(context));
-        final failure = ref.watch(authExchangeFailureProvider);
         // The server's minimum build and the phone's update sheet sit above every screen.
-        final gated = AppUpdateGate(child: ForegroundAlerts(child: child));
-        final content = failure != AuthExchangeFailure.deviceAttestationRejected
-            ? gated
-            : Column(
-                children: [
-                  MaterialBanner(
-                    content: Text(context.l10n.deviceUnverifiedBanner),
-                    actions: [
-                      TextButton(
-                        onPressed: () => ref
-                            .read(authExchangeFailureProvider.notifier)
-                            .set(AuthExchangeFailure.none),
-                        child: Text(context.l10n.commonDismiss),
-                      ),
-                    ],
-                  ),
-                  Expanded(child: gated),
-                ],
-              );
+        final content = DeviceUnverifiedNotice(
+          child: AppUpdateGate(child: ForegroundAlerts(child: child)),
+        );
         if (!isDesktopIde) return content;
         // Above the router, so a hidden system title bar never leaves a screen (sign-in included)
         // without window buttons; the IDE's own title bar has them, so that screen gets no second

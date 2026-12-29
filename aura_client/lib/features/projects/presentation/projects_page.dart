@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import '../data/project_providers.dart';
@@ -88,6 +89,7 @@ class ProjectsPage extends ConsumerWidget {
                         );
                       }
                       return ListView.builder(
+                        padding: const EdgeInsets.only(bottom: askCopilotClearance),
                         itemCount: projects.length,
                         itemBuilder: (context, index) {
                           final project = projects[index];

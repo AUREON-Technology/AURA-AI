@@ -12,6 +12,8 @@ import 'dart:convert';
 
 import 'package:aura_client/core/auth/refresh_token_store.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
 import 'package:aura_client/core/security/hardware_attestation_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
@@ -83,7 +85,6 @@ const _accountDeleted =
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(DeviceValidationService.clearCache);
 
   late List<http.Request> requests;
   late _MemoryRefreshTokenStore store;
@@ -224,7 +225,7 @@ void main() {
   });
 
   group('INT-011: /token never replays a nonce', () {
-    test('two sign-ins within the cache window send two different nonces', () async {
+    test('two sign-ins send two different nonces', () async {
       var issuedNonces = 0;
       final nonceServer = MockClient((request) async {
         if (request.url.path.endsWith('/auth/nonce')) {
@@ -239,7 +240,6 @@ void main() {
             platform: 'android',
             client: sdk,
             httpClient: nonceServer,
-            singleUse: true,
           );
       store = _MemoryRefreshTokenStore();
       final (_, tm) = scope((_) async => _issued('access', 'refresh'), attestation: attest);
@@ -255,44 +255,141 @@ void main() {
       expect(sent, ['server-nonce-1', 'server-nonce-2']);
       expect(sdk.nonces, ['server-nonce-1', 'server-nonce-2']);
     });
+  });
 
-    test('a single-use attestation is neither served from nor left in the cache', () async {
-      var issuedNonces = 0;
-      final nonceServer = MockClient((request) async {
-        issuedNonces++;
-        return http.Response(jsonEncode({'nonce': 'n-$issuedNonces'}), 200);
-      });
-      Future<DeviceAttestation> resolve({bool singleUse = false}) => DeviceValidationService.resolve(
-            debugMode: false,
-            platform: 'android',
-            client: _FakeAttestationClient(),
-            httpClient: nonceServer,
-            singleUse: singleUse,
-          );
+  // Every API call without a session used to ask Google for another check, which spent Google's
+  // five a minute and kept a refused phone refused.
+  group('after the server refuses this phone', () {
+    http.Response refused() =>
+        http.Response('{"detail":"Device attestation validation failed. (device_verdict)"}', 403);
 
-      expect((await resolve()).nonce, 'n-1'); // an ordinary call, cached
-      expect((await resolve(singleUse: true)).nonce, 'n-2');
-      expect((await resolve()).nonce, 'n-3', reason: 'the cache was dropped, not refilled with n-2');
+    late DateTime clock;
+    late int checks;
+    late Future<http.Response> Function(http.Request) backend;
+
+    (ProviderContainer, TokenManager) phone() {
+      clock = DateTime(2026, 12, 29, 12);
+      checks = 0;
+      requests = [];
+      store = _MemoryRefreshTokenStore();
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith(_SignedInAuth.new),
+        tokenManagerProvider.overrideWith((ref) => TokenManager(
+              ref,
+              httpClient: MockClient((r) => backend(r)),
+              store: store,
+              now: () => clock,
+              attestationHeaders: (_) async {
+                checks++;
+                return {'X-Device-Attestation': 'a'};
+              },
+            )),
+      ]);
+      addTearDown(container.dispose);
+      return (container, container.read(tokenManagerProvider));
+    }
+
+    test('it waits 1, 2, 5, then 15 minutes before asking Google again', () async {
+      backend = (_) async => refused();
+      final (container, tm) = phone();
+      expect(await tm.getValidAccessToken(), isNull);
+      expect(checks, 1);
+      expect(container.read(authExchangeFailureProvider), AuthExchangeFailure.deviceAttestationRejected);
+
+      for (final (i, minutes) in [1, 2, 5, 15, 15].indexed) {
+        clock = clock.add(Duration(minutes: minutes) - const Duration(seconds: 1));
+        await tm.getValidAccessToken();
+        expect(checks, i + 1, reason: 'still inside the $minutes-minute wait');
+        clock = clock.add(const Duration(seconds: 1));
+        await tm.getValidAccessToken();
+        expect(checks, i + 2, reason: 'the $minutes-minute wait is over');
+      }
     });
 
-    test('sign-out drops the cached attestation', () async {
-      var issuedNonces = 0;
-      final nonceServer = MockClient((request) async {
-        issuedNonces++;
-        return http.Response(jsonEncode({'nonce': 'n-$issuedNonces'}), 200);
-      });
-      Future<DeviceAttestation> resolve() => DeviceValidationService.resolve(
-            debugMode: false,
-            platform: 'android',
-            client: _FakeAttestationClient(),
-            httpClient: nonceServer,
-          );
-      store = _MemoryRefreshTokenStore();
-      final (_, tm) = scope((_) async => http.Response('{}', 200));
+    test('waiting does not end the session after a 401', () async {
+      backend = (_) async => refused();
+      final (container, tm) = phone();
+      await container.read(authProvider.future);
+      await tm.getValidAccessToken();
+      tm.invalidateAccessToken();
+      await tm.getValidAccessToken();
+      expect((container.read(authProvider.notifier) as _SignedInAuth).expiries, isEmpty);
+      expect(container.read(authProvider).value, isNotNull);
+    });
 
-      await resolve();
+    test('Try again checks at once, and a phone that passes is let in', () async {
+      backend = (_) async => refused();
+      final (container, tm) = phone();
+      await tm.getValidAccessToken();
+      clock = clock.add(TokenManager.deviceCheckMinGap);
+
+      backend = (_) async => _issued('access-1', 'refresh-1');
+      expect(await tm.retryDeviceCheck(), isTrue);
+      expect(checks, 2);
+      expect(container.read(authExchangeFailureProvider), AuthExchangeFailure.none);
+
+      // The next refusal starts from the short wait again.
+      backend = (_) async => refused();
+      store.token = null;
       await tm.clear();
-      expect((await resolve()).nonce, 'n-2');
+      await tm.getValidAccessToken();
+      expect(checks, 3);
+      clock = clock.add(const Duration(minutes: 1));
+      await tm.getValidAccessToken();
+      expect(checks, 4);
+    });
+
+    testWidgets('Try again right after a refusal waits out the gap first', (tester) async {
+      backend = (_) async => refused();
+      final (_, tm) = phone();
+      unawaited(tm.getValidAccessToken());
+      await tester.pump();
+      expect(checks, 1);
+
+      clock = clock.add(const Duration(seconds: 5));
+      unawaited(tm.retryDeviceCheck());
+      await tester.pump(const Duration(seconds: 9));
+      expect(checks, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(checks, 2);
+    });
+
+    test('a person signing in is not held back', () async {
+      backend = (_) async => refused();
+      final (_, tm) = phone();
+      await tm.getValidAccessToken();
+      expect(await tm.startSession('google-new'), SessionStart.deviceUnverified);
+      expect(checks, 2);
+    });
+
+    test('a dropped connection on the next try does not take the notice away', () async {
+      backend = (_) async => refused();
+      final (container, tm) = phone();
+      await tm.getValidAccessToken();
+      clock = clock.add(const Duration(minutes: 1));
+      backend = (_) async => throw http.ClientException('offline');
+      await tm.getValidAccessToken();
+      expect(checks, 2);
+      expect(container.read(authExchangeFailureProvider), AuthExchangeFailure.deviceAttestationRejected);
+    });
+
+    test('a 401 then reads as an unverified phone, never as "sign in again"', () async {
+      backend = (_) async => refused();
+      final (container, tm) = phone();
+      const body = '{"detail":"Not authenticated"}';
+      expect(AuraFailure.from(AuraApiError.fromResponse(statusCode: 401, body: body)).kind,
+          AuraFailureKind.authRequired);
+
+      await tm.getValidAccessToken();
+      final failure = AuraFailure.from(AuraApiError.fromResponse(statusCode: 401, body: body));
+      expect(failure.kind, AuraFailureKind.deviceUnverified);
+      expect(failure.canRetry, isFalse);
+      expect(failure.message, contains("Signing out won't fix it"));
+
+      container.read(authExchangeFailureProvider.notifier).set(AuthExchangeFailure.none);
+      expect(AuraFailure.from(AuraApiError.fromResponse(statusCode: 401, body: body)).kind,
+          AuraFailureKind.authRequired);
     });
   });
 

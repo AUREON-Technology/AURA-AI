@@ -106,7 +106,7 @@ class RemoteDeletes {
         "Authorization": "Bearer $token",
         idempotencyKeyHeader: idempotencyKey,
       };
-      headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: _ref.read(backendUrlProvider)));
+      headers.addAll(await DeviceValidationService.requestHeaders());
       final client = _http;
       final sent = client != null ? client.delete(uri, headers: headers) : http.delete(uri, headers: headers);
       return sent.timeout(const Duration(seconds: 20));

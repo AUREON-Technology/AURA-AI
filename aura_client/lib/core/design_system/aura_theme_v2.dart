@@ -103,16 +103,10 @@ class AuraThemeV2 {
             borderRadius: BorderRadius.circular(AuraRadius.md),
           ),
           minimumSize: const Size(44, 44),
-          // The Engineer themes name their font here; phone and web keep the bare style.
-          textStyle: inter
-              ? textTheme.labelLarge?.copyWith(fontSize: 16)
-              // A bare style names no family, so a browser asks fonts.gstatic.com for Roboto; with
-              // that host blocked the label is blank (RT-01). Cairo is bundled and has Latin.
-              : const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  fontFamilyFallback: AuraTypography.arabicFallback,
-                ),
+          // The theme's own font, with Cairo behind it for Arabic. A bare style names no family, so
+          // the label came out in another font than the text around it, and in a browser that
+          // cannot reach fonts.gstatic.com it was blank (RT-01).
+          textStyle: textTheme.labelLarge?.copyWith(fontSize: 16),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(

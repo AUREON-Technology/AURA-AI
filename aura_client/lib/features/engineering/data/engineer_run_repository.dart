@@ -154,7 +154,7 @@ class EngineerRun {
 /// first. `autoDispose` so opening the history screen always sees fresh data rather than a stale
 /// cached list from a much earlier session.
 ///
-/// Through [AuraApiClient] (INT-024): attestation headers, one retry on 401, a deadline, and a
+/// Through [AuraApiClient] (INT-024): device headers, one retry on 401, a deadline, and a
 /// typed [AuraApiError] on failure rather than a bare `Exception`.
 final engineerRunsProvider = FutureProvider.autoDispose<List<EngineerRun>>((ref) async {
   final decoded = await ref.read(auraApiClientProvider).json(

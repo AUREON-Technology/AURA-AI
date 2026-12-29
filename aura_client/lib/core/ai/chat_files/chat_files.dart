@@ -173,7 +173,7 @@ class ChatFilesClient {
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       request.headers[idempotencyKeyHeader] = idempotencyKey;
       request.headers.addAll(await workspaceHeaders(_ref));
-      request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
+      request.headers.addAll(await DeviceValidationService.requestHeaders());
       return client.send(request);
     }
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:aura_client/core/config/backend_url_policy.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
@@ -32,8 +33,6 @@ http.Client _fakeNonceClient({String nonce = 'server-nonce-1'}) {
 }
 
 void main() {
-  setUp(DeviceValidationService.clearCache);
-
   group('DeviceValidationService', () {
     test('debug builds request Play Integrity against a production URL', () async {
       const jws = 'header.payload.signature';
@@ -87,12 +86,6 @@ void main() {
       expect(headers['X-Device-Attestation'], isNot(contains('mock')));
       expect(headers['X-Device-Platform'], 'android');
       expect(headers['X-Device-Attestation-Nonce'], 'server-nonce-1');
-
-      // getAttestationHeaders above already resolved and cached an attestation for this
-      // (release, android) pair, and the cache holds for tokenCacheTtl. Without clearing it the
-      // resolve below is served from that cache and never reaches fakeClient, so lastNonce stays
-      // null and the binding assertion cannot mean anything.
-      DeviceValidationService.clearCache();
 
       final fakeClient = _FakeAttestationClient(token: jws);
       final resolved = await DeviceValidationService.resolve(
@@ -162,6 +155,27 @@ void main() {
       expect(resolved.isHardwareAttestation, isFalse);
       expect(resolved.isDebugBypass, isFalse);
       expect(resolved.nonce, isNull);
+    });
+
+    test('an ordinary call says which device it is and asks nobody for an attestation', () async {
+      // Google allows five Play Integrity requests a minute per install. One with every API call
+      // used them up, and sign-in then had none.
+      final headers = await DeviceValidationService.requestHeaders(platform: 'android');
+      expect(headers['X-Device-Platform'], 'android');
+      expect(headers.keys, isNot(contains('X-Device-Attestation')));
+      expect(headers.keys, isNot(contains('X-Device-Attestation-Nonce')));
+    });
+
+    test('only the sign-in exchange asks for an attestation', () {
+      final users = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('device_validation_service.dart'))
+          .where((f) => RegExp(r'DeviceValidationService\s*\.\s*(getAttestationHeaders|resolve)\b')
+              .hasMatch(f.readAsStringSync()))
+          .map((f) => f.uri.pathSegments.last)
+          .toList();
+      expect(users, ['token_manager.dart']);
     });
   });
 }

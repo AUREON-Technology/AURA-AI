@@ -469,19 +469,27 @@ String profileDisplayName(UserProfile? profile, {required String fallback}) {
 
 /// A round avatar with the first letter of [name], in the navy redesign's quiet accent.
 class ProfileInitialAvatar extends StatelessWidget {
-  const ProfileInitialAvatar({super.key, required this.name, this.radius = 20});
+  const ProfileInitialAvatar({super.key, required this.name, this.radius = 20, this.photoUrl});
 
   final String name;
   final double radius;
 
+  /// The account's own photo, drawn over the letter. While it loads, or when it cannot, the letter
+  /// shows.
+  final String? photoUrl;
+
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
+    final photo = photoUrl;
+    final hasPhoto = photo != null && photo.isNotEmpty;
     final trimmed = name.trim();
     return ExcludeSemantics(
       child: CircleAvatar(
         radius: radius,
         backgroundColor: palette.surfaceVariant,
+        foregroundImage: hasPhoto ? NetworkImage(photo) : null,
+        onForegroundImageError: hasPhoto ? (_, _) {} : null,
         child: trimmed.isEmpty
             ? Icon(Icons.person, size: radius, color: palette.brandOnSurfaceText)
             : Text(

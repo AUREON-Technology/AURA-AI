@@ -56,9 +56,7 @@ class VoiceClient {
     final headers = <String, String>{};
     if (token != null) headers['Authorization'] = 'Bearer $token';
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(
-        backendUrl: _ref.read(backendUrlProvider),
-      ),
+      await DeviceValidationService.requestHeaders(),
     );
     return headers;
   }
@@ -120,7 +118,7 @@ class VoiceClient {
   /// use a model to tidy the extraction (it falls back to its deterministic reading either way).
   ///
   /// Sent as a url-encoded form (the route takes `file` or `text` as form fields), through the same
-  /// token and device-attestation headers as the other voice calls. Throws [AuraApiError] for every
+  /// token and device headers as the other voice calls. Throws [AuraApiError] for every
   /// refusal (422 for empty or over-long text, 429 when over the voice rate limit, 413 for an
   /// over-size body) and when the server cannot be reached.
   Future<VoiceTaskDraft> extractTask(String text, {String? language, bool refine = true}) async {

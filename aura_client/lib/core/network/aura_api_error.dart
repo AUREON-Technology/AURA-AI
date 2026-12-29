@@ -28,6 +28,15 @@ class AuraApiError implements Exception {
   /// retry of the same logical write so a request that did land is not repeated.
   String? get idempotencyKey => details['idempotency_key'] as String?;
 
+  /// Whether the server last refused this phone's check, so the app holds no session and every call
+  /// is answered 401. Set by `AuthExchangeFailureNotifier` (core/auth/token_manager.dart).
+  /// "Sign in again" would be wrong advice then: it cannot help, and signing out clears this
+  /// device's data.
+  static bool deviceUnverified = false;
+
+  /// The slug of a 401 answered while [deviceUnverified].
+  static const deviceUnverifiedError = 'device_unverified';
+
   bool get isRetryable =>
       retryable ||
       statusCode == null ||
@@ -44,6 +53,15 @@ class AuraApiError implements Exception {
     String? retryAfterHeader,
     String? correlationId,
   }) {
+    if (statusCode == 401 && deviceUnverified) {
+      return AuraApiError(
+        error: deviceUnverifiedError,
+        message: currentL10n.failureDeviceUnverifiedMessage,
+        retryable: false,
+        statusCode: statusCode,
+        correlationId: correlationId,
+      );
+    }
     final retryAfter = _parseRetryAfter(retryAfterHeader);
     Map<String, dynamic>? json;
     try {

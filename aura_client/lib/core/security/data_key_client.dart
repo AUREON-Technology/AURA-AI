@@ -39,7 +39,7 @@ class DataKeyClient {
         'Cache-Control': 'no-store',
       };
       headers.addAll(
-        await DeviceValidationService.getAttestationHeaders(backendUrl: _backendUrl),
+        await DeviceValidationService.requestHeaders(),
       );
       final uri = Uri.parse('$_backendUrl/api/v3/keys/data');
       final client = _http;

@@ -23,14 +23,13 @@ class InlineCompletionClient {
   InlineCompletionClient(this._ref);
 
   String get _url => '${_ref.read(backendUrlProvider)}/api/v3/complete';
-  String get _backendUrl => _ref.read(backendUrlProvider);
 
   Future<Map<String, String>> _headers() async {
     final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
     final headers = <String, String>{"Content-Type": "application/json"};
     if (token != null) headers["Authorization"] = "Bearer $token";
     headers.addAll(
-      await DeviceValidationService.getAttestationHeaders(backendUrl: _backendUrl),
+      await DeviceValidationService.requestHeaders(),
     );
     return headers;
   }

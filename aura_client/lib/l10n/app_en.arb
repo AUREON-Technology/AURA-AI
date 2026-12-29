@@ -653,17 +653,13 @@
   "@loginDeveloperAccess": {
     "description": "Debug-only developer sign-in button"
   },
-  "profileTitle": "User Profile & Security",
+  "profileTitle": "Profile and security",
   "@profileTitle": {
     "description": "Profile screen title"
   },
   "profileNotSignedIn": "Not signed in",
   "@profileNotSignedIn": {
     "description": "Profile screen when no user is signed in"
-  },
-  "profileShowAttestation": "Show Attestation Status",
-  "@profileShowAttestation": {
-    "description": "Button that reveals device attestation details"
   },
   "add": "Add",
   "@add": {
@@ -1243,13 +1239,33 @@
   "@languageSystemSubtitle": {
     "description": "Subtitle under the System language option"
   },
-  "deviceUnverifiedBanner": "This device could not be verified. Some features may be unavailable.",
+  "deviceUnverifiedBanner": "AURA can't verify this phone yet, so new chats, sync and alerts are off.",
   "@deviceUnverifiedBanner": {
     "description": "Persistent banner after device attestation was rejected"
   },
-  "commonDismiss": "Dismiss",
-  "@commonDismiss": {
-    "description": "Generic button: close a banner or notice"
+  "deviceUnverifiedTryAgain": "Try again",
+  "@deviceUnverifiedTryAgain": {
+    "description": "Notice shown while the server cannot verify this phone: checks the phone again"
+  },
+  "deviceUnverifiedChecking": "Checking…",
+  "@deviceUnverifiedChecking": {
+    "description": "The same button while the check runs"
+  },
+  "failureDeviceUnverifiedTitle": "AURA can't verify this phone yet",
+  "@failureDeviceUnverifiedTitle": {
+    "description": "Title of a failed request while the server cannot verify this phone"
+  },
+  "failureDeviceUnverifiedMessage": "This will work once AURA can verify this phone. Signing out won't fix it, and changes that haven't synced would be lost.",
+  "@failureDeviceUnverifiedMessage": {
+    "description": "Explanation of a failed request while the server cannot verify this phone"
+  },
+  "accountDetailsWaitTitle": "Your details can't load yet",
+  "@accountDetailsWaitTitle": {
+    "description": "Profile page: in place of the details while the server cannot verify this phone"
+  },
+  "accountDetailsWaitBody": "They'll show once AURA can verify this phone. Signing out won't fix it, and changes that haven't synced would be lost.",
+  "@accountDetailsWaitBody": {
+    "description": "Profile page: explanation under that title"
   },
   "commonSave": "Save",
   "@commonSave": {
@@ -6078,34 +6094,6 @@
   "paletteNoMatches": "No matches",
   "@paletteNoMatches": {
     "description": "Command palette: shown when nothing matches the search"
-  },
-  "authAttestationDebugOnly": "Debug marker only — hardware attestation is not enabled in this app",
-  "@authAttestationDebugOnly": {
-    "description": "Profile page: attestation check result on a debug build"
-  },
-  "authAttestationReady": "Hardware attestation token ready",
-  "@authAttestationReady": {
-    "description": "Profile page: attestation check result when a hardware token was produced"
-  },
-  "authAttestationUnavailable": "Hardware attestation unavailable on this device",
-  "@authAttestationUnavailable": {
-    "description": "Profile page: attestation check result when no hardware token could be produced"
-  },
-  "authAuthorizedUser": "Authorized User",
-  "@authAuthorizedUser": {
-    "description": "Profile page: badge under the signed-in user's name"
-  },
-  "authAttestationHeading": "Device Attestation Status",
-  "@authAttestationHeading": {
-    "description": "Profile page: device attestation card title"
-  },
-  "authAttestationExplainer": "This client does not request Google Play Integrity or Apple App Attest tokens. Debug builds send an explicit development marker; release builds advertise that hardware attestation is unsupported. Backend verification of real Play Integrity tokens exists, but this app cannot produce them without a vendor SDK and Play Console keys.",
-  "@authAttestationExplainer": {
-    "description": "Profile page: explanation on the device attestation card"
-  },
-  "authSessionOperations": "Session Operations",
-  "@authSessionOperations": {
-    "description": "Profile page: title of the sign-out card"
   },
   "hostdCodeCommandHardDenied": "This command is blocked in every workspace because it could cause serious damage.",
   "@hostdCodeCommandHardDenied": {

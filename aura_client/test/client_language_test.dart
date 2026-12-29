@@ -30,7 +30,6 @@ void main() {
   tearDown(() {
     ClientLanguage.override = null;
     TestWidgetsFlutterBinding.instance.platformDispatcher.clearLocaleTestValue();
-    DeviceValidationService.clearCache();
   });
 
   test('follows the device language, reduced to its primary subtag', () {
@@ -55,14 +54,16 @@ void main() {
 
   test('rides the headers every API client sends, sign-in included', () async {
     TestWidgetsFlutterBinding.instance.platformDispatcher.localeTestValue = const Locale('ar', 'EG');
-    final headers = await DeviceValidationService.getAttestationHeaders(
+    final signIn = await DeviceValidationService.getAttestationHeaders(
       debugMode: true,
       platform: 'android',
       backendUrl: 'https://aureon-ai.tech',
       client: _FakeAttestationClient(),
       httpClient: _fakeNonceClient(),
     );
-    expect(headers[clientLanguageHeader], 'ar');
+    final ordinary = await DeviceValidationService.requestHeaders();
+    expect(signIn[clientLanguageHeader], 'ar');
+    expect(ordinary[clientLanguageHeader], 'ar');
     expect(clientLanguageHeader, 'X-Client-Language');
   });
 }

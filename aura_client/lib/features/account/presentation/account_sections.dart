@@ -33,6 +33,30 @@ final accountHasPasswordProvider = Provider.autoDispose<bool>(
 /// Each language in its own name, whatever the app's language (as the Appearance picker does).
 const _nativeNames = {'en': 'English', 'ar': 'العربية'};
 
+/// In place of the details while the server cannot verify this phone (the notice at the top of the
+/// app has "Try again").
+class _DetailsWaitForDevice extends StatelessWidget {
+  const _DetailsWaitForDevice();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    return Column(
+      key: const Key('account-details-device-unverified'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.accountDetailsWaitTitle, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: AuraSpacing.xs),
+        Text(
+          l10n.accountDetailsWaitBody,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+        ),
+      ],
+    );
+  }
+}
+
 class AccountDetailsCard extends ConsumerStatefulWidget {
   const AccountDetailsCard({super.key});
 
@@ -105,11 +129,16 @@ class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
       key: const Key('account-details'),
       child: profile.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => AuraFailureView(
-          failure: AuraFailure.from(e),
-          compact: true,
-          onRetry: () => ref.invalidate(accountProfileProvider),
-        ),
+        error: (e, _) {
+          final failure = AuraFailure.from(e);
+          // Said in full: the one-line form drops the part that says signing out will not help.
+          if (failure.kind == AuraFailureKind.deviceUnverified) return const _DetailsWaitForDevice();
+          return AuraFailureView(
+            failure: failure,
+            compact: true,
+            onRetry: () => ref.invalidate(accountProfileProvider),
+          );
+        },
         data: (p) {
           _fill(p);
           final unchanged = _name.text.trim() == p.displayName &&

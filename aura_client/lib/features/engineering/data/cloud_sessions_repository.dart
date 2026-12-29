@@ -493,7 +493,7 @@ class CloudRunsClient {
         request.headers['Content-Type'] = 'application/json';
         final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
         if (token != null) request.headers['Authorization'] = 'Bearer $token';
-        request.headers.addAll(await DeviceValidationService.getAttestationHeaders(backendUrl: backend));
+        request.headers.addAll(await DeviceValidationService.requestHeaders());
         request.headers.addAll(await workspaceHeaders(_ref));
         request.body = jsonEncode(body);
         return client.send(request).timeout(const Duration(seconds: 30));

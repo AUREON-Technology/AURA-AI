@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import '../data/task_repository.dart';
 import 'tasks_view_model.dart';
@@ -183,6 +184,7 @@ class TasksPage extends ConsumerWidget {
                         return const Center(child: EmptyStateTasks());
                       }
                       return ListView.builder(
+                        padding: const EdgeInsets.only(bottom: askCopilotClearance),
                         itemCount: tasks.length,
                         itemBuilder: (context, index) {
                           return TaskItemCard(task: tasks[index]);

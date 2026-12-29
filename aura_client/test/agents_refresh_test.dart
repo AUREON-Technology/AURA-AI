@@ -4,7 +4,6 @@
 import 'dart:convert';
 
 import 'package:aura_client/core/auth/token_manager.dart';
-import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/security/device_validation_service.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
@@ -54,14 +53,10 @@ http.Response _list({required bool engineerUsable}) => http.Response(
     );
 
 void main() {
-  // Device attestation does real I/O that never completes inside a widget test's fake clock.
-  // Resolve it once for real; requests then reuse the cache.
+  // The device's time zone is asked of the platform once, outside a widget test's fake clock.
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final container = ProviderContainer();
-    final backendUrl = container.read(backendUrlProvider);
-    container.dispose();
-    await DeviceValidationService.getAttestationHeaders(backendUrl: backendUrl);
+    await DeviceValidationService.requestHeaders();
   });
 
   ProviderContainer containerFor(_Agents agents) {

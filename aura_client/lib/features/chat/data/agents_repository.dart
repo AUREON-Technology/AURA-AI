@@ -192,7 +192,7 @@ final _uuidShape = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 /// missing research_agent/coding_agent/decision_agent -- verified against
 /// aura_core/prompts/library.py's actual AGENT_PROMPT_IDS.
 ///
-/// Through [AuraApiClient] (INT-024): attestation headers, one retry on 401, and a deadline --
+/// Through [AuraApiClient] (INT-024): device headers, one retry on 401, and a deadline --
 /// a bare `http.get` had none of the three, so an expired token showed as "failed to load".
 ///
 /// G-15: refetched when the app comes back to the foreground, so a capability granted (or

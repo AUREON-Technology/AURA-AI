@@ -23,6 +23,7 @@ class AuraBanner extends StatelessWidget {
     this.tone = AuraStateTone.warning,
     this.actionLabel,
     this.onAction,
+    this.actionEnabled = true,
     this.semanticLabel,
   });
 
@@ -31,6 +32,9 @@ class AuraBanner extends StatelessWidget {
   final AuraStateTone tone;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// False keeps the action in place but not pressable, for one that is under way.
+  final bool actionEnabled;
 
   /// Overrides what a screen reader hears, for when [message] is written
   /// tight enough to need context spelled out.
@@ -57,43 +61,55 @@ class AuraBanner extends StatelessWidget {
           horizontal: AuraSpacing.lg,
           vertical: AuraSpacing.sm,
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                label: semanticLabel ?? message,
-                excludeSemantics: true,
-                child: Row(
-                  children: [
-                    Icon(icon, size: 18, color: accent),
+        // Beside the message the action takes its width from it. With large text that leaves a
+        // column of single words taller than the screen, so there the action goes underneath.
+        child: showAction && MediaQuery.textScalerOf(context).scale(1) > 1.3
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _message(context, palette, accent),
+                  Align(alignment: AlignmentDirectional.centerEnd, child: _action(accent)),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: _message(context, palette, accent)),
+                  if (showAction) ...[
                     const SizedBox(width: AuraSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        message,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: palette.textPrimary,
-                            ),
-                      ),
-                    ),
+                    _action(accent),
                   ],
-                ),
+                ],
               ),
-            ),
-            if (showAction) ...[
-              const SizedBox(width: AuraSpacing.sm),
-              TextButton(
-                onPressed: onAction,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: accent,
-                ),
-                child: Text(actionLabel!),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
+
+  Widget _message(BuildContext context, AuraPalette palette, Color accent) => Semantics(
+        liveRegion: true,
+        label: semanticLabel ?? message,
+        excludeSemantics: true,
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: accent),
+            const SizedBox(width: AuraSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: palette.textPrimary,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _action(Color accent) => TextButton(
+        onPressed: actionEnabled ? onAction : null,
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          foregroundColor: accent,
+        ),
+        child: Text(actionLabel!),
+      );
 }

@@ -58,7 +58,7 @@ class AccountClient {
     final headers = <String, String>{
       'Authorization': 'Bearer $token',
       'Content-Type': 'application/json',
-      ...await DeviceValidationService.getAttestationHeaders(backendUrl: backend),
+      ...await DeviceValidationService.requestHeaders(),
     };
     // The server refuses any other body (422): the phrase is the guard against an accidental call.
     final body = jsonEncode({'confirm': 'DELETE'});

@@ -510,13 +510,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginDeveloperAccess => 'Access developer environment';
 
   @override
-  String get profileTitle => 'User Profile & Security';
+  String get profileTitle => 'Profile and security';
 
   @override
   String get profileNotSignedIn => 'Not signed in';
-
-  @override
-  String get profileShowAttestation => 'Show Attestation Status';
 
   @override
   String get add => 'Add';
@@ -948,10 +945,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deviceUnverifiedBanner =>
-      'This device could not be verified. Some features may be unavailable.';
+      'AURA can\'t verify this phone yet, so new chats, sync and alerts are off.';
 
   @override
-  String get commonDismiss => 'Dismiss';
+  String get deviceUnverifiedTryAgain => 'Try again';
+
+  @override
+  String get deviceUnverifiedChecking => 'Checking…';
+
+  @override
+  String get failureDeviceUnverifiedTitle =>
+      'AURA can\'t verify this phone yet';
+
+  @override
+  String get failureDeviceUnverifiedMessage =>
+      'This will work once AURA can verify this phone. Signing out won\'t fix it, and changes that haven\'t synced would be lost.';
+
+  @override
+  String get accountDetailsWaitTitle => 'Your details can\'t load yet';
+
+  @override
+  String get accountDetailsWaitBody =>
+      'They\'ll show once AURA can verify this phone. Signing out won\'t fix it, and changes that haven\'t synced would be lost.';
 
   @override
   String get commonSave => 'Save';
@@ -4556,30 +4571,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paletteNoMatches => 'No matches';
-
-  @override
-  String get authAttestationDebugOnly =>
-      'Debug marker only — hardware attestation is not enabled in this app';
-
-  @override
-  String get authAttestationReady => 'Hardware attestation token ready';
-
-  @override
-  String get authAttestationUnavailable =>
-      'Hardware attestation unavailable on this device';
-
-  @override
-  String get authAuthorizedUser => 'Authorized User';
-
-  @override
-  String get authAttestationHeading => 'Device Attestation Status';
-
-  @override
-  String get authAttestationExplainer =>
-      'This client does not request Google Play Integrity or Apple App Attest tokens. Debug builds send an explicit development marker; release builds advertise that hardware attestation is unsupported. Backend verification of real Play Integrity tokens exists, but this app cannot produce them without a vendor SDK and Play Console keys.';
-
-  @override
-  String get authSessionOperations => 'Session Operations';
 
   @override
   String get hostdCodeCommandHardDenied =>

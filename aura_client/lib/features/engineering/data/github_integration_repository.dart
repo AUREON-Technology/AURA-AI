@@ -50,7 +50,7 @@ class GithubConnectionStatus {
 /// `autoDispose` so the connection page always re-checks on open rather than showing a stale
 /// "not connected" from before the user finished the browser round trip.
 ///
-/// All three calls here go through [AuraApiClient] (INT-024): attestation headers, one retry on
+/// All three calls here go through [AuraApiClient] (INT-024): device headers, one retry on
 /// 401, a deadline, and a typed [AuraApiError] on failure.
 ///
 /// No automatic retry: Riverpod would otherwise re-run a failed check several times in a second and

@@ -13,6 +13,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/account/account_client.dart';
+import '../../core/auth/token_manager.dart';
 import '../../core/notifications/push_registrar.dart';
 import '../../core/workspaces/active_workspace.dart';
 import '../engineering/data/agent_task_outbox.dart';
@@ -37,6 +39,16 @@ final signedInSessionProvider = Provider<void>((ref) {
   ref.listen(authProvider.select((auth) => auth.value?.id), (previous, next) {
     if (next != null && next != previous) unawaited(_reconcileActiveWorkspace(ref));
   }, fireImmediately: true);
+  // The server refused this phone's check and now accepts it: what was tried meanwhile failed for
+  // want of a session, and only runs at sign-in.
+  ref.listen(authExchangeFailureProvider, (previous, next) {
+    if (previous != AuthExchangeFailure.deviceAttestationRejected || next != AuthExchangeFailure.none) return;
+    if (ref.read(authProvider).value == null) return;
+    unawaited(ref.read(pushRegistrarProvider).syncIfAllowed());
+    unawaited(_reconcileActiveWorkspace(ref));
+    unawaited(ref.read(syncEngineProvider.notifier).synchronize());
+    ref.invalidate(accountProfileProvider);
+  });
 });
 
 /// A team saved on this device may have been left, deleted, or had our role changed elsewhere.
