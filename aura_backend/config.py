@@ -119,7 +119,7 @@ class Settings(BaseSettings):
         ),
     )
     # Must match aura_client/android/app/build.gradle.kts `applicationId`.
-    # Play Integrity rejects any token whose requestDetails.packageName differs,
+    # Play Integrity rejects any token whose requestDetails.requestPackageName differs,
     # so a drift between these two values silently breaks all Android auth —
     # single-sourced here rather than hardcoded at the call sites.
     android_package_name: str = "com.auraai.aura_client"

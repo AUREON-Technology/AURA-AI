@@ -51,7 +51,7 @@ def test_android_play_integrity_mock_accepted(mock_get_service, _bypass):
     mock_get_service.return_value = mock_service
     mock_service.v1().decodeIntegrityToken().execute.return_value = {
         "tokenPayloadExternal": {
-            "requestDetails": {"packageName": settings.android_package_name, "nonce": "n"},
+            "requestDetails": {"requestPackageName": settings.android_package_name, "nonce": "n"},
             "deviceIntegrity": {"deviceRecognitionVerdict": ["MEETS_DEVICE_INTEGRITY"]},
         }
     }
@@ -106,7 +106,7 @@ def test_nonce_is_single_use(mock_get_service, _bypass):
     mock_get_service.return_value = mock_service
     mock_service.v1().decodeIntegrityToken().execute.return_value = {
         "tokenPayloadExternal": {
-            "requestDetails": {"packageName": settings.android_package_name, "nonce": "n1"},
+            "requestDetails": {"requestPackageName": settings.android_package_name, "nonce": "n1"},
             "deviceIntegrity": {"deviceRecognitionVerdict": ["MEETS_DEVICE_INTEGRITY"]},
         }
     }
@@ -116,3 +116,107 @@ def test_nonce_is_single_use(mock_get_service, _bypass):
     # itself is still otherwise valid -- the whole point of single-use.
     assert verify_device_integrity("header.payload.sig", "android", expected_nonce="n1") is False
     assert attestation_failure_reason.get() == "nonce_replay"
+
+
+def _play_payload(*, package=None, nonce="n1", verdicts=("MEETS_DEVICE_INTEGRITY",)):
+    """Play Integrity's decoded answer to a classic request, with the field names of Google's
+    published schema (playintegrity v1, ``TokenPayloadExternal``)."""
+    package = settings.android_package_name if package is None else package
+    return {
+        "tokenPayloadExternal": {
+            "requestDetails": {
+                "requestPackageName": package,
+                "nonce": nonce,
+                "timestampMillis": "1798585239000",
+            },
+            "appIntegrity": {
+                "appRecognitionVerdict": "UNRECOGNIZED_VERSION",
+                "packageName": package,
+                "certificateSha256Digest": ["Y2VydA"],
+                "versionCode": "1",
+            },
+            "deviceIntegrity": {"deviceRecognitionVerdict": list(verdicts)},
+            "accountDetails": {"appLicensingVerdict": "UNLICENSED"},
+        }
+    }
+
+
+def test_the_schema_names_the_field_the_check_reads():
+    """The first real token was refused because the check read ``requestDetails.packageName``,
+    which Google never sends, while every mock used the same wrong name. This reads the name
+    from the schema shipped with Google's own client library instead of from a mock."""
+    from importlib.resources import files
+
+    schema = json.loads(
+        files("googleapiclient")
+        .joinpath("discovery_cache/documents/playintegrity.v1.json")
+        .read_text(encoding="utf-8")
+    )["schemas"]
+    details = schema["RequestDetails"]["properties"]
+    assert {"requestPackageName", "nonce"} <= set(details)
+    assert "packageName" not in details
+    assert "deviceRecognitionVerdict" in schema["DeviceIntegrity"]["properties"]
+
+
+@patch("services.security.debug_bypass_allowed", return_value=False)
+@patch("services.security._get_play_integrity_service")
+@pytest.mark.parametrize(
+    ("payload", "reason"),
+    [
+        (_play_payload(), "ok"),
+        (_play_payload(package="com.someone.else"), "package_mismatch"),
+        # The old, wrong field name alone must not count as the app's name.
+        (
+            {
+                "tokenPayloadExternal": {
+                    "requestDetails": {"packageName": "com.auraai.aura_client", "nonce": "n1"},
+                    "deviceIntegrity": {"deviceRecognitionVerdict": ["MEETS_DEVICE_INTEGRITY"]},
+                }
+            },
+            "package_mismatch",
+        ),
+        (_play_payload(nonce="another"), "nonce_mismatch"),
+        (_play_payload(verdicts=()), "device_verdict"),
+        (_play_payload(verdicts=("MEETS_BASIC_INTEGRITY",)), "device_verdict"),
+    ],
+)
+def test_every_check_after_google_answers(mock_get_service, _bypass, payload, reason):
+    _production_mode()
+    store_nonce("n1")
+    mock_get_service.return_value.v1().decodeIntegrityToken().execute.return_value = payload
+    accepted = verify_device_integrity("header.payload.sig", "android", expected_nonce="n1")
+    assert accepted is (reason == "ok")
+    assert attestation_failure_reason.get() == reason
+
+
+@patch("services.security.debug_bypass_allowed", return_value=False)
+@patch("services.security._get_play_integrity_service")
+@pytest.mark.parametrize("nonce", ["secret-nonce", "another-secret"])
+def test_the_log_holds_googles_labels_and_no_token_or_nonce(
+    mock_get_service, _bypass, caplog, nonce
+):
+    _production_mode()
+    store_nonce("secret-nonce")
+    mock_get_service.return_value.v1().decodeIntegrityToken().execute.return_value = _play_payload(
+        nonce=nonce
+    )
+    with caplog.at_level("INFO", logger="aura_backend.security"):
+        verify_device_integrity("secret-token", "android", expected_nonce="secret-nonce")
+    assert "MEETS_DEVICE_INTEGRITY" in caplog.text
+    assert "UNRECOGNIZED_VERSION" in caplog.text
+    assert "UNLICENSED" in caplog.text
+    assert "secret" not in caplog.text
+
+
+@patch("services.security.debug_bypass_allowed", return_value=False)
+@patch("services.security._get_play_integrity_service")
+@pytest.mark.parametrize("platform", ["android", "ios"])
+def test_the_unsupported_marker_is_refused_without_asking_google(
+    mock_get_service, _bypass, platform
+):
+    """A phone that could not get a token sends this marker. It is not a token, so it costs no
+    call to Google, and its reason tells the log apart from a token Google turned down."""
+    _production_mode()
+    assert verify_device_integrity("aura_attestation_unsupported", platform) is False
+    assert attestation_failure_reason.get() == "unsupported_marker"
+    mock_get_service.assert_not_called()
