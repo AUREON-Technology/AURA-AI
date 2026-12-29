@@ -57,6 +57,22 @@ Third step, ordinary chats: raise `AURA_LLM_MAX_PROMPT_TOKENS`, with a `MAX_PROM
 5. Open the context meter: it should show the new size.
 6. Look at Claude's cost for the day in the console before and after.
 
+## After the first real session (2026-12-29)
+
+Owner: "Settings and code fix", on a second plan page. The session moved to the backup model early, and two of its messages did no work. Why, and the rule now: the amendment in ADR-089.
+
+**Owner's decision (do not re-ask):** change the settings below on `AURA-AI`, and build the code fix as a draft pull request. The daily dollar caps stay.
+
+| Setting | Why |
+|---|---|
+| Claude's `USER_TPD` | Large enough that the daily dollar cap is what stops a day, not the tokens |
+| The backup's `CONTEXT_WINDOW` and `MAX_OUTPUT_TOKENS` | They still described an old free plan, a quarter of the model's window and a very short reply |
+| The backup's `MAX_PROMPT_TOKENS` | Well under its tokens per minute, so several calls fit in one minute |
+
+**Tests:** `tests/unit/test_coding_workbench.py` repeats the failure (a spent allowance, a small backup window and a long plan request) and expects an answer from the backup.
+
+**To try:** one coding session that reads several files, then one message after Claude's allowance is spent. It should plan and work on the backup model.
+
 ## Not checked
 
 No real Claude, Groq or OpenRouter call was made, so re-use, speed and real cost are unmeasured. The refusal of a late `system` message is handled from Anthropic's documented wording and was not seen live.

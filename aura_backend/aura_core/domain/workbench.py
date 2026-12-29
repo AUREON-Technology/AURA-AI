@@ -16,6 +16,7 @@ Three properties matter, and each has a reason:
   still cannot close one.
 * **Fitted per provider.** ``conversation`` builds the prompt for the model that answers first and, beside
   it, a shorter one for each fallback that could not take it, so a failover sends less instead of failing.
+  What follows the material counts too: a long job makes the material shorter, never the prompt too large.
 
 Stdlib only: planning, execution and the kernel all use it.
 """
@@ -24,7 +25,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass, field, replace
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .context import _head_and_tail, fence_untrusted
 from .messages import STABLE_PREFIX_KEY, Conversation, Message
@@ -38,11 +39,16 @@ WORKBENCH_SHARE = 0.8
 #: When the material outgrows its room it is cut down to this much of it, not to the brim: each cut
 #: rewrites the start of the prompt, so cutting a little on every step would never re-use anything.
 _COMPACT_TO = 0.6
+#: A prompt whose job needs more than its share takes the room from the material in steps of this part of
+#: the limit, so that two jobs of nearly the same size are sent the same material, byte for byte.
+_ROOM_STEPS = 16
 #: What an old entry keeps when it is shortened, in tokens (its beginning and its end).
 _SHORT_TOKENS = 400
+#: The same when even that is too much.
+_LEAST_TOKENS = 96
 _SOURCE_CHARS = 160
-#: Tokens one entry costs beyond its text: the fence, its source and the message framing.
-_ENTRY_OVERHEAD = 48
+#: Tokens a message costs beyond its text.
+_MESSAGE_OVERHEAD = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,18 +60,20 @@ class MaterialEntry:
     tokens: int
     #: The file it shows, when it shows one. A later entry for the same file replaces it in meaning.
     path: str = ""
+    #: The part of ``tokens`` that is not the text: the fence, its source and the message framing.
+    overhead: int = 0
 
     def shortened(self, tokens: int, count: TokenCounter) -> "MaterialEntry":
         if self.tokens <= tokens:
             return self
-        chars = max(16, tokens * 3)
+        chars = max(16, (tokens - self.overhead) * 3)
         text = self.text
         for _ in range(6):
             text = _head_and_tail(self.text, chars)
-            if count(text) <= tokens or chars <= 16:
+            if count(text) + self.overhead <= tokens or chars <= 16:
                 break
             chars = max(16, chars * 3 // 4)
-        return replace(self, text=text, tokens=max(1, count(text)))
+        return replace(self, text=text, tokens=max(1, count(text)) + self.overhead)
 
 
 @dataclass(slots=True)
@@ -109,9 +117,16 @@ class Workbench:
 
     # -- filling -----------------------------------------------------------------------------
 
+    def entry(self, source: str, text: str, path: str = "") -> MaterialEntry:
+        """``text`` as an entry of this workbench, counted with the fence it is sent in: many short results
+        cost more in fences than in text."""
+        fence = fence_untrusted("", nonce=self.nonce, source=source)
+        overhead = self.count(fence) + _MESSAGE_OVERHEAD
+        return MaterialEntry(source, text, self.count(text) + overhead, path, overhead)
+
     def add(self, source: str, text: str, *, path: str = "") -> None:
         if text and text.strip():
-            self.entries.append(MaterialEntry(source, text, self.count(text) + _ENTRY_OVERHEAD, path))
+            self.entries.append(self.entry(source, text, path))
 
     def note(self, steps: Iterable[Any]) -> None:
         """Take in the results of ``steps`` that are not here yet, in the order they are met."""
@@ -154,19 +169,29 @@ class Workbench:
         view.entries.extend(self.entries[view.taken:])
         view.taken = len(self.entries)
         if sum(e.tokens for e in view.entries) > limit:
-            view.entries = _compact(view.entries, int(limit * _COMPACT_TO), self.count)
+            view.entries = _compact(view.entries, int(limit * _COMPACT_TO), self.count, self.entry)
         return tuple(view.entries)
 
     def shown(self) -> tuple[MaterialEntry, ...]:
         """The material as the first provider's prompts carry it."""
         return self.material(int(self.limit * WORKBENCH_SHARE)) if self.limit else tuple(self.entries)
 
-    def prefix(self, limit: int) -> tuple[tuple[Message, ...], int]:
-        """``(messages, tokens)``: the rules and the material, for a prompt of ``limit`` tokens."""
-        entries = self.material(int(limit * WORKBENCH_SHARE))
+    def prefix(self, limit: int, job_tokens: int = 0) -> tuple[tuple[Message, ...], int]:
+        """``(messages, tokens)``: the rules and the material, for a prompt of ``limit`` tokens of which
+        ``job_tokens`` are what follows the material.
+
+        The material's usual share leaves room for an ordinary job. A larger one takes the room it needs
+        from the material, in whole steps, so that prompts with jobs of about the same size still begin
+        with the same bytes."""
+        rules = self.rules()
+        room = int(limit * WORKBENCH_SHARE)
+        left = limit - job_tokens - self.count(rules) - 2 * _MESSAGE_OVERHEAD
+        if left < room:
+            step = max(limit // _ROOM_STEPS, 1)
+            room = left // step * step
+        entries = self.material(room) if room > 0 else ()
         if not entries:
             return (), 0
-        rules = self.rules()
         messages = [Message.system(rules, metadata={STABLE_PREFIX_KEY: True})]
         messages += [
             Message.user(
@@ -180,8 +205,10 @@ class Workbench:
     def conversation(self, *job: Message) -> Conversation:
         """The material, then ``job``: for the first provider, with a shorter one for each later provider
         whose limit is smaller."""
+        asked = sum(self.count(m.content) + _MESSAGE_OVERHEAD for m in job)
+
         def build(limit: int) -> Conversation:
-            return Conversation.of((*self.prefix(limit)[0], *job))
+            return Conversation.of((*self.prefix(limit, asked)[0], *job))
 
         if not self.limits:
             return Conversation.of(job)
@@ -190,7 +217,9 @@ class Workbench:
         return replace(build(first), per_provider=smaller)
 
 
-def _compact(entries: Sequence[MaterialEntry], room: int, count: TokenCounter) -> list[MaterialEntry]:
+def _compact(
+    entries: Sequence[MaterialEntry], room: int, count: TokenCounter, make: Callable[[str, str], MaterialEntry]
+) -> list[MaterialEntry]:
     """``entries`` within ``room`` tokens: first the file versions a later entry replaced, then the
     oldest, then (only when even that is too much) the oldest go, with one line saying how many."""
     kept = list(entries)
@@ -198,7 +227,7 @@ def _compact(entries: Sequence[MaterialEntry], room: int, count: TokenCounter) -
     latest = {e.path: i for i, e in enumerate(kept) if e.path}
     order = [i for i, e in enumerate(kept) if e.path and latest[e.path] != i]
     order += [i for i in range(len(kept)) if i not in set(order)]
-    for floor in (_SHORT_TOKENS, 48):
+    for floor in (_SHORT_TOKENS, _LEAST_TOKENS):
         for i in order:
             if total <= room:
                 return kept
@@ -213,5 +242,5 @@ def _compact(entries: Sequence[MaterialEntry], room: int, count: TokenCounter) -
         gone += 1
     if gone:
         note = f"[{gone} earlier result{'s' if gone != 1 else ''} of this session no longer fit here.]"
-        kept.insert(0, MaterialEntry("workbench", note, count(note) + _ENTRY_OVERHEAD))
+        kept.insert(0, make("workbench", note))
     return kept
