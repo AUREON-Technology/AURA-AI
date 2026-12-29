@@ -73,6 +73,8 @@ class TurnLookups:
     workbench: Any = None
     work_records: tuple[Any, ...] = ()
     finished_steps: tuple[Any, ...] = ()
+    #: ADR-090: the ``PartRunner`` of a turn that divided its task, for the ``done`` frame.
+    parts: Any = None
 
 
 def record_generated_file(ref: dict[str, Any]) -> None:

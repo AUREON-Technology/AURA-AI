@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 
@@ -39,7 +40,7 @@ from ..domain.planning import StepKind, StepStatus
 from ..execution.agentic_loop import RunBudgetGate
 from ..execution.authoring import earlier_outputs
 from ..execution.engine import ExecutionOutcome, StepEvent
-from ..llm.router import TurnBudget, turn_budget_scope
+from ..llm.router import TurnBudget, current_turn_budget, turn_budget_scope
 from ..llm.workload import workload_scope
 from ..ports.runtime import ToolContext
 from .turn_scope import turn_lookup_scope
@@ -93,6 +94,8 @@ class _Progress:
 
     report: Callable[[Mapping[str, Any]], Awaitable[None]]
     spec: PartSpec
+    #: How much of the whole task's limit is used by now, in percent.
+    used: Callable[[], int] = lambda: 0
     model: str = ""
     difficulty: str = ""
     activity: str = ""
@@ -106,7 +109,7 @@ class _Progress:
             "job": self.spec.job[:600], "why": self.spec.why, "difficulty": self.difficulty,
             "model": self.model, "files": list(self.spec.files), "activity": self.activity[:160],
             "steps_done": len(self.done), "steps_total": max(self.total, len(self.done)),
-            "tries": self.tried,
+            "tries": self.tried, "limit_percent": self.used(),
             "changed": [{"path": p, "added": a, "removed": r} for p, (a, r) in self.changed.items()],
         }})
 
@@ -162,12 +165,14 @@ class PartRunner:
     reference: Sequence[tuple[str, str]] = ()
     #: What the person's plan still allows, asked once when the task is first divided.
     tokens_left: Callable[[], Awaitable[int | None]] | None = None
+    metrics: Any = None
     seconds: float = PART_SECONDS
     agents_at_once: int = MAX_PARTS_AT_ONCE
     _allowance: int | None = None
     _used_before: int = 0
     _divided: bool = False
     _holds: int = 0
+    _ended: dict[str, int] = field(default_factory=dict)
 
     async def __call__(self, step: Any, plan: Any, progress: Any) -> str:
         return await self.work(step, plan, progress)
@@ -196,6 +201,23 @@ class PartRunner:
             return 0
         return min(100, round(100 * self.budget.cost_used_usd / self.task_limit_usd))
 
+    def summary(self) -> dict[str, Any] | None:
+        """How the divided task ended, for the person: ``None`` when no part was started."""
+        if not self._divided:
+            return None
+        return {"limit_percent": self.limit_percent(), "limit_reached": self.over_limit(), **self._ended}
+
+    def _record(self, spec: PartSpec, shown: _Progress, ended: str, seconds: float, ceiling: TurnBudget) -> None:
+        """One line and one count per part. Prices stay with the operator."""
+        self._ended[ended] = self._ended.get(ended, 0) + 1
+        logger.info("a part of a divided task ended", extra={
+            "turn_id": self.turn_id, "outcome": ended, "difficulty": spec.difficulty.value,
+            "model": shown.model, "tries": shown.tried, "files": len(spec.files), "seconds": round(seconds, 1),
+            "tokens": ceiling.usage.charged_tokens, "cost_usd": round(ceiling.cost_used_usd, 4),
+        })
+        if self.metrics is not None:
+            self.metrics.agent_parts_total.labels(difficulty=spec.difficulty.value, outcome=ended).inc()
+
     def _room(self) -> bool:
         if self._allowance is None:
             return True
@@ -214,15 +236,22 @@ class PartRunner:
         if not self._room():
             raise PartFailed("not started: too little of the person's token allowance is left for another "
                              "agent. Do what is most important of it yourself, and say what is left.")
-        shown = _Progress(progress, spec)
+        shown = _Progress(progress, spec, self.limit_percent)
         ceiling = TurnBudget(
             max_cost_usd=self.task_limit_usd * _LIMIT_SHARE, max_generations=4, parent=self.budget,
         )
         self._holds += HOLD_TOKENS
+        started, ended = time.monotonic(), "stopped"
         try:
-            return await self._tries(step, plan, spec, shown, ceiling)
+            report = await self._tries(step, plan, spec, shown, ceiling)
+            ended = "done"
+            return report
+        except PartFailed as exc:
+            ended = "stopped" if exc.reason == FailureKind.PART_STOPPED.value else "failed"
+            raise
         finally:
             self._holds -= HOLD_TOKENS
+            self._record(spec, shown, ended, time.monotonic() - started, ceiling)
 
     async def _tries(self, step: Any, plan: Any, spec: PartSpec, shown: _Progress, ceiling: TurnBudget) -> str:
         rating: Difficulty | None = spec.difficulty
@@ -301,10 +330,15 @@ class PartRunner:
             write_paths=frozenset(spec.files), deadline_s=self.seconds,
         )
         budget = TurnBudget(max_generations=2, max_engine_generations=_GENERATIONS, parent=ceiling)
+        if self.budget.max_engine_generations:
+            # A helper has its own number of calls, on top of the main agent's: it must not use up the ones
+            # the main agent needs to join the parts.
+            self.budget.max_engine_generations += _GENERATIONS
+        # Who does this part is already decided: what would sort the models another way is dropped.
+        hint = replace(self.hint, assigned=tuple(names), pool=None, strict_pool=False, needs_reasoning=False,
+                       min_context=0)
         try:
-            with turn_lookup_scope() as lookups, turn_budget_scope(budget), workload_scope(
-                replace(self.hint, assigned=tuple(names))
-            ):
+            with turn_lookup_scope() as lookups, turn_budget_scope(budget), workload_scope(hint):
                 lookups.workbench = bench = self.bench_for(names)
                 outcome = await self._run(step, plan, spec, shown, child, bench, earlier)
                 if outcome is None:
@@ -352,6 +386,9 @@ class PartRunner:
                 # instruction the person sent is the main agent's, so nothing is taken here.
                 await self.turns.hold(user, self.turn_id)
             shown.take(event)
+            answered = current_turn_budget()
+            if answered is not None and answered.served_by:
+                shown.model = self.label(answered.served_by)
             await shown.show()
 
         return await self.loop.run(

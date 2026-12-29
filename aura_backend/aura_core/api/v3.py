@@ -22,6 +22,7 @@ from dataclasses import replace
 import json
 import os
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, AsyncIterator, Literal, Mapping
 
 from ..domain.errors import (
@@ -637,6 +638,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         return reservation, replace(
             turn, on_tokens=count_tokens, admit_child=admit_child,
             on_coding_tokens=plans.coding_hook(workspace_id, user, period),
+            coding_tokens_left=partial(plans.coding_tokens_left, workspace_id, user),
             plan_charge={"workspace_id": workspace_id, "period": period},
         )
 
@@ -2917,6 +2919,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: taken, and sending the same id again does not steer twice.
         instruction_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
 
+    class StopPartRequest(BaseModel):
+        step_id: str = Field(min_length=1, max_length=120)
+        #: Only the turn answering in this session. A step's id is only unique within one turn, so the app
+        #: always sends it.
+        session_id: str | None = Field(default=None, min_length=1, max_length=200)
+
     async def _audit_control(request: Request, caller: Principal, action: str, detail: dict[str, Any]) -> None:
         try:
             await container.audit.record(AuditEvent(
@@ -2972,6 +2980,23 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "one_session": payload.session_id is not None})
         return JSONResponse(content={
             "redirected": n > 0 or sent["published"], "turns_redirected": n,
+            "scope": "all_workers" if sent["published"] else "this_process"})
+
+    @router.post("/agents/stop-part")
+    async def stop_part(
+        request: Request, payload: StopPartRequest, caller: Principal = Depends(principal),
+    ) -> JSONResponse:
+        """Stop one helper of a task divided between agents (ADR-090). The others go on, and the main
+        agent carries on knowing that the person stopped this part. ``step_id`` is the part's own step
+        in the turn's frames. Idempotent; a part that has ended is left as it is."""
+        _refuse_service_key(caller, "stop a part of a person's task")
+        sent = await container.kernel.active_turns.signal(
+            caller.user_id.value, "stop_part", payload.step_id, session_id=payload.session_id)
+        n = sent["local"]
+        await _audit_control(request, caller, "agents.stop_part", {
+            "parts_stopped": n, "published": sent["published"], "one_session": payload.session_id is not None})
+        return JSONResponse(content={
+            "stopped": n > 0 or sent["published"], "parts_stopped": n,
             "scope": "all_workers" if sent["published"] else "this_process"})
 
     @router.get("/host/folders")

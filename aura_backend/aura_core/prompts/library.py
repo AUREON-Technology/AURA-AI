@@ -420,7 +420,7 @@ Write the updated summary as compact prose. No preamble.""",
     ),
     PromptTemplate(
         id="task.plan_decomposition",
-        version="1.6.0",
+        version="1.7.0",
         description="Decompose a goal into a dependency-ordered step list.",
         tags=("task", "planning"),
         variables=variables(
@@ -429,6 +429,7 @@ Write the updated summary as compact prose. No preamble.""",
             ("max_steps", "Upper bound on step count."),
             ("authoring", "Set for a persona that writes files through generate steps (ADR-062).",
              False),
+            ("dividing", "Set when parts of the goal may be given to helper agents (ADR-090).", False),
         ),
         # The JSON example below shows one concrete step, not a schema -- a production incident
         # on the self-hosted CPU model (qwen2.5:3b) showed why that distinction matters. The
@@ -478,7 +479,24 @@ Rules:
   put "${sN.output}" in its instructions, so its writer sees the file as it is now.
   Never put file contents in a plan. A generate step is only for files: to summarise, explain or
   answer in text, use a respond step (or just answer), never a generate step with no path.
-{{/authoring}}
+{{/authoring}}{{#dividing}}- You lead helper agents. "delegate" is also a valid kind on this turn: it gives one part of the goal
+  to a helper. Up to three helpers work at the same time, and one goal may have six parts at most.
+  Delegate only when at least two sizeable parts need nothing from each other and share no file.
+  Otherwise delegate nothing: a small goal, one file, or work where each piece builds on the last is
+  done sooner and better by you alone.
+  A delegate step's arguments are {"job": "<what to do>", "files": ["<path>"], "difficulty": "<rating>",
+  "why": "<the reason for the rating, in a few words, in the language of the goal>"}.
+  "job": everything the helper needs, because it sees neither this conversation nor the other parts:
+  what to build, the names and data shapes it must use, which existing file to follow, what to report.
+  "files": every file the helper may write, new or existing, as paths from the workspace root. No file
+  may be in two parts. Leave it empty for a helper that only reads and reports.
+  "difficulty": simple (find or summarise something, a small edit with clear instructions), reading (easy,
+  but a lot to read), medium (new code or tests that follow an example), hard (an unclear cause, several
+  rules at once, security or data changes).
+  Plan in this order: your own steps for what the parts share, such as common names or a file that two of
+  them would need; the delegate steps; then your own steps that join the parts and run the tests. Helpers
+  cannot run commands, commit or push, so never ask them to.
+{{/dividing}}
 Respond with JSON only. This example shows the shape for one tool step -- substitute your own
 id/kind/description/tool/arguments/depends_on for each step in your actual plan, do not copy
 these values:
@@ -489,6 +507,25 @@ A second step consuming the first step's result would look like:
 {"id": "s2", "kind": "tool", "description": "Save the expense cap to notes.txt",
  "tool": "write_file", "arguments": {"path": "notes.txt", "content": "${s1.output}"},
  "depends_on": ["s1"]}""",
+    ),
+    PromptTemplate(
+        id="task.part_report",
+        version="1.0.0",
+        description="A helper agent's report on its part of a coding task (ADR-090).",
+        tags=("task", "engineer"),
+        variables=variables(("job", "The part the helper was given.")),
+        body="""You have just finished one part of a larger coding task. Report to the agent that gave it to you. It
+saw none of what you read, and it now joins your part with the others and runs the tests.
+
+Your part was:
+{{job}}
+
+Say, in under 250 words:
+- what you did, or what you found out if you were asked to find something;
+- the names, signatures, routes and data shapes the other parts must match, exactly as they are written;
+- what you left undone, assumed or are unsure of.
+
+Plain text. No greeting, no file contents, and nothing you did not do or see.""",
     ),
     PromptTemplate(
         id="task.author_file",

@@ -1,0 +1,191 @@
+"""A coding turn whose task is divided between agents, from the request to the last frame (ADR-090).
+
+The kernel, planner, agent loop, tools, policy and router are the container's own; the models are scripted."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+import pytest
+
+from aura_core.domain.parts import PART_OWN_TOOLS
+from aura_core.llm.providers.echo import ScriptedTurn
+from aura_core.llm.workload import current_workload
+
+from ._loop_harness import (
+    ENGINEER, PARTS_ENV, PLAN_MARKER, PYTEST, collect_stream, engineer_turn, frames_of, make_container, ready_engineer,
+    script_every_model, tool_step, write_step,
+)
+
+DIVIDING = "You lead helper agents"
+SHOW = tool_step("s3", "run_command", "Run the tests", {"command": "cat a.py b.py; " + PYTEST + " --version"}, ["s1", "s2"])
+
+
+def part_step(step_id: str, job: str, *files: str, difficulty: str = "simple", after: tuple[str, ...] = ()) -> dict:
+    return {"id": step_id, "kind": "delegate", "description": f"Part {job}", "depends_on": list(after),
+            "arguments": {"job": job, "files": list(files), "difficulty": difficulty, "why": "small"}}
+
+
+@dataclass
+class Models:
+    """``main``: the main agent's plans, in order (the last repeats). ``parts``: job -> the helper's plan."""
+
+    main: list[list[dict[str, Any]]]
+    parts: dict[str, list[dict[str, Any]]]
+    main_prompts: list[str] = field(default_factory=list)
+    part_prompts: list[tuple[tuple[str, ...], str]] = field(default_factory=list)
+    answers: list[str] = field(default_factory=list)
+
+    def turn(self, request: Any) -> ScriptedTurn:
+        prompt, assigned = request.conversation.last_user_message.content, current_workload().assigned
+        if assigned:
+            self.part_prompts.append((assigned, prompt))
+            if PLAN_MARKER not in prompt:
+                return ScriptedTurn(text=f"Report from {assigned[0]}: done, VALUE is the name to use.")
+            steps = next(s for job, s in self.parts.items() if f"Your part:\n{job}" in prompt)
+            return ScriptedTurn(text=json.dumps({"steps": steps}))
+        if PLAN_MARKER in prompt:
+            self.main_prompts.append(prompt)
+            return ScriptedTurn(text=json.dumps({"steps": self.main[min(len(self.main_prompts), len(self.main)) - 1]}))
+        self.answers.append("\n".join(str(m.content) for m in request.conversation.messages))
+        return ScriptedTurn(text="All joined.")
+
+
+TWO = [part_step("s1", "job-a", "a.py"), part_step("s2", "job-b", "b.py", difficulty="medium"), SHOW]
+PARTS = {"job-a": [write_step("s1", "a.py", "A = 1\n")], "job-b": [write_step("s1", "b.py", "B = 2\n")]}
+
+
+@pytest.fixture
+def divided(monkeypatch: pytest.MonkeyPatch):
+    made: list[Any] = []
+
+    async def start(models: Models, **env: str) -> Any:
+        container = make_container(monkeypatch, **{**PARTS_ENV, **env})
+        made.append(container)
+        await ready_engineer(container)
+        script_every_model(container, models.turn)
+        return container
+
+    return start
+
+
+def last_of(frames: list[Any], step_id: str) -> dict[str, Any]:
+    return [f for f in frames_of(frames, "step") if f["step_id"] == step_id][-1]
+
+
+async def test_two_parts_are_done_by_two_models_and_joined_by_the_main_agent(divided: Any) -> None:
+    models = Models([TWO], PARTS)
+    container = await divided(models)
+    frames = await collect_stream(container, engineer_turn("Add a.py and b.py"))
+    done = frames_of(frames, "done")[0]
+    assert done["stopped_early"] is None and [s["status"] for s in done["plan_summary"]] == ["succeeded"] * 3
+    assert done["parts"]["done"] == 2 and done["parts"]["limit_reached"] is False
+    a, b = last_of(frames, "s1")["part"], last_of(frames, "s2")["part"]
+    assert (a["model"], b["model"]) == ("Small", "Mid")
+    assert a["changed"] == [{"path": "a.py", "added": 1, "removed": 0}]
+    # The main agent ran its command after both parts, and read their reports, not their work.
+    assert "A = 1" in json.dumps(last_of(frames, "s3"))
+    assert len(models.main_prompts) == 1 and DIVIDING in models.main_prompts[0]
+    assert "Report from small" in models.answers[-1] and "Report from mid" in models.answers[-1]
+    assert "".join(f["text"] for f in frames_of(frames, "token")).strip() == "All joined."
+
+
+async def test_the_same_turn_without_streaming(divided: Any) -> None:
+    models = Models([TWO], PARTS)
+    container = await divided(models)
+    result = await container.kernel.run(engineer_turn("Add a.py and b.py"))
+    assert result.text == "All joined." and len(models.part_prompts) == 4
+
+
+async def test_nobody_elses_turn_changes(divided: Any) -> None:
+    models = Models([[write_step("s1", "a.py", "A = 1\n")]], {})
+    container = await divided(models, PARALLEL_AGENTS_TEST_ACCOUNTS="someone-else")
+    frames = await collect_stream(container, engineer_turn("Add a.py"))
+    assert models.main_prompts and all(DIVIDING not in p for p in models.main_prompts)
+    assert frames_of(frames, "done")[0]["parts"] is None
+    for name in PART_OWN_TOOLS:
+        assert f"- {name}" not in models.main_prompts[0]
+
+
+@pytest.mark.parametrize("change", [
+    {"unattended": True}, {"pinned_model": "big"}, {"require_local": True}, {"delegation_depth": 1},
+    {"agent": "orchestrator"},
+])
+async def test_turns_that_are_never_divided(divided: Any, change: dict[str, Any]) -> None:
+    container = await divided(Models([TWO], PARTS))
+    kernel, turn = container.kernel, engineer_turn()
+    tools = await kernel._tool_declarations(turn)
+    assert await kernel._may_divide(turn, tools)
+    assert not await kernel._may_divide(replace(turn, **change), tools)
+    assert not await kernel._may_divide(turn, [t for t in tools if "write" not in t["name"] and "edit" not in t["name"]])
+
+
+async def test_not_on_the_persons_own_computer(divided: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    container = await divided(Models([TWO], PARTS))
+
+    async def yes(_context: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(container.tools, "runs_on_user_machine", yes)
+    turn = engineer_turn()
+    assert not await container.kernel._may_divide(turn, await container.kernel._tool_declarations(turn))
+
+
+async def test_the_main_agent_is_not_offered_the_helpers_own_tools(divided: Any) -> None:
+    container = await divided(Models([TWO], PARTS))
+    turn = engineer_turn()
+    offered = {t["name"] for t in await container.kernel._tool_declarations(turn)}
+    assert not offered & PART_OWN_TOOLS
+    assert PART_OWN_TOOLS <= {t["name"] for t in await container.kernel._part_tools(turn)}
+
+
+async def test_one_part_is_only_overhead_so_the_main_agent_does_it(divided: Any) -> None:
+    models = Models([[part_step("s1", "job-a", "a.py")], [write_step("s1", "a.py", "A = 1\n")]], PARTS)
+    container = await divided(models)
+    frames = await collect_stream(container, engineer_turn("Add a.py"))
+    assert not models.part_prompts and frames_of(frames, "done")[0]["parts"] is None
+    assert DIVIDING in models.main_prompts[0] and DIVIDING not in models.main_prompts[1]
+
+
+async def test_a_part_that_fails_twice_is_done_by_the_main_agent(divided: Any) -> None:
+    models = Models(
+        [TWO, [write_step("s1", "a.py", "A = 3\n"), tool_step("s2", "run_command", "Run", {"command": "cat a.py b.py; " + PYTEST + " --version"}, ["s1"])]],
+        {**PARTS, "job-a": [write_step("s1", "not-mine.py", "x\n")]},
+    )
+    container = await divided(models)
+    frames = await collect_stream(container, engineer_turn("Add a.py and b.py"))
+    done = frames_of(frames, "done")[0]
+    assert done["parts"]["failed"] == 1 and done["parts"]["done"] == 1
+    replanned = models.main_prompts[1]
+    assert "not finished" in replanned and DIVIDING not in replanned
+    assert done["stopped_early"] is None
+    shown = json.dumps([f for f in frames_of(frames, "step") if f.get("tool") == "run_command"][-1])
+    assert "A = 3" in shown and "B = 2" in shown
+
+
+async def test_the_limit_ends_the_turn_with_what_is_ready_and_a_word_for_it(divided: Any) -> None:
+    models = Models([TWO], PARTS)
+    container = await divided(models, PARALLEL_AGENTS_TASK_LIMIT_USD="0.05",
+                              PROVIDER_SMALL_COST_INPUT="1", PROVIDER_SMALL_COST_OUTPUT="1")
+    frames = await collect_stream(container, engineer_turn("Add a.py and b.py"))
+    done = frames_of(frames, "done")[0]
+    assert done["stopped_early"] == "task_limit"
+    assert done["parts"]["limit_reached"] is True and done["parts"]["limit_percent"] == 100
+    assert not [f for f in frames_of(frames, "step") if f.get("tool") == "run_command"]
+
+
+async def test_plan_mode_shows_the_parts_and_waits(divided: Any) -> None:
+    models = Models([TWO], PARTS)
+    container = await divided(models)
+    turn = engineer_turn("Add a.py and b.py", plan_mode="review")
+    held = frames_of(await collect_stream(container, turn), "done")[0]
+    assert not models.part_prompts
+    calls = held["pending_tool_calls"]
+    assert [c["tool"] for c in calls] == ["delegate", "delegate", "run_command"]
+    assert calls[0]["headline"] == "Another agent: job-a" and "permission_lock" not in calls[0]
+    frames = await collect_stream(container, replace(
+        turn, message="go", plan_mode=None, approval_ids=tuple(c["approval_id"] for c in calls)))
+    done = frames_of(frames, "done")[0]
+    assert done["parts"]["done"] == 2 and last_of(frames, "s1")["part"]["model"] == "Small"

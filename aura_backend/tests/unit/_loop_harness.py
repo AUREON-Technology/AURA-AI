@@ -105,6 +105,29 @@ def make_container(monkeypatch: Any, **env: str) -> Container:
     return Container(load_settings(refresh=True, validate=False))
 
 
+#: Three more scripted models to give parts of a divided task to (ADR-090): ``small`` and ``mid`` are ones
+#: only a person, or the table, can pick; ``big`` is an ordinary one.
+PARTS_ENV = {
+    "LLM_PROVIDERS": "echo,big", "PICKER_MODELS": "small,mid",
+    "PROVIDER_ECHO_KIND": "echo", "PROVIDER_ECHO_CONTEXT_WINDOW": "32768",
+    "PROVIDER_BIG_KIND": "echo", "PROVIDER_BIG_CONTEXT_WINDOW": "32768", "PROVIDER_BIG_LABEL": "Big One",
+    "PROVIDER_ECHO_IS_LOCAL": "true", "PROVIDER_BIG_IS_LOCAL": "true",
+    **{f"PROVIDER_{n}_{k}": v for n in ("SMALL", "MID") for k, v in (
+        ("LIKE", "echo"), ("MODEL", f"{n.lower()}-1"), ("CONTEXT_WINDOW", "32768"), ("LABEL", n.title()))},
+    "LLM_MAX_PROMPT_TOKENS": "16000",
+    "PARALLEL_AGENTS_TEST_ACCOUNTS": "loop-engineer", "PARALLEL_AGENTS_SIMPLE": "small",
+    "PARALLEL_AGENTS_READING": "small", "PARALLEL_AGENTS_MEDIUM": "mid", "PARALLEL_AGENTS_HARD": "big",
+}
+
+
+def script_every_model(container: Container, next_turn: Any) -> None:
+    """Have every configured model answer with ``next_turn``."""
+    for name in ("echo", "big", "small", "mid"):
+        provider = container.router.get(name)
+        if provider is not None:
+            provider._next_turn = next_turn
+
+
 async def ready_engineer(container: Container) -> Any:
     """Start the container, record the Engineer's consent, return its scripted echo provider."""
     await container.startup()

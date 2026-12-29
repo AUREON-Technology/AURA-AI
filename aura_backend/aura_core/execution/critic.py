@@ -140,6 +140,12 @@ def _paths_in(arguments: Mapping[str, Any]) -> list[str]:
 
 
 def _changes_code(step: PlanStep) -> bool:
+    if step.kind is StepKind.DELEGATE:
+        # A helper writes the files its part names (ADR-090), and cannot run the tests itself.
+        return any(
+            "." in p and "." + p.rsplit(".", 1)[-1].lower() in _CODE_SUFFIXES
+            for p in map(str, (step.arguments or {}).get("files") or ())
+        )
     if step.kind is not StepKind.TOOL or step.tool not in CODE_CHANGE_TOOLS:
         return False
     paths = _paths_in(step.arguments or {})

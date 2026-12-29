@@ -866,6 +866,11 @@ class Metrics:
         # -- agent task queue (KAN-198) ------------------------------------------------
         # ``status`` is a TaskStatus and ``error_kind`` the recorded ``error.kind`` ("" when there
         # is none); the queue maps anything outside its known set to "other", so both are bounded.
+        #: ADR-090: parts of divided coding tasks (``done``, ``failed``, ``stopped``).
+        self.agent_parts_total = self._counter(
+            "agent_parts_total", "Parts of divided coding tasks by rating and outcome.",
+            ("difficulty", "outcome"),
+        )
         self.agent_tasks_total = self._counter(
             "agent_tasks_total", "Agent tasks by terminal status and error kind.",
             ("status", "error_kind"),

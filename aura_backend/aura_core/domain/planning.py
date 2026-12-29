@@ -59,6 +59,9 @@ class StepKind(str, enum.Enum):
     REFLECT = "reflect"
     VERIFY = "verify"
     RESPOND = "respond"
+    #: One part of a coding task, given to a helper agent (ADR-090, ``domain/parts.py``). Only planned on
+    #: a turn that may divide its task; the kernel's handler runs the helper.
+    DELEGATE = "delegate"
 
     def __str__(self) -> str:
         return self.value
@@ -208,6 +211,9 @@ class Plan:
     #: The planner was told to author files as ``generate`` + ``write_file`` steps (ADR-062): an
     #: Engineer turn with a file author wired. Carried so every replan is told the same.
     authoring: bool = False
+    #: The planner may give parts to helper agents (ADR-090). Carried so a replan may still do so, as long
+    #: as no part has failed.
+    dividing: bool = False
 
     def __post_init__(self) -> None:
         ids = [s.id for s in self.steps]

@@ -29,25 +29,16 @@ from aura_core.domain.llm import DataClassification
 from aura_core.llm.workload import current_workload
 from aura_core.ports.runtime import ToolContext
 
-from ._loop_harness import CAPS, ENGINEER, PLAN_MARKER, make_container, ready_engineer, tool_step, write_step
+from ._loop_harness import (
+    CAPS, ENGINEER, PARTS_ENV, PLAN_MARKER, make_container, ready_engineer, script_every_model, tool_step,
+    write_step,
+)
 
 #: A kind without a handler of its own stands in for the part's step.
 PART = StepKind.VERIFY
 TURN = "turn-1"
 TABLE = PartModels({Difficulty.SIMPLE: ("small",), Difficulty.MEDIUM: ("mid",), Difficulty.HARD: ("big",)})
-REPORT = "REPORT-PROMPT"
-
-
-class _Prompts:
-    """The real library, plus the report prompt."""
-
-    def __init__(self, real: Any) -> None:
-        self._real = real
-
-    def render(self, name: str, values: Any = None) -> Any:
-        if name == "task.part_report":
-            return SimpleNamespace(text=f"{REPORT} {values['job']}")
-        return self._real.render(name, values)
+REPORT = "You have just finished one part"
 
 
 @dataclass
@@ -84,7 +75,7 @@ class World:
             allowed_tools=frozenset(t["name"] for t in tools) - PART_OWN_TOOLS, metadata={"session_id": "s-1"})
         given: dict[str, Any] = dict(
             planner=c.planner, loop=c.agentic_executor, author=c.file_author, router=c.router,
-            prompts=_Prompts(c.prompts), turns=c.kernel.active_turns, models=TABLE, context=self.context,
+            prompts=c.prompts, turns=c.kernel.active_turns, models=TABLE, context=self.context,
             gate=self.gate, budget=self.budget, hint=WorkloadHint(workload=WorkloadClass.ENGINEER),
             tools=tools, capabilities=CAPS, turn_id=TURN,
             message="Add an orders export", task_limit_usd=1.0, label=str.upper)
@@ -115,10 +106,10 @@ class World:
 
 @pytest.fixture
 async def world(monkeypatch: pytest.MonkeyPatch):
-    container = make_container(monkeypatch, PARALLEL_AGENTS_TEST_ACCOUNTS="someone", PARALLEL_AGENTS_MEDIUM="echo")
-    echo = await ready_engineer(container)
+    container = make_container(monkeypatch, **PARTS_ENV)
+    await ready_engineer(container)
     w = World(container)
-    echo._next_turn = w.turn
+    script_every_model(container, w.turn)
     yield w
     await container.shutdown()
 
@@ -342,11 +333,11 @@ async def test_a_pause_holds_a_helper_before_its_next_step(world: World) -> None
         turns.pause_user(ENGINEER.value)
         return turn(request)
 
-    world.container.router.get("echo")._next_turn = pausing
+    script_every_model(world.container, pausing)
     running = asyncio.ensure_future(world.run(runner, part("job-a", "a.py")))
     await held.wait()
     await asyncio.sleep(0.05)
     assert not running.done() and "A = 1" not in await world.read("a.py")
-    world.container.router.get("echo")._next_turn = turn
+    script_every_model(world.container, turn)
     turns.resume_user(ENGINEER.value)
     assert (await running).succeeded
