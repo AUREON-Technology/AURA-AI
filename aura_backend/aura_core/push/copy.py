@@ -47,6 +47,10 @@ _COPY: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("AURA", "A code session has failed."),
         "ar": ("AURA", "جلسة كود فشلت."),
     },
+    "test": {
+        "en": ("AURA", "Alerts work on this phone."),
+        "ar": ("AURA", "التنبيهات شغالة على الموبايل ده."),
+    },
 }
 
 

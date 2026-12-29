@@ -972,6 +972,12 @@ class Metrics:
             multiprocess_mode="livemax",
         )
 
+        self.push_sends = self._counter(
+            "push_sends_total",
+            "Push alerts handed to the push service, one per device and attempt (ADR-060). ``kind`` is the "
+            "alert type and ``outcome`` is delivered, invalid_token or error, both fixed sets.",
+            ("kind", "outcome"),
+        )
         self.model_drift_active = self._gauge(
             "model_drift_active",
             "1 while the hourly model monitor reports drift for this model and metric, else 0 (ADR-052).",

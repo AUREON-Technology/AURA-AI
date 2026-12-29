@@ -1,18 +1,22 @@
 """Tell a person's registered phones that something needs them (ADR-060).
 
-Used for one thing today: a turn is waiting for their approval. The message is generic on purpose
-(see ``domain/push.py``); with ``include_detail`` the held action's one-line headline is added, which
-the operator must opt into because it will be shown on a lock screen.
+The message is generic on purpose (see ``domain/push.py``); with ``include_detail`` the held
+action's one-line headline is added, which the operator must opt into because it will be shown on a
+lock screen.
+
+A send that fails for a passing reason is tried once more, a moment later and in the background, so
+the turn or request that raised the alert never waits for it. Every outcome is counted.
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import datetime, timezone
 from typing import Any, Callable
 
 from ..domain.notifications import NotificationKind, NotificationSettings
-from ..domain.push import MAX_TOKEN_CHARS, PLATFORMS, PushDevice, PushMessage
+from ..domain.push import MAX_TOKEN_CHARS, PLATFORMS, PushDevice, PushMessage, PushOutcome
 from ..observability.logging import get_logger
 from ..ports.push import PushDeviceStore, PushSender
 from ..text.language import normalize_language
@@ -26,9 +30,22 @@ SESSION_KINDS = ("local", "ide", "cloud", "agent_run")
 
 logger = get_logger("push")
 
-#: One approval push per user per this many seconds: a turn that holds five calls, or two turns
-#: finishing together, is one nudge, not a burst.
+#: One approval push per session (or build) per this many seconds: a turn that holds five calls is one
+#: nudge, not a burst. Another session's approval is its own nudge.
 MIN_INTERVAL_S = 20.0
+
+#: How long an approval alert is worth delivering when the caller names no hold window: a chat turn's
+#: hold lasts an hour (``execution/confirmations.py``).
+APPROVAL_TTL_S = 3600
+
+#: One attempt's limit, and the pause before the only other one.
+SEND_TIMEOUT_S = 10.0
+RETRY_DELAY_S = 3.0
+
+#: A test alert is for the person looking at the phone: at most one per device in this many seconds,
+#: and not worth delivering minutes later.
+TEST_INTERVAL_S = 10.0
+TEST_TTL_S = 120
 
 #: How long the app's last-seen display language is kept (KAN-335). Refreshed by every request that
 #: carries ``X-Client-Language``, so a person who still uses the app never loses it.
@@ -41,6 +58,7 @@ class PushNotifier:
         clock: Callable[[], float] = time.monotonic, metrics: Any = None,
         settings: Any = None, wall_clock: Callable[[], datetime] | None = None,
         session_resolver: Any = None, language_cache: Any = None,
+        send_timeout_s: float = SEND_TIMEOUT_S, retry_delay_s: float = RETRY_DELAY_S,
     ) -> None:
         self._store = store
         self._sender = sender
@@ -49,6 +67,11 @@ class PushNotifier:
         self._metrics = metrics
         self._last: dict[str, float] = {}
         self._last_reply: dict[str, float] = {}
+        self._last_test: dict[str, float] = {}
+        self._send_timeout_s = send_timeout_s
+        self._retry_delay_s = retry_delay_s
+        #: Second attempts under way, held so none is collected mid-flight.
+        self._retries: set[asyncio.Task] = set()
         #: The person's notification settings (kinds, push switch, quiet hours). Without a store,
         #: every push is allowed -- the behaviour before settings were consulted.
         self._settings = settings
@@ -144,10 +167,22 @@ class PushNotifier:
                 logger.warning("could not tell the session kind; sending a local approval push", exc_info=False)
         return "local", ""
 
+    def _too_soon(self, seen: dict[str, float], key: str, interval_s: float) -> bool:
+        """Whether ``key`` was let through less than ``interval_s`` ago; otherwise it is let through now."""
+        now = self._clock()
+        last = seen.get(key)
+        if last is not None and now - last < interval_s:
+            return True
+        seen[key] = now
+        if len(seen) > 5000:  # bounded: forget the oldest half
+            for old in sorted(seen, key=seen.get)[:2500]:
+                seen.pop(old, None)
+        return False
+
     async def notify_approval_needed(self, user_id: str, *, headline: str = "", turn_id: str = "",
                                      session_id: str = "", task_id: str = "", session_kind: str = "",
                                      link_id: str = "", run_id: str = "", agent_id: str = "",
-                                     language: str | None = None) -> int:
+                                     language: str | None = None, ttl_s: int | None = None) -> int:
         """Push "something is waiting for you" to the user's devices; how many accepted it. Never
         raises: a push is a nicety and must not break the turn that triggered it.
 
@@ -157,19 +192,17 @@ class PushNotifier:
 
         ``language`` (``ar``/``en``, KAN-335) picks the words; without one the person's last-seen app
         language is used, else English. The headline
-        added by ``include_detail`` is the held action's own text and is never translated."""
+        added by ``include_detail`` is the held action's own text and is never translated.
+
+        ``ttl_s`` is how long the call is held: an alert that could only arrive later is not sent."""
         if self._sender is None:
             return 0
         if not await self._allowed(user_id, NotificationKind.APPROVAL_PENDING):
             return 0
-        now = self._clock()
-        last = self._last.get(user_id)
-        if last is not None and now - last < MIN_INTERVAL_S:
+        # What the person would open: the build, the paused run or the session that waits.
+        subject = task_id or run_id or session_id
+        if self._too_soon(self._last, f"{user_id}:{subject}", MIN_INTERVAL_S):
             return 0
-        self._last[user_id] = now
-        if len(self._last) > 5000:  # bounded: forget the oldest half
-            for key in sorted(self._last, key=self._last.get)[:2500]:
-                self._last.pop(key, None)
         title, body = push_text("approval_needed", await self._language_for(user_id, language))
         if self._detail and headline.strip():
             body = " ".join(headline.split())[:100]
@@ -184,7 +217,9 @@ class PushNotifier:
             data["agent_id"] = agent_id
         if task_id:  # a held task: the tap opens that task, not a chat session (WP-06, INT-001)
             data["task_id"] = task_id
-        message = PushMessage(title=title, body=body, collapse_key="approval", data=data)
+        message = PushMessage(
+            title=title, body=body, collapse_key=f"approval-{subject}" if subject else "approval", data=data,
+            ttl_s=max(60, int(ttl_s or APPROVAL_TTL_S)))
         return await self._deliver(user_id, message)
 
     async def notify_agent_paused(self, user_id: str, *, agent_id: str, language: str | None = None) -> int:
@@ -230,14 +265,8 @@ class PushNotifier:
         try:
             if not await self._allowed(user_id, NotificationKind.CHAT_REPLY):
                 return 0
-            key, now = f"{user_id}:{session_id}", self._clock()
-            last = self._last_reply.get(key)
-            if last is not None and now - last < MIN_INTERVAL_S:
+            if self._too_soon(self._last_reply, f"{user_id}:{session_id}", MIN_INTERVAL_S):
                 return 0
-            self._last_reply[key] = now
-            if len(self._last_reply) > 5000:
-                for old in sorted(self._last_reply, key=self._last_reply.get)[:2500]:
-                    self._last_reply.pop(old, None)
             title, body = push_text("chat_reply", await self._language_for(user_id, language))
             message = PushMessage(
                 title=title, body=body, collapse_key=f"reply-{session_id}",
@@ -248,8 +277,9 @@ class PushNotifier:
             return 0
 
     async def notify_session_event(self, user_id: str, *, kind: str, session_id: str, link_id: str = "",
-                                   language: str | None = None) -> int:
-        """Push that a phone-linked IDE session finished or failed -- generic words, ids only. Never raises."""
+                                   session_kind: str = "ide", language: str | None = None) -> int:
+        """Push that a code session finished or failed -- generic words, ids only. ``session_kind`` is
+        ``ide`` for a phone-linked IDE session (with its ``link_id``) or ``cloud``. Never raises."""
         if self._sender is None:
             return 0
         try:
@@ -262,24 +292,79 @@ class PushNotifier:
                 await self._language_for(user_id, language))
             message = PushMessage(
                 title=title, body=body, collapse_key=f"session-{session_id}",
-                data={"type": kind, "session_id": session_id, "link_id": link_id, "session_kind": "ide"},
+                data={"type": kind, "session_id": session_id, "session_kind": session_kind,
+                      **({"link_id": link_id} if link_id or session_kind == "ide" else {})},
             )
             return await self._deliver(user_id, message)
         except Exception:  # noqa: BLE001
             return 0
 
+    async def send_test(self, user_id: str, device_id: str, *, language: str | None = None) -> str:
+        """Send one alert to one of the person's own devices because they asked for it on that device.
+
+        Answers what happened: ``sent``, ``off`` (this server sends no pushes), ``not_registered``,
+        ``too_soon`` or ``failed``. The person's switches and quiet hours do not apply: they are
+        looking at the phone. Never raises."""
+        if self._sender is None:
+            return "off"
+        try:
+            device = next((d for d in await self._store.for_user(user_id) if d.device_id == device_id), None)
+            if device is None:
+                return "not_registered"
+            if self._too_soon(self._last_test, f"{user_id}:{device_id}", TEST_INTERVAL_S):
+                return "too_soon"
+            title, body = push_text("test", await self._language_for(user_id, language))
+            message = PushMessage(title=title, body=body, collapse_key="test", data={"type": "test"}, ttl_s=TEST_TTL_S)
+            outcome = await self._attempt(device, message)
+            if outcome.status == "error" and outcome.retryable:
+                outcome = await self._attempt(device, message)
+        except Exception:  # noqa: BLE001
+            logger.warning("test push failed", exc_info=False)
+            return "failed"
+        # A dead token was just forgotten: the app registers again and the next try works.
+        return {"delivered": "sent", "invalid_token": "not_registered"}.get(outcome.status, "failed")
+
+    async def _attempt(self, device: PushDevice, message: PushMessage) -> PushOutcome:
+        """One bounded send to one device: counts the outcome and forgets a dead token."""
+        try:
+            outcome = await asyncio.wait_for(self._sender.send(device, message), self._send_timeout_s)
+        except TimeoutError:
+            outcome = PushOutcome("error", "timeout", retryable=True)
+        self._count(message, outcome.status)
+        if outcome.status == "invalid_token":
+            await self._store.remove_token(device.token)
+        elif outcome.status == "error":
+            logger.warning("push send failed (%s)", outcome.detail or "error")
+        return outcome
+
+    def _count(self, message: PushMessage, outcome: str) -> None:
+        counter = getattr(self._metrics, "push_sends", None)
+        if counter is not None:
+            counter.labels(kind=message.data.get("type", "other"), outcome=outcome).inc()
+
+    async def _retry(self, device: PushDevice, message: PushMessage) -> None:
+        try:
+            await asyncio.sleep(self._retry_delay_s)
+            await self._attempt(device, message)
+        except Exception:  # noqa: BLE001 -- the first failure is already logged and counted
+            logger.warning("push retry failed", exc_info=False)
+
     async def _deliver(self, user_id: str, message: PushMessage) -> int:
         delivered = 0
         try:
             devices = await self._store.for_user(user_id)
-            for device in devices:
-                outcome = await self._sender.send(device, message)
-                if outcome.status == "delivered":
+            # Side by side, so one phone that cannot be reached does not hold up the others.
+            outcomes = await asyncio.gather(
+                *(self._attempt(device, message) for device in devices), return_exceptions=True)
+            for device, outcome in zip(devices, outcomes):
+                if isinstance(outcome, BaseException):
+                    logger.warning("push delivery failed", exc_info=False)
+                elif outcome.status == "delivered":
                     delivered += 1
-                elif outcome.status == "invalid_token":
-                    await self._store.remove_token(device.token)
-                else:
-                    logger.warning("push send failed (%s)", outcome.detail or "error")
+                elif outcome.status == "error" and outcome.retryable:
+                    again = asyncio.ensure_future(self._retry(device, message))
+                    self._retries.add(again)
+                    again.add_done_callback(self._retries.discard)
         except Exception:
             logger.warning("push delivery failed", exc_info=False)
         return delivered

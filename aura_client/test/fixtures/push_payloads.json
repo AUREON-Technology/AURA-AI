@@ -54,15 +54,28 @@
       "session_kind": "ide",
       "type": "session_failed"
     },
+    "session_failed_cloud": {
+      "session_id": "s-cloud",
+      "session_kind": "cloud",
+      "type": "session_failed"
+    },
     "session_finished": {
       "link_id": "link-1",
       "session_id": "s-ide",
       "session_kind": "ide",
       "type": "session_finished"
     },
+    "session_finished_cloud": {
+      "session_id": "s-cloud",
+      "session_kind": "cloud",
+      "type": "session_finished"
+    },
     "task_finished": {
       "task_id": "task-1",
       "type": "task_finished"
+    },
+    "test": {
+      "type": "test"
     }
   },
   "session_kinds": [

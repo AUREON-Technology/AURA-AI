@@ -206,7 +206,7 @@ class PendingConfirmationStore:
 
     def __init__(
         self, cache: Any, *, ttl_s: int = _DEFAULT_TTL_S, ledger: Any = None, clock: Any = None,
-        inbox: Any = None,
+        inbox: Any = None, session_resolver: Any = None,
     ) -> None:
         self._cache = cache
         self._ttl_s = max(1, int(ttl_s))
@@ -218,6 +218,9 @@ class PendingConfirmationStore:
         #: Optional in-app ``Inbox`` (``notifications/inbox.py``): tells the person a call is waiting.
         #: Like the ledger it is a courtesy -- ``notify`` never raises.
         self._inbox = inbox
+        #: ``async (user_id, session_id) -> (session_kind, link_id)``, the push notifier's own: which page
+        #: shows the held call, so an inbox row opens the same place as the alert.
+        self._resolve_session = session_resolver
 
     # -- issue ---------------------------------------------------------------------------
 
@@ -237,11 +240,13 @@ class PendingConfirmationStore:
         host_device_id: str | None = None,
         custom_agent_id: str | None = None,
         origin: str | None = None,
+        task_id: str | None = None,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
 
         ``ttl_s`` overrides how long this hold waits: a background task's held push or pull
-        request waits a day (``AGENT_TASKS_APPROVAL_TTL_S``, ADR-065), not a chat turn's hour."""
+        request waits a day (``AGENT_TASKS_APPROVAL_TTL_S``, ADR-065), not a chat turn's hour.
+        ``task_id`` is that task, told to the inbox only: the task's page is where it is approved."""
         hold_ttl_s = max(1, int(ttl_s)) if ttl_s else self._ttl_s
         if not calls:
             return {}
@@ -299,12 +304,24 @@ class PendingConfirmationStore:
             try:
                 await self._inbox.notify(
                     user_id, "approval_pending",
-                    {"tools": sorted({e["tool"] for e in entries})[:10], "count": len(entries), "session_id": session_id},
+                    {"tools": sorted({e["tool"] for e in entries})[:10], "count": len(entries), "session_id": session_id,
+                     **({"task_id": task_id} if task_id else {}), **await self._where(user_id, session_id)},
                     dedupe_key=f"approval:{token}",
                 )
             except Exception:  # noqa: BLE001 -- a hold must never depend on a courtesy
                 logger.debug("could not notify about a held call", exc_info=True)
         return approval_ids
+
+    async def _where(self, user_id: str, session_id: str | None) -> dict[str, str]:
+        """``session_kind`` and ``link_id`` for the inbox row; nothing when it cannot be told."""
+        if self._resolve_session is None or not session_id:
+            return {}
+        try:
+            kind, link_id = await self._resolve_session(user_id, session_id)
+        except Exception:  # noqa: BLE001 -- the row is still worth storing without them
+            logger.debug("could not tell the held call's session kind", exc_info=True)
+            return {}
+        return {"session_kind": kind, **({"link_id": link_id} if link_id else {})}
 
     # -- claim ---------------------------------------------------------------------------
 

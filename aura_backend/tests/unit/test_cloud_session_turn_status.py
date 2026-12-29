@@ -330,3 +330,36 @@ def test_a_detached_turn_over_http_moves_the_session_and_a_new_one_moves_it_back
         assert run_turn() == ("failed", "failed")
         listed = client.get("/api/v3/cloud/sessions", headers=auth).json()["sessions"]
         assert [s["status"] for s in listed] == ["failed"]
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_ends_a_session_is_announced_once(rig) -> None:
+    """The person may have closed the app: a finish and a failure are told, a stop, a held call and an
+    ordinary chat are not (phone-alerts plan, fix 8)."""
+    told: list[tuple[str, str, str]] = []
+
+    async def on_ended(owner: str, session_id: str, status: str) -> None:
+        told.append((owner, session_id, status))
+
+    rig.runner._session_status = CloudSessionTurnStatus(rig.store, rig.clock.now, on_ended=on_ended)
+    done, failed, waiting = await rig.session(), await rig.session(), await rig.session()
+    await rig.turn(done)
+    await rig.turn(failed, rig.broken)
+    await rig.turn(waiting, rig.needs_approval)
+    status = rig.runner._session_status
+    stopped = await rig.session()
+    await status.turn_finished("alice", turn_log_session_key("alice", stopped.session_id), "stopped")
+    await status.turn_finished("alice", turn_log_session_key("alice", "an-ordinary-chat"), "done")
+    await status.turn_finished("alice", turn_log_session_key("alice", done.session_id), "done")  # already done
+    assert told == [("alice", done.session_id, "done"), ("alice", failed.session_id, "failed")]
+
+
+@pytest.mark.asyncio
+async def test_an_announcement_that_fails_does_not_touch_the_turn(rig) -> None:
+    async def on_ended(*_args) -> None:
+        raise RuntimeError("inbox down")
+
+    rig.runner._session_status = CloudSessionTurnStatus(rig.store, rig.clock.now, on_ended=on_ended)
+    session = await rig.session()
+    assert await rig.turn(session) == "done"
+    assert await rig.status(session) == "done"
