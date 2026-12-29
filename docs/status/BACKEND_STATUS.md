@@ -1,11 +1,13 @@
 # Backend status
 
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers `aura_backend/` and the deploy stack under
-`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (recommended plan defaults; usable plan limits; cloud sessions for Pro and Team, the notice and the clean-up; the tunnel to Velvet's database keeps its password on Velvet's server; private tunnel to Velvet's database; true note under a picked model's answer, formulas read aloud; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
+`deploy/`. Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (test accounts for cloud sessions; recommended plan defaults; usable plan limits; cloud sessions for Pro and Team, the notice and the clean-up; the tunnel to Velvet's database keeps its password on Velvet's server; private tunnel to Velvet's database; true note under a picked model's answer, formulas read aloud; relevant and safe chat sources; model picker, second version; chat backups; before that, blueprint companies; before that, adaptation upgrade tiers 1 to 4; fixes from the review of the PRs merged on 2026-12-20/21; see the 2026-12-21 update below).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-29, test accounts for cloud sessions (branch `claude/cloud-test-accounts`, draft PR; plan [`cloud-sessions-launch_plan.md`](../plans/cloud-sessions-launch_plan.md), "Test accounts"; ADR-072 decision 2; BUILT, TESTED locally (torch not installed), not deployed; no migration; empty by default).** Cloud sessions are switched on in production since 2026-12-29 with customers kept out, and a website sign-in is always a customer's, so nobody could run the live test. `AURA_SANDBOX_TEST_ACCOUNTS` names account ids that skip that one refusal. A listed account stays a customer: plan, own GitHub, notice, hours and room still apply, and it gets no role.
 
 **Update 2026-12-28, the recommended limits are the built-in defaults (branch `claude/recommended-plan-defaults`, draft PR; plan [`recommended-plan-defaults_plan.md`](../plans/recommended-plan-defaults_plan.md); BUILT, TESTED locally (torch not installed), not deployed; no migration).** Free 25 messages a day with no hourly limit, 100k tokens a day, 500 and 1.5M a month; Pro and a Team seat 150 a day (60 an hour), 500k tokens a day, 3,000 and 7M a month. A plan set in the console keeps the console's figures.
 

@@ -3339,6 +3339,7 @@ class Container:
         return CloudGate(
             sandbox_available=lambda: self.server_sandbox_runner is not None,
             customers_enabled=self.settings.sandbox.customers_enabled,
+            test_accounts=self.settings.sandbox.test_accounts,
             github=github,
             plan=limits, consent=limits, allowance=limits, capacity=limits,
             observe=limits.vouch,

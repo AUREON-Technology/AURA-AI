@@ -72,4 +72,6 @@ and its write.
 3. Railway Pro, the sandbox project and token, the private broker, and `verify-railway-sandboxes` with a
    committed live report (the plan's rollout steps 1–5). Nothing here has met a real broker.
 4. Apply migration `0047` (`alembic upgrade head`); renumber it if `0046` has merged first.
-5. `AURA_SANDBOX_CUSTOMERS_ENABLED` is WP-04's flag and stays off until staff verification passes.
+5. `AURA_SANDBOX_CUSTOMERS_ENABLED` is WP-04's flag and stays off until staff verification passes. Until then
+   `AURA_SANDBOX_TEST_ACCOUNTS` (account ids, comma-separated) lets named accounts try it on the website, with every other
+   check still applied: [`cloud-sessions-launch_plan.md`](../plans/cloud-sessions-launch_plan.md), "Test accounts".

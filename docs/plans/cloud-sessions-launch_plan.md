@@ -1,7 +1,8 @@
 # Plan: cloud sessions, the parts missing before launch
 
-**Status 2026-12-28:** built and tested locally, not run on a device, not run against Railway. Everything stays off
-until the Railway settings below. Design: [ADR-072](../architecture/072-cloud-sessions.md) and its amendment of this date.
+**Status 2026-12-29:** merged, and the Railway settings below are on since 2026-12-29 00:01 UTC. No session has been
+opened yet: every website sign-in is a customer's, and customers stay out. The test accounts list (below) is what lets
+the owner run the live test. Design: [ADR-072](../architecture/072-cloud-sessions.md) and its amendment of this date.
 
 ## Why
 
@@ -15,6 +16,8 @@ held action, and nothing scheduled the clean-up. This change builds the parts th
 - 2026-12-28, picks put to the owner with the plan and not changed: cloud sessions are for **Pro and Team only** (Free
   keeps the Engineer on the person's own computer); the platform starts at **30 hours a month and 2 at once**.
 - The notice wording is a draft the owner reviews in the pull request. **Merging it approves it.**
+- 2026-12-29: turn the settings on for staff ("Turn on for staff"), then build a list of test accounts as a draft pull
+  request ("Build draft PR"), because the website never gives anyone a staff role.
 - Still the owner's, each on its own yes: the merge, the Railway settings, a paid live test, opening it to customers.
 
 ## Server
@@ -38,6 +41,27 @@ held action, and nothing scheduled the clean-up. This change builds the parts th
 - "Delete session" in the session's menu, because the notice says the person can.
 - Free sees "Cloud sessions come with Pro and Team".
 
+## Test accounts (2026-12-29)
+
+A website sign-in is always the `User` role, on purpose: it has no device check, so an operator's role never comes with it
+(`services/rbac.py`). That stays. So "test it as staff" cannot work on the website, and the switch that keeps customers out
+kept the owner out too.
+
+- `AURA_SANDBOX_TEST_ACCOUNTS`: account ids, separated by commas. Empty (the default) is nobody.
+- An account on the list skips **one** refusal, "customers are off". It stays a customer: it still needs the Engineer, a
+  Pro or Team plan, its own GitHub, the notice, hours and room, sees only its own sessions, and gets no role.
+- One check in `CloudGate.evaluate`, so the cloud routes, the workspace routes, the Engineer's tools and code-made files
+  (when that setting is on) all follow it.
+- Ids and not emails: an id cannot change hands or be claimed by a new sign-up, and no address sits in a setting. Startup
+  refuses an entry that is not an id (an email, `*`, quotes) and does not repeat it; Railway then keeps the running version.
+- Startup also refuses the list without `AURA_GITHUB_OAUTH_ENABLED`, as for customers.
+- To take an account out, remove its id: new sessions stop at the restart. What it already owns can still be read, stopped
+  and deleted, as after a downgrade.
+
+**To name an account:** in the console open People and billing, People. Find the person by email and press Open: the id is beside
+their email, and their workspaces' plans are listed under it (Change plan sets Pro or Team). Put the ids in
+`AURA_SANDBOX_TEST_ACCOUNTS` on AURA-AI, which restarts it once.
+
 ## Contract (additive)
 
 - `GET /agents` `execution.reason` and every cloud refusal may be `cloud_not_in_plan`. An older app shows its general
@@ -55,14 +79,19 @@ held action, and nothing scheduled the clean-up. This change builds the parts th
    `"cloud_sessions": true` to its paid plans.
 2. A cron service with the same variables, every 5 minutes: `python scripts/cloud_sandbox_janitor.py`.
 3. Broker: watch paths (it restarts on every merge today) and the `/health` check.
-4. A paid live test as staff (under $1). Customers stay out until `AURA_SANDBOX_CUSTOMERS_ENABLED=true`.
+4. Name the owner's account in `AURA_SANDBOX_TEST_ACCOUNTS` (above), then a paid live test with it (under $1). Customers stay
+   out until `AURA_SANDBOX_CUSTOMERS_ENABLED=true`.
 
 **The clean-up job and the two retention settings must be on before anyone is asked to agree to the notice**: it promises
 them.
 
-## Manual test (after the settings; needs a new app build)
+## Manual test (after the settings)
 
-1. As staff, new session, Cloud: the notice opens with six points. Not now closes it and nothing is recorded.
+The website works now. Phones and Windows need a new app build.
+
+0. Sign in with a test account on Pro or Team. In a new session, if Cloud says to connect GitHub, press **Connect GitHub**, then
+   **Check again**.
+1. New session, Cloud: the notice opens with six points. Not now closes it and nothing is recorded.
 2. Open it again in Arabic: the text reads right to left and says the same.
 3. I agree, pick a small repository, ask for a one-line change: the copy runs, then the steps, then the answer.
 4. Ask it to push: the page shows "Needs your approval" with what it would push and where it runs.
@@ -71,7 +100,8 @@ them.
 7. Approve on a second phone while the first shows the card, then press Deny on the first: it says it was approved elsewhere.
 8. Settings, Code, withdraw: the row goes, and a new cloud session asks for the notice again.
 9. Delete the session from its menu: it leaves the list. The repository on GitHub is untouched.
-10. On a Free account: Cloud says "Cloud sessions come with Pro and Team".
+10. On a test account with a Free plan: Cloud says "Cloud sessions come with Pro and Team".
+11. On an account that is not on the list: Cloud says "Cloud sessions are switched off on this server right now".
 
 ## Out of scope
 
