@@ -218,6 +218,7 @@ class TestWhatATaskCannotKeepIsRefused:
     @pytest.mark.parametrize("name", sorted(NOT_CARRIED_FIELDS))
     def test_a_per_request_object_is_dropped_not_stored(self, name: str) -> None:
         sample = {
+            "code_session": True,
             "connector_tokens": {"drive": object()},
             "previous_agent": "finance_advisor",
             "route_custom_agents": (object(),),
