@@ -10362,6 +10362,150 @@ abstract class AppLocalizations {
   /// **'Update the app to see the details.'**
   String get notifUnknownMessage;
 
+  /// Inbox: an agent on a schedule paused itself after repeated failures
+  ///
+  /// In en, this message translates to:
+  /// **'An agent was paused'**
+  String get notifAgentPausedTitle;
+
+  /// Inbox: agent paused, message
+  ///
+  /// In en, this message translates to:
+  /// **'It failed several times in a row, so it stopped running by itself.'**
+  String get notifAgentPausedMessage;
+
+  /// Inbox: AURA answered in a session on the person's computer
+  ///
+  /// In en, this message translates to:
+  /// **'New reply'**
+  String get notifChatReplyTitle;
+
+  /// Inbox: new reply, message
+  ///
+  /// In en, this message translates to:
+  /// **'AURA answered in a session on your computer.'**
+  String get notifChatReplyMessage;
+
+  /// Inbox: a code session on a computer or in the cloud finished
+  ///
+  /// In en, this message translates to:
+  /// **'Session finished'**
+  String get notifSessionFinishedTitle;
+
+  /// Inbox: session finished, message
+  ///
+  /// In en, this message translates to:
+  /// **'Open it to see what was done.'**
+  String get notifSessionFinishedMessage;
+
+  /// Inbox: a code session failed
+  ///
+  /// In en, this message translates to:
+  /// **'Session failed'**
+  String get notifSessionFailedTitle;
+
+  /// Inbox: session failed, message
+  ///
+  /// In en, this message translates to:
+  /// **'Open it to see what went wrong.'**
+  String get notifSessionFailedMessage;
+
+  /// Inbox: the person was removed from a team or left it, or it was deleted
+  ///
+  /// In en, this message translates to:
+  /// **'You are no longer in a team'**
+  String get notifMembershipEndedTitle;
+
+  /// Inbox: membership ended, message
+  ///
+  /// In en, this message translates to:
+  /// **'Your waiting tasks that used the team were cancelled.'**
+  String get notifMembershipEndedMessage;
+
+  /// Notifications page: the person has not allowed alerts yet
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts are off on this phone.'**
+  String get alertsOff;
+
+  /// Notifications page: button that asks the phone for permission
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on alerts'**
+  String get alertsTurnOn;
+
+  /// Notifications page: allowed, registered and the server sends
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts are on for this phone.'**
+  String get alertsOn;
+
+  /// Notifications page: button that sends one alert to this phone
+  ///
+  /// In en, this message translates to:
+  /// **'Send a test alert'**
+  String get alertsSendTest;
+
+  /// Notifications page: registered, but the server has alerts switched off
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is ready, but AURA is not sending alerts yet. They appear in the app.'**
+  String get alertsWaiting;
+
+  /// Notifications page: allowed on the phone, registration failed
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts are allowed, but AURA could not be reached to set them up.'**
+  String get alertsNotRegistered;
+
+  /// Notifications page: after a test alert
+  ///
+  /// In en, this message translates to:
+  /// **'Test alert sent.'**
+  String get alertsTestSent;
+
+  /// Notifications page: a second test alert too soon
+  ///
+  /// In en, this message translates to:
+  /// **'One was sent a moment ago. Wait a few seconds.'**
+  String get alertsTestTooSoon;
+
+  /// Notifications page: a test alert failed
+  ///
+  /// In en, this message translates to:
+  /// **'The test alert could not be sent. Try again.'**
+  String get alertsTestFailed;
+
+  /// Notifications page: switch for every alert to the person's phones
+  ///
+  /// In en, this message translates to:
+  /// **'All alerts on your phones'**
+  String get alertsAll;
+
+  /// Notifications page: help under the all-alerts switch
+  ///
+  /// In en, this message translates to:
+  /// **'Off keeps everything in the app and sends nothing to your phones.'**
+  String get alertsAllHelp;
+
+  /// Notifications page: switch for reply alerts
+  ///
+  /// In en, this message translates to:
+  /// **'Replies'**
+  String get alertsReplies;
+
+  /// Notifications page: help under Replies
+  ///
+  /// In en, this message translates to:
+  /// **'AURA answered in a session on your computer.'**
+  String get alertsRepliesHelp;
+
+  /// Notifications page: the phone can receive alerts, the person switched them all off
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is ready. You have switched all alerts off below.'**
+  String get alertsSwitchedOff;
+
   /// Engineer workspace card: start a stopped workspace
   ///
   /// In en, this message translates to:

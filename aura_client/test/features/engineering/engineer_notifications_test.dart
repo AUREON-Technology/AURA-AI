@@ -62,16 +62,32 @@ class _FakeSource implements PushTokenSource {
 
   @override
   Stream<PushOpen> get opens => const Stream.empty();
+
+  @override
+  Stream<PushAlert> get foreground => const Stream.empty();
 }
 
 class _FakeClient implements PushRegistrationClient {
+  _FakeClient({this.delivering = true, this.offline = false, this.test = PushTestResult.sent});
+
+  bool delivering;
+  bool offline;
+  final PushTestResult test;
   final registered = <(String, String, String)>[];
   final removed = <String>[];
+  final tested = <String>[];
+
+  @override
+  Future<PushTestResult> sendTest(String deviceId) async {
+    tested.add(deviceId);
+    return test;
+  }
 
   @override
   Future<PushRegistration> register({required String deviceId, required String token, required String platform}) async {
+    if (offline) throw StateError('offline');
     registered.add((deviceId, token, platform));
-    return const PushRegistration(registered: true, delivering: true);
+    return PushRegistration(registered: true, delivering: delivering);
   }
 
   @override
@@ -112,6 +128,8 @@ void main() {
 
     test('a server that sends no quiet hours reads as off', () {
       expect(NotificationSettings.fromJson({'kinds': {}}).quietHours.enabled, isFalse);
+      expect(NotificationSettings.fromJson({'kinds': {}}).pushEnabled, isTrue);
+      expect(NotificationSettings.fromJson({'kinds': {}, 'push_enabled': false}).pushEnabled, isFalse);
     });
   });
 
@@ -121,17 +139,27 @@ void main() {
       NotificationSettings initial = const NotificationSettings(),
       bool failSave = false,
       PushPermission permission = PushPermission.granted,
+      PushPermission answer = PushPermission.granted,
+      _FakeClient? client,
+      String locale = 'en',
     }) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view
+        ..physicalSize = const Size(400, 1400)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final repo = _FakeSettingsRepo(initial, failSave: failSave);
       await tester.pumpWidget(ProviderScope(
         overrides: [
           notificationSettingsRepositoryProvider.overrideWithValue(repo),
-          pushTokenSourceProvider.overrideWithValue(_FakeSource(state: permission)),
+          pushTokenSourceProvider.overrideWithValue(_FakeSource(state: permission, answer: answer)),
+          pushRegistrationClientProvider.overrideWithValue(client ?? _FakeClient()),
         ],
-        child: const MaterialApp(
+        child: MaterialApp(
+          locale: Locale(locale),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: EngineerNotificationsPage(),
+          home: const EngineerNotificationsPage(),
         ),
       ));
       await tester.pumpAndSettle();
@@ -180,6 +208,80 @@ void main() {
     testWidgets('a build that cannot receive push says so', (tester) async {
       await pump(tester, permission: PushPermission.unsupported);
       expect(find.text(_en.engineerNotifUnsupported), findsOneWidget);
+    });
+
+    testWidgets('never asked: says alerts are off, and Turn on asks, registers and says they are on', (tester) async {
+      final client = _FakeClient();
+      await pump(tester, permission: PushPermission.notAsked, client: client);
+      expect(find.text(_en.alertsOff), findsOneWidget);
+      expect(client.registered, isEmpty);
+      await tester.tap(find.byKey(const Key('alerts-turn-on')));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.alertsOn), findsOneWidget);
+      expect(client.registered, isNotEmpty);
+    });
+
+    testWidgets('Turn on, then refused: the page says where to allow them', (tester) async {
+      await pump(tester, permission: PushPermission.notAsked, answer: PushPermission.denied);
+      await tester.tap(find.byKey(const Key('alerts-turn-on')));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.engineerNotifDenied), findsOneWidget);
+    });
+
+    testWidgets('allowed, but the server sends none yet: the page does not claim they are on', (tester) async {
+      await pump(tester, client: _FakeClient(delivering: false));
+      expect(find.text(_en.alertsWaiting), findsOneWidget);
+      expect(find.text(_en.alertsOn), findsNothing);
+      expect(find.byKey(const Key('alerts-test')), findsNothing);
+    });
+
+    testWidgets('allowed, but the server could not be reached: Retry registers', (tester) async {
+      final client = _FakeClient(offline: true);
+      await pump(tester, client: client);
+      expect(find.text(_en.alertsNotRegistered), findsOneWidget);
+      client.offline = false;
+      await tester.tap(find.byKey(const Key('alerts-retry')));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.alertsOn), findsOneWidget);
+    });
+
+    for (final (result, words) in [
+      (PushTestResult.sent, _en.alertsTestSent),
+      (PushTestResult.tooSoon, _en.alertsTestTooSoon),
+      (PushTestResult.failed, _en.alertsTestFailed),
+    ]) {
+      testWidgets('test alert, ${result.name}: asks for this phone and says what happened', (tester) async {
+        final client = _FakeClient(test: result);
+        await pump(tester, client: client);
+        await tester.tap(find.byKey(const Key('alerts-test')));
+        await tester.pumpAndSettle();
+        expect(client.tested, [client.registered.first.$1]);
+        expect(find.text(words), findsOneWidget);
+      });
+    }
+
+    testWidgets('all alerts and replies have switches, and saving either keeps the rest', (tester) async {
+      final repo = await pump(tester, initial: const NotificationSettings(disabledKinds: {'renewal_due'}));
+      await tester.tap(find.byKey(const Key('notif-all')));
+      await tester.pumpAndSettle();
+      expect(repo.saves.last.toJson(), containsPair('push_enabled', false));
+      expect(find.text(_en.alertsSwitchedOff), findsOneWidget);
+      expect(find.text(_en.alertsOn), findsNothing, reason: 'their own switch keeps this phone quiet');
+      await tester.tap(find.byKey(const Key('notif-replies')));
+      await tester.pumpAndSettle();
+      expect(repo.saves.last.disabledKinds, {'renewal_due', 'chat_reply'});
+      expect(repo.saves.last.pushEnabled, isFalse, reason: 'editing a kind must not turn alerts back on');
+      await tester.tap(find.byKey(const Key('quiet-hours-switch')));
+      await tester.pumpAndSettle();
+      expect(repo.saves.last.pushEnabled, isFalse);
+    });
+
+    testWidgets('the status, its button and the switches fit an Arabic phone', (tester) async {
+      await pump(tester, permission: PushPermission.notAsked, locale: 'ar');
+      tester.view.physicalSize = const Size(320, 1400);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text(lookupAppLocalizations(const Locale('ar')).alertsTurnOn), findsOneWidget);
     });
   });
 
@@ -280,6 +382,8 @@ void main() {
   });
 
   group('navy redesign', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
     Future<void> pumpPage(
       WidgetTester tester,
       NotificationSettingsRepository repo, {
@@ -295,6 +399,7 @@ void main() {
         overrides: [
           notificationSettingsRepositoryProvider.overrideWithValue(repo),
           pushTokenSourceProvider.overrideWithValue(_FakeSource(state: PushPermission.granted)),
+          pushRegistrationClientProvider.overrideWithValue(_FakeClient()),
         ],
         child: MaterialApp(
           locale: Locale(locale),
@@ -323,7 +428,7 @@ void main() {
       await pumpPage(tester, _FakeSettingsRepo(quiet));
       expect(find.text(_en.codeNotifSessionsSection.toUpperCase()), findsOneWidget);
       expect(find.text(_en.engineerQuietTitle.toUpperCase()), findsOneWidget);
-      expect(find.byType(Divider), findsNWidgets(3), reason: 'two between the three kinds, one above Schedule');
+      expect(find.byType(Divider), findsNWidgets(4), reason: 'three between the four kinds, one above Schedule');
     });
 
     testWidgets('skeleton while the settings load', (tester) async {
@@ -341,8 +446,9 @@ void main() {
       await pumpPage(tester, _FakeSettingsRepo(quiet), locale: 'ar', width: 320);
       expect(tester.takeException(), isNull);
       final ar = lookupAppLocalizations(const Locale('ar'));
-      expect(find.text(ar.codeQuietSchedule), findsOneWidget);
       final row = find.byKey(const Key('quiet-schedule'));
+      await tester.scrollUntilVisible(row, 200);
+      expect(find.text(ar.codeQuietSchedule), findsOneWidget);
       expect(Directionality.of(tester.element(row)), TextDirection.rtl);
       expect(
         tester.getCenter(find.text(ar.codeQuietSchedule)).dx,

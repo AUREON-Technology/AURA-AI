@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alerts_channel_name">تنبيهات AURA</string>
+    <string name="alerts_channel_description">لما جلسة أو بناء يحتاجك أو يخلص أو يفشل.</string>
+</resources>

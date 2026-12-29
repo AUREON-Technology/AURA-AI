@@ -8,7 +8,18 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-28** (plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-29 (phone alerts, branch `claude/phone-alerts`, draft PR)
+
+Plan and manual checklist: [`phone-alerts_plan.md`](../plans/phone-alerts_plan.md). Built and tested locally; not run on a
+device, and the Android build itself is left to CI. Nothing arrives until the owner sets `AURA_PUSH_ENABLED=true`.
+
+- The phone registers at every sign-in, not only when the app starts. An alert tapped while signed out opens afterwards.
+- Engineer > Notifications says whether alerts reach this phone, turns them on, sends a test, and has switches for all
+  alerts and for replies.
+- An alert that arrives while the app is open is shown with "Open". Android has an "AURA alerts" channel and icon.
+- Every kind in the inbox has its own words in both languages and opens the page it is about.
 
 ## Update 2026-12-28 (usable plan limits, branch `claude/plan-limits-usable`, draft PR)
 
@@ -476,7 +487,7 @@ capability rows below that cite those findings as open describe `dc87beb`; treat
 | Auth and sign-out | TESTED | 2026-11-16 (TESTED locally): a saved session is resumed without a prompt when no biometric is enrolled; the backend exchange runs at Google sign-in and a refusal stops it; a sign-in as another account revokes the old refresh token (`test/sign_in_session_test.dart`). `5153394`: revoke and wipe on sign-out. F-33 and F-34 fixed on 2026-10-30 (TESTED locally, not proven): a 401 followed by a refused refresh ends the session and the router shows login, keeping local data (`test/ux/session_expiry_test.dart`); sign-out asks first. Switching backend: a signed-in user is asked to confirm, then signed out with the normal revoke and wipe before `setEnvironment()` runs (`backend_environment_page.dart`; corrected 2026-11-18, the earlier note here was stale). |
 | Device attestation | TESTED (unit) | Play Integrity (`IntegrityAttestationPlugin.kt`) and App Attest (`AppAttestPlugin.swift`), with backend tests green. F-09: until 2026-11-16 any account could skip attestation through `/desktop/login`; that route is now for operators only, like `/web/token` (owner decision; TESTED locally, not deployed). |
 | Account deletion | TESTED locally (2026-11-14) | `POST /api/v3/account/delete` + You → Account → Delete account; `test/account_deletion_test.dart`, `tests/unit/test_account_self_deletion.py`. Not deployed. |
-| Push notifications | OPEN | No `firebase_messaging`; a failed `Firebase.initializeApp()` is ignored (`main.dart:26`); iOS has no `GoogleService-Info.plist`; in-app notification centre only |
+| Push notifications | BUILT, TESTED locally on Android (2026-12-29); no alert seen on a phone; iOS OPEN | See the 2026-12-29 entry at the top. iOS has no `GoogleService-Info.plist` and no Apple push key |
 | Accessibility / i18n | BUILT; TESTED locally (F-36 foundation 2026-10-30; Arabic 2026-11-17), not CI-run (CB-44), not device-checked | `design_system_contrast_test.dart`, `test/ux/`, `test/l10n/`. Every `IconButton` has a tooltip (`icon_button_tooltip_test.dart`). **Egyptian Arabic UI (Arabic plan stage 2):** 1,131 keys in `app_en.arb`, all translated in `app_ar.arb` (parity, placeholder and not-copied checks in `test/l10n/arabic_locale_test.dart`); Settings → Appearance → Language (System / English / العربية), persisted and sent as `X-Client-Language`; `ar` without region so digits stay Western; Cairo bundled as the Arabic font fallback; dates via locale skeletons, calendar week starts Saturday in Arabic; code panes, terminal, diffs and chat code blocks stay LTR, chat messages and the composer take their own direction. Hard-coded `Text('...')` literals under `lib/features`: 209 → 28 (ratchet). `rtl_layout_test.dart` now renders the real Arabic strings. Not done: iOS/macOS translated permission prompts (need `.lproj` entries added in Xcode), live voice now sends the app language (stage 4, falls back to English if the server is still on `tiny.en`). Screen-reader output, Arabic glyph shaping and the translations themselves have not been checked by a native speaker on a device. Plan: `docs/plans/arabic-language_plan.md`. |
 | Android release (APK/AAB) | BUILT; not currently built in CI | See below |
 | iOS release (IPA) | OPEN | No CI, no team ID, Google sign-in config missing (below) |

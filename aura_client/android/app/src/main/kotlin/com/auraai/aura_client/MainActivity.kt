@@ -8,5 +8,6 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         IntegrityAttestationPlugin.register(flutterEngine, this)
         AppUpdatePlugin.register(flutterEngine, this)
+        AlertChannel.ensure(this)
     }
 }

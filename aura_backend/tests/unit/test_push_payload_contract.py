@@ -57,6 +57,10 @@ async def _build() -> dict:
             _USER, kind=NotificationKind.SESSION_FINISHED, session_id="s-ide", link_id="link-1")),
         ("session_failed", lambda: notifier.notify_session_event(
             _USER, kind=NotificationKind.SESSION_FAILED, session_id="s-ide", link_id="link-1")),
+        ("session_finished_cloud", lambda: notifier.notify_session_event(
+            _USER, kind=NotificationKind.SESSION_FINISHED, session_id="s-cloud", session_kind="cloud")),
+        ("session_failed_cloud", lambda: notifier.notify_session_event(
+            _USER, kind=NotificationKind.SESSION_FAILED, session_id="s-cloud", session_kind="cloud")),
         ("agent_paused", lambda: notifier.notify_agent_paused(_USER, agent_id="agent-1")),
     ]
     payloads = {}
@@ -65,6 +69,8 @@ async def _build() -> dict:
         assert await send() == 1, f"{name} was not delivered"
         assert len(sender.sent) == before + 1
         payloads[name] = dict(sender.sent[-1][1].data)
+    assert await notifier.send_test(_USER, "phone") == "sent"
+    payloads["test"] = dict(sender.sent[-1][1].data)
     return {"session_kinds": list(SESSION_KINDS), "payloads": payloads}
 
 

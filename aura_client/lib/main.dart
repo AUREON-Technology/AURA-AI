@@ -12,6 +12,7 @@ import 'core/config/firebase_startup.dart';
 import 'core/config/firebase_web_options.dart';
 import 'core/design_system/design_system.dart';
 import 'core/locale/app_language.dart';
+import 'core/notifications/foreground_alerts.dart';
 import 'core/platform/aura_platform.dart';
 import 'core/platform/document_language.dart';
 import 'core/theme/theme_mode_controller.dart';
@@ -181,7 +182,7 @@ class AuraApp extends ConsumerWidget {
         setCurrentL10n(AppLocalizations.of(context));
         final failure = ref.watch(authExchangeFailureProvider);
         // The server's minimum build and the phone's update sheet sit above every screen.
-        final gated = AppUpdateGate(child: child);
+        final gated = AppUpdateGate(child: ForegroundAlerts(child: child));
         final content = failure != AuthExchangeFailure.deviceAttestationRejected
             ? gated
             : Column(

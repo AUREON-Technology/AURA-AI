@@ -2889,6 +2889,22 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         removed = await container.push_notifier.unregister(caller.user_id.value, device_id)
         return JSONResponse(content={"removed": bool(removed)})
 
+    class PushTestResponse(BaseModel):
+        status: Literal["sent", "off", "not_registered", "too_soon", "failed"]
+
+    @router.post("/push/devices/{device_id}/test", response_model=PushTestResponse)
+    async def test_push_device(
+        device_id: str, request: Request, caller: Principal = Depends(principal),
+    ) -> PushTestResponse:
+        """Send one alert to this install because its owner asked for it, to see that alerts arrive.
+        Owner-scoped: it reaches no other device and no other person. ``status`` is ``sent``, ``off`` (this
+        server sends no pushes), ``not_registered``, ``too_soon`` or ``failed``."""
+        _refuse_service_key(caller, "send a test alert")
+        await enforce_rate_limit(request, caller, "write")
+        status = await container.push_notifier.send_test(
+            caller.user_id.value, device_id, language=_client_language(request))
+        return PushTestResponse(status=status)
+
     # -- pause / resume / redirect (ADR-059) --------------------------------------------
 
     class RedirectRequest(BaseModel):

@@ -231,6 +231,7 @@ class Container:
         # over the shared cache, so any worker can act on a hold another worker made.
         self.tool_confirmations = PendingConfirmationStore(
             self.cache_backend, ledger=self.approval_ledger, clock=lambda: self.clock.now(), inbox=self.inbox,
+            session_resolver=self._push_session_kind,
         )
         # Cancel-by-id for live agent runs: a request is a cache key every worker polls for the
         # runs it is executing (``execution/cancellation.py``).
@@ -362,6 +363,8 @@ class Container:
         # INT-004: pins live in a store every gateway worker reads, not in this worker's memory.
         self.advisory_store = self._build_advisory_store()
         self.push_notifier = self._build_push_notifier()
+        #: Alerts being sent, held so none is collected mid-flight.
+        self._alert_tasks: set[asyncio.Task] = set()
         self.prompt_pins = self._build_prompt_pins()
         self.prompts = build_default_registry(pins=self.prompt_pins)
         self._prompt_pin_sync_task: asyncio.Task[None] | None = None
@@ -934,7 +937,8 @@ class Container:
                 session_status = CloudSessionTurnStatus(self.cloud_sessions, self.clock.now, runs=self.turn_run_log)
             self.turn_runner = TurnRunner(
                 lambda turn: self.kernel.stream(turn), self.turn_run_log, self.kernel.active_turns, self.run_cancellation, srt,
-                clock=self.clock.now, telemetry=self.cloud_telemetry, session_status=session_status,
+                clock=self.clock.now, telemetry=self.cloud_telemetry,
+                session_status=self._announced(session_status),
             )
         # ADR-072 WP-07: retention, deletion-with-records and erasure of cloud sessions.
         self.cloud_retention = self._build_cloud_retention()
@@ -2701,7 +2705,8 @@ class Container:
 
     def _build_push_notifier(self) -> Any:
         """Push notifications (ADR-060). Tokens are stored whenever the app registers one; a sender
-        exists only when push is enabled *and* a Firebase service-account file is configured."""
+        exists only when push is enabled *and* the server has a Firebase service account: a file, or
+        the JSON sign-in already uses (``PushSettings.credentials_info``)."""
         push = self.settings.push
         if self.settings.infrastructure.document_backend == "postgres":
             from .adapters.postgres_push import PostgresPushDeviceStore
@@ -2713,17 +2718,50 @@ class Container:
 
             store = InMemoryPushDeviceStore()
         sender: Any = None
-        if push.enabled and push.fcm_credentials_file:
+        if push.enabled and (push.fcm_credentials_file or push.credentials_info):
             from .adapters.fcm_push import FcmPushSender
 
-            sender = FcmPushSender(push.fcm_credentials_file)
+            sender = FcmPushSender(push.fcm_credentials_file, credentials=lambda: push.credentials_info)
+        elif push.enabled:
+            # Names only, never the value. Without this line a phone that registers looks fine and
+            # nothing ever arrives.
+            logger.warning(
+                "push alerts are on but cannot be sent: %s",
+                f"{push.credentials_env} is not a Firebase service account" if push.credentials_env
+                else "no Firebase service account is configured")
         from .push import PushNotifier
 
         return PushNotifier(
             store, sender, include_detail=push.include_detail,
             settings=self.notification_settings, wall_clock=lambda: self.clock.now(),
             session_resolver=self._push_session_kind, language_cache=self.cache_backend,
+            metrics=self.metrics,
         )
+
+    def _announced(self, session_status: Any) -> Any:
+        """The cloud sessions' turn hooks, with the end of a session told to its owner."""
+        if session_status is None:
+            return None
+        from .tools.cloud_session_alerts import AnnouncedTurnStatus
+
+        return AnnouncedTurnStatus(session_status, self.cloud_sessions, self._announce_cloud_session_end)
+
+    async def _announce_cloud_session_end(self, owner_id: str, session_id: str, status: str) -> None:
+        """Tell the person a cloud session's turn finished or failed, in the inbox and on their phone.
+        A cloud turn runs on after the app is closed, so nothing else would (ADR-072). Ids only."""
+        from .domain.notifications import NotificationKind
+
+        kind = NotificationKind.SESSION_FINISHED if status == "done" else NotificationKind.SESSION_FAILED
+        await self.inbox.notify(
+            owner_id, kind, {"session_id": session_id, "session_kind": "cloud"},
+            # Every turn's end is its own note; the time keeps the second one from reading as a repeat.
+            dedupe_key=f"session:{session_id}:{status}:{int(self.clock.now().timestamp())}",
+        )
+        # Not awaited: the turn's own clean-up is waiting, and the push service may be slow.
+        sending = asyncio.ensure_future(self.push_notifier.notify_session_event(
+            owner_id, kind=kind, session_id=session_id, session_kind="cloud"))
+        self._alert_tasks.add(sending)
+        sending.add_done_callback(self._alert_tasks.discard)
 
     async def _push_session_kind(self, user_id: str, session_id: str) -> tuple[str, str]:
         """Which kind of session holds a call, for the approval push's route (UX-002): a cloud session

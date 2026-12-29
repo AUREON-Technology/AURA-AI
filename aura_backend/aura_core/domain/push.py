@@ -36,13 +36,18 @@ class PushMessage:
     data: Mapping[str, str] = field(default_factory=dict)
     #: Same ``collapse_key`` replaces an earlier undelivered push of the same kind.
     collapse_key: str = ""
+    #: How long the push service keeps trying a phone it cannot reach. ``None`` is the service's own
+    #: default (weeks); an approval's alert must not outlive the approval.
+    ttl_s: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class PushOutcome:
     """``delivered`` -- accepted by the push service. ``invalid_token`` -- the service said the token
     is dead (app uninstalled / token rotated): the notifier forgets it. ``error`` -- anything else,
-    kept so it can be counted; the token is kept too."""
+    kept so it can be counted; the token is kept too. ``retryable`` marks an ``error`` that another
+    attempt may get past (the service was busy or unreachable)."""
 
     status: str  # "delivered" | "invalid_token" | "error"
     detail: str = ""
+    retryable: bool = False

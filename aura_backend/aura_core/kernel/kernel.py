@@ -4461,6 +4461,12 @@ class AIKernel:
         double) is called as before."""
         return {"origin": request.origin} if _accepts(self._confirmations.issue, "origin") else {}
 
+    def _hold_task(self, request: TurnRequest) -> dict[str, Any]:
+        """The background task a hold belongs to, so its inbox row opens that task. A store without the
+        argument (an older double) is called as before."""
+        known = request.task_id and _accepts(self._confirmations.issue, "task_id")
+        return {"task_id": request.task_id} if known else {}
+
     def _engineer_hold_ttl(self, request: TurnRequest) -> int | None:
         """An Engineer session's hold waits 24 h (ADR-072 decision 3); Copilot's stays an hour, and a
         background task keeps its own window. ``None`` unless the hold coordinator is on."""
@@ -4899,6 +4905,7 @@ class AIKernel:
             host_device_id=request.host_device_id,
             custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
             **self._hold_origin(request),
+            **self._hold_task(request),
         )
         await self._note_hold(request, approval_ids, correlation)
         summary = tuple(
@@ -5105,6 +5112,7 @@ class AIKernel:
                     host_device_id=request.host_device_id,
                     custom_agent_id=request.custom_agent.id if request.custom_agent is not None else None,
                     **self._hold_origin(request),
+                    **self._hold_task(request),
                 )
                 await self._note_hold(request, approval_ids, correlation)
             except Exception:
@@ -5147,7 +5155,8 @@ class AIKernel:
             turn_id=turn_id.value, session_id=request.session_id.value if request.session_id else "",
             task_id=request.task_id or "",
             # KAN-335: the words follow the person's turn (what they wrote, else the app's language).
-            language=reply_language(request.message, request.preferred_language)))
+            language=reply_language(request.message, request.preferred_language),
+            **self._hold_window(request)))
         self._lesson_tasks.add(task)
         task.add_done_callback(self._lesson_tasks.discard)
 

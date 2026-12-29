@@ -385,6 +385,7 @@ POST /api/v3/notifications/read-all  query=-  body=-  ok=200=object
 POST /api/v3/notifications/{notification_id}/read  query=-  body=-  ok=200=object
 POST /api/v3/permissions/rules  query=-  body=RuleBody  ok=200=object
 POST /api/v3/push/devices  query=-  body=PushDeviceRequest  ok=200=untyped
+POST /api/v3/push/devices/{device_id}/test  query=-  body=-  ok=200=PushTestResponse
 POST /api/v3/remote/desktops/{link_id}/reconnect  query=-  body=-  ok=200=object
 POST /api/v3/remote/links/{link_id}/heartbeat  query=-  body=HeartbeatRequest  ok=200=object
 POST /api/v3/remote/links/{link_id}/sessions/{session_id}/events  query=-  body=EventsRequest  ok=200=object

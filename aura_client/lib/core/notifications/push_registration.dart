@@ -13,14 +13,24 @@ class PushRegistration {
   final bool delivering;
 }
 
-/// Registers this install's push token with the gateway so it can nudge the phone when an agent run
-/// waits for approval. The notification carries no content; the app fetches what is held over the
-/// authenticated API once opened.
-///
-/// Where the token comes from is a separate piece: obtaining an FCM token needs the
-/// `firebase_messaging` plugin plus platform setup (Firebase project files, iOS APNs key), none of
-/// which is in this app yet. Until then nothing calls [register]; this class is the contract the
-/// plugin will call, tested against the real gateway shape.
+/// What became of a test alert (`POST /api/v3/push/devices/{id}/test`).
+enum PushTestResult {
+  sent,
+
+  /// This AURA server is not sending alerts yet.
+  off,
+
+  /// The server no longer knows this install; registering again fixes it.
+  notRegistered,
+
+  /// One was sent a moment ago.
+  tooSoon,
+  failed,
+}
+
+/// Registers this install's push token with the gateway so it can nudge the phone. The notification
+/// carries no content; the app fetches what it is about over the authenticated API once opened. The
+/// token comes from `PushTokenSource`.
 class PushRegistrationClient {
   PushRegistrationClient(this._api);
 
@@ -49,6 +59,21 @@ class PushRegistrationClient {
       path: '/api/v3/push/devices/${Uri.encodeComponent(deviceId)}',
     );
     return decoded['removed'] == true;
+  }
+
+  /// Asks the server to send one alert to this install, and to no other.
+  Future<PushTestResult> sendTest(String deviceId) async {
+    final decoded = await _api.json(
+      method: 'POST',
+      path: '/api/v3/push/devices/${Uri.encodeComponent(deviceId)}/test',
+    );
+    return switch (decoded['status']) {
+      'sent' => PushTestResult.sent,
+      'off' => PushTestResult.off,
+      'not_registered' => PushTestResult.notRegistered,
+      'too_soon' => PushTestResult.tooSoon,
+      _ => PushTestResult.failed,
+    };
   }
 }
 

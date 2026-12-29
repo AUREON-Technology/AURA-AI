@@ -2752,8 +2752,11 @@ class AdvisorySettings:
 class PushSettings:
     """Push notifications to a person's phone (ADR-060). Off by default.
 
-    Devices can always register; nothing is *sent* until ``fcm_credentials_file`` names a Firebase
-    service-account file (a path -- the key is never a setting). ``include_detail`` adds the held
+    Devices can always register; nothing is *sent* until push is on and the server has a Firebase
+    service account: a file named by ``fcm_credentials_file``, or the JSON in one of
+    ``CREDENTIALS_ENVS``. The second is the variable sign-in already uses, so a deployment that can
+    sign people in needs only the switch. The key itself is never a field here: it is read from the
+    environment when it is needed (``credentials_info``). ``include_detail`` adds the held
     action's one-line headline to the notification, which then shows on a lock screen: off by
     default, so the default message is generic.
     """
@@ -2761,6 +2764,26 @@ class PushSettings:
     enabled: bool = False
     fcm_credentials_file: str = ""
     include_detail: bool = False
+
+    #: Where the service-account JSON may be, the push-only name first.
+    CREDENTIALS_ENVS: ClassVar[tuple[str, ...]] = ("AURA_PUSH_FCM_CREDENTIALS_JSON", "FIREBASE_CREDENTIALS_JSON")
+
+    @property
+    def credentials_env(self) -> str:
+        """The variable that holds the service-account JSON, or empty when none is set."""
+        return next((name for name in self.CREDENTIALS_ENVS if (os.environ.get(name) or "").strip()), "")
+
+    @property
+    def credentials_info(self) -> dict | None:
+        """The service account from the environment, or ``None`` when it is unset or not one. Never
+        logged or shown."""
+        try:
+            info = json.loads(os.environ.get(self.credentials_env, "") if self.credentials_env else "")
+        except ValueError:
+            return None
+        if not isinstance(info, dict) or info.get("type") != "service_account":
+            return None
+        return info if all(info.get(k) for k in ("project_id", "client_email", "private_key")) else None
 
     @classmethod
     def from_env(cls) -> "PushSettings":

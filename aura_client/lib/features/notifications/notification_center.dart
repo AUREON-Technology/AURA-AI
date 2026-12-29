@@ -10,7 +10,10 @@ import '../../core/design_system/design_system.dart';
 import '../../core/network/aura_api_error.dart';
 import '../../core/network/aura_failure.dart';
 import '../../core/network/aura_failure_view.dart';
+import '../../core/notifications/push_registrar.dart' show routeForPush;
+import '../../core/notifications/push_token_source.dart' show PushOpen;
 import '../../core/platform/aura_platform.dart';
+import '../../core/routing/router.dart' show isReachableRoute;
 import '../../l10n/l10n.dart';
 import '../chat/data/chat_repository.dart';
 import '../workspaces/data/workspace_models.dart' show formatEgp;
@@ -66,6 +69,8 @@ class AppNotification {
     final l10n = currentL10n;
     final (title, message, isError) = switch (n.kind) {
       'approval_pending' => (l10n.notifApprovalPendingTitle, l10n.notifApprovalPendingMessage, false),
+      'run_failed' when n.params['status'] == 'auto_paused' =>
+        (l10n.notifAgentPausedTitle, l10n.notifAgentPausedMessage, true),
       'run_failed' => (l10n.notifRunFailedTitle, l10n.notifRunFailedMessage, true),
       'payment_received' => (l10n.notifPaymentReceivedTitle, l10n.notifPaymentReceivedMessage, false),
       'renewal_due' => (l10n.notifRenewalDueTitle, l10n.notifRenewalDueMessage, false),
@@ -76,8 +81,13 @@ class AppNotification {
       'task_finished' when n.params['status'] == 'succeeded' =>
         (l10n.notifTaskFinishedTitle, l10n.notifTaskFinishedMessage, false),
       'task_finished' => (l10n.notifTaskStoppedTitle, l10n.notifTaskStoppedMessage, true),
+      'chat_reply' => (l10n.notifChatReplyTitle, l10n.notifChatReplyMessage, false),
+      'session_finished' => (l10n.notifSessionFinishedTitle, l10n.notifSessionFinishedMessage, false),
+      'session_failed' => (l10n.notifSessionFailedTitle, l10n.notifSessionFailedMessage, true),
+      'membership_ended' => (l10n.notifMembershipEndedTitle, l10n.notifMembershipEndedMessage, false),
       _ => (l10n.notifUnknownTitle, l10n.notifUnknownMessage, false),
     };
+    final route = routeForNotification(n);
     return AppNotification(
       id: 'server:${n.id}',
       title: title,
@@ -86,15 +96,33 @@ class AppNotification {
       isError: isError,
       fromServer: true,
       serverRead: n.read,
-      route: const {'plan_ready', 'task_finished'}.contains(n.kind) && n.params['task_id'] != null
-          ? '/engineer-tasks/${Uri.encodeComponent(n.params['task_id'].toString())}'
-          : n.kind == 'price_change'
-              ? '/plan'
-              : null,
-      conversationId: n.kind == 'approval_pending' && n.params['session_id'] is String
+      route: route,
+      conversationId: route == null && n.kind == 'approval_pending' && n.params['session_id'] is String
           ? n.params['session_id'] as String
           : null,
     );
+  }
+
+  /// The page a server notification is about, the same one its alert opens ([routeForPush]). Null for
+  /// an approval in an ordinary chat, which opens through [conversationId], for a kind this version
+  /// does not know, and for a page this build does not have.
+  static String? routeForNotification(ServerNotification n, {bool? desktop}) {
+    final params = n.params;
+    String? alertRoute(String type) => switch (PushOpen.fromData({...params, 'type': type})) {
+          final open? => routeForPush(open),
+          null => null,
+        };
+    final route = switch (n.kind) {
+      'approval_pending' when params['task_id'] != null || const {'ide', 'cloud'}.contains(params['session_kind']) =>
+        alertRoute('approval_needed'),
+      'plan_ready' || 'task_finished' || 'chat_reply' || 'session_finished' || 'session_failed' => alertRoute(n.kind),
+      'run_failed' => params['status'] == 'auto_paused' ? alertRoute('agent_paused') : '/engineer-runs',
+      'usage_limit_reached' => '/usage',
+      'price_change' || 'payment_received' || 'renewal_due' || 'payment_past_due' => '/plan',
+      'membership_ended' => '/engineer-tasks',
+      _ => null,
+    };
+    return route != null && isReachableRoute(route, desktop: desktop ?? isDesktopIde) ? route : null;
   }
 
   /// `price_change` (D-BILL-21/22): the Owner's next renewal price, VAT included, and from when.
