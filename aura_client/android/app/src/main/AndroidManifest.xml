@@ -7,10 +7,14 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Phone Engineer tab: alerts when a session needs approval, finishes or fails (Android 13+ asks). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- Release-train updates from GitHub Releases (lib/core/update/android_update.dart): the app
-         hands a verified APK to the system installer, which asks the person to confirm. Google Play
-         does not allow this permission for self-updates; remove it when AURA ships through Play. -->
+    <!-- Updates from GitHub Releases (lib/core/update/android_update.dart): the app installs a
+         verified APK of itself. The second permission lets Android 12 and later do that without asking
+         each time, once the person has allowed AURA to install apps. Google Play does not allow
+         self-updates; remove both, AppUpdatePlugin.kt and UpdateInstallJob.kt when AURA ships there. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+    <!-- Whether the connection is metered: updates download by themselves only when it is not. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application
         android:label="AURA AI"
         android:supportsRtl="true"
@@ -51,6 +55,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_file_paths" />
         </provider>
+        <!-- Installs a downloaded update after the person has left AURA, and hears what came of it. -->
+        <service
+            android:name=".UpdateInstallJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false" />
         <!-- How an alert looks and where it is filed while the app is closed (AlertChannel.kt). -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

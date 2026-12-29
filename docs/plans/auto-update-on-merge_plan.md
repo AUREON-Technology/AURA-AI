@@ -3,6 +3,9 @@
 Status: built on branch `claude/auto-update-releases` (2026-12-21), not merged, not proven.
 Guide: `docs/guides/app-updates.md`. Designs: canvas "AURA auto-update on every merge".
 
+> **Superseded in part on 2026-12-29** by `deploy-app-releases_plan.md`: updates come from the releases the owner
+> publishes with `deploy_app.ps1`, not from every merge, and the apps no longer offer the Preview channel.
+
 ## User decisions (do not re-ask)
 
 - 2026-12-21: every push/merge to main triggers updates for the mobile app, the desktop app and the

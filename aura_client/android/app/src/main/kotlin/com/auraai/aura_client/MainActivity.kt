@@ -10,4 +10,16 @@ class MainActivity : FlutterFragmentActivity() {
         AppUpdatePlugin.register(flutterEngine, this)
         AlertChannel.ensure(this)
     }
+
+    // An update never installs over AURA while it is on screen (UpdateInstallJob.kt).
+    override fun onStart() {
+        super.onStart()
+        UpdateInstallJob.onScreen = true
+        UpdateInstallJob.cancel(this)
+    }
+
+    override fun onStop() {
+        UpdateInstallJob.onScreen = false
+        super.onStop()
+    }
 }

@@ -1149,6 +1149,9 @@ class TaskHandler {
   /// and [orphanedCommands] names them until they end.
   void markRunningOrphaned() => _orphaned.addAll(_runningTrees);
 
+  /// How many commands are running now, on the live connection or left from a dropped one.
+  int get runningCommandCount => _runningTrees.length;
+
   /// Commands from a dropped connection that are still running, oldest first.
   List<Map<String, Object?>> orphanedCommands() => [
         for (final tree in _orphaned)

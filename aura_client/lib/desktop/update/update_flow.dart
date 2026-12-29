@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/hostd/hostd_providers.dart';
+import 'package:aura_client/core/update/update_preferences.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/update/desktop_update.dart';
 import 'package:aura_client/desktop/update/desktop_update_providers.dart';
@@ -31,11 +33,13 @@ enum _UpdateChoice { later, whenQuitting, now }
 /// M8.10: asks before updating. On Windows it installs the checked download (fetching it first if
 /// the background download has not finished), and either quits now so the installer can replace the
 /// app's files and reopen it, or waits for the person to quit ("When I quit", which does not reopen
-/// it). Unsaved buffers are flushed to the hot-exit backup first, so they come back after the update.
+/// it and is what happens anyway while updates are automatic). Unsaved buffers are flushed to the
+/// hot-exit backup first, so they come back after the update.
 /// On Linux there is no in-app installer: this opens the download instead.
 Future<void> confirmDesktopUpdate(BuildContext context, WidgetRef ref, AvailableUpdate update) async {
   final updater = ref.read(desktopUpdaterProvider);
   final windows = Platform.isWindows;
+  final automatic = ref.read(updatePreferencesProvider).autoUpdate;
   final choice = await showDialog<_UpdateChoice>(
     context: context,
     builder: (dialogContext) => AlertDialog(
@@ -52,10 +56,12 @@ Future<void> confirmDesktopUpdate(BuildContext context, WidgetRef ref, Available
             : dialogContext.l10n.ideUpdateLinuxBody(update.version.toString()),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(_UpdateChoice.later),
-          child: Text(dialogContext.l10n.ideNotNow),
-        ),
+        // Closing AURA installs it anyway while updates are automatic, so "Not now" would mislead.
+        if (!windows || !automatic)
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(_UpdateChoice.later),
+            child: Text(dialogContext.l10n.ideNotNow),
+          ),
         if (windows)
           TextButton(
             key: const ValueKey('update-when-quitting'),
@@ -109,6 +115,7 @@ Future<void> confirmDesktopUpdate(BuildContext context, WidgetRef ref, Available
     await ref.read(editorNotifierProvider.notifier).flushBackups();
     // Restarting to update is not an opening: the app comes back to the chat that is open now.
     await opening.reopenAfterRestart(ref.read(activeConversationIdProvider));
+    await stopDaemonForUpdate(ref.read(hostdControlClientProvider));
     await updater.install(installer);
     exit(0);
   } catch (error) {

@@ -121,7 +121,7 @@ void main() {
       );
     }
 
-    test('reads the channel the person picked, for its own app', () async {
+    test('reads the manifest of its channel, for its own app', () async {
       final u = await updater(_manifest(), channel: 'preview');
       expect(u.manifestUrl, 'https://github.com/o/r/releases/download/channel-preview/android-update.json');
       expect((await u.check())?.build, 1050);
@@ -169,7 +169,7 @@ void main() {
         launch: (exe, a) async => args = a,
       );
       await u.install(File('setup.exe'), relaunch: false);
-      expect(args, contains('/NORELAUNCH=1'));
+      expect(args, containsAll(['/VERYSILENT', '/NORELAUNCH=1']));
       await u.install(File('setup.exe'));
       expect(args, isNot(contains('/NORELAUNCH=1')));
     });

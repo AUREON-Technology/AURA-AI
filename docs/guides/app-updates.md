@@ -1,98 +1,128 @@
 # App updates
 
-How AURA's installed apps update: the desktop app (Windows, Linux), the Android app and the host
-daemon (`aura_hostd`). The web app is not here: it updates itself with every merge
-(`web-app-main-channel.yml`). Plan and decisions: `docs/plans/auto-update-on-merge_plan.md`.
-Designs: the "AURA auto-update on every merge" canvas.
+How AURA's installed apps get new versions: the owner runs `deploy_app.ps1`, and every installed phone
+(Android) and Windows app updates itself. The web app is not here: it updates with every merge
+(`web-app-main-channel.yml`). Plan and decisions: `docs/plans/deploy-app-releases_plan.md`; the first
+version of this system: `docs/plans/auto-update-on-merge_plan.md`.
 
-**Built, not proven.** Written and tested locally on 2026-12-21 (client and daemon test suites,
-actionlint on the workflows). Nothing below has run on GitHub Actions or on a real phone or PC
-yet, and nothing updates until the owner setup at the end of this page is done.
-
-## The release train
+**Built, not proven.** Written and tested locally on 2026-12-29 (the script on a practice repository
+with stand-ins for the real builds; the apps with their test suites). No release has been published yet,
+and nothing here has run on the owner's PC or updated a real phone or computer.
 
 ```
-merge to main -> CI -> Railway deploys the backend -> Railway reports "success" to GitHub
-  -> release-train.yml: builds the apps the merge changed -> GitHub prerelease build-<N>
-  -> channel-preview release: signed manifests point at build-<N> -> preview installs update
-release-promote.yml (owner, reviewed) -> channel-stable release -> stable installs update
-                                       -> website installer (desktop-main-channel.yml)
+deploy_app.ps1 on the owner's PC
+  pull origin main -> check the live server -> build phone + desktop -> check + sign
+  -> GitHub release build-<N> -> channel-stable: signed manifests point at build-<N>
+       -> installed apps find it within 4 hours, download it, install it
+       -> website installer (desktop-main-channel.yml)
 ```
 
-- **Trigger.** `release-train.yml` runs on GitHub's `deployment_status` event, when Railway's
-  production deploy of the commit at the head of `main` succeeds. App builds therefore never hold
-  up Railway's "Wait for CI", and an app build never reaches people before the backend it was
-  built against is live. Railway reports one success per service, so the train builds each commit
-  once and skips a commit that is no longer `main`'s head. Manual run: Actions › Release Train ›
-  Run workflow (builds every app).
-- **What gets built.** Only the apps the merge changed since the last build: `aura_client/` → the
-  desktop app and the Android app (desktop-only folders → desktop only), `aura_hostd/` → the daemon
-  on its own and, bundled, the desktop app.
-- **Build number.** One counter for every app: `1000 + the train's run number`. It is the Android
-  `versionCode`, the desktop and daemon build, and what updates compare. `pubspec.yaml`'s version
-  stays the marketing version, bumped by hand.
-- **Where files go.** Each build is a GitHub prerelease `build-<N>` on this (public) repository
-  with the installers, the APK, the daemon binaries and one signed manifest per app:
-  `desktop-update.json`, `android-update.json`, `hostd-update.json`, each with a `.sig`
-  (Ed25519, `scripts/desktop_update_manifest.py`). Two fixed prereleases, `channel-preview` and
-  `channel-stable`, hold the manifests the apps read. Never delete them.
-- **Pause.** Repository variable `AURA_AUTO_RELEASE=off` stops the train; delete it to resume.
+## Publishing a release
 
-## Promote and roll back
+```powershell
+.\deploy_app.ps1
+```
 
-- **Promote:** Actions › Release Promote › build `N`. Behind the `release` environment (give it a
-  required reviewer). Stable installs then update to build N, and the website's install page serves
-  its Windows installer.
-- **Roll back:** the same with an older `N` and *rollback* ticked. Installed newer builds offer to
-  go back to N. Android cannot install an older `versionCode` over a newer one, so an Android
-  rollback is a new build with the fix (revert and merge).
+1. **Checks the PC.** Tools, free disk space, GitHub sign-in, and that both keys match the last release.
+2. **Pulls origin main** and moves the local `main` forward. It stops on uncommitted changes, on another
+   branch, or on local commits that are not on GitHub.
+3. **Checks the live server** (`/health/version`): it must already run main's newest server code, so an
+   app never arrives before what it needs. `-SkipServerCheck` publishes anyway.
+4. **Builds both apps** from that commit: one APK for every phone, and the Windows installer with
+   `aura_hostd` inside. Both go out or neither does.
+5. **Checks and signs** the files: freshness, size, the phone app's certificate, a SHA-256 for each, and
+   an Ed25519 signature over each manifest (`scripts/desktop_update_manifest.py`).
+6. **Publishes.** The files go up as a draft, the draft becomes release `build-<N>`, and only then do the
+   manifests on `channel-stable` change. It reads the result back over the internet, as an app would, and
+   asks the website for the same installer.
+
+Until step 6 nobody receives anything. No file in the project changes: the version and build number are
+given to the build.
+
+| Option | What it does |
+| --- | --- |
+| `-PreflightOnly` | Lists everything that is missing on this PC and changes nothing |
+| `-NoRelease` | Builds and checks both apps, publishes nothing |
+| `-Only phone` / `-Only desktop` | Publishes one app; the other keeps its version |
+| `-Version 3.1.0`, `-Notes "..."` | Your own version or one-line notes (by default: the next one, and the titles of the merged pull requests) |
+| `-Rollback 2003` | Puts the desktop app back to build 2003 |
+| `Get-Help .\scripts\deploy_app.ps1 -Detailed` | Every option |
+
+- **Build number.** One counter for both apps: the highest published `build-<N>` plus one, starting at 2000. It
+  is the Android `versionCode` and what updates compare.
+- **Version.** `pubspec.yaml`'s version when it is higher than the last release, otherwise the last
+  release's plus one (3.0.2, then 3.0.3).
+- **Releases.** `build-<N>` holds the files of one release. `channel-stable` holds the signed manifests the
+  apps read, and the newest files under fixed names for first installs: `aura-android.apk` and
+  `aura-desktop-setup.exe`. Never delete `channel-stable`.
+
+## Rolling back
+
+- **Desktop:** `.\deploy_app.ps1 -Rollback N`. Installed newer builds go back to N the way they update.
+- **Phone:** Android never installs an older build over a newer one. Revert the change, merge, and publish
+  a new release.
 
 ## How the apps update
 
-- **Desktop (Windows).** Checks its channel at launch, downloads a newer build in the background
-  (Settings › Updates › Download updates automatically), checks the manifest signature and the
-  SHA-256, then the status bar says **Update ready · restart**. *Install and restart* installs now
-  and reopens AURA with unsaved files restored; *When I quit* installs as AURA closes and leaves it
-  closed. The daemon is bundled and replaced with the app; Settings › Updates shows its build and
-  offers *Restart daemon* when an older one is still running.
-- **Desktop (Linux).** The same check; the update opens the `.tar.gz` download in the browser.
-- **Android.** Checks its channel, downloads and checks the APK, then shows **AURA x is ready** with
-  *Install update*. Android's own installer asks to confirm; the first time, it asks the person to
-  allow AURA to install apps. Android refuses an APK signed with a different key, so every build
-  must use the same upload keystore (the train skips Android while the keystore secrets are missing).
-  This uses `REQUEST_INSTALL_PACKAGES`, which Google Play does not allow for self-updates: remove
-  it (and `AppUpdatePlugin.kt`) when the app ships through Play.
-- **Daemon on its own** (a machine without the desktop app): `aura_hostd update [--channel
-  stable|preview] [--check] [--rollback]`, plus a daily log line when a newer build exists. It keeps
-  the previous binary as `aura_hostd.old`; `--rollback` swaps it back. See `aura_hostd/README.md`.
-- **Channel.** Settings › Updates: *Stable* (default) or *Preview* (every merge). Kept per device.
+They look at launch, every 4 hours, and on coming back to an app that was away longer than that. A failed
+check is tried again within 30 minutes. The manifest's signature and the file's SHA-256 are checked before
+anything installs. Settings › Updates has one switch, **Update automatically** (on by default, kept on each
+device). Off, AURA only says that a version is available.
+
+- **Android 12 and later.** Downloads on Wi-Fi or another unmetered connection. Installs once AURA has been
+  out of sight for 15 minutes or a little more, if nothing was unfinished when the person left: a reply
+  being written, a voice call, unsent text or pictures, a file being read, an action waiting for them.
+  Coming back calls it off until the next time. This needs *Allow from this source*, which AURA asks for
+  once, after sign-in (**Let AURA update itself**). When Android refuses a quiet install, AURA offers that
+  build with **Install update** at the next opening.
+- **Android 11 and earlier.** Downloads the same way. Android has the person confirm every install.
+- **Windows.** Downloads while AURA is open and installs, with no window, when it closes. The daemon is
+  stopped and replaced with it. It does not install on close while this computer can be controlled from a
+  phone or the web, while the agent is running commands, or when the daemon does not say: replacing it
+  would end those. The status bar shows **Update ready · restart** meanwhile: *Install and restart*
+  installs now and brings unsaved files back; *When I quit* installs on close even then.
+- **Linux.** Not part of `deploy_app` releases (Windows cannot build it).
+- **iPhone.** Not published. Apple updates apps only through the App Store or TestFlight.
+- **Daemon on its own** (a machine without the desktop app): `aura_hostd update`; see `aura_hostd/README.md`.
+  `deploy_app` does not publish the standalone daemon; the manual Release Train does.
 - **Source builds** (`flutter run`, `dart run`) have no build number or feed and never update.
 
-## Owner setup
+The Android part uses `REQUEST_INSTALL_PACKAGES` and `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, which Google Play
+does not allow for self-updates. When the app ships through Play, remove both with `AppUpdatePlugin.kt`,
+`UpdateInstallJob.kt` and their manifest entries.
 
-Nothing publishes until these exist (repository Settings):
+## Owner setup, once
 
-1. **Update signing key.** Generate once, offline:
-   `python3 -c "import base64,os; print(base64.b64encode(os.urandom(32)).decode())"`.
-   Store it as the secret `DESKTOP_UPDATE_SIGNING_KEY` in two environments: `release-train` (new;
-   no reviewers, so preview publishes by itself) and `release` (give it a required reviewer).
-   Put its public half (`DESKTOP_UPDATE_SIGNING_KEY=... python3 scripts/desktop_update_manifest.py
-   public-key`) in the repository **variable** `DESKTOP_UPDATE_PUBLIC_KEY`. Every build bakes that
-   key in. Without it a deploy's train is skipped with a notice, and a manual run fails.
-2. **Android keystore** (for Android builds): the four secrets `AURA_RELEASE_STORE_FILE` (base64
-   of the `.jks`), `AURA_RELEASE_STORE_PASSWORD`, `AURA_RELEASE_KEY_PASSWORD`,
-   `AURA_RELEASE_KEY_ALIAS`. Keep a backup of the keystore: losing it means people must uninstall
-   and reinstall to get updates.
-3. **Windows code signing** (optional): `AURA_WINDOWS_SIGNING_CERT` (base64 `.pfx`) and
-   `AURA_WINDOWS_SIGNING_PASSWORD`. Without them Windows shows an "unknown publisher" prompt.
-4. **Website installer** (optional): `RAILWAY_WEB_TOKEN`, used when a promote redeploys the
-   install page.
-5. **First install.** Apps installed before the train (no build number) do not update themselves:
-   install once from a `build-N` release or the install page, after which they follow their channel.
+On the Windows PC that publishes, in the project folder:
 
-Costs: none beyond GitHub Actions minutes, which are free for standard runners on a public
-repository. A code-signing certificate, if bought, has its own price.
+1. `.\deploy_app.ps1 -PreflightOnly` names each missing tool and the command that installs it.
+2. `.\deploy_app.ps1 -Setup` creates two keys in `%USERPROFILE%\.aura-release`, outside the project: the phone
+   app's signing key (`aura-upload.jks`) and the update signing key (`update-signing-key.txt`). It asks for a
+   password and never replaces keys that exist. To use an existing keystore:
+   `-Setup -Keystore path\to\file.jks -KeyAlias name`.
+3. **Back up that folder and the password.** Without them every person has to uninstall and reinstall. Never
+   put them in the project, on GitHub or in a chat.
+4. Add the two fingerprints that `-Setup` prints to the Android app `com.auraai.aura_client` in the Firebase
+   console (Project settings). Without them Google sign-in fails in the published phone app.
+5. `.\deploy_app.ps1`, for the first release.
+6. **Install once by hand on each device** from the `channel-stable` release: earlier copies have no build
+   number and do not update themselves. A phone copy signed with another key has to be uninstalled first.
 
+Optional: the repository secret `RAILWAY_WEB_TOKEN` lets the website serve the new installer. A Windows
+code-signing certificate would remove the "unknown publisher" prompt on first installs; the script does not
+sign with one yet.
+
+## The two manual workflows
+
+Nothing publishes by itself: these run only when started from the Actions page, and need GitHub copies of the
+**same** keys as `deploy_app` (an app refuses a manifest signed with another).
+
+- **Release Train** builds on GitHub's machines, adds Linux and the standalone daemon, and publishes to the
+  `channel-preview` release, which no phone or desktop app reads. Its keys: the environment `release-train`
+  with the secret `DESKTOP_UPDATE_SIGNING_KEY`, the repository variable `DESKTOP_UPDATE_PUBLIC_KEY`, and for
+  Android the four `AURA_RELEASE_*` secrets. Without the public key a run ends with a notice.
+- **Release Promote** puts one of those builds on `channel-stable`, or rolls it back, behind the reviewed
+  `release` environment.
 
 ## Minimum app build
 

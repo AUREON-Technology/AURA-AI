@@ -2,7 +2,8 @@ name: Release Promote
 
 # Puts one release-train build on the STABLE update channel, or rolls stable back to an earlier
 # build. Manual only, behind the reviewed `release` environment: this decides what every installed
-# app on the stable channel installs next. Guide: docs/guides/app-updates.md.
+# app on the stable channel installs next. Guide: docs/guides/app-updates.md. The everyday way is
+# deploy_app.ps1 on the owner's PC (which also rolls the desktop app back); this needs the same key.
 #
 #   build=1042                 stable gets build 1042's manifests (re-signed for the stable channel)
 #   build=1037, rollback=true  the same, marked "rollback": installed newer builds go back to 1037

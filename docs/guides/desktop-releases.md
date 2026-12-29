@@ -1,5 +1,9 @@
 # Desktop releases, updates and rollback
 
+> **Since 2026-12-29 releases are published with `deploy_app.ps1`** (`docs/guides/app-updates.md`), for the phone and
+> the desktop app together. The `desktop-v*` tag flow below still exists, but the apps `deploy_app` publishes read
+> the `channel-stable` release, not the latest `desktop-v` one.
+
 How AURA Desktop is released, how installed copies update, and how to roll a bad release back
 (M8.10). Built by `.github/workflows/desktop-package.yml`; the app side is
 `aura_client/lib/desktop/update/`.

@@ -58,8 +58,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Run]
 Filename: "{app}\aura_client.exe"; Description: "{cm:LaunchProgram,AURA AI}"; Flags: nowait postinstall skipifsilent
 ; An in-app update runs this installer with /SILENT (lib/desktop/update/desktop_update.dart) after
-; the app quits; reopen it when the update is done -- unless the person chose "When I quit", which
-; passes /NORELAUNCH=1 (they were closing the app, so it stays closed).
+; the app quits; reopen it when the update is done -- unless the update was installed as the person
+; closed the app, which passes /NORELAUNCH=1, so it stays closed.
 Filename: "{app}\aura_client.exe"; Flags: nowait skipifnotsilent; Check: ShouldRelaunch
 
 [UninstallRun]
@@ -68,6 +68,22 @@ Filename: "{app}\aura_client.exe"; Flags: nowait skipifnotsilent; Check: ShouldR
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM aura_hostd.exe"; Flags: runhidden; RunOnceId: "StopHostd"
 
 [Code]
+{ The daemon has no window, so Windows cannot ask it to close, and its file would stay locked. Only the
+  installed copy is stopped: a daemon someone runs from another folder is not this installer's. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Daemon: String;
+  ResultCode: Integer;
+begin
+  Daemon := ExpandConstant('{app}\aura_hostd.exe');
+  StringChangeEx(Daemon, '''', '''''', True);
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "Get-Process aura_hostd -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.Path -eq ''' + Daemon + ''' } | Stop-Process -Force"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;
+
 function ShouldRelaunch: Boolean;
 begin
   Result := ExpandConstant('{param:NORELAUNCH|0}') <> '1';

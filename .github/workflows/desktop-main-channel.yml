@@ -1,8 +1,8 @@
 name: Desktop Main Channel
 
 # Publishes a Windows installer on the install page. Since the release train (release-train.yml),
-# this no longer runs on every push to main: release-promote.yml calls it with the build that just
-# became stable, so the install page and the stable update channel offer the same build. (A push
+# this no longer runs on every push to main: deploy_app.ps1 (and release-promote.yml) call it with the
+# build that just became stable, so the install page and the stable update channel offer the same build. (A push
 # trigger here also made Railway's "Wait for CI" hold every backend deploy for the Windows build.)
 # The page is https://web.aureon-ai.tech/desktop-ide/install,
 # so a person can install the newest build from the website WITHOUT any access to the repository.
@@ -24,7 +24,7 @@ name: Desktop Main Channel
 #
 # What this is NOT:
 # - It is not the update channel installed apps read. That is the signed channel-stable /
-#   channel-preview releases that release-train.yml and release-promote.yml publish.
+#   channel-preview releases that deploy_app.ps1, release-train.yml and release-promote.yml publish.
 # - It is not gated like a release: no `release` environment, because it holds no update-signing
 #   key and changes nothing an installed app trusts. A main build is exactly as trustworthy as main
 #   (which the Railway auto-deploy already ships ungated). Authenticode signing is applied when the

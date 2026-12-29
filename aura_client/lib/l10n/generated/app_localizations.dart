@@ -20038,11 +20038,11 @@ abstract class AppLocalizations {
   /// **'Later'**
   String get appUpdateLater;
 
-  /// Phone sheet footnote: which channel, and that the download was verified
+  /// Phone sheet footnote: the download was verified
   ///
   /// In en, this message translates to:
-  /// **'{channel} channel · signature and SHA-256 checked'**
-  String appUpdateReadyMeta(String channel);
+  /// **'Signature and SHA-256 checked'**
+  String get appUpdateReadyMeta;
 
   /// Snackbar: Android needs the install permission first
   ///
@@ -20116,7 +20116,7 @@ abstract class AppLocalizations {
   /// **'This build was made from source, so it doesn\'t update itself.'**
   String get updatesSourceBuild;
 
-  /// Settings › Updates: no newer build on the channel
+  /// Settings › Updates: no newer build
   ///
   /// In en, this message translates to:
   /// **'Up to date'**
@@ -20152,35 +20152,107 @@ abstract class AppLocalizations {
   /// **'Check for updates'**
   String get updatesCheckNow;
 
-  /// Settings › Updates: channel picker label
+  /// Phone sheet, once: asks for the permission to install updates
   ///
   /// In en, this message translates to:
-  /// **'Update channel'**
-  String get updatesChannelLabel;
+  /// **'Let AURA update itself'**
+  String get updatePermissionTitle;
 
-  /// Update channel: builds the owner promoted
+  /// Phone permission sheet: what to do. The quoted words are Android's own switch
   ///
   /// In en, this message translates to:
-  /// **'Stable'**
-  String get updatesChannelStable;
+  /// **'Android asks for this once. On the next page, turn on \"Allow from this source\", then come back.'**
+  String get updatePermissionBody;
 
-  /// Update channel: every merge to main
+  /// Phone permission sheet, Android 12 and later: what happens then
   ///
   /// In en, this message translates to:
-  /// **'Preview'**
-  String get updatesChannelPreview;
+  /// **'After that, new versions install when you leave AURA. Your chats stay where they are.'**
+  String get updatePermissionThenQuiet;
 
-  /// Settings › Updates: what the channels mean
+  /// Phone permission sheet, Android 11 and earlier: what happens then
   ///
   /// In en, this message translates to:
-  /// **'Preview gets every merge to main, often several a day. Stable gets the builds that are promoted.'**
-  String get updatesChannelHelp;
+  /// **'After that, AURA downloads new versions and Android asks you to confirm each one. Your chats stay where they are.'**
+  String get updatePermissionThenConfirm;
 
-  /// Settings › Updates: background download switch
+  /// Button: opens Android's page for the install permission
   ///
   /// In en, this message translates to:
-  /// **'Download updates automatically'**
-  String get updatesAutoDownload;
+  /// **'Open the setting'**
+  String get updatePermissionOpen;
+
+  /// Phone permission sheet: declines; it is not asked again
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get updatePermissionNotNow;
+
+  /// Settings › Updates: no newer version, and how long ago that was checked
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =0{Up to date · checked just now} =1{Up to date · checked 1 minute ago} other{Up to date · checked {minutes} minutes ago}}'**
+  String updatesUpToDateMinutes(int minutes);
+
+  /// Settings › Updates: no newer version, and how long ago that was checked
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{Up to date · checked 1 hour ago} other{Up to date · checked {hours} hours ago}}'**
+  String updatesUpToDateHours(int hours);
+
+  /// Settings › Updates on Windows: a downloaded update
+  ///
+  /// In en, this message translates to:
+  /// **'{version} is ready. It installs when you close AURA.'**
+  String updatesReadyOnClose(String version);
+
+  /// Settings › Updates on a phone: a downloaded update that installs by itself
+  ///
+  /// In en, this message translates to:
+  /// **'{version} is ready. It installs after you leave AURA.'**
+  String updatesReadyOnLeave(String version);
+
+  /// Settings › Updates on Windows: a downloaded update that does not install on close, because remote control would stop
+  ///
+  /// In en, this message translates to:
+  /// **'{version} is ready. While this computer can be controlled from your phone, it waits for you to install it here.'**
+  String updatesReadyRemoteControl(String version);
+
+  /// Settings › Updates on a phone using mobile data
+  ///
+  /// In en, this message translates to:
+  /// **'Build {build} is available. It downloads when you\'re on Wi-Fi.'**
+  String updatesWaitingForWifi(int build);
+
+  /// Settings › Updates: the switch for automatic updates
+  ///
+  /// In en, this message translates to:
+  /// **'Update automatically'**
+  String get updatesAuto;
+
+  /// Settings › Updates: under the switch, Android 12 and later
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads on Wi-Fi and installs after you leave AURA.'**
+  String get updatesAutoHelpPhone;
+
+  /// Settings › Updates: under the switch, Android 11 and earlier
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads on Wi-Fi. Android asks you to confirm each install.'**
+  String get updatesAutoHelpPhoneConfirm;
+
+  /// Settings › Updates: under the switch on Windows
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads in the background and installs when you close AURA. Turn this off to choose when each update installs.'**
+  String get updatesAutoHelpDesktop;
+
+  /// Settings › Updates on a phone: the install permission is off
+  ///
+  /// In en, this message translates to:
+  /// **'Android doesn\'t let AURA install updates yet.'**
+  String get updatesPermissionMissing;
 
   /// Settings › Updates: where updates come from
   ///

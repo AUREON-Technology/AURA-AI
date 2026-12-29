@@ -1,14 +1,18 @@
 /// The phone app's updates from GitHub Releases (release train, docs/guides/app-updates.md).
 ///
 /// The same signed-manifest code as the desktop (`desktop/update/desktop_update.dart`), reading
-/// `<feed>/channel-<channel>/android-update.json`: the manifest is checked against the pinned
+/// `<feed>/channel-stable/android-update.json`: the manifest is checked against the pinned
 /// Ed25519 key before it is read, the APK is hashed as it downloads and refused unless it matches,
-/// and only then is it handed to Android's own installer, which asks the person to confirm. Android
-/// also refuses any APK not signed with the same key as the installed app.
+/// and only then is it installed. Android also refuses any APK not signed with the same key as the
+/// installed app.
 ///
-/// Only Android installs this way, and only a release-train build (a source build has no build
-/// number or feed). Google Play forbids apps that update themselves, so this goes when AURA moves
-/// to Play (see the guide).
+/// Two ways to install. Android 12 and later let an app update itself with no question, once the
+/// person has allowed AURA to install apps: `android_background_install.dart` does that after they
+/// have left AURA. Otherwise Android's own installer opens and asks them to confirm.
+///
+/// Only Android installs this way, and only a released build (a source build has no build number or
+/// feed). Google Play forbids apps that update themselves, so this goes when AURA moves to Play (see
+/// the guide).
 library;
 
 import 'dart:async';
@@ -17,6 +21,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'package:aura_client/core/update/update_preferences.dart';
 import 'package:aura_client/desktop/update/desktop_update.dart';
@@ -37,7 +42,40 @@ class ApkInstallPermissionException implements Exception {
   String toString() => 'ApkInstallPermissionException: allow AURA to install apps, then try again';
 }
 
-/// The bridge to `MainActivity.kt`'s `aura/app_update` channel.
+/// What this phone allows, as `AppUpdatePlugin.kt` reports it.
+class AndroidInstallStatus {
+  const AndroidInstallStatus({
+    this.canInstall = false,
+    this.installsQuietly = false,
+    this.metered = false,
+    this.confirmBuild = 0,
+  });
+
+  factory AndroidInstallStatus.fromMap(Map<Object?, Object?> map) => AndroidInstallStatus(
+        canInstall: map['can_install'] == true,
+        installsQuietly: map['installs_quietly'] == true,
+        metered: map['metered'] == true,
+        confirmBuild: map['confirm_build'] is int ? map['confirm_build']! as int : 0,
+      );
+
+  /// The person has allowed AURA to install apps ("Allow from this source").
+  final bool canInstall;
+
+  /// Android 12 or later: an app may update itself without asking.
+  final bool installsQuietly;
+
+  /// The connection is mobile data or a metered Wi-Fi.
+  final bool metered;
+
+  /// The build Android would not install quietly (it wants the person, or refused): that one is
+  /// offered with the install sheet instead. 0 when there is none.
+  final int confirmBuild;
+
+  /// Whether [build] can install by itself after the person leaves AURA.
+  bool quietFor(int build) => canInstall && installsQuietly && confirmBuild != build;
+}
+
+/// The bridge to `AppUpdatePlugin.kt`'s `aura/app_update` channel.
 class AndroidApkInstaller {
   AndroidApkInstaller({MethodChannel? channel}) : _channel = channel ?? const MethodChannel('aura/app_update');
 
@@ -47,6 +85,24 @@ class AndroidApkInstaller {
     final answer = await _channel.invokeMethod<String>('installApk', {'path': apk.path});
     return answer == 'needs_permission' ? ApkInstallResult.needsPermission : ApkInstallResult.started;
   }
+
+  Future<AndroidInstallStatus> status() async =>
+      AndroidInstallStatus.fromMap(await _channel.invokeMapMethod<Object?, Object?>('status') ?? const {});
+
+  /// Opens the page where the person allows AURA to install apps.
+  Future<void> openPermissionPage() => _channel.invokeMethod<void>('openPermissionPage');
+
+  /// Asks Android to install [apk] by itself after [delay], unless the person comes back first. The
+  /// file is checked against [sha256] once more before it is installed.
+  Future<void> installAfter(Duration delay, File apk, {required String sha256, required int build}) =>
+      _channel.invokeMethod<void>('installAfter', {
+        'path': apk.path,
+        'sha256': sha256,
+        'build': build,
+        'delay_ms': delay.inMilliseconds,
+      });
+
+  Future<void> cancelInstall() => _channel.invokeMethod<void>('cancelInstall');
 }
 
 final androidApkInstallerProvider = Provider<AndroidApkInstaller>((ref) => AndroidApkInstaller());
@@ -56,13 +112,21 @@ bool? isAndroidOverride;
 
 bool get _isAndroid => isAndroidOverride ?? (!kIsWeb && Platform.isAndroid);
 
-/// The phone app's updater for the channel the person follows.
+/// What this phone allows now. Read again after the person comes back to AURA, as that is how they
+/// return from Android's settings.
+final androidInstallStatusProvider = FutureProvider<AndroidInstallStatus>((ref) async {
+  if (!_isAndroid) return const AndroidInstallStatus();
+  return ref.watch(androidApkInstallerProvider).status();
+}, retry: (_, _) => null);
+
 final androidUpdaterProvider = Provider<DesktopUpdater>((ref) {
-  final channel = ref.watch(updatePreferencesProvider.select((p) => p.channel));
   final installer = ref.watch(androidApkInstallerProvider);
   return DesktopUpdater(
     kind: 'android',
-    channel: channel.name,
+    channel: kUpdateChannel,
+    // The app's cache folder, the only one AppUpdatePlugin.kt installs from. (`Directory.systemTemp`
+    // is another folder on Android, its code cache.)
+    downloadDir: getTemporaryDirectory,
     platformKey: _isAndroid ? 'android' : '',
     apkInstaller: (apk) async {
       if (await installer.install(apk) == ApkInstallResult.needsPermission) {
@@ -79,19 +143,26 @@ final androidUpdateProvider = FutureProvider<AvailableUpdate?>((ref) async {
   final updater = ref.watch(androidUpdaterProvider);
   if (!updater.enabled) return null;
   try {
-    return await updater.check();
+    return await checkForUpdate(ref, updater);
   } catch (error) {
     debugPrint('[AndroidUpdate] update check failed: $error');
     rethrow;
   }
 }, retry: (_, _) => null);
 
-/// Background download of the phone update, like the desktop's.
+/// Background download of the phone update, like the desktop's, but not over mobile data.
 final androidUpdateDownloadProvider = NotifierProvider<DesktopUpdateDownloadNotifier, DesktopUpdateDownload>(
   () => DesktopUpdateDownloadNotifier(
     updater: androidUpdaterProvider,
     update: androidUpdateProvider,
     canInstall: () => _isAndroid,
+    mayDownloadNow: (ref) async {
+      try {
+        return !(await ref.read(androidApkInstallerProvider).status()).metered;
+      } catch (_) {
+        return false;
+      }
+    },
   ),
 );
 
