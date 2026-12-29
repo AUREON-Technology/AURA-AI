@@ -107,8 +107,8 @@ final notificationsClientProvider = Provider<NotificationsClient>((ref) => Notif
 /// still shows what the device itself knows, and the bell must never turn into an error.
 final serverInboxProvider = FutureProvider.autoDispose<ServerInbox>((ref) async {
   if (ref.watch(authProvider).value == null) return ServerInbox.empty;
-  // The server has no push (api/notifications.py): a client learns of a new notification by asking,
-  // so the bell asks again each minute while it is on screen.
+  // Not every build receives alerts, and an alert can be switched off: the bell also asks again each
+  // minute while it is on screen.
   final refresh = Timer(const Duration(minutes: 1), ref.invalidateSelf);
   ref.onDispose(refresh.cancel);
   try {

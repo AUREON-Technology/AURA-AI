@@ -30,6 +30,20 @@ class PushOpen {
     this.sessionKind = '',
   });
 
+  /// The alert's data as the server sent it (`aura_core/push/notifier.py`), or null when it names no
+  /// type.
+  static PushOpen? fromData(Map<String, dynamic> data) {
+    String at(String key) => data[key]?.toString() ?? '';
+    if (at('type').isEmpty) return null;
+    return PushOpen(
+      type: at('type'),
+      sessionId: at('session_id'),
+      taskId: at('task_id'),
+      linkId: at('link_id'),
+      sessionKind: at('session_kind'),
+    );
+  }
+
   final String type;
   final String sessionId;
   final String taskId;
@@ -38,9 +52,18 @@ class PushOpen {
   /// IDE's session id, not a local chat id.
   final String linkId;
 
-  /// `ide`, `cloud` or `local` when the server says which family `sessionId` is in; empty from an
-  /// older server, where `linkId` is the only hint.
+  /// `ide`, `cloud` or `local` when the server says which family `sessionId` is in (`agent_run` for a
+  /// paused unattended run); empty from an older server, where `linkId` is the only hint.
   final String sessionKind;
+}
+
+/// An alert that arrived while the app was open. The phone shows nothing by itself then, so the app
+/// says it: the words are the server's own generic ones, in the person's language.
+class PushAlert {
+  const PushAlert({required this.open, required this.body});
+
+  final PushOpen open;
+  final String body;
 }
 
 abstract class PushTokenSource {
@@ -58,6 +81,9 @@ abstract class PushTokenSource {
 
   /// Taps on an alert, including the one that launched the app (delivered first).
   Stream<PushOpen> get opens;
+
+  /// Alerts that arrive while the app is on screen.
+  Stream<PushAlert> get foreground;
 }
 
 class FirebasePushTokenSource implements PushTokenSource {
@@ -115,25 +141,22 @@ class FirebasePushTokenSource implements PushTokenSource {
   Stream<PushOpen> get opens async* {
     if (!supported) return;
     final first = await _fm.getInitialMessage();
-    final open = first == null ? null : _open(first);
+    final open = first == null ? null : PushOpen.fromData(first.data);
     if (open != null) yield open;
     await for (final message in FirebaseMessaging.onMessageOpenedApp) {
-      final next = _open(message);
+      final next = PushOpen.fromData(message.data);
       if (next != null) yield next;
     }
   }
 
-  static PushOpen? _open(RemoteMessage message) {
-    final type = message.data['type']?.toString() ?? '';
-    return type.isEmpty
-        ? null
-        : PushOpen(
-            type: type,
-            sessionId: message.data['session_id']?.toString() ?? '',
-            taskId: message.data['task_id']?.toString() ?? '',
-            linkId: message.data['link_id']?.toString() ?? '',
-            sessionKind: message.data['session_kind']?.toString() ?? '',
-          );
+  @override
+  Stream<PushAlert> get foreground async* {
+    if (!supported) return;
+    await for (final message in FirebaseMessaging.onMessage) {
+      final open = PushOpen.fromData(message.data);
+      final body = message.notification?.body ?? '';
+      if (open != null && body.isNotEmpty) yield PushAlert(open: open, body: body);
+    }
   }
 }
 

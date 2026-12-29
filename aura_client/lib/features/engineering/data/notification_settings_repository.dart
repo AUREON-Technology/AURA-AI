@@ -13,6 +13,7 @@ class EngineerAlertKinds {
   static const needsApproval = ['approval_pending', 'plan_ready'];
   static const sessionFinished = ['session_finished', 'task_finished'];
   static const failed = ['session_failed', 'run_failed'];
+  static const replies = ['chat_reply'];
 }
 
 /// "HH:MM" to minutes after midnight, or null when it is not a time of day.
@@ -82,22 +83,34 @@ class QuietHours {
 }
 
 class NotificationSettings {
-  const NotificationSettings({this.disabledKinds = const {}, this.quietHours = const QuietHours()});
+  const NotificationSettings({
+    this.disabledKinds = const {},
+    this.quietHours = const QuietHours(),
+    this.pushEnabled = true,
+  });
 
   /// Every kind the server reports as off, including the ones this page does not show (billing and
   /// others): saving sends them all back, so editing three switches never turns the rest on.
   final Set<String> disabledKinds;
   final QuietHours quietHours;
 
+  /// Off stops every alert to the person's phones and keeps the inbox. A server that does not say has
+  /// no such switch, and sends.
+  final bool pushEnabled;
+
   bool isOn(List<String> kinds) => kinds.every((k) => !disabledKinds.contains(k));
 
   NotificationSettings withKinds(List<String> kinds, {required bool on}) => NotificationSettings(
         disabledKinds: on ? ({...disabledKinds}..removeAll(kinds)) : {...disabledKinds, ...kinds},
         quietHours: quietHours,
+        pushEnabled: pushEnabled,
       );
 
   NotificationSettings withQuietHours(QuietHours quiet) =>
-      NotificationSettings(disabledKinds: disabledKinds, quietHours: quiet);
+      NotificationSettings(disabledKinds: disabledKinds, quietHours: quiet, pushEnabled: pushEnabled);
+
+  NotificationSettings withPush({required bool on}) =>
+      NotificationSettings(disabledKinds: disabledKinds, quietHours: quietHours, pushEnabled: on);
 
   factory NotificationSettings.fromJson(Map<String, dynamic> json) {
     final kinds = json['kinds'];
@@ -108,12 +121,14 @@ class NotificationSettings {
             if (e.value == false) e.key.toString(),
       },
       quietHours: QuietHours.fromJson(json['quiet_hours']),
+      pushEnabled: json['push_enabled'] != false,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'disabled_kinds': disabledKinds.toList()..sort(),
         'quiet_hours': quietHours.toJson(),
+        'push_enabled': pushEnabled,
       };
 }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The alerts channel, as the phone's own notification settings name it (AlertChannel.kt). -->
+    <string name="alerts_channel_name">AURA alerts</string>
+    <string name="alerts_channel_description">When a session or a build needs you, finishes or fails.</string>
+</resources>

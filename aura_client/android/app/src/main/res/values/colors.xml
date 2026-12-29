@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tints the small icon of an alert. AURA's brand colour (AuraPalette.brand). -->
+    <color name="alert_accent">#2563EB</color>
+</resources>

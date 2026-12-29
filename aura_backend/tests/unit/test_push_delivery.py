@@ -303,3 +303,12 @@ class TestCloudSessionEnds:
         rows = await container.notification_store.list(UserId("alice"))
         assert {(r.kind, r.params["session_kind"]) for r in rows} == {
             ("session_finished", "cloud"), ("session_failed", "cloud")}
+
+
+def test_the_app_makes_the_channel_the_server_names() -> None:
+    from pathlib import Path
+
+    from aura_core.adapters.fcm_push import ANDROID_CHANNEL_ID
+
+    kotlin = Path(__file__).resolve().parents[3] / "aura_client/android/app/src/main/kotlin/com/auraai/aura_client/AlertChannel.kt"
+    assert f'const val ID = "{ANDROID_CHANNEL_ID}"' in kotlin.read_text(encoding="utf-8")

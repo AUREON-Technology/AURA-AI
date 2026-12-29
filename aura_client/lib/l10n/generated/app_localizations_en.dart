@@ -12310,4 +12310,81 @@ class AppLocalizationsEn extends AppLocalizations {
   String usageCodingTokens(String used, String allowed) {
     return 'Coding tokens: $used of $allowed';
   }
+
+  @override
+  String get notifAgentPausedTitle => 'An agent was paused';
+
+  @override
+  String get notifAgentPausedMessage =>
+      'It failed several times in a row, so it stopped running by itself.';
+
+  @override
+  String get notifChatReplyTitle => 'New reply';
+
+  @override
+  String get notifChatReplyMessage =>
+      'AURA answered in a session on your computer.';
+
+  @override
+  String get notifSessionFinishedTitle => 'Session finished';
+
+  @override
+  String get notifSessionFinishedMessage => 'Open it to see what was done.';
+
+  @override
+  String get notifSessionFailedTitle => 'Session failed';
+
+  @override
+  String get notifSessionFailedMessage => 'Open it to see what went wrong.';
+
+  @override
+  String get notifMembershipEndedTitle => 'You are no longer in a team';
+
+  @override
+  String get notifMembershipEndedMessage =>
+      'Your waiting tasks that used the team were cancelled.';
+
+  @override
+  String get alertsOff => 'Alerts are off on this phone.';
+
+  @override
+  String get alertsTurnOn => 'Turn on alerts';
+
+  @override
+  String get alertsOn => 'Alerts are on for this phone.';
+
+  @override
+  String get alertsSendTest => 'Send a test alert';
+
+  @override
+  String get alertsWaiting =>
+      'This phone is ready, but AURA is not sending alerts yet. They appear in the app.';
+
+  @override
+  String get alertsNotRegistered =>
+      'Alerts are allowed, but AURA could not be reached to set them up.';
+
+  @override
+  String get alertsTestSent => 'Test alert sent.';
+
+  @override
+  String get alertsTestTooSoon =>
+      'One was sent a moment ago. Wait a few seconds.';
+
+  @override
+  String get alertsTestFailed => 'The test alert could not be sent. Try again.';
+
+  @override
+  String get alertsAll => 'All alerts on your phones';
+
+  @override
+  String get alertsAllHelp =>
+      'Off keeps everything in the app and sends nothing to your phones.';
+
+  @override
+  String get alertsReplies => 'Replies';
+
+  @override
+  String get alertsRepliesHelp =>
+      'AURA answered in a session on your computer.';
 }

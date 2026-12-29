@@ -146,6 +146,13 @@ void main() {
         'renewal_due',
         'payment_past_due',
         'usage_limit_reached',
+        'price_change',
+        'plan_ready',
+        'task_finished',
+        'chat_reply',
+        'session_finished',
+        'session_failed',
+        'membership_ended',
       ];
       final titles = {for (final k in kinds) AppNotification.fromServerNotification(n(k)).title};
       expect(titles, hasLength(kinds.length));

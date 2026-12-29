@@ -1,8 +1,9 @@
-// The Engineer's Notifications page: three switches and quiet hours (phone spec 6.7), grouped under
-// uppercase section headers, with the quiet window as one Schedule row.
+// The Engineer's Notifications page: whether alerts reach this phone, a switch for all of them, one
+// for each kind and quiet hours (phone spec 6.7), grouped under uppercase section headers, with the
+// quiet window as one Schedule row.
 //
 // Saving sends the whole list of switched-off kinds back, including the ones this page does not
-// show, so editing three switches never turns billing or other alerts on.
+// show, so editing these switches never turns billing or other alerts on.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,7 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
-import 'package:aura_client/core/notifications/push_token_source.dart';
+import 'package:aura_client/core/notifications/push_registrar.dart';
+import 'package:aura_client/core/notifications/push_registration.dart';
 import 'package:aura_client/features/engineering/data/notification_settings_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -25,18 +27,58 @@ class EngineerNotificationsPage extends ConsumerStatefulWidget {
 class _EngineerNotificationsPageState extends ConsumerState<EngineerNotificationsPage> {
   NotificationSettings? _local;
   bool _saving = false;
-  PushPermission? _permission;
+  /// Null while it is being checked.
+  AlertStatus? _alerts;
+  bool _busy = false;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_readPermission());
+    // Back from the phone's settings, where alerts may have been allowed or refused.
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_checkAlerts()));
+    unawaited(_checkAlerts());
   }
 
-  Future<void> _readPermission() async {
-    final permission = await ref.read(pushTokenSourceProvider).permission();
-    if (mounted) setState(() => _permission = permission);
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
+
+  Future<void> _checkAlerts() async {
+    final status = await ref.read(pushRegistrarProvider).status();
+    if (mounted) setState(() => _alerts = status);
+  }
+
+  Future<void> _whileBusy(Future<void> Function() work) async {
+    setState(() => _busy = true);
+    try {
+      await work();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _turnOn() => _whileBusy(() async {
+        await ref.read(pushRegistrarProvider).enable();
+        await _checkAlerts();
+      });
+
+  Future<void> _sendTest() => _whileBusy(() async {
+        final result = await ref.read(pushRegistrarProvider).sendTest();
+        if (!mounted) return;
+        final l10n = context.l10n;
+        final (message, kind) = switch (result) {
+          PushTestResult.sent => (l10n.alertsTestSent, AuraSnackbarKind.success),
+          PushTestResult.tooSoon => (l10n.alertsTestTooSoon, AuraSnackbarKind.info),
+          PushTestResult.off => (l10n.alertsWaiting, AuraSnackbarKind.info),
+          PushTestResult.notRegistered || PushTestResult.failed => (l10n.alertsTestFailed, AuraSnackbarKind.error),
+        };
+        AuraSnackbar.show(context, message: message, kind: kind);
+        // What the server just answered may not be what the page says.
+        if (result == PushTestResult.off || result == PushTestResult.notRegistered) await _checkAlerts();
+      });
 
   Future<void> _save(NotificationSettings next) async {
     final before = _local;
@@ -137,13 +179,22 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
             padding: const EdgeInsets.all(AuraSpacing.lg),
             children: [
               Text(l10n.engineerNotifIntro, style: text.bodyMedium?.copyWith(color: palette.textSecondary)),
-              if (_permission == PushPermission.denied) ...[
-                const SizedBox(height: AuraSpacing.md),
-                _Note(key: const Key('push-denied'), text: l10n.engineerNotifDenied, color: palette.warning),
-              ] else if (_permission == PushPermission.unsupported) ...[
-                const SizedBox(height: AuraSpacing.md),
-                _Note(key: const Key('push-unsupported'), text: l10n.engineerNotifUnsupported, color: palette.info),
-              ],
+              const SizedBox(height: AuraSpacing.md),
+              _alertStatus(l10n, palette),
+              const SizedBox(height: AuraSpacing.md),
+              AuraCard(
+                padding: EdgeInsets.zero,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: _switchTile(
+                    key: const Key('notif-all'),
+                    title: l10n.alertsAll,
+                    help: l10n.alertsAllHelp,
+                    value: settings.pushEnabled,
+                    onChanged: _saving ? null : (on) => _save(settings.withPush(on: on)),
+                  ),
+                ),
+              ),
               AuraSectionHeader(title: l10n.codeNotifSessionsSection, overline: true),
               AuraCard(
                 padding: EdgeInsets.zero,
@@ -159,6 +210,9 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
                       divider(),
                       _kindSwitch('failed', l10n.engineerNotifFailed, l10n.engineerNotifFailedHelp, settings,
                           EngineerAlertKinds.failed),
+                      divider(),
+                      _kindSwitch('replies', l10n.alertsReplies, l10n.alertsRepliesHelp, settings,
+                          EngineerAlertKinds.replies),
                     ],
                   ),
                 ),
@@ -221,6 +275,56 @@ class _EngineerNotificationsPageState extends ConsumerState<EngineerNotification
     );
   }
 
+  /// One line that is true for this phone right now, with the one thing to do about it.
+  Widget _alertStatus(AppLocalizations l10n, AuraPalette palette) {
+    Widget action(String key, String label, Future<void> Function() onPressed) => Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.only(top: AuraSpacing.sm),
+            child: AuraButton(
+              key: Key(key),
+              label: label,
+              variant: AuraButtonVariant.secondary,
+              loading: _busy,
+              onPressed: _busy ? null : () => unawaited(onPressed()),
+            ),
+          ),
+        );
+    return switch (_alerts) {
+      null => const AuraSkeleton(key: Key('alerts-checking'), height: 20),
+      AlertStatus.denied => _Note(key: const Key('push-denied'), text: l10n.engineerNotifDenied, color: palette.warning),
+      AlertStatus.unsupported =>
+        _Note(key: const Key('push-unsupported'), text: l10n.engineerNotifUnsupported, color: palette.info),
+      AlertStatus.waiting => _Note(key: const Key('alerts-waiting'), text: l10n.alertsWaiting, color: palette.info),
+      AlertStatus.notAsked => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Note(key: const Key('alerts-off'), text: l10n.alertsOff, color: palette.warning),
+            action('alerts-turn-on', l10n.alertsTurnOn, _turnOn),
+          ],
+        ),
+      AlertStatus.notRegistered => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Note(key: const Key('alerts-not-registered'), text: l10n.alertsNotRegistered, color: palette.warning),
+            action('alerts-retry', l10n.retry, () => _whileBusy(_checkAlerts)),
+          ],
+        ),
+      AlertStatus.on => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Note(
+              key: const Key('alerts-on'),
+              text: l10n.alertsOn,
+              color: palette.success,
+              icon: Icons.check_circle_outline,
+            ),
+            action('alerts-test', l10n.alertsSendTest, _sendTest),
+          ],
+        ),
+    };
+  }
+
   Widget _switchTile({
     required Key key,
     required String title,
@@ -277,16 +381,17 @@ class _SettingsSkeleton extends StatelessWidget {
 }
 
 class _Note extends StatelessWidget {
-  const _Note({super.key, required this.text, required this.color});
+  const _Note({super.key, required this.text, required this.color, this.icon = Icons.info_outline});
 
   final String text;
+  final IconData icon;
   final Color color;
 
   @override
   Widget build(BuildContext context) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline, size: 18, color: color),
+          Icon(icon, size: 18, color: color),
           const SizedBox(width: AuraSpacing.sm),
           Expanded(child: Text(text, style: TextStyle(color: color))),
         ],
