@@ -422,10 +422,10 @@ abstract class AppLocalizations {
   /// **'Where your requests are processed'**
   String get onboardingPrivacyTitle;
 
-  /// Onboarding page 2 body. Must match the backend's routing: sensitive content stays on self-hosted models (ADR-030), except Engineer turns, which go to Claude (Anthropic) only after the user's in-app consent (ADR-033 amendment, D-02/D-03); hosted open-weight providers are opt-in and see only internal-classified requests
+  /// Onboarding page 2 body. Must match the privacy policy (aura_web/site/us, #privacy), which names the companies; name none here except Anthropic for the Engineer, whose turns go to Claude only after the user's in-app consent (ADR-033 amendment, D-02/D-03)
   ///
   /// In en, this message translates to:
-  /// **'Nothing is processed on this device. Your documents, memories and files are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, the messages you send it, the files it opens and the output of the commands it runs go to Claude, an AI model run by Anthropic. Other messages may be answered by hosted AI providers (Groq, OpenRouter or Claude), if the server’s operator allows it.'**
+  /// **'Nothing is processed on this device. AURA works with more than one AI model, and other companies run them. To answer you, AURA sends them your message and what the answer needs, which can include your documents, memories and files. Once you agree in the app, the Engineer sends what it reads and runs to Claude, by Anthropic. The Privacy Policy says who receives what.'**
   String get onboardingPrivacyBody;
 
   /// Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings
@@ -743,7 +743,7 @@ abstract class AppLocalizations {
   /// About card body ("Where AURA runs"). Same routing facts as onboardingPrivacyBody: Engineer turns go to Anthropic only after consent
   ///
   /// In en, this message translates to:
-  /// **'Requests are handled by AURA’s servers, never on this device. Your documents, memories, files and tool results are only read by AI models AURA runs itself. The exception is the Engineer: once you agree in the app, what it reads and runs goes to Claude, an AI model run by Anthropic. If the server’s operator turns it on, your other messages may be answered by hosted AI providers: Groq, OpenRouter or Claude.'**
+  /// **'Requests are handled by AURA’s servers, never on this device. AURA works with more than one AI model, and other companies run them. They receive what an answer needs: your message and, when the answer uses them, your documents, memories, files and tool results. Once you agree in the app, the Engineer sends what it reads and runs to Claude, by Anthropic. The Privacy Policy says who receives what.'**
   String get settingsAboutBody;
 
   /// Theme mode option

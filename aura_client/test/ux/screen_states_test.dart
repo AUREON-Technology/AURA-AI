@@ -471,6 +471,11 @@ void main() {
       expect(tester.getSemantics(dots), isSemantics(label: 'Page 2 of 3'));
       expect(l10n.onboardingPrivacyBody, contains('this device'));
       expect(l10n.onboardingPrivacyBody, isNot(contains('this phone')));
+      // The privacy policy names the AI companies; the app must not say its own models do the reading.
+      for (final text in [l10n.onboardingPrivacyBody, l10n.settingsAboutBody]) {
+        expect(text, contains('Privacy Policy'));
+        expect(text, isNot(contains('AURA runs itself')));
+      }
 
       await tester.tap(find.text(l10n.onboardingNext));
       await tester.pumpAndSettle();
