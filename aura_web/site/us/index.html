@@ -38,7 +38,7 @@
       <p class="eyebrow">About us</p>
       <h1>Policies and contact</h1>
       <p class="lede">Everything that governs your use of AURA AI, on one page, and how to reach us.</p>
-      <p class="updated">Last updated: 11 December 2026</p>
+      <p class="updated">Last updated: 29 December 2026</p>
     </section>
 
     <nav class="toc" aria-labelledby="toc-title">
@@ -130,7 +130,7 @@
       <ul>
         <li><strong>Account:</strong> your email address, display name, profile photo, language and time zone. Sign-in is handled by Google Firebase; AURA never receives or stores your password.</li>
         <li><strong>What you put into AURA:</strong> your conversations, long-term memories, uploaded documents, and the tasks, events, notes, projects, goals and other records you keep in the app.</li>
-        <li><strong>Voice and images:</strong> voice input is turned into text on our own servers and the audio is not kept. Images you attach to a chat are used for that answer only; the conversation records only that images were attached.</li>
+        <li><strong>Voice and images:</strong> voice input is turned into text on our own servers and the audio is not kept. AURA reads the pictures and files you attach to a chat on our own servers. It keeps the text or description taken from them with that chat, until you remove it or delete the chat. It does not keep the picture itself.</li>
         <li><strong>Devices:</strong> a push-notification token for each of your devices (up to 10), and a one-time app-integrity check from Google Play or Apple when the app signs in. Notifications carry references, not your content.</li>
         <li><strong>Billing:</strong> the workspace's billing email, your plan, your payment history and payment references. Card numbers are entered on the payment provider's own page; we never see or store them. When the provider gives us a token for automatic renewals, we store it encrypted.</li>
         <li><strong>Security and usage records:</strong> an audit log of sensitive actions (who did it, when, and the IP address), and usage counts needed to enforce plan limits. Usage statistics are linked to you by a one-way code, not your account id.</li>
@@ -147,14 +147,25 @@
 
       <h3>Who else receives it</h3>
       <ul>
-        <li><strong>AI model providers.</strong> To answer you, your message and the context AURA adds to it (for example relevant memories or document passages) are sent to a model provider. AURA uses open-weight models, which may run on infrastructure we control or be served by third-party inference providers, currently Groq. Speech recognition runs on our own servers. We only use providers on terms that do not allow them to train on your content. Some optional features may use other providers, and are off unless they are turned on.</li>
+        <li><strong>AI companies.</strong> AURA works with more than one AI model, and other companies run them. To answer you, AURA sends the model your message, the earlier messages it needs, and what AURA adds to help with the answer. On the date at the top of this page, these companies are:
+          <ul>
+            <li><strong>Groq</strong> runs most chats. It receives your messages and, when an answer uses them, your memories, documents, files and the results of tools. AURA also uses it for background work, such as choosing what to remember and summarising long chats.</li>
+            <li><strong>Anthropic</strong> runs Claude. Once you agree in the app, Claude does the Engineer's coding work and receives your messages to the Engineer, the files it opens and the output of the commands it runs. Claude can also answer a chat, when you choose it or as a backup.</li>
+            <li><strong>OpenRouter</strong> passes a chat on to a company that runs the model, when you choose one of its models or as a backup. That company can change.</li>
+            <li><strong>Cloudflare</strong> makes pictures. When AURA makes a picture for you, Cloudflare receives the description of it.</li>
+          </ul>
+          <p>When Claude or OpenRouter answers a chat, as your choice or as a backup, AURA leaves out your memories, documents and files, unless the app asks you first and you agree.</p>
+          <p>Speech is turned into text on our own servers, and the pictures you attach are read there too. Only the text taken from them can be sent on.</p>
+          <p>We use these companies on terms, and with settings, that do not let them train their AI models on your content. They may keep a copy for a limited time, for example to keep their service running, to look into abuse or to follow the law. How long depends on each company's own terms.</p>
+          <p>We may add or replace AI companies. If your chat has a model menu, it shows the models you can choose and the company that runs each one.</p>
+        </li>
         <li><strong>Google Firebase:</strong> sign-in, push notifications and app-integrity checks.</li>
         <li><strong>Payment providers:</strong> Fawry or Paymob for payments on the web and desktop, and Apple or Google for purchases made in their app stores. Each processes your payment under its own privacy policy.</li>
         <li><strong>Hosting and storage:</strong> our servers and databases run with cloud providers (including Railway and Qdrant Cloud) that store data on our behalf.</li>
         <li><strong>Email:</strong> the email service we use to send receipts and notices.</li>
         <li><strong>Authorities,</strong> only when the law requires it.</li>
       </ul>
-      <p>Some of these providers process data outside Egypt. We share only what each one needs to do its job.</p>
+      <p>Some of these providers process data outside Egypt, including in the United States. We share only what each one needs to do its job.</p>
 
       <h3>How we protect it</h3>
       <ul>
