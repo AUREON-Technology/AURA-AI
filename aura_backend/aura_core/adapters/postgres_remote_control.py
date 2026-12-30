@@ -14,7 +14,7 @@ from typing import Any, Mapping, Sequence
 from ..domain.errors import DependencyUnavailableError
 from ..domain.remote import (
     MAX_COMMANDS_PER_SESSION, MAX_EVENTS_PER_SESSION, DeviceLink, FileChange, PairingKey,
-    RemoteProject, RemoteSession, SessionCommand, SessionEvent,
+    RemoteProject, RemoteSession, SessionCommand, SessionEvent, too_many_links,
 )
 from .postgres_store import PostgresPool
 
@@ -125,7 +125,9 @@ class PostgresRemoteControlStore:
             return int(await conn.fetchval(
                 "SELECT count(*) FROM aura_remote_attempts WHERE owner_id = $1 AND at >= $2", owner_id, since))
 
-    async def link_with_key(self, owner_id: str, key: str, link: DeviceLink, now: datetime) -> DeviceLink | None:
+    async def link_with_key(
+        self, owner_id: str, key: str, link: DeviceLink, now: datetime, *, max_links: int | None = None,
+    ) -> DeviceLink | None:
         pool = await self._conn_pool()
         async with pool.acquire() as conn, conn.transaction():
             # The row lock makes "spend once" hold across workers.
@@ -137,13 +139,33 @@ class PostgresRemoteControlStore:
             if found is None:
                 return None
             linked = replace(link, phone_name=link.phone_name or found["phone_name"], phone_seen_at=now)
-            await conn.execute(
-                "INSERT INTO aura_remote_links (link_id, owner_id, device_name, platform, phone_name, daemon_device_id, "
-                "created_at, desktop_seen_at, phone_seen_at, idle_timeout_minutes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-                linked.link_id, linked.owner_id, linked.device_name, linked.platform, linked.phone_name,
-                linked.daemon_device_id, linked.created_at, linked.desktop_seen_at, linked.phone_seen_at,
-                linked.idle_timeout_minutes,
+            # The same phone and computer again: keep their link, so its sessions stay reachable and the
+            # phone does not list one computer twice.
+            known = await conn.fetchrow(
+                "SELECT * FROM aura_remote_links WHERE owner_id = $1 AND device_name = $2 "
+                "AND platform IS NOT DISTINCT FROM $3 AND phone_name IS NOT DISTINCT FROM $4 "
+                "ORDER BY created_at, link_id LIMIT 1 FOR UPDATE",
+                owner_id, linked.device_name, linked.platform, linked.phone_name,
             )
+            if known is not None:
+                linked = _link(known).paired_again(linked)
+                await conn.execute(
+                    "UPDATE aura_remote_links SET daemon_device_id=$3, desktop_seen_at=$4, phone_seen_at=$5, "
+                    "idle_timeout_minutes=$6 WHERE link_id=$1 AND owner_id=$2",
+                    linked.link_id, linked.owner_id, linked.daemon_device_id, linked.desktop_seen_at,
+                    linked.phone_seen_at, linked.idle_timeout_minutes,
+                )
+            else:
+                if max_links is not None and int(await conn.fetchval(
+                        "SELECT count(*) FROM aura_remote_links WHERE owner_id = $1", owner_id)) >= max_links:
+                    raise too_many_links(max_links)  # rolls back: the key stays unspent
+                await conn.execute(
+                    "INSERT INTO aura_remote_links (link_id, owner_id, device_name, platform, phone_name, daemon_device_id, "
+                    "created_at, desktop_seen_at, phone_seen_at, idle_timeout_minutes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+                    linked.link_id, linked.owner_id, linked.device_name, linked.platform, linked.phone_name,
+                    linked.daemon_device_id, linked.created_at, linked.desktop_seen_at, linked.phone_seen_at,
+                    linked.idle_timeout_minutes,
+                )
             await conn.execute(
                 "UPDATE aura_remote_keys SET status = 'linked', link_id = $2 WHERE pairing_id = $1",
                 found["pairing_id"], linked.link_id,

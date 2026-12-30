@@ -35,9 +35,15 @@ class RemoteControlStore(Protocol):
 
     async def failed_accepts_since(self, owner_id: str, since: datetime) -> int: ...
 
-    async def link_with_key(self, owner_id: str, key: str, link: DeviceLink, now: datetime) -> DeviceLink | None:
+    async def link_with_key(
+        self, owner_id: str, key: str, link: DeviceLink, now: datetime, *, max_links: int | None = None,
+    ) -> DeviceLink | None:
         """Atomically spend the owner's pending, unexpired ``key`` and store ``link``; ``None`` when
-        there is no such key. A key can be spent once."""
+        there is no such key. A key can be spent once.
+
+        When the same phone and computer are already linked (``DeviceLink.same_pair``) the oldest such
+        link is refreshed and returned in place of a second one. A link that would be new raises
+        ``ConflictError`` (``too_many_links``) at ``max_links``, and the key stays unspent."""
 
     # -- links ---------------------------------------------------------------------------
     async def list_links(self, owner_id: str) -> Sequence[DeviceLink]:

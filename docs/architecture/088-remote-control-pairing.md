@@ -25,6 +25,12 @@ Before this ADR the key was six characters (`A7K-92X`), the IDE app redeemed it 
 5. **Wording:** the feature is "Remote Control" on both sides (O4); "Pair mobile" is removed from the strings, and a test reads both arb files for it.
 6. **Where the link lives.** `PostgresRemoteControlStore` (migration 0044) whenever the backend runs on Postgres, so links and pending keys survive a restart and are shared by workers. Only the in-memory adapter, used by the default test suite and local runs, drops them. The 2026-12-05 desktop spec s.5.5 was written before that and says otherwise; it is annotated.
 
+7. **One phone and one computer have one link (amendment 2026-12-30).** Redeeming a key for a computer that already has a
+   link with the same device name, platform and phone name refreshes the oldest such link and returns it. Before, each
+   pairing made another link, the phone listed one computer twice, and sessions stored under the first link refused
+   updates sent under the second. The names are the only identity available: the daemon's id changes each time it signs
+   in, and the app sends no phone name yet. Two computers with one name and platform on one account therefore share a link.
+
 ## Open: who redeems the key (SEC-002) — needs the owner
 
 Spec 12-04 s.4.3 wants the **local daemon** to redeem the key, so the IDE app never holds the credential that spends it. That is **not built**, because it needs a protocol decision:

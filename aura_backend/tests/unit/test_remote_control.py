@@ -7,6 +7,7 @@ sleeping.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -258,10 +259,10 @@ def env(container):
     return client, container, sender
 
 
-def _pair(client, headers=A, *, name="ANAS-PC", **extra):
+def _pair(client, headers=A, *, name="ANAS-PC", platform="windows", **extra):
     key = client.post("/api/v3/remote/pair/keys", headers=headers, json={"phone_name": "Pixel"}).json()
     r = client.post("/api/v3/remote/pair/accept", headers=headers,
-                    json={"key": key["key"].lower().replace("-", ""), "device_name": name, "platform": "windows", **extra})
+                    json={"key": key["key"].lower().replace("-", ""), "device_name": name, "platform": platform, **extra})
     assert r.status_code == 200, r.text
     return key, r.json()["link_id"]
 
@@ -326,6 +327,99 @@ class TestPairing:
             assert client.post("/api/v3/remote/pair/keys", headers=A).status_code == 201
         assert client.post("/api/v3/remote/pair/keys", headers=A).status_code == 429
         assert client.post("/api/v3/remote/pair/keys", headers=B).status_code == 201
+
+
+class TestPairingAgain:
+    """One computer is listed once: pairing the same phone and computer again reuses their link."""
+
+    def test_the_same_computer_keeps_its_link_and_everything_under_it(self, env) -> None:
+        client, container, _ = env
+        _, first = _pair(client)
+        client.put(f"/api/v3/remote/links/{first}/projects/p", headers=A, json={"name": "aura", "file_count": 3})
+        client.put(f"/api/v3/remote/links/{first}/sessions/s1", headers=A, json={"project_id": "p", "title": "t"})
+        container.clock.advance(3600)
+        key, second = _pair(client)
+        assert second == first
+        done = client.get(f"/api/v3/remote/pair/keys/{key['pairing_id']}", headers=A).json()
+        assert done["status"] == "linked" and done["desktop"]["link_id"] == first
+        [desktop] = client.get("/api/v3/remote/desktops", headers=A).json()["desktops"]
+        assert desktop["link_id"] == first and desktop["online"] is True
+        [phone] = client.get("/api/v3/remote/phones", headers=A).json()["phones"]
+        assert phone["last_seen_at"].startswith("2026-12-05T13:00:00")
+        assert client.get("/api/v3/remote/sessions/s1", headers=A).status_code == 200
+        # What broke live: the computer publishes its session under the link it was just given.
+        assert client.put(f"/api/v3/remote/links/{second}/sessions/s1", headers=A,
+                          json={"project_id": "p", "title": "t2"}).status_code == 200
+
+    def test_a_key_that_reused_a_link_is_spent_too(self, env) -> None:
+        client, _, _ = env
+        _pair(client)
+        key, _ = _pair(client)
+        again = client.post("/api/v3/remote/pair/accept", headers=A,
+                            json={"key": key["key"], "device_name": "ANAS-PC", "platform": "windows"})
+        assert again.status_code == 400
+
+    def test_another_computer_platform_or_phone_is_its_own_link(self, env) -> None:
+        client, _, _ = env
+        links = {_pair(client)[1], _pair(client, name="LAPTOP")[1], _pair(client, platform="linux")[1]}
+        key = client.post("/api/v3/remote/pair/keys", headers=A, json={"phone_name": "Galaxy"}).json()
+        links.add(client.post("/api/v3/remote/pair/accept", headers=A, json={
+            "key": key["key"], "device_name": "ANAS-PC", "platform": "windows"}).json()["link_id"])
+        assert len(links) == 4
+
+    def test_a_phone_that_sends_no_name_still_matches_itself(self, env) -> None:
+        # The app sends no phone name today.
+        client, _, _ = env
+        got = []
+        for _ in range(2):
+            key = client.post("/api/v3/remote/pair/keys", headers=A, json={}).json()
+            got.append(client.post("/api/v3/remote/pair/accept", headers=A, json={
+                "key": key["key"], "device_name": "ANAS-PC", "platform": "windows"}).json()["link_id"])
+        assert got[0] == got[1]
+
+    def test_another_account_with_the_same_names_gets_its_own_link(self, env) -> None:
+        client, _, _ = env
+        _, mine = _pair(client)
+        _, theirs = _pair(client, B)
+        assert mine != theirs
+        assert len(client.get("/api/v3/remote/desktops", headers=B).json()["desktops"]) == 1
+
+    def test_an_idle_timeout_stays_unless_the_new_pairing_names_one(self, env) -> None:
+        client, _, _ = env
+        _pair(client, idle_timeout_minutes=30)
+
+        def timeout():
+            return client.get("/api/v3/remote/phones", headers=A).json()["phones"][0]["idle_timeout_minutes"]
+
+        _pair(client)
+        assert timeout() == 30
+        _pair(client, idle_timeout_minutes=60)
+        assert timeout() == 60
+
+    async def test_copies_made_before_this_rule_are_left_and_the_oldest_is_reused(self, env) -> None:
+        client, container, _ = env
+        _, oldest = _pair(client)
+        store = container.remote_control
+        kept = await store.get_link("alice", oldest)
+        store._links["copy"] = replace(kept, link_id="copy", created_at=T0 + timedelta(minutes=1))
+        assert _pair(client)[1] == oldest
+        assert len(client.get("/api/v3/remote/desktops", headers=A).json()["desktops"]) == 2
+
+    def test_at_the_limit_a_new_computer_is_refused_and_a_known_one_still_pairs(self, env) -> None:
+        client, container, _ = env
+        first = _pair(client, name="PC-0")[1]
+        for i in range(1, 10):
+            container.clock.advance(3601)  # ten keys an hour
+            _pair(client, name=f"PC-{i}")
+        key = client.post("/api/v3/remote/pair/keys", headers=A, json={"phone_name": "Pixel"}).json()
+        full = client.post("/api/v3/remote/pair/accept", headers=A,
+                           json={"key": key["key"], "device_name": "PC-10", "platform": "windows"})
+        assert full.status_code == 409 and full.json()["details"]["reason"] == "too_many_links"
+        # The refusal did not spend the key, so the person can remove a computer and use it.
+        assert client.get(f"/api/v3/remote/pair/keys/{key['pairing_id']}", headers=A).json()["status"] == "pending"
+        known = client.post("/api/v3/remote/pair/accept", headers=A,
+                            json={"key": key["key"], "device_name": "PC-0", "platform": "windows"})
+        assert known.status_code == 200 and known.json()["link_id"] == first
 
 
 class TestAuth:
