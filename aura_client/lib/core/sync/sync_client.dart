@@ -503,6 +503,10 @@ class SyncClient {
             dueDate: Value(_parseDate(row["due_date"])),
             isCompleted: Value(row["completed_at"] != null),
             googleTaskId: Value(row["google_task_id"] as String?),
+            // A server from before reminders names neither: what this device holds then stays.
+            remindAt: row.containsKey("remind_at") ? Value(_parseDate(row["remind_at"])) : const Value.absent(),
+            repeatRule:
+                row.containsKey("repeat_rule") ? Value(row["repeat_rule"] as String?) : const Value.absent(),
             createdAt: Value(_parseDate(row["created_at"]) ?? DateTime.now()),
             isSynced: const Value(true),
             updatedAt: Value(_parseDate(row["updated_at"])),

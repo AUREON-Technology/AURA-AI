@@ -10965,12 +10965,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeWorking => 'شغال عليها…';
 
   @override
-  String get pendingActionsTaskNoReminder =>
-      'هتروح للمهام. AURA لسه مابيقدرش يبعت تذكير.';
-
-  @override
-  String get pendingActionsTasksSaved =>
-      'اتحفظت في المهام. AURA لسه مابيقدرش يبعت تذكير.';
+  String get pendingActionsTasksSaved => 'اتحفظت في المهام.';
 
   @override
   String get newProjectRunsNowhere =>
@@ -11574,4 +11569,72 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get libraryDocumentHeldBack => 'موقوف من فحص الأمان';
+
+  @override
+  String get tasksRemind => 'فكّرني';
+
+  @override
+  String get tasksRemindHelp => 'إشعار على موبايلك في الميعاد';
+
+  @override
+  String tasksRemindAt(String time) {
+    return 'إشعار على موبايلك $time';
+  }
+
+  @override
+  String get tasksRemindPassed =>
+      'الميعاد ده عدّى. اختار ميعاد بعده، أو اقفل التذكير.';
+
+  @override
+  String get tasksRepeat => 'تكرار';
+
+  @override
+  String get tasksRepeatNever => 'من غير';
+
+  @override
+  String get tasksRepeatDaily => 'كل يوم';
+
+  @override
+  String get tasksRepeatWeekly => 'كل أسبوع';
+
+  @override
+  String get tasksRepeatMonthly => 'كل شهر';
+
+  @override
+  String get tasksHasReminder => 'التذكير شغال';
+
+  @override
+  String tasksComesBack(String when) {
+    return 'خلصت المرة دي. هترجع $when.';
+  }
+
+  @override
+  String get tasksSavedAlertsOff =>
+      'اتحفظت، بس إشعارات AURA مقفولة من إعدادات الموبايل، فالتذكير مش هيوصل.';
+
+  @override
+  String notifTaskReminderTitle(String task) {
+    return 'تذكير: $task';
+  }
+
+  @override
+  String get notifTaskReminderTitlePlain => 'تذكير';
+
+  @override
+  String get notifTaskReminderMessage => 'افتح المهام عشان تشوفها.';
+
+  @override
+  String pendingActionsReminderAt(String time) {
+    return 'AURA هيفكّرك $time.';
+  }
+
+  @override
+  String get pendingActionsNoReminder => 'هتروح للمهام، من غير تذكير.';
+
+  @override
+  String get pendingActionsReminderSaved => 'اتحفظت في المهام. AURA هيفكّرك.';
+
+  @override
+  String get pendingActionsAlertsOff =>
+      'اتحفظت في المهام، بس إشعارات AURA مقفولة من إعدادات الموبايل، فالتذكير مش هيوصل.';
 }

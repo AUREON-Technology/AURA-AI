@@ -59,6 +59,8 @@ class NotificationKind:
     #: The person's membership of a team ended (removed, left, or the team was deleted) and their
     #: pending tasks that read the team were cancelled (FR-AG-04). params: workspace_id, tasks_cancelled.
     MEMBERSHIP_ENDED = "membership_ended"
+    #: The time the person asked to be reminded of a task (ADR-091). params: task_id, at.
+    TASK_REMINDER = "task_reminder"
 
 
 #: Every kind a notification may have; the settings route accepts only these.
@@ -68,6 +70,7 @@ KINDS = (
     NotificationKind.USAGE_LIMIT_REACHED,
     NotificationKind.PLAN_READY, NotificationKind.TASK_FINISHED, NotificationKind.CHAT_REPLY,
     NotificationKind.SESSION_FINISHED, NotificationKind.SESSION_FAILED, NotificationKind.MEMBERSHIP_ENDED,
+    NotificationKind.TASK_REMINDER,
 )
 #: A notification's parameters are identifiers and short values; this is a generous ceiling.
 MAX_PARAMS_BYTES = 2048

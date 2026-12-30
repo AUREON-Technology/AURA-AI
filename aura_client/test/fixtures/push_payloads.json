@@ -74,6 +74,10 @@
       "task_id": "task-1",
       "type": "task_finished"
     },
+    "task_reminder": {
+      "task_id": "todo-1",
+      "type": "task_reminder"
+    },
     "test": {
       "type": "test"
     }

@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/notifications/push_registrar.dart';
+import 'package:aura_client/core/notifications/push_token_source.dart' show PushPermission;
+import 'package:aura_client/features/tasks/domain/task_when.dart';
 
 import '../../data/chat_repository.dart';
 import '../chat_view_model.dart';
@@ -73,14 +76,19 @@ class PendingActionsCard extends ConsumerWidget {
                 ),
               );
             }),
-            // AURA keeps a task's date but has nothing that alerts at it, so "remind me" must not read
-            // as a promise.
-            if (actions.any((a) => a is Map && a['type'] == 'add_task'))
-              Text(
-                context.l10n.pendingActionsTaskNoReminder,
-                key: const Key('pending-actions-no-reminder'),
-                style: TextStyle(fontSize: 12, color: palette.textSecondary),
-              ),
+            // Says when the alert comes, or that none does, so "remind me" never reads as a promise
+            // that is not kept.
+            for (final act in actions)
+              if (act is Map && act['type'] == 'add_task')
+                Text(
+                  switch (reminderOf(act['params'] is Map ? act['params'] as Map : const {})) {
+                    null => context.l10n.pendingActionsNoReminder,
+                    final at => context.l10n.pendingActionsReminderAt(
+                        dueLabel(at, DateTime.now(), locale: Localizations.localeOf(context).toLanguageTag())!),
+                  },
+                  key: const Key('pending-actions-reminder'),
+                  style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                ),
             Divider(color: palette.border, height: 20),
             Wrap(
               alignment: WrapAlignment.end,
@@ -106,11 +114,19 @@ class PendingActionsCard extends ConsumerWidget {
                     final messenger = ScaffoldMessenger.of(context);
                     // Read before the actions run: the card is cleared once they have.
                     final savesTask = actions.any((a) => a is Map && a['type'] == 'add_task');
+                    final reminds = actions.any((a) =>
+                        a is Map && a['type'] == 'add_task' && a['params'] is Map && reminderOf(a['params'] as Map) != null);
+                    final registrar = ref.read(pushRegistrarProvider);
                     final onlyTasks = actions.every((a) => a is Map && a['type'] == 'add_task');
                     final router = GoRouter.maybeOf(context);
                     final outcome = await ref
                         .read(chatViewModelProvider.notifier)
                         .approvePendingActions(conversationId: conversationId);
+                    // The first reminder is when the reason for alerts is plain: ask for them then.
+                    final alertsOff = reminds &&
+                        outcome != null &&
+                        outcome.succeeded > 0 &&
+                        await registrar.enable() == PushPermission.denied;
                     if (outcome == null || !context.mounted) return;
                     messenger.showSnackBar(_snackBarFor(
                       outcome,
@@ -119,6 +135,8 @@ class PendingActionsCard extends ConsumerWidget {
                       // A saved task is on the Tasks page (owner decision F-8): say where it went.
                       viewTasks: savesTask && router != null ? () => router.go('/tasks') : null,
                       onlyTasks: onlyTasks,
+                      reminds: reminds,
+                      alertsOff: alertsOff,
                     ));
                   },
                 ),
@@ -136,11 +154,18 @@ class PendingActionsCard extends ConsumerWidget {
     AppLocalizations l10n, {
     VoidCallback? viewTasks,
     bool onlyTasks = false,
+    bool reminds = false,
+    bool alertsOff = false,
   }) {
     if (outcome.allSucceeded) {
       return SnackBar(
-        content: Text(onlyTasks ? l10n.pendingActionsTasksSaved : l10n.pendingActionsAllSucceeded),
-        backgroundColor: palette.success,
+        content: Text(switch (onlyTasks) {
+          true when alertsOff => l10n.pendingActionsAlertsOff,
+          true when reminds => l10n.pendingActionsReminderSaved,
+          true => l10n.pendingActionsTasksSaved,
+          false => l10n.pendingActionsAllSucceeded,
+        }),
+        backgroundColor: alertsOff ? palette.warning : palette.success,
         action: viewTasks == null
             ? null
             : SnackBarAction(

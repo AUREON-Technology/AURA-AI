@@ -118,6 +118,7 @@ void main() {
       'session_finished_cloud': '/engineer-cloud-session/s-cloud',
       'session_failed_cloud': '/engineer-cloud-session/s-cloud',
       'agent_paused': '/inbox',
+      'task_reminder': '/tasks',
       'test': '/engineer-notifications',
     };
 

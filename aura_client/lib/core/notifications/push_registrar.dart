@@ -14,6 +14,7 @@ import '../../features/auth/presentation/auth_provider.dart';
 import '../../features/chat/data/chat_repository.dart' show activeConversationIdProvider;
 import '../../features/inbox/presentation/inbox_page.dart' show InboxPage;
 import '../../features/notifications/notifications_client.dart';
+import '../../features/tasks/presentation/tasks_page.dart' show TasksPage;
 import '../config/app_links.dart' show desktopSignInPath;
 import '../network/aura_api_error.dart';
 import '../platform/aura_platform.dart';
@@ -147,6 +148,7 @@ String? routeForPush(PushOpen open) => switch (open.type) {
       'plan_ready' || 'task_finished' => open.taskId.isEmpty ? _listRoute : _taskRoute(open),
       // Nothing in the app edits an agent now; the alert itself says what paused and why.
       'agent_paused' => InboxPage.path,
+      'task_reminder' => TasksPage.path,
       'test' => '/engineer-notifications',
       _ => null,
     };

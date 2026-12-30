@@ -10,6 +10,7 @@ import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/task_repository.dart';
+import '../domain/task_repeat.dart';
 import '../domain/task_when.dart';
 import 'tasks_view_model.dart';
 import 'widgets/task_sheet.dart';
@@ -30,6 +31,12 @@ class _TasksPageState extends ConsumerState<TasksPage> {
 
   Future<void> _open([Task? task]) async {
     final result = await showTaskSheet(context, task: task);
+    if (result == TaskSheetResult.savedAlertsOff && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        key: const ValueKey('tasks-alerts-off'),
+        content: Text(context.l10n.tasksSavedAlertsOff),
+      ));
+    }
     if (result != TaskSheetResult.delete || task == null || !mounted) return;
     final tasks = ref.read(tasksViewModelProvider.notifier);
     // Hidden now, deleted once the Undo window closes (F-34).
@@ -182,6 +189,19 @@ class _TaskRow extends ConsumerWidget {
   final DateTime now;
   final VoidCallback onOpen;
 
+  Future<void> _tick(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final following = await ref.read(tasksViewModelProvider.notifier).toggleComplete(task);
+    // A repeating task leaves its place in the list without going to Done, so it says where it went.
+    if (following == null || !messenger.mounted) return;
+    messenger.showSnackBar(SnackBar(
+      key: const ValueKey('tasks-comes-back'),
+      content: Text(l10n.tasksComesBack(dueLabel(following, DateTime.now(), locale: locale)!)),
+    ));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -201,7 +221,7 @@ class _TaskRow extends ConsumerWidget {
             task.isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
             color: task.isCompleted ? palette.success : palette.textSecondary,
           ),
-          onPressed: () => ref.read(tasksViewModelProvider.notifier).toggleComplete(task),
+          onPressed: () => _tick(context, ref),
         ),
         Expanded(
           child: InkWell(
@@ -237,6 +257,17 @@ class _TaskRow extends ConsumerWidget {
             ),
           ),
         ),
+        if (hasReminder(task, now))
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: AuraSpacing.lg),
+            child: Icon(
+              Icons.notifications_outlined,
+              key: ValueKey('task-bell-${task.id}'),
+              size: 18,
+              color: palette.textSecondary,
+              semanticLabel: l10n.tasksHasReminder,
+            ),
+          ),
       ],
     );
   }

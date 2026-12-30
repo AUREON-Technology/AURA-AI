@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:aura_client/features/tasks/domain/task_repeat.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/pending_action_types.dart';
@@ -12,6 +13,17 @@ String pendingActionLabel(dynamic type, dynamic params) {
   final l10n = currentL10n;
   if (t == 'add_task') return l10n.chatActionCreateTask('${p['title']}');
   return l10n.chatActionUnknownNamed(t);
+}
+
+DateTime? _time(dynamic value) => value == null ? null : DateTime.tryParse(value.toString())?.toLocal();
+
+/// When a proposed task will alert the person, or null when it will not: it asked for no reminder, or
+/// the time went by before it was approved. A repeating one alerts at its next time instead.
+DateTime? reminderOf(Map<dynamic, dynamic> params) {
+  final at = _time(params['remindAt']);
+  final now = DateTime.now();
+  if (at == null || at.isAfter(now)) return at;
+  return nextOccurrence(at, TaskRepeat.of(params['repeat']?.toString()), after: now);
 }
 
 class PendingActionsOutcome {
@@ -33,6 +45,8 @@ typedef AddTaskFn = Future<void> Function({
   required String priority,
   DateTime? dueDate,
   required String category,
+  DateTime? remindAt,
+  String? repeatRule,
 });
 
 class PendingActionsExecutor {
@@ -73,14 +87,16 @@ class PendingActionsExecutor {
     }
     switch (type) {
       case 'add_task':
-        DateTime? due;
-        if (params['dueDate'] != null) due = DateTime.tryParse(params['dueDate'].toString());
+        final due = _time(params['dueDate']);
+        final repeat = due == null ? TaskRepeat.never : TaskRepeat.of(params['repeat']?.toString());
         await addTask(
           title: params['title'] ?? 'Task',
           description: params['description']?.toString(),
           priority: params['priority'] ?? 'medium',
           category: params['category'] ?? 'personal',
           dueDate: due,
+          remindAt: reminderOf(params),
+          repeatRule: repeat.rule,
         );
         return;
       default:

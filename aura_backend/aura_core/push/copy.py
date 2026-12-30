@@ -35,6 +35,10 @@ _COPY: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("AURA", "A task has finished."),
         "ar": ("AURA", "مهمة خلصت."),
     },
+    "task_reminder": {
+        "en": ("AURA", "You have a reminder. Open Tasks to see it."),
+        "ar": ("AURA", "عندك تذكير. افتح المهام عشان تشوفه."),
+    },
     "chat_reply": {
         "en": ("AURA", "You have a new reply."),
         "ar": ("AURA", "عندك رد جديد."),

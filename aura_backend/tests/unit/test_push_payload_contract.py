@@ -62,6 +62,7 @@ async def _build() -> dict:
         ("session_failed_cloud", lambda: notifier.notify_session_event(
             _USER, kind=NotificationKind.SESSION_FAILED, session_id="s-cloud", session_kind="cloud")),
         ("agent_paused", lambda: notifier.notify_agent_paused(_USER, agent_id="agent-1")),
+        ("task_reminder", lambda: notifier.notify_task_reminder(_USER, task_id="todo-1")),
     ]
     payloads = {}
     for name, send in plan:

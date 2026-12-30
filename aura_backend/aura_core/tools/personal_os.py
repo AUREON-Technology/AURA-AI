@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any, Iterable, Mapping, Sequence
 
 from ..domain.errors import ToolExecutionError
+from ..domain.reminders import REPEATS
 from ..domain.text import fold_arabic
 from ..domain.tools import ToolCategory, ToolSensitivity
 from .base import param, tool
@@ -66,6 +67,14 @@ def creation_tools_for(kinds: Iterable[str]) -> frozenset[str]:
         names.update(tools)
     return frozenset(names)
 
+
+#: Tools that take a day or a time the person may have said in words ("tomorrow at 9"): a planner offered one is
+#: told the person's date and time, which it otherwise has no way to know (``text/timezone.py``'s ``clock_note``).
+DATED_TOOLS = frozenset({
+    "propose_task", "propose_event", "propose_expense", "propose_income", "propose_health_log",
+    "create_task", "update_task", "create_calendar_event", "update_calendar_event",
+    "create_finance_record", "update_finance_record", "create_health_record", "update_health_record",
+})
 
 _ACTION_TYPES = frozenset({
     "add_task",
@@ -391,7 +400,7 @@ def personal_os_tools() -> list:
     @tool(
         "propose_task",
         "Propose creating a task on the user's device. Does not create it until the user "
-        "approves. Use when the user asks to remember, track, or do something later.",
+        "approves. Use when the user asks to remember, track, or do something later, or to be reminded.",
         param("title", "string", "Short task title.", max_length=200),
         param("priority", "string", "Priority: low, medium, or high.", required=False,
               enum=["low", "medium", "high"], default="medium"),
@@ -399,6 +408,11 @@ def personal_os_tools() -> list:
               max_length=64, default="personal"),
         param("due_date", "string", "Due date as an ISO-8601 date or datetime, if known.",
               required=False, max_length=40),
+        param("remind_at", "string", "When to alert the user's phone, as an ISO-8601 datetime. Set it when they "
+              "ask to be reminded or alerted at a time; it is usually the due date.",
+              required=False, max_length=40),
+        param("repeat", "string", "How often the task and its reminder come round again.", required=False,
+              enum=["never", *REPEATS]),
         param("description", "string", "Optional longer description.", required=False,
               max_length=500),
         category=ToolCategory.PRODUCTIVITY,
@@ -411,11 +425,18 @@ def personal_os_tools() -> list:
         priority: str = "medium",
         category: str = "personal",
         due_date: str | None = None,
+        remind_at: str | None = None,
+        repeat: str | None = None,
         description: str | None = None,
     ) -> str:
         title = require_title(title, "propose_task")
+        if remind_at:
+            parse_iso(remind_at, "remind_at", "propose_task")
+            due_date = due_date or remind_at  # a reminder is for a task on that day
         if due_date:
             parse_iso(due_date, "due_date", "propose_task")
+        if repeat in REPEATS and not due_date:
+            raise ToolExecutionError("a repeating task needs a due_date to start from", tool="propose_task")
         # The model-facing arguments are snake_case like create_task's (audit T-18); the payload
         # keys are the app's wire contract and stay camelCase, so shipped clients keep working.
         return _payload("add_task", {
@@ -423,6 +444,8 @@ def personal_os_tools() -> list:
             "priority": priority,
             "category": category,
             "dueDate": due_date,
+            "remindAt": remind_at,
+            "repeat": repeat if repeat in REPEATS else None,
             "description": description,
         })
 

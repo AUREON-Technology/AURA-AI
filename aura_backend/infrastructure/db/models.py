@@ -148,6 +148,12 @@ class Task(Base, SyncableMixin):
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
     )
+    # The person's reminder (migration 0073, ADR-091): when to alert, and daily / weekly / monthly.
+    remind_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    repeat_rule: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The server's own record of what it sent (`api/v2/sync.py` neither accepts nor returns these two).
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_remind_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CalendarEvent(Base, SyncableMixin):

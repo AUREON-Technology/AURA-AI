@@ -11,13 +11,19 @@ gives.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Iterable
 
-__all__ = ["find_user_id", "ensure_user_id"]
+__all__ = ["find_user_id", "ensure_user_id", "subjects_and_zones"]
 
 
 async def find_user_id(conn: Any, subject: str) -> uuid.UUID | None:
     return await conn.fetchval("SELECT id FROM users WHERE auth_subject = $1", subject)
+
+
+async def subjects_and_zones(conn: Any, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, tuple[str, str | None]]:
+    """``{users.id: (auth subject, time zone)}`` for a job that starts from rows and not from a request."""
+    rows = await conn.fetch("SELECT id, auth_subject, timezone FROM users WHERE id = ANY($1::uuid[])", list(user_ids))
+    return {row["id"]: (row["auth_subject"], row["timezone"]) for row in rows}
 
 
 async def ensure_user_id(conn: Any, subject: str) -> uuid.UUID:

@@ -115,15 +115,15 @@ void main() {
       ),
     ));
     await tester.pump();
-    // Nothing alerts at a task's time yet, so the card and the snackbar say so.
-    expect(find.text("It goes to Tasks. AURA can't send a reminder yet."), findsOneWidget);
+    // It asked for no reminder, so the card promises none.
+    expect(find.text('It goes to Tasks, with no reminder.'), findsOneWidget);
 
     await tester.tap(find.text('Approve Actions'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 750));
 
-    expect(find.text("Saved to Tasks. AURA can't send a reminder yet."), findsOneWidget);
+    expect(find.text('Saved to Tasks.'), findsOneWidget);
     final viewTasks = find.byKey(const Key('pending-actions-view-tasks'));
     expect(viewTasks, findsOneWidget);
     expect(find.text('View tasks'), findsOneWidget);

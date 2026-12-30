@@ -118,6 +118,7 @@ class TestOtherKinds:
                 _USER, kind=NotificationKind.SESSION_FINISHED, session_id="s", link_id="l", language=lang),
             "session_failed": lambda lang: notifier.notify_session_event(
                 _USER, kind=NotificationKind.SESSION_FAILED, session_id="s", link_id="l", language=lang),
+            "task_reminder": lambda lang: notifier.notify_task_reminder(_USER, task_id="k", language=lang),
             "agent_paused": lambda lang: notifier.notify_agent_paused(_USER, agent_id="a", language=lang),
         }
         for key, send in calls.items():

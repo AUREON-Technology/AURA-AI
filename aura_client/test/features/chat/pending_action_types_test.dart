@@ -59,6 +59,8 @@ void main() {
           required priority,
           dueDate,
           required category,
+          remindAt,
+          repeatRule,
         }) async =>
             saved.add('task'),
       );
@@ -84,6 +86,56 @@ void main() {
       expect(saved, ['task']);
       expect(outcome.succeeded, 1);
       expect(outcome.failedLabels, hasLength(4));
+    });
+
+    test('a task keeps the reminder and the repeat it was proposed with', () async {
+      final saved = <(DateTime?, DateTime?, String?)>[];
+      final executor = PendingActionsExecutor(
+        addTask: ({
+          required title,
+          description,
+          required priority,
+          dueDate,
+          required category,
+          remindAt,
+          repeatRule,
+        }) async =>
+            saved.add((dueDate, remindAt, repeatRule)),
+      );
+      final at = DateTime(DateTime.now().year + 5, 5, 1, 9);
+      await executor.execute([
+        {
+          'type': 'add_task',
+          'params': {'title': 'A', 'dueDate': at.toIso8601String(), 'remindAt': at.toIso8601String(), 'repeat': 'daily'},
+        },
+        // Approved after its time went by: the task is saved, and no alert is promised.
+        {
+          'type': 'add_task',
+          'params': {'title': 'B', 'dueDate': '2020-05-01T09:00:00', 'remindAt': '2020-05-01T09:00:00'},
+        },
+        // A rule this version does not know, and one with no day to start from, are no repeat.
+        {
+          'type': 'add_task',
+          'params': {'title': 'C', 'dueDate': at.toIso8601String(), 'repeat': 'hourly'},
+        },
+        {
+          'type': 'add_task',
+          'params': {'title': 'D', 'repeat': 'daily'},
+        },
+      ]);
+      expect(saved, [
+        (at, at, 'daily'),
+        (DateTime(2020, 5, 1, 9), null, null),
+        (at, null, null),
+        (null, null, null),
+      ]);
+    });
+
+    test('a repeating reminder approved late alerts at its next time', () {
+      final at = reminderOf({'remindAt': '2020-05-01T09:00:00', 'repeat': 'daily'})!;
+      expect(at.isAfter(DateTime.now()), isTrue);
+      expect(at.difference(DateTime.now()), lessThan(const Duration(hours: 25)));
+      expect((at.hour, at.minute), (9, 0));
     });
   });
 }

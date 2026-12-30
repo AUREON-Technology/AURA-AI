@@ -27,13 +27,14 @@ from __future__ import annotations
 import math
 import uuid
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from typing import Any, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from ..domain.errors import ToolExecutionError, ValidationError
 from ..domain.identifiers import PersonalOsRecordId
 from ..domain.personal_os import THIRD_PARTY_SYNC_SOURCE, PersonalOsRecord, RecordKind
+from ..domain.reminders import REPEATS, next_occurrence
 from ..domain.tools import MAY_TAINT_TAG, PERSONAL_DATA_TAG, ParameterSpec, ToolCategory, ToolSensitivity
 from ..ports.runtime import ToolContext
 from ..ports.storage import PersonalOsStore
@@ -46,11 +47,11 @@ __all__ = ["build_personal_os_crud_tools"]
 #: Characters of one field shown by a ``list_*`` tool. Without it, 50 records with a 2,000-character
 #: description each overflow the result and the registry drops whole records off the end.
 _SHOWN_FIELD_CHARS = 200
-_DATE_FIELDS = ("due_date", "start_time", "end_time", "occurred_at", "record_date")
+_DATE_FIELDS = ("due_date", "remind_at", "start_time", "end_time", "occurred_at", "record_date")
 #: The date fields that are instants, which the app shows in local time. ``record_date`` is not
 #: one: a health day is that calendar date's UTC midnight on every device and is never converted
 #: (``aura_client/lib/core/database/health_day.dart``), so it is stored and listed as written.
-_INSTANT_FIELDS = ("due_date", "start_time", "end_time", "occurred_at")
+_INSTANT_FIELDS = ("due_date", "remind_at", "start_time", "end_time", "occurred_at")
 _METRIC_FIELDS = ("weight_kg", "water_ml", "sleep_minutes", "exercise_minutes", "calories")
 
 
@@ -152,12 +153,14 @@ def _checked(
         out["project_id"] = _project_id(out["project_id"], tool_name, allow_unlink=True)
     if "title" in out:
         out["title"] = require_title(out["title"], tool_name)
+    if not str(out.get("remind_at", "x")).strip():
+        out["remind_at"] = ""  # an explicit "no reminder": nothing to parse
     for key in _DATE_FIELDS:
-        if key in out:
+        if key in out and not (key == "remind_at" and out[key] == ""):
             parse_iso(out[key], key, tool_name)
     if zone is not None:
         for key in _INSTANT_FIELDS:
-            if key in out:
+            if key in out and not (key == "remind_at" and out[key] == ""):
                 out[key] = _to_utc_iso(out[key], zone, key, tool_name)
     if kind is RecordKind.HEALTH_RECORD and "record_date" in out:
         # A health day is a calendar date, keyed as that date's UTC midnight. Postgres keeps it in a
@@ -176,6 +179,62 @@ def _event_order(fields: Mapping[str, Any], tool_name: str) -> None:
                 raise ToolExecutionError("end_time must not be before start_time", tool=tool_name)
         except TypeError:  # one naive, one aware: not comparable, and not worth refusing over
             pass
+
+
+def _instant(value: Any, zone: ZoneInfo) -> datetime | None:
+    """A stored date field as a UTC instant; one with no offset is read in ``zone``."""
+    if value in (None, ""):
+        return None
+    parsed = value if isinstance(value, datetime) else parse_iso(str(value), "due_date", "update_task")
+    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=zone)).astimezone(timezone.utc)
+
+
+def _with_reminder(
+    changes: dict[str, Any], stored: Mapping[str, Any], zone: ZoneInfo | None, now: datetime, tool_name: str,
+) -> dict[str, Any]:
+    """A task's changes with its reminder and repeat kept true (ADR-091), as the app keeps them:
+
+    * a reminder with no day gives the task that day, and a repeat needs a day to start from;
+    * a task moved to another time takes its reminder along;
+    * a reminder that has passed is refused, or for a repeating task moves to its next time;
+    * ticking a repeating task off moves it to its next day instead of ending it.
+    """
+    if not {"due_date", "remind_at", "repeat", "completed"} & changes.keys():
+        return changes
+    zone = zone or ZoneInfo("UTC")
+    out = dict(changes)
+    repeat = out.get("repeat", stored.get("repeat"))
+    repeat = repeat if repeat in REPEATS else None
+    due_before, due = _instant(stored.get("due_date"), zone), _instant(out.get("due_date"), zone)
+    remind = _instant(out["remind_at"] if "remind_at" in out else stored.get("remind_at"), zone)
+    if "remind_at" not in out and remind and due and due_before and due != due_before:
+        day = due.astimezone(zone)
+        if day.time() == time():  # a day with no time: the reminder keeps its own
+            days = day.date() - due_before.astimezone(zone).date()
+            local = remind.astimezone(zone)
+            remind = datetime.combine(local.date() + days, local.time(), zone).astimezone(timezone.utc)
+        else:
+            remind += due - due_before
+        out["remind_at"] = remind.isoformat()
+    due = due or due_before
+    if remind and due is None:
+        due = remind
+        out["due_date"] = due.isoformat()
+    if repeat and due is None:
+        raise ToolExecutionError("a repeating task needs a due_date to start from", tool=tool_name)
+    if repeat and out.get("completed"):
+        out["completed"] = False
+        out["due_date"] = next_occurrence(due, repeat, zone, after=max(now, due)).isoformat()
+        if remind:
+            out["remind_at"] = next_occurrence(remind, repeat, zone, after=max(now, remind)).isoformat()
+    elif remind and out.get("remind_at") and remind <= now:
+        if repeat:
+            out["remind_at"] = next_occurrence(remind, repeat, zone, after=now).isoformat()
+        elif "remind_at" in changes:
+            raise ToolExecutionError("remind_at has already passed; give a time still to come", tool=tool_name)
+        else:
+            out["remind_at"] = ""
+    return out
 
 
 def _as_optional(params: Sequence[ParameterSpec]) -> tuple[ParameterSpec, ...]:
@@ -231,6 +290,8 @@ def _domain(
             if kind is RecordKind.CALENDAR_EVENT:
                 _event_order(fields, name)
             zone = _user_zone(context)
+            if kind is RecordKind.TASK and not fields.get("completed"):
+                fields = _with_reminder(fields, {}, zone, now, name)
             if kind is RecordKind.HEALTH_RECORD and "record_date" not in fields and zone:
                 # "Today" is the user's day, not the server's UTC one: at 01:00 in Riyadh the UTC
                 # date is still yesterday, and the app's own logging files under the local day.
@@ -315,7 +376,11 @@ def _domain(
             )
             if not changes:
                 return f"Nothing to update for {noun} {record_id}."
-            updated = existing.with_fields(changes, updated_at=datetime.now(timezone.utc))
+            now = datetime.now(timezone.utc)
+            if kind is RecordKind.TASK:
+                asked_done = bool(changes.get("completed"))
+                changes = _with_reminder(changes, existing.fields, _user_zone(context), now, name)
+            updated = existing.with_fields(changes, updated_at=now)
             if kind is RecordKind.CALENDAR_EVENT:
                 _event_order(updated.fields, name)  # the merged event, not just what was sent
             try:
@@ -326,6 +391,9 @@ def _domain(
                 raise ToolExecutionError(exc.message, tool=name) from exc
             if not found:  # deleted since it was read: nothing was updated
                 return f"No {noun} found with id {_shown(record_id)[:64]}."
+            if kind is RecordKind.TASK and asked_done and not updated.fields.get("completed"):
+                following = _in_zone("due_date", updated.fields.get("due_date"), _user_zone(context))
+                return f"Marked {noun} {record_id} done for this time. It repeats, and comes back on {following}."
             return f"Updated {noun} {record_id}."
 
         # Deliberately NOT confirmation-gated (module-readiness TB-01, decided 2026-12-03): these CRUD
@@ -372,6 +440,11 @@ _DOMAINS = (
             param("title", "string", "The task title.", max_length=200),
             param("description", "string", "Optional detail.", required=False, max_length=2000),
             param("due_date", "string", "ISO 8601 date, e.g. '2026-09-01' (the user's own calendar day).", required=False),
+            param("remind_at", "string", "ISO 8601 datetime to alert the user's phone, in their own local time, e.g. "
+                  "'2026-09-01T14:30:00'. On update, an empty value removes the reminder.", required=False,
+                  max_length=40),
+            param("repeat", "string", "How often the task and its reminder come round again.", required=False,
+                  enum=["never", *REPEATS]),
             param("priority", "string", "Task priority.", required=False,
                   enum=["low", "medium", "high"], default="medium"),
             param("completed", "boolean", "Whether the task is done.", required=False),

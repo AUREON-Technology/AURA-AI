@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from ..domain.notifications import NotificationKind, NotificationSettings
 from ..domain.push import MAX_TOKEN_CHARS, PLATFORMS, PushDevice, PushMessage, PushOutcome
+from ..domain.reminders import LATEST_ALERT_AFTER
 from ..observability.logging import get_logger
 from ..ports.push import PushDeviceStore, PushSender
 from ..text.language import normalize_language
@@ -254,6 +255,24 @@ class PushNotifier:
         try:
             return await self._deliver(user_id, message)
         except Exception:
+            return 0
+
+    async def notify_task_reminder(self, user_id: str, *, task_id: str, language: str | None = None) -> int:
+        """Push that a task's reminder time has come -- generic words, so a lock screen never shows what the
+        task is; the tap opens Tasks. Never raises."""
+        if self._sender is None:
+            return 0
+        try:
+            if not await self._allowed(user_id, NotificationKind.TASK_REMINDER):
+                return 0
+            title, body = push_text("task_reminder", await self._language_for(user_id, language))
+            message = PushMessage(
+                title=title, body=body, collapse_key=f"reminder-{task_id}",
+                data={"type": "task_reminder", "task_id": task_id},
+                ttl_s=int(LATEST_ALERT_AFTER.total_seconds()),
+            )
+            return await self._deliver(user_id, message)
+        except Exception:  # noqa: BLE001
             return 0
 
     async def notify_chat_reply(self, user_id: str, *, session_id: str, link_id: str = "",

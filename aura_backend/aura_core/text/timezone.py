@@ -9,9 +9,10 @@ Stdlib only.
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-__all__ = ["MAX_TIMEZONE_LENGTH", "TIMEZONE_HEADER", "normalize_timezone", "resolve_timezone"]
+__all__ = ["MAX_TIMEZONE_LENGTH", "TIMEZONE_HEADER", "clock_note", "normalize_timezone", "resolve_timezone"]
 
 #: The header the client sends its IANA zone name in.
 TIMEZONE_HEADER = "X-Client-Timezone"
@@ -52,3 +53,13 @@ def resolve_timezone(name: str | None) -> ZoneInfo:
     """The zone to compute in: the user's when it is valid, UTC otherwise."""
     valid = normalize_timezone(name)
     return ZoneInfo(valid) if valid else ZoneInfo("UTC")
+
+
+def clock_note(now: datetime, name: str | None) -> str:
+    """The person's date and time in one line, for a model that must turn "tomorrow at 9" into a date."""
+    zone = resolve_timezone(name)
+    local = now.astimezone(zone)
+    return (
+        f"For the person it is now {local:%A} {local:%Y-%m-%dT%H:%M} ({zone.key}). Write a day or time they give in "
+        "words as the date and time it means, in that zone and with no offset."
+    )

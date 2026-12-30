@@ -223,6 +223,50 @@ class TestSyncApiIntegration(unittest.TestCase):
         finally:
             app.dependency_overrides.clear()
 
+    def test_a_reminder_syncs_the_servers_marks_do_not_and_the_zone_is_kept(self):
+        """ADR-091: a device sets the reminder and the repeat; only the reminder job writes its marks."""
+        import asyncio
+
+        import asyncpg
+        from fastapi.testclient import TestClient
+
+        from aura_service import app
+        from services.jwt_auth import verify_access_token
+
+        app.dependency_overrides[verify_access_token] = lambda: {
+            "uid": "integration_test_user_3", "email": "it3@aura.ai", "name": "Three", "picture": None, "role": "User",
+        }
+        client = self.enterContext(TestClient(app))
+        task_id = str(uuid.uuid4())
+        try:
+            pushed = client.post("/api/v3/sync", headers={"X-Client-Timezone": "Africa/Cairo"}, json={"mutations": [{
+                "table": "tasks", "op": "upsert", "id": task_id, "client_updated_at": "2026-01-01T00:00:00Z",
+                "payload": {
+                    "title_enc": "gcm:a:a", "remind_at": "2036-05-01T07:00:00Z", "repeat_rule": "daily",
+                    "reminded_at": "2036-05-01T07:00:00Z", "next_remind_at": "2036-05-02T07:00:00Z",
+                },
+            }]})
+            self.assertEqual(pushed.json()[0]["status"], "applied")
+            (task,) = client.get("/api/v3/sync").json()["data"]["tasks"]
+        finally:
+            app.dependency_overrides.clear()
+        self.assertEqual(task["remind_at"], "2036-05-01T07:00:00+00:00")
+        self.assertEqual(task["repeat_rule"], "daily")
+        self.assertNotIn("reminded_at", task)
+        self.assertNotIn("next_remind_at", task)
+
+        async def _stored():
+            conn = await asyncpg.connect(
+                self.postgres.get_connection_url().replace("postgresql+psycopg2", "postgresql"))
+            try:
+                return await conn.fetchrow(
+                    "SELECT u.timezone, t.reminded_at, t.next_remind_at FROM tasks t JOIN users u ON u.id = t.user_id "
+                    "WHERE t.id = $1", uuid.UUID(task_id))
+            finally:
+                await conn.close()
+
+        self.assertEqual(tuple(asyncio.run(_stored())), ("Africa/Cairo", None, None))
+
 
 if __name__ == "__main__":
     unittest.main()

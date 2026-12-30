@@ -150,8 +150,9 @@ from ..safety.identity import (
     IDENTITY_NOTE, IdentityFilter, ProviderNames, concerns_identity, fixed_answer,
 )
 from ..text import supports
+from ..text.timezone import clock_note
 from ..tools.confirmation_summary import describe_pending_call
-from ..tools.personal_os import actions_from_tool_results
+from ..tools.personal_os import DATED_TOOLS, actions_from_tool_results
 from ..tools.web_intent import has_strong_web_intent
 from .active_turns import ActiveTurns
 from ..planning.engine import follow_up_goal, planner_conversation
@@ -4522,6 +4523,10 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
             goal = replace(goal, conversation=request.planner_background)
         if folder := self._folder_for_plan(request):
             goal = replace(goal, folder=folder)
+        if any(t.get("name") in DATED_TOOLS for t in tools):
+            clock = deps.clock
+            goal = replace(goal, clock=clock_note(
+                clock.now() if clock is not None else datetime.now(timezone.utc), request.timezone))
         workbench = self._workbench()
         if workbench is not None:
             goal = replace(goal, workbench=workbench)

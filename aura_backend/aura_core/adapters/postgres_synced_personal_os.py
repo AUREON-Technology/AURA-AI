@@ -44,6 +44,7 @@ from ..domain.personal_os import (
     PersonalOsRecord,
     RecordKind,
 )
+from ..domain.reminders import REPEATS
 from ..domain.user_keys import UserKeyring
 from .personal_data_crypto import decrypt_field, encrypt_field
 from .postgres_app_users import ensure_user_id, find_user_id
@@ -61,7 +62,7 @@ _SYNC_TXID = "(pg_current_xact_id()::text)::bigint"
 class _Col:
     field: str
     column: str
-    type: str  # enc | text | ts | date | float | int | bool | done
+    type: str  # enc | text | ts | date | float | int | bool | done | uuid | clearable_ts | repeat
     required: bool = False
 
 
@@ -88,6 +89,8 @@ TABLES: dict[RecordKind, _Table] = {
         _Col("priority", "priority", "text"),
         _Col("category", "category", "text"),
         _Col("due_date", "due_date", "date"),
+        _Col("remind_at", "remind_at", "clearable_ts"),
+        _Col("repeat", "repeat_rule", "repeat"),
         _Col("completed", "completed_at", "done"),
         _Col("project_id", "project_id", "uuid"),
     ), external_id_column="google_task_id"),
@@ -156,9 +159,13 @@ def _column_value(col: _Col, value: Any, keyring: UserKeyring, now: datetime) ->
         if parsed is None:
             raise ValidationError(f"{col.field} must be a UUID", details={"field": col.field})
         return parsed
+    if col.type == "clearable_ts" and value == "":  # an explicit "no reminder"
+        return None
+    if col.type == "repeat":  # "never", or anything the reminder job does not know, is no repeat
+        return value if value in REPEATS else None
     if col.type == "enc":
         return encrypt_field(keyring, str(value))
-    if col.type in ("ts", "date"):
+    if col.type in ("ts", "date", "clearable_ts"):
         return _parse_datetime(col.field, value)
     if col.type == "float":
         return float(value)
@@ -191,7 +198,7 @@ def to_columns(
 
 
 def _field_value(col: _Col, value: Any) -> Any:
-    if col.type in ("ts", "date") and isinstance(value, datetime):
+    if col.type in ("ts", "date", "clearable_ts") and isinstance(value, datetime):
         utc = value.astimezone(timezone.utc)
         if col.type == "date" and utc.time() == time():
             return utc.date().isoformat()
