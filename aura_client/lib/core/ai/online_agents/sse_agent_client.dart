@@ -260,6 +260,7 @@ Map<String, dynamic> chatStreamBody({
   Map<String, dynamic> skillFields = const {},
   String? permissionMode,
   List<ApprovalRemember> remember = const [],
+  List<ApprovalEdit> approvalEdits = const [],
 }) {
   // ADR-085: what to remember applies only to the calls approved by this very request.
   final remembered = [
@@ -297,6 +298,12 @@ Map<String, dynamic> chatStreamBody({
     // ADR-085: the answers on the approval card that save a rule ("Allow for this chat", "Always
     // allow"). Only with approval ids; omitted otherwise.
     if (remembered.isNotEmpty) "remember": remembered,
+    // ADR-092: what the person changed on the card, for the calls approved by this very request.
+    if (approvalEdits.any((e) => approvalIds.contains(e.approvalId)))
+      "approval_edits": [
+        for (final edit in approvalEdits)
+          if (approvalIds.contains(edit.approvalId)) edit.toWire(),
+      ],
     "max_output_tokens": maxOutputTokens,
     "temperature": temperature,
     if (images.isNotEmpty) "images": [for (final image in images) image.toWire()],
@@ -548,6 +555,7 @@ class SseAgentClient {
       // ADR-085: the chat's mode, and what an approval asked to remember (consumed by this send).
       final permissionMode = await permissionModeForRequest(_ref, sessionId);
       final remember = _ref.read(chatApprovalRemembersProvider.notifier).consume(sessionId);
+      final approvalEdits = _ref.read(chatApprovalEditsProvider.notifier).consume(sessionId);
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
         req.headers['X-Correlation-Id'] = cid;
@@ -584,6 +592,7 @@ class SseAgentClient {
         skillFields: skillRequestFields(skillChoice),
         permissionMode: permissionMode,
         remember: remember,
+        approvalEdits: approvalEdits,
       );
 
       Future<http.StreamedResponse> post({required bool detach}) async {

@@ -3257,6 +3257,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'delete_file': 'حذف ملف',
       'undo_file_change': 'الرجوع عن تعديل ملف',
       'git_commit': 'حفظ التغييرات (Commit)',
+      'commit_folder_changes': 'حفظ تغييراتك (Commit)',
       'git_push': 'رفع التغييرات (Push)',
       'git_checkout_branch': 'الانتقال لفرع تاني',
       'clone_repository': 'نسخ Repository',
@@ -11698,4 +11699,104 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get pendingActionsAlertsOff =>
       'اتحفظت في المهام، بس إشعارات AURA مقفولة من إعدادات الموبايل، فالتذكير مش هيوصل.';
+
+  @override
+  String get folderCommitTitle => 'أعمل commit و push؟';
+
+  @override
+  String get folderCommitTitleCommit => 'أعمل commit؟';
+
+  @override
+  String get folderCommitTitlePush => 'أعمل push؟';
+
+  @override
+  String folderCommitFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      many: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get folderCommitMessage => 'الرسالة';
+
+  @override
+  String get folderCommitBranch => 'الفرع';
+
+  @override
+  String get folderCommitGoesTo => 'هيروح على GitHub';
+
+  @override
+  String folderCommitEarlier(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'هيترفع معاه $count commits عملتهم قبل كده.',
+      two: 'هيترفع معاه 2 commits عملتهم قبل كده.',
+      one: 'هيترفع معاه commit واحد عملته قبل كده.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderCommitOnlyEarlier(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'هيترفع $count commits عملتهم قبل كده.',
+      two: 'هيترفع 2 commits عملتهم قبل كده.',
+      one: 'هيترفع commit واحد عملته قبل كده.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderCommitDefaultBranch(String branch) {
+    return 'التغيير هينزل على $branch على طول.';
+  }
+
+  @override
+  String get folderCommitButton => 'Commit و push';
+
+  @override
+  String get folderCommitButtonOnly => 'Commit بس';
+
+  @override
+  String get folderCommitButtonCommit => 'اعمل commit';
+
+  @override
+  String get folderCommitButtonPush => 'اعمل push';
+
+  @override
+  String get folderCommitNotNow => 'مش دلوقتي';
+
+  @override
+  String get folderNoAnswerTitle => 'الكمبيوتر بتاعك مردّش';
+
+  @override
+  String get folderOfflineTitle => 'الكمبيوتر بتاعك مش متصل';
+
+  @override
+  String get folderNoAnswerHere =>
+      'مفيش حاجة اتغيرت. اتأكد إن وصول AURA للملفات شغال، وجرّب تاني.';
+
+  @override
+  String get folderNoAnswerThere =>
+      'مفيش حاجة اتغيرت. اتأكد إن AURA مفتوحة على الكمبيوتر ووصول الملفات شغال، وجرّب تاني.';
+
+  @override
+  String get folderTryAgain => 'جرّب تاني';
+
+  @override
+  String get folderOpenFileAccess => 'افتح وصول الملفات';
+
+  @override
+  String get hostdCodeFolderChanged =>
+      'الفولدر اتغير من ساعة ما اتسألت، فمفيش commit ولا push اتعمل.';
 }

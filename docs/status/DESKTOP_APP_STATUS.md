@@ -3,11 +3,13 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-30** (faults of the desktop test; file access that starts with AURA; updates that install themselves; maths formulas; a new chat on every start).
+[README.md](README.md). **Last updated 2026-12-30** (committing your own changes from a chat; faults of the desktop test; file access that starts with AURA; updates that install themselves; maths formulas; a new chat on every start).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-30, committing your own changes from a chat (branch `claude/commit-from-chat-app`, draft PR; plan [`commit-from-chat_plan.md`](../plans/commit-from-chat_plan.md), second draft; [ADR-092](../architecture/092-commit-from-the-persons-folder.md); BUILT, TESTED locally on Linux, not run on Windows).** One card shows the files, the message (which can be reworded), the branch and the repository, with "Commit and push", "Commit only" and "Not now". `aura_hostd` reads the folder and commits by itself (`folder_changes`, `commit_changes`) with one consent, checked again after it. The app answers that question when it is, in every part, the commit just approved on the card. A chat's copy that is still being made is waited for, and one that stopped halfway is made again. A computer that did not answer gets a card with "Try again" and "Open file access". Tests: `aura_hostd/test/folder_commit_test.dart`, `aura_client/test/folder_commit_card_test.dart`.
 
 **Update 2026-12-30, search in files and tidying, second draft (branch `claude/desktop-search-and-tidy`, draft PR; plan [`desktop-app-fixes_plan.md`](../plans/desktop-app-fixes_plan.md); BUILT, TESTED locally on Linux, not run on Windows).** Ctrl+Shift+F searches the open folder (`GET /search`). A folder inside a shared one opens without a question, with that folder's trust. `aura_hostd` removes a chat's copy of a project once it has not been used for a day and holds nothing of its own. With an older daemon, search says to restart it and Open Folder asks as before.
 

@@ -35,10 +35,16 @@ No migration, no setting. It works with the Windows app people have, with two li
 
 ## Draft 2, the computer's program and the apps
 
-* A copy that is still being made is never handed out: a second request waits for it, and one that stopped halfway is made again.
-* Two new calls, `folder_changes` (reads) and `commit_changes` (one consent for the whole act), so that the phone and the web work too.
-* The card: files, message (editable), branch, where it goes, "Commit and push", "Commit only", "Not now".
-* A card for a computer that did not answer, with "Try again".
+| What | Where |
+|---|---|
+| A copy that is still being made is never handed out: a second request waits for it, and one that stopped halfway (no index in it, and nobody finishing it for 20 seconds) is made again | `isolated_task_registry.dart`, `worktreeIsFinished` in `git_service.dart` |
+| `folder_changes` (reads, asks nothing, never sends what a file of passwords holds) and `commit_changes` (one consent, the folder checked before and after it) | `folder_commit.dart`, `task_handler.dart` |
+| The server uses them where the computer has them, and git commands where it does not | `HostAgentSandboxRunner`, `tools/folder_commit.py` |
+| The card: files, message (editable), branch, where it goes, "Commit and push", "Commit only", "Not now" | `folder_commit_card.dart` |
+| The computer's own question is answered by the app when it is the commit just approved on that card | `commit_consent.dart`, `ApprovalNotifier` |
+| "Your computer didn't answer", with "Try again" and, on the computer, "Open file access" | `folder_no_answer_card.dart` |
+
+Merge it after draft 1. It needs a new Windows app (the program on the computer comes with it) and, for the card on the phone, a new phone app. Every older pairing keeps working: a new app with the old program, and the old app with the new program, ask one question more.
 
 ## Test it (after both drafts, with a new Windows app)
 
@@ -49,4 +55,4 @@ No migration, no setting. It works with the Windows app people have, with two li
 5. Change a file, ask for a commit, and before you press the button switch the branch. Expected: AURA says the folder has changed and commits nothing.
 6. Ask AURA to add a comment to a file. Expected: "Making this chat's own copy of the project" shows if it takes a moment, and your folder stays as it was.
 7. Turn off file access on the computer and ask again. Expected: plain words within half a minute, no tool's name.
-8. Do step 1 in Arabic from the phone.
+8. Do step 1 in Arabic from the phone. If the project has git checks of its own and "Allow terminal commands from phone" is off, expected: the answer names the checks that did not run.

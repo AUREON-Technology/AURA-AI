@@ -71,6 +71,7 @@ const _daemonErrorCodes = [
   'isolated_task_unresolved',
   'invalid_origin',
   'unknown_task',
+  'folder_changed',
   'secret_read_remote',
   'diagnostics_untrusted',
   'invalid_request_body',

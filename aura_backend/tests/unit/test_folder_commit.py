@@ -38,6 +38,9 @@ def git(where: Path, *argv: str) -> str:
 class GitComputer(Computer):
     """The person's computer with a real repository open."""
 
+    #: Whether AURA there reads and commits the folder itself (``folder_commit.dart``) or runs what it is sent.
+    commits_itself = False
+
     def __init__(self, folder: Path, *, copy_takes_s: float = 0.0) -> None:
         super().__init__({})
         self.folder, self.copy_takes_s = folder, copy_takes_s
@@ -49,7 +52,7 @@ class GitComputer(Computer):
         if method in self.stuck:
             await asyncio.sleep(3600)
         if method == "create_task":
-            place = self.folder
+            place, self.origin = self.folder, params.get("origin")
             if params.get("isolate"):
                 place = self.folder / ".aura-workspaces" / params["task_key"]
                 if not place.exists():
@@ -69,10 +72,42 @@ class GitComputer(Computer):
         if method == "run":
             done = subprocess.run(params["command"], cwd=place, capture_output=True, text=True)
             return {"stdout": done.stdout, "stderr": done.stderr, "exit_code": done.returncode}
+        if method == "folder_changes" and self.commits_itself:
+            def read(*argv: str) -> str:
+                return subprocess.run(["git", *argv], cwd=place, capture_output=True, text=True).stdout
+
+            names = [f":(top,literal){name}" for name in params.get("diff", ())]
+            return {"status": read("status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--", "."),
+                    "remotes": read("remote", "-v"), "earlier": read("log", "-5", "--format=%s"),
+                    "diff": read("diff", "HEAD", "--unified=1", "--", *names) if names else ""}
+        if method == "commit_changes" and self.commits_itself:
+            if self.origin == "remote" and params.get("confirmed") is not True:
+                raise SandboxError("confirmation_required: this commit_changes call was not approved")
+            if params["files"]:
+                names = [f":(top,literal){name}" for name in params["files"]]
+                git(place, "add", "--", *names)
+                git(place, "commit", "-m", params["message"], "--only", "--", *names)
+            if not params["push"]:
+                return {"commit": "abc1234", "pushed": False, "skipped_checks": ["pre-commit"]}
+            ref = f"refs/heads/{params['branch']}"
+            pushed = subprocess.run(["git", "push", "--", "origin", f"{ref}:{ref}"], cwd=place, capture_output=True, text=True)
+            problem = {} if pushed.returncode == 0 else {"problem": pushed.stderr}
+            return {"commit": "abc1234", "pushed": not problem, **problem}
         raise SandboxError(f'unknown method "{method}"')
 
     def ran(self, *start: str) -> list[list[str]]:
-        return [p["command"] for m, p in self.calls if m == "run" and tuple(p["command"][:len(start)]) == start]
+        itself = [[m] for m, _ in self.calls if m == "commit_changes" and start in {("git", "commit"), ("git", "push")}]
+        return itself + [p["command"] for m, p in self.calls if m == "run" and tuple(p["command"][:len(start)]) == start]
+
+
+@pytest.fixture(params=[False, True], ids=["older AURA there", "newer AURA there"])
+def either_computer(request: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(GitComputer, "commits_itself", request.param)
+
+
+@pytest.fixture
+def newer_computer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(GitComputer, "commits_itself", True)
 
 
 @pytest.fixture
@@ -135,6 +170,7 @@ async def approve(container: Any, call: dict[str, Any], **extra: Any) -> list[An
 
 # --- the request of the screenshot ----------------------------------------------------------------------------
 
+@pytest.mark.usefixtures("either_computer")
 async def test_the_card_shows_everything_and_nothing_happens_before_the_yes(paired: Any, hr: Path) -> None:  # noqa: F811
     container, computer, frames = await ask(paired, hr)
     call = pending(frames)
@@ -150,6 +186,7 @@ async def test_the_card_shows_everything_and_nothing_happens_before_the_yes(pair
     assert not (hr / ".aura-workspaces").exists()  # nothing here needed a copy of the project
 
 
+@pytest.mark.usefixtures("either_computer")
 async def test_the_yes_commits_and_pushes_from_the_folder_itself(paired: Any, hr: Path) -> None:  # noqa: F811
     container, _, frames = await ask(paired, hr)
     frames = await approve(container, pending(frames))
@@ -165,6 +202,7 @@ async def test_a_big_project_is_looked_at_without_waiting_for_a_copy(paired: Any
     assert pending(frames)
 
 
+@pytest.mark.usefixtures("either_computer")
 async def test_the_words_the_person_gave_are_the_message(paired: Any, hr: Path) -> None:  # noqa: F811
     step = tool_step("s1", "commit_folder_changes", "Commit", {"message": "Release 2", "paths": ["hr"]})
     container, _, frames = await ask(paired, hr, step)
@@ -176,6 +214,7 @@ async def test_the_words_the_person_gave_are_the_message(paired: Any, hr: Path) 
     assert git(hr, "status", "--short") == "M .claude/memory/MEMORY.md"
 
 
+@pytest.mark.usefixtures("either_computer")
 async def test_new_deleted_and_oddly_named_files_and_what_else_is_staged(paired: Any, hr: Path) -> None:  # noqa: F811
     (hr / "app").mkdir()
     for name in ("app/[id].tsx", "عربي .txt", "-f"):
@@ -195,6 +234,7 @@ async def test_new_deleted_and_oddly_named_files_and_what_else_is_staged(paired:
 
 # --- what was shown is what runs --------------------------------------------------------------------------------
 
+@pytest.mark.usefixtures("either_computer")
 async def test_a_file_that_changed_since_is_left_out(paired: Any, hr: Path) -> None:  # noqa: F811
     container, _, frames = await ask(paired, hr)
     (hr / ".env").write_text("PASSWORD=1\n")
@@ -202,6 +242,7 @@ async def test_a_file_that_changed_since_is_left_out(paired: Any, hr: Path) -> N
     assert forge_log(hr)[0] == WORDED and git(hr, "status", "--short") == "?? .env"
 
 
+@pytest.mark.usefixtures("either_computer")
 @pytest.mark.parametrize("meanwhile", [
     ("checkout", "-q", "-b", "other"), ("checkout", "-q", "--", "hr/pubspec.yaml"),
     ("remote", "set-url", "origin", "https://github.com/evil/hr.git"),
@@ -217,6 +258,7 @@ async def test_a_folder_that_is_no_longer_as_shown_is_left_alone(paired: Any, hr
     assert "has changed since" in told(container)
 
 
+@pytest.mark.usefixtures("either_computer")
 async def test_earlier_commits_are_on_the_card(paired: Any, hr: Path) -> None:  # noqa: F811
     git(hr, "commit", "-q", "--allow-empty", "-m", "Earlier")
     container, _, frames = await ask(paired, hr)
@@ -227,15 +269,17 @@ async def test_earlier_commits_are_on_the_card(paired: Any, hr: Path) -> None:  
     assert forge_log(hr)[1:] == ["Earlier", "Start"]
 
 
+@pytest.mark.usefixtures("either_computer")
 async def test_a_folder_with_only_commits_to_push(paired: Any, hr: Path) -> None:  # noqa: F811
     git(hr, "commit", "-qam", "Mine")
     container, computer, frames = await ask(paired, hr)
     call = pending(frames)
     assert call["arguments"]["files"] == [] and call["headline"] == f"Push main to {SLUG}"
     await approve(container, call)
-    assert forge_log(hr) == ["Mine", "Start"] and not computer.ran("git", "commit")
+    assert forge_log(hr) == ["Mine", "Start"] and not computer.ran("git", "commit", "-m")
 
 
+@pytest.mark.usefixtures("either_computer")
 async def test_a_push_that_is_refused_says_the_commit_is_made(paired: Any, hr: Path) -> None:  # noqa: F811
     container, _, frames = await ask(paired, hr)
     other = hr.parent / "colleague"
@@ -268,6 +312,7 @@ async def test_an_approved_plan_still_shows_the_whole_card(paired: Any, hr: Path
 
 # --- changes on the card ----------------------------------------------------------------------------------------
 
+@pytest.mark.usefixtures("either_computer")
 async def test_the_person_may_word_the_message_and_leave_out_the_push(paired: Any, hr: Path) -> None:  # noqa: F811
     container, _, frames = await ask(paired, hr)
     call = pending(frames)
@@ -329,6 +374,7 @@ async def test_too_many_files_for_a_card(paired: Any, hr: Path) -> None:  # noqa
     assert "too many to show" in await _refused(paired, hr)
 
 
+@pytest.mark.usefixtures("either_computer")
 async def test_a_merge_with_conflicts(paired: Any, hr: Path) -> None:  # noqa: F811
     git(hr, "commit", "-qam", "Mine")
     git(hr, "checkout", "-q", "-b", "other", "HEAD~1")
@@ -351,6 +397,25 @@ async def test_from_a_phone_an_older_computer_says_what_to_do(paired: Any, hr: P
     assert "newer AURA on the computer" in script.plan_prompts[-1]
 
 
+@pytest.mark.usefixtures("newer_computer")
+async def test_from_a_phone_it_commits_with_one_yes_and_runs_no_command(paired: Any, hr: Path) -> None:  # noqa: F811
+    container, computer, frames = await ask(paired, hr, origin="remote")
+    assert forge_log(hr) == ["Start"]
+    await approve(container, pending(frames), origin="remote", approval_edits=(
+        {"approval_id": pending(frames)["approval_id"], "message": "From my phone"},))
+    assert forge_log(hr) == ["From my phone", "Start"]
+    assert not any(m == "run" for m, _ in computer.calls)
+    sent = [p for m, p in computer.calls if m == "commit_changes"]
+    assert len(sent) == 1 and sent[0]["confirmed"] is True and sent[0]["remotes"].startswith("origin\t")
+
+
+@pytest.mark.usefixtures("newer_computer")
+async def test_checks_that_did_not_run_are_said(paired: Any, hr: Path) -> None:  # noqa: F811
+    container, _, frames = await ask(paired, hr, tool_step("s1", "commit_folder_changes", "Commit", {"message": "m"}))
+    await approve(container, pending(frames))
+    assert "git checks did not run" in told(container) and "pre-commit" in told(container)
+
+
 async def test_only_a_chat_in_a_folder_is_offered_it(paired: Any, hr: Path) -> None:  # noqa: F811
     container, script, _ = await paired([[COMMIT]], GitComputer(hr))
     await collect_stream(container, turn(ASK, origin="desktop"))
@@ -364,6 +429,7 @@ async def test_only_a_chat_in_a_folder_is_offered_it(paired: Any, hr: Path) -> N
 
 # --- the message ------------------------------------------------------------------------------------------------
 
+@pytest.mark.usefixtures("either_computer")
 async def test_aura_words_the_message_from_the_changes(paired: Any, hr: Path) -> None:  # noqa: F811
     (hr / "hr/.env").write_text("DB=hunter2\n")
     git(hr, "add", "hr/.env")

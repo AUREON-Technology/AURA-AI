@@ -1,3 +1,4 @@
+import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/ai/chat_model_choice.dart';
@@ -35,6 +37,7 @@ import 'chat_model_refusal_card.dart';
 import 'answer_sources_view.dart';
 import 'answer_table.dart';
 import 'empty_answer_retry_card.dart';
+import 'folder_no_answer_card.dart';
 import 'engineer_confirmation_card.dart';
 import 'feedback_sheet.dart';
 import 'persona_badge.dart';
@@ -600,6 +603,18 @@ class MessageBubble extends ConsumerWidget {
                       TurnResultCard.ofSteps(turnMeta.steps, onDraftPullRequest: onDraftPullRequest),
                     // Only once the turn has finished: mid-stream, a step that
                     // has not completed yet is simply a step in progress.
+                    if (!isStreaming)
+                      if (FolderNoAnswerCard.reasonIn(turnMeta) case final reason?)
+                        FolderNoAnswerCard(
+                          reason: reason,
+                          onRetry: _isLatestTurn(ref) &&
+                                  ref.watch(streamingMessageIdProvider(message.conversationId)) == null
+                              ? () => _retry(ref)
+                              : null,
+                          onOpenFileAccess: localDaemonAvailable()
+                              ? () => unawaited(GoRouter.of(context).push('/engineer-daemon'))
+                              : null,
+                        ),
                     if (showIncompletePlanNotice(turnMeta, isStreaming: isStreaming))
                       IncompletePlanNotice(plan: turnMeta.plan),
                     // The person approved this turn's calls and the work carried on in the next reply.

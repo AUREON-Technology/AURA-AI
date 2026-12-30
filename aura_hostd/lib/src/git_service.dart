@@ -180,10 +180,10 @@ class GitService {
   /// [args] as git is actually started in [cwd]: behind [untrustedGitGlobalArgs] unless
   /// [_runsRepositoryPrograms] allows the repository's own programs there. A caller that cannot
   /// answer counts as "no".
-  List<String> _argv(String cwd, List<String> args) {
+  List<String> _argv(String cwd, List<String> args, [bool? repositoryPrograms]) {
     bool allowed;
     try {
-      allowed = _runsRepositoryPrograms(cwd);
+      allowed = repositoryPrograms ?? _runsRepositoryPrograms(cwd);
     } on Object {
       allowed = false;
     }
@@ -650,6 +650,122 @@ class GitService {
     return {'ok': true, 'branch': branch, 'remote': remote};
   }
 
+  // The person's own changes, from a chat (ADR-092, `folder_commit.dart`) -----------------------------
+
+  /// [files] as arguments git reads from the top of the repository, and as names, never as patterns.
+  static List<String> _exactly(List<String> files) => [for (final f in files) ':(top,literal)$f'];
+
+  /// What git says about [cwd] itself: the branch and the changed files under [cwd] (`status`, porcelain
+  /// v2), where the remotes point (`remotes`) and the last five commits' subjects (`earlier`). Reads only,
+  /// and starts nothing of the repository's own unless it is [trusted].
+  Future<({String status, String remotes, String earlier})> folderChanges(String cwd, {required bool trusted}) async {
+    Future<_GitResult> read(List<String> args) => _runBounded(cwd, args, _localTimeout, repositoryPrograms: trusted);
+
+    final status =
+        await read(['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--', '.']);
+    if (status.exitCode != 0) {
+      if (_looksLikeNotARepo(status.stderr)) throw GitNotARepositoryError('not a git repository');
+      throw GitCommandError('git status failed: ${status.stderr.trim()}');
+    }
+    final remotes = await read(['remote', '-v']);
+    final earlier = await read(['log', '-5', '--format=%s']);
+    return (
+      status: status.stdout,
+      remotes: scrubGitUrlCredentials(remotes.stdout),
+      earlier: earlier.exitCode == 0 ? earlier.stdout : '',
+    );
+  }
+
+  /// The changes in the tracked [files] since the last commit; empty when git has none to give.
+  Future<String> diffExactly(String cwd, List<String> files, {required bool trusted}) async {
+    if (files.isEmpty) return '';
+    final args = ['diff', 'HEAD', '--no-ext-diff', '--no-textconv', '--unified=1', '--', ..._exactly(files)];
+    final diff = await _runBounded(cwd, args, _localTimeout, repositoryPrograms: trusted);
+    return diff.exitCode == 0 ? diff.stdout : '';
+  }
+
+  /// Commits [files] as they are now, with the person's own name, and nothing else that is staged. Of them,
+  /// [untracked] are added first. A [trusted] folder's own hooks run, as they do from the Git panel. Returns
+  /// the short id of the commit.
+  Future<String> commitExactly(
+    String cwd, {
+    required List<String> files,
+    required List<String> untracked,
+    required String message,
+    required bool trusted,
+  }) async {
+    // Hooks can take minutes (a test run before each commit), so this has the long limit.
+    Future<_GitResult> step(List<String> args) =>
+        _runBounded(cwd, args, _networkTimeout, repositoryPrograms: trusted);
+    if (untracked.isNotEmpty) {
+      final added = await step(['add', '--', ..._exactly(untracked)]);
+      if (added.exitCode != 0) throw GitCommandError('git add failed: ${added.stderr.trim()}');
+    }
+    final committed = await step(['commit', '-m', message, '--only', '--', ..._exactly(files)]);
+    if (committed.exitCode != 0) {
+      final said = committed.stderr.trim().isEmpty ? committed.stdout.trim() : committed.stderr.trim();
+      throw GitCommandError('git commit failed: $said');
+    }
+    return (await step(['rev-parse', '--short', 'HEAD'])).stdout.trim();
+  }
+
+  /// Pushes [branch] to the same name on `origin`: never forced, never another ref. Null when it went
+  /// through, else what git said.
+  Future<String?> pushExactly(String cwd, String branch, {required bool setUpstream, required bool trusted}) async {
+    final ref = 'refs/heads/$branch';
+    final pushed = await _runBounded(
+      cwd,
+      ['push', if (setUpstream) '--set-upstream', '--', 'origin', '$ref:$ref'],
+      _networkTimeout,
+      globalArgs: const ['-c', 'core.quotepath=false'],
+      extraEnvironment: _englishMessages,
+      repositoryPrograms: trusted,
+    );
+    return pushed.exitCode == 0 ? null : scrubGitUrlCredentials(pushed.stderr.trim());
+  }
+
+  /// The repository's own checks that a commit, and with [push] a push, would have run in [cwd]: what a
+  /// person has to be told when they did not (see `commitChanges` in `task_handler.dart`).
+  Future<List<String>> commitChecks(String cwd, {required bool push}) async {
+    // Asked with the repository's own setting in place, and only for where its hooks are.
+    final found = await _runBounded(cwd, ['rev-parse', '--git-path', 'hooks'], _localTimeout, repositoryPrograms: true);
+    if (found.exitCode != 0) return const [];
+    final at = p.normalize(p.join(cwd, found.stdout.trim()));
+    return [
+      for (final name in ['pre-commit', 'commit-msg', if (push) 'pre-push'])
+        if (File(p.join(at, name)).existsSync()) name,
+    ];
+  }
+
+  /// Whether the copy at [worktreePath] was finished: `git worktree add` writes the copy's index last, so
+  /// a copy without one is still being made, or was stopped halfway, and files that have not arrived look
+  /// deleted. Anything there that git did not make (no `.git` file) is not judged here.
+  bool worktreeIsFinished(String worktreePath) {
+    try {
+      final pointer = File(p.join(worktreePath, '.git'));
+      if (!pointer.existsSync()) return true;
+      final line = pointer.readAsStringSync().trim();
+      if (!line.startsWith('gitdir: ')) return true;
+      final gitDir = line.substring('gitdir: '.length);
+      return File(p.join(p.isAbsolute(gitDir) ? gitDir : p.join(worktreePath, gitDir), 'index')).existsSync();
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  /// Clears away a copy that was stopped halfway ([worktreeIsFinished] is false and nothing is making it).
+  /// Nobody was ever given it, so its branch has no commit of its own.
+  Future<void> removeUnfinishedWorktree(String cwd, String worktreePath, {required String branch}) async {
+    // Twice forced: git keeps a lock on a copy it is still making.
+    final removed = await _run(cwd, ['worktree', 'remove', '--force', '--force', worktreePath]);
+    if (removed.exitCode != 0) {
+      final left = Directory(worktreePath);
+      if (left.existsSync()) left.deleteSync(recursive: true);
+      await _run(cwd, ['worktree', 'prune']);
+    }
+    await _run(cwd, ['branch', '-D', branch]);
+  }
+
   /// D8 Part B: creates a `git worktree` for one isolated agent task, sharing [cwd]'s object
   /// store/history -- cheap, real git, and directly mergeable/discardable later (Part C). Lives
   /// under a fixed `.aura-workspaces/<taskId>` subdirectory *inside* the already-granted root, so
@@ -945,10 +1061,11 @@ class GitService {
     Duration timeout, {
     List<String> globalArgs = const [],
     Map<String, String> extraEnvironment = const {},
+    bool? repositoryPrograms,
   }) async {
     final process = await Process.start(
       'git',
-      _argv(cwd, [...globalArgs, ...args]),
+      _argv(cwd, [...globalArgs, ...args], repositoryPrograms),
       workingDirectory: cwd,
       environment: {..._environment, ...extraEnvironment},
     );

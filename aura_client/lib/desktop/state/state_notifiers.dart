@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart' show debugPrint, defaultTargetPlatform,
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:path/path.dart' as p;
 import 'package:xterm/xterm.dart' as xterm;
+import 'package:aura_client/core/ai/commit_consent.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart';
@@ -1466,13 +1467,21 @@ class HostNotifier extends StateNotifier<HostState> {
 /// (a 2s poll of `GET /approvals`) at the provider definition below, mirroring
 /// [hostNotifierProvider]'s exact `ref.listen(..., fireImmediately: true)` pattern.
 class ApprovalNotifier extends StateNotifier<ApprovalState> {
-  ApprovalNotifier(this._eventBus, this._hostdClient) : super(const ApprovalState()) {
+  ApprovalNotifier(this._eventBus, this._hostdClient, {bool Function(Object commit, String root)? alreadyApproved})
+      : _alreadyApproved = alreadyApproved ?? _never,
+        super(const ApprovalState()) {
     _subscribeToEvents();
   }
 
   final IdeEventBus _eventBus;
   final HostdControlClient _hostdClient;
   StreamSubscription? _eventSub;
+
+  /// Whether the person has just approved this very commit on a chat's card in this app (ADR-092,
+  /// `commit_consent.dart`). The daemon's question is then the same one a second time: it is answered,
+  /// not shown.
+  final bool Function(Object commit, String root) _alreadyApproved;
+  static bool _never(Object commit, String root) => false;
 
   void _subscribeToEvents() {
     _eventSub = _eventBus.stream
@@ -1507,6 +1516,12 @@ class ApprovalNotifier extends StateNotifier<ApprovalState> {
     final knownIds = {...state.pendingApprovals.map((a) => a.id), ..._responding};
     for (final snapshot in snapshots) {
       if (knownIds.contains(snapshot.id)) continue;
+      final commit = snapshot.commit;
+      // Should the daemon refuse the answer, the next poll finds the yes used up and asks the person.
+      if (commit != null && _alreadyApproved(commit, snapshot.root)) {
+        unawaited(respond(snapshot.id, true));
+        continue;
+      }
       // D6: a write-kind snapshot carries a diff instead of a command string -- `tool` and
       // `arguments` stay the same generic shape `ApprovalRequested`/`PendingApproval` already
       // had (no client-side model change needed beyond this branch), just populated differently
@@ -1684,7 +1699,10 @@ final hostNotifierProvider = StateNotifierProvider<HostNotifier, HostState>((ref
 final approvalNotifierProvider = StateNotifierProvider<ApprovalNotifier, ApprovalState>((ref) {
   final eventBus = ref.watch(ideEventBusProvider);
   final hostdClient = ref.watch(hostdControlClientProvider);
-  final notifier = ApprovalNotifier(eventBus, hostdClient);
+  final notifier = ApprovalNotifier(eventBus, hostdClient, alreadyApproved: (raw, root) {
+    final commit = FolderCommit.tryParse(raw);
+    return commit != null && ref.read(commitConsentProvider.notifier).take(commit, root);
+  });
   // Keep this notifier in sync with the daemon's actual pending-approval list -- see
   // ApprovalNotifier.updateFromSnapshot's doc comment.
   ref.listen(pendingApprovalsProvider, (previous, next) {

@@ -3191,6 +3191,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'delete_file': 'Delete a file',
       'undo_file_change': 'Undo a file change',
       'git_commit': 'Commit changes',
+      'commit_folder_changes': 'Commit your changes',
       'git_push': 'Push changes',
       'git_checkout_branch': 'Switch branch',
       'clone_repository': 'Clone a repository',
@@ -11635,4 +11636,99 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pendingActionsAlertsOff =>
       'Saved to Tasks, but alerts are off for AURA in this phone\'s settings, so no reminder can arrive.';
+
+  @override
+  String get folderCommitTitle => 'Commit and push?';
+
+  @override
+  String get folderCommitTitleCommit => 'Commit?';
+
+  @override
+  String get folderCommitTitlePush => 'Push?';
+
+  @override
+  String folderCommitFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get folderCommitMessage => 'Message';
+
+  @override
+  String get folderCommitBranch => 'Branch';
+
+  @override
+  String get folderCommitGoesTo => 'Goes to GitHub';
+
+  @override
+  String folderCommitEarlier(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Also pushes $count commits you made before.',
+      one: 'Also pushes 1 commit you made before.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderCommitOnlyEarlier(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Pushes $count commits you made before.',
+      one: 'Pushes 1 commit you made before.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String folderCommitDefaultBranch(String branch) {
+    return 'This puts the change on $branch straight away.';
+  }
+
+  @override
+  String get folderCommitButton => 'Commit and push';
+
+  @override
+  String get folderCommitButtonOnly => 'Commit only';
+
+  @override
+  String get folderCommitButtonCommit => 'Commit';
+
+  @override
+  String get folderCommitButtonPush => 'Push';
+
+  @override
+  String get folderCommitNotNow => 'Not now';
+
+  @override
+  String get folderNoAnswerTitle => 'Your computer didn’t answer';
+
+  @override
+  String get folderOfflineTitle => 'Your computer isn’t connected';
+
+  @override
+  String get folderNoAnswerHere =>
+      'Nothing was changed. Check that AURA’s file access is on, then try again.';
+
+  @override
+  String get folderNoAnswerThere =>
+      'Nothing was changed. Check that AURA is open on your computer with file access on, then try again.';
+
+  @override
+  String get folderTryAgain => 'Try again';
+
+  @override
+  String get folderOpenFileAccess => 'Open file access';
+
+  @override
+  String get hostdCodeFolderChanged =>
+      'The folder has changed since you were asked, so nothing was committed or pushed.';
 }
