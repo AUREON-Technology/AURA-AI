@@ -50,3 +50,14 @@ class HostdSupervisorState {
       'HostdSupervisorState($phase, restarts: $restarts, lastExitCode: $lastExitCode, '
       'nextRestartIn: $nextRestartIn, reason: $reason)';
 }
+
+/// One end of a daemon process this app started.
+class HostdExit {
+  const HostdExit({required this.code, this.stoppedHere = false});
+
+  /// Its exit code; null when it was stopped here, which does not wait for one.
+  final int? code;
+
+  /// [HostdSupervisor.stop] ended it.
+  final bool stoppedHere;
+}

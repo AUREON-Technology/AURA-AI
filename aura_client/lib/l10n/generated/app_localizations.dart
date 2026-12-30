@@ -1517,7 +1517,7 @@ abstract class AppLocalizations {
   /// Host daemon page: warning when the daemon is paired to a different backend than the app
   ///
   /// In en, this message translates to:
-  /// **'This app is signed in to {appBackendUrl}. Pair again to move the daemon there.'**
+  /// **'This app is signed in to {appBackendUrl}. Pair again to move file access there.'**
   String hostdPairedToOtherServer(String appBackendUrl);
 
   /// Live voice page close button tooltip
@@ -2687,7 +2687,7 @@ abstract class AppLocalizations {
   /// IDE Host panel: card title
   ///
   /// In en, this message translates to:
-  /// **'Host Daemon'**
+  /// **'File access'**
   String get hostPanelTitle;
 
   /// IDE Host panel: button opening the full host daemon settings page
@@ -2717,37 +2717,37 @@ abstract class AppLocalizations {
   /// IDE Host panel status: daemon not running
   ///
   /// In en, this message translates to:
-  /// **'Not running'**
+  /// **'File access is off'**
   String get hostStatusNotRunning;
 
   /// IDE Host panel status: running but not paired
   ///
   /// In en, this message translates to:
-  /// **'Running, not paired'**
+  /// **'On, not paired'**
   String get hostStatusRunningNotPaired;
 
   /// IDE Host panel status: paired to a server other than the app's
   ///
   /// In en, this message translates to:
-  /// **'Running, paired to a different server'**
+  /// **'On, paired to a different server'**
   String get hostStatusRunningOtherServer;
 
   /// IDE Host panel status: running and connected
   ///
   /// In en, this message translates to:
-  /// **'Running, paired'**
+  /// **'On'**
   String get hostStatusRunningPaired;
 
   /// IDE Host panel status: paired but reconnecting to the backend
   ///
   /// In en, this message translates to:
-  /// **'Running, reconnecting...'**
+  /// **'On, reconnecting...'**
   String get hostStatusReconnecting;
 
   /// IDE Host panel status: paired, daemon too old to report connection state
   ///
   /// In en, this message translates to:
-  /// **'Running, paired (update aura_hostd)'**
+  /// **'On, but too old to say whether it is connected. Update AURA.'**
   String get hostStatusPairedUpdateDaemon;
 
   /// IDE Host panel: backend URL the daemon is paired to
@@ -2777,7 +2777,7 @@ abstract class AppLocalizations {
   /// IDE Host panel: daemon paired to another server
   ///
   /// In en, this message translates to:
-  /// **'This app is signed in to {url}. Pair again to move the daemon there.'**
+  /// **'This app is signed in to {url}. Pair again to move file access there.'**
   String hostOtherServerNotice(String url);
 
   /// IDE Host panel: start button label while starting
@@ -2795,25 +2795,25 @@ abstract class AppLocalizations {
   /// Desktop IDE panel (Source Control, Terminal) shown while the host daemon is not running
   ///
   /// In en, this message translates to:
-  /// **'The host daemon isn\'t running. Start it so AURA can reach this workspace\'s files.'**
+  /// **'File access is off. Start it so AURA can reach this folder.'**
   String get hostRequiredNotRunning;
 
   /// Desktop IDE panel shown while the host daemon runs unpaired
   ///
   /// In en, this message translates to:
-  /// **'The host daemon is running but isn\'t paired with your account. Pair it to continue.'**
+  /// **'File access is on but isn\'t linked to your account. Pair it to continue.'**
   String get hostRequiredNotPaired;
 
   /// Desktop Engineer panel banner above the composer while the host daemon is not running
   ///
   /// In en, this message translates to:
-  /// **'Host daemon isn\'t running. Engineer can\'t read or change files until it starts.'**
+  /// **'File access is off. AURA can\'t read or change files until you start it.'**
   String get agentHostNotRunning;
 
   /// Desktop Engineer panel banner above the composer while the host daemon runs unpaired
   ///
   /// In en, this message translates to:
-  /// **'Host daemon isn\'t paired. Engineer can\'t read or change files until you pair it.'**
+  /// **'File access isn\'t linked to your account. AURA can\'t read or change files until you pair it.'**
   String get agentHostNotPaired;
 
   /// IDE Host panel: start daemon button
@@ -2855,7 +2855,7 @@ abstract class AppLocalizations {
   /// IDE Host panel: heading above the folders the daemon may access
   ///
   /// In en, this message translates to:
-  /// **'Granted Roots'**
+  /// **'Shared folders'**
   String get hostGrantedRoots;
 
   /// IDE Host panel: badge on a trusted folder
@@ -2867,19 +2867,19 @@ abstract class AppLocalizations {
   /// IDE Host panel snackbar: no executable path configured
   ///
   /// In en, this message translates to:
-  /// **'Set the aura_hostd executable path in Full Settings first.'**
+  /// **'This AURA came without its file access program. Choose one in Full Settings first.'**
   String get hostSetExecutableFirst;
 
   /// IDE Host panel snackbar: start failed
   ///
   /// In en, this message translates to:
-  /// **'Could not start aura_hostd: {error}'**
+  /// **'Could not start file access: {error}'**
   String hostCouldNotStart(String error);
 
   /// IDE Host panel snackbar: stop failed
   ///
   /// In en, this message translates to:
-  /// **'Could not stop aura_hostd: {error}'**
+  /// **'Could not stop file access: {error}'**
   String hostCouldNotStop(String error);
 
   /// IDE Host panel: pairing dialog title
@@ -3149,13 +3149,13 @@ abstract class AppLocalizations {
   /// IDE terminal: workspace not granted to the daemon
   ///
   /// In en, this message translates to:
-  /// **'Grant this workspace to the host daemon to use the terminal.'**
+  /// **'Share this folder with AURA to use the terminal.'**
   String get terminalGrantWorkspace;
 
   /// IDE terminal: workspace not trusted
   ///
   /// In en, this message translates to:
-  /// **'Workspace is not trusted. Trust it in the daemon settings to use the terminal.'**
+  /// **'This folder isn\'t trusted. Trust it in the file access settings to use the terminal.'**
   String get terminalUntrusted;
 
   /// IDE terminal: session starting
@@ -3479,19 +3479,19 @@ abstract class AppLocalizations {
   /// Engineer daemon page: error when Start is pressed with no executable path
   ///
   /// In en, this message translates to:
-  /// **'Set the aura_hostd executable path first.'**
+  /// **'Choose the file access program first.'**
   String get engineeringDaemonPathMissing;
 
   /// Engineer daemon page: snackbar when the daemon could not be started
   ///
   /// In en, this message translates to:
-  /// **'Could not start aura_hostd: {error}'**
+  /// **'Could not start file access: {error}'**
   String engineeringDaemonStartFailed(String error);
 
   /// Engineer daemon page: snackbar when the daemon could not be stopped
   ///
   /// In en, this message translates to:
-  /// **'Could not stop aura_hostd: {error}'**
+  /// **'Could not stop file access: {error}'**
   String engineeringDaemonStopFailed(String error);
 
   /// Engineer daemon page: pairing dialog title and the pair button label
@@ -3551,7 +3551,7 @@ abstract class AppLocalizations {
   /// Engineer daemon page: snackbar when a workspace folder could not be granted
   ///
   /// In en, this message translates to:
-  /// **'Could not grant {path}: {error}'**
+  /// **'Could not share {path}: {error}'**
   String engineeringGrantRootFailed(String path, String error);
 
   /// Engineer daemon page: confirm dialog title for revoking a granted folder
@@ -3575,7 +3575,7 @@ abstract class AppLocalizations {
   /// Engineer daemon page: app bar title
   ///
   /// In en, this message translates to:
-  /// **'Desktop Engineer Daemon'**
+  /// **'File access settings'**
   String get engineeringDaemonTitle;
 
   /// Engineer daemon page: shown when the daemon status check failed
@@ -3599,37 +3599,37 @@ abstract class AppLocalizations {
   /// Engineer daemon page: status when the daemon is not running
   ///
   /// In en, this message translates to:
-  /// **'Not running'**
+  /// **'File access is off'**
   String get engineeringDaemonNotRunning;
 
   /// Engineer daemon page: status when the daemon runs but is not paired
   ///
   /// In en, this message translates to:
-  /// **'Running, not paired'**
+  /// **'On, not paired'**
   String get engineeringDaemonRunningNotPaired;
 
   /// Engineer daemon page: status when the daemon is paired to another server than the app
   ///
   /// In en, this message translates to:
-  /// **'Running, paired to a different server'**
+  /// **'On, paired to a different server'**
   String get engineeringDaemonRunningOtherServer;
 
   /// Engineer daemon page: status when the daemon is paired and connected
   ///
   /// In en, this message translates to:
-  /// **'Running, paired'**
+  /// **'On'**
   String get engineeringDaemonRunningPaired;
 
   /// Engineer daemon page: status while the daemon reconnects to the backend
   ///
   /// In en, this message translates to:
-  /// **'Running, reconnecting...'**
+  /// **'On, reconnecting...'**
   String get engineeringDaemonReconnecting;
 
   /// Engineer daemon page: status when the daemon is too old to report its connection
   ///
   /// In en, this message translates to:
-  /// **'Running, paired -- update aura_hostd to see connection status'**
+  /// **'On, but too old to say whether it is connected. Update AURA.'**
   String get engineeringDaemonPairedUpdateNeeded;
 
   /// Engineer daemon page: the backend URL the daemon is paired to
@@ -3671,7 +3671,7 @@ abstract class AppLocalizations {
   /// Engineer daemon page: empty state for granted folders
   ///
   /// In en, this message translates to:
-  /// **'No folders granted yet -- the agent can\'t read or write anything on this machine until you add one.'**
+  /// **'No folders shared yet. AURA can\'t read or write anything on this computer until you add one.'**
   String get engineeringNoRoots;
 
   /// Engineer daemon page: what a trusted granted folder allows. Must not promise confinement (D-06, UX-04)
@@ -4775,25 +4775,25 @@ abstract class AppLocalizations {
   /// Desktop IDE status bar: host daemon unreachable
   ///
   /// In en, this message translates to:
-  /// **'Host Not Running'**
+  /// **'File access is off'**
   String get ideStatusHostNotRunning;
 
   /// Desktop IDE status bar: host daemon running but not paired
   ///
   /// In en, this message translates to:
-  /// **'Host Not Paired'**
+  /// **'File access not paired'**
   String get ideStatusHostNotPaired;
 
   /// Desktop IDE status bar: host daemon paired to another backend
   ///
   /// In en, this message translates to:
-  /// **'Host paired to a different server -- re-pair'**
+  /// **'File access is paired to a different server. Pair it again.'**
   String get ideStatusHostOtherServer;
 
   /// Desktop IDE status bar: host daemon connected
   ///
   /// In en, this message translates to:
-  /// **'Host Connected'**
+  /// **'File access is on'**
   String get ideStatusHostConnected;
 
   /// Desktop IDE status bar: host daemon reconnecting to the backend
@@ -4805,7 +4805,7 @@ abstract class AppLocalizations {
   /// Desktop IDE status bar: daemon too old to report its connection
   ///
   /// In en, this message translates to:
-  /// **'Host Status Unknown (update aura_hostd)'**
+  /// **'File access is on, but too old to say more. Update AURA.'**
   String get ideStatusHostUnknown;
 
   /// Desktop IDE status bar: number of agent actions waiting for approval
@@ -5003,37 +5003,37 @@ abstract class AppLocalizations {
   /// Explorer / workspace pages: dialog title asking to grant the folder to the host daemon
   ///
   /// In en, this message translates to:
-  /// **'Grant workspace to hostd?'**
+  /// **'Share this folder with AURA?'**
   String get explorerGrantTitle;
 
   /// Explorer: grant-access dialog body
   ///
   /// In en, this message translates to:
-  /// **'This allows the AURA agent to read and write files in \"{root}\".'**
+  /// **'AURA will be able to read and write files in \"{root}\".'**
   String explorerGrantBody(String root);
 
   /// Explorer / workspace pages: confirm button and inline link that grants folder access to the host daemon
   ///
   /// In en, this message translates to:
-  /// **'Grant'**
+  /// **'Share'**
   String get explorerGrant;
 
   /// Explorer: snackbar after granting access
   ///
   /// In en, this message translates to:
-  /// **'Workspace access granted'**
+  /// **'Folder shared'**
   String get explorerAccessGranted;
 
   /// Explorer / workspace pages: error snackbar when granting a root fails
   ///
   /// In en, this message translates to:
-  /// **'Could not grant root: {error}'**
+  /// **'Could not share the folder: {error}'**
   String explorerGrantFailed(String error);
 
   /// Explorer toolbar: badge when the host daemon is not connected
   ///
   /// In en, this message translates to:
-  /// **'Host offline'**
+  /// **'File access is off'**
   String get explorerHostOffline;
 
   /// Explorer: empty state title
@@ -5063,25 +5063,25 @@ abstract class AppLocalizations {
   /// Explorer: error body when the folder is not granted
   ///
   /// In en, this message translates to:
-  /// **'This folder is outside every root granted to the host daemon. Grant access to browse it here and let the AURA agent work in it.'**
+  /// **'This folder isn\'t shared with AURA yet. Share it to browse it here and let AURA work in it.'**
   String get explorerAccessRequiredBody;
 
   /// Explorer: button that grants the workspace root
   ///
   /// In en, this message translates to:
-  /// **'Grant Access'**
+  /// **'Share this folder'**
   String get explorerGrantAccess;
 
   /// Explorer listing error: folder not granted
   ///
   /// In en, this message translates to:
-  /// **'This folder is outside every root granted to the host daemon.'**
+  /// **'This folder isn\'t shared with AURA.'**
   String get explorerOutsideGrantedRoots;
 
   /// Explorer / host file browser listing error: daemon unreachable
   ///
   /// In en, this message translates to:
-  /// **'The host daemon is unreachable.'**
+  /// **'File access is off.'**
   String get explorerHostUnreachable;
 
   /// Explorer listing error
@@ -5321,7 +5321,7 @@ abstract class AppLocalizations {
   /// Git panel: workspace not granted to the host daemon
   ///
   /// In en, this message translates to:
-  /// **'Grant this workspace to the host daemon to use Source Control.'**
+  /// **'Share this folder with AURA to use Source Control.'**
   String get gitGrantRequired;
 
   /// Git panel: fetch button tooltip
@@ -6293,31 +6293,31 @@ abstract class AppLocalizations {
   /// Desktop IDE: the local Host Daemon (aura_hostd) is not running
   ///
   /// In en, this message translates to:
-  /// **'aura_hostd is not running.'**
+  /// **'File access is off.'**
   String get coreHostdNotRunning;
 
   /// Desktop IDE terminal: the Host Daemon is not running; says where to start it and that Restart retries (the session never started)
   ///
   /// In en, this message translates to:
-  /// **'aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.'**
+  /// **'File access is not running. Start it from the File access panel, then press Restart.'**
   String get coreHostdNotRunningTerminal;
 
   /// Desktop IDE: the local Host Daemon did not answer; error = technical cause, left untranslated
   ///
   /// In en, this message translates to:
-  /// **'Could not reach aura_hostd: {error}'**
+  /// **'Could not reach file access: {error}'**
   String coreHostdUnreachable(String error);
 
   /// Desktop IDE: the local Host Daemon is older than the app
   ///
   /// In en, this message translates to:
-  /// **'The local aura_hostd daemon does not recognize this request -- it may be out of date. Rebuild and restart aura_hostd, then try again.'**
+  /// **'File access doesn\'t recognize this request; it may be out of date. Update AURA, then stop and start file access.'**
   String get coreHostdOutOfDate;
 
   /// Desktop IDE: the local Host Daemon is not running (with what to do)
   ///
   /// In en, this message translates to:
-  /// **'aura_hostd is not running. Start it and try again.'**
+  /// **'File access is off. Start it and try again.'**
   String get coreHostdNotRunningStartIt;
 
   /// Web build: the desktop Engineer daemon cannot be used in a browser
@@ -6335,13 +6335,13 @@ abstract class AppLocalizations {
   /// Desktop IDE: the supervised Host Daemon kept crashing and was given up on
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, other{aura_hostd crashed {count} times in a row; see the log above}}'**
+  /// **'{count, plural, other{File access crashed {count} times in a row; see the log above}}'**
   String coreHostdCrashedRepeatedly(int count);
 
   /// Desktop IDE: restarting the Host Daemon failed; error = technical cause, left untranslated
   ///
   /// In en, this message translates to:
-  /// **'could not restart aura_hostd: {error}'**
+  /// **'could not restart file access: {error}'**
   String coreHostdRestartFailed(String error);
 
   /// Command palette: screen-reader label of a disabled command; reason = why it is disabled
@@ -7635,25 +7635,25 @@ abstract class AppLocalizations {
   /// Host Daemon refusal/error shown in the desktop app (daemon code unauthorized)
   ///
   /// In en, this message translates to:
-  /// **'The Host Daemon refused the request because its access key didn\'t match. Restart the Host Daemon and try again.'**
+  /// **'File access refused the request because its key didn\'t match. Stop it, start it again, and retry.'**
   String get hostdCodeUnauthorized;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code internal_error)
   ///
   /// In en, this message translates to:
-  /// **'The Host Daemon ran into a problem: {detail}'**
+  /// **'File access ran into a problem: {detail}'**
   String hostdCodeInternalError(String detail);
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code missing_parameter)
   ///
   /// In en, this message translates to:
-  /// **'The request to the Host Daemon was missing something it needs. Update the app and try again.'**
+  /// **'The request to file access was missing something it needs. Update the app and try again.'**
   String get hostdCodeMissingParameter;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code unknown_action)
   ///
   /// In en, this message translates to:
-  /// **'The Host Daemon doesn\'t know this action. It may be out of date.'**
+  /// **'File access doesn\'t know this action. It may be out of date.'**
   String get hostdCodeUnknownAction;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code root_not_granted)
@@ -7677,7 +7677,7 @@ abstract class AppLocalizations {
   /// Host Daemon refusal/error shown in the desktop app (daemon code operator_secret_required)
   ///
   /// In en, this message translates to:
-  /// **'Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.'**
+  /// **'Only the AURA window that started file access can do this. Press Stop, then Start from this window, and try again.'**
   String get hostdCodeOperatorSecretRequired;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code not_a_regular_file)
@@ -7713,7 +7713,7 @@ abstract class AppLocalizations {
   /// Host Daemon refusal/error shown in the desktop app (daemon code unknown_diagnostics_tool)
   ///
   /// In en, this message translates to:
-  /// **'The Host Daemon doesn\'t know this diagnostics tool.'**
+  /// **'File access doesn\'t know this diagnostics tool.'**
   String get hostdCodeUnknownDiagnosticsTool;
 
   /// Host Daemon refusal/error shown in the desktop app (daemon code task_not_found)
@@ -8136,24 +8136,6 @@ abstract class AppLocalizations {
   /// **'Could not change remote control: {error}'**
   String hostdRemoteControlFailed(String error);
 
-  /// Engineer chat desktop bar: no paired daemon is online
-  ///
-  /// In en, this message translates to:
-  /// **'Your computer isn\'t connected'**
-  String get engineerDesktopNotConnected;
-
-  /// Engineer chat desktop bar: the daemon is online but remote control is off
-  ///
-  /// In en, this message translates to:
-  /// **'Remote control is off on your computer — turn it on in AURA on the computer'**
-  String get engineerDesktopRemoteOff;
-
-  /// Engineer chat desktop bar: remote control is on but no folder is granted
-  ///
-  /// In en, this message translates to:
-  /// **'Your computer hasn\'t shared any folders yet — add one in AURA on the computer'**
-  String get engineerDesktopNoFolders;
-
   /// Label of the folder picker in the Engineer chat desktop bar
   ///
   /// In en, this message translates to:
@@ -8171,6 +8153,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check again'**
   String get engineerDesktopRefresh;
+
+  /// The part of the desktop app that lets AURA read and change files in shared folders (the local daemon)
+  ///
+  /// In en, this message translates to:
+  /// **'File access'**
+  String get fileAccessTitle;
+
+  /// File access is on
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get fileAccessOn;
+
+  /// File access is on and starts whenever AURA opens
+  ///
+  /// In en, this message translates to:
+  /// **'On, starts with AURA'**
+  String get fileAccessOnWithApp;
+
+  /// File access, or control from the phone, is off
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get fileAccessOff;
+
+  /// Asked once, the first time Start is pressed
+  ///
+  /// In en, this message translates to:
+  /// **'Start file access when AURA opens?'**
+  String get fileAccessAskTitle;
+
+  /// Body of fileAccessAskTitle
+  ///
+  /// In en, this message translates to:
+  /// **'AURA can then read and change files in the folders you shared, without you pressing Start each time. What needs your approval stays the same.\n\nYou can change this in Settings, Remote Control.'**
+  String get fileAccessAskBody;
+
+  /// Start file access every time AURA opens
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get fileAccessAskAlways;
+
+  /// Start file access now, and not by itself later
+  ///
+  /// In en, this message translates to:
+  /// **'Just this time'**
+  String get fileAccessAskOnce;
+
+  /// Settings switch
+  ///
+  /// In en, this message translates to:
+  /// **'Start file access when AURA opens'**
+  String get fileAccessWithAppTitle;
+
+  /// Under the settings switch
+  ///
+  /// In en, this message translates to:
+  /// **'Closing AURA doesn\'t stop file access. Press Stop to turn it off: it then stays off until you press Start.'**
+  String get fileAccessWithAppNote;
+
+  /// When file access last ended: Stop was pressed. when is a date and time
+  ///
+  /// In en, this message translates to:
+  /// **'You turned it off on {when}.'**
+  String fileAccessEndTurnedOff(String when);
+
+  /// When file access last ended: the daemon exited though Stop was not pressed here
+  ///
+  /// In en, this message translates to:
+  /// **'It closed on {when}, and not from this app.'**
+  String fileAccessEndClosed(String when);
+
+  /// When file access last ended: the daemon crashed
+  ///
+  /// In en, this message translates to:
+  /// **'It crashed on {when} (code {code}).'**
+  String fileAccessEndCrashed(String when, int code);
+
+  /// A saved daemon path wins over the one that came with the app
+  ///
+  /// In en, this message translates to:
+  /// **'File access runs an older or different copy, which app updates don\'t replace: {path}'**
+  String fileAccessOtherCopy(String path);
+
+  /// Goes back to the daemon bundled with this app
+  ///
+  /// In en, this message translates to:
+  /// **'Use the one that came with AURA'**
+  String get fileAccessUseBundled;
+
+  /// After fileAccessUseBundled
+  ///
+  /// In en, this message translates to:
+  /// **'File access now uses the copy that came with AURA.'**
+  String get fileAccessUseBundledDone;
+
+  /// Above the checklist in Remote Control
+  ///
+  /// In en, this message translates to:
+  /// **'Three things let your phone start sessions here.'**
+  String get phoneReadyIntro;
+
+  /// Above the checklist when all three are done
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone can start sessions here.'**
+  String get phoneReadyDone;
+
+  /// Checklist: a folder is shared with AURA
+  ///
+  /// In en, this message translates to:
+  /// **'Shared folder'**
+  String get phoneReadyFolder;
+
+  /// Checklist: the first shared folder and how many others
+  ///
+  /// In en, this message translates to:
+  /// **'{path} and {count} more'**
+  String phoneReadyFolderMore(String path, int count);
+
+  /// Checklist: no folder is shared and none is open
+  ///
+  /// In en, this message translates to:
+  /// **'Open a folder in AURA, then share it.'**
+  String get phoneReadyOpenFolder;
+
+  /// New session, while the computer is being asked
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get engineerComputerChecking;
+
+  /// The computer can take a code session now
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get engineerComputerReady;
+
+  /// AURA is open on the computer, but the part of it that works on files is not running
+  ///
+  /// In en, this message translates to:
+  /// **'File access is off'**
+  String get engineerComputerFileAccessOff;
+
+  /// The computer does not allow control from the phone and the web
+  ///
+  /// In en, this message translates to:
+  /// **'Phone control is off'**
+  String get engineerComputerControlOff;
+
+  /// The computer has shared no folder with AURA
+  ///
+  /// In en, this message translates to:
+  /// **'No folder shared yet'**
+  String get engineerComputerNoFolder;
+
+  /// AURA is not open on the computer
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get engineerComputerIsOffline;
+
+  /// The step left when file access is off; Start is hostStart
+  ///
+  /// In en, this message translates to:
+  /// **'AURA is open on your computer. There, press Start next to “File access is off”.'**
+  String get engineerComputerStepStart;
+
+  /// The step left when phone control is off; the switch is hostdRemoteControlTitle
+  ///
+  /// In en, this message translates to:
+  /// **'On your computer, open Settings, Remote Control and turn on “Allow control from my phone and the web”.'**
+  String get engineerComputerStepControl;
+
+  /// The step left when no folder is shared; the button is explorerGrantAccess
+  ///
+  /// In en, this message translates to:
+  /// **'On your computer, open a folder in AURA and press “Share this folder”.'**
+  String get engineerComputerStepFolder;
+
+  /// The step left when the computer is offline
+  ///
+  /// In en, this message translates to:
+  /// **'Open AURA on your computer, then check again.'**
+  String get engineerComputerStepOpen;
+
+  /// New session, when no computer is paired
+  ///
+  /// In en, this message translates to:
+  /// **'Pair your computer with this account to start sessions on it.'**
+  String get engineerComputerStepPair;
 
   /// aura_hostd error code git_push_needs_approval (hostd_error_codes.dart)
   ///
@@ -8217,7 +8391,7 @@ abstract class AppLocalizations {
   /// aura_hostd error code invalid_task_key (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:
-  /// **'The Host Daemon didn\'t recognize this task. Update the app and try again.'**
+  /// **'File access didn\'t recognize this task. Update the app and try again.'**
   String get hostdCodeInvalidTaskKey;
 
   /// aura_hostd error code isolated_task_unresolved (hostd_error_codes.dart)
@@ -8229,7 +8403,7 @@ abstract class AppLocalizations {
   /// aura_hostd error code invalid_origin (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:
-  /// **'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.'**
+  /// **'File access couldn\'t tell where this request came from, so it refused it. Update the app and try again.'**
   String get hostdCodeInvalidOrigin;
 
   /// aura_hostd error code secret_read_remote (hostd_error_codes.dart)
@@ -8241,7 +8415,7 @@ abstract class AppLocalizations {
   /// aura_hostd error code unknown_task (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:
-  /// **'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.'**
+  /// **'File access on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.'**
   String get hostdCodeUnknownTask;
 
   /// aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)
@@ -8253,7 +8427,7 @@ abstract class AppLocalizations {
   /// aura_hostd error code invalid_request_body (hostd_error_codes.dart)
   ///
   /// In en, this message translates to:
-  /// **'The request to the Host Daemon wasn\'t in the form it expects. Update the app and try again.'**
+  /// **'The request to file access wasn\'t in the form it expects. Update the app and try again.'**
   String get hostdCodeInvalidRequestBody;
 
   /// Engineer panel banner (D-13): the bound folder is not a git repository
@@ -12240,12 +12414,6 @@ abstract class AppLocalizations {
   /// **'Specifies the color theme used in the workbench.'**
   String get ideSettingsColorThemeDescription;
 
-  /// Desktop IDE Settings view: Remote Control when aura_hostd is not running
-  ///
-  /// In en, this message translates to:
-  /// **'The host daemon isn\'t running, so remote control can\'t be changed here.'**
-  String get ideSettingsDaemonOffline;
-
   /// Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out
   ///
   /// In en, this message translates to:
@@ -12963,12 +13131,6 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Computer connected'**
-  String get engineerComputerConnected;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
   /// **'Remote Control'**
   String get engineerMenuRemoteControl;
 
@@ -13113,7 +13275,7 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'What should the Engineer do?'**
+  /// **'What should AURA work on?'**
   String get engineerFirstMessageHint;
 
   /// Phone Engineer tab
@@ -13501,7 +13663,7 @@ abstract class AppLocalizations {
   /// Remote Control dialog: how to pair
   ///
   /// In en, this message translates to:
-  /// **'Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.'**
+  /// **'Control this computer from your phone. On the phone open Code, tap the computer line at the top, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.'**
   String get ideRemoteIntro;
 
   /// Settings > Remote Control: switch, off by default
@@ -14619,18 +14781,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Projects'**
   String get engineerTabProjects;
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
-  /// **'{name} online'**
-  String engineerComputerOnline(String name);
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
-  /// **'{name} offline'**
-  String engineerComputerOffline(String name);
 
   /// Phone Engineer tab (WP-06)
   ///
@@ -20053,13 +20203,13 @@ abstract class AppLocalizations {
   /// Settings › Updates: the local daemon's version row
   ///
   /// In en, this message translates to:
-  /// **'Daemon'**
+  /// **'File access program'**
   String get updatesDaemonLabel;
 
   /// Settings › Updates: the running daemon is another build than the app
   ///
   /// In en, this message translates to:
-  /// **'Build {daemonBuild} is running, but this app is build {appBuild}. Restart the daemon to use the new build.'**
+  /// **'Build {daemonBuild} is running, but this app is build {appBuild}. Restart file access to use the new build.'**
   String updatesDaemonBehind(int daemonBuild, int appBuild);
 
   /// Settings › Updates: no daemon version known
@@ -20071,7 +20221,7 @@ abstract class AppLocalizations {
   /// Settings › Updates: restart the daemon AURA started
   ///
   /// In en, this message translates to:
-  /// **'Restart daemon'**
+  /// **'Restart file access'**
   String get updatesDaemonRestart;
 
   /// No description provided for @skillsLead.

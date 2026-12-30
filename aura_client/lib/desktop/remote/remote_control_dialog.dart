@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
+import 'package:aura_client/desktop/remote/phone_ready_checklist.dart';
 import 'package:aura_client/desktop/remote/remote_control_client.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -142,6 +143,8 @@ class _RemoteControlDialogState extends ConsumerState<RemoteControlDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const PhoneReadyChecklist(),
+              const SizedBox(height: AuraSpacing.lg),
               Text(
                 l10n.ideRemoteIntro,
                 style: TextStyle(color: palette.textSecondary, fontSize: 13),

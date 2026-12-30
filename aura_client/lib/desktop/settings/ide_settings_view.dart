@@ -18,9 +18,9 @@ import 'package:aura_client/core/theme/theme_mode_controller.dart';
 import 'package:aura_client/core/update/presentation/app_updates_card.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/remote/phone_ready_checklist.dart';
 import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
 import 'package:aura_client/desktop/remote/remote_terminal_toggle.dart';
-import 'package:aura_client/features/engineering/presentation/remote_control_toggle.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -313,19 +313,15 @@ class _RemoteControlSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    // `null` until the first status poll answers. The switch talks to the daemon, so it is only
-    // there while the daemon is.
+    // `null` until the first status poll answers. The switches that talk to the daemon are only
+    // there while it is.
     final status = ref.watch(hostdStatusProvider).value;
     return _Category(
       category: IdeSettingsCategory.remoteControl,
       children: [
-        if (status != null)
-          Padding(
-            padding: _textInset,
-            child: status.reachable
-                ? HostdRemoteControlToggle(enabled: status.remoteControl)
-                : Text(l10n.ideSettingsDaemonOffline, style: Theme.of(context).textTheme.bodySmall),
-          ),
+        const Padding(padding: _textInset, child: PhoneReadyChecklist()),
+        const SizedBox(height: AuraSpacing.lg),
+        const Padding(padding: _textInset, child: FileAccessWithAppSwitch()),
         if (status != null && status.reachable) ...[
           const SizedBox(height: AuraSpacing.md),
           Padding(

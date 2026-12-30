@@ -30,6 +30,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/engineer_session_notice.dart';
 import '../data/engineer_sessions.dart';
+import '../data/computer_status.dart';
 import '../data/host_devices_repository.dart';
 import 'engineer_consent_sheet.dart';
 import 'engineer_drafts.dart';
@@ -124,18 +125,12 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
       });
 
   /// Why the computer cannot take a turn in [path] now, in words; null when it can.
-  String? _computerProblem(AsyncValue<HostFolders> folders, String path) {
+  String? _computerProblem(String path) {
     final l10n = context.l10n;
-    if (folders.hasError && !folders.isLoading) return l10n.engineerDesktopCheckFailed;
-    final value = folders.value;
-    if (value == null) return null;
-    return switch (value.state) {
-      HostFoldersState.notConnected => l10n.engineerDesktopNotConnected,
-      HostFoldersState.remoteControlOff => l10n.engineerDesktopRemoteOff,
-      HostFoldersState.noFolders => l10n.engineerDesktopNoFolders,
-      HostFoldersState.available =>
-        value.roots.any((r) => r.path == path) ? null : l10n.engineerSessionFolderNotShared,
-    };
+    final check = watchComputer(ref, withName: false);
+    final problem = computerProblem(l10n, check);
+    if (problem != null || !check.ready || path.isEmpty) return problem;
+    return check.folders!.roots.any((r) => r.path == path) ? null : l10n.engineerSessionFolderNotShared;
   }
 
   /// Sends what is typed, or [preset] (a button's own message), which leaves what is typed alone.
@@ -304,7 +299,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     final path = folder?.path;
     // Asked of the computer only when this session works on it, or is asking where to work.
     final computer = path != null || folder?.known == false || _choosing ? ref.watch(hostFoldersProvider) : null;
-    final problem = path != null && computer != null ? _computerProblem(computer, path) : null;
+    final problem = path != null && computer != null ? _computerProblem(path) : null;
     final team = ref.watch(activeWorkspaceProvider)?.isTeam ?? false;
     final notice = messages == null ? null : _notice(messages, path: path, computer: computer?.value?.state);
 
@@ -481,7 +476,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
               ],
             ),
             if (computer != null && shared.isEmpty && !computer.isLoading)
-              Text(_computerProblem(computer, '') ?? '', style: small),
+              Text(_computerProblem('') ?? '', style: small),
           ] else
             Row(
               children: [
@@ -515,7 +510,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 IconButton(
                   tooltip: l10n.engineerDesktopRefresh,
                   icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
-                  onPressed: () => ref.invalidate(hostFoldersProvider),
+                  onPressed: () => recheckComputer(ref),
                 ),
               ],
             ),

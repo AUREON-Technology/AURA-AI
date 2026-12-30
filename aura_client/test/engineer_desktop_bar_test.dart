@@ -286,7 +286,7 @@ void main() {
       final container = await pumpChat(tester, backend);
 
       expect(find.byType(EngineerDesktopBar), findsOneWidget);
-      expect(find.text(_l10n.engineerDesktopNotConnected), findsOneWidget);
+      expect(find.textContaining(_l10n.engineerComputerIsOffline), findsOneWidget);
       expect(find.byType(DropdownButton<String>), findsNothing);
       await unmount(tester, container);
     });
@@ -301,7 +301,7 @@ void main() {
       });
       final container = await pumpChat(tester, backend);
 
-      expect(find.text(_l10n.engineerDesktopRemoteOff), findsOneWidget);
+      expect(find.textContaining(_l10n.engineerComputerControlOff), findsOneWidget);
       expect(find.byType(DropdownButton<String>), findsNothing);
       expect(find.text('/home/me/api'), findsNothing);
       await unmount(tester, container);
@@ -311,7 +311,7 @@ void main() {
       final backend = _Backend(_available(const []));
       final container = await pumpChat(tester, backend);
 
-      expect(find.text(_l10n.engineerDesktopNoFolders), findsOneWidget);
+      expect(find.textContaining(_l10n.engineerComputerNoFolder), findsOneWidget);
       expect(find.byType(DropdownButton<String>), findsNothing);
       await unmount(tester, container);
     });
@@ -327,13 +327,13 @@ void main() {
     testWidgets('"Check again" refetches: turning remote control on shows the folders', (tester) async {
       final backend = _Backend({'connected': true, 'remote_control': false, 'roots': []});
       final container = await pumpChat(tester, backend);
-      expect(find.text(_l10n.engineerDesktopRemoteOff), findsOneWidget);
+      expect(find.textContaining(_l10n.engineerComputerControlOff), findsOneWidget);
 
       backend.folders = _available();
       await tester.tap(find.byTooltip(_l10n.engineerDesktopRefresh));
       await settle(tester);
 
-      expect(find.text(_l10n.engineerDesktopRemoteOff), findsNothing);
+      expect(find.textContaining(_l10n.engineerComputerControlOff), findsNothing);
       expect(find.byType(DropdownButton<String>), findsOneWidget);
       expect(backend.log.where((e) => e == 'GET folders'), hasLength(2));
       await unmount(tester, container);

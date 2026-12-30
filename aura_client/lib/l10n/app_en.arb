@@ -1038,7 +1038,7 @@
   "@hostdSaveExecutable": {
     "description": "Host daemon page: save path button tooltip"
   },
-  "hostdPairedToOtherServer": "This app is signed in to {appBackendUrl}. Pair again to move the daemon there.",
+  "hostdPairedToOtherServer": "This app is signed in to {appBackendUrl}. Pair again to move file access there.",
   "@hostdPairedToOtherServer": {
     "description": "Host daemon page: warning when the daemon is paired to a different backend than the app",
     "placeholders": {
@@ -1900,7 +1900,7 @@
   "@calendarEventDeleted": {
     "description": "Calendar schedule panel: snackbar after deleting an event"
   },
-  "hostPanelTitle": "Host Daemon",
+  "hostPanelTitle": "File access",
   "@hostPanelTitle": {
     "description": "IDE Host panel: card title"
   },
@@ -1930,27 +1930,27 @@
       }
     }
   },
-  "hostStatusNotRunning": "Not running",
+  "hostStatusNotRunning": "File access is off",
   "@hostStatusNotRunning": {
     "description": "IDE Host panel status: daemon not running"
   },
-  "hostStatusRunningNotPaired": "Running, not paired",
+  "hostStatusRunningNotPaired": "On, not paired",
   "@hostStatusRunningNotPaired": {
     "description": "IDE Host panel status: running but not paired"
   },
-  "hostStatusRunningOtherServer": "Running, paired to a different server",
+  "hostStatusRunningOtherServer": "On, paired to a different server",
   "@hostStatusRunningOtherServer": {
     "description": "IDE Host panel status: paired to a server other than the app's"
   },
-  "hostStatusRunningPaired": "Running, paired",
+  "hostStatusRunningPaired": "On",
   "@hostStatusRunningPaired": {
     "description": "IDE Host panel status: running and connected"
   },
-  "hostStatusReconnecting": "Running, reconnecting...",
+  "hostStatusReconnecting": "On, reconnecting...",
   "@hostStatusReconnecting": {
     "description": "IDE Host panel status: paired but reconnecting to the backend"
   },
-  "hostStatusPairedUpdateDaemon": "Running, paired (update aura_hostd)",
+  "hostStatusPairedUpdateDaemon": "On, but too old to say whether it is connected. Update AURA.",
   "@hostStatusPairedUpdateDaemon": {
     "description": "IDE Host panel status: paired, daemon too old to report connection state"
   },
@@ -1981,7 +1981,7 @@
       }
     }
   },
-  "hostOtherServerNotice": "This app is signed in to {url}. Pair again to move the daemon there.",
+  "hostOtherServerNotice": "This app is signed in to {url}. Pair again to move file access there.",
   "@hostOtherServerNotice": {
     "description": "IDE Host panel: daemon paired to another server",
     "placeholders": {
@@ -1998,19 +1998,19 @@
   "@hostStartNow": {
     "description": "IDE Host panel: start button while an automatic restart is pending"
   },
-  "hostRequiredNotRunning": "The host daemon isn't running. Start it so AURA can reach this workspace's files.",
+  "hostRequiredNotRunning": "File access is off. Start it so AURA can reach this folder.",
   "@hostRequiredNotRunning": {
     "description": "Desktop IDE panel (Source Control, Terminal) shown while the host daemon is not running"
   },
-  "hostRequiredNotPaired": "The host daemon is running but isn't paired with your account. Pair it to continue.",
+  "hostRequiredNotPaired": "File access is on but isn't linked to your account. Pair it to continue.",
   "@hostRequiredNotPaired": {
     "description": "Desktop IDE panel shown while the host daemon runs unpaired"
   },
-  "agentHostNotRunning": "Host daemon isn't running. Engineer can't read or change files until it starts.",
+  "agentHostNotRunning": "File access is off. AURA can't read or change files until you start it.",
   "@agentHostNotRunning": {
     "description": "Desktop Engineer panel banner above the composer while the host daemon is not running"
   },
-  "agentHostNotPaired": "Host daemon isn't paired. Engineer can't read or change files until you pair it.",
+  "agentHostNotPaired": "File access isn't linked to your account. AURA can't read or change files until you pair it.",
   "@agentHostNotPaired": {
     "description": "Desktop Engineer panel banner above the composer while the host daemon runs unpaired"
   },
@@ -2038,7 +2038,7 @@
   "@hostPair": {
     "description": "IDE Host panel: pair the daemon with the account"
   },
-  "hostGrantedRoots": "Granted Roots",
+  "hostGrantedRoots": "Shared folders",
   "@hostGrantedRoots": {
     "description": "IDE Host panel: heading above the folders the daemon may access"
   },
@@ -2046,11 +2046,11 @@
   "@hostTrusted": {
     "description": "IDE Host panel: badge on a trusted folder"
   },
-  "hostSetExecutableFirst": "Set the aura_hostd executable path in Full Settings first.",
+  "hostSetExecutableFirst": "This AURA came without its file access program. Choose one in Full Settings first.",
   "@hostSetExecutableFirst": {
     "description": "IDE Host panel snackbar: no executable path configured"
   },
-  "hostCouldNotStart": "Could not start aura_hostd: {error}",
+  "hostCouldNotStart": "Could not start file access: {error}",
   "@hostCouldNotStart": {
     "description": "IDE Host panel snackbar: start failed",
     "placeholders": {
@@ -2059,7 +2059,7 @@
       }
     }
   },
-  "hostCouldNotStop": "Could not stop aura_hostd: {error}",
+  "hostCouldNotStop": "Could not stop file access: {error}",
   "@hostCouldNotStop": {
     "description": "IDE Host panel snackbar: stop failed",
     "placeholders": {
@@ -2277,11 +2277,11 @@
   "@terminalOpenWorkspace": {
     "description": "IDE terminal: no workspace open"
   },
-  "terminalGrantWorkspace": "Grant this workspace to the host daemon to use the terminal.",
+  "terminalGrantWorkspace": "Share this folder with AURA to use the terminal.",
   "@terminalGrantWorkspace": {
     "description": "IDE terminal: workspace not granted to the daemon"
   },
-  "terminalUntrusted": "Workspace is not trusted. Trust it in the daemon settings to use the terminal.",
+  "terminalUntrusted": "This folder isn't trusted. Trust it in the file access settings to use the terminal.",
   "@terminalUntrusted": {
     "description": "IDE terminal: workspace not trusted"
   },
@@ -2558,11 +2558,11 @@
   "@engineeringDaemonSaved": {
     "description": "Engineer daemon page: snackbar after saving the aura_hostd executable path"
   },
-  "engineeringDaemonPathMissing": "Set the aura_hostd executable path first.",
+  "engineeringDaemonPathMissing": "Choose the file access program first.",
   "@engineeringDaemonPathMissing": {
     "description": "Engineer daemon page: error when Start is pressed with no executable path"
   },
-  "engineeringDaemonStartFailed": "Could not start aura_hostd: {error}",
+  "engineeringDaemonStartFailed": "Could not start file access: {error}",
   "@engineeringDaemonStartFailed": {
     "description": "Engineer daemon page: snackbar when the daemon could not be started",
     "placeholders": {
@@ -2571,7 +2571,7 @@
       }
     }
   },
-  "engineeringDaemonStopFailed": "Could not stop aura_hostd: {error}",
+  "engineeringDaemonStopFailed": "Could not stop file access: {error}",
   "@engineeringDaemonStopFailed": {
     "description": "Engineer daemon page: snackbar when the daemon could not be stopped",
     "placeholders": {
@@ -2631,7 +2631,7 @@
       }
     }
   },
-  "engineeringGrantRootFailed": "Could not grant {path}: {error}",
+  "engineeringGrantRootFailed": "Could not share {path}: {error}",
   "@engineeringGrantRootFailed": {
     "description": "Engineer daemon page: snackbar when a workspace folder could not be granted",
     "placeholders": {
@@ -2660,7 +2660,7 @@
   "@engineeringRevoke": {
     "description": "Engineer daemon page: confirm button and tooltip to revoke a granted folder"
   },
-  "engineeringDaemonTitle": "Desktop Engineer Daemon",
+  "engineeringDaemonTitle": "File access settings",
   "@engineeringDaemonTitle": {
     "description": "Engineer daemon page: app bar title"
   },
@@ -2681,27 +2681,27 @@
   "@engineeringExecutableHelp": {
     "description": "Engineer daemon page: help text under the executable path title"
   },
-  "engineeringDaemonNotRunning": "Not running",
+  "engineeringDaemonNotRunning": "File access is off",
   "@engineeringDaemonNotRunning": {
     "description": "Engineer daemon page: status when the daemon is not running"
   },
-  "engineeringDaemonRunningNotPaired": "Running, not paired",
+  "engineeringDaemonRunningNotPaired": "On, not paired",
   "@engineeringDaemonRunningNotPaired": {
     "description": "Engineer daemon page: status when the daemon runs but is not paired"
   },
-  "engineeringDaemonRunningOtherServer": "Running, paired to a different server",
+  "engineeringDaemonRunningOtherServer": "On, paired to a different server",
   "@engineeringDaemonRunningOtherServer": {
     "description": "Engineer daemon page: status when the daemon is paired to another server than the app"
   },
-  "engineeringDaemonRunningPaired": "Running, paired",
+  "engineeringDaemonRunningPaired": "On",
   "@engineeringDaemonRunningPaired": {
     "description": "Engineer daemon page: status when the daemon is paired and connected"
   },
-  "engineeringDaemonReconnecting": "Running, reconnecting...",
+  "engineeringDaemonReconnecting": "On, reconnecting...",
   "@engineeringDaemonReconnecting": {
     "description": "Engineer daemon page: status while the daemon reconnects to the backend"
   },
-  "engineeringDaemonPairedUpdateNeeded": "Running, paired -- update aura_hostd to see connection status",
+  "engineeringDaemonPairedUpdateNeeded": "On, but too old to say whether it is connected. Update AURA.",
   "@engineeringDaemonPairedUpdateNeeded": {
     "description": "Engineer daemon page: status when the daemon is too old to report its connection"
   },
@@ -2739,7 +2739,7 @@
   "@engineeringWorkspaceRoots": {
     "description": "Engineer daemon page: card title listing granted folders"
   },
-  "engineeringNoRoots": "No folders granted yet -- the agent can't read or write anything on this machine until you add one.",
+  "engineeringNoRoots": "No folders shared yet. AURA can't read or write anything on this computer until you add one.",
   "@engineeringNoRoots": {
     "description": "Engineer daemon page: empty state for granted folders"
   },
@@ -3600,19 +3600,19 @@
   "@ideStatusNoBranch": {
     "description": "Desktop IDE status bar: no Git branch (no repo yet, or detached HEAD)"
   },
-  "ideStatusHostNotRunning": "Host Not Running",
+  "ideStatusHostNotRunning": "File access is off",
   "@ideStatusHostNotRunning": {
     "description": "Desktop IDE status bar: host daemon unreachable"
   },
-  "ideStatusHostNotPaired": "Host Not Paired",
+  "ideStatusHostNotPaired": "File access not paired",
   "@ideStatusHostNotPaired": {
     "description": "Desktop IDE status bar: host daemon running but not paired"
   },
-  "ideStatusHostOtherServer": "Host paired to a different server -- re-pair",
+  "ideStatusHostOtherServer": "File access is paired to a different server. Pair it again.",
   "@ideStatusHostOtherServer": {
     "description": "Desktop IDE status bar: host daemon paired to another backend"
   },
-  "ideStatusHostConnected": "Host Connected",
+  "ideStatusHostConnected": "File access is on",
   "@ideStatusHostConnected": {
     "description": "Desktop IDE status bar: host daemon connected"
   },
@@ -3620,7 +3620,7 @@
   "@ideStatusReconnecting": {
     "description": "Desktop IDE status bar: host daemon reconnecting to the backend"
   },
-  "ideStatusHostUnknown": "Host Status Unknown (update aura_hostd)",
+  "ideStatusHostUnknown": "File access is on, but too old to say more. Update AURA.",
   "@ideStatusHostUnknown": {
     "description": "Desktop IDE status bar: daemon too old to report its connection"
   },
@@ -3846,11 +3846,11 @@
   "@ideApprove": {
     "description": "Desktop IDE approvals dialog: approve button"
   },
-  "explorerGrantTitle": "Grant workspace to hostd?",
+  "explorerGrantTitle": "Share this folder with AURA?",
   "@explorerGrantTitle": {
     "description": "Explorer / workspace pages: dialog title asking to grant the folder to the host daemon"
   },
-  "explorerGrantBody": "This allows the AURA agent to read and write files in \"{root}\".",
+  "explorerGrantBody": "AURA will be able to read and write files in \"{root}\".",
   "@explorerGrantBody": {
     "description": "Explorer: grant-access dialog body",
     "placeholders": {
@@ -3859,15 +3859,15 @@
       }
     }
   },
-  "explorerGrant": "Grant",
+  "explorerGrant": "Share",
   "@explorerGrant": {
     "description": "Explorer / workspace pages: confirm button and inline link that grants folder access to the host daemon"
   },
-  "explorerAccessGranted": "Workspace access granted",
+  "explorerAccessGranted": "Folder shared",
   "@explorerAccessGranted": {
     "description": "Explorer: snackbar after granting access"
   },
-  "explorerGrantFailed": "Could not grant root: {error}",
+  "explorerGrantFailed": "Could not share the folder: {error}",
   "@explorerGrantFailed": {
     "description": "Explorer / workspace pages: error snackbar when granting a root fails",
     "placeholders": {
@@ -3876,7 +3876,7 @@
       }
     }
   },
-  "explorerHostOffline": "Host offline",
+  "explorerHostOffline": "File access is off",
   "@explorerHostOffline": {
     "description": "Explorer toolbar: badge when the host daemon is not connected"
   },
@@ -3896,19 +3896,19 @@
   "@explorerLoadFailedTitle": {
     "description": "Explorer: error title when listing a folder fails"
   },
-  "explorerAccessRequiredBody": "This folder is outside every root granted to the host daemon. Grant access to browse it here and let the AURA agent work in it.",
+  "explorerAccessRequiredBody": "This folder isn't shared with AURA yet. Share it to browse it here and let AURA work in it.",
   "@explorerAccessRequiredBody": {
     "description": "Explorer: error body when the folder is not granted"
   },
-  "explorerGrantAccess": "Grant Access",
+  "explorerGrantAccess": "Share this folder",
   "@explorerGrantAccess": {
     "description": "Explorer: button that grants the workspace root"
   },
-  "explorerOutsideGrantedRoots": "This folder is outside every root granted to the host daemon.",
+  "explorerOutsideGrantedRoots": "This folder isn't shared with AURA.",
   "@explorerOutsideGrantedRoots": {
     "description": "Explorer listing error: folder not granted"
   },
-  "explorerHostUnreachable": "The host daemon is unreachable.",
+  "explorerHostUnreachable": "File access is off.",
   "@explorerHostUnreachable": {
     "description": "Explorer / host file browser listing error: daemon unreachable"
   },
@@ -4108,7 +4108,7 @@
   "@gitNoWorkspace": {
     "description": "Git panel: no workspace open"
   },
-  "gitGrantRequired": "Grant this workspace to the host daemon to use Source Control.",
+  "gitGrantRequired": "Share this folder with AURA to use Source Control.",
   "@gitGrantRequired": {
     "description": "Git panel: workspace not granted to the host daemon"
   },
@@ -4899,15 +4899,15 @@
       }
     }
   },
-  "coreHostdNotRunning": "aura_hostd is not running.",
+  "coreHostdNotRunning": "File access is off.",
   "@coreHostdNotRunning": {
     "description": "Desktop IDE: the local Host Daemon (aura_hostd) is not running"
   },
-  "coreHostdNotRunningTerminal": "aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.",
+  "coreHostdNotRunningTerminal": "File access is not running. Start it from the File access panel, then press Restart.",
   "@coreHostdNotRunningTerminal": {
     "description": "Desktop IDE terminal: the Host Daemon is not running; says where to start it and that Restart retries (the session never started)"
   },
-  "coreHostdUnreachable": "Could not reach aura_hostd: {error}",
+  "coreHostdUnreachable": "Could not reach file access: {error}",
   "@coreHostdUnreachable": {
     "description": "Desktop IDE: the local Host Daemon did not answer; error = technical cause, left untranslated",
     "placeholders": {
@@ -4916,11 +4916,11 @@
       }
     }
   },
-  "coreHostdOutOfDate": "The local aura_hostd daemon does not recognize this request -- it may be out of date. Rebuild and restart aura_hostd, then try again.",
+  "coreHostdOutOfDate": "File access doesn't recognize this request; it may be out of date. Update AURA, then stop and start file access.",
   "@coreHostdOutOfDate": {
     "description": "Desktop IDE: the local Host Daemon is older than the app"
   },
-  "coreHostdNotRunningStartIt": "aura_hostd is not running. Start it and try again.",
+  "coreHostdNotRunningStartIt": "File access is off. Start it and try again.",
   "@coreHostdNotRunningStartIt": {
     "description": "Desktop IDE: the local Host Daemon is not running (with what to do)"
   },
@@ -4932,7 +4932,7 @@
   "@coreHostdRejectedArguments": {
     "description": "Desktop IDE: the supervised Host Daemon refused its command line"
   },
-  "coreHostdCrashedRepeatedly": "{count, plural, other{aura_hostd crashed {count} times in a row; see the log above}}",
+  "coreHostdCrashedRepeatedly": "{count, plural, other{File access crashed {count} times in a row; see the log above}}",
   "@coreHostdCrashedRepeatedly": {
     "description": "Desktop IDE: the supervised Host Daemon kept crashing and was given up on",
     "placeholders": {
@@ -4941,7 +4941,7 @@
       }
     }
   },
-  "coreHostdRestartFailed": "could not restart aura_hostd: {error}",
+  "coreHostdRestartFailed": "could not restart file access: {error}",
   "@coreHostdRestartFailed": {
     "description": "Desktop IDE: restarting the Host Daemon failed; error = technical cause, left untranslated",
     "placeholders": {
@@ -6067,11 +6067,11 @@
   "@hostdCodeOutsideWorkspace": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code outside_workspace)"
   },
-  "hostdCodeUnauthorized": "The Host Daemon refused the request because its access key didn't match. Restart the Host Daemon and try again.",
+  "hostdCodeUnauthorized": "File access refused the request because its key didn't match. Stop it, start it again, and retry.",
   "@hostdCodeUnauthorized": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code unauthorized)"
   },
-  "hostdCodeInternalError": "The Host Daemon ran into a problem: {detail}",
+  "hostdCodeInternalError": "File access ran into a problem: {detail}",
   "@hostdCodeInternalError": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code internal_error)",
     "placeholders": {
@@ -6081,11 +6081,11 @@
       }
     }
   },
-  "hostdCodeMissingParameter": "The request to the Host Daemon was missing something it needs. Update the app and try again.",
+  "hostdCodeMissingParameter": "The request to file access was missing something it needs. Update the app and try again.",
   "@hostdCodeMissingParameter": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code missing_parameter)"
   },
-  "hostdCodeUnknownAction": "The Host Daemon doesn't know this action. It may be out of date.",
+  "hostdCodeUnknownAction": "File access doesn't know this action. It may be out of date.",
   "@hostdCodeUnknownAction": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code unknown_action)"
   },
@@ -6101,7 +6101,7 @@
   "@hostdCodeFileNotUtf8": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code file_not_utf8)"
   },
-  "hostdCodeOperatorSecretRequired": "Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.",
+  "hostdCodeOperatorSecretRequired": "Only the AURA window that started file access can do this. Press Stop, then Start from this window, and try again.",
   "@hostdCodeOperatorSecretRequired": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code operator_secret_required)"
   },
@@ -6131,7 +6131,7 @@
       }
     }
   },
-  "hostdCodeUnknownDiagnosticsTool": "The Host Daemon doesn't know this diagnostics tool.",
+  "hostdCodeUnknownDiagnosticsTool": "File access doesn't know this diagnostics tool.",
   "@hostdCodeUnknownDiagnosticsTool": {
     "description": "Host Daemon refusal/error shown in the desktop app (daemon code unknown_diagnostics_tool)"
   },
@@ -6505,18 +6505,6 @@
       }
     }
   },
-  "engineerDesktopNotConnected": "Your computer isn't connected",
-  "@engineerDesktopNotConnected": {
-    "description": "Engineer chat desktop bar: no paired daemon is online"
-  },
-  "engineerDesktopRemoteOff": "Remote control is off on your computer — turn it on in AURA on the computer",
-  "@engineerDesktopRemoteOff": {
-    "description": "Engineer chat desktop bar: the daemon is online but remote control is off"
-  },
-  "engineerDesktopNoFolders": "Your computer hasn't shared any folders yet — add one in AURA on the computer",
-  "@engineerDesktopNoFolders": {
-    "description": "Engineer chat desktop bar: remote control is on but no folder is granted"
-  },
   "engineerDesktopFolderLabel": "Folder on your computer",
   "@engineerDesktopFolderLabel": {
     "description": "Label of the folder picker in the Engineer chat desktop bar"
@@ -6529,6 +6517,70 @@
   "@engineerDesktopRefresh": {
     "description": "Tooltip of the desktop bar's refresh button"
   },
+  "fileAccessTitle": "File access",
+  "@fileAccessTitle": {"description": "The part of the desktop app that lets AURA read and change files in shared folders (the local daemon)"},
+  "fileAccessOn": "On",
+  "@fileAccessOn": {"description": "File access is on"},
+  "fileAccessOnWithApp": "On, starts with AURA",
+  "@fileAccessOnWithApp": {"description": "File access is on and starts whenever AURA opens"},
+  "fileAccessOff": "Off",
+  "@fileAccessOff": {"description": "File access, or control from the phone, is off"},
+  "fileAccessAskTitle": "Start file access when AURA opens?",
+  "@fileAccessAskTitle": {"description": "Asked once, the first time Start is pressed"},
+  "fileAccessAskBody": "AURA can then read and change files in the folders you shared, without you pressing Start each time. What needs your approval stays the same.\n\nYou can change this in Settings, Remote Control.",
+  "@fileAccessAskBody": {"description": "Body of fileAccessAskTitle"},
+  "fileAccessAskAlways": "Always",
+  "@fileAccessAskAlways": {"description": "Start file access every time AURA opens"},
+  "fileAccessAskOnce": "Just this time",
+  "@fileAccessAskOnce": {"description": "Start file access now, and not by itself later"},
+  "fileAccessWithAppTitle": "Start file access when AURA opens",
+  "@fileAccessWithAppTitle": {"description": "Settings switch"},
+  "fileAccessWithAppNote": "Closing AURA doesn't stop file access. Press Stop to turn it off: it then stays off until you press Start.",
+  "@fileAccessWithAppNote": {"description": "Under the settings switch"},
+  "fileAccessEndTurnedOff": "You turned it off on {when}.",
+  "@fileAccessEndTurnedOff": {"description": "When file access last ended: Stop was pressed. when is a date and time", "placeholders": {"when": {"type": "String"}}},
+  "fileAccessEndClosed": "It closed on {when}, and not from this app.",
+  "@fileAccessEndClosed": {"description": "When file access last ended: the daemon exited though Stop was not pressed here", "placeholders": {"when": {"type": "String"}}},
+  "fileAccessEndCrashed": "It crashed on {when} (code {code}).",
+  "@fileAccessEndCrashed": {"description": "When file access last ended: the daemon crashed", "placeholders": {"when": {"type": "String"}, "code": {"type": "int"}}},
+  "fileAccessOtherCopy": "File access runs an older or different copy, which app updates don't replace: {path}",
+  "@fileAccessOtherCopy": {"description": "A saved daemon path wins over the one that came with the app", "placeholders": {"path": {"type": "String"}}},
+  "fileAccessUseBundled": "Use the one that came with AURA",
+  "@fileAccessUseBundled": {"description": "Goes back to the daemon bundled with this app"},
+  "fileAccessUseBundledDone": "File access now uses the copy that came with AURA.",
+  "@fileAccessUseBundledDone": {"description": "After fileAccessUseBundled"},
+  "phoneReadyIntro": "Three things let your phone start sessions here.",
+  "@phoneReadyIntro": {"description": "Above the checklist in Remote Control"},
+  "phoneReadyDone": "Your phone can start sessions here.",
+  "@phoneReadyDone": {"description": "Above the checklist when all three are done"},
+  "phoneReadyFolder": "Shared folder",
+  "@phoneReadyFolder": {"description": "Checklist: a folder is shared with AURA"},
+  "phoneReadyFolderMore": "{path} and {count} more",
+  "@phoneReadyFolderMore": {"description": "Checklist: the first shared folder and how many others", "placeholders": {"path": {"type": "String"}, "count": {"type": "int"}}},
+  "phoneReadyOpenFolder": "Open a folder in AURA, then share it.",
+  "@phoneReadyOpenFolder": {"description": "Checklist: no folder is shared and none is open"},
+  "engineerComputerChecking": "Checking…",
+  "@engineerComputerChecking": {"description": "New session, while the computer is being asked"},
+  "engineerComputerReady": "Ready",
+  "@engineerComputerReady": {"description": "The computer can take a code session now"},
+  "engineerComputerFileAccessOff": "File access is off",
+  "@engineerComputerFileAccessOff": {"description": "AURA is open on the computer, but the part of it that works on files is not running"},
+  "engineerComputerControlOff": "Phone control is off",
+  "@engineerComputerControlOff": {"description": "The computer does not allow control from the phone and the web"},
+  "engineerComputerNoFolder": "No folder shared yet",
+  "@engineerComputerNoFolder": {"description": "The computer has shared no folder with AURA"},
+  "engineerComputerIsOffline": "Offline",
+  "@engineerComputerIsOffline": {"description": "AURA is not open on the computer"},
+  "engineerComputerStepStart": "AURA is open on your computer. There, press Start next to “File access is off”.",
+  "@engineerComputerStepStart": {"description": "The step left when file access is off; Start is hostStart"},
+  "engineerComputerStepControl": "On your computer, open Settings, Remote Control and turn on “Allow control from my phone and the web”.",
+  "@engineerComputerStepControl": {"description": "The step left when phone control is off; the switch is hostdRemoteControlTitle"},
+  "engineerComputerStepFolder": "On your computer, open a folder in AURA and press “Share this folder”.",
+  "@engineerComputerStepFolder": {"description": "The step left when no folder is shared; the button is explorerGrantAccess"},
+  "engineerComputerStepOpen": "Open AURA on your computer, then check again.",
+  "@engineerComputerStepOpen": {"description": "The step left when the computer is offline"},
+  "engineerComputerStepPair": "Pair your computer with this account to start sessions on it.",
+  "@engineerComputerStepPair": {"description": "New session, when no computer is paired"},
   "hostdCodeGitPushNeedsApproval": "Any git push by the agent waits for your approval.",
   "@hostdCodeGitPushNeedsApproval": {
     "description": "aura_hostd error code git_push_needs_approval (hostd_error_codes.dart)"
@@ -6557,7 +6609,7 @@
   "@hostdCodeRemoteConfirmationRequired": {
     "description": "aura_hostd error code remote_confirmation_required (hostd_error_codes.dart)"
   },
-  "hostdCodeInvalidTaskKey": "The Host Daemon didn't recognize this task. Update the app and try again.",
+  "hostdCodeInvalidTaskKey": "File access didn't recognize this task. Update the app and try again.",
   "@hostdCodeInvalidTaskKey": {
     "description": "aura_hostd error code invalid_task_key (hostd_error_codes.dart)"
   },
@@ -6565,14 +6617,14 @@
   "@hostdCodeIsolatedTaskUnresolved": {
     "description": "aura_hostd error code isolated_task_unresolved (hostd_error_codes.dart)"
   },
-  "hostdCodeInvalidOrigin": "The Host Daemon couldn't tell where this request came from, so it refused it. Update the app and try again.",
+  "hostdCodeInvalidOrigin": "File access couldn't tell where this request came from, so it refused it. Update the app and try again.",
   "@hostdCodeInvalidOrigin": {
     "description": "aura_hostd error code invalid_origin (hostd_error_codes.dart)"
   },  "hostdCodeSecretReadRemote": "That looks like a file of secrets in a folder you haven't trusted, so it can't be read from your phone or the web. Read it from the desktop app, or trust the folder there.",
   "@hostdCodeSecretReadRemote": {
     "description": "aura_hostd error code secret_read_remote (hostd_error_codes.dart)"
   },
-  "hostdCodeUnknownTask": "The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.",
+  "hostdCodeUnknownTask": "File access on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.",
   "@hostdCodeUnknownTask": {
     "description": "aura_hostd error code unknown_task (hostd_error_codes.dart)"
   },
@@ -6581,7 +6633,7 @@
   "@hostdCodeDiagnosticsUntrusted": {
     "description": "aura_hostd error code diagnostics_untrusted (hostd_error_codes.dart)"
   },
-  "hostdCodeInvalidRequestBody": "The request to the Host Daemon wasn't in the form it expects. Update the app and try again.",
+  "hostdCodeInvalidRequestBody": "The request to file access wasn't in the form it expects. Update the app and try again.",
   "@hostdCodeInvalidRequestBody": {
     "description": "aura_hostd error code invalid_request_body (hostd_error_codes.dart)"
   },
@@ -9145,8 +9197,6 @@
   "@ideSettingsColorTheme": {"description": "Desktop IDE Settings view: setting name"},
   "ideSettingsColorThemeDescription": "Specifies the color theme used in the workbench.",
   "@ideSettingsColorThemeDescription": {"description": "Desktop IDE Settings view: what the Color Theme setting does"},
-  "ideSettingsDaemonOffline": "The host daemon isn't running, so remote control can't be changed here.",
-  "@ideSettingsDaemonOffline": {"description": "Desktop IDE Settings view: Remote Control when aura_hostd is not running"},
   "ideSettingsProfileSubtitle": "Signed-in account, security and sign out",
   "@ideSettingsProfileSubtitle": {"description": "Desktop IDE Settings view: subtitle of the Profile row, which holds sign-out"},
   "ideSettingsAllAccount": "All account settings",
@@ -9385,8 +9435,6 @@
   "@engineerNoSessionsMessage": {"description": "Phone Engineer tab"},
   "engineerNoSessionsMatch": "No sessions match",
   "@engineerNoSessionsMatch": {"description": "Phone Engineer tab"},
-  "engineerComputerConnected": "Computer connected",
-  "@engineerComputerConnected": {"description": "Phone Engineer tab"},
   "engineerMenuRemoteControl": "Remote Control",
   "@engineerMenuRemoteControl": {"description": "Phone Engineer tab"},
   "engineerMenuRunHistory": "Run history",
@@ -9435,7 +9483,7 @@
   "@engineerWhereCloud": {"description": "Phone Engineer tab"},
   "engineerWhereNoCode": "No code",
   "@engineerWhereNoCode": {"description": "Phone Engineer tab"},
-  "engineerFirstMessageHint": "What should the Engineer do?",
+  "engineerFirstMessageHint": "What should AURA work on?",
   "@engineerFirstMessageHint": {"description": "Phone Engineer tab"},
   "engineerStartSession": "Start",
   "@engineerStartSession": {"description": "Phone Engineer tab"},
@@ -9521,7 +9569,7 @@
   "@chatFormulaWaiting": {"description": "Chat, screen reader only: the block that stands for a formula whose end has not arrived yet"},
   "ideRemotePairTile": "Pair a phone",
   "@ideRemotePairTile": {"description": "Settings > Remote Control: opens the pairing key dialog"},
-  "ideRemoteIntro": "Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.",
+  "ideRemoteIntro": "Control this computer from your phone. On the phone open Code, tap the computer line at the top, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.",
   "@ideRemoteIntro": {"description": "Remote Control dialog: how to pair"},
   "ideRemoteTerminalTitle": "Allow terminal commands from phone",
   "@ideRemoteTerminalTitle": {"description": "Settings > Remote Control: switch, off by default"},
@@ -9904,10 +9952,6 @@
   "@engineerTabSessions": {"description": "Phone Engineer tab (WP-06)"},
   "engineerTabProjects": "Projects",
   "@engineerTabProjects": {"description": "Phone Engineer tab (WP-06)"},
-  "engineerComputerOnline": "{name} online",
-  "@engineerComputerOnline": {"description": "Phone Engineer tab (WP-06)", "placeholders": {"name": {"type": "String"}}},
-  "engineerComputerOffline": "{name} offline",
-  "@engineerComputerOffline": {"description": "Phone Engineer tab (WP-06)", "placeholders": {"name": {"type": "String"}}},
   "engineerComputersOnline": "{online} of {total} computers online",
   "@engineerComputersOnline": {"description": "Phone Engineer tab (WP-06)", "placeholders": {"online": {"type": "int"}, "total": {"type": "int"}}},
   "engineerComputerUnnamed": "Your computer",
@@ -11706,13 +11750,13 @@
   "@updatesPermissionMissing": {"description": "Settings › Updates on a phone: the install permission is off"},
   "updatesTrust": "Updates come from AURA's GitHub releases. AURA checks each one's signature and SHA-256 before it installs anything.",
   "@updatesTrust": {"description": "Settings › Updates: where updates come from"},
-  "updatesDaemonLabel": "Daemon",
+  "updatesDaemonLabel": "File access program",
   "@updatesDaemonLabel": {"description": "Settings › Updates: the local daemon's version row"},
-  "updatesDaemonBehind": "Build {daemonBuild} is running, but this app is build {appBuild}. Restart the daemon to use the new build.",
+  "updatesDaemonBehind": "Build {daemonBuild} is running, but this app is build {appBuild}. Restart file access to use the new build.",
   "@updatesDaemonBehind": {"description": "Settings › Updates: the running daemon is another build than the app", "placeholders": {"daemonBuild": {"type": "int"}, "appBuild": {"type": "int"}}},
   "updatesDaemonUnknown": "Not running, or too old to report its build",
   "@updatesDaemonUnknown": {"description": "Settings › Updates: no daemon version known"},
-  "updatesDaemonRestart": "Restart daemon",
+  "updatesDaemonRestart": "Restart file access",
   "@updatesDaemonRestart": {"description": "Settings › Updates: restart the daemon AURA started"},
   "skillsLead": "AURA picks the right skill for you. Tap one to read it or use it now.",
   "skillsSearchHint": "Search skills",

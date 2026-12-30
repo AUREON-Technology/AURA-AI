@@ -15,6 +15,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/hostd/file_access.dart';
 import 'package:aura_client/core/hostd/hostd_error_messages.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/hostd/hostd_supervisor.dart';
@@ -156,6 +157,12 @@ class _HostPanelState extends ConsumerState<HostPanel> {
           const SizedBox(height: AuraSpacing.xs),
           Text(supervisorState.reason!, style: TextStyle(fontSize: 10, color: palette.danger)),
         ],
+        if (!isRunning && !restarting)
+          if (fileAccessEndText(context, ref.watch(fileAccessEndProvider).value) case final ended?) ...[
+            const SizedBox(height: AuraSpacing.xs),
+            Text(ended, key: const Key('host-last-end'), style: TextStyle(fontSize: 10, color: palette.textSecondary)),
+          ],
+        const OtherHostdNotice(),
         if (status.backendUrl != null) ...[
           const SizedBox(height: AuraSpacing.xs),
           Text(context.l10n.hostBackendLabel(status.backendUrl!), style: TextStyle(fontSize: 10, color: palette.textSecondary)),
@@ -208,14 +215,14 @@ class _HostPanelState extends ConsumerState<HostPanel> {
               _SmallAuraButton(
                 label: context.l10n.hostCancelRestart,
                 icon: Icons.stop,
-                onPressed: supervisor.stop,
+                onPressed: () => stopHostDaemon(context, ref),
               ),
             if (isRunning)
               _SmallAuraButton(
                 label: context.l10n.hostStop,
                 icon: Icons.stop,
                 variant: AuraButtonVariant.secondary,
-                onPressed: () => _stopDaemon(context, ref, supervisor),
+                onPressed: () => stopHostDaemon(context, ref),
               ),
             if (status.canPair || (isRunning && otherServer))
               _SmallAuraButton(
@@ -286,23 +293,6 @@ class _HostPanelState extends ConsumerState<HostPanel> {
     } finally {
       if (mounted) setState(() => _starting = false);
     }
-  }
-
-  Future<void> _stopDaemon(BuildContext context, WidgetRef ref, HostdSupervisor supervisor) async {
-    if (supervisor.isSpawnedHere) {
-      supervisor.stop();
-    } else {
-      try {
-        await ref.read(hostdControlClientProvider).shutdown();
-      } catch (error) {
-        if (context.mounted) {
-          AuraSnackbar.show(context, message: context.l10n.hostCouldNotStop(describeHostdError(error)), kind: AuraSnackbarKind.error);
-        }
-        return;
-      }
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    ref.invalidate(hostdStatusProvider);
   }
 
   Future<void> _stopOrphanedCommands(BuildContext context, WidgetRef ref) async {

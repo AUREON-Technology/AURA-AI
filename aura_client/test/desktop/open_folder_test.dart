@@ -251,15 +251,15 @@ void main() {
     await tester.pump();
     expectOpened(container);
     expect(find.byType(WorkspaceWelcomePage), findsNothing);
-    expect(find.text('Grant workspace to hostd?'), findsNothing);
+    expect(find.text('Share this folder with AURA?'), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
-    expect(find.text('Grant workspace to hostd?'), findsOneWidget);
+    expect(find.text('Share this folder with AURA?'), findsOneWidget);
 
     await tester.tap(find.text('Not Now'));
     await tester.pumpAndSettle();
-    expect(find.text('Grant workspace to hostd?'), findsNothing);
+    expect(find.text('Share this folder with AURA?'), findsNothing);
     expect(container.read(workspaceNotifierProvider).hostdRoots, isEmpty);
     expect(tester.takeException(), isNull);
   });

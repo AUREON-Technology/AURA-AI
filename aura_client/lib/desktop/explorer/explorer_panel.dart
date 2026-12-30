@@ -87,22 +87,29 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
                   ),
                 ),
                 if (!hostState.isConnected)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: palette.warning.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(AuraRadius.pill),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.cloud_off, size: 12, color: palette.warning),
-                        const SizedBox(width: 4),
-                        Text(
-                          context.l10n.explorerHostOffline,
-                          style: TextStyle(fontSize: 10, color: palette.warning),
-                        ),
-                      ],
+                  // Shortens in a narrow sidebar instead of pushing the buttons out.
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: palette.warning.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AuraRadius.pill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.cloud_off, size: 12, color: palette.warning),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              context.l10n.explorerHostOffline,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 10, color: palette.warning),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 IconButton(

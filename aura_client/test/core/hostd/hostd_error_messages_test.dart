@@ -11,7 +11,7 @@ void main() {
   test('a HostdControlUnavailable maps to a plain-language "not running" message', () {
     expect(
       describeHostdError(HostdControlUnavailable('anything internal here')),
-      'aura_hostd is not running. Start it and try again.',
+      'File access is off. Start it and try again.',
     );
   });
 

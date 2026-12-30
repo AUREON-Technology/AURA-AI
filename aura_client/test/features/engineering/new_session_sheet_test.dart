@@ -5,6 +5,7 @@ import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
+import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/presentation/git_init_prompt.dart';
 import 'package:aura_client/features/engineering/presentation/new_session_sheet.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -14,6 +15,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
+final AppLocalizations _ar = lookupAppLocalizations(const Locale('ar'));
+
+PairedComputers _pc({required bool online}) =>
+    PairedComputers(computers: [PairedComputer(linkId: 'l1', name: 'Office PC', online: online)]);
 
 const _computer = HostFolders(
   connected: true,
@@ -32,8 +37,19 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  /// What the computer answers now (null: unreachable), and how often it was asked.
+  HostFolders? answer;
+  var asked = 0;
+
   /// Opens the sheet from a button, on a computer answering [folders] (null: unreachable).
-  Future<void> open(WidgetTester tester, {HostFolders? folders = _computer}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    HostFolders? folders = _computer,
+    PairedComputers? paired,
+    Locale locale = const Locale('en'),
+  }) async {
+    answer = folders;
+    asked = 0;
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -41,11 +57,16 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       retry: (_, _) => null,
       overrides: [
-        hostFoldersProvider.overrideWith((ref) async => folders ?? (throw StateError('unreachable'))),
+        hostFoldersProvider.overrideWith((ref) async {
+          asked++;
+          return answer ?? (throw StateError('unreachable'));
+        }),
+        pairedComputersProvider.overrideWith((ref) async => paired ?? _pc(online: true)),
         engineerFolderAccountProvider.overrideWithValue('u1'),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.light,
+        locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
@@ -117,23 +138,91 @@ void main() {
     expect((await startAndRead(tester))!.workspaceRoot, isNull);
   });
 
-  testWidgets('without a usable computer, Computer says why and cannot be chosen; No code is selected',
-      (tester) async {
-    for (final (folders, words) in [
-      (const HostFolders(connected: false), _en.engineerDesktopNotConnected),
-      (const HostFolders(connected: true, remoteControl: false), _en.engineerDesktopRemoteOff),
-      (const HostFolders(connected: true, remoteControl: true), _en.engineerDesktopNoFolders),
-      (null, _en.engineerDesktopCheckFailed),
-    ]) {
-      await open(tester, folders: folders);
-      expect(find.text(words), findsOneWidget, reason: words);
-      await tester.tap(find.text(_en.engineerWhereComputer));
-      await tester.pumpAndSettle();
-      await write(tester, 'Hello');
-
-      expect((await startAndRead(tester))!.workspaceRoot, isNull, reason: words);
+  testWidgets('the computer is named, and one status says what is missing with the step that is left', (tester) async {
+    for (final (locale, l10n) in [(const Locale('en'), _en), (const Locale('ar'), _ar)]) {
+      for (final (folders, paired, status, step) in [
+        (
+          const HostFolders(connected: false),
+          _pc(online: true),
+          l10n.engineerComputerFileAccessOff,
+          l10n.engineerComputerStepStart,
+        ),
+        (
+          const HostFolders(connected: true, remoteControl: false),
+          _pc(online: true),
+          l10n.engineerComputerControlOff,
+          l10n.engineerComputerStepControl,
+        ),
+        (
+          const HostFolders(connected: true, remoteControl: true),
+          _pc(online: true),
+          l10n.engineerComputerNoFolder,
+          l10n.engineerComputerStepFolder,
+        ),
+        (
+          const HostFolders(connected: false),
+          _pc(online: false),
+          l10n.engineerComputerIsOffline,
+          l10n.engineerComputerStepOpen,
+        ),
+      ]) {
+        await open(tester, folders: folders, paired: paired, locale: locale);
+        expect(find.text('Office PC'), findsOneWidget);
+        expect(find.text(status), findsOneWidget, reason: status);
+        expect(find.text(step), findsOneWidget, reason: status);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+      await open(tester, locale: locale);
+      expect(find.text(l10n.engineerComputerReady), findsOneWidget);
+      expect(find.byKey(const ValueKey('new-session-computer-step')), findsNothing);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('a computer that is not ready picks nothing for the person: Start waits for a choice', (tester) async {
+    await open(tester, folders: const HostFolders(connected: false));
+    await tester.tap(find.text('Office PC'));
+    await tester.pumpAndSettle();
+    await write(tester, 'Hello');
+    expect(startButton(tester).onPressed, isNull);
+
+    await tester.ensureVisible(find.text(_en.engineerWhereNoCode));
+    await tester.tap(find.text(_en.engineerWhereNoCode));
+    await tester.pumpAndSettle();
+    final request = await startAndRead(tester);
+    expect(request!.workspaceRoot, isNull);
+    expect(request.message, 'Hello');
+  });
+
+  testWidgets('Check again finds the computer ready and picks it', (tester) async {
+    await open(tester, folders: const HostFolders(connected: false));
+    await write(tester, 'Hello');
+    answer = _computer;
+    await tester.tap(find.byKey(const ValueKey('new-session-check-again')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_en.engineerComputerReady), findsOneWidget);
+    expect((await startAndRead(tester))!.workspaceRoot, '/home/me/api');
+  });
+
+  testWidgets('the sheet asks the computer again each time it opens', (tester) async {
+    await open(tester);
+    expect(asked, 2, reason: 'once to build, once because it opened');
+  });
+
+  testWidgets('a check that cannot reach the server says so and offers another look', (tester) async {
+    await open(tester, folders: null);
+    expect(find.text(_en.engineerDesktopCheckFailed), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-session-check-again')), findsOneWidget);
+    await write(tester, 'Hello');
+    expect(startButton(tester).onPressed, isNull);
+  });
+
+  testWidgets('with no computer paired it says so and offers to pair one', (tester) async {
+    await open(tester, folders: const HostFolders(connected: false), paired: const PairedComputers(computers: []));
+    expect(find.text(_en.engineerComputerNonePaired), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-session-pair')), findsOneWidget);
   });
 
   testWidgets('Cloud is shown as not available', (tester) async {

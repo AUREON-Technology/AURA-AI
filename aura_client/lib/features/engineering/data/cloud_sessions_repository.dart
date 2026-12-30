@@ -179,6 +179,21 @@ class CloudSession {
   final CloudSessionRun? run;
 }
 
+/// A cloud session's name from its first message: the first line with words in it, cut between words
+/// at [max] characters. Empty for a blank message, which the server reads as untitled.
+String cloudSessionTitleFrom(String message, {int max = 60}) {
+  final line = message.split('\n').map((l) => l.replaceAll(RegExp(r'\s+'), ' ').trim()).firstWhere(
+        (l) => l.isNotEmpty,
+        orElse: () => '',
+      );
+  // By runes, so an emoji is not cut in half.
+  final runes = line.runes.toList();
+  if (runes.length <= max) return line;
+  final cut = String.fromCharCodes(runes.take(max));
+  final space = cut.lastIndexOf(' ');
+  return '${(space > max ~/ 2 ? cut.substring(0, space) : cut).trimRight()}…';
+}
+
 /// `/api/v3/cloud/sessions`, through [AuraApiClient] (JWT, attestation, one retry on 401, a
 /// deadline, an idempotency key on writes).
 class CloudSessionsClient {

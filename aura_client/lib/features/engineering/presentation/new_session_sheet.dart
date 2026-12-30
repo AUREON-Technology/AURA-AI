@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -9,6 +10,7 @@ import 'package:aura_client/features/chat/data/agents_repository.dart' show agen
 import 'package:aura_client/features/chat/data/engineer_remote_folder.dart';
 import 'package:aura_client/features/engineering/data/cloud_execution.dart';
 import 'package:aura_client/features/engineering/data/cloud_sessions_repository.dart';
+import 'package:aura_client/features/engineering/data/computer_status.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'cloud_consent_sheet.dart';
@@ -49,10 +51,21 @@ class _NewSessionSheet extends ConsumerStatefulWidget {
 class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
   final _message = TextEditingController();
 
-  /// Null until the person chooses: then the computer when it can be used, else no code.
+  /// Null until the person chooses. Until then the computer is chosen for them when it can be used,
+  /// and nothing when it cannot: "no code" was picked silently before, so a session meant for the
+  /// computer started without it.
   _Where? _where;
   String? _folder;
   String? _repo;
+
+  @override
+  void initState() {
+    super.initState();
+    // The page under this sheet keeps the last answer; what matters is the computer now.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) recheckComputer(ref);
+    });
+  }
 
   @override
   void dispose() {
@@ -64,27 +77,16 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final folders = ref.watch(hostFoldersProvider);
+    final check = watchComputer(ref);
     final remembered = ref.watch(engineerRemoteFolderChoiceProvider).value;
-
-    final value = folders.value;
-    final usable = value != null && value.state == HostFoldersState.available ? value : null;
-    final checking = folders.isLoading && !folders.hasValue;
-    final String? problem = folders.hasError && !folders.isLoading
-        ? l10n.engineerDesktopCheckFailed
-        : switch (value?.state) {
-            HostFoldersState.notConnected => l10n.engineerDesktopNotConnected,
-            HostFoldersState.remoteControlOff => l10n.engineerDesktopRemoteOff,
-            HostFoldersState.noFolders => l10n.engineerDesktopNoFolders,
-            HostFoldersState.available || null => null,
-          };
+    final usable = check.ready ? check.folders : null;
     final cloud = ref.watch(cloudExecutionProvider);
-    final cloudOn = _where == _Where.cloud && cloud.cloudAvailable;
-    final where = cloudOn
-        ? _Where.cloud
-        : usable != null
-            ? (_where == _Where.cloud ? _Where.computer : (_where ?? _Where.computer))
-            : _Where.noCode;
+    // A choice that can no longer be used is no choice.
+    final where = switch (_where) {
+      _Where.cloud when cloud.cloudAvailable => _Where.cloud,
+      _Where.noCode => _Where.noCode,
+      _ => usable != null ? _Where.computer : null,
+    };
     // The folder remembered from before is preselected; choosing here does not change it.
     final String? path = usable == null || where != _Where.computer
         ? null
@@ -92,9 +94,13 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             ? _folder
             : effectiveRemoteFolder(usable, remembered);
     final notGit = usable?.roots.where((r) => r.path == path && r.isGit == false).firstOrNull;
-    // Until the computer has answered, where the session would work is not known.
     final ready = _message.text.trim().isNotEmpty &&
-        (where == _Where.cloud ? _repo != null : (!checking || _where == _Where.noCode));
+        switch (where) {
+          _Where.cloud => _repo != null,
+          _Where.computer => path != null,
+          _Where.noCode => true,
+          null => false,
+        };
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -108,11 +114,19 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             const SizedBox(height: AuraSpacing.md),
             Text(l10n.engineerWhereLabel, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
             _choice(
-              label: l10n.engineerWhereComputer,
-              note: problem,
+              label: check.name ?? l10n.engineerComputerUnnamed,
+              note: _computerNote(l10n, check),
+              noteColor: check.failed
+                  ? palette.danger
+                  : switch (check.state) {
+                      ComputerState.ready => palette.success,
+                      null || ComputerState.offline || ComputerState.nonePaired => palette.textSecondary,
+                      _ => palette.warning,
+                    },
               selected: where == _Where.computer,
               onTap: usable != null ? () => setState(() => _where = _Where.computer) : null,
             ),
+            if (check.failed || (check.state != null && !check.ready)) _missingStep(check),
             if (usable != null && where == _Where.computer)
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: AuraSpacing.xl),
@@ -168,6 +182,49 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  String? _computerNote(AppLocalizations l10n, ComputerCheck check) {
+    if (check.failed) return l10n.engineerDesktopCheckFailed;
+    final state = check.state;
+    return state == null ? l10n.engineerComputerChecking : computerStateLabel(l10n, state);
+  }
+
+  /// The one step that is left before a session can start on the computer, and a way to look again.
+  Widget _missingStep(ComputerCheck check) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final state = check.state;
+    final step = state == null ? null : computerNextStep(l10n, state);
+    final checking = ref.watch(hostFoldersProvider).isLoading;
+    return Container(
+      key: const ValueKey('new-session-computer-step'),
+      margin: const EdgeInsetsDirectional.only(start: AuraSpacing.xl, bottom: AuraSpacing.sm),
+      padding: const EdgeInsets.fromLTRB(AuraSpacing.md, AuraSpacing.sm, AuraSpacing.md, 0),
+      decoration: BoxDecoration(
+        color: palette.surfaceVariant,
+        borderRadius: BorderRadius.circular(AuraRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (step != null) Text(step, style: TextStyle(fontSize: 13, color: palette.textPrimary)),
+          Wrap(children: [
+            if (state == ComputerState.nonePaired)
+              TextButton(
+                key: const ValueKey('new-session-pair'),
+                onPressed: () => context.push('/engineer-remote-control'),
+                child: Text(l10n.engineerComputerPairOffer),
+              ),
+            TextButton(
+              key: const ValueKey('new-session-check-again'),
+              onPressed: checking ? null : () => recheckComputer(ref),
+              child: Text(l10n.engineerDesktopRefresh),
+            ),
+          ]),
+        ],
       ),
     );
   }
@@ -240,6 +297,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
     required bool selected,
     required VoidCallback? onTap,
     String? note,
+    Color? noteColor,
     bool isPath = false,
   }) {
     final palette = AuraPalette.of(context);
@@ -258,7 +316,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
         ),
         // A path reads left to right whatever the app language.
         title: Text(label, textDirection: isPath ? TextDirection.ltr : null),
-        subtitle: note == null ? null : Text(note),
+        subtitle: note == null ? null : Text(note, style: noteColor == null ? null : TextStyle(color: noteColor)),
       ),
     );
   }
