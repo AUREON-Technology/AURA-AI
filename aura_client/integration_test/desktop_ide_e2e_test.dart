@@ -85,7 +85,6 @@ void main() {
     final menus = [
       ide.l10n.ideMenuFile,
       ide.l10n.ideMenuEdit,
-      ide.l10n.ideMenuSelection,
       ide.l10n.ideMenuView,
       ide.l10n.ideMenuGo,
       ide.l10n.ideMenuRun,
@@ -281,7 +280,7 @@ void main() {
         'content': 'written by the agent\n',
       });
       await ide.tap(approvals);
-      await ide.waitFor(find.text(ide.l10n.idePendingApprovalsTitle));
+      await ide.waitFor(find.text(ide.l10n.ideApprove));
       expect(workspace.file(name).existsSync(), isFalse, reason: 'nothing is written while waiting');
       if (approve) await ide.screenshot('approval_prompt');
       await ide.tap(find.text(approve ? ide.l10n.ideApprove : ide.l10n.pendingActionsReject));
@@ -289,7 +288,7 @@ void main() {
       final frame = await reply;
       expect(frame['type'], approve ? 'result' : 'error', reason: '$frame');
       expect(workspace.file(name).existsSync(), approve);
-      await ide.waitGone(find.text(ide.l10n.idePendingApprovalsTitle), what: 'the approvals dialog to close');
+      await ide.waitGone(find.text(ide.l10n.ideApprove), what: 'the approval to leave the panel');
       await ide.waitGone(approvals);
     }
   });

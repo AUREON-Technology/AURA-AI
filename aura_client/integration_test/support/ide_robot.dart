@@ -9,6 +9,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:aura_client/core/auth/identity_service.dart';
+import 'package:aura_client/core/hostd/hostd_operator_secret.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/desktop/editor/editor_tab_bar.dart';
 import 'package:aura_client/desktop/editor/providers/flutter_code_editor_provider.dart';
@@ -93,6 +94,7 @@ class IdeRobot {
     EncryptionService.debugResetKeyForTesting();
     await EncryptionService.init();
     tester.testTextInput.register();
+    HostdOperatorSecret.set(e2eOperatorSecret);
 
     final container = ProviderContainer(
       overrides: [
