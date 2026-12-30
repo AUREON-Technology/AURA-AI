@@ -8,7 +8,7 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 5; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
 
 ## Update 2026-12-30 (errors at once and plain names, branch `claude/desktop-app-fixes`, draft PR)
 
@@ -30,6 +30,17 @@ English and Arabic, not tried on a device. No server change; phones need a new a
   the one step that is left, with "Check again".
 - A computer that is not ready no longer turns into "No code" by itself.
 - Cloud sessions are named from their first message.
+
+## Update 2026-12-30 (simpler app screens, step 6: Library, Tasks and removals, branch `claude/simpler-app-6-library`, draft PR)
+
+Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
+English and Arabic, not tried on a device. Needs a new app build on phones. No server or database change.
+
+- Library is Files and Documents. Tasks is one page by date, and a task can be edited.
+- Goals, Projects, Automations, Custom agents, the knowledge graph, Engine status, the Feedback list and the hidden Home,
+  Life Hub, Calendar, Finance and Health left the phone and the web. Tools stays in the Windows and Linux app. Old addresses
+  open the page that took over. Saved records stay on the server, sync, and are in the data download.
+- The GitHub token Automations kept on the phone is deleted at the next start.
 
 ## Update 2026-12-30 (simpler app screens, step 5: Code in one list, branch `claude/simpler-app-5-code`, draft PR)
 

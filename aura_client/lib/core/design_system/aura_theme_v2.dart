@@ -5,12 +5,8 @@ import 'aura_palette.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
-/// V2 theme assembly. Screens migrated to the V2 design system should use
-/// `AuraThemeV2.light`/`.dark` (wired in `main.dart` via `ThemeMode.system`)
-/// instead of the V1 `AuraTheme.darkTheme` constant, which stays in place
-/// unmodified until every screen is migrated (see Doc/V2_BLUEPRINT.md §13
-/// Phase 2 — this is a deliberate incremental migration, not a big-bang
-/// swap that would break the ~20 screens still on V1 styling).
+/// V2 theme assembly: `AuraThemeV2.light`/`.dark`, wired in `main.dart`. The V1 theme's fixed dark
+/// colours left with the last screens that used them (2026-12-30).
 class AuraThemeV2 {
   AuraThemeV2._();
 

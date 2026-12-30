@@ -19,23 +19,11 @@ void main() {
       expect(sending.composerLocked('b', isStreaming: false), isFalse);
       expect(sending.canSend('hello', conversationId: 'b', isStreaming: false), isTrue);
     });
-
-    test('initial query is consumed only once', () {
-      const idle = ChatUiState();
-      expect(idle.canConsumeInitialQuery('buy milk'), isTrue);
-      expect(idle.canConsumeInitialQuery('  '), isFalse);
-      expect(idle.canConsumeInitialQuery(null), isFalse);
-
-      const consumed = ChatUiState(consumedInitialQuery: true);
-      expect(consumed.canConsumeInitialQuery('buy milk'), isFalse);
-    });
   });
 
   group('pendingActionLabel', () {
     test('formats known action types', () {
       expect(pendingActionLabel('add_task', {'title': 'Milk'}), 'Create Task: Milk');
-      expect(pendingActionLabel('add_event', {'title': 'Standup'}), 'Schedule Event: Standup');
-      expect(pendingActionLabel('add_expense', {'amount': 12}), 'Log Expense: \$12');
       expect(pendingActionLabel('unknown', {}), 'Unknown Action: unknown');
     });
   });
@@ -53,19 +41,6 @@ void main() {
         }) async {
           createdTitle = title;
         },
-        addEvent: ({required title, description, required startTime, required endTime}) async {},
-        addTransaction: ({
-          required type,
-          required amount,
-          required category,
-          description,
-          required date,
-        }) async {},
-        logWater: (date, value) async {},
-        logSleep: (date, value) async {},
-        logCalories: (date, value) async {},
-        logExercise: (date, value) async {},
-        logWeight: (date, value) async {},
       );
 
       final outcome = await executor.execute([

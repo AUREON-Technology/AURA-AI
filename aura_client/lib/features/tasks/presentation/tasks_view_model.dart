@@ -1,99 +1,60 @@
-import 'package:flutter/foundation.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../auth/presentation/auth_provider.dart';
+import 'package:aura_client/core/database/database.dart';
+
 import '../data/task_repository.dart';
-import 'package:aura_client/l10n/l10n.dart';
+import '../domain/task_when.dart';
 
-@immutable
-class TasksUiState {
-  final bool isSyncing;
-  final List<String> syncLogs;
-
-  const TasksUiState({
-    this.isSyncing = false,
-    this.syncLogs = const [],
-  });
-
-  bool get syncHadErrors => syncLogs.any((l) => l.toLowerCase().contains('error'));
-
-  TasksUiState copyWith({
-    bool? isSyncing,
-    List<String>? syncLogs,
-  }) {
-    return TasksUiState(
-      isSyncing: isSyncing ?? this.isSyncing,
-      syncLogs: syncLogs ?? this.syncLogs,
-    );
+/// The person's tasks in the order the page shows them: a group per stretch of time, the groups with
+/// nothing in them left out.
+Map<TaskGroup, List<Task>> groupTasks(List<Task> tasks, DateTime now) {
+  final groups = {for (final group in TaskGroup.values) group: <Task>[]};
+  for (final task in tasks) {
+    groups[taskGroupOf(task, now)]!.add(task);
   }
+  int byDue(Task a, Task b) => a.dueDate!.compareTo(b.dueDate!);
+  int byNewest(Task a, Task b) => b.createdAt.compareTo(a.createdAt);
+  for (final MapEntry(key: group, value: list) in groups.entries) {
+    list.sort(switch (group) {
+      TaskGroup.noDate => byNewest,
+      TaskGroup.done => (a, b) => (b.updatedAt ?? b.createdAt).compareTo(a.updatedAt ?? a.createdAt),
+      _ => byDue,
+    });
+  }
+  return groups..removeWhere((_, list) => list.isEmpty);
 }
 
-class TasksViewModel extends Notifier<TasksUiState> {
+/// What the Tasks page does to a task.
+class TasksViewModel extends Notifier<void> {
   @override
-  TasksUiState build() => const TasksUiState();
+  void build() {}
 
-  void setCategoryFilter(String category) {
-    ref.read(taskCategoryFilterProvider.notifier).setFilter(category);
-  }
+  TaskRepository get _tasks => ref.read(taskRepositoryProvider);
 
-  Future<void> toggleComplete(String id, bool isCompleted) {
-    return ref.read(taskRepositoryProvider).toggleTaskComplete(id, isCompleted);
-  }
+  Future<void> toggleComplete(Task task) => _tasks.toggleTaskComplete(task.id, task.isCompleted);
 
-  Future<void> deleteTask(String id) {
-    return ref.read(taskRepositoryProvider).deleteTask(id);
-  }
+  Future<void> deleteTask(String id) => _tasks.deleteTask(id);
 
-  Future<List<String>?> syncGoogleTasks() async {
-    if (state.isSyncing) return null;
-    state = state.copyWith(isSyncing: true, syncLogs: const ['Starting synchronization...']);
-
-    final auth = ref.read(authProvider).value;
-    final isMock = auth?.id == 'mock_user_123' || auth == null;
-
-    try {
-      final logs = await ref.read(taskRepositoryProvider).syncGoogleTasks(isMock: isMock);
-      state = state.copyWith(isSyncing: false, syncLogs: logs);
-      return logs;
-    } catch (e) {
-      final logs = [...state.syncLogs, 'error: $e'];
-      state = state.copyWith(isSyncing: false, syncLogs: logs);
-      return logs;
+  /// Saves a new task, or the changes to [task]. The category and priority a task was given stay with
+  /// it; the page shows neither.
+  Future<void> save({Task? task, required String title, required String note, DateTime? due}) {
+    final description = note.trim().isEmpty ? null : note.trim();
+    if (task == null) {
+      return _tasks.addTask(
+        title: title.trim(),
+        description: description,
+        priority: 'medium',
+        category: 'personal',
+        dueDate: due,
+      );
     }
+    return _tasks.updateTask(task.copyWith(
+      title: title.trim(),
+      description: Value(description),
+      dueDate: Value(due),
+    ));
   }
 }
 
-final tasksViewModelProvider = NotifierProvider<TasksViewModel, TasksUiState>(TasksViewModel.new);
-
-/// Display label for a task category value ('All' filter included). The stored value and the
-/// filter value stay English; unknown values are shown as stored.
-String taskCategoryLabel(AppLocalizations l10n, String category) {
-  switch (category.toLowerCase()) {
-    case 'all':
-      return l10n.tasksCategoryAll;
-    case 'personal':
-      return l10n.tasksCategoryPersonal;
-    case 'academic':
-      return l10n.tasksCategoryAcademic;
-    case 'client':
-      return l10n.tasksCategoryClient;
-    case 'project':
-      return l10n.tasksCategoryProject;
-    default:
-      return category;
-  }
-}
-
-/// Display label for a stored task priority; unknown values are shown as stored.
-String taskPriorityLabel(AppLocalizations l10n, String priority) {
-  switch (priority.toLowerCase()) {
-    case 'low':
-      return l10n.tasksPriorityLow;
-    case 'medium':
-      return l10n.tasksPriorityMedium;
-    case 'high':
-      return l10n.tasksPriorityHigh;
-    default:
-      return priority;
-  }
-}
+final tasksViewModelProvider = NotifierProvider<TasksViewModel, void>(TasksViewModel.new);

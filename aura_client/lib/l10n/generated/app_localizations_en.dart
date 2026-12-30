@@ -78,63 +78,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get greetingMorning => 'Good morning';
-
-  @override
-  String get greetingAfternoon => 'Good afternoon';
-
-  @override
-  String get greetingEvening => 'Good evening';
-
-  @override
-  String get captureBarHint => 'Ask AURA anything, or capture a task…';
-
-  @override
-  String get dueToday => 'Due today';
-
-  @override
-  String get viewAll => 'View all';
-
-  @override
-  String get nothingDueToday => 'Nothing due today';
-
-  @override
-  String get allCaughtUp => 'You\'re all caught up.';
-
-  @override
-  String get couldNotLoadDueToday => 'Couldn\'t load today\'s items';
-
-  @override
-  String get activeTasks => 'Active tasks';
-
-  @override
-  String get waterToday => 'Water today';
-
-  @override
-  String get spentThisPeriod => 'Spent this period';
-
-  @override
-  String get aiSystemStatus => 'AI system status';
-
-  @override
-  String get serverInference => 'AURA AI service';
-
-  @override
-  String get statusReady => 'Ready';
-
-  @override
-  String get statusUnavailable => 'Unavailable';
-
-  @override
-  String get localData => 'Local data';
-
-  @override
-  String get encryptedAesGcm => 'Encrypted (AES-256-GCM)';
-
-  @override
-  String get settingsTooltip => 'You';
-
-  @override
   String get navToday => 'Today';
 
   @override
@@ -147,22 +90,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navYou => 'You';
 
   @override
-  String get lifeHubTitle => 'Life Hub';
-
-  @override
   String get youTitle => 'You';
 
   @override
-  String get knowledgeTitle => 'Knowledge';
-
-  @override
-  String get feedbackTitle => 'Feedback';
-
-  @override
   String get appearanceTitle => 'Appearance';
-
-  @override
-  String get engineStatusTitle => 'Engine status';
 
   @override
   String get onboardingNext => 'Next';
@@ -246,12 +177,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsGithubSubtitle => 'Connect your own GitHub account';
-
-  @override
-  String get settingsAutomationsTitle => 'Automations';
-
-  @override
-  String get settingsAutomationsSubtitle => 'Gmail, GitHub, and Drive helpers';
 
   @override
   String get settingsDesktopIdeTitle => 'Desktop IDE';
@@ -550,23 +475,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatFeedbackSent => 'Thanks — feedback sent.';
 
   @override
-  String get memoryBankTitle => 'User Memory Bank';
-
-  @override
-  String get memoryBankExplainer =>
-      'These are facts and preferences AURA has learned about you. They are injected as system prompts to personalize reasoning.';
-
-  @override
-  String get memoryBankAddHint => 'Add a custom fact manually...';
-
-  @override
-  String get memoryBankEmpty =>
-      'No memories stored yet. AURA extracts them automatically from conversations, or you can add one above.';
-
-  @override
-  String get memoryBankDelete => 'Delete memory';
-
-  @override
   String get chatCloudUnavailableTitle => 'Cloud AI is currently unavailable';
 
   @override
@@ -687,9 +595,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refresh => 'Refresh';
 
   @override
-  String get changeDate => 'Change date';
-
-  @override
   String get clearDueDate => 'Clear due date';
 
   @override
@@ -718,27 +623,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get voiceLiveArabicUnavailable =>
       'Arabic live voice isn\'t available on this server yet, so this session continues in English.';
-
-  @override
-  String get eventChangeStart => 'Change start time';
-
-  @override
-  String get eventChangeEnd => 'Change end time';
-
-  @override
-  String get eventAdd => 'Add event';
-
-  @override
-  String get eventDelete => 'Delete event';
-
-  @override
-  String get calendarPreviousMonth => 'Previous month';
-
-  @override
-  String get calendarNextMonth => 'Next month';
-
-  @override
-  String get githubImportSubtask => 'Import as coding task';
 
   @override
   String get chatActivePersonaHeader => 'ACTIVE PERSONA';
@@ -829,9 +713,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonDelete => 'Delete';
 
   @override
-  String get commonEdit => 'Edit';
-
-  @override
   String get commonAdd => 'Add';
 
   @override
@@ -880,115 +761,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonNo => 'No';
 
   @override
-  String get healthPageTitle => 'Health Monitor';
-
-  @override
-  String get healthPageSubtitle =>
-      'Track fitness parameters, log water, sleep, and review logs';
-
-  @override
-  String get healthDailyGoalsTitle => 'Daily Goals Progress';
-
-  @override
-  String healthWeightBadge(String weight) {
-    return 'Weight: $weight kg';
-  }
-
-  @override
-  String get healthWaterIntake => 'Water Intake';
-
-  @override
-  String get healthUnitMl => 'ml';
-
-  @override
-  String get healthSleepDuration => 'Sleep Duration';
-
-  @override
-  String get healthUnitMins => 'mins';
-
-  @override
-  String healthSleepHoursProgress(String hours) {
-    return '$hours / 8.0 hrs';
-  }
-
-  @override
-  String get healthExerciseDuration => 'Exercise Duration';
-
-  @override
-  String get healthCaloriesConsumed => 'Calories Consumed';
-
-  @override
-  String get healthUnitKcal => 'kcal';
-
-  @override
-  String get healthQuickLoggerTitle => 'Quick Logger Panel';
-
-  @override
-  String get healthAddWater250 => '+250ml Water';
-
-  @override
-  String get healthAddWater500 => '+500ml Water';
-
-  @override
-  String get healthLogSleepTitle => 'Log Sleep Duration';
-
-  @override
-  String get healthSleepMinutesLabel => 'Sleep Minutes';
-
-  @override
-  String get healthSleepMinutesHint => 'e.g. 480 for 8 hours';
-
-  @override
-  String get healthLogSleep => 'Log Sleep';
-
-  @override
-  String get healthLogExerciseTitle => 'Log Exercise Duration';
-
-  @override
-  String get healthExerciseMinutesLabel => 'Exercise Minutes';
-
-  @override
-  String healthExampleHint(String example) {
-    return 'e.g. $example';
-  }
-
-  @override
-  String get healthLogExercise => 'Log Exercise';
-
-  @override
-  String get healthLogCaloriesTitle => 'Log Calories';
-
-  @override
-  String get healthKcalConsumedLabel => 'Kcal Consumed';
-
-  @override
-  String get healthLogCalories => 'Log Calories';
-
-  @override
-  String get healthLogWeightTitle => 'Log Current Weight';
-
-  @override
-  String get healthWeightKgLabel => 'Weight (kg)';
-
-  @override
-  String get healthLogWeight => 'Log Weight';
-
-  @override
-  String get healthWeeklyTrendsTitle => 'Weekly Health Trends';
-
-  @override
-  String get healthWeeklyTrendsEmpty => 'Log metrics to populate weekly graphs';
-
-  @override
-  String get healthWaterChartTitle => 'Water Intake (ml)';
-
-  @override
-  String get healthWeightChartTitle => 'Weight Trends (kg)';
-
-  @override
-  String get healthWeightChartEmpty => 'Log weight to display trend line';
-
-  @override
   String get knowledgeFileReadFailed => 'Could not read that file.';
 
   @override
@@ -996,9 +768,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get knowledgeTitleLabel => 'Title';
-
-  @override
-  String get knowledgeContentLabel => 'Content';
 
   @override
   String get knowledgeTitleContentRequired => 'Title and content are required.';
@@ -1026,52 +795,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t reach the server, so only this device\'s notifications are shown.';
 
   @override
-  String get knowledgeSearchEmpty =>
-      'Searched your library — nothing relevant turned up.';
-
-  @override
-  String get knowledgeCagTitle => 'Always in context (CAG)';
-
-  @override
-  String knowledgeCagBudget(int tokens, int budget) {
-    return 'Budget $tokens / $budget tokens';
-  }
-
-  @override
-  String get knowledgeCagNothingPinned => 'nothing pinned yet';
-
-  @override
-  String get knowledgeCagHandbook => 'handbook';
-
-  @override
-  String get knowledgeCagYours => 'yours';
-
-  @override
-  String knowledgeCagDocTokens(String tokens) {
-    return '$tokens tok';
-  }
-
-  @override
-  String get knowledgeLibrary => 'Library';
+  String get knowledgeSearchEmpty => 'Nothing in your documents matches that.';
 
   @override
   String get knowledgeLoadFailed => 'Could not load documents';
 
   @override
   String get knowledgeEmptyTitle => 'No documents yet';
-
-  @override
-  String get knowledgeEmptyMessage =>
-      'Save a title and some text to build your library.';
-
-  @override
-  String get knowledgeAlwaysInContext => 'Always in context';
-
-  @override
-  String get knowledgeUnpinTooltip => 'Remove from always-in-context';
-
-  @override
-  String get knowledgePinTooltip => 'Keep always in context';
 
   @override
   String get knowledgeAddFailed => 'Could not add this document.';
@@ -1107,104 +837,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get goalsDefaultUserName => 'Aura User';
 
   @override
-  String get goalsPageTitle => 'Goals';
-
-  @override
-  String get goalsPageSubtitle => 'Track your aspirations and progress';
-
-  @override
-  String get goalsNewGoal => 'New Goal';
-
-  @override
-  String get goalsEmptyTitle => 'No goals yet';
-
-  @override
-  String get goalsEmptyMessage => 'Create your first goal to get started';
-
-  @override
-  String get goalsCreateGoalTitle => 'Create Goal';
-
-  @override
-  String get goalsTitleRequiredLabel => 'Title *';
-
-  @override
-  String get goalsDescriptionLabel => 'Description';
-
-  @override
-  String get goalsStatusLabel => 'Status';
-
-  @override
-  String get goalsPriorityLabel => 'Priority';
-
-  @override
-  String get goalsSetTargetDate => 'Set target date (optional)';
-
-  @override
-  String goalsTargetDate(String date) {
-    return 'Target: $date';
-  }
-
-  @override
-  String goalsProgressPercent(int percent) {
-    return 'Progress: $percent%';
-  }
-
-  @override
-  String get goalsCreate => 'Create';
-
-  @override
-  String get goalsStatusActive => 'active';
-
-  @override
-  String get goalsStatusAchieved => 'achieved';
-
-  @override
-  String get goalsStatusAbandoned => 'abandoned';
-
-  @override
-  String get goalsPriorityLow => 'low';
-
-  @override
-  String get goalsPriorityMedium => 'medium';
-
-  @override
-  String get goalsPriorityHigh => 'high';
-
-  @override
   String get tasksWelcomeBack => 'Welcome back,';
 
   @override
   String get tasksDefaultUserName => 'Aura User';
-
-  @override
-  String get tasksPageTitle => 'Task Workspace';
-
-  @override
-  String get tasksPageSubtitle => 'Prioritize and manage your goals';
-
-  @override
-  String get tasksViewSyncLogs => 'View Sync Logs';
-
-  @override
-  String get tasksSyncing => 'Syncing...';
-
-  @override
-  String get tasksSyncFailed => 'Tasks sync encountered errors.';
-
-  @override
-  String get tasksSyncSucceeded => 'Google Tasks sync completed successfully!';
-
-  @override
-  String get tasksSyncButton => 'Sync Tasks';
-
-  @override
-  String get tasksAddTask => 'Add Task';
-
-  @override
-  String get tasksAddNewTaskTitle => 'Add New Task';
-
-  @override
-  String get tasksTitleLabel => 'Task Title';
 
   @override
   String get tasksTitleHint => 'What needs to be done?';
@@ -1213,139 +849,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tasksTitleRequired => 'Please enter a title';
 
   @override
-  String get tasksDescriptionLabel => 'Description';
-
-  @override
-  String get tasksDescriptionHint => 'Add details (optional)';
-
-  @override
-  String get tasksCategoryLabel => 'Category';
-
-  @override
-  String get tasksPriorityLabel => 'Priority';
-
-  @override
   String get tasksNoDueDate => 'No Due Date Selected';
 
   @override
-  String get tasksSaveTask => 'Save Task';
-
-  @override
-  String get tasksCategoryAll => 'All';
-
-  @override
-  String get tasksCategoryPersonal => 'Personal';
-
-  @override
-  String get tasksCategoryAcademic => 'Academic';
-
-  @override
-  String get tasksCategoryClient => 'Client';
-
-  @override
-  String get tasksCategoryProject => 'Project';
-
-  @override
-  String get tasksPriorityLow => 'Low';
-
-  @override
-  String get tasksPriorityMedium => 'Medium';
-
-  @override
-  String get tasksPriorityHigh => 'High';
-
-  @override
-  String get tasksEmptyTitle => 'All caught up!';
+  String get tasksEmptyTitle => 'No tasks yet';
 
   @override
   String get tasksEmptyMessage =>
-      'Enjoy your day or create a new task to stay organized.';
-
-  @override
-  String get tasksSyncLogTitle => 'Tasks Sync Activity Log';
-
-  @override
-  String get tasksSyncLogEmpty => 'No logs recorded yet. Press sync to begin.';
-
-  @override
-  String get tasksDeleteTask => 'Delete task';
+      'Add one here, or ask AURA to add it in a chat.';
 
   @override
   String get tasksTaskDeleted => 'Task deleted';
-
-  @override
-  String get calendarSyncFailed => 'Calendar sync encountered errors.';
-
-  @override
-  String get calendarSyncSucceeded =>
-      'Google Calendar sync completed successfully!';
-
-  @override
-  String get calendarPageTitle => 'Calendar';
-
-  @override
-  String get calendarPageSubtitle =>
-      'Manage local schedules and sync with Google';
-
-  @override
-  String get calendarViewSyncLogs => 'View Sync Logs';
-
-  @override
-  String get calendarSyncing => 'Syncing...';
-
-  @override
-  String get calendarSyncButton => 'Sync Calendar';
-
-  @override
-  String get calendarSyncLogTitle => 'Sync Activity Log';
-
-  @override
-  String get calendarSyncLogEmpty =>
-      'No logs recorded yet. Press sync to begin.';
-
-  @override
-  String get calendarCreateEventTitle => 'Create Calendar Event';
-
-  @override
-  String get calendarEventTitleLabel => 'Event Title';
-
-  @override
-  String get calendarEventTitleHint => 'e.g. Team Standup';
-
-  @override
-  String get calendarEventDescriptionLabel => 'Description (Optional)';
-
-  @override
-  String get calendarEventDescriptionHint => 'Enter event details';
-
-  @override
-  String get calendarStartTime => 'Start Time';
-
-  @override
-  String get calendarEndTime => 'End Time';
-
-  @override
-  String get calendarEventCreated => 'Event created successfully!';
-
-  @override
-  String get calendarCreate => 'Create';
-
-  @override
-  String get calendarNoEvents => 'No events scheduled for today';
-
-  @override
-  String get calendarCloudSynced => 'Cloud Synced';
-
-  @override
-  String get calendarDeleteEventTitle => 'Delete Event';
-
-  @override
-  String calendarDeleteEventConfirm(String title) {
-    return 'Are you sure you want to delete \'$title\'?';
-  }
-
-  @override
-  String get calendarEventDeleted => 'Event deleted successfully.';
 
   @override
   String get hostPanelTitle => 'File access';
@@ -2034,315 +1548,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringLinkCopied => 'Link copied';
-
-  @override
-  String get automationsTitle => 'AURA Automations';
-
-  @override
-  String get automationsSubtitle =>
-      'Extract tasks from emails and issues, generate workspace structures';
-
-  @override
-  String get automationsTabGmail => 'Gmail Inbox Analyzer';
-
-  @override
-  String get automationsTabGithub => 'GitHub Issue Importer';
-
-  @override
-  String get automationsTabDrive => 'Drive Workspace Builder';
-
-  @override
-  String get automationsGmailUnavailableTitle =>
-      'Live Gmail Integration Unavailable';
-
-  @override
-  String get automationsGmailUnavailableBody =>
-      'You are signed in via a mock developer profile. Real unread emails can only be fetched when logged in with a real Google Account.';
-
-  @override
-  String get automationsGmailRecentUnread => 'Recent Unread Emails';
-
-  @override
-  String get automationsGmailFetchUnread => 'Fetch Unread';
-
-  @override
-  String get automationsGmailFetching => 'Fetching...';
-
-  @override
-  String get automationsGmailEmpty => 'No unread emails loaded. Click Fetch.';
-
-  @override
-  String automationsGmailFrom(String sender) {
-    return 'From: $sender';
-  }
-
-  @override
-  String get automationsGmailAnalyze => 'AI Analyze';
-
-  @override
-  String automationsGmailCategory(String category) {
-    return 'Category: $category';
-  }
-
-  @override
-  String get automationsGmailUrgent => 'URGENT';
-
-  @override
-  String get automationsGmailLowUrgency => 'Low Urgency';
-
-  @override
-  String get automationsGmailAiSummary => 'AI Summary';
-
-  @override
-  String get automationsGmailActionItems => 'Action Items Extracted';
-
-  @override
-  String automationsGmailSuggestedDeadline(String date) {
-    return 'Suggested Deadline: $date';
-  }
-
-  @override
-  String get automationsGmailImportTask => 'Import as AURA Task';
-
-  @override
-  String automationsGmailImportedTask(String title) {
-    return 'Imported task: $title';
-  }
-
-  @override
-  String automationsGmailFetchError(String error) {
-    return 'Gmail Fetch Error: $error';
-  }
-
-  @override
-  String automationsGmailAnalysisFailed(String error) {
-    return 'Analysis failed: $error';
-  }
-
-  @override
-  String get automationsGmailNoSubject => 'No Subject';
-
-  @override
-  String get automationsGmailUnknownSender => 'Unknown Sender';
-
-  @override
-  String get automationsGithubSetup => 'GitHub Integration Setup';
-
-  @override
-  String get automationsGithubPatLabel => 'GitHub PAT (Personal Access Token)';
-
-  @override
-  String get automationsGithubRepoLabel => 'Repository Path';
-
-  @override
-  String get automationsGithubLoadIssues => 'Load Repo Issues';
-
-  @override
-  String get automationsGithubLoading => 'Loading GitHub Board...';
-
-  @override
-  String get automationsGithubEmpty => 'No open issues loaded.';
-
-  @override
-  String get automationsGithubExtractSubtasks => 'Extract Subtasks';
-
-  @override
-  String automationsGithubComplexity(String complexity) {
-    return 'Complexity: $complexity';
-  }
-
-  @override
-  String automationsGithubPriority(String priority) {
-    return 'Priority: $priority';
-  }
-
-  @override
-  String get automationsGithubIssueSummary => 'Issue Summary';
-
-  @override
-  String get automationsGithubCodingTasks => 'Extracted Coding Tasks';
-
-  @override
-  String get automationsGithubImported => 'Imported coding task!';
-
-  @override
-  String get automationsGithubMissingInput =>
-      'Please provide both GitHub PAT and Repository Path.';
-
-  @override
-  String get automationsGithubRepoFormat =>
-      'Repository Path must be in \'owner/repo\' format (e.g., owner/AURA-AI).';
-
-  @override
-  String automationsGithubFetchFailed(String error) {
-    return 'GitHub fetch failed: $error';
-  }
-
-  @override
-  String automationsGithubAnalysisFailed(String error) {
-    return 'Issue analysis failed: $error';
-  }
-
-  @override
-  String get automationsDriveUnavailableTitle =>
-      'Google Drive Workspace Creation Unavailable';
-
-  @override
-  String get automationsDriveUnavailableBody =>
-      'You are signed in via a mock developer profile. Drive workspace directories can only be generated when logged in with a real Google Account.';
-
-  @override
-  String get automationsDriveGeneratorTitle =>
-      'Drive Project Workspace Generator';
-
-  @override
-  String get automationsDriveGeneratorBody =>
-      'Enter project details. AURA will generate a Google Drive folder and populate it with a structured Markdown project outline document.';
-
-  @override
-  String get automationsDriveProjectName => 'Project Name';
-
-  @override
-  String get automationsDriveProjectNameHint => 'e.g. Freelance Mobile App';
-
-  @override
-  String get automationsDriveProjectDescription =>
-      'Project Description / Outline';
-
-  @override
-  String get automationsDriveProjectDescriptionHint =>
-      'Describe details to generate template plan';
-
-  @override
-  String get automationsDriveGenerate => 'Generate Drive Workspace';
-
-  @override
-  String get automationsDriveConsole => 'Automation Activity Console';
-
-  @override
-  String get automationsDriveInitializing =>
-      'Initializing project workspace folders...';
-
-  @override
-  String automationsDriveFailed(String error) {
-    return 'Workspace creation failed: $error';
-  }
-
-  @override
-  String get automationsDriveRequestingPermissions =>
-      'Requesting Drive storage permissions...';
-
-  @override
-  String get automationsDriveConnected =>
-      'Established connection with Google Drive.';
-
-  @override
-  String automationsDriveCreatedFolder(String name) {
-    return 'Created Folder: $name';
-  }
-
-  @override
-  String automationsDriveCreatedDocument(String name) {
-    return 'Created document: $name';
-  }
-
-  @override
-  String get automationsDriveDone => 'Drive Workspace generated successfully!';
-
-  @override
-  String get financeTitle => 'Finance Ledger';
-
-  @override
-  String get financeSubtitle =>
-      'Track incomes, expenses, and analyze financial distributions';
-
-  @override
-  String get financeBalance => 'Balance';
-
-  @override
-  String get financeIncome => 'Income';
-
-  @override
-  String get financeExpenses => 'Expenses';
-
-  @override
-  String get financeExpensesByCategory => 'Expenses by Category';
-
-  @override
-  String get financeNoExpenses => 'No expenses logged';
-
-  @override
-  String get financeIncomeVsExpense => 'Income vs Expense';
-
-  @override
-  String get financeExpense => 'Expense';
-
-  @override
-  String get financeLogTransaction => 'Log Transaction';
-
-  @override
-  String financeAmountLabel(String currency) {
-    return 'Amount ($currency)';
-  }
-
-  @override
-  String get financeCategory => 'Category';
-
-  @override
-  String get financeCategoryFood => 'Food';
-
-  @override
-  String get financeCategoryStudies => 'Studies';
-
-  @override
-  String get financeCategoryFreelance => 'Freelance';
-
-  @override
-  String get financeCategoryHousing => 'Housing';
-
-  @override
-  String get financeCategoryEntertainment => 'Entertainment';
-
-  @override
-  String get financeCategoryUtilities => 'Utilities';
-
-  @override
-  String get financeCategoryTransport => 'Transport';
-
-  @override
-  String get financeCategoryOther => 'Other';
-
-  @override
-  String get financeDescriptionLabel => 'Description (Optional)';
-
-  @override
-  String get financeDescriptionHint => 'e.g. Weekly grocery shopping';
-
-  @override
-  String get financeDate => 'Date';
-
-  @override
-  String get financeLogged => 'Transaction logged successfully!';
-
-  @override
-  String get financeSubmit => 'Submit Ledger Entry';
-
-  @override
-  String get financeInvalidAmount => 'Please enter a valid positive amount.';
-
-  @override
-  String get financeChooseCategory => 'Please choose a category.';
-
-  @override
-  String get financeRecentActivities => 'Recent Activities';
-
-  @override
-  String get financeNoActivities => 'No activities recorded yet';
-
-  @override
-  String financeDeletedEntry(String entry) {
-    return 'Deleted entry: $entry';
-  }
 
   @override
   String get ideClosePanel => 'Close panel';
@@ -3615,24 +2820,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String chatActionScheduleEvent(String title) {
-    return 'Schedule Event: $title';
-  }
-
-  @override
-  String chatActionLogExpense(String amount) {
-    return 'Log Expense: \$$amount';
-  }
-
-  @override
-  String chatActionLogIncome(String amount) {
-    return 'Log Income: \$$amount';
-  }
-
-  @override
-  String get chatActionLogHealth => 'Log Health';
-
-  @override
   String chatActionUnknownNamed(String type) {
     return 'Unknown Action: $type';
   }
@@ -4089,116 +3276,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectsDefaultUserName => 'Aura User';
 
   @override
-  String get projectsTitle => 'Projects';
-
-  @override
-  String get projectsSubtitle => 'Organize your work into projects';
-
-  @override
-  String get projectsNew => 'New Project';
-
-  @override
-  String get projectsEmptyTitle => 'No projects yet';
-
-  @override
-  String get projectsEmptyMessage => 'Create your first project to get started';
-
-  @override
-  String get projectsCreateTitle => 'Create Project';
-
-  @override
-  String get projectsTitleField => 'Title *';
-
-  @override
-  String get projectsDescriptionField => 'Description';
-
-  @override
-  String get projectsStatusField => 'Status';
-
-  @override
-  String get projectsSetTargetDate => 'Set target date (optional)';
-
-  @override
-  String projectsTarget(String date) {
-    return 'Target: $date';
-  }
-
-  @override
-  String get projectsCreate => 'Create';
-
-  @override
-  String projectsDue(String date) {
-    return 'Due: $date';
-  }
-
-  @override
-  String get projectsStatusActive => 'active';
-
-  @override
-  String get projectsStatusCompleted => 'completed';
-
-  @override
-  String get projectsStatusArchived => 'archived';
-
-  @override
-  String get projectsStatusOnHold => 'on hold';
-
-  @override
-  String get lifeHubFilterAll => 'All';
-
-  @override
-  String get lifeHubFilterTasks => 'Tasks';
-
-  @override
-  String get lifeHubFilterCalendar => 'Calendar';
-
-  @override
-  String get lifeHubFilterFinance => 'Finance';
-
-  @override
-  String get lifeHubFilterHealth => 'Health';
-
-  @override
-  String get lifeHubFilterProjects => 'Projects';
-
-  @override
-  String get lifeHubFilterGoals => 'Goals';
-
-  @override
-  String get lifeHubAgendaEmptyTitle => 'Nothing on the board';
-
-  @override
-  String get lifeHubAgendaEmptyMessage =>
-      'Add a task, event, or log to see this week in one place.';
-
-  @override
-  String get lifeHubHealthLogTitle => 'Today’s health log';
-
-  @override
-  String lifeHubHealthLogWater(int ml) {
-    return '$ml ml water';
-  }
-
-  @override
-  String get lifeHubNoUpcomingEvents => 'No upcoming events';
-
-  @override
-  String get lifeHubProjectsEmptyMessage =>
-      'Create a project to organize your work.';
-
-  @override
-  String get lifeHubGoalsEmptyTitle => 'No goals yet';
-
-  @override
-  String get lifeHubGoalsEmptyMessage =>
-      'Create a goal to track your aspirations.';
-
-  @override
-  String lifeHubGoalProgress(int percent) {
-    return '$percent% complete';
-  }
-
-  @override
   String get voiceLiveTranscript => 'Transcript';
 
   @override
@@ -4214,40 +3291,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get voiceLiveAudioUnavailable =>
       'Audio playback is unavailable on this device. Replies are shown as text only.';
-
-  @override
-  String get homeAskAuraLabel => 'Ask AURA anything';
-
-  @override
-  String get homeSendToAura => 'Send to AURA';
-
-  @override
-  String get homeInsightsLoadFailed => 'Could not load insights';
-
-  @override
-  String get homeInsightsLoadFailedMessage =>
-      'Pull to refresh when you are back online.';
-
-  @override
-  String get homeRefreshInsights => 'Refresh insights';
-
-  @override
-  String get homeDismissInsight => 'Dismiss insight';
-
-  @override
-  String homeDueTask(String title) {
-    return 'Task: $title';
-  }
-
-  @override
-  String homeDueEvent(String title) {
-    return 'Event: $title';
-  }
-
-  @override
-  String homeDueOverdue(String item) {
-    return '$item, overdue';
-  }
 
   @override
   String get notificationsFailoverTitle => 'Server inference failover';
@@ -4274,33 +3317,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsLoadFailed => 'Couldn\'t load notifications';
-
-  @override
-  String get feedbackEmptyTitle => 'No corrections yet';
-
-  @override
-  String get feedbackEmptyMessage =>
-      'Rate a Copilot answer to help AURA learn what you prefer.';
-
-  @override
-  String feedbackRated(int rating, String date) {
-    return 'Rated $rating/5 · $date';
-  }
-
-  @override
-  String modelsLastResponse(String ms) {
-    return 'Last response in $ms ms';
-  }
-
-  @override
-  String get modelsNoRequestsYet => 'No requests yet this session';
-
-  @override
-  String get modelsCheckAgain => 'Check again';
-
-  @override
-  String get modelsServerNote =>
-      'Requests are processed on AURA’s servers. There is nothing to download or configure on this device.';
 
   @override
   String get paletteOpenDesktopIde => 'Open Desktop IDE';
@@ -4585,10 +3601,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get knowledgeDeleteUnreachable =>
       'Could not reach AURA to delete this document.';
-
-  @override
-  String get homeInsightDismissFailed =>
-      'Could not dismiss this insight. Try again shortly.';
 
   @override
   String get engineerConsentTitle => 'The Engineer uses Claude, by Anthropic';
@@ -6025,76 +5037,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Disk is full. Free space or delete the workspace.';
 
   @override
-  String get knowledgeUploadFileInstead => 'Upload a file instead';
-
-  @override
-  String get knowledgeGraphTitle => 'Knowledge graph';
-
-  @override
-  String get knowledgeGraphOpen => 'Knowledge graph';
-
-  @override
-  String get knowledgeGraphSearchHint => 'Search people, places, things…';
-
-  @override
-  String get knowledgeGraphLoadFailed => 'Couldn\'t load the knowledge graph';
-
-  @override
-  String get knowledgeGraphOffTitle => 'The knowledge graph is off';
-
-  @override
-  String get knowledgeGraphOffMessage =>
-      'This server isn\'t building a graph from your documents.';
-
-  @override
-  String get knowledgeGraphEmptyTitle => 'Nothing here yet';
-
-  @override
-  String get knowledgeGraphEmptyMessage =>
-      'As AURA reads your documents, the people, places and things in them show up here.';
-
-  @override
-  String knowledgeGraphMentions(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count mentions',
-      one: '1 mention',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String knowledgeGraphLinks(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count links',
-      one: '1 link',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String knowledgeGraphAliases(String names) {
-    return 'Also known as: $names';
-  }
-
-  @override
-  String knowledgeGraphSources(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'From $count documents',
-      one: 'From 1 document',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get knowledgeGraphNoRelations => 'No links to other things yet.';
-
-  @override
   String get chatPlanFeedbackAction => 'Request changes';
 
   @override
@@ -6355,125 +5297,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String lessonExpires(String date) {
     return 'Discarded on $date unless you approve it.';
-  }
-
-  @override
-  String get customAgentsTitle => 'Custom agents';
-
-  @override
-  String get customAgentsExplainer =>
-      'Your own versions of AURA\'s assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.';
-
-  @override
-  String get customAgentsEmpty => 'You have no custom agents yet.';
-
-  @override
-  String get customAgentNew => 'New agent';
-
-  @override
-  String get customAgentEditTitle => 'Edit agent';
-
-  @override
-  String get customAgentEdit => 'Edit';
-
-  @override
-  String get customAgentDuplicate => 'Duplicate';
-
-  @override
-  String get customAgentActions => 'Actions';
-
-  @override
-  String get customAgentName => 'Name';
-
-  @override
-  String get customAgentNameRequired => 'Give the agent a name.';
-
-  @override
-  String get customAgentNameTaken =>
-      'You already have an agent with this name.';
-
-  @override
-  String get customAgentDescription => 'Description';
-
-  @override
-  String get customAgentBase => 'Built on';
-
-  @override
-  String customAgentBuiltOn(String base) {
-    return 'Built on $base';
-  }
-
-  @override
-  String get customAgentInstruction => 'Instructions';
-
-  @override
-  String get customAgentInstructionHint =>
-      'For example: answer in short bullet points, and always cite the document you used.';
-
-  @override
-  String get customAgentRisk => 'Most sensitive data its tools may reach';
-
-  @override
-  String customAgentRiskSameAs(String base) {
-    return 'Same as $base';
-  }
-
-  @override
-  String customAgentToolsTitle(int on, int total) {
-    return 'Tools ($on of $total on)';
-  }
-
-  @override
-  String get customAgentToolsHint =>
-      'Switch off tools this agent should not use. It can only use tools its base agent has.';
-
-  @override
-  String get customAgentToolsAllOn => 'Turn all on';
-
-  @override
-  String get customAgentToolNotSetUp => 'Not set up on this server';
-
-  @override
-  String get customAgentToolNotPermitted => 'Not included in your plan or role';
-
-  @override
-  String customAgentToolsTooMany(int max) {
-    return 'An agent can keep at most $max tools. Switch more off.';
-  }
-
-  @override
-  String get riskCeilingPublic => 'Public information only';
-
-  @override
-  String get riskCeilingPersonal => 'Up to your personal data';
-
-  @override
-  String get riskCeilingConfidential => 'Up to confidential data';
-
-  @override
-  String get riskCeilingSystem => 'Up to system actions';
-
-  @override
-  String get customAgentSaved => 'Agent saved.';
-
-  @override
-  String get customAgentDuplicated => 'Agent duplicated.';
-
-  @override
-  String get customAgentDeleted => 'Agent deleted.';
-
-  @override
-  String customAgentDeleteTitle(String name) {
-    return 'Delete $name?';
-  }
-
-  @override
-  String get customAgentDeleteBody =>
-      'Chats that used it keep their messages. New messages in them go to the main assistant.';
-
-  @override
-  String customAgentLimit(int max) {
-    return 'You have $max agents, the most allowed. Delete one to add another.';
   }
 
   @override
@@ -9371,19 +8194,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringFolderUp => 'Up one folder';
 
   @override
-  String get modelsChecking => 'Checking whether AURA can be reached';
-
-  @override
-  String get modelsReachable => 'AURA can be reached';
-
-  @override
-  String get modelsUnreachable => 'AURA can\'t be reached right now';
-
-  @override
-  String get modelsUnreachableHelp =>
-      'Check your connection, then check again.';
-
-  @override
   String get markdownLinkTitle => 'Open this link?';
 
   @override
@@ -9871,17 +8681,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Live voice couldn\'t start. Check your connection and try again.';
 
   @override
-  String get automationsErrorGithubToken =>
-      'GitHub didn\'t accept the token. Check it and try again.';
-
-  @override
-  String get automationsErrorGithubNotFound =>
-      'GitHub couldn\'t find that repository, or the token can\'t see it.';
-
-  @override
-  String get automationsErrorTryAgain => 'Check your connection and try again.';
-
-  @override
   String editorQuickOpenShortcut(String shortcut) {
     return 'Quick open ($shortcut)';
   }
@@ -10052,9 +8851,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get inboxNotificationSettings => 'Notification settings';
-
-  @override
-  String get libraryTabAgents => 'Agents';
 
   @override
   String get settingsGroupHelp => 'Help';
@@ -10492,9 +9288,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get myFilesTitle => 'My files';
-
-  @override
   String myFilesStorage(String used, String allowed) {
     return '$used of $allowed used';
   }
@@ -10502,11 +9295,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String myFilesStorageUsed(String used) {
     return '$used used';
-  }
-
-  @override
-  String myFilesMonth(int files, int images, int videos) {
-    return 'This month: $files files, $images images, $videos videos made';
   }
 
   @override
@@ -12630,4 +11418,99 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get codePlaceGithub => 'GitHub';
+
+  @override
+  String get tasksNew => 'New task';
+
+  @override
+  String get tasksEdit => 'Edit task';
+
+  @override
+  String get tasksNoteLabel => 'Note (optional)';
+
+  @override
+  String get tasksDueDate => 'When it is due';
+
+  @override
+  String get tasksDueTime => 'Time';
+
+  @override
+  String get tasksAnyTime => 'Any time that day';
+
+  @override
+  String get tasksClearTime => 'Remove the time';
+
+  @override
+  String get tasksSaveFailed => 'The task wasn\'t saved. Try again.';
+
+  @override
+  String get tasksGroupOverdue => 'Overdue';
+
+  @override
+  String get tasksGroupToday => 'Today';
+
+  @override
+  String get tasksGroupThisWeek => 'This week';
+
+  @override
+  String get tasksGroupLater => 'Later';
+
+  @override
+  String get tasksGroupNoDate => 'No date';
+
+  @override
+  String get tasksGroupDone => 'Done';
+
+  @override
+  String get libraryTabFiles => 'Files';
+
+  @override
+  String get libraryTabDocuments => 'Documents';
+
+  @override
+  String get myFilesLead => 'What AURA made for you.';
+
+  @override
+  String myFilesFilterTooltip(String kind) {
+    return 'Show: $kind';
+  }
+
+  @override
+  String get libraryAddIntro =>
+      'AURA reads your documents when it answers you, in every chat.';
+
+  @override
+  String get libraryAddFile => 'Upload a file';
+
+  @override
+  String get libraryPasteText => 'Paste text';
+
+  @override
+  String get libraryPasteLabel => 'Text';
+
+  @override
+  String get libraryDocumentsLead =>
+      'Documents you added. AURA reads them when it answers you.';
+
+  @override
+  String get libraryDocumentsEmpty =>
+      'Add a PDF, a page or some text, and AURA will use it when it answers you.';
+
+  @override
+  String get libraryFindPassage => 'Find a passage';
+
+  @override
+  String get libraryDocumentPin => 'Read in every chat';
+
+  @override
+  String get libraryDocumentUnpin => 'Read only when needed';
+
+  @override
+  String get libraryDocumentAlwaysRead => 'Read in every chat';
+
+  @override
+  String get libraryDocumentTooLong => 'No room to read it in every chat';
+
+  @override
+  String get libraryDocumentHeldBack => 'Held back by the safety check';
 }

@@ -15,7 +15,7 @@ import 'package:aura_client/features/chat/presentation/widgets/chats_list_view.d
 import 'package:aura_client/features/generated_files/data/generated_files_repository.dart';
 import 'package:aura_client/features/generated_files/presentation/generated_file_actions.dart';
 import 'package:aura_client/features/generated_files/presentation/generated_file_card.dart' show GeneratedFileTile;
-import 'package:aura_client/features/hubs/presentation/library_hub_page.dart';
+import 'package:aura_client/features/library/presentation/library_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/app_search.dart';
@@ -195,7 +195,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           title: d.title,
           subtitle: l10n.searchFileAdded,
           time: d.createdAt == null ? null : when(d.createdAt!),
-          onTap: () => unawaited(context.push('${LibraryHubPage.path}?tab=knowledge')),
+          onTap: () => unawaited(context.push(LibraryTab.documents.location)),
         ),
     ];
     final taskRows = [

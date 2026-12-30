@@ -47,7 +47,6 @@ enum SettingsGroup {
             '/engineer-remote-control',
             '/engineer-daemon',
             '/github-connect',
-            '/automations',
             '/server-environment',
           ],
         SettingsGroup.help => const [],

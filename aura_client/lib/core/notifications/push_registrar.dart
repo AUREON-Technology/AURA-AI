@@ -145,7 +145,8 @@ String? routeForPush(PushOpen open) => switch (open.type) {
       'approval_needed' when open.sessionKind == 'agent_run' => InboxPage.path,
       'session_finished' || 'session_failed' || 'chat_reply' || 'approval_needed' => _sessionRoute(open),
       'plan_ready' || 'task_finished' => open.taskId.isEmpty ? _listRoute : _taskRoute(open),
-      'agent_paused' => '/custom-agents',
+      // Nothing in the app edits an agent now; the alert itself says what paused and why.
+      'agent_paused' => InboxPage.path,
       'test' => '/engineer-notifications',
       _ => null,
     };

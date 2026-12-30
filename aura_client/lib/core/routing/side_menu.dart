@@ -123,11 +123,11 @@ class AuraSideMenu extends ConsumerWidget {
                           // The tasks Copilot saves (owner decision F-8), with goals and life projects
                           // beside them until they go in step 6.
                           SideMenuItem(
-                            key: const ValueKey('side-menu-plan'),
+                            key: const ValueKey('side-menu-tasks'),
                             icon: Icons.check_circle_outline,
                             label: l10n.sideMenuTasks,
-                            selected: selected == AppDestination.plan,
-                            onTap: () => _go(context, AppDestination.plan.location),
+                            selected: selected == AppDestination.tasks,
+                            onTap: () => _go(context, AppDestination.tasks.location),
                           ),
                           SideMenuItem(
                             key: const ValueKey('side-menu-library'),

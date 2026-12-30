@@ -10,7 +10,7 @@ import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/presentation/open_conversation.dart';
 import 'package:aura_client/features/knowledge/domain/knowledge_document.dart';
-import 'package:aura_client/features/knowledge/presentation/knowledge_center_page.dart';
+import 'package:aura_client/features/library/presentation/library_page.dart';
 import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/notifications/notifications_client.dart';
@@ -91,7 +91,7 @@ void main() {
       tester.view.physicalSize = const Size(420, 2000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(_app(const KnowledgeCenterPage(), [
+      await tester.pumpWidget(_app(const LibraryPage(tab: LibraryTab.documents), [
         knowledgeViewModelProvider.overrideWith(() => knowledge = _Knowledge()),
       ]));
       await tester.pumpAndSettle();
@@ -99,7 +99,10 @@ void main() {
 
     testWidgets('a deleted one can be taken back, and goes once the window closes', (tester) async {
       await pump(tester);
-      await tester.tap(find.byIcon(Icons.delete_outline).first);
+      await tester.tap(find.byKey(const ValueKey('library-document-menu-d1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.commonDelete));
+      await tester.pumpAndSettle(const Duration(milliseconds: 50), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
       await _step(tester);
       expect(find.text('Lease'), findsNothing);
       expect(knowledge.removed, isEmpty);
@@ -107,7 +110,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Lease'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.delete_outline).first);
+      await tester.tap(find.byKey(const ValueKey('library-document-menu-d1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_en.commonDelete));
+      await tester.pumpAndSettle(const Duration(milliseconds: 50), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2));
       await _step(tester);
       expect(find.text(_en.knowledgeDocumentDeleted), findsOneWidget);
       await tester.pump(const Duration(seconds: 10));
@@ -118,10 +124,13 @@ void main() {
 
     testWidgets('a pasted text stays until it is stored', (tester) async {
       await pump(tester);
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(0), 'Notes');
-      await tester.enterText(fields.at(1), 'A long pasted text');
-      final save = find.byType(AuraButton).first;
+      await tester.tap(find.byKey(const ValueKey('library-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-document-text')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('add-document-title')), 'Notes');
+      await tester.enterText(find.byKey(const ValueKey('add-document-content')), 'A long pasted text');
+      final save = find.byKey(const ValueKey('add-document-save'));
       await tester.tap(save);
       await tester.pump();
       expect(tester.widget<AuraButton>(save).loading, isTrue);
@@ -136,8 +145,7 @@ void main() {
       knowledge.storing!.complete(true);
       await tester.pumpAndSettle();
       expect(knowledge.saved, ['A long pasted text', 'A long pasted text']);
-      expect(find.text('A long pasted text'), findsNothing);
-      expect(find.text('Notes'), findsNothing);
+      expect(find.byKey(const ValueKey('add-document-sheet')), findsNothing);
     });
   });
 

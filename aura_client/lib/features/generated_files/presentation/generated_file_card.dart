@@ -249,8 +249,8 @@ class AiMadeBadge extends StatelessWidget {
 
 /// The server's preview picture of a file, filling its box; a plain icon while it loads or when
 /// there is none.
-class _PreviewPicture extends ConsumerWidget {
-  const _PreviewPicture({required this.file});
+class GeneratedFilePicture extends ConsumerWidget {
+  const GeneratedFilePicture({super.key, required this.file});
 
   final GeneratedFile file;
 
@@ -307,7 +307,7 @@ class _ImageBody extends ConsumerWidget {
                 child: InkWell(
                   key: ValueKey('generated-file-picture-${file.id}'),
                   onTap: () => openGeneratedFile(context, ref, file, onMakeAnother: onMakeAnother),
-                  child: _PreviewPicture(file: file),
+                  child: GeneratedFilePicture(file: file),
                 ),
               ),
             ),
@@ -432,7 +432,7 @@ class _VideoBodyState extends ConsumerState<_VideoBody> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (controller != null) VideoPlayer(controller) else _PreviewPicture(file: file),
+              if (controller != null) VideoPlayer(controller) else GeneratedFilePicture(file: file),
               Center(
                 child: _loading
                     ? const CircularProgressIndicator()

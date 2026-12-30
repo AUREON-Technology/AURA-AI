@@ -12,10 +12,8 @@ import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/database/database_provider.dart';
-import 'package:aura_client/core/insights/insights_client.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
-import 'package:aura_client/features/automations/data/automation_repository.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/engineering/data/github_integration_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,9 +55,6 @@ ProviderContainer _scope(http.Client httpClient, {Duration? timeout}) {
         (ref) => timeout == null
             ? AuraApiClient(ref, httpClient: httpClient)
             : AuraApiClient(ref, httpClient: httpClient, timeout: timeout, healthTimeout: timeout),
-      ),
-      insightsClientProvider.overrideWith(
-        (ref) => InsightsClient(ref, httpClient: httpClient, timezone: () async => null),
       ),
       engineerWorkspacesClientProvider.overrideWith(
         (ref) => EngineerWorkspacesClient(ref, httpClient: httpClient),
@@ -153,21 +148,6 @@ void main() {
           .timeout(const Duration(seconds: 5), onTimeout: () => fail('probe hung'));
       expect(ok, isFalse);
       expect(container.read(aiRouterStatusProvider).isOffline, isTrue);
-    });
-  });
-
-  group('INT-023: insight dismiss', () {
-    test('retries once on 401 and reports success', () async {
-      final server = _FirstCallUnauthorized((_) => http.Response('{"status":"dismissed"}', 200));
-      final container = _scope(server.client());
-      expect(await container.read(insightsClientProvider).dismiss('i-1'), isTrue);
-      _expectAuthenticatedRetry(server.requests);
-      expect(server.requests.last.url.path, '/api/v3/insights/i-1/dismiss');
-    });
-
-    test('a failed dismiss is reported, not swallowed', () async {
-      final container = _scope(MockClient((_) async => http.Response('nope', 500)));
-      expect(await container.read(insightsClientProvider).dismiss('i-1'), isFalse);
     });
   });
 
@@ -274,37 +254,6 @@ void main() {
       expect(pending.add(image(80), limits), AttachRejection.totalTooLarge);
       expect(pending.add(image(70), limits), isNull);
       expect(container.read(pendingChatImagesProvider('c1')), hasLength(2));
-    });
-  });
-
-  group('INT-018: automation results parse defensively', () {
-    test('wrong types do not throw', () {
-      final result = EmailAnalysisResult.fromMap({
-        'category': 7,
-        'summary': null,
-        'urgency': ['high'],
-        'action_items': ['Revise', {'title': 3, 'due_date': 20261120}, 9],
-        'should_create_event': 'true',
-        'event_title': 12,
-        'event_start': 1763600000,
-        'event_end': '2026-11-20T11:00:00',
-      });
-      expect(result.category, 'General');
-      expect(result.summary, '');
-      expect(result.urgency, 'low');
-      expect(result.actionItems.map((i) => i.title), ['Revise', '3']);
-      expect(result.actionItems[1].dueDate, isNull);
-      expect(result.shouldCreateEvent, isTrue);
-      expect(result.eventTitle, '12');
-      expect(result.eventStart, isNull);
-      expect(result.eventEnd, DateTime(2026, 11, 20, 11));
-    });
-
-    test('issue subtasks tolerate a single string', () {
-      final result = GitHubIssueResult.fromMap(
-          {'summary': 's', 'subtasks': 'one thing', 'complexity': 2});
-      expect(result.subtasks, ['one thing']);
-      expect(result.complexity, 'medium');
     });
   });
 }

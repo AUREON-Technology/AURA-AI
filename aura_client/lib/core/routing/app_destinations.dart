@@ -6,7 +6,7 @@ import 'router.dart' show ShellLayout;
 enum AppDestination {
   chats('/chat'),
   code('/engineer-history'),
-  plan('/planner'),
+  tasks('/tasks'),
   library('/library'),
   inbox('/inbox'),
   settings('/settings');
@@ -20,11 +20,9 @@ enum AppDestination {
 /// The destinations Ctrl+1, Ctrl+2 and Ctrl+3 open: Chats, Code and Settings.
 const appShortcutDestinations = [AppDestination.chats, AppDestination.code, AppDestination.settings];
 
-/// The pages Tasks gathers under its tabs, by their own addresses.
-const _planRoots = ['/planner', '/tasks', '/goals', '/projects'];
+const _tasksRoots = ['/tasks'];
 
-/// The pages Library gathers under its tabs, by their own addresses.
-const _libraryRoots = ['/library', '/knowledge', '/custom-agents', '/tools', '/files'];
+const _libraryRoots = ['/library'];
 
 /// Notifications. What was approved and refused is a page of Settings > Permissions.
 const _inboxRoots = ['/inbox'];
@@ -38,7 +36,7 @@ AppDestination appDestinationFor(Uri uri) {
   // The search opens from the chats' menu.
   if (path.startsWith('/chat') || path == '/search') return AppDestination.chats;
   if (ShellLayout.isEngineerPath(path) && !ShellLayout.isOpenedFromSettings(uri)) return AppDestination.code;
-  if (_planRoots.any(under)) return AppDestination.plan;
+  if (_tasksRoots.any(under)) return AppDestination.tasks;
   if (_libraryRoots.any(under)) return AppDestination.library;
   return AppDestination.settings;
 }
@@ -47,5 +45,5 @@ AppDestination appDestinationFor(Uri uri) {
 /// in a column of their own rather than beside the Settings menu.
 bool isMenuHubPath(String path) {
   bool under(String root) => path == root || path.startsWith('$root/');
-  return ['/search', ..._inboxRoots, ..._planRoots, ..._libraryRoots].any(under);
+  return ['/search', ..._inboxRoots, ..._tasksRoots, ..._libraryRoots].any(under);
 }

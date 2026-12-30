@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/features/knowledge/presentation/knowledge_center_page.dart'
+import 'package:aura_client/features/knowledge/presentation/add_document_sheet.dart'
     show kKnowledgeUploadExtensions;
 import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';

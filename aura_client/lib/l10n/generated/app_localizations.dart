@@ -218,120 +218,6 @@ abstract class AppLocalizations {
   /// **'Only the latest {count} messages fit in a shared chat, so the {omitted} older ones won\'t be included.'**
   String shareTruncatedOlder(int count, int omitted);
 
-  /// Today screen header, shown before noon
-  ///
-  /// In en, this message translates to:
-  /// **'Good morning'**
-  String get greetingMorning;
-
-  /// Today screen header, shown 12pm-6pm
-  ///
-  /// In en, this message translates to:
-  /// **'Good afternoon'**
-  String get greetingAfternoon;
-
-  /// Today screen header, shown after 6pm
-  ///
-  /// In en, this message translates to:
-  /// **'Good evening'**
-  String get greetingEvening;
-
-  /// Placeholder text in the Today screen's AI capture bar
-  ///
-  /// In en, this message translates to:
-  /// **'Ask AURA anything, or capture a task…'**
-  String get captureBarHint;
-
-  /// Section header for the unified tasks+events list
-  ///
-  /// In en, this message translates to:
-  /// **'Due today'**
-  String get dueToday;
-
-  /// Link to see the full task list
-  ///
-  /// In en, this message translates to:
-  /// **'View all'**
-  String get viewAll;
-
-  /// Empty state title for the due-today list
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing due today'**
-  String get nothingDueToday;
-
-  /// Empty state subtitle for the due-today list
-  ///
-  /// In en, this message translates to:
-  /// **'You\'re all caught up.'**
-  String get allCaughtUp;
-
-  /// Error state for the due-today list
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t load today\'s items'**
-  String get couldNotLoadDueToday;
-
-  /// Stat tile label
-  ///
-  /// In en, this message translates to:
-  /// **'Active tasks'**
-  String get activeTasks;
-
-  /// Stat tile label
-  ///
-  /// In en, this message translates to:
-  /// **'Water today'**
-  String get waterToday;
-
-  /// Stat tile label
-  ///
-  /// In en, this message translates to:
-  /// **'Spent this period'**
-  String get spentThisPeriod;
-
-  /// Section header for the system status card
-  ///
-  /// In en, this message translates to:
-  /// **'AI system status'**
-  String get aiSystemStatus;
-
-  /// Status row label for backend reachability
-  ///
-  /// In en, this message translates to:
-  /// **'AURA AI service'**
-  String get serverInference;
-
-  /// Status value when the AI service is reachable
-  ///
-  /// In en, this message translates to:
-  /// **'Ready'**
-  String get statusReady;
-
-  /// Status value when the on-device model failed to load
-  ///
-  /// In en, this message translates to:
-  /// **'Unavailable'**
-  String get statusUnavailable;
-
-  /// Status row label
-  ///
-  /// In en, this message translates to:
-  /// **'Local data'**
-  String get localData;
-
-  /// Status row value describing local storage encryption
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypted (AES-256-GCM)'**
-  String get encryptedAesGcm;
-
-  /// Icon button tooltip for the You destination
-  ///
-  /// In en, this message translates to:
-  /// **'You'**
-  String get settingsTooltip;
-
   /// Bottom navigation label
   ///
   /// In en, this message translates to:
@@ -356,41 +242,17 @@ abstract class AppLocalizations {
   /// **'You'**
   String get navYou;
 
-  /// Life Hub screen title
-  ///
-  /// In en, this message translates to:
-  /// **'Life Hub'**
-  String get lifeHubTitle;
-
   /// You screen title
   ///
   /// In en, this message translates to:
   /// **'You'**
   String get youTitle;
 
-  /// Knowledge library title
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge'**
-  String get knowledgeTitle;
-
-  /// Feedback screen title
-  ///
-  /// In en, this message translates to:
-  /// **'Feedback'**
-  String get feedbackTitle;
-
   /// Appearance screen title
   ///
   /// In en, this message translates to:
   /// **'Appearance'**
   String get appearanceTitle;
-
-  /// Engine status screen title
-  ///
-  /// In en, this message translates to:
-  /// **'Engine status'**
-  String get engineStatusTitle;
 
   /// Onboarding next button
   ///
@@ -541,18 +403,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect your own GitHub account'**
   String get settingsGithubSubtitle;
-
-  /// You screen row title
-  ///
-  /// In en, this message translates to:
-  /// **'Automations'**
-  String get settingsAutomationsTitle;
-
-  /// You screen row subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Gmail, GitHub, and Drive helpers'**
-  String get settingsAutomationsSubtitle;
 
   /// Desktop IDE toggle title
   ///
@@ -1088,36 +938,6 @@ abstract class AppLocalizations {
   /// **'Thanks — feedback sent.'**
   String get chatFeedbackSent;
 
-  /// Memory bank dialog title
-  ///
-  /// In en, this message translates to:
-  /// **'User Memory Bank'**
-  String get memoryBankTitle;
-
-  /// Memory bank dialog explainer
-  ///
-  /// In en, this message translates to:
-  /// **'These are facts and preferences AURA has learned about you. They are injected as system prompts to personalize reasoning.'**
-  String get memoryBankExplainer;
-
-  /// Memory bank add field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Add a custom fact manually...'**
-  String get memoryBankAddHint;
-
-  /// Memory bank empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No memories stored yet. AURA extracts them automatically from conversations, or you can add one above.'**
-  String get memoryBankEmpty;
-
-  /// Memory bank delete button tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Delete memory'**
-  String get memoryBankDelete;
-
   /// Connection error card title
   ///
   /// In en, this message translates to:
@@ -1322,12 +1142,6 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get refresh;
 
-  /// Tooltip of a date-picker button
-  ///
-  /// In en, this message translates to:
-  /// **'Change date'**
-  String get changeDate;
-
   /// Tooltip of the button that removes a task due date
   ///
   /// In en, this message translates to:
@@ -1381,48 +1195,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Arabic live voice isn\'t available on this server yet, so this session continues in English.'**
   String get voiceLiveArabicUnavailable;
-
-  /// Add event dialog: start time picker tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Change start time'**
-  String get eventChangeStart;
-
-  /// Add event dialog: end time picker tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Change end time'**
-  String get eventChangeEnd;
-
-  /// Calendar: add event button tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Add event'**
-  String get eventAdd;
-
-  /// Calendar: delete event button tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Delete event'**
-  String get eventDelete;
-
-  /// Calendar month navigation tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Previous month'**
-  String get calendarPreviousMonth;
-
-  /// Calendar month navigation tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Next month'**
-  String get calendarNextMonth;
-
-  /// GitHub automation: import subtask button tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Import as coding task'**
-  String get githubImportSubtask;
 
   /// Chat sidebar section header
   ///
@@ -1562,12 +1334,6 @@ abstract class AppLocalizations {
   /// **'Delete'**
   String get commonDelete;
 
-  /// Generic button: edit an item
-  ///
-  /// In en, this message translates to:
-  /// **'Edit'**
-  String get commonEdit;
-
   /// Generic button: add an item
   ///
   /// In en, this message translates to:
@@ -1664,210 +1430,6 @@ abstract class AppLocalizations {
   /// **'No'**
   String get commonNo;
 
-  /// Health page: title
-  ///
-  /// In en, this message translates to:
-  /// **'Health Monitor'**
-  String get healthPageTitle;
-
-  /// Health page: subtitle under the title
-  ///
-  /// In en, this message translates to:
-  /// **'Track fitness parameters, log water, sleep, and review logs'**
-  String get healthPageSubtitle;
-
-  /// Health dashboard: daily goals card heading
-  ///
-  /// In en, this message translates to:
-  /// **'Daily Goals Progress'**
-  String get healthDailyGoalsTitle;
-
-  /// Health dashboard: badge with today's logged weight
-  ///
-  /// In en, this message translates to:
-  /// **'Weight: {weight} kg'**
-  String healthWeightBadge(String weight);
-
-  /// Health dashboard: water progress bar title
-  ///
-  /// In en, this message translates to:
-  /// **'Water Intake'**
-  String get healthWaterIntake;
-
-  /// Health dashboard: millilitre unit after water amounts
-  ///
-  /// In en, this message translates to:
-  /// **'ml'**
-  String get healthUnitMl;
-
-  /// Health dashboard: sleep progress bar title
-  ///
-  /// In en, this message translates to:
-  /// **'Sleep Duration'**
-  String get healthSleepDuration;
-
-  /// Health dashboard: minutes unit after sleep/exercise amounts
-  ///
-  /// In en, this message translates to:
-  /// **'mins'**
-  String get healthUnitMins;
-
-  /// Health dashboard: sleep hours logged out of the 8-hour goal
-  ///
-  /// In en, this message translates to:
-  /// **'{hours} / 8.0 hrs'**
-  String healthSleepHoursProgress(String hours);
-
-  /// Health dashboard: exercise progress bar title
-  ///
-  /// In en, this message translates to:
-  /// **'Exercise Duration'**
-  String get healthExerciseDuration;
-
-  /// Health dashboard: calories progress bar title
-  ///
-  /// In en, this message translates to:
-  /// **'Calories Consumed'**
-  String get healthCaloriesConsumed;
-
-  /// Health dashboard: kilocalorie unit after calorie amounts
-  ///
-  /// In en, this message translates to:
-  /// **'kcal'**
-  String get healthUnitKcal;
-
-  /// Health dashboard: quick logging card heading
-  ///
-  /// In en, this message translates to:
-  /// **'Quick Logger Panel'**
-  String get healthQuickLoggerTitle;
-
-  /// Health dashboard: button that logs 250 ml of water
-  ///
-  /// In en, this message translates to:
-  /// **'+250ml Water'**
-  String get healthAddWater250;
-
-  /// Health dashboard: button that logs 500 ml of water
-  ///
-  /// In en, this message translates to:
-  /// **'+500ml Water'**
-  String get healthAddWater500;
-
-  /// Health log dialog title: sleep
-  ///
-  /// In en, this message translates to:
-  /// **'Log Sleep Duration'**
-  String get healthLogSleepTitle;
-
-  /// Health log dialog: sleep minutes field label
-  ///
-  /// In en, this message translates to:
-  /// **'Sleep Minutes'**
-  String get healthSleepMinutesLabel;
-
-  /// Health log dialog: sleep minutes field hint
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. 480 for 8 hours'**
-  String get healthSleepMinutesHint;
-
-  /// Health dashboard: button opening the sleep log dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Log Sleep'**
-  String get healthLogSleep;
-
-  /// Health log dialog title: exercise
-  ///
-  /// In en, this message translates to:
-  /// **'Log Exercise Duration'**
-  String get healthLogExerciseTitle;
-
-  /// Health log dialog: exercise minutes field label
-  ///
-  /// In en, this message translates to:
-  /// **'Exercise Minutes'**
-  String get healthExerciseMinutesLabel;
-
-  /// Health log dialog: example value hint in a numeric field
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. {example}'**
-  String healthExampleHint(String example);
-
-  /// Health dashboard: button opening the exercise log dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Log Exercise'**
-  String get healthLogExercise;
-
-  /// Health log dialog title: calories
-  ///
-  /// In en, this message translates to:
-  /// **'Log Calories'**
-  String get healthLogCaloriesTitle;
-
-  /// Health log dialog: calories field label
-  ///
-  /// In en, this message translates to:
-  /// **'Kcal Consumed'**
-  String get healthKcalConsumedLabel;
-
-  /// Health dashboard: button opening the calories log dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Log Calories'**
-  String get healthLogCalories;
-
-  /// Health log dialog title: weight
-  ///
-  /// In en, this message translates to:
-  /// **'Log Current Weight'**
-  String get healthLogWeightTitle;
-
-  /// Health log dialog: weight field label
-  ///
-  /// In en, this message translates to:
-  /// **'Weight (kg)'**
-  String get healthWeightKgLabel;
-
-  /// Health dashboard: button opening the weight log dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Log Weight'**
-  String get healthLogWeight;
-
-  /// Health trend charts: card heading
-  ///
-  /// In en, this message translates to:
-  /// **'Weekly Health Trends'**
-  String get healthWeeklyTrendsTitle;
-
-  /// Health trend charts: empty state
-  ///
-  /// In en, this message translates to:
-  /// **'Log metrics to populate weekly graphs'**
-  String get healthWeeklyTrendsEmpty;
-
-  /// Health trend charts: water bar chart caption
-  ///
-  /// In en, this message translates to:
-  /// **'Water Intake (ml)'**
-  String get healthWaterChartTitle;
-
-  /// Health trend charts: weight line chart caption
-  ///
-  /// In en, this message translates to:
-  /// **'Weight Trends (kg)'**
-  String get healthWeightChartTitle;
-
-  /// Health trend charts: weight chart empty state
-  ///
-  /// In en, this message translates to:
-  /// **'Log weight to display trend line'**
-  String get healthWeightChartEmpty;
-
   /// Knowledge page: snackbar when a picked PDF has no readable bytes
   ///
   /// In en, this message translates to:
@@ -1885,12 +1447,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Title'**
   String get knowledgeTitleLabel;
-
-  /// Knowledge page: document content field label
-  ///
-  /// In en, this message translates to:
-  /// **'Content'**
-  String get knowledgeContentLabel;
 
   /// Knowledge page: snackbar when saving with an empty title or content
   ///
@@ -1937,50 +1493,8 @@ abstract class AppLocalizations {
   /// Knowledge page: search returned no results
   ///
   /// In en, this message translates to:
-  /// **'Searched your library — nothing relevant turned up.'**
+  /// **'Nothing in your documents matches that.'**
   String get knowledgeSearchEmpty;
-
-  /// Knowledge page: heading of the pinned-context (CAG) card
-  ///
-  /// In en, this message translates to:
-  /// **'Always in context (CAG)'**
-  String get knowledgeCagTitle;
-
-  /// Knowledge page: CAG token budget used out of total
-  ///
-  /// In en, this message translates to:
-  /// **'Budget {tokens} / {budget} tokens'**
-  String knowledgeCagBudget(int tokens, int budget);
-
-  /// Knowledge page: appended to the CAG budget line when no document is pinned
-  ///
-  /// In en, this message translates to:
-  /// **'nothing pinned yet'**
-  String get knowledgeCagNothingPinned;
-
-  /// Knowledge page: CAG document entry that comes from the shared handbook
-  ///
-  /// In en, this message translates to:
-  /// **'handbook'**
-  String get knowledgeCagHandbook;
-
-  /// Knowledge page: CAG document entry that belongs to the user
-  ///
-  /// In en, this message translates to:
-  /// **'yours'**
-  String get knowledgeCagYours;
-
-  /// Knowledge page: token count of one pinned CAG document
-  ///
-  /// In en, this message translates to:
-  /// **'{tokens} tok'**
-  String knowledgeCagDocTokens(String tokens);
-
-  /// Knowledge page: heading above the document list
-  ///
-  /// In en, this message translates to:
-  /// **'Library'**
-  String get knowledgeLibrary;
 
   /// Knowledge page: error state title when the document list fails
   ///
@@ -1993,30 +1507,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No documents yet'**
   String get knowledgeEmptyTitle;
-
-  /// Knowledge page: empty library message
-  ///
-  /// In en, this message translates to:
-  /// **'Save a title and some text to build your library.'**
-  String get knowledgeEmptyMessage;
-
-  /// Knowledge page: document subtitle tag when pinned to CAG
-  ///
-  /// In en, this message translates to:
-  /// **'Always in context'**
-  String get knowledgeAlwaysInContext;
-
-  /// Knowledge page: tooltip to unpin a document from CAG
-  ///
-  /// In en, this message translates to:
-  /// **'Remove from always-in-context'**
-  String get knowledgeUnpinTooltip;
-
-  /// Knowledge page: tooltip to pin a document to CAG
-  ///
-  /// In en, this message translates to:
-  /// **'Keep always in context'**
-  String get knowledgePinTooltip;
 
   /// Knowledge page: message when ingesting a typed document fails
   ///
@@ -2066,126 +1556,6 @@ abstract class AppLocalizations {
   /// **'Aura User'**
   String get goalsDefaultUserName;
 
-  /// Goals page: title
-  ///
-  /// In en, this message translates to:
-  /// **'Goals'**
-  String get goalsPageTitle;
-
-  /// Goals page: subtitle under the title
-  ///
-  /// In en, this message translates to:
-  /// **'Track your aspirations and progress'**
-  String get goalsPageSubtitle;
-
-  /// Goals page: button that opens the create-goal dialog
-  ///
-  /// In en, this message translates to:
-  /// **'New Goal'**
-  String get goalsNewGoal;
-
-  /// Goals page: empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No goals yet'**
-  String get goalsEmptyTitle;
-
-  /// Goals page: empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Create your first goal to get started'**
-  String get goalsEmptyMessage;
-
-  /// Create-goal dialog: title
-  ///
-  /// In en, this message translates to:
-  /// **'Create Goal'**
-  String get goalsCreateGoalTitle;
-
-  /// Create-goal dialog: required title field label
-  ///
-  /// In en, this message translates to:
-  /// **'Title *'**
-  String get goalsTitleRequiredLabel;
-
-  /// Create-goal dialog: description field label
-  ///
-  /// In en, this message translates to:
-  /// **'Description'**
-  String get goalsDescriptionLabel;
-
-  /// Create-goal dialog: status dropdown label
-  ///
-  /// In en, this message translates to:
-  /// **'Status'**
-  String get goalsStatusLabel;
-
-  /// Create-goal dialog: priority dropdown label
-  ///
-  /// In en, this message translates to:
-  /// **'Priority'**
-  String get goalsPriorityLabel;
-
-  /// Create-goal dialog: target date row before a date is picked
-  ///
-  /// In en, this message translates to:
-  /// **'Set target date (optional)'**
-  String get goalsSetTargetDate;
-
-  /// Goals: target date of a goal (dialog row and goal card)
-  ///
-  /// In en, this message translates to:
-  /// **'Target: {date}'**
-  String goalsTargetDate(String date);
-
-  /// Create-goal dialog: progress slider caption
-  ///
-  /// In en, this message translates to:
-  /// **'Progress: {percent}%'**
-  String goalsProgressPercent(int percent);
-
-  /// Create-goal dialog: confirm button
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get goalsCreate;
-
-  /// Goal status value: active (dropdown item and card chip)
-  ///
-  /// In en, this message translates to:
-  /// **'active'**
-  String get goalsStatusActive;
-
-  /// Goal status value: achieved (dropdown item and card chip)
-  ///
-  /// In en, this message translates to:
-  /// **'achieved'**
-  String get goalsStatusAchieved;
-
-  /// Goal status value: abandoned (dropdown item and card chip)
-  ///
-  /// In en, this message translates to:
-  /// **'abandoned'**
-  String get goalsStatusAbandoned;
-
-  /// Goal priority value: low (dropdown item and card chip)
-  ///
-  /// In en, this message translates to:
-  /// **'low'**
-  String get goalsPriorityLow;
-
-  /// Goal priority value: medium (dropdown item and card chip)
-  ///
-  /// In en, this message translates to:
-  /// **'medium'**
-  String get goalsPriorityMedium;
-
-  /// Goal priority value: high (dropdown item and card chip)
-  ///
-  /// In en, this message translates to:
-  /// **'high'**
-  String get goalsPriorityHigh;
-
   /// Tasks page: greeting above the user's name
   ///
   /// In en, this message translates to:
@@ -2197,66 +1567,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Aura User'**
   String get tasksDefaultUserName;
-
-  /// Tasks page: title
-  ///
-  /// In en, this message translates to:
-  /// **'Task Workspace'**
-  String get tasksPageTitle;
-
-  /// Tasks page: subtitle under the title
-  ///
-  /// In en, this message translates to:
-  /// **'Prioritize and manage your goals'**
-  String get tasksPageSubtitle;
-
-  /// Tasks page: tooltip of the button that opens the sync log sheet
-  ///
-  /// In en, this message translates to:
-  /// **'View Sync Logs'**
-  String get tasksViewSyncLogs;
-
-  /// Tasks page: shown while Google Tasks sync runs
-  ///
-  /// In en, this message translates to:
-  /// **'Syncing...'**
-  String get tasksSyncing;
-
-  /// Tasks page: snackbar after a sync with errors
-  ///
-  /// In en, this message translates to:
-  /// **'Tasks sync encountered errors.'**
-  String get tasksSyncFailed;
-
-  /// Tasks page: snackbar after a successful sync
-  ///
-  /// In en, this message translates to:
-  /// **'Google Tasks sync completed successfully!'**
-  String get tasksSyncSucceeded;
-
-  /// Tasks page: button that syncs with Google Tasks
-  ///
-  /// In en, this message translates to:
-  /// **'Sync Tasks'**
-  String get tasksSyncButton;
-
-  /// Tasks page: button that opens the add-task dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Add Task'**
-  String get tasksAddTask;
-
-  /// Add-task dialog: title
-  ///
-  /// In en, this message translates to:
-  /// **'Add New Task'**
-  String get tasksAddNewTaskTitle;
-
-  /// Add-task dialog: title field label
-  ///
-  /// In en, this message translates to:
-  /// **'Task Title'**
-  String get tasksTitleLabel;
 
   /// Add-task dialog: title field hint
   ///
@@ -2270,263 +1580,29 @@ abstract class AppLocalizations {
   /// **'Please enter a title'**
   String get tasksTitleRequired;
 
-  /// Add-task dialog: description field label
-  ///
-  /// In en, this message translates to:
-  /// **'Description'**
-  String get tasksDescriptionLabel;
-
-  /// Add-task dialog: description field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Add details (optional)'**
-  String get tasksDescriptionHint;
-
-  /// Add-task dialog: category dropdown label
-  ///
-  /// In en, this message translates to:
-  /// **'Category'**
-  String get tasksCategoryLabel;
-
-  /// Add-task dialog: priority dropdown label
-  ///
-  /// In en, this message translates to:
-  /// **'Priority'**
-  String get tasksPriorityLabel;
-
   /// Add-task dialog: due date row before a date is picked
   ///
   /// In en, this message translates to:
   /// **'No Due Date Selected'**
   String get tasksNoDueDate;
 
-  /// Add-task dialog: confirm button
-  ///
-  /// In en, this message translates to:
-  /// **'Save Task'**
-  String get tasksSaveTask;
-
-  /// Task category filter chip: all categories
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get tasksCategoryAll;
-
-  /// Task category: personal (filter chip; upper-cased in the dialog and card)
-  ///
-  /// In en, this message translates to:
-  /// **'Personal'**
-  String get tasksCategoryPersonal;
-
-  /// Task category: academic (filter chip; upper-cased in the dialog and card)
-  ///
-  /// In en, this message translates to:
-  /// **'Academic'**
-  String get tasksCategoryAcademic;
-
-  /// Task category: client (filter chip; upper-cased in the dialog and card)
-  ///
-  /// In en, this message translates to:
-  /// **'Client'**
-  String get tasksCategoryClient;
-
-  /// Task category: project (filter chip; upper-cased in the dialog and card)
-  ///
-  /// In en, this message translates to:
-  /// **'Project'**
-  String get tasksCategoryProject;
-
-  /// Task priority: low (upper-cased in the dialog and card)
-  ///
-  /// In en, this message translates to:
-  /// **'Low'**
-  String get tasksPriorityLow;
-
-  /// Task priority: medium (upper-cased in the dialog and card)
-  ///
-  /// In en, this message translates to:
-  /// **'Medium'**
-  String get tasksPriorityMedium;
-
-  /// Task priority: high (upper-cased in the dialog and card)
-  ///
-  /// In en, this message translates to:
-  /// **'High'**
-  String get tasksPriorityHigh;
-
   /// Tasks page: empty state title
   ///
   /// In en, this message translates to:
-  /// **'All caught up!'**
+  /// **'No tasks yet'**
   String get tasksEmptyTitle;
 
   /// Tasks page: empty state message
   ///
   /// In en, this message translates to:
-  /// **'Enjoy your day or create a new task to stay organized.'**
+  /// **'Add one here, or ask AURA to add it in a chat.'**
   String get tasksEmptyMessage;
-
-  /// Sync log sheet: title
-  ///
-  /// In en, this message translates to:
-  /// **'Tasks Sync Activity Log'**
-  String get tasksSyncLogTitle;
-
-  /// Sync log sheet: empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No logs recorded yet. Press sync to begin.'**
-  String get tasksSyncLogEmpty;
-
-  /// Task card: delete button tooltip
-  ///
-  /// In en, this message translates to:
-  /// **'Delete task'**
-  String get tasksDeleteTask;
 
   /// Task card: snackbar after deleting a task (with Undo)
   ///
   /// In en, this message translates to:
   /// **'Task deleted'**
   String get tasksTaskDeleted;
-
-  /// Calendar page: snackbar after a sync with errors
-  ///
-  /// In en, this message translates to:
-  /// **'Calendar sync encountered errors.'**
-  String get calendarSyncFailed;
-
-  /// Calendar page: snackbar after a successful sync
-  ///
-  /// In en, this message translates to:
-  /// **'Google Calendar sync completed successfully!'**
-  String get calendarSyncSucceeded;
-
-  /// Calendar page: title
-  ///
-  /// In en, this message translates to:
-  /// **'Calendar'**
-  String get calendarPageTitle;
-
-  /// Calendar page: subtitle under the title
-  ///
-  /// In en, this message translates to:
-  /// **'Manage local schedules and sync with Google'**
-  String get calendarPageSubtitle;
-
-  /// Calendar page: tooltip of the button that opens the sync log sheet
-  ///
-  /// In en, this message translates to:
-  /// **'View Sync Logs'**
-  String get calendarViewSyncLogs;
-
-  /// Calendar page: shown while Google Calendar sync runs
-  ///
-  /// In en, this message translates to:
-  /// **'Syncing...'**
-  String get calendarSyncing;
-
-  /// Calendar page: button that syncs with Google Calendar
-  ///
-  /// In en, this message translates to:
-  /// **'Sync Calendar'**
-  String get calendarSyncButton;
-
-  /// Calendar sync log sheet: title
-  ///
-  /// In en, this message translates to:
-  /// **'Sync Activity Log'**
-  String get calendarSyncLogTitle;
-
-  /// Calendar sync log sheet: empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No logs recorded yet. Press sync to begin.'**
-  String get calendarSyncLogEmpty;
-
-  /// Add-event dialog: title
-  ///
-  /// In en, this message translates to:
-  /// **'Create Calendar Event'**
-  String get calendarCreateEventTitle;
-
-  /// Add-event dialog: title field label
-  ///
-  /// In en, this message translates to:
-  /// **'Event Title'**
-  String get calendarEventTitleLabel;
-
-  /// Add-event dialog: title field hint
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. Team Standup'**
-  String get calendarEventTitleHint;
-
-  /// Add-event dialog: description field label
-  ///
-  /// In en, this message translates to:
-  /// **'Description (Optional)'**
-  String get calendarEventDescriptionLabel;
-
-  /// Add-event dialog: description field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Enter event details'**
-  String get calendarEventDescriptionHint;
-
-  /// Add-event dialog: start time row title
-  ///
-  /// In en, this message translates to:
-  /// **'Start Time'**
-  String get calendarStartTime;
-
-  /// Add-event dialog: end time row title
-  ///
-  /// In en, this message translates to:
-  /// **'End Time'**
-  String get calendarEndTime;
-
-  /// Add-event dialog: snackbar after creating an event
-  ///
-  /// In en, this message translates to:
-  /// **'Event created successfully!'**
-  String get calendarEventCreated;
-
-  /// Add-event dialog: confirm button
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get calendarCreate;
-
-  /// Calendar schedule panel: empty state for the selected day
-  ///
-  /// In en, this message translates to:
-  /// **'No events scheduled for today'**
-  String get calendarNoEvents;
-
-  /// Calendar schedule panel: tag on events synced with Google Calendar
-  ///
-  /// In en, this message translates to:
-  /// **'Cloud Synced'**
-  String get calendarCloudSynced;
-
-  /// Delete-event confirmation dialog: title
-  ///
-  /// In en, this message translates to:
-  /// **'Delete Event'**
-  String get calendarDeleteEventTitle;
-
-  /// Delete-event confirmation dialog: body
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to delete \'{title}\'?'**
-  String calendarDeleteEventConfirm(String title);
-
-  /// Calendar schedule panel: snackbar after deleting an event
-  ///
-  /// In en, this message translates to:
-  /// **'Event deleted successfully.'**
-  String get calendarEventDeleted;
 
   /// IDE Host panel: card title
   ///
@@ -3649,534 +2725,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Link copied'**
   String get engineeringLinkCopied;
-
-  /// Automations page: title
-  ///
-  /// In en, this message translates to:
-  /// **'AURA Automations'**
-  String get automationsTitle;
-
-  /// Automations page: subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Extract tasks from emails and issues, generate workspace structures'**
-  String get automationsSubtitle;
-
-  /// Automations page: Gmail tab label
-  ///
-  /// In en, this message translates to:
-  /// **'Gmail Inbox Analyzer'**
-  String get automationsTabGmail;
-
-  /// Automations page: GitHub tab label
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub Issue Importer'**
-  String get automationsTabGithub;
-
-  /// Automations page: Drive tab label
-  ///
-  /// In en, this message translates to:
-  /// **'Drive Workspace Builder'**
-  String get automationsTabDrive;
-
-  /// Automations Gmail tab: title shown for a mock developer profile
-  ///
-  /// In en, this message translates to:
-  /// **'Live Gmail Integration Unavailable'**
-  String get automationsGmailUnavailableTitle;
-
-  /// Automations Gmail tab: body shown for a mock developer profile
-  ///
-  /// In en, this message translates to:
-  /// **'You are signed in via a mock developer profile. Real unread emails can only be fetched when logged in with a real Google Account.'**
-  String get automationsGmailUnavailableBody;
-
-  /// Automations Gmail tab: section title
-  ///
-  /// In en, this message translates to:
-  /// **'Recent Unread Emails'**
-  String get automationsGmailRecentUnread;
-
-  /// Automations Gmail tab: button to fetch unread emails
-  ///
-  /// In en, this message translates to:
-  /// **'Fetch Unread'**
-  String get automationsGmailFetchUnread;
-
-  /// Automations Gmail tab: loading text
-  ///
-  /// In en, this message translates to:
-  /// **'Fetching...'**
-  String get automationsGmailFetching;
-
-  /// Automations Gmail tab: empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No unread emails loaded. Click Fetch.'**
-  String get automationsGmailEmpty;
-
-  /// Automations Gmail tab: email sender line
-  ///
-  /// In en, this message translates to:
-  /// **'From: {sender}'**
-  String automationsGmailFrom(String sender);
-
-  /// Automations Gmail tab: button to analyze an email with AI
-  ///
-  /// In en, this message translates to:
-  /// **'AI Analyze'**
-  String get automationsGmailAnalyze;
-
-  /// Automations Gmail tab: analysed email category chip; category comes from the server
-  ///
-  /// In en, this message translates to:
-  /// **'Category: {category}'**
-  String automationsGmailCategory(String category);
-
-  /// Automations Gmail tab: urgency chip for high urgency
-  ///
-  /// In en, this message translates to:
-  /// **'URGENT'**
-  String get automationsGmailUrgent;
-
-  /// Automations Gmail tab: urgency chip for low urgency
-  ///
-  /// In en, this message translates to:
-  /// **'Low Urgency'**
-  String get automationsGmailLowUrgency;
-
-  /// Automations Gmail tab: heading over the AI summary
-  ///
-  /// In en, this message translates to:
-  /// **'AI Summary'**
-  String get automationsGmailAiSummary;
-
-  /// Automations Gmail tab: heading over extracted action items
-  ///
-  /// In en, this message translates to:
-  /// **'Action Items Extracted'**
-  String get automationsGmailActionItems;
-
-  /// Automations Gmail tab: suggested due date of an action item; date is already formatted
-  ///
-  /// In en, this message translates to:
-  /// **'Suggested Deadline: {date}'**
-  String automationsGmailSuggestedDeadline(String date);
-
-  /// Automations Gmail tab: tooltip to import an action item as a task
-  ///
-  /// In en, this message translates to:
-  /// **'Import as AURA Task'**
-  String get automationsGmailImportTask;
-
-  /// Automations Gmail tab: snackbar after importing a task
-  ///
-  /// In en, this message translates to:
-  /// **'Imported task: {title}'**
-  String automationsGmailImportedTask(String title);
-
-  /// Automations Gmail tab: snackbar when fetching emails failed
-  ///
-  /// In en, this message translates to:
-  /// **'Gmail Fetch Error: {error}'**
-  String automationsGmailFetchError(String error);
-
-  /// Automations Gmail tab: snackbar when analysing an email failed
-  ///
-  /// In en, this message translates to:
-  /// **'Analysis failed: {error}'**
-  String automationsGmailAnalysisFailed(String error);
-
-  /// Automations Gmail tab: placeholder for an email with no subject
-  ///
-  /// In en, this message translates to:
-  /// **'No Subject'**
-  String get automationsGmailNoSubject;
-
-  /// Automations Gmail tab: placeholder for an email with no sender
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown Sender'**
-  String get automationsGmailUnknownSender;
-
-  /// Automations GitHub tab: card title
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub Integration Setup'**
-  String get automationsGithubSetup;
-
-  /// Automations GitHub tab: label of the personal access token field
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub PAT (Personal Access Token)'**
-  String get automationsGithubPatLabel;
-
-  /// Automations GitHub tab: label of the owner/repo field
-  ///
-  /// In en, this message translates to:
-  /// **'Repository Path'**
-  String get automationsGithubRepoLabel;
-
-  /// Automations GitHub tab: button to load open issues
-  ///
-  /// In en, this message translates to:
-  /// **'Load Repo Issues'**
-  String get automationsGithubLoadIssues;
-
-  /// Automations GitHub tab: loading text
-  ///
-  /// In en, this message translates to:
-  /// **'Loading GitHub Board...'**
-  String get automationsGithubLoading;
-
-  /// Automations GitHub tab: empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No open issues loaded.'**
-  String get automationsGithubEmpty;
-
-  /// Automations GitHub tab: button to analyse an issue into subtasks
-  ///
-  /// In en, this message translates to:
-  /// **'Extract Subtasks'**
-  String get automationsGithubExtractSubtasks;
-
-  /// Automations GitHub tab: complexity chip; value comes from the server
-  ///
-  /// In en, this message translates to:
-  /// **'Complexity: {complexity}'**
-  String automationsGithubComplexity(String complexity);
-
-  /// Automations GitHub tab: priority chip; value comes from the server
-  ///
-  /// In en, this message translates to:
-  /// **'Priority: {priority}'**
-  String automationsGithubPriority(String priority);
-
-  /// Automations GitHub tab: heading over the issue summary
-  ///
-  /// In en, this message translates to:
-  /// **'Issue Summary'**
-  String get automationsGithubIssueSummary;
-
-  /// Automations GitHub tab: heading over extracted coding tasks
-  ///
-  /// In en, this message translates to:
-  /// **'Extracted Coding Tasks'**
-  String get automationsGithubCodingTasks;
-
-  /// Automations GitHub tab: snackbar after importing a coding task
-  ///
-  /// In en, this message translates to:
-  /// **'Imported coding task!'**
-  String get automationsGithubImported;
-
-  /// Automations GitHub tab: validation error when the token is missing
-  ///
-  /// In en, this message translates to:
-  /// **'Please provide both GitHub PAT and Repository Path.'**
-  String get automationsGithubMissingInput;
-
-  /// Automations GitHub tab: validation error for a bad repository path. The translation must keep the literal text owner/repo (the snackbar colour depends on it)
-  ///
-  /// In en, this message translates to:
-  /// **'Repository Path must be in \'owner/repo\' format (e.g., owner/AURA-AI).'**
-  String get automationsGithubRepoFormat;
-
-  /// Automations GitHub tab: snackbar when loading issues failed
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub fetch failed: {error}'**
-  String automationsGithubFetchFailed(String error);
-
-  /// Automations GitHub tab: snackbar when analysing an issue failed
-  ///
-  /// In en, this message translates to:
-  /// **'Issue analysis failed: {error}'**
-  String automationsGithubAnalysisFailed(String error);
-
-  /// Automations Drive tab: title shown for a mock developer profile
-  ///
-  /// In en, this message translates to:
-  /// **'Google Drive Workspace Creation Unavailable'**
-  String get automationsDriveUnavailableTitle;
-
-  /// Automations Drive tab: body shown for a mock developer profile
-  ///
-  /// In en, this message translates to:
-  /// **'You are signed in via a mock developer profile. Drive workspace directories can only be generated when logged in with a real Google Account.'**
-  String get automationsDriveUnavailableBody;
-
-  /// Automations Drive tab: card title
-  ///
-  /// In en, this message translates to:
-  /// **'Drive Project Workspace Generator'**
-  String get automationsDriveGeneratorTitle;
-
-  /// Automations Drive tab: card description
-  ///
-  /// In en, this message translates to:
-  /// **'Enter project details. AURA will generate a Google Drive folder and populate it with a structured Markdown project outline document.'**
-  String get automationsDriveGeneratorBody;
-
-  /// Automations Drive tab: project name field label
-  ///
-  /// In en, this message translates to:
-  /// **'Project Name'**
-  String get automationsDriveProjectName;
-
-  /// Automations Drive tab: project name field hint
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. Freelance Mobile App'**
-  String get automationsDriveProjectNameHint;
-
-  /// Automations Drive tab: project description field label
-  ///
-  /// In en, this message translates to:
-  /// **'Project Description / Outline'**
-  String get automationsDriveProjectDescription;
-
-  /// Automations Drive tab: project description field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Describe details to generate template plan'**
-  String get automationsDriveProjectDescriptionHint;
-
-  /// Automations Drive tab: button to create the Drive workspace
-  ///
-  /// In en, this message translates to:
-  /// **'Generate Drive Workspace'**
-  String get automationsDriveGenerate;
-
-  /// Automations Drive tab: title over the progress log
-  ///
-  /// In en, this message translates to:
-  /// **'Automation Activity Console'**
-  String get automationsDriveConsole;
-
-  /// Automations Drive tab: first progress log line
-  ///
-  /// In en, this message translates to:
-  /// **'Initializing project workspace folders...'**
-  String get automationsDriveInitializing;
-
-  /// Automations Drive tab: progress log line when creation failed
-  ///
-  /// In en, this message translates to:
-  /// **'Workspace creation failed: {error}'**
-  String automationsDriveFailed(String error);
-
-  /// Automations Drive tab: progress log line while asking for Drive access
-  ///
-  /// In en, this message translates to:
-  /// **'Requesting Drive storage permissions...'**
-  String get automationsDriveRequestingPermissions;
-
-  /// Automations Drive tab: progress log line after connecting to Drive
-  ///
-  /// In en, this message translates to:
-  /// **'Established connection with Google Drive.'**
-  String get automationsDriveConnected;
-
-  /// Automations Drive tab: progress log line after the folder is created; name is the folder name as created on Drive
-  ///
-  /// In en, this message translates to:
-  /// **'Created Folder: {name}'**
-  String automationsDriveCreatedFolder(String name);
-
-  /// Automations Drive tab: progress log line after the plan document is created; name is the document name as created on Drive
-  ///
-  /// In en, this message translates to:
-  /// **'Created document: {name}'**
-  String automationsDriveCreatedDocument(String name);
-
-  /// Automations Drive tab: last progress log line on success
-  ///
-  /// In en, this message translates to:
-  /// **'Drive Workspace generated successfully!'**
-  String get automationsDriveDone;
-
-  /// Finance page: title
-  ///
-  /// In en, this message translates to:
-  /// **'Finance Ledger'**
-  String get financeTitle;
-
-  /// Finance page: subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Track incomes, expenses, and analyze financial distributions'**
-  String get financeSubtitle;
-
-  /// Finance summary card: balance title
-  ///
-  /// In en, this message translates to:
-  /// **'Balance'**
-  String get financeBalance;
-
-  /// Finance: income label (summary card, chart axis, type chip)
-  ///
-  /// In en, this message translates to:
-  /// **'Income'**
-  String get financeIncome;
-
-  /// Finance summary card: total expenses title
-  ///
-  /// In en, this message translates to:
-  /// **'Expenses'**
-  String get financeExpenses;
-
-  /// Finance charts: pie chart title
-  ///
-  /// In en, this message translates to:
-  /// **'Expenses by Category'**
-  String get financeExpensesByCategory;
-
-  /// Finance charts: empty pie chart
-  ///
-  /// In en, this message translates to:
-  /// **'No expenses logged'**
-  String get financeNoExpenses;
-
-  /// Finance charts: bar chart title
-  ///
-  /// In en, this message translates to:
-  /// **'Income vs Expense'**
-  String get financeIncomeVsExpense;
-
-  /// Finance: expense label (chart axis, type chip)
-  ///
-  /// In en, this message translates to:
-  /// **'Expense'**
-  String get financeExpense;
-
-  /// Finance form: card title
-  ///
-  /// In en, this message translates to:
-  /// **'Log Transaction'**
-  String get financeLogTransaction;
-
-  /// Finance form: amount field label; currency is the currency symbol
-  ///
-  /// In en, this message translates to:
-  /// **'Amount ({currency})'**
-  String financeAmountLabel(String currency);
-
-  /// Finance form: category field label
-  ///
-  /// In en, this message translates to:
-  /// **'Category'**
-  String get financeCategory;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Food'**
-  String get financeCategoryFood;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Studies'**
-  String get financeCategoryStudies;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Freelance'**
-  String get financeCategoryFreelance;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Housing'**
-  String get financeCategoryHousing;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Entertainment'**
-  String get financeCategoryEntertainment;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Utilities'**
-  String get financeCategoryUtilities;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Transport'**
-  String get financeCategoryTransport;
-
-  /// Finance category name (display only; stored value stays English)
-  ///
-  /// In en, this message translates to:
-  /// **'Other'**
-  String get financeCategoryOther;
-
-  /// Finance form: description field label
-  ///
-  /// In en, this message translates to:
-  /// **'Description (Optional)'**
-  String get financeDescriptionLabel;
-
-  /// Finance form: description field hint
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. Weekly grocery shopping'**
-  String get financeDescriptionHint;
-
-  /// Finance form: date row title
-  ///
-  /// In en, this message translates to:
-  /// **'Date'**
-  String get financeDate;
-
-  /// Finance form: snackbar after saving a transaction
-  ///
-  /// In en, this message translates to:
-  /// **'Transaction logged successfully!'**
-  String get financeLogged;
-
-  /// Finance form: submit button
-  ///
-  /// In en, this message translates to:
-  /// **'Submit Ledger Entry'**
-  String get financeSubmit;
-
-  /// Finance form: validation error for the amount
-  ///
-  /// In en, this message translates to:
-  /// **'Please enter a valid positive amount.'**
-  String get financeInvalidAmount;
-
-  /// Finance form: validation error when no category is chosen
-  ///
-  /// In en, this message translates to:
-  /// **'Please choose a category.'**
-  String get financeChooseCategory;
-
-  /// Finance history: card title
-  ///
-  /// In en, this message translates to:
-  /// **'Recent Activities'**
-  String get financeRecentActivities;
-
-  /// Finance history: empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No activities recorded yet'**
-  String get financeNoActivities;
-
-  /// Finance history: snackbar after swiping a transaction away; entry is its description or category
-  ///
-  /// In en, this message translates to:
-  /// **'Deleted entry: {entry}'**
-  String financeDeletedEntry(String entry);
 
   /// Desktop IDE shell: screen-reader label of the scrim behind a floating panel
   ///
@@ -6104,30 +4652,6 @@ abstract class AppLocalizations {
   /// **'Create Task: {title}'**
   String chatActionCreateTask(String title);
 
-  /// Chat: label of a proposed 'add calendar event' action
-  ///
-  /// In en, this message translates to:
-  /// **'Schedule Event: {title}'**
-  String chatActionScheduleEvent(String title);
-
-  /// Chat: label of a proposed 'log expense' action; amount is a number
-  ///
-  /// In en, this message translates to:
-  /// **'Log Expense: \${amount}'**
-  String chatActionLogExpense(String amount);
-
-  /// Chat: label of a proposed 'log income' action; amount is a number
-  ///
-  /// In en, this message translates to:
-  /// **'Log Income: \${amount}'**
-  String chatActionLogIncome(String amount);
-
-  /// Chat: label of a proposed 'log health metrics' action
-  ///
-  /// In en, this message translates to:
-  /// **'Log Health'**
-  String get chatActionLogHealth;
-
   /// Chat: label of a proposed action of an unrecognised type (type is a code identifier)
   ///
   /// In en, this message translates to:
@@ -6750,204 +5274,6 @@ abstract class AppLocalizations {
   /// **'Aura User'**
   String get projectsDefaultUserName;
 
-  /// Projects page: title
-  ///
-  /// In en, this message translates to:
-  /// **'Projects'**
-  String get projectsTitle;
-
-  /// Projects page: subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Organize your work into projects'**
-  String get projectsSubtitle;
-
-  /// Projects page: button that opens the create-project dialog
-  ///
-  /// In en, this message translates to:
-  /// **'New Project'**
-  String get projectsNew;
-
-  /// Projects page: empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No projects yet'**
-  String get projectsEmptyTitle;
-
-  /// Projects page: empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Create your first project to get started'**
-  String get projectsEmptyMessage;
-
-  /// Projects page: create-project dialog title
-  ///
-  /// In en, this message translates to:
-  /// **'Create Project'**
-  String get projectsCreateTitle;
-
-  /// Projects page: required title field label
-  ///
-  /// In en, this message translates to:
-  /// **'Title *'**
-  String get projectsTitleField;
-
-  /// Projects page: description field label
-  ///
-  /// In en, this message translates to:
-  /// **'Description'**
-  String get projectsDescriptionField;
-
-  /// Projects page: status dropdown label
-  ///
-  /// In en, this message translates to:
-  /// **'Status'**
-  String get projectsStatusField;
-
-  /// Projects page: row that opens the target date picker
-  ///
-  /// In en, this message translates to:
-  /// **'Set target date (optional)'**
-  String get projectsSetTargetDate;
-
-  /// Projects page: chosen target date; date is already formatted
-  ///
-  /// In en, this message translates to:
-  /// **'Target: {date}'**
-  String projectsTarget(String date);
-
-  /// Projects page: confirm button of the create-project dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get projectsCreate;
-
-  /// Projects page: a project's target date; date is already formatted
-  ///
-  /// In en, this message translates to:
-  /// **'Due: {date}'**
-  String projectsDue(String date);
-
-  /// Project status name
-  ///
-  /// In en, this message translates to:
-  /// **'active'**
-  String get projectsStatusActive;
-
-  /// Project status name
-  ///
-  /// In en, this message translates to:
-  /// **'completed'**
-  String get projectsStatusCompleted;
-
-  /// Project status name
-  ///
-  /// In en, this message translates to:
-  /// **'archived'**
-  String get projectsStatusArchived;
-
-  /// Project status name ('on_hold')
-  ///
-  /// In en, this message translates to:
-  /// **'on hold'**
-  String get projectsStatusOnHold;
-
-  /// Life Hub: filter chip for every item type
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get lifeHubFilterAll;
-
-  /// Life Hub: filter chip
-  ///
-  /// In en, this message translates to:
-  /// **'Tasks'**
-  String get lifeHubFilterTasks;
-
-  /// Life Hub: filter chip
-  ///
-  /// In en, this message translates to:
-  /// **'Calendar'**
-  String get lifeHubFilterCalendar;
-
-  /// Life Hub: filter chip
-  ///
-  /// In en, this message translates to:
-  /// **'Finance'**
-  String get lifeHubFilterFinance;
-
-  /// Life Hub: filter chip
-  ///
-  /// In en, this message translates to:
-  /// **'Health'**
-  String get lifeHubFilterHealth;
-
-  /// Life Hub: filter chip
-  ///
-  /// In en, this message translates to:
-  /// **'Projects'**
-  String get lifeHubFilterProjects;
-
-  /// Life Hub: filter chip
-  ///
-  /// In en, this message translates to:
-  /// **'Goals'**
-  String get lifeHubFilterGoals;
-
-  /// Life Hub: agenda empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing on the board'**
-  String get lifeHubAgendaEmptyTitle;
-
-  /// Life Hub: agenda empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Add a task, event, or log to see this week in one place.'**
-  String get lifeHubAgendaEmptyMessage;
-
-  /// Life Hub: agenda entry for today's health record
-  ///
-  /// In en, this message translates to:
-  /// **'Today’s health log'**
-  String get lifeHubHealthLogTitle;
-
-  /// Life Hub: water amount of today's health record
-  ///
-  /// In en, this message translates to:
-  /// **'{ml} ml water'**
-  String lifeHubHealthLogWater(int ml);
-
-  /// Life Hub: calendar pane empty state
-  ///
-  /// In en, this message translates to:
-  /// **'No upcoming events'**
-  String get lifeHubNoUpcomingEvents;
-
-  /// Life Hub: projects pane empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Create a project to organize your work.'**
-  String get lifeHubProjectsEmptyMessage;
-
-  /// Life Hub: goals pane empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No goals yet'**
-  String get lifeHubGoalsEmptyTitle;
-
-  /// Life Hub: goals pane empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Create a goal to track your aspirations.'**
-  String get lifeHubGoalsEmptyMessage;
-
-  /// Life Hub: a goal's progress
-  ///
-  /// In en, this message translates to:
-  /// **'{percent}% complete'**
-  String lifeHubGoalProgress(int percent);
-
   /// Live voice: tooltip of the button that shows or hides the transcript
   ///
   /// In en, this message translates to:
@@ -6977,60 +5303,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Audio playback is unavailable on this device. Replies are shown as text only.'**
   String get voiceLiveAudioUnavailable;
-
-  /// Home: screen-reader label of the capture bar
-  ///
-  /// In en, this message translates to:
-  /// **'Ask AURA anything'**
-  String get homeAskAuraLabel;
-
-  /// Home: screen-reader label of the capture bar's send button
-  ///
-  /// In en, this message translates to:
-  /// **'Send to AURA'**
-  String get homeSendToAura;
-
-  /// Home: insights section error title
-  ///
-  /// In en, this message translates to:
-  /// **'Could not load insights'**
-  String get homeInsightsLoadFailed;
-
-  /// Home: insights section error message
-  ///
-  /// In en, this message translates to:
-  /// **'Pull to refresh when you are back online.'**
-  String get homeInsightsLoadFailedMessage;
-
-  /// Home: tooltip and screen-reader label of the button that asks the server to analyse today's data again
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh insights'**
-  String get homeRefreshInsights;
-
-  /// Home: screen-reader label of the button that dismisses an insight
-  ///
-  /// In en, this message translates to:
-  /// **'Dismiss insight'**
-  String get homeDismissInsight;
-
-  /// Home: screen-reader label of a due task
-  ///
-  /// In en, this message translates to:
-  /// **'Task: {title}'**
-  String homeDueTask(String title);
-
-  /// Home: screen-reader label of a due calendar event
-  ///
-  /// In en, this message translates to:
-  /// **'Event: {title}'**
-  String homeDueEvent(String title);
-
-  /// Home: screen-reader label of an overdue item; item is homeDueTask or homeDueEvent
-  ///
-  /// In en, this message translates to:
-  /// **'{item}, overdue'**
-  String homeDueOverdue(String item);
 
   /// Notifications: title of a failover notification
   ///
@@ -7073,48 +5345,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t load notifications'**
   String get notificationsLoadFailed;
-
-  /// Feedback page: empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No corrections yet'**
-  String get feedbackEmptyTitle;
-
-  /// Feedback page: empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Rate a Copilot answer to help AURA learn what you prefer.'**
-  String get feedbackEmptyMessage;
-
-  /// Feedback page: heading of a sent rating; date is already formatted
-  ///
-  /// In en, this message translates to:
-  /// **'Rated {rating}/5 · {date}'**
-  String feedbackRated(int rating, String date);
-
-  /// Engine status page: latency of the last response; ms is a number
-  ///
-  /// In en, this message translates to:
-  /// **'Last response in {ms} ms'**
-  String modelsLastResponse(String ms);
-
-  /// Engine status page: shown before any request was made
-  ///
-  /// In en, this message translates to:
-  /// **'No requests yet this session'**
-  String get modelsNoRequestsYet;
-
-  /// Engine status page: button that probes the server again
-  ///
-  /// In en, this message translates to:
-  /// **'Check again'**
-  String get modelsCheckAgain;
-
-  /// Engine status page: explanatory note
-  ///
-  /// In en, this message translates to:
-  /// **'Requests are processed on AURA’s servers. There is nothing to download or configure on this device.'**
-  String get modelsServerNote;
 
   /// Command palette: command that opens the desktop IDE shell
   ///
@@ -7505,12 +5735,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not reach AURA to delete this document.'**
   String get knowledgeDeleteUnreachable;
-
-  /// Today screen: dismissing an insight failed
-  ///
-  /// In en, this message translates to:
-  /// **'Could not dismiss this insight. Try again shortly.'**
-  String get homeInsightDismissFailed;
 
   /// Engineer consent notice, version 2026-11-17 (kEngineerConsentNoticeVersion). Owner-reviewed wording: change it only together with that constant and the backend's CURRENT_NOTICE_VERSION. Title. The Arabic text of this notice (app_ar.arb) is a draft that awaits the owner's review (O-03) before it is relied on as the notice an Arabic-speaking user agreed to.
   ///
@@ -9942,90 +8166,6 @@ abstract class AppLocalizations {
   /// **'Disk is full. Free space or delete the workspace.'**
   String get coreEngineerWorkspaceDiskFull;
 
-  /// Knowledge: button that attaches a PDF, Markdown, text or HTML file
-  ///
-  /// In en, this message translates to:
-  /// **'Upload a file instead'**
-  String get knowledgeUploadFileInstead;
-
-  /// Knowledge graph page title
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge graph'**
-  String get knowledgeGraphTitle;
-
-  /// Knowledge page: link to the knowledge graph
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge graph'**
-  String get knowledgeGraphOpen;
-
-  /// Knowledge graph: search field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Search people, places, things…'**
-  String get knowledgeGraphSearchHint;
-
-  /// Knowledge graph: load error title
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t load the knowledge graph'**
-  String get knowledgeGraphLoadFailed;
-
-  /// Knowledge graph: the deployment has it switched off
-  ///
-  /// In en, this message translates to:
-  /// **'The knowledge graph is off'**
-  String get knowledgeGraphOffTitle;
-
-  /// Knowledge graph: off message
-  ///
-  /// In en, this message translates to:
-  /// **'This server isn\'t building a graph from your documents.'**
-  String get knowledgeGraphOffMessage;
-
-  /// Knowledge graph: no entities
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing here yet'**
-  String get knowledgeGraphEmptyTitle;
-
-  /// Knowledge graph: empty message
-  ///
-  /// In en, this message translates to:
-  /// **'As AURA reads your documents, the people, places and things in them show up here.'**
-  String get knowledgeGraphEmptyMessage;
-
-  /// Knowledge graph: how often an entity is mentioned
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 mention} other{{count} mentions}}'**
-  String knowledgeGraphMentions(int count);
-
-  /// Knowledge graph: how many relations an entity has
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 link} other{{count} links}}'**
-  String knowledgeGraphLinks(int count);
-
-  /// Knowledge graph: an entity's aliases
-  ///
-  /// In en, this message translates to:
-  /// **'Also known as: {names}'**
-  String knowledgeGraphAliases(String names);
-
-  /// Knowledge graph: how many documents an entity came from
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{From 1 document} other{From {count} documents}}'**
-  String knowledgeGraphSources(int count);
-
-  /// Knowledge graph: entity without relations
-  ///
-  /// In en, this message translates to:
-  /// **'No links to other things yet.'**
-  String get knowledgeGraphNoRelations;
-
   /// Confirmation card: opens a box to tell the held plan what to change
   ///
   /// In en, this message translates to:
@@ -10481,210 +8621,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Discarded on {date} unless you approve it.'**
   String lessonExpires(String date);
-
-  /// No description provided for @customAgentsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Custom agents'**
-  String get customAgentsTitle;
-
-  /// No description provided for @customAgentsExplainer.
-  ///
-  /// In en, this message translates to:
-  /// **'Your own versions of AURA\'s assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.'**
-  String get customAgentsExplainer;
-
-  /// No description provided for @customAgentsEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'You have no custom agents yet.'**
-  String get customAgentsEmpty;
-
-  /// No description provided for @customAgentNew.
-  ///
-  /// In en, this message translates to:
-  /// **'New agent'**
-  String get customAgentNew;
-
-  /// No description provided for @customAgentEditTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit agent'**
-  String get customAgentEditTitle;
-
-  /// No description provided for @customAgentEdit.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit'**
-  String get customAgentEdit;
-
-  /// No description provided for @customAgentDuplicate.
-  ///
-  /// In en, this message translates to:
-  /// **'Duplicate'**
-  String get customAgentDuplicate;
-
-  /// No description provided for @customAgentActions.
-  ///
-  /// In en, this message translates to:
-  /// **'Actions'**
-  String get customAgentActions;
-
-  /// No description provided for @customAgentName.
-  ///
-  /// In en, this message translates to:
-  /// **'Name'**
-  String get customAgentName;
-
-  /// No description provided for @customAgentNameRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Give the agent a name.'**
-  String get customAgentNameRequired;
-
-  /// No description provided for @customAgentNameTaken.
-  ///
-  /// In en, this message translates to:
-  /// **'You already have an agent with this name.'**
-  String get customAgentNameTaken;
-
-  /// No description provided for @customAgentDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Description'**
-  String get customAgentDescription;
-
-  /// No description provided for @customAgentBase.
-  ///
-  /// In en, this message translates to:
-  /// **'Built on'**
-  String get customAgentBase;
-
-  /// No description provided for @customAgentBuiltOn.
-  ///
-  /// In en, this message translates to:
-  /// **'Built on {base}'**
-  String customAgentBuiltOn(String base);
-
-  /// No description provided for @customAgentInstruction.
-  ///
-  /// In en, this message translates to:
-  /// **'Instructions'**
-  String get customAgentInstruction;
-
-  /// No description provided for @customAgentInstructionHint.
-  ///
-  /// In en, this message translates to:
-  /// **'For example: answer in short bullet points, and always cite the document you used.'**
-  String get customAgentInstructionHint;
-
-  /// No description provided for @customAgentRisk.
-  ///
-  /// In en, this message translates to:
-  /// **'Most sensitive data its tools may reach'**
-  String get customAgentRisk;
-
-  /// No description provided for @customAgentRiskSameAs.
-  ///
-  /// In en, this message translates to:
-  /// **'Same as {base}'**
-  String customAgentRiskSameAs(String base);
-
-  /// No description provided for @customAgentToolsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Tools ({on} of {total} on)'**
-  String customAgentToolsTitle(int on, int total);
-
-  /// No description provided for @customAgentToolsHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Switch off tools this agent should not use. It can only use tools its base agent has.'**
-  String get customAgentToolsHint;
-
-  /// No description provided for @customAgentToolsAllOn.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn all on'**
-  String get customAgentToolsAllOn;
-
-  /// No description provided for @customAgentToolNotSetUp.
-  ///
-  /// In en, this message translates to:
-  /// **'Not set up on this server'**
-  String get customAgentToolNotSetUp;
-
-  /// No description provided for @customAgentToolNotPermitted.
-  ///
-  /// In en, this message translates to:
-  /// **'Not included in your plan or role'**
-  String get customAgentToolNotPermitted;
-
-  /// No description provided for @customAgentToolsTooMany.
-  ///
-  /// In en, this message translates to:
-  /// **'An agent can keep at most {max} tools. Switch more off.'**
-  String customAgentToolsTooMany(int max);
-
-  /// No description provided for @riskCeilingPublic.
-  ///
-  /// In en, this message translates to:
-  /// **'Public information only'**
-  String get riskCeilingPublic;
-
-  /// No description provided for @riskCeilingPersonal.
-  ///
-  /// In en, this message translates to:
-  /// **'Up to your personal data'**
-  String get riskCeilingPersonal;
-
-  /// No description provided for @riskCeilingConfidential.
-  ///
-  /// In en, this message translates to:
-  /// **'Up to confidential data'**
-  String get riskCeilingConfidential;
-
-  /// No description provided for @riskCeilingSystem.
-  ///
-  /// In en, this message translates to:
-  /// **'Up to system actions'**
-  String get riskCeilingSystem;
-
-  /// No description provided for @customAgentSaved.
-  ///
-  /// In en, this message translates to:
-  /// **'Agent saved.'**
-  String get customAgentSaved;
-
-  /// No description provided for @customAgentDuplicated.
-  ///
-  /// In en, this message translates to:
-  /// **'Agent duplicated.'**
-  String get customAgentDuplicated;
-
-  /// No description provided for @customAgentDeleted.
-  ///
-  /// In en, this message translates to:
-  /// **'Agent deleted.'**
-  String get customAgentDeleted;
-
-  /// No description provided for @customAgentDeleteTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete {name}?'**
-  String customAgentDeleteTitle(String name);
-
-  /// No description provided for @customAgentDeleteBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Chats that used it keep their messages. New messages in them go to the main assistant.'**
-  String get customAgentDeleteBody;
-
-  /// No description provided for @customAgentLimit.
-  ///
-  /// In en, this message translates to:
-  /// **'You have {max} agents, the most allowed. Delete one to add another.'**
-  String customAgentLimit(int max);
 
   /// No description provided for @customAgentFallbackName.
   ///
@@ -15640,30 +13576,6 @@ abstract class AppLocalizations {
   /// **'Up one folder'**
   String get engineeringFolderUp;
 
-  /// Engine status: a reachability check is running or has not answered yet
-  ///
-  /// In en, this message translates to:
-  /// **'Checking whether AURA can be reached'**
-  String get modelsChecking;
-
-  /// Engine status: the last check answered
-  ///
-  /// In en, this message translates to:
-  /// **'AURA can be reached'**
-  String get modelsReachable;
-
-  /// Engine status: the last check failed
-  ///
-  /// In en, this message translates to:
-  /// **'AURA can\'t be reached right now'**
-  String get modelsUnreachable;
-
-  /// Engine status: what to do when unreachable
-  ///
-  /// In en, this message translates to:
-  /// **'Check your connection, then check again.'**
-  String get modelsUnreachableHelp;
-
   /// Chat markdown: title of the dialog shown before a link in an answer is opened
   ///
   /// In en, this message translates to:
@@ -16516,24 +14428,6 @@ abstract class AppLocalizations {
   /// **'Live voice couldn\'t start. Check your connection and try again.'**
   String get voiceLiveStartFailed;
 
-  /// Automations: the reason after 'GitHub fetch failed:' when GitHub answered 401 or 403 (MOB-9)
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub didn\'t accept the token. Check it and try again.'**
-  String get automationsErrorGithubToken;
-
-  /// Automations: the reason after 'GitHub fetch failed:' when GitHub answered 404 (MOB-9)
-  ///
-  /// In en, this message translates to:
-  /// **'GitHub couldn\'t find that repository, or the token can\'t see it.'**
-  String get automationsErrorGithubNotFound;
-
-  /// Automations: the reason after a Gmail or GitHub failure message when there is nothing more specific to say (MOB-9)
-  ///
-  /// In en, this message translates to:
-  /// **'Check your connection and try again.'**
-  String get automationsErrorTryAgain;
-
   /// IDE quick open: label beside the search field naming the shortcut that opens it (Ctrl+P, or Cmd+P on macOS)
   ///
   /// In en, this message translates to:
@@ -16833,12 +14727,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Notification settings'**
   String get inboxNotificationSettings;
-
-  /// Library: tab with the person's custom agents
-  ///
-  /// In en, this message translates to:
-  /// **'Agents'**
-  String get libraryTabAgents;
 
   /// Settings group: feedback, AURA status and the legal pages
   ///
@@ -17482,12 +15370,6 @@ abstract class AppLocalizations {
   /// **'Couldn\'t delete {name}. Try again.'**
   String generatedFileDeleteFailed(String name);
 
-  /// Library tab and page: every file AURA made for the person
-  ///
-  /// In en, this message translates to:
-  /// **'My files'**
-  String get myFilesTitle;
-
   /// My files: storage bar label, sizes like '312 MB' and '1 GB'
   ///
   /// In en, this message translates to:
@@ -17499,12 +15381,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{used} used'**
   String myFilesStorageUsed(String used);
-
-  /// My files: what was made this month
-  ///
-  /// In en, this message translates to:
-  /// **'This month: {files} files, {images} images, {videos} videos made'**
-  String myFilesMonth(int files, int images, int videos);
 
   /// My files: how long the person's plan keeps files
   ///
@@ -20745,6 +18621,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'GitHub'**
   String get codePlaceGithub;
+
+  /// Tasks: title of the sheet that makes a task, and its buttons
+  ///
+  /// In en, this message translates to:
+  /// **'New task'**
+  String get tasksNew;
+
+  /// Tasks: title of the sheet that changes a task
+  ///
+  /// In en, this message translates to:
+  /// **'Edit task'**
+  String get tasksEdit;
+
+  /// Task sheet: the note under the title
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get tasksNoteLabel;
+
+  /// Task sheet: the day the task is due
+  ///
+  /// In en, this message translates to:
+  /// **'When it is due'**
+  String get tasksDueDate;
+
+  /// Task sheet: the time of day the task is due
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get tasksDueTime;
+
+  /// Task sheet: no time of day is set
+  ///
+  /// In en, this message translates to:
+  /// **'Any time that day'**
+  String get tasksAnyTime;
+
+  /// Task sheet: tooltip of the button that keeps the day and removes the time
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the time'**
+  String get tasksClearTime;
+
+  /// Task sheet: saving failed; what was typed stays
+  ///
+  /// In en, this message translates to:
+  /// **'The task wasn\'t saved. Try again.'**
+  String get tasksSaveFailed;
+
+  /// Tasks: heading over tasks past their date
+  ///
+  /// In en, this message translates to:
+  /// **'Overdue'**
+  String get tasksGroupOverdue;
+
+  /// Tasks: heading over tasks due today
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get tasksGroupToday;
+
+  /// Tasks: heading over tasks due in the next six days
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get tasksGroupThisWeek;
+
+  /// Tasks: heading over tasks due after this week
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get tasksGroupLater;
+
+  /// Tasks: heading over tasks with no due date
+  ///
+  /// In en, this message translates to:
+  /// **'No date'**
+  String get tasksGroupNoDate;
+
+  /// Tasks: heading over finished tasks, followed by how many
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get tasksGroupDone;
+
+  /// Library: the files AURA made
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get libraryTabFiles;
+
+  /// Library: the documents the person added; also a search destination
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get libraryTabDocuments;
+
+  /// Library > Files: what the page holds
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA made for you.'**
+  String get myFilesLead;
+
+  /// Library > Files: tooltip of the button that shows one kind of file
+  ///
+  /// In en, this message translates to:
+  /// **'Show: {kind}'**
+  String myFilesFilterTooltip(String kind);
+
+  /// Add a document sheet: what adding one does
+  ///
+  /// In en, this message translates to:
+  /// **'AURA reads your documents when it answers you, in every chat.'**
+  String get libraryAddIntro;
+
+  /// Add a document sheet: pick a PDF, Markdown, text or HTML file
+  ///
+  /// In en, this message translates to:
+  /// **'Upload a file'**
+  String get libraryAddFile;
+
+  /// Add a document sheet: type or paste the text instead
+  ///
+  /// In en, this message translates to:
+  /// **'Paste text'**
+  String get libraryPasteText;
+
+  /// Add a document sheet: the pasted text
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get libraryPasteLabel;
+
+  /// Library > Documents: over the list
+  ///
+  /// In en, this message translates to:
+  /// **'Documents you added. AURA reads them when it answers you.'**
+  String get libraryDocumentsLead;
+
+  /// Library > Documents: empty state
+  ///
+  /// In en, this message translates to:
+  /// **'Add a PDF, a page or some text, and AURA will use it when it answers you.'**
+  String get libraryDocumentsEmpty;
+
+  /// Library > Documents: opens the search inside the documents
+  ///
+  /// In en, this message translates to:
+  /// **'Find a passage'**
+  String get libraryFindPassage;
+
+  /// Library > Documents: keep the whole document in front of AURA in every chat
+  ///
+  /// In en, this message translates to:
+  /// **'Read in every chat'**
+  String get libraryDocumentPin;
+
+  /// Library > Documents: undo Read in every chat
+  ///
+  /// In en, this message translates to:
+  /// **'Read only when needed'**
+  String get libraryDocumentUnpin;
+
+  /// Library > Documents: said under a document kept in front of AURA
+  ///
+  /// In en, this message translates to:
+  /// **'Read in every chat'**
+  String get libraryDocumentAlwaysRead;
+
+  /// Library > Documents: the person asked for Read in every chat, but the documents before it fill the room
+  ///
+  /// In en, this message translates to:
+  /// **'No room to read it in every chat'**
+  String get libraryDocumentTooLong;
+
+  /// Library > Documents: the document was quarantined
+  ///
+  /// In en, this message translates to:
+  /// **'Held back by the safety check'**
+  String get libraryDocumentHeldBack;
 }
 
 class _AppLocalizationsDelegate

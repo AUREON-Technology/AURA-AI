@@ -20,8 +20,8 @@ import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/sign_out_confirmation.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
-import 'package:aura_client/features/tasks/data/task_repository.dart';
-import 'package:aura_client/features/tasks/presentation/widgets/task_item_card.dart';
+import 'package:aura_client/features/tasks/presentation/tasks_page.dart';
+import 'package:aura_client/l10n/l10n.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -282,18 +282,20 @@ void main() {
           overrides: [databaseProvider.overrideWithValue(db)],
           child: MaterialApp(
             theme: AuraThemeV2.light,
-            home: Scaffold(
-              body: Consumer(
-                builder: (context, ref, _) {
-                  final tasks = ref.watch(tasksStreamProvider).value ?? const <Task>[];
-                  return ListView(children: [for (final t in tasks) TaskItemCard(task: t)]);
-                },
-              ),
-            ),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const TasksPage(),
           ),
         ),
       );
       await tester.pumpAndSettle();
+    }
+
+    /// From the task's own sheet.
+    Future<void> deleteTask(WidgetTester tester) async {
+      await tester.tap(find.text('Water the plants'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('task-delete')));
     }
 
     testWidgets('undo restores a deleted task, and nothing reaches the outbox', (tester) async {
@@ -301,7 +303,7 @@ void main() {
       await pumpTaskList(tester);
       expect(find.text('Water the plants'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Delete task'));
+      await deleteTask(tester);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 750));
       expect(find.text('Water the plants'), findsNothing, reason: 'hidden at once');
@@ -320,7 +322,7 @@ void main() {
       await insertTask('t1', 'Water the plants');
       await pumpTaskList(tester);
 
-      await tester.tap(find.byTooltip('Delete task'));
+      await deleteTask(tester);
       await tester.pump();
       expect(await db.select(db.tasks).get(), hasLength(1),
           reason: 'not deleted while it can still be undone');

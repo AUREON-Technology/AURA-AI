@@ -49,12 +49,8 @@ void main() {
   /// Rows of You whose screens the desktop build does not route.
   List<String> mobileOnlyRows() => [
         l10n.computersTitle,
-        l10n.knowledgeTitle,
+        l10n.sideMenuLibrary,
         l10n.settingsPersonalizationTitle,
-        l10n.settingsAutomationsTitle,
-        l10n.customAgentsTitle,
-        l10n.feedbackTitle,
-        l10n.engineStatusTitle,
       ];
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
@@ -216,7 +212,7 @@ void main() {
     });
   });
 
-  testWidgets('mobile keeps every one of those pages: under Settings or in a Library tab', (tester) async {
+  testWidgets('mobile has those pages: under Settings or in Library', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: const Size(700, 3000), (router, container) async {
       router.go('/you');
       await settle(tester);
@@ -225,13 +221,9 @@ void main() {
       // Since the simpler app's step 4 (2026-12-30) Settings is eight rows, some a page of rows.
       final where = <String, String>{
         l10n.computersTitle: '/settings/apps',
-        l10n.settingsAutomationsTitle: '/settings/apps',
         l10n.settingsGithubTitle: '/settings/apps',
-        l10n.feedbackTitle: '/feedback',
-        l10n.engineStatusTitle: '/models',
         l10n.personalizationRemembers.toUpperCase(): '/settings/personalization',
-        l10n.knowledgeTitle: '/library',
-        l10n.libraryTabAgents: '/library',
+        l10n.libraryTabDocuments: '/library',
       };
       for (final MapEntry(key: title, value: path) in where.entries) {
         router.go(path);

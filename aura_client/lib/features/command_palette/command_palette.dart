@@ -35,14 +35,12 @@ List<_Destination> _destinations(AppLocalizations l10n) => [
   _Destination(l10n.sideMenuInbox, Icons.notifications_outlined, '/inbox'),
   // The desktop app keeps the name You for it, as on its own tab.
   _Destination(canRunDesktopIde ? l10n.navYou : l10n.sideMenuSettings, Icons.settings_outlined, '/settings'),
-  _Destination(l10n.knowledgeTitle, Icons.folder_shared_outlined, '/knowledge'),
+  _Destination(l10n.libraryTabDocuments, Icons.folder_shared_outlined, '/library?tab=documents'),
   _Destination(l10n.settingsPersonalizationTitle, Icons.psychology_outlined, '/settings/personalization'),
   _Destination(l10n.settingsAppearanceLanguageTitle, Icons.palette_outlined, '/appearance'),
-  _Destination(l10n.settingsAutomationsTitle, Icons.bolt_outlined, '/automations'),
   _Destination(l10n.planTitle, Icons.bar_chart_outlined, '/plan'),
   _Destination(l10n.settingsSectionAccount, Icons.person_outline, '/settings/account'),
   _Destination(l10n.permTitle, Icons.verified_user_outlined, '/permissions'),
-  _Destination(l10n.customAgentsTitle, Icons.tune, '/custom-agents'),
 ];
 
 Future<void> showCommandPalette(BuildContext context, WidgetRef ref) {

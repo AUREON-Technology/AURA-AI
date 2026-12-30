@@ -25,7 +25,7 @@ import 'package:aura_client/core/ai/skills_client.dart';
 import 'package:aura_client/features/engineering/data/engineer_preferences_repository.dart';
 import 'package:aura_client/features/settings/presentation/personalization_page.dart';
 import 'package:aura_client/features/chat/presentation/chat_page.dart';
-import 'package:aura_client/features/knowledge/presentation/knowledge_center_page.dart';
+import 'package:aura_client/features/knowledge/presentation/documents_view.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/notifications/notifications_client.dart';
 import 'package:aura_client/features/onboarding/presentation/onboarding_gate.dart';
@@ -87,7 +87,7 @@ void main() {
     await EncryptionService.init();
   });
 
-  group('Knowledge Center', () {
+  group('Library: documents', () {
     late int listCalls;
     late bool failing;
 
@@ -117,7 +117,7 @@ void main() {
               (ref) => KnowledgeCenter(ref, httpClient: client),
             ),
           ],
-          child: _app(const KnowledgeCenterPage()),
+          child: _app(Scaffold(body: DocumentsView(onAdd: () {}))),
         ),
       );
     }

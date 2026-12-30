@@ -98,82 +98,6 @@
       }
     }
   },
-  "greetingMorning": "Good morning",
-  "@greetingMorning": {
-    "description": "Today screen header, shown before noon"
-  },
-  "greetingAfternoon": "Good afternoon",
-  "@greetingAfternoon": {
-    "description": "Today screen header, shown 12pm-6pm"
-  },
-  "greetingEvening": "Good evening",
-  "@greetingEvening": {
-    "description": "Today screen header, shown after 6pm"
-  },
-  "captureBarHint": "Ask AURA anything, or capture a task…",
-  "@captureBarHint": {
-    "description": "Placeholder text in the Today screen's AI capture bar"
-  },
-  "dueToday": "Due today",
-  "@dueToday": {
-    "description": "Section header for the unified tasks+events list"
-  },
-  "viewAll": "View all",
-  "@viewAll": {
-    "description": "Link to see the full task list"
-  },
-  "nothingDueToday": "Nothing due today",
-  "@nothingDueToday": {
-    "description": "Empty state title for the due-today list"
-  },
-  "allCaughtUp": "You're all caught up.",
-  "@allCaughtUp": {
-    "description": "Empty state subtitle for the due-today list"
-  },
-  "couldNotLoadDueToday": "Couldn't load today's items",
-  "@couldNotLoadDueToday": {
-    "description": "Error state for the due-today list"
-  },
-  "activeTasks": "Active tasks",
-  "@activeTasks": {
-    "description": "Stat tile label"
-  },
-  "waterToday": "Water today",
-  "@waterToday": {
-    "description": "Stat tile label"
-  },
-  "spentThisPeriod": "Spent this period",
-  "@spentThisPeriod": {
-    "description": "Stat tile label"
-  },
-  "aiSystemStatus": "AI system status",
-  "@aiSystemStatus": {
-    "description": "Section header for the system status card"
-  },
-  "serverInference": "AURA AI service",
-  "@serverInference": {
-    "description": "Status row label for backend reachability"
-  },
-  "statusReady": "Ready",
-  "@statusReady": {
-    "description": "Status value when the AI service is reachable"
-  },
-  "statusUnavailable": "Unavailable",
-  "@statusUnavailable": {
-    "description": "Status value when the on-device model failed to load"
-  },
-  "localData": "Local data",
-  "@localData": {
-    "description": "Status row label"
-  },
-  "encryptedAesGcm": "Encrypted (AES-256-GCM)",
-  "@encryptedAesGcm": {
-    "description": "Status row value describing local storage encryption"
-  },
-  "settingsTooltip": "You",
-  "@settingsTooltip": {
-    "description": "Icon button tooltip for the You destination"
-  },
   "navToday": "Today",
   "@navToday": {
     "description": "Bottom navigation label"
@@ -190,29 +114,13 @@
   "@navYou": {
     "description": "Bottom navigation label"
   },
-  "lifeHubTitle": "Life Hub",
-  "@lifeHubTitle": {
-    "description": "Life Hub screen title"
-  },
   "youTitle": "You",
   "@youTitle": {
     "description": "You screen title"
   },
-  "knowledgeTitle": "Knowledge",
-  "@knowledgeTitle": {
-    "description": "Knowledge library title"
-  },
-  "feedbackTitle": "Feedback",
-  "@feedbackTitle": {
-    "description": "Feedback screen title"
-  },
   "appearanceTitle": "Appearance",
   "@appearanceTitle": {
     "description": "Appearance screen title"
-  },
-  "engineStatusTitle": "Engine status",
-  "@engineStatusTitle": {
-    "description": "Engine status screen title"
   },
   "onboardingNext": "Next",
   "@onboardingNext": {
@@ -322,14 +230,6 @@
   },
   "settingsGithubSubtitle": "Connect your own GitHub account",
   "@settingsGithubSubtitle": {
-    "description": "You screen row subtitle"
-  },
-  "settingsAutomationsTitle": "Automations",
-  "@settingsAutomationsTitle": {
-    "description": "You screen row title"
-  },
-  "settingsAutomationsSubtitle": "Gmail, GitHub, and Drive helpers",
-  "@settingsAutomationsSubtitle": {
     "description": "You screen row subtitle"
   },
   "settingsDesktopIdeTitle": "Desktop IDE",
@@ -741,26 +641,6 @@
   "@chatFeedbackSent": {
     "description": "Snackbar after sending feedback"
   },
-  "memoryBankTitle": "User Memory Bank",
-  "@memoryBankTitle": {
-    "description": "Memory bank dialog title"
-  },
-  "memoryBankExplainer": "These are facts and preferences AURA has learned about you. They are injected as system prompts to personalize reasoning.",
-  "@memoryBankExplainer": {
-    "description": "Memory bank dialog explainer"
-  },
-  "memoryBankAddHint": "Add a custom fact manually...",
-  "@memoryBankAddHint": {
-    "description": "Memory bank add field hint"
-  },
-  "memoryBankEmpty": "No memories stored yet. AURA extracts them automatically from conversations, or you can add one above.",
-  "@memoryBankEmpty": {
-    "description": "Memory bank empty state"
-  },
-  "memoryBankDelete": "Delete memory",
-  "@memoryBankDelete": {
-    "description": "Memory bank delete button tooltip"
-  },
   "chatCloudUnavailableTitle": "Cloud AI is currently unavailable",
   "@chatCloudUnavailableTitle": {
     "description": "Connection error card title"
@@ -903,10 +783,6 @@
   "@refresh": {
     "description": "Generic refresh tooltip"
   },
-  "changeDate": "Change date",
-  "@changeDate": {
-    "description": "Tooltip of a date-picker button"
-  },
   "clearDueDate": "Clear due date",
   "@clearDueDate": {
     "description": "Tooltip of the button that removes a task due date"
@@ -947,34 +823,6 @@
   "voiceLiveArabicUnavailable": "Arabic live voice isn't available on this server yet, so this session continues in English.",
   "@voiceLiveArabicUnavailable": {
     "description": "Live voice page: the server's speech model is English-only, so the session restarted in English"
-  },
-  "eventChangeStart": "Change start time",
-  "@eventChangeStart": {
-    "description": "Add event dialog: start time picker tooltip"
-  },
-  "eventChangeEnd": "Change end time",
-  "@eventChangeEnd": {
-    "description": "Add event dialog: end time picker tooltip"
-  },
-  "eventAdd": "Add event",
-  "@eventAdd": {
-    "description": "Calendar: add event button tooltip"
-  },
-  "eventDelete": "Delete event",
-  "@eventDelete": {
-    "description": "Calendar: delete event button tooltip"
-  },
-  "calendarPreviousMonth": "Previous month",
-  "@calendarPreviousMonth": {
-    "description": "Calendar month navigation tooltip"
-  },
-  "calendarNextMonth": "Next month",
-  "@calendarNextMonth": {
-    "description": "Calendar month navigation tooltip"
-  },
-  "githubImportSubtask": "Import as coding task",
-  "@githubImportSubtask": {
-    "description": "GitHub automation: import subtask button tooltip"
   },
   "chatActivePersonaHeader": "ACTIVE PERSONA",
   "@chatActivePersonaHeader": {
@@ -1092,10 +940,6 @@
   "@commonDelete": {
     "description": "Generic button: delete an item"
   },
-  "commonEdit": "Edit",
-  "@commonEdit": {
-    "description": "Generic button: edit an item"
-  },
   "commonAdd": "Add",
   "@commonAdd": {
     "description": "Generic button: add an item"
@@ -1160,157 +1004,6 @@
   "@commonNo": {
     "description": "Generic answer"
   },
-  "healthPageTitle": "Health Monitor",
-  "@healthPageTitle": {
-    "description": "Health page: title"
-  },
-  "healthPageSubtitle": "Track fitness parameters, log water, sleep, and review logs",
-  "@healthPageSubtitle": {
-    "description": "Health page: subtitle under the title"
-  },
-  "healthDailyGoalsTitle": "Daily Goals Progress",
-  "@healthDailyGoalsTitle": {
-    "description": "Health dashboard: daily goals card heading"
-  },
-  "healthWeightBadge": "Weight: {weight} kg",
-  "@healthWeightBadge": {
-    "description": "Health dashboard: badge with today's logged weight",
-    "placeholders": {
-      "weight": {
-        "type": "String"
-      }
-    }
-  },
-  "healthWaterIntake": "Water Intake",
-  "@healthWaterIntake": {
-    "description": "Health dashboard: water progress bar title"
-  },
-  "healthUnitMl": "ml",
-  "@healthUnitMl": {
-    "description": "Health dashboard: millilitre unit after water amounts"
-  },
-  "healthSleepDuration": "Sleep Duration",
-  "@healthSleepDuration": {
-    "description": "Health dashboard: sleep progress bar title"
-  },
-  "healthUnitMins": "mins",
-  "@healthUnitMins": {
-    "description": "Health dashboard: minutes unit after sleep/exercise amounts"
-  },
-  "healthSleepHoursProgress": "{hours} / 8.0 hrs",
-  "@healthSleepHoursProgress": {
-    "description": "Health dashboard: sleep hours logged out of the 8-hour goal",
-    "placeholders": {
-      "hours": {
-        "type": "String"
-      }
-    }
-  },
-  "healthExerciseDuration": "Exercise Duration",
-  "@healthExerciseDuration": {
-    "description": "Health dashboard: exercise progress bar title"
-  },
-  "healthCaloriesConsumed": "Calories Consumed",
-  "@healthCaloriesConsumed": {
-    "description": "Health dashboard: calories progress bar title"
-  },
-  "healthUnitKcal": "kcal",
-  "@healthUnitKcal": {
-    "description": "Health dashboard: kilocalorie unit after calorie amounts"
-  },
-  "healthQuickLoggerTitle": "Quick Logger Panel",
-  "@healthQuickLoggerTitle": {
-    "description": "Health dashboard: quick logging card heading"
-  },
-  "healthAddWater250": "+250ml Water",
-  "@healthAddWater250": {
-    "description": "Health dashboard: button that logs 250 ml of water"
-  },
-  "healthAddWater500": "+500ml Water",
-  "@healthAddWater500": {
-    "description": "Health dashboard: button that logs 500 ml of water"
-  },
-  "healthLogSleepTitle": "Log Sleep Duration",
-  "@healthLogSleepTitle": {
-    "description": "Health log dialog title: sleep"
-  },
-  "healthSleepMinutesLabel": "Sleep Minutes",
-  "@healthSleepMinutesLabel": {
-    "description": "Health log dialog: sleep minutes field label"
-  },
-  "healthSleepMinutesHint": "e.g. 480 for 8 hours",
-  "@healthSleepMinutesHint": {
-    "description": "Health log dialog: sleep minutes field hint"
-  },
-  "healthLogSleep": "Log Sleep",
-  "@healthLogSleep": {
-    "description": "Health dashboard: button opening the sleep log dialog"
-  },
-  "healthLogExerciseTitle": "Log Exercise Duration",
-  "@healthLogExerciseTitle": {
-    "description": "Health log dialog title: exercise"
-  },
-  "healthExerciseMinutesLabel": "Exercise Minutes",
-  "@healthExerciseMinutesLabel": {
-    "description": "Health log dialog: exercise minutes field label"
-  },
-  "healthExampleHint": "e.g. {example}",
-  "@healthExampleHint": {
-    "description": "Health log dialog: example value hint in a numeric field",
-    "placeholders": {
-      "example": {
-        "type": "String"
-      }
-    }
-  },
-  "healthLogExercise": "Log Exercise",
-  "@healthLogExercise": {
-    "description": "Health dashboard: button opening the exercise log dialog"
-  },
-  "healthLogCaloriesTitle": "Log Calories",
-  "@healthLogCaloriesTitle": {
-    "description": "Health log dialog title: calories"
-  },
-  "healthKcalConsumedLabel": "Kcal Consumed",
-  "@healthKcalConsumedLabel": {
-    "description": "Health log dialog: calories field label"
-  },
-  "healthLogCalories": "Log Calories",
-  "@healthLogCalories": {
-    "description": "Health dashboard: button opening the calories log dialog"
-  },
-  "healthLogWeightTitle": "Log Current Weight",
-  "@healthLogWeightTitle": {
-    "description": "Health log dialog title: weight"
-  },
-  "healthWeightKgLabel": "Weight (kg)",
-  "@healthWeightKgLabel": {
-    "description": "Health log dialog: weight field label"
-  },
-  "healthLogWeight": "Log Weight",
-  "@healthLogWeight": {
-    "description": "Health dashboard: button opening the weight log dialog"
-  },
-  "healthWeeklyTrendsTitle": "Weekly Health Trends",
-  "@healthWeeklyTrendsTitle": {
-    "description": "Health trend charts: card heading"
-  },
-  "healthWeeklyTrendsEmpty": "Log metrics to populate weekly graphs",
-  "@healthWeeklyTrendsEmpty": {
-    "description": "Health trend charts: empty state"
-  },
-  "healthWaterChartTitle": "Water Intake (ml)",
-  "@healthWaterChartTitle": {
-    "description": "Health trend charts: water bar chart caption"
-  },
-  "healthWeightChartTitle": "Weight Trends (kg)",
-  "@healthWeightChartTitle": {
-    "description": "Health trend charts: weight line chart caption"
-  },
-  "healthWeightChartEmpty": "Log weight to display trend line",
-  "@healthWeightChartEmpty": {
-    "description": "Health trend charts: weight chart empty state"
-  },
   "knowledgeFileReadFailed": "Could not read that file.",
   "@knowledgeFileReadFailed": {
     "description": "Knowledge page: snackbar when a picked PDF has no readable bytes"
@@ -1322,10 +1015,6 @@
   "knowledgeTitleLabel": "Title",
   "@knowledgeTitleLabel": {
     "description": "Knowledge page: document title field label"
-  },
-  "knowledgeContentLabel": "Content",
-  "@knowledgeContentLabel": {
-    "description": "Knowledge page: document content field label"
   },
   "knowledgeTitleContentRequired": "Title and content are required.",
   "@knowledgeTitleContentRequired": {
@@ -1360,50 +1049,9 @@
   "@notificationsServerUnreachable": {
     "description": "Notification centre: the server inbox could not be loaded"
   },
-  "knowledgeSearchEmpty": "Searched your library — nothing relevant turned up.",
+  "knowledgeSearchEmpty": "Nothing in your documents matches that.",
   "@knowledgeSearchEmpty": {
     "description": "Knowledge page: search returned no results"
-  },
-  "knowledgeCagTitle": "Always in context (CAG)",
-  "@knowledgeCagTitle": {
-    "description": "Knowledge page: heading of the pinned-context (CAG) card"
-  },
-  "knowledgeCagBudget": "Budget {tokens} / {budget} tokens",
-  "@knowledgeCagBudget": {
-    "description": "Knowledge page: CAG token budget used out of total",
-    "placeholders": {
-      "tokens": {
-        "type": "int"
-      },
-      "budget": {
-        "type": "int"
-      }
-    }
-  },
-  "knowledgeCagNothingPinned": "nothing pinned yet",
-  "@knowledgeCagNothingPinned": {
-    "description": "Knowledge page: appended to the CAG budget line when no document is pinned"
-  },
-  "knowledgeCagHandbook": "handbook",
-  "@knowledgeCagHandbook": {
-    "description": "Knowledge page: CAG document entry that comes from the shared handbook"
-  },
-  "knowledgeCagYours": "yours",
-  "@knowledgeCagYours": {
-    "description": "Knowledge page: CAG document entry that belongs to the user"
-  },
-  "knowledgeCagDocTokens": "{tokens} tok",
-  "@knowledgeCagDocTokens": {
-    "description": "Knowledge page: token count of one pinned CAG document",
-    "placeholders": {
-      "tokens": {
-        "type": "String"
-      }
-    }
-  },
-  "knowledgeLibrary": "Library",
-  "@knowledgeLibrary": {
-    "description": "Knowledge page: heading above the document list"
   },
   "knowledgeLoadFailed": "Could not load documents",
   "@knowledgeLoadFailed": {
@@ -1412,22 +1060,6 @@
   "knowledgeEmptyTitle": "No documents yet",
   "@knowledgeEmptyTitle": {
     "description": "Knowledge page: empty library title"
-  },
-  "knowledgeEmptyMessage": "Save a title and some text to build your library.",
-  "@knowledgeEmptyMessage": {
-    "description": "Knowledge page: empty library message"
-  },
-  "knowledgeAlwaysInContext": "Always in context",
-  "@knowledgeAlwaysInContext": {
-    "description": "Knowledge page: document subtitle tag when pinned to CAG"
-  },
-  "knowledgeUnpinTooltip": "Remove from always-in-context",
-  "@knowledgeUnpinTooltip": {
-    "description": "Knowledge page: tooltip to unpin a document from CAG"
-  },
-  "knowledgePinTooltip": "Keep always in context",
-  "@knowledgePinTooltip": {
-    "description": "Knowledge page: tooltip to pin a document to CAG"
   },
   "knowledgeAddFailed": "Could not add this document.",
   "@knowledgeAddFailed": {
@@ -1466,96 +1098,6 @@
   "@goalsDefaultUserName": {
     "description": "Goals page: fallback name when the account has no display name"
   },
-  "goalsPageTitle": "Goals",
-  "@goalsPageTitle": {
-    "description": "Goals page: title"
-  },
-  "goalsPageSubtitle": "Track your aspirations and progress",
-  "@goalsPageSubtitle": {
-    "description": "Goals page: subtitle under the title"
-  },
-  "goalsNewGoal": "New Goal",
-  "@goalsNewGoal": {
-    "description": "Goals page: button that opens the create-goal dialog"
-  },
-  "goalsEmptyTitle": "No goals yet",
-  "@goalsEmptyTitle": {
-    "description": "Goals page: empty state title"
-  },
-  "goalsEmptyMessage": "Create your first goal to get started",
-  "@goalsEmptyMessage": {
-    "description": "Goals page: empty state message"
-  },
-  "goalsCreateGoalTitle": "Create Goal",
-  "@goalsCreateGoalTitle": {
-    "description": "Create-goal dialog: title"
-  },
-  "goalsTitleRequiredLabel": "Title *",
-  "@goalsTitleRequiredLabel": {
-    "description": "Create-goal dialog: required title field label"
-  },
-  "goalsDescriptionLabel": "Description",
-  "@goalsDescriptionLabel": {
-    "description": "Create-goal dialog: description field label"
-  },
-  "goalsStatusLabel": "Status",
-  "@goalsStatusLabel": {
-    "description": "Create-goal dialog: status dropdown label"
-  },
-  "goalsPriorityLabel": "Priority",
-  "@goalsPriorityLabel": {
-    "description": "Create-goal dialog: priority dropdown label"
-  },
-  "goalsSetTargetDate": "Set target date (optional)",
-  "@goalsSetTargetDate": {
-    "description": "Create-goal dialog: target date row before a date is picked"
-  },
-  "goalsTargetDate": "Target: {date}",
-  "@goalsTargetDate": {
-    "description": "Goals: target date of a goal (dialog row and goal card)",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "goalsProgressPercent": "Progress: {percent}%",
-  "@goalsProgressPercent": {
-    "description": "Create-goal dialog: progress slider caption",
-    "placeholders": {
-      "percent": {
-        "type": "int"
-      }
-    }
-  },
-  "goalsCreate": "Create",
-  "@goalsCreate": {
-    "description": "Create-goal dialog: confirm button"
-  },
-  "goalsStatusActive": "active",
-  "@goalsStatusActive": {
-    "description": "Goal status value: active (dropdown item and card chip)"
-  },
-  "goalsStatusAchieved": "achieved",
-  "@goalsStatusAchieved": {
-    "description": "Goal status value: achieved (dropdown item and card chip)"
-  },
-  "goalsStatusAbandoned": "abandoned",
-  "@goalsStatusAbandoned": {
-    "description": "Goal status value: abandoned (dropdown item and card chip)"
-  },
-  "goalsPriorityLow": "low",
-  "@goalsPriorityLow": {
-    "description": "Goal priority value: low (dropdown item and card chip)"
-  },
-  "goalsPriorityMedium": "medium",
-  "@goalsPriorityMedium": {
-    "description": "Goal priority value: medium (dropdown item and card chip)"
-  },
-  "goalsPriorityHigh": "high",
-  "@goalsPriorityHigh": {
-    "description": "Goal priority value: high (dropdown item and card chip)"
-  },
   "tasksWelcomeBack": "Welcome back,",
   "@tasksWelcomeBack": {
     "description": "Tasks page: greeting above the user's name"
@@ -1563,46 +1105,6 @@
   "tasksDefaultUserName": "Aura User",
   "@tasksDefaultUserName": {
     "description": "Tasks page: fallback name when the account has no display name"
-  },
-  "tasksPageTitle": "Task Workspace",
-  "@tasksPageTitle": {
-    "description": "Tasks page: title"
-  },
-  "tasksPageSubtitle": "Prioritize and manage your goals",
-  "@tasksPageSubtitle": {
-    "description": "Tasks page: subtitle under the title"
-  },
-  "tasksViewSyncLogs": "View Sync Logs",
-  "@tasksViewSyncLogs": {
-    "description": "Tasks page: tooltip of the button that opens the sync log sheet"
-  },
-  "tasksSyncing": "Syncing...",
-  "@tasksSyncing": {
-    "description": "Tasks page: shown while Google Tasks sync runs"
-  },
-  "tasksSyncFailed": "Tasks sync encountered errors.",
-  "@tasksSyncFailed": {
-    "description": "Tasks page: snackbar after a sync with errors"
-  },
-  "tasksSyncSucceeded": "Google Tasks sync completed successfully!",
-  "@tasksSyncSucceeded": {
-    "description": "Tasks page: snackbar after a successful sync"
-  },
-  "tasksSyncButton": "Sync Tasks",
-  "@tasksSyncButton": {
-    "description": "Tasks page: button that syncs with Google Tasks"
-  },
-  "tasksAddTask": "Add Task",
-  "@tasksAddTask": {
-    "description": "Tasks page: button that opens the add-task dialog"
-  },
-  "tasksAddNewTaskTitle": "Add New Task",
-  "@tasksAddNewTaskTitle": {
-    "description": "Add-task dialog: title"
-  },
-  "tasksTitleLabel": "Task Title",
-  "@tasksTitleLabel": {
-    "description": "Add-task dialog: title field label"
   },
   "tasksTitleHint": "What needs to be done?",
   "@tasksTitleHint": {
@@ -1612,182 +1114,21 @@
   "@tasksTitleRequired": {
     "description": "Add-task dialog: validation error when the title is empty"
   },
-  "tasksDescriptionLabel": "Description",
-  "@tasksDescriptionLabel": {
-    "description": "Add-task dialog: description field label"
-  },
-  "tasksDescriptionHint": "Add details (optional)",
-  "@tasksDescriptionHint": {
-    "description": "Add-task dialog: description field hint"
-  },
-  "tasksCategoryLabel": "Category",
-  "@tasksCategoryLabel": {
-    "description": "Add-task dialog: category dropdown label"
-  },
-  "tasksPriorityLabel": "Priority",
-  "@tasksPriorityLabel": {
-    "description": "Add-task dialog: priority dropdown label"
-  },
   "tasksNoDueDate": "No Due Date Selected",
   "@tasksNoDueDate": {
     "description": "Add-task dialog: due date row before a date is picked"
   },
-  "tasksSaveTask": "Save Task",
-  "@tasksSaveTask": {
-    "description": "Add-task dialog: confirm button"
-  },
-  "tasksCategoryAll": "All",
-  "@tasksCategoryAll": {
-    "description": "Task category filter chip: all categories"
-  },
-  "tasksCategoryPersonal": "Personal",
-  "@tasksCategoryPersonal": {
-    "description": "Task category: personal (filter chip; upper-cased in the dialog and card)"
-  },
-  "tasksCategoryAcademic": "Academic",
-  "@tasksCategoryAcademic": {
-    "description": "Task category: academic (filter chip; upper-cased in the dialog and card)"
-  },
-  "tasksCategoryClient": "Client",
-  "@tasksCategoryClient": {
-    "description": "Task category: client (filter chip; upper-cased in the dialog and card)"
-  },
-  "tasksCategoryProject": "Project",
-  "@tasksCategoryProject": {
-    "description": "Task category: project (filter chip; upper-cased in the dialog and card)"
-  },
-  "tasksPriorityLow": "Low",
-  "@tasksPriorityLow": {
-    "description": "Task priority: low (upper-cased in the dialog and card)"
-  },
-  "tasksPriorityMedium": "Medium",
-  "@tasksPriorityMedium": {
-    "description": "Task priority: medium (upper-cased in the dialog and card)"
-  },
-  "tasksPriorityHigh": "High",
-  "@tasksPriorityHigh": {
-    "description": "Task priority: high (upper-cased in the dialog and card)"
-  },
-  "tasksEmptyTitle": "All caught up!",
+  "tasksEmptyTitle": "No tasks yet",
   "@tasksEmptyTitle": {
     "description": "Tasks page: empty state title"
   },
-  "tasksEmptyMessage": "Enjoy your day or create a new task to stay organized.",
+  "tasksEmptyMessage": "Add one here, or ask AURA to add it in a chat.",
   "@tasksEmptyMessage": {
     "description": "Tasks page: empty state message"
-  },
-  "tasksSyncLogTitle": "Tasks Sync Activity Log",
-  "@tasksSyncLogTitle": {
-    "description": "Sync log sheet: title"
-  },
-  "tasksSyncLogEmpty": "No logs recorded yet. Press sync to begin.",
-  "@tasksSyncLogEmpty": {
-    "description": "Sync log sheet: empty state"
-  },
-  "tasksDeleteTask": "Delete task",
-  "@tasksDeleteTask": {
-    "description": "Task card: delete button tooltip"
   },
   "tasksTaskDeleted": "Task deleted",
   "@tasksTaskDeleted": {
     "description": "Task card: snackbar after deleting a task (with Undo)"
-  },
-  "calendarSyncFailed": "Calendar sync encountered errors.",
-  "@calendarSyncFailed": {
-    "description": "Calendar page: snackbar after a sync with errors"
-  },
-  "calendarSyncSucceeded": "Google Calendar sync completed successfully!",
-  "@calendarSyncSucceeded": {
-    "description": "Calendar page: snackbar after a successful sync"
-  },
-  "calendarPageTitle": "Calendar",
-  "@calendarPageTitle": {
-    "description": "Calendar page: title"
-  },
-  "calendarPageSubtitle": "Manage local schedules and sync with Google",
-  "@calendarPageSubtitle": {
-    "description": "Calendar page: subtitle under the title"
-  },
-  "calendarViewSyncLogs": "View Sync Logs",
-  "@calendarViewSyncLogs": {
-    "description": "Calendar page: tooltip of the button that opens the sync log sheet"
-  },
-  "calendarSyncing": "Syncing...",
-  "@calendarSyncing": {
-    "description": "Calendar page: shown while Google Calendar sync runs"
-  },
-  "calendarSyncButton": "Sync Calendar",
-  "@calendarSyncButton": {
-    "description": "Calendar page: button that syncs with Google Calendar"
-  },
-  "calendarSyncLogTitle": "Sync Activity Log",
-  "@calendarSyncLogTitle": {
-    "description": "Calendar sync log sheet: title"
-  },
-  "calendarSyncLogEmpty": "No logs recorded yet. Press sync to begin.",
-  "@calendarSyncLogEmpty": {
-    "description": "Calendar sync log sheet: empty state"
-  },
-  "calendarCreateEventTitle": "Create Calendar Event",
-  "@calendarCreateEventTitle": {
-    "description": "Add-event dialog: title"
-  },
-  "calendarEventTitleLabel": "Event Title",
-  "@calendarEventTitleLabel": {
-    "description": "Add-event dialog: title field label"
-  },
-  "calendarEventTitleHint": "e.g. Team Standup",
-  "@calendarEventTitleHint": {
-    "description": "Add-event dialog: title field hint"
-  },
-  "calendarEventDescriptionLabel": "Description (Optional)",
-  "@calendarEventDescriptionLabel": {
-    "description": "Add-event dialog: description field label"
-  },
-  "calendarEventDescriptionHint": "Enter event details",
-  "@calendarEventDescriptionHint": {
-    "description": "Add-event dialog: description field hint"
-  },
-  "calendarStartTime": "Start Time",
-  "@calendarStartTime": {
-    "description": "Add-event dialog: start time row title"
-  },
-  "calendarEndTime": "End Time",
-  "@calendarEndTime": {
-    "description": "Add-event dialog: end time row title"
-  },
-  "calendarEventCreated": "Event created successfully!",
-  "@calendarEventCreated": {
-    "description": "Add-event dialog: snackbar after creating an event"
-  },
-  "calendarCreate": "Create",
-  "@calendarCreate": {
-    "description": "Add-event dialog: confirm button"
-  },
-  "calendarNoEvents": "No events scheduled for today",
-  "@calendarNoEvents": {
-    "description": "Calendar schedule panel: empty state for the selected day"
-  },
-  "calendarCloudSynced": "Cloud Synced",
-  "@calendarCloudSynced": {
-    "description": "Calendar schedule panel: tag on events synced with Google Calendar"
-  },
-  "calendarDeleteEventTitle": "Delete Event",
-  "@calendarDeleteEventTitle": {
-    "description": "Delete-event confirmation dialog: title"
-  },
-  "calendarDeleteEventConfirm": "Are you sure you want to delete '{title}'?",
-  "@calendarDeleteEventConfirm": {
-    "description": "Delete-event confirmation dialog: body",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "calendarEventDeleted": "Event deleted successfully.",
-  "@calendarEventDeleted": {
-    "description": "Calendar schedule panel: snackbar after deleting an event"
   },
   "hostPanelTitle": "File access",
   "@hostPanelTitle": {
@@ -2734,433 +2075,6 @@
   "engineeringLinkCopied": "Link copied",
   "@engineeringLinkCopied": {
     "description": "Engineer history: snackbar after copying the PR link"
-  },
-  "automationsTitle": "AURA Automations",
-  "@automationsTitle": {
-    "description": "Automations page: title"
-  },
-  "automationsSubtitle": "Extract tasks from emails and issues, generate workspace structures",
-  "@automationsSubtitle": {
-    "description": "Automations page: subtitle"
-  },
-  "automationsTabGmail": "Gmail Inbox Analyzer",
-  "@automationsTabGmail": {
-    "description": "Automations page: Gmail tab label"
-  },
-  "automationsTabGithub": "GitHub Issue Importer",
-  "@automationsTabGithub": {
-    "description": "Automations page: GitHub tab label"
-  },
-  "automationsTabDrive": "Drive Workspace Builder",
-  "@automationsTabDrive": {
-    "description": "Automations page: Drive tab label"
-  },
-  "automationsGmailUnavailableTitle": "Live Gmail Integration Unavailable",
-  "@automationsGmailUnavailableTitle": {
-    "description": "Automations Gmail tab: title shown for a mock developer profile"
-  },
-  "automationsGmailUnavailableBody": "You are signed in via a mock developer profile. Real unread emails can only be fetched when logged in with a real Google Account.",
-  "@automationsGmailUnavailableBody": {
-    "description": "Automations Gmail tab: body shown for a mock developer profile"
-  },
-  "automationsGmailRecentUnread": "Recent Unread Emails",
-  "@automationsGmailRecentUnread": {
-    "description": "Automations Gmail tab: section title"
-  },
-  "automationsGmailFetchUnread": "Fetch Unread",
-  "@automationsGmailFetchUnread": {
-    "description": "Automations Gmail tab: button to fetch unread emails"
-  },
-  "automationsGmailFetching": "Fetching...",
-  "@automationsGmailFetching": {
-    "description": "Automations Gmail tab: loading text"
-  },
-  "automationsGmailEmpty": "No unread emails loaded. Click Fetch.",
-  "@automationsGmailEmpty": {
-    "description": "Automations Gmail tab: empty state"
-  },
-  "automationsGmailFrom": "From: {sender}",
-  "@automationsGmailFrom": {
-    "description": "Automations Gmail tab: email sender line",
-    "placeholders": {
-      "sender": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailAnalyze": "AI Analyze",
-  "@automationsGmailAnalyze": {
-    "description": "Automations Gmail tab: button to analyze an email with AI"
-  },
-  "automationsGmailCategory": "Category: {category}",
-  "@automationsGmailCategory": {
-    "description": "Automations Gmail tab: analysed email category chip; category comes from the server",
-    "placeholders": {
-      "category": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailUrgent": "URGENT",
-  "@automationsGmailUrgent": {
-    "description": "Automations Gmail tab: urgency chip for high urgency"
-  },
-  "automationsGmailLowUrgency": "Low Urgency",
-  "@automationsGmailLowUrgency": {
-    "description": "Automations Gmail tab: urgency chip for low urgency"
-  },
-  "automationsGmailAiSummary": "AI Summary",
-  "@automationsGmailAiSummary": {
-    "description": "Automations Gmail tab: heading over the AI summary"
-  },
-  "automationsGmailActionItems": "Action Items Extracted",
-  "@automationsGmailActionItems": {
-    "description": "Automations Gmail tab: heading over extracted action items"
-  },
-  "automationsGmailSuggestedDeadline": "Suggested Deadline: {date}",
-  "@automationsGmailSuggestedDeadline": {
-    "description": "Automations Gmail tab: suggested due date of an action item; date is already formatted",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailImportTask": "Import as AURA Task",
-  "@automationsGmailImportTask": {
-    "description": "Automations Gmail tab: tooltip to import an action item as a task"
-  },
-  "automationsGmailImportedTask": "Imported task: {title}",
-  "@automationsGmailImportedTask": {
-    "description": "Automations Gmail tab: snackbar after importing a task",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailFetchError": "Gmail Fetch Error: {error}",
-  "@automationsGmailFetchError": {
-    "description": "Automations Gmail tab: snackbar when fetching emails failed",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailAnalysisFailed": "Analysis failed: {error}",
-  "@automationsGmailAnalysisFailed": {
-    "description": "Automations Gmail tab: snackbar when analysing an email failed",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGmailNoSubject": "No Subject",
-  "@automationsGmailNoSubject": {
-    "description": "Automations Gmail tab: placeholder for an email with no subject"
-  },
-  "automationsGmailUnknownSender": "Unknown Sender",
-  "@automationsGmailUnknownSender": {
-    "description": "Automations Gmail tab: placeholder for an email with no sender"
-  },
-  "automationsGithubSetup": "GitHub Integration Setup",
-  "@automationsGithubSetup": {
-    "description": "Automations GitHub tab: card title"
-  },
-  "automationsGithubPatLabel": "GitHub PAT (Personal Access Token)",
-  "@automationsGithubPatLabel": {
-    "description": "Automations GitHub tab: label of the personal access token field"
-  },
-  "automationsGithubRepoLabel": "Repository Path",
-  "@automationsGithubRepoLabel": {
-    "description": "Automations GitHub tab: label of the owner/repo field"
-  },
-  "automationsGithubLoadIssues": "Load Repo Issues",
-  "@automationsGithubLoadIssues": {
-    "description": "Automations GitHub tab: button to load open issues"
-  },
-  "automationsGithubLoading": "Loading GitHub Board...",
-  "@automationsGithubLoading": {
-    "description": "Automations GitHub tab: loading text"
-  },
-  "automationsGithubEmpty": "No open issues loaded.",
-  "@automationsGithubEmpty": {
-    "description": "Automations GitHub tab: empty state"
-  },
-  "automationsGithubExtractSubtasks": "Extract Subtasks",
-  "@automationsGithubExtractSubtasks": {
-    "description": "Automations GitHub tab: button to analyse an issue into subtasks"
-  },
-  "automationsGithubComplexity": "Complexity: {complexity}",
-  "@automationsGithubComplexity": {
-    "description": "Automations GitHub tab: complexity chip; value comes from the server",
-    "placeholders": {
-      "complexity": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGithubPriority": "Priority: {priority}",
-  "@automationsGithubPriority": {
-    "description": "Automations GitHub tab: priority chip; value comes from the server",
-    "placeholders": {
-      "priority": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGithubIssueSummary": "Issue Summary",
-  "@automationsGithubIssueSummary": {
-    "description": "Automations GitHub tab: heading over the issue summary"
-  },
-  "automationsGithubCodingTasks": "Extracted Coding Tasks",
-  "@automationsGithubCodingTasks": {
-    "description": "Automations GitHub tab: heading over extracted coding tasks"
-  },
-  "automationsGithubImported": "Imported coding task!",
-  "@automationsGithubImported": {
-    "description": "Automations GitHub tab: snackbar after importing a coding task"
-  },
-  "automationsGithubMissingInput": "Please provide both GitHub PAT and Repository Path.",
-  "@automationsGithubMissingInput": {
-    "description": "Automations GitHub tab: validation error when the token is missing"
-  },
-  "automationsGithubRepoFormat": "Repository Path must be in 'owner/repo' format (e.g., owner/AURA-AI).",
-  "@automationsGithubRepoFormat": {
-    "description": "Automations GitHub tab: validation error for a bad repository path. The translation must keep the literal text owner/repo (the snackbar colour depends on it)"
-  },
-  "automationsGithubFetchFailed": "GitHub fetch failed: {error}",
-  "@automationsGithubFetchFailed": {
-    "description": "Automations GitHub tab: snackbar when loading issues failed",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsGithubAnalysisFailed": "Issue analysis failed: {error}",
-  "@automationsGithubAnalysisFailed": {
-    "description": "Automations GitHub tab: snackbar when analysing an issue failed",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsDriveUnavailableTitle": "Google Drive Workspace Creation Unavailable",
-  "@automationsDriveUnavailableTitle": {
-    "description": "Automations Drive tab: title shown for a mock developer profile"
-  },
-  "automationsDriveUnavailableBody": "You are signed in via a mock developer profile. Drive workspace directories can only be generated when logged in with a real Google Account.",
-  "@automationsDriveUnavailableBody": {
-    "description": "Automations Drive tab: body shown for a mock developer profile"
-  },
-  "automationsDriveGeneratorTitle": "Drive Project Workspace Generator",
-  "@automationsDriveGeneratorTitle": {
-    "description": "Automations Drive tab: card title"
-  },
-  "automationsDriveGeneratorBody": "Enter project details. AURA will generate a Google Drive folder and populate it with a structured Markdown project outline document.",
-  "@automationsDriveGeneratorBody": {
-    "description": "Automations Drive tab: card description"
-  },
-  "automationsDriveProjectName": "Project Name",
-  "@automationsDriveProjectName": {
-    "description": "Automations Drive tab: project name field label"
-  },
-  "automationsDriveProjectNameHint": "e.g. Freelance Mobile App",
-  "@automationsDriveProjectNameHint": {
-    "description": "Automations Drive tab: project name field hint"
-  },
-  "automationsDriveProjectDescription": "Project Description / Outline",
-  "@automationsDriveProjectDescription": {
-    "description": "Automations Drive tab: project description field label"
-  },
-  "automationsDriveProjectDescriptionHint": "Describe details to generate template plan",
-  "@automationsDriveProjectDescriptionHint": {
-    "description": "Automations Drive tab: project description field hint"
-  },
-  "automationsDriveGenerate": "Generate Drive Workspace",
-  "@automationsDriveGenerate": {
-    "description": "Automations Drive tab: button to create the Drive workspace"
-  },
-  "automationsDriveConsole": "Automation Activity Console",
-  "@automationsDriveConsole": {
-    "description": "Automations Drive tab: title over the progress log"
-  },
-  "automationsDriveInitializing": "Initializing project workspace folders...",
-  "@automationsDriveInitializing": {
-    "description": "Automations Drive tab: first progress log line"
-  },
-  "automationsDriveFailed": "Workspace creation failed: {error}",
-  "@automationsDriveFailed": {
-    "description": "Automations Drive tab: progress log line when creation failed",
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsDriveRequestingPermissions": "Requesting Drive storage permissions...",
-  "@automationsDriveRequestingPermissions": {
-    "description": "Automations Drive tab: progress log line while asking for Drive access"
-  },
-  "automationsDriveConnected": "Established connection with Google Drive.",
-  "@automationsDriveConnected": {
-    "description": "Automations Drive tab: progress log line after connecting to Drive"
-  },
-  "automationsDriveCreatedFolder": "Created Folder: {name}",
-  "@automationsDriveCreatedFolder": {
-    "description": "Automations Drive tab: progress log line after the folder is created; name is the folder name as created on Drive",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsDriveCreatedDocument": "Created document: {name}",
-  "@automationsDriveCreatedDocument": {
-    "description": "Automations Drive tab: progress log line after the plan document is created; name is the document name as created on Drive",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "automationsDriveDone": "Drive Workspace generated successfully!",
-  "@automationsDriveDone": {
-    "description": "Automations Drive tab: last progress log line on success"
-  },
-  "financeTitle": "Finance Ledger",
-  "@financeTitle": {
-    "description": "Finance page: title"
-  },
-  "financeSubtitle": "Track incomes, expenses, and analyze financial distributions",
-  "@financeSubtitle": {
-    "description": "Finance page: subtitle"
-  },
-  "financeBalance": "Balance",
-  "@financeBalance": {
-    "description": "Finance summary card: balance title"
-  },
-  "financeIncome": "Income",
-  "@financeIncome": {
-    "description": "Finance: income label (summary card, chart axis, type chip)"
-  },
-  "financeExpenses": "Expenses",
-  "@financeExpenses": {
-    "description": "Finance summary card: total expenses title"
-  },
-  "financeExpensesByCategory": "Expenses by Category",
-  "@financeExpensesByCategory": {
-    "description": "Finance charts: pie chart title"
-  },
-  "financeNoExpenses": "No expenses logged",
-  "@financeNoExpenses": {
-    "description": "Finance charts: empty pie chart"
-  },
-  "financeIncomeVsExpense": "Income vs Expense",
-  "@financeIncomeVsExpense": {
-    "description": "Finance charts: bar chart title"
-  },
-  "financeExpense": "Expense",
-  "@financeExpense": {
-    "description": "Finance: expense label (chart axis, type chip)"
-  },
-  "financeLogTransaction": "Log Transaction",
-  "@financeLogTransaction": {
-    "description": "Finance form: card title"
-  },
-  "financeAmountLabel": "Amount ({currency})",
-  "@financeAmountLabel": {
-    "description": "Finance form: amount field label; currency is the currency symbol",
-    "placeholders": {
-      "currency": {
-        "type": "String"
-      }
-    }
-  },
-  "financeCategory": "Category",
-  "@financeCategory": {
-    "description": "Finance form: category field label"
-  },
-  "financeCategoryFood": "Food",
-  "@financeCategoryFood": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeCategoryStudies": "Studies",
-  "@financeCategoryStudies": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeCategoryFreelance": "Freelance",
-  "@financeCategoryFreelance": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeCategoryHousing": "Housing",
-  "@financeCategoryHousing": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeCategoryEntertainment": "Entertainment",
-  "@financeCategoryEntertainment": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeCategoryUtilities": "Utilities",
-  "@financeCategoryUtilities": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeCategoryTransport": "Transport",
-  "@financeCategoryTransport": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeCategoryOther": "Other",
-  "@financeCategoryOther": {
-    "description": "Finance category name (display only; stored value stays English)"
-  },
-  "financeDescriptionLabel": "Description (Optional)",
-  "@financeDescriptionLabel": {
-    "description": "Finance form: description field label"
-  },
-  "financeDescriptionHint": "e.g. Weekly grocery shopping",
-  "@financeDescriptionHint": {
-    "description": "Finance form: description field hint"
-  },
-  "financeDate": "Date",
-  "@financeDate": {
-    "description": "Finance form: date row title"
-  },
-  "financeLogged": "Transaction logged successfully!",
-  "@financeLogged": {
-    "description": "Finance form: snackbar after saving a transaction"
-  },
-  "financeSubmit": "Submit Ledger Entry",
-  "@financeSubmit": {
-    "description": "Finance form: submit button"
-  },
-  "financeInvalidAmount": "Please enter a valid positive amount.",
-  "@financeInvalidAmount": {
-    "description": "Finance form: validation error for the amount"
-  },
-  "financeChooseCategory": "Please choose a category.",
-  "@financeChooseCategory": {
-    "description": "Finance form: validation error when no category is chosen"
-  },
-  "financeRecentActivities": "Recent Activities",
-  "@financeRecentActivities": {
-    "description": "Finance history: card title"
-  },
-  "financeNoActivities": "No activities recorded yet",
-  "@financeNoActivities": {
-    "description": "Finance history: empty state"
-  },
-  "financeDeletedEntry": "Deleted entry: {entry}",
-  "@financeDeletedEntry": {
-    "description": "Finance history: snackbar after swiping a transaction away; entry is its description or category",
-    "placeholders": {
-      "entry": {
-        "type": "String"
-      }
-    }
   },
   "ideClosePanel": "Close panel",
   "@ideClosePanel": {
@@ -4777,37 +3691,6 @@
       }
     }
   },
-  "chatActionScheduleEvent": "Schedule Event: {title}",
-  "@chatActionScheduleEvent": {
-    "description": "Chat: label of a proposed 'add calendar event' action",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "chatActionLogExpense": "Log Expense: ${amount}",
-  "@chatActionLogExpense": {
-    "description": "Chat: label of a proposed 'log expense' action; amount is a number",
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      }
-    }
-  },
-  "chatActionLogIncome": "Log Income: ${amount}",
-  "@chatActionLogIncome": {
-    "description": "Chat: label of a proposed 'log income' action; amount is a number",
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      }
-    }
-  },
-  "chatActionLogHealth": "Log Health",
-  "@chatActionLogHealth": {
-    "description": "Chat: label of a proposed 'log health metrics' action"
-  },
   "chatActionUnknownNamed": "Unknown Action: {type}",
   "@chatActionUnknownNamed": {
     "description": "Chat: label of a proposed action of an unrecognised type (type is a code identifier)",
@@ -5383,158 +4266,6 @@
   "@projectsDefaultUserName": {
     "description": "Projects page: name shown when the account has no display name"
   },
-  "projectsTitle": "Projects",
-  "@projectsTitle": {
-    "description": "Projects page: title"
-  },
-  "projectsSubtitle": "Organize your work into projects",
-  "@projectsSubtitle": {
-    "description": "Projects page: subtitle"
-  },
-  "projectsNew": "New Project",
-  "@projectsNew": {
-    "description": "Projects page: button that opens the create-project dialog"
-  },
-  "projectsEmptyTitle": "No projects yet",
-  "@projectsEmptyTitle": {
-    "description": "Projects page: empty state title"
-  },
-  "projectsEmptyMessage": "Create your first project to get started",
-  "@projectsEmptyMessage": {
-    "description": "Projects page: empty state message"
-  },
-  "projectsCreateTitle": "Create Project",
-  "@projectsCreateTitle": {
-    "description": "Projects page: create-project dialog title"
-  },
-  "projectsTitleField": "Title *",
-  "@projectsTitleField": {
-    "description": "Projects page: required title field label"
-  },
-  "projectsDescriptionField": "Description",
-  "@projectsDescriptionField": {
-    "description": "Projects page: description field label"
-  },
-  "projectsStatusField": "Status",
-  "@projectsStatusField": {
-    "description": "Projects page: status dropdown label"
-  },
-  "projectsSetTargetDate": "Set target date (optional)",
-  "@projectsSetTargetDate": {
-    "description": "Projects page: row that opens the target date picker"
-  },
-  "projectsTarget": "Target: {date}",
-  "@projectsTarget": {
-    "description": "Projects page: chosen target date; date is already formatted",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "projectsCreate": "Create",
-  "@projectsCreate": {
-    "description": "Projects page: confirm button of the create-project dialog"
-  },
-  "projectsDue": "Due: {date}",
-  "@projectsDue": {
-    "description": "Projects page: a project's target date; date is already formatted",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "projectsStatusActive": "active",
-  "@projectsStatusActive": {
-    "description": "Project status name"
-  },
-  "projectsStatusCompleted": "completed",
-  "@projectsStatusCompleted": {
-    "description": "Project status name"
-  },
-  "projectsStatusArchived": "archived",
-  "@projectsStatusArchived": {
-    "description": "Project status name"
-  },
-  "projectsStatusOnHold": "on hold",
-  "@projectsStatusOnHold": {
-    "description": "Project status name ('on_hold')"
-  },
-  "lifeHubFilterAll": "All",
-  "@lifeHubFilterAll": {
-    "description": "Life Hub: filter chip for every item type"
-  },
-  "lifeHubFilterTasks": "Tasks",
-  "@lifeHubFilterTasks": {
-    "description": "Life Hub: filter chip"
-  },
-  "lifeHubFilterCalendar": "Calendar",
-  "@lifeHubFilterCalendar": {
-    "description": "Life Hub: filter chip"
-  },
-  "lifeHubFilterFinance": "Finance",
-  "@lifeHubFilterFinance": {
-    "description": "Life Hub: filter chip"
-  },
-  "lifeHubFilterHealth": "Health",
-  "@lifeHubFilterHealth": {
-    "description": "Life Hub: filter chip"
-  },
-  "lifeHubFilterProjects": "Projects",
-  "@lifeHubFilterProjects": {
-    "description": "Life Hub: filter chip"
-  },
-  "lifeHubFilterGoals": "Goals",
-  "@lifeHubFilterGoals": {
-    "description": "Life Hub: filter chip"
-  },
-  "lifeHubAgendaEmptyTitle": "Nothing on the board",
-  "@lifeHubAgendaEmptyTitle": {
-    "description": "Life Hub: agenda empty state title"
-  },
-  "lifeHubAgendaEmptyMessage": "Add a task, event, or log to see this week in one place.",
-  "@lifeHubAgendaEmptyMessage": {
-    "description": "Life Hub: agenda empty state message"
-  },
-  "lifeHubHealthLogTitle": "Today’s health log",
-  "@lifeHubHealthLogTitle": {
-    "description": "Life Hub: agenda entry for today's health record"
-  },
-  "lifeHubHealthLogWater": "{ml} ml water",
-  "@lifeHubHealthLogWater": {
-    "description": "Life Hub: water amount of today's health record",
-    "placeholders": {
-      "ml": {
-        "type": "int"
-      }
-    }
-  },
-  "lifeHubNoUpcomingEvents": "No upcoming events",
-  "@lifeHubNoUpcomingEvents": {
-    "description": "Life Hub: calendar pane empty state"
-  },
-  "lifeHubProjectsEmptyMessage": "Create a project to organize your work.",
-  "@lifeHubProjectsEmptyMessage": {
-    "description": "Life Hub: projects pane empty state message"
-  },
-  "lifeHubGoalsEmptyTitle": "No goals yet",
-  "@lifeHubGoalsEmptyTitle": {
-    "description": "Life Hub: goals pane empty state title"
-  },
-  "lifeHubGoalsEmptyMessage": "Create a goal to track your aspirations.",
-  "@lifeHubGoalsEmptyMessage": {
-    "description": "Life Hub: goals pane empty state message"
-  },
-  "lifeHubGoalProgress": "{percent}% complete",
-  "@lifeHubGoalProgress": {
-    "description": "Life Hub: a goal's progress",
-    "placeholders": {
-      "percent": {
-        "type": "int"
-      }
-    }
-  },
   "voiceLiveTranscript": "Transcript",
   "@voiceLiveTranscript": {
     "description": "Live voice: tooltip of the button that shows or hides the transcript"
@@ -5554,57 +4285,6 @@
   "voiceLiveAudioUnavailable": "Audio playback is unavailable on this device. Replies are shown as text only.",
   "@voiceLiveAudioUnavailable": {
     "description": "Live voice: the playback engine could not start (INT-102); replies arrive as text only."
-  },
-  "homeAskAuraLabel": "Ask AURA anything",
-  "@homeAskAuraLabel": {
-    "description": "Home: screen-reader label of the capture bar"
-  },
-  "homeSendToAura": "Send to AURA",
-  "@homeSendToAura": {
-    "description": "Home: screen-reader label of the capture bar's send button"
-  },
-  "homeInsightsLoadFailed": "Could not load insights",
-  "@homeInsightsLoadFailed": {
-    "description": "Home: insights section error title"
-  },
-  "homeInsightsLoadFailedMessage": "Pull to refresh when you are back online.",
-  "@homeInsightsLoadFailedMessage": {
-    "description": "Home: insights section error message"
-  },
-  "homeRefreshInsights": "Refresh insights",
-  "@homeRefreshInsights": {
-    "description": "Home: tooltip and screen-reader label of the button that asks the server to analyse today's data again"
-  },
-  "homeDismissInsight": "Dismiss insight",
-  "@homeDismissInsight": {
-    "description": "Home: screen-reader label of the button that dismisses an insight"
-  },
-  "homeDueTask": "Task: {title}",
-  "@homeDueTask": {
-    "description": "Home: screen-reader label of a due task",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "homeDueEvent": "Event: {title}",
-  "@homeDueEvent": {
-    "description": "Home: screen-reader label of a due calendar event",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "homeDueOverdue": "{item}, overdue",
-  "@homeDueOverdue": {
-    "description": "Home: screen-reader label of an overdue item; item is homeDueTask or homeDueEvent",
-    "placeholders": {
-      "item": {
-        "type": "String"
-      }
-    }
   },
   "notificationsFailoverTitle": "Server inference failover",
   "@notificationsFailoverTitle": {
@@ -5643,47 +4323,6 @@
   "notificationsLoadFailed": "Couldn't load notifications",
   "@notificationsLoadFailed": {
     "description": "Notifications: error state title"
-  },
-  "feedbackEmptyTitle": "No corrections yet",
-  "@feedbackEmptyTitle": {
-    "description": "Feedback page: empty state title"
-  },
-  "feedbackEmptyMessage": "Rate a Copilot answer to help AURA learn what you prefer.",
-  "@feedbackEmptyMessage": {
-    "description": "Feedback page: empty state message"
-  },
-  "feedbackRated": "Rated {rating}/5 · {date}",
-  "@feedbackRated": {
-    "description": "Feedback page: heading of a sent rating; date is already formatted",
-    "placeholders": {
-      "rating": {
-        "type": "int"
-      },
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "modelsLastResponse": "Last response in {ms} ms",
-  "@modelsLastResponse": {
-    "description": "Engine status page: latency of the last response; ms is a number",
-    "placeholders": {
-      "ms": {
-        "type": "String"
-      }
-    }
-  },
-  "modelsNoRequestsYet": "No requests yet this session",
-  "@modelsNoRequestsYet": {
-    "description": "Engine status page: shown before any request was made"
-  },
-  "modelsCheckAgain": "Check again",
-  "@modelsCheckAgain": {
-    "description": "Engine status page: button that probes the server again"
-  },
-  "modelsServerNote": "Requests are processed on AURA’s servers. There is nothing to download or configure on this device.",
-  "@modelsServerNote": {
-    "description": "Engine status page: explanatory note"
   },
   "paletteOpenDesktopIde": "Open Desktop IDE",
   "@paletteOpenDesktopIde": {
@@ -6021,10 +4660,6 @@
   "knowledgeDeleteUnreachable": "Could not reach AURA to delete this document.",
   "@knowledgeDeleteUnreachable": {
     "description": "Knowledge: delete failed, server unreachable"
-  },
-  "homeInsightDismissFailed": "Could not dismiss this insight. Try again shortly.",
-  "@homeInsightDismissFailed": {
-    "description": "Today screen: dismissing an insight failed"
   },
   "engineerConsentTitle": "The Engineer uses Claude, by Anthropic",
   "@engineerConsentTitle": {
@@ -7738,82 +6373,6 @@
   "@coreEngineerWorkspaceDiskFull": {
     "description": "Workspace card: disk use is over the quota"
   },
-  "knowledgeUploadFileInstead": "Upload a file instead",
-  "@knowledgeUploadFileInstead": {
-    "description": "Knowledge: button that attaches a PDF, Markdown, text or HTML file"
-  },
-  "knowledgeGraphTitle": "Knowledge graph",
-  "@knowledgeGraphTitle": {
-    "description": "Knowledge graph page title"
-  },
-  "knowledgeGraphOpen": "Knowledge graph",
-  "@knowledgeGraphOpen": {
-    "description": "Knowledge page: link to the knowledge graph"
-  },
-  "knowledgeGraphSearchHint": "Search people, places, things…",
-  "@knowledgeGraphSearchHint": {
-    "description": "Knowledge graph: search field hint"
-  },
-  "knowledgeGraphLoadFailed": "Couldn't load the knowledge graph",
-  "@knowledgeGraphLoadFailed": {
-    "description": "Knowledge graph: load error title"
-  },
-  "knowledgeGraphOffTitle": "The knowledge graph is off",
-  "@knowledgeGraphOffTitle": {
-    "description": "Knowledge graph: the deployment has it switched off"
-  },
-  "knowledgeGraphOffMessage": "This server isn't building a graph from your documents.",
-  "@knowledgeGraphOffMessage": {
-    "description": "Knowledge graph: off message"
-  },
-  "knowledgeGraphEmptyTitle": "Nothing here yet",
-  "@knowledgeGraphEmptyTitle": {
-    "description": "Knowledge graph: no entities"
-  },
-  "knowledgeGraphEmptyMessage": "As AURA reads your documents, the people, places and things in them show up here.",
-  "@knowledgeGraphEmptyMessage": {
-    "description": "Knowledge graph: empty message"
-  },
-  "knowledgeGraphMentions": "{count, plural, =1{1 mention} other{{count} mentions}}",
-  "@knowledgeGraphMentions": {
-    "description": "Knowledge graph: how often an entity is mentioned",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "knowledgeGraphLinks": "{count, plural, =1{1 link} other{{count} links}}",
-  "@knowledgeGraphLinks": {
-    "description": "Knowledge graph: how many relations an entity has",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "knowledgeGraphAliases": "Also known as: {names}",
-  "@knowledgeGraphAliases": {
-    "description": "Knowledge graph: an entity's aliases",
-    "placeholders": {
-      "names": {
-        "type": "String"
-      }
-    }
-  },
-  "knowledgeGraphSources": "{count, plural, =1{From 1 document} other{From {count} documents}}",
-  "@knowledgeGraphSources": {
-    "description": "Knowledge graph: how many documents an entity came from",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "knowledgeGraphNoRelations": "No links to other things yet.",
-  "@knowledgeGraphNoRelations": {
-    "description": "Knowledge graph: entity without relations"
-  },
   "chatPlanFeedbackAction": "Request changes",
   "@chatPlanFeedbackAction": {
     "description": "Confirmation card: opens a box to tell the held plan what to change"
@@ -7938,46 +6497,6 @@
   "lessonRejected": "Discarded.",
   "lessonExpires": "Discarded on {date} unless you approve it.",
   "@lessonExpires": {"placeholders": {"date": {"type": "String"}}},
-  "customAgentsTitle": "Custom agents",
-  "customAgentsExplainer": "Your own versions of AURA's assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.",
-  "customAgentsEmpty": "You have no custom agents yet.",
-  "customAgentNew": "New agent",
-  "customAgentEditTitle": "Edit agent",
-  "customAgentEdit": "Edit",
-  "customAgentDuplicate": "Duplicate",
-  "customAgentActions": "Actions",
-  "customAgentName": "Name",
-  "customAgentNameRequired": "Give the agent a name.",
-  "customAgentNameTaken": "You already have an agent with this name.",
-  "customAgentDescription": "Description",
-  "customAgentBase": "Built on",
-  "customAgentBuiltOn": "Built on {base}",
-  "@customAgentBuiltOn": {"placeholders": {"base": {"type": "String"}}},
-  "customAgentInstruction": "Instructions",
-  "customAgentInstructionHint": "For example: answer in short bullet points, and always cite the document you used.",
-  "customAgentRisk": "Most sensitive data its tools may reach",
-  "customAgentRiskSameAs": "Same as {base}",
-  "@customAgentRiskSameAs": {"placeholders": {"base": {"type": "String"}}},
-  "customAgentToolsTitle": "Tools ({on} of {total} on)",
-  "@customAgentToolsTitle": {"placeholders": {"on": {"type": "int"}, "total": {"type": "int"}}},
-  "customAgentToolsHint": "Switch off tools this agent should not use. It can only use tools its base agent has.",
-  "customAgentToolsAllOn": "Turn all on",
-  "customAgentToolNotSetUp": "Not set up on this server",
-  "customAgentToolNotPermitted": "Not included in your plan or role",
-  "customAgentToolsTooMany": "An agent can keep at most {max} tools. Switch more off.",
-  "@customAgentToolsTooMany": {"placeholders": {"max": {"type": "int"}}},
-  "riskCeilingPublic": "Public information only",
-  "riskCeilingPersonal": "Up to your personal data",
-  "riskCeilingConfidential": "Up to confidential data",
-  "riskCeilingSystem": "Up to system actions",
-  "customAgentSaved": "Agent saved.",
-  "customAgentDuplicated": "Agent duplicated.",
-  "customAgentDeleted": "Agent deleted.",
-  "customAgentDeleteTitle": "Delete {name}?",
-  "@customAgentDeleteTitle": {"placeholders": {"name": {"type": "String"}}},
-  "customAgentDeleteBody": "Chats that used it keep their messages. New messages in them go to the main assistant.",
-  "customAgentLimit": "You have {max} agents, the most allowed. Delete one to add another.",
-  "@customAgentLimit": {"placeholders": {"max": {"type": "int"}}},
   "customAgentFallbackName": "Custom agent",
   "agentTaskStatusPlanReady": "Plan ready for review",
   "@agentTaskStatusPlanReady": {
@@ -9981,14 +8500,6 @@
   "@engineeringReadFileFailed": {"description": "Host file browser: a file could not be read", "placeholders": {"error": {"type": "String"}}},
   "engineeringFolderUp": "Up one folder",
   "@engineeringFolderUp": {"description": "Host file browser: go to the parent folder"},
-  "modelsChecking": "Checking whether AURA can be reached",
-  "@modelsChecking": {"description": "Engine status: a reachability check is running or has not answered yet"},
-  "modelsReachable": "AURA can be reached",
-  "@modelsReachable": {"description": "Engine status: the last check answered"},
-  "modelsUnreachable": "AURA can't be reached right now",
-  "@modelsUnreachable": {"description": "Engine status: the last check failed"},
-  "modelsUnreachableHelp": "Check your connection, then check again.",
-  "@modelsUnreachableHelp": {"description": "Engine status: what to do when unreachable"},
   "markdownLinkTitle": "Open this link?",
   "@markdownLinkTitle": {"description": "Chat markdown: title of the dialog shown before a link in an answer is opened"},
   "markdownLinkBody": "This link came from an answer. Check where it goes before you open it.",
@@ -10266,12 +8777,6 @@
   "@voiceLiveMicDenied": {"description": "Live voice: the session ended because the microphone permission was refused (MOB-8)"},
   "voiceLiveStartFailed": "Live voice couldn't start. Check your connection and try again.",
   "@voiceLiveStartFailed": {"description": "Live voice: the session could not be opened, for a reason with no wording of its own (MOB-8)"},
-  "automationsErrorGithubToken": "GitHub didn't accept the token. Check it and try again.",
-  "@automationsErrorGithubToken": {"description": "Automations: the reason after 'GitHub fetch failed:' when GitHub answered 401 or 403 (MOB-9)"},
-  "automationsErrorGithubNotFound": "GitHub couldn't find that repository, or the token can't see it.",
-  "@automationsErrorGithubNotFound": {"description": "Automations: the reason after 'GitHub fetch failed:' when GitHub answered 404 (MOB-9)"},
-  "automationsErrorTryAgain": "Check your connection and try again.",
-  "@automationsErrorTryAgain": {"description": "Automations: the reason after a Gmail or GitHub failure message when there is nothing more specific to say (MOB-9)"},
   "editorQuickOpenShortcut": "Quick open ({shortcut})",
   "@editorQuickOpenShortcut": {"description": "IDE quick open: label beside the search field naming the shortcut that opens it (Ctrl+P, or Cmd+P on macOS)", "placeholders": {"shortcut": {"type": "String", "example": "Ctrl+P"}}},
   "ideRemoteSignedOut": "You are signed out of AURA. Sign in again, then try once more.",
@@ -10372,8 +8877,6 @@
   "@inboxMarkAllRead": {"description": "Inbox: app bar action that marks every update read"},
   "inboxNotificationSettings": "Notification settings",
   "@inboxNotificationSettings": {"description": "Inbox: app bar action that opens the notification switches and quiet hours"},
-  "libraryTabAgents": "Agents",
-  "@libraryTabAgents": {"description": "Library: tab with the person's custom agents"},
   "settingsGroupHelp": "Help",
   "@settingsGroupHelp": {"description": "Settings group: feedback, AURA status and the legal pages"},
   "settingsGroupHelpSubtitle": "Contact us, updates, privacy",
@@ -10588,14 +9091,10 @@
   "@generatedFileDeleted": {"description": "Snackbar after a made file was deleted", "placeholders": {"name": {"type": "String"}}},
   "generatedFileDeleteFailed": "Couldn't delete {name}. Try again.",
   "@generatedFileDeleteFailed": {"description": "Snackbar: a made file could not be deleted", "placeholders": {"name": {"type": "String"}}},
-  "myFilesTitle": "My files",
-  "@myFilesTitle": {"description": "Library tab and page: every file AURA made for the person"},
   "myFilesStorage": "{used} of {allowed} used",
   "@myFilesStorage": {"description": "My files: storage bar label, sizes like '312 MB' and '1 GB'", "placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
   "myFilesStorageUsed": "{used} used",
   "@myFilesStorageUsed": {"description": "My files: storage label when the server sends no allowance", "placeholders": {"used": {"type": "String"}}},
-  "myFilesMonth": "This month: {files} files, {images} images, {videos} videos made",
-  "@myFilesMonth": {"description": "My files: what was made this month", "placeholders": {"files": {"type": "int"}, "images": {"type": "int"}, "videos": {"type": "int"}}},
   "myFilesRetention": "{days, plural, =1{Files are removed after 1 day on your plan.} other{Files are removed after {days} days on your plan.}}",
   "@myFilesRetention": {"description": "My files: how long the person's plan keeps files", "placeholders": {"days": {"type": "int"}}},
   "myFilesFilterAll": "All",
@@ -11679,5 +10178,65 @@
   "codeArchivedHeading": "Archived",
   "@codeArchivedHeading": {"description": "Heading over archived sessions in the Code list"},
   "codePlaceGithub": "GitHub",
-  "@codePlaceGithub": {"description": "Code: the place a piece of work runs, when it works through GitHub"}
+  "@codePlaceGithub": {"description": "Code: the place a piece of work runs, when it works through GitHub"},
+  "tasksNew": "New task",
+  "@tasksNew": {"description": "Tasks: title of the sheet that makes a task, and its buttons"},
+  "tasksEdit": "Edit task",
+  "@tasksEdit": {"description": "Tasks: title of the sheet that changes a task"},
+  "tasksNoteLabel": "Note (optional)",
+  "@tasksNoteLabel": {"description": "Task sheet: the note under the title"},
+  "tasksDueDate": "When it is due",
+  "@tasksDueDate": {"description": "Task sheet: the day the task is due"},
+  "tasksDueTime": "Time",
+  "@tasksDueTime": {"description": "Task sheet: the time of day the task is due"},
+  "tasksAnyTime": "Any time that day",
+  "@tasksAnyTime": {"description": "Task sheet: no time of day is set"},
+  "tasksClearTime": "Remove the time",
+  "@tasksClearTime": {"description": "Task sheet: tooltip of the button that keeps the day and removes the time"},
+  "tasksSaveFailed": "The task wasn't saved. Try again.",
+  "@tasksSaveFailed": {"description": "Task sheet: saving failed; what was typed stays"},
+  "tasksGroupOverdue": "Overdue",
+  "@tasksGroupOverdue": {"description": "Tasks: heading over tasks past their date"},
+  "tasksGroupToday": "Today",
+  "@tasksGroupToday": {"description": "Tasks: heading over tasks due today"},
+  "tasksGroupThisWeek": "This week",
+  "@tasksGroupThisWeek": {"description": "Tasks: heading over tasks due in the next six days"},
+  "tasksGroupLater": "Later",
+  "@tasksGroupLater": {"description": "Tasks: heading over tasks due after this week"},
+  "tasksGroupNoDate": "No date",
+  "@tasksGroupNoDate": {"description": "Tasks: heading over tasks with no due date"},
+  "tasksGroupDone": "Done",
+  "@tasksGroupDone": {"description": "Tasks: heading over finished tasks, followed by how many"},
+  "libraryTabFiles": "Files",
+  "@libraryTabFiles": {"description": "Library: the files AURA made"},
+  "libraryTabDocuments": "Documents",
+  "@libraryTabDocuments": {"description": "Library: the documents the person added; also a search destination"},
+  "myFilesLead": "What AURA made for you.",
+  "@myFilesLead": {"description": "Library > Files: what the page holds"},
+  "myFilesFilterTooltip": "Show: {kind}",
+  "@myFilesFilterTooltip": {"description": "Library > Files: tooltip of the button that shows one kind of file", "placeholders": {"kind": {"type": "String"}}},
+  "libraryAddIntro": "AURA reads your documents when it answers you, in every chat.",
+  "@libraryAddIntro": {"description": "Add a document sheet: what adding one does"},
+  "libraryAddFile": "Upload a file",
+  "@libraryAddFile": {"description": "Add a document sheet: pick a PDF, Markdown, text or HTML file"},
+  "libraryPasteText": "Paste text",
+  "@libraryPasteText": {"description": "Add a document sheet: type or paste the text instead"},
+  "libraryPasteLabel": "Text",
+  "@libraryPasteLabel": {"description": "Add a document sheet: the pasted text"},
+  "libraryDocumentsLead": "Documents you added. AURA reads them when it answers you.",
+  "@libraryDocumentsLead": {"description": "Library > Documents: over the list"},
+  "libraryDocumentsEmpty": "Add a PDF, a page or some text, and AURA will use it when it answers you.",
+  "@libraryDocumentsEmpty": {"description": "Library > Documents: empty state"},
+  "libraryFindPassage": "Find a passage",
+  "@libraryFindPassage": {"description": "Library > Documents: opens the search inside the documents"},
+  "libraryDocumentPin": "Read in every chat",
+  "@libraryDocumentPin": {"description": "Library > Documents: keep the whole document in front of AURA in every chat"},
+  "libraryDocumentUnpin": "Read only when needed",
+  "@libraryDocumentUnpin": {"description": "Library > Documents: undo Read in every chat"},
+  "libraryDocumentAlwaysRead": "Read in every chat",
+  "@libraryDocumentAlwaysRead": {"description": "Library > Documents: said under a document kept in front of AURA"},
+  "libraryDocumentTooLong": "No room to read it in every chat",
+  "@libraryDocumentTooLong": {"description": "Library > Documents: the person asked for Read in every chat, but the documents before it fill the room"},
+  "libraryDocumentHeldBack": "Held back by the safety check",
+  "@libraryDocumentHeldBack": {"description": "Library > Documents: the document was quarantined"}
 }

@@ -156,14 +156,14 @@ void main() {
     final rect = tester.getRect(menu);
     expect(rect.left, 0);
     expect(rect.right, lessThan(360));
-    for (final name in ['search', 'inbox', 'new-chat', 'code', 'plan', 'library', 'profile']) {
+    for (final name in ['search', 'inbox', 'new-chat', 'code', 'tasks', 'library', 'profile']) {
       final item = tester.getRect(find.byKey(ValueKey('side-menu-$name')));
       expect(item.left, greaterThanOrEqualTo(rect.left), reason: name);
       expect(item.right, lessThanOrEqualTo(rect.right), reason: name);
       expect(item.bottom, lessThanOrEqualTo(640), reason: name);
     }
     expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isTrue);
-    expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-plan'))).selected, isFalse);
+    expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-tasks'))).selected, isFalse);
   });
 
   testWidgets('a wide window keeps the rail: Chats, Code, Tasks, Library, Notifications and Settings', (tester) async {

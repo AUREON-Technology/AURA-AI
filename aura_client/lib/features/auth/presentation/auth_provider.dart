@@ -4,9 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
-import 'package:aura_client/features/automations/presentation/drive_view_model.dart';
-import 'package:aura_client/features/automations/presentation/github_view_model.dart';
-import 'package:aura_client/features/automations/presentation/gmail_view_model.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart' show activeConversationIdProvider;
 import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
 import 'package:aura_client/core/auth/account_client.dart';
@@ -148,9 +145,6 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
     EncryptionService.releaseKeysInMemory();
     ref.read(agentTaskOutboxProvider.notifier).releaseInMemory();
     ref.invalidate(knowledgeViewModelProvider);
-    ref.invalidate(gmailViewModelProvider);
-    ref.invalidate(gitHubViewModelProvider);
-    ref.invalidate(driveViewModelProvider);
     ref.invalidate(activeWorkspaceProvider);
     // The next sign-in opens on a new chat, not on this account's open one.
     ref.read(activeConversationIdProvider.notifier).startNew();
@@ -741,9 +735,6 @@ class AuthNotifier extends AsyncNotifier<UserProfile?> {
       // App-wide view models that hold this account's server data in memory: their next reader
       // must load for the next account, not show this one's (audit C2).
       ref.invalidate(knowledgeViewModelProvider);
-      ref.invalidate(gmailViewModelProvider);
-      ref.invalidate(gitHubViewModelProvider);
-      ref.invalidate(driveViewModelProvider);
       // Signing in again opens on a new chat, not on the one that was open.
       ref.read(activeConversationIdProvider.notifier).startNew();
     } finally {
