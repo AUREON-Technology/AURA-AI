@@ -15,9 +15,10 @@ notes. Rejecting it here is cheap (no I/O) and happens before a tool is ever dis
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
-__all__ = ["RepositoryIdentity"]
+__all__ = ["RepositoryIdentity", "github_slug_of", "without_credentials"]
 
 _URL_PREFIXES = ("https://", "http://", "ssh://", "git@", "www.")
 
@@ -85,3 +86,27 @@ class RepositoryIdentity:
         if any(ch.isspace() for ch in owner) or any(ch.isspace() for ch in name):
             return None
         return cls(owner=owner, name=name)
+
+
+# github.com over https or ssh, and nothing else: no http (a credential in the clear), no
+# `file://`, local path or `ext::` transport, no other host. The user part of an ssh URL may
+# not contain `/` -- `ssh://evil.example/x@github.com/o/n` has the host `evil.example`.
+_GITHUB_REMOTE_URL = re.compile(
+    r"^(?:https://|ssh://(?:[^@/]+@)?|git@)github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+)
+
+
+def without_credentials(url: str) -> str:
+    """``url`` without a ``user:token@`` part, for a message the model and the person will read."""
+    return re.sub(r"(?<=://)[^/@\s]*@", "", url)[:200]
+
+
+def github_slug_of(url: str) -> str | None:
+    """``owner/name`` when git would push ``url`` to github.com, else ``None``."""
+    matched = _GITHUB_REMOTE_URL.match(url)
+    if not matched:
+        return None
+    owner, name = matched.group(1), matched.group(2)
+    if owner in (".", "..") or name in (".", ".."):
+        return None
+    return f"{owner}/{name}"

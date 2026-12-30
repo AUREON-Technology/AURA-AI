@@ -50,10 +50,11 @@ from pathlib import Path
 
 from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
 from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
+from ..domain.folder import copy_step_frame
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import PLACE_KEY, REPO_PATTERN, SERVER_PLACES, build_workspace_zip
-from ..domain.repository_identity import RepositoryIdentity
+from ..domain.repository_identity import RepositoryIdentity, github_slug_of, without_credentials
 from ..domain.tools import (
     NETWORK_TAG, WORKSPACE_OUTPUT_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec,
 )
@@ -658,6 +659,10 @@ def matching_repository_tool(message: str, available_tools: Sequence[str]) -> st
 # --------------------------------------------------------------------------------------
 
 
+#: A copy that is there already, or is quick to make, is not worth a line on the screen.
+_COPY_SHOWN_AFTER_S = 1.5
+
+
 class _SandboxSessionCache:
     """One sandbox handle per turn, keyed by ``ToolContext.correlation_id``.
 
@@ -673,71 +678,123 @@ class _SandboxSessionCache:
     def __init__(self, runner: Any, *, idle_ttl_s: float = 900.0) -> None:
         self._runner = runner
         self._idle_ttl_s = idle_ttl_s
-        self._handles: dict[tuple[str, str], tuple[Any, float]] = {}
-        self._lock = asyncio.Lock()
+        self._handles: dict[tuple[str, str, bool], tuple[Any, float]] = {}
+        self._locks: dict[tuple[str, str, bool], asyncio.Lock] = {}
 
-    async def get(self, context: ToolContext) -> Any:
+    @staticmethod
+    def _key(context: ToolContext, live: bool) -> tuple[str, str, bool]:
         # Keyed by the caller as well as the correlation id (audit 2026-12-08, ENG-B03): the id
         # can come from a request header, so on its own it would let one person who sent another
         # person's id be handed that person's live sandbox -- for a desktop handle, their computer.
-        key = (str(getattr(context.user_id, "value", context.user_id)), context.correlation_id)
-        async with self._lock:
-            now = time.monotonic()
-            stale = [
-                k for k, (_, last) in self._handles.items()
-                if k != key and now - last > self._idle_ttl_s
-            ]
-            for k in stale:
-                handle, _ = self._handles.pop(k)
-                try:
-                    await self._runner.destroy(handle)
-                except Exception:
-                    logger.debug("idle sandbox cleanup failed", extra={"correlation_id": k[1]})
+        return str(getattr(context.user_id, "value", context.user_id)), context.correlation_id, live
 
+    def made(self, context: ToolContext) -> bool:
+        """Whether this turn already has the place it writes in."""
+        return self._key(context, False) in self._handles
+
+    async def get(self, context: ToolContext, *, live: bool = False) -> Any:
+        """This turn's place to work. ``live`` is the folder on the person's computer itself, where a chat
+        otherwise writes in its own copy of the project."""
+        live = live and bool((context.metadata or {}).get("desktop_task_isolation", False))
+        key = self._key(context, live)
+        # One lock for each turn's place, not one for all: making it waits for somebody's computer, and a
+        # slow one held up every other person served by this process (Dec 30).
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            await self._drop_idle(key)
             if key in self._handles:
                 handle, _ = self._handles[key]
             else:
-                # `user_id` matters only to a runner that routes per-caller (the desktop
-                # host-agent bridge) -- every other runner accepts and ignores it (ports/coding.py).
-                #
-                # D8: `session_id`/`isolate` are threaded through `ToolContext.metadata` rather
-                # than dedicated `ToolContext` slots -- see `kernel.py::_tool_context`'s own
-                # comment on why (avoids widening a `__slots__` contract documented as
-                # policy-inputs-only for a Desktop-IDE-specific, opt-in capability). Every
-                # non-Desktop caller's `context.metadata` simply lacks these keys, so `.get(...)`
-                # below defaults to `isolate=False` -- identical behavior to before this existed.
-                # FSA-006 (second half): the Desktop IDE's active workspace root, carried on
-                # `ToolContext.metadata` from `TurnRequest.workspace_root`, binds the task once
-                # here -- so run, write, read and the git tools on this handle all land in the
-                # root the IDE shows, not in whichever root the daemon was granted first. Passed
-                # only when present, so a runner that predates the parameter is called exactly as
-                # before. The daemon decides whether the path lies inside a granted root; nothing
-                # on this side interprets it.
-                root = (context.metadata or {}).get("workspace_root") or None
-                extra = {"workspace_root": root} if root else {}
-                # WP8: a phone or web turn says so, and the daemon refuses it unless remote
-                # control is on at the computer. Passed only when known, like the root above.
-                origin = (context.metadata or {}).get("origin")
-                if origin:
-                    extra["origin"] = origin
-                # Audit D1: the paired computer the desktop app runs on, so the task reaches that
-                # computer and no other one this person paired. Passed only when known.
-                device = (context.metadata or {}).get("host_device_id")
-                if device:
-                    extra["host_device_id"] = device
-                # Where the person chose for the turn to work. Passed only when it was chosen.
-                if (place := chosen_place(context)) is not None:
-                    extra["place"] = place
-                handle = await self._runner.create_task(
-                    user_id=context.user_id,
-                    session_id=context.metadata.get("session_id"),
-                    isolate=bool(context.metadata.get("desktop_task_isolation", False)),
-                    **extra,
-                )
-            self._handles[key] = (handle, now)
+                handle = await self._create(context, live=live)
+            self._handles[key] = (handle, time.monotonic())
             return handle
 
+    async def _drop_idle(self, wanted: tuple[str, str, bool]) -> None:
+        now = time.monotonic()
+        for key in [k for k, (_, last) in self._handles.items()
+                    if k != wanted and now - last > self._idle_ttl_s]:
+            handle, _ = self._handles.pop(key)
+            try:
+                await self._runner.destroy(handle)
+            except Exception:
+                logger.debug("idle sandbox cleanup failed", extra={"correlation_id": key[1]})
+        for key in [k for k, lock in self._locks.items() if k not in self._handles and not lock.locked()]:
+            del self._locks[key]
 
+    async def _create(self, context: ToolContext, *, live: bool) -> Any:
+        # `user_id` matters only to a runner that routes per-caller (the desktop
+        # host-agent bridge) -- every other runner accepts and ignores it (ports/coding.py).
+        #
+        # D8: `session_id`/`isolate` are threaded through `ToolContext.metadata` rather
+        # than dedicated `ToolContext` slots -- see `kernel.py::_tool_context`'s own
+        # comment on why (avoids widening a `__slots__` contract documented as
+        # policy-inputs-only for a Desktop-IDE-specific, opt-in capability). Every
+        # non-Desktop caller's `context.metadata` simply lacks these keys, so `.get(...)`
+        # below defaults to `isolate=False` -- identical behavior to before this existed.
+        # FSA-006 (second half): the Desktop IDE's active workspace root, carried on
+        # `ToolContext.metadata` from `TurnRequest.workspace_root`, binds the task once
+        # here -- so run, write, read and the git tools on this handle all land in the
+        # root the IDE shows, not in whichever root the daemon was granted first. Passed
+        # only when present, so a runner that predates the parameter is called exactly as
+        # before. The daemon decides whether the path lies inside a granted root; nothing
+        # on this side interprets it.
+        metadata = context.metadata or {}
+        root = metadata.get("workspace_root") or None
+        extra = {"workspace_root": root} if root else {}
+        # WP8: a phone or web turn says so, and the daemon refuses it unless remote
+        # control is on at the computer. Passed only when known, like the root above.
+        origin = metadata.get("origin")
+        if origin:
+            extra["origin"] = origin
+        # Audit D1: the paired computer the desktop app runs on, so the task reaches that
+        # computer and no other one this person paired. Passed only when known.
+        device = metadata.get("host_device_id")
+        if device:
+            extra["host_device_id"] = device
+        # Where the person chose for the turn to work. Passed only when it was chosen.
+        if (place := chosen_place(context)) is not None:
+            extra["place"] = place
+        isolate = bool(metadata.get("desktop_task_isolation", False)) and not live
+        making = self._runner.create_task(
+            user_id=context.user_id, session_id=metadata.get("session_id"), isolate=isolate, **extra,
+        )
+        return await (_said_while_copying(making, context) if isolate else making)
+
+
+async def _said_while_copying(making: Any, context: ToolContext) -> Any:
+    """Wait for a chat's own copy of the project, and say so once it takes a moment: a big project takes
+    minutes, and until then the person saw nothing happen."""
+    show = (context.metadata or {}).get("command_output")
+    started = time.perf_counter()
+
+    def say(status: str) -> None:
+        if show is None:
+            return
+        try:
+            show(copy_step_frame(status, (context.metadata or {}).get("language"),
+                                 (time.perf_counter() - started) * 1000.0))
+        except Exception:  # noqa: BLE001 -- progress is a courtesy
+            logger.debug("could not show the copy step", exc_info=True)
+
+    task = asyncio.ensure_future(making)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=_COPY_SHOWN_AFTER_S)
+        if done:
+            return task.result()
+        say("running")
+        try:
+            handle = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            say("failed")
+            raise
+        say("succeeded")
+        return handle
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 class _WorkspaceResolver:
@@ -928,6 +985,26 @@ class _SessionAdapter:
             return await self._resolver.handle(context, repo)
         return await self._cache.get(context)
 
+    async def live_handle(self, context: ToolContext) -> Any:
+        """The folder the person opened on their computer, itself and not this chat's copy of it."""
+        if self._cache is None or not await self._desktop_active(context):
+            raise ToolExecutionError("this chat has no folder open on a connected computer", tool="workspace")
+        return await self._cache.get(context, live=True)
+
+    async def read_handle(self, context: ToolContext, runner: Any) -> Any:
+        """Where a call that only reads looks: this chat's own copy once there is one, else the folder
+        itself. Making the copy can take minutes, and nothing that only looks needs it."""
+        metadata = context.metadata or {}
+        if (not metadata.get("desktop_task_isolation") or self._cache is None or self._cache.made(context)
+                or not await self._desktop_active(context)):
+            return await self.handle(context)
+        folder = await self._cache.get(context, live=True)
+        try:
+            await runner.read_file(folder, f".aura-workspaces/{metadata.get('session_id')}/.git")
+        except Exception:  # noqa: BLE001 -- this chat has no copy: nothing of AURA's to read but the folder
+            return folder
+        return await self.handle(context)
+
     async def opened(self, context: ToolContext, repo: str | None = None) -> Any:
         if self._resolver is None:
             return None
@@ -1072,6 +1149,7 @@ def build_sandbox_tools(
     git_audit: Any = None,
     push_limit_bytes: int | None = None,
     part_reading: bool = False,
+    commit_message_writer: Any = None,
 ) -> list[Tool]:
     """Filesystem, command-execution, and git tools against one shared per-task sandbox.
 
@@ -1090,7 +1168,8 @@ def build_sandbox_tools(
 
     ``part_reading`` additionally registers how a helper agent (ADR-090) and a turn in a folder on the
     person's computer read the project (``tools/part_reading.py``), built here because it reads the same
-    workspace.
+    workspace. With it comes ``commit_folder_changes`` (``tools/folder_commit.py``), for which
+    ``commit_message_writer`` writes a message when the person gave none.
 
     ``code_host_resolver`` -- the same ``(UserId) -> Awaitable[CodeHostClient | None]`` callable
     :func:`build_github_tools` takes -- additionally wires ``clone_repository``. It is built here,
@@ -1997,7 +2076,7 @@ def build_sandbox_tools(
         context: ToolContext, repo_path: str | None = None, staged: bool = False, base: str | None = None,
         head: str | None = None, merge_base: bool = False, paths: list | None = None, format: str = "patch",
     ) -> str:
-        handle = await sessions.handle(context)
+        handle = await sessions.read_handle(context, sandbox_runner)
         where = await _checkout_args(context, handle, repo_path, tool_name="git_diff")
         fmt_flag = {"patch": [], "stat": ["--stat"], "names": ["--name-status"]}.get(format)
         if fmt_flag is None:
@@ -2311,7 +2390,7 @@ def build_sandbox_tools(
         tags=(WORKSPACE_OUTPUT_TAG,),
     )
     async def git_status(context: ToolContext, repo_path: str | None = None) -> str:
-        handle = await sessions.handle(context)
+        handle = await sessions.read_handle(context, sandbox_runner)
         where = await _checkout_args(context, handle, repo_path, tool_name="git_status")
         result = await _git(handle, ["git", *where, "status", "--short", "--branch"], timeout_s=15.0)
         if result.exit_code != 0:
@@ -2319,26 +2398,6 @@ def build_sandbox_tools(
                 f"git status failed: {_git_failure(result)}", tool="git_status"
             )
         return _with_clone_note(context, result.stdout or "(clean)")
-
-    # github.com over https or ssh, and nothing else: no http (a credential in the clear), no
-    # `file://`, local path or `ext::` transport, no other host. The user part of an ssh URL may
-    # not contain `/` -- `ssh://evil.example/x@github.com/o/n` has the host `evil.example`.
-    _GITHUB_REMOTE_URL = re.compile(
-        r"^(?:https://|ssh://(?:[^@/]+@)?|git@)github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
-    )
-
-    def _redact_url(url: str) -> str:
-        """``url`` without a ``user:token@`` part, for an error message the model and user will read."""
-        return re.sub(r"(?<=://)[^/@\s]*@", "", url)[:200]
-
-    def _github_slug_of(url: str) -> str | None:
-        matched = _GITHUB_REMOTE_URL.match(url)
-        if not matched:
-            return None
-        owner, name = matched.group(1), matched.group(2)
-        if owner in (".", "..") or name in (".", ".."):
-            return None
-        return f"{owner}/{name}"
 
     async def _desktop_git_push(
         branch: str, context: ToolContext, *, repo: str | None = None, repo_path: str | None = None,
@@ -2377,11 +2436,11 @@ def build_sandbox_tools(
                 "the workspace repository has no 'origin' remote configured to push to",
                 tool="git_push",
             )
-        remote_slugs = {_github_slug_of(u) for u in remote_urls}
+        remote_slugs = {github_slug_of(u) for u in remote_urls}
         if None in remote_slugs:
-            bad = next(u for u in remote_urls if _github_slug_of(u) is None)
+            bad = next(u for u in remote_urls if github_slug_of(u) is None)
             raise ToolExecutionError(
-                f"origin pushes to {_redact_url(bad)!r}, which is not a github.com repository "
+                f"origin pushes to {without_credentials(bad)!r}, which is not a github.com repository "
                 "(https or ssh). git_push only publishes to GitHub; fix the remote, or push it "
                 "yourself.",
                 tool="git_push",
@@ -2476,8 +2535,8 @@ def build_sandbox_tools(
         urls = [u.strip() for u in res.stdout.splitlines() if u.strip()] if res.exit_code == 0 else []
         if not urls:
             return f"Push branch `{branch}`; origin has no push URL, so this will be refused."
-        slugs = {_github_slug_of(u) for u in urls}
-        lines = [f"Push branch `{branch}` to: " + ", ".join(_redact_url(u) for u in urls)]
+        slugs = {github_slug_of(u) for u in urls}
+        lines = [f"Push branch `{branch}` to: " + ", ".join(without_credentials(u) for u in urls)]
         if None in slugs:
             lines.append("WARNING: that is not a github.com repository; git_push will refuse it.")
         elif len({x.lower() for x in slugs if x}) > 1:
@@ -2988,7 +3047,10 @@ def build_sandbox_tools(
     if part_reading:
         from .part_reading import build_part_reading_tools
 
+        from .folder_commit import build_folder_commit_tools
+
         tools += build_part_reading_tools(sandbox_runner, sessions)
+        tools += build_folder_commit_tools(sandbox_runner, sessions, write_message=commit_message_writer)
     if desktop_ops and host_agent_registry is not None:
         tools += build_desktop_ops_tools(sandbox_runner, sessions, host_agent_registry)
     if code_host_resolver is None:

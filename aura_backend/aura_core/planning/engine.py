@@ -388,7 +388,7 @@ _TOOL_DESC_MAX_CHARS = 100
 #: Smallest tool block worth sending. Below this the plan could not name a useful tool.
 _MIN_TOOL_BLOCK_CHARS = 800
 #: What a turn in a folder on the person's computer works with (``domain/folder.py``).
-_FOLDER_TOOLS = "read_code search_code run_command"
+_FOLDER_TOOLS = "read_code search_code run_command commit_folder_changes"
 #: Chars the template adds around ``{{tools}}`` (section header and blank lines).
 _TOOL_BLOCK_FRAME_CHARS = 110
 #: The planning prompt's cap for a turn with a workbench (ADR-089): room for every tool, a long request

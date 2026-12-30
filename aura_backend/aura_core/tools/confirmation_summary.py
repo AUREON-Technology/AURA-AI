@@ -89,6 +89,12 @@ def _headline(tool: str, args: Mapping[str, Any], paths: list[str]) -> str:
         return f"Push {_clip(args.get('branch'), 60) or 'a branch'} to {_clip(args.get('repo'), 60) or 'origin'}"
     if tool == "git_commit":
         return f"Commit: {_clip(args.get('message'), 80)}"
+    if tool == "commit_folder_changes":
+        count = len(args.get("files") or ())
+        branch, to = _clip(args.get("branch"), 50), f"to {_clip(args.get('repo'), 60)}"
+        if not count:
+            return f"Push {branch} {to}"
+        return f"Commit {count} file{'' if count == 1 else 's'} to {branch}" + (f" and push {to}" if args.get("push") else "")
     if tool == "git_checkout_branch":
         return f"Switch to branch {_clip(args.get('branch'), 60)}"
     if tool == "clone_repository":
@@ -134,6 +140,13 @@ def describe_pending_call(tool: str, arguments: Mapping[str, Any] | None, diff_p
                 flags.append(("pipeline", _MEDIUM, f"changes build or deploy config ({_clip(path, 50)})"))
         if tool in ("deploy_release", "rollback_release"):
             flags.append(("deployment", _HIGH, "starts a deployment" if tool == "deploy_release" else "redeploys an older version"))
+        if tool == "commit_folder_changes" and args.get("push"):
+            if str(args.get("branch")) in ("main", "master"):
+                flags.append(("default_branch", _MEDIUM, f"puts the change on {args['branch']} straight away"))
+            else:
+                flags.append(("remote_write", _MEDIUM, _GITHUB_WRITES["git_push"]))
+            if earlier := args.get("earlier_commits"):
+                flags.append(("earlier_commits", _MEDIUM, f"also pushes {earlier} earlier commit{'' if earlier == 1 else 's'}"))
         if tool in _GITHUB_WRITES:
             flags.append(("remote_write", _LOW if tool == "clone_repository" else _MEDIUM, _GITHUB_WRITES[tool]))
         size = _diff_size(diff_preview)

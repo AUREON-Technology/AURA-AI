@@ -484,6 +484,8 @@ def build_default_agent_registry(
                     # Reading a folder on the person's computer without a command. Offered only there
                     # (`kernel/folder_turns.py`); elsewhere they are a helper's (ADR-090).
                     "read_code", "search_code",
+                    # The person's own uncommitted changes, in that folder; always asks (`tools/folder_commit.py`).
+                    "commit_folder_changes",
                     # ADR-085: background commands (dev servers, watchers) in the same workspace.
                     "start_background_command", "read_background_output", "list_background_commands",
                     "stop_background_command",

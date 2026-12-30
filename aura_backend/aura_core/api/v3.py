@@ -52,6 +52,7 @@ from ..domain.cloud_sandbox import (
 from ..domain.delivery import REPO_PATTERN
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
 from ..domain.folder import LOOK_TOOL
+from ..domain.folder_commit import MAX_MESSAGE
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.llm import RoutingPolicy, WorkloadClass
 from ..domain.model_settings import SERVER_DEFAULTS, ModelSettings, answer_room
@@ -323,6 +324,12 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         scope: Literal["chat", "always"]
         pattern: str | None = Field(default=None, max_length=300)
 
+    class ApprovalEdit(BaseModel):
+        """What the person changed on a held call's card: their own commit message, or no push after all."""
+        approval_id: str = Field(min_length=1, max_length=200)
+        message: str | None = Field(default=None, max_length=MAX_MESSAGE)
+        push: bool | None = None
+
     class ChatRequest(BaseModel):
         message: str = Field(min_length=1, max_length=32_000)
         session_id: str | None = None
@@ -394,6 +401,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         permission_mode: Literal["ask", "plan", "edits", "auto"] | None = None
         #: ADR-085: with ``approval_ids``, rules to save for some of the approved calls.
         remember: list[RememberApproval] = Field(default_factory=list, max_length=32)
+        #: With ``approval_ids``: what the person changed on the card of a call that allows it
+        #: (``commit_folder_changes``: another message, or commit without the push). Anything else is a 409
+        #: ``confirmation_invalid`` and nothing runs.
+        approval_edits: list[ApprovalEdit] = Field(default_factory=list, max_length=8)
         max_output_tokens: int | None = Field(default=None, ge=16, le=8192)
         temperature: float | None = Field(default=None, ge=0.0, le=2.0)
         #: D8 (Desktop IDE only): ask the paired desktop daemon to isolate this task's writes into
@@ -1043,6 +1054,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             permission_mode=permission_mode,
             permission_paid=permission_paid,
             remember=tuple(item.model_dump() for item in payload.remember) if payload.approval_ids else (),
+            approval_edits=tuple(item.model_dump() for item in payload.approval_edits) if payload.approval_ids else (),
             success_criteria=success_criteria,
             strategy=_parse_enum(ReasoningStrategy, payload.strategy),
             # A value the request names wins; then the person's standing preference; then the

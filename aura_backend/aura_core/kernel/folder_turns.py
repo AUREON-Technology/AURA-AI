@@ -13,7 +13,9 @@ from typing import Any, Mapping, Sequence
 
 from ..domain.caller_context import CallerContext, split_context_text
 from ..domain.delivery import SERVER_PLACES
+from ..domain.errors import ToolTimeoutError
 from ..domain.folder import LOOK_TOOL, FolderLook, folder_block, look_from, look_of_held_plan, shown_folder
+from ..domain.folder_commit import COMMIT_TOOL
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.parts import PART_OWN_TOOLS
@@ -37,15 +39,28 @@ _STEP_WORDS = {
 }
 
 
+#: Why it could not, where the computer itself said nothing.
+_REASONS = {
+    "en": {"offline": "Your computer isn't connected to AURA.",
+           "no_answer": "Your computer didn't answer. AURA tried twice."},
+    "ar": {"offline": "الكمبيوتر بتاعك مش متصل بـ AURA.",
+           "no_answer": "الكمبيوتر بتاعك مردّش. AURA جرّبت مرتين."},
+}
+_OFFLINE = FolderLook(problem="the computer is not connected to AURA", reason="offline")
+_NO_ANSWER = FolderLook(problem="the computer did not answer, and AURA tried twice", reason="no_answer")
+
+
 def folder_step_frame(look: FolderLook | None, language: str, elapsed_ms: float = 0.0) -> dict[str, Any]:
     """The live step for the look: running first, then whether the folder opened."""
     running, done, failed = _STEP_WORDS.get(language, _STEP_WORDS["en"])
+    reasons = _REASONS.get(language, _REASONS["en"])
     frame: dict[str, Any] = {"type": "step", "step_id": "folder", "kind": "folder"}
     if look is None:
         return {**frame, "status": "running", "description": running, "detail": "", "elapsed_ms": 0.0}
     return {**frame, "status": "failed" if look.problem else "succeeded",
             "description": failed if look.problem else done,
-            "detail": look.problem or ", ".join(look.found), "elapsed_ms": round(elapsed_ms, 2)}
+            "detail": reasons.get(look.reason) or look.problem or ", ".join(look.found),
+            **({"reason": look.reason} if look.reason else {}), "elapsed_ms": round(elapsed_ms, 2)}
 
 
 class FolderTurnsMixin:
@@ -66,7 +81,7 @@ class FolderTurnsMixin:
         """The reading tools this turn's own agent is not offered. ``search_code`` only where the look found
         that the computer searches by itself: with an older AURA there it would run a command."""
         if self._folder_of(request) is None or not await self._desktop_active(request.user_id):
-            return PART_OWN_TOOLS | {_LOOK}
+            return PART_OWN_TOOLS | {_LOOK, COMMIT_TOOL}
         can_search = request.folder_look is not None and request.folder_look.can_search
         return frozenset({_LOOK}) if can_search else frozenset({_LOOK, "search_code"})
 
@@ -74,21 +89,28 @@ class FolderTurnsMixin:
         """Open the folder and read the files that say what the project is. Never raises: a folder that
         cannot be opened is an answer too, and the person is told it."""
         if not await self._desktop_active(request.user_id):
-            return FolderLook(problem="the computer is not connected to AURA")
+            return _OFFLINE
         # A context of its own: whether what was read taints the turn is decided in `_after_look`, and this
         # one tool is no part of what the agent may ask for.
         context = self._tool_context(request, tainted)
         context.allowed_tools, context.allowed_tool_prefixes = frozenset({_LOOK}), frozenset()
-        try:
-            result, _ = await self._deps.tools.execute(
-                ToolCall(id=ToolCallId("folder_look"), name=_LOOK, arguments={}), context,
-                capabilities=request.capabilities,
-            )
-        except Exception:  # noqa: BLE001
-            logger.warning("the first look at the folder failed", exc_info=True)
-            return FolderLook(problem="AURA could not reach it")
+        result = None
+        for _ in range(2):  # a computer that was asleep, or busy, answers the second time
+            try:
+                result, _report = await self._deps.tools.execute(
+                    ToolCall(id=ToolCallId("folder_look"), name=_LOOK, arguments={}), context,
+                    capabilities=request.capabilities,
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("the first look at the folder failed", exc_info=True)
+                return FolderLook(problem="AURA could not reach it")
+            if result.ok or result.error_kind != ToolTimeoutError.kind:
+                break
+        else:
+            return _NO_ANSWER if await self._desktop_active(request.user_id) else _OFFLINE
         if not result.ok:
-            said = " ".join(result.content.replace("`", "'").split())
+            # The registry's words are for the model and name the tool; what the computer said comes after.
+            said = " ".join(result.content.replace("`", "'").split()).removeprefix(f"The '{_LOOK}' tool failed: ")
             return FolderLook(problem=said[:_MAX_PROBLEM] or "AURA could not reach it")
         return look_from(result.content)
 

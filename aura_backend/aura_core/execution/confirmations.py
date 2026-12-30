@@ -40,6 +40,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from ..domain.approvals import ApprovalStatus, ToolApproval
 from ..domain.errors import ConfirmationInvalidError
+from ..domain.folder_commit import edited_call
 from ..domain.identifiers import PlanId, StepId, UserId
 from ..domain.planning import (
     Goal,
@@ -425,15 +426,31 @@ class PendingConfirmationStore:
             })
         return out
 
+    async def _edited(
+        self, approval_ids: Sequence[str], edits: Sequence[Mapping[str, Any]], *, user_id: str, session_id: str | None,
+    ) -> None:
+        """Raise unless every edit is one its call allows, to a call that is being approved."""
+        token, nonces, record, _ = await self._load(approval_ids, user_id=user_id, session_id=session_id)
+        approving = {f"{_ID_PREFIX}.{token}.{n}" for n in nonces}
+        if any(edit.get("approval_id") not in approving for edit in edits):
+            raise ConfirmationInvalidError("a change was sent for an action that is not being approved")
+        _edited_calls(token, record, edits)
+
     async def claim(
         self,
         approval_ids: Sequence[str],
         *,
         user_id: str,
         session_id: str | None,
+        edits: Sequence[Mapping[str, Any]] = (),
     ) -> ResumedTurn:
-        """Consume the pending turn these ids belong to. One-shot; raises if anything is off."""
+        """Consume the pending turn these ids belong to. One-shot; raises if anything is off.
+
+        ``edits`` are what the person changed on the card. They are checked before anything is spent, and
+        the approval then covers the call as they left it."""
         token, nonces = _parse(approval_ids)
+        if edits:
+            await self._edited(approval_ids, edits, user_id=user_id, session_id=session_id)
         record = await self._take(token, nonces, user_id=user_id, session_id=session_id)
         by_nonce = {c["nonce"]: c for c in record.get("calls") or ()}
         approved = {
@@ -445,6 +462,10 @@ class PendingConfirmationStore:
             token, record, user_id, approved=set(nonces), via="chat",
         )
         plan = _plan_from_dict(record["plan"])
+        for step_id, call in _edited_calls(token, record, edits).items():
+            entry = next(c for c in by_nonce.values() if str(c.get("step_id")) == step_id)
+            approved[entry["call_id"]] = (entry["tool"], call_digest(entry["tool"], call, binding=token))
+            plan = plan.with_steps([replace(s, arguments=call) for s in plan.steps if s.id.value == step_id])
         templated = {f"step_{s.id.value}" for s in plan.steps if "${" in json.dumps(dict(s.arguments), default=str)}
         plan_steps = {cid: tool for cid, (tool, _digest) in approved.items() if cid in templated}
         # Every held step goes back to PENDING: the approved ones run (if, and only if, the
@@ -547,6 +568,27 @@ class PendingConfirmationStore:
             await awaitable
         except Exception:  # noqa: BLE001 -- history must never stop a hold, an approval or a refusal
             logger.warning("approval ledger write failed (%s)", what, exc_info=True)
+
+
+def _edited_calls(
+    token: str, record: Mapping[str, Any], edits: Sequence[Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Step id -> the held call as the person left it on its card."""
+    if not edits:
+        return {}
+    held = {f"{_ID_PREFIX}.{token}.{c['nonce']}": c for c in record.get("calls") or ()}
+    steps = {s.id.value: s for s in _plan_from_dict(record["plan"]).steps}
+    calls: dict[str, dict[str, Any]] = {}
+    for edit in edits:
+        entry = held.get(str(edit.get("approval_id")))
+        step = steps.get(str(entry.get("step_id"))) if entry else None
+        if step is None:
+            raise ConfirmationInvalidError("a change was sent for an action that is not being approved")
+        try:
+            calls[step.id.value] = edited_call(entry["tool"], calls.get(step.id.value) or step.arguments, edit)
+        except ValueError as exc:
+            raise ConfirmationInvalidError(str(exc), details={"reason": "edit_refused"}) from exc
+    return calls
 
 
 def _parse(approval_ids: Sequence[str]) -> tuple[str, tuple[str, ...]]:

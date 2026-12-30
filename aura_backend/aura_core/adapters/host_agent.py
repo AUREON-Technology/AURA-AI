@@ -76,6 +76,9 @@ logger = get_logger("adapters.host_agent")
 #: enforces the tighter per-command budget the tool call actually asked for.
 _DEFAULT_CALL_TIMEOUT_S = 60.0
 
+#: How long making a chat's own copy of the project (``create_task`` with ``isolate``) may take.
+_COPY_TIMEOUT_S = 300.0
+
 #: Sentinel pushed onto every open streaming call's queue when the connection drops, so
 #: `call_streaming` can distinguish "the daemon disconnected mid-stream" from an ordinary frame
 #: that happens to carry no recognizable `type`.
@@ -513,7 +516,10 @@ class HostAgentSandboxRunner:
         # runs its writes and commands only when this side says the person approved them.
         if origin in ("desktop", "remote"):
             params["origin"] = origin
-        result = await session.call("create_task", params, timeout_s=self._call_timeout_s)
+        # A chat's own copy is a whole checkout of the project: minutes for a big one on a slow disk. Giving
+        # up on it stops nothing at the computer, it only leaves the next call with a copy half made.
+        wait_s = max(self._call_timeout_s, _COPY_TIMEOUT_S) if "isolate" in params else self._call_timeout_s
+        result = await session.call("create_task", params, timeout_s=wait_s)
         task_id = str((result or {}).get("task_id") or uuid.uuid4().hex)
         self._handle_owners[task_id] = (user_id, getattr(session, "device_id", None))
         return SandboxHandle(task_id=task_id)

@@ -1170,6 +1170,7 @@ def default_tools(
     graph_store: Any = None,
     hidden_record_kinds: Collection[str] = (),
     enable_part_reading_tools: bool = False,
+    commit_message_writer: Any = None,
 ) -> list[Tool]:
     """Assemble the tool set for a deployment.
 
@@ -1256,6 +1257,7 @@ def default_tools(
             read_ledger=read_ledger,
             task_artifacts=task_artifacts,
             part_reading=enable_part_reading_tools,
+            commit_message_writer=commit_message_writer,
         )
     if github_client_resolver is not None:
         tools += build_github_tools(github_client_resolver, default_repo=github_default_repo)

@@ -507,6 +507,10 @@ class ExecutionEngine:
                 # `agentic_loop.py`) stops the loop here instead, so this outcome -- and the
                 # report on it -- is what the kernel actually sees.
                 blocked_reason = NEEDS_CONFIRMATION
+                if report.arguments is not None and self._is_prepared(step):
+                    # The server filled the call in (`ToolSpec.prepare`): the plan that is stored, and
+                    # carried on once the person says yes, holds the call they were shown.
+                    step = replace(step, arguments=dict(report.arguments))
                 updated.append(step.blocked(NEEDS_CONFIRMATION))
                 # What the user will be asked to approve, exactly as it would be dispatched:
                 # the same resolution `_run_step` just did, against the same plan state.
@@ -823,6 +827,13 @@ class ExecutionEngine:
         if ungated:
             return ungated
         return [batch[tainting[0]]]
+
+    def _is_prepared(self, step: PlanStep) -> bool:
+        """Whether the tool of ``step`` fills its own call in before the person is asked."""
+        try:
+            return self._tools.spec(step.tool).prepare is not None
+        except Exception:  # noqa: BLE001 -- a double without specs, or a tool that is gone
+            return False
 
     def _is_side_effecting(self, step: PlanStep) -> bool:
         if step.kind is not StepKind.TOOL or not step.tool:
