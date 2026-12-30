@@ -82,7 +82,13 @@ class TaskNotFoundError implements Exception {
 }
 
 class IsolatedTaskRegistry {
-  IsolatedTaskRegistry(this._roots, [GitService? gitService]) : _git = gitService ?? GitService();
+  IsolatedTaskRegistry(this._roots, [GitService? gitService, DateTime Function()? clock])
+      : _git = gitService ?? GitService(),
+        _clock = clock ?? DateTime.now;
+
+  /// How long a chat's copy may lie unused before [removeUnused] looks at it (owner's decision,
+  /// 2026-12-30; docs/plans/desktop-app-fixes_plan.md).
+  static const unusedAfter = Duration(days: 1);
 
   final WorkspaceRoots _roots;
 
@@ -91,6 +97,15 @@ class IsolatedTaskRegistry {
   /// ever runs `worktree add`/`remove`/`branch -D` on the agent's behalf, still reached only
   /// through this registry's own containment-respecting resolution logic below.
   final GitService _git;
+
+  final DateTime Function() _clock;
+
+  /// When each copy was last used in this run. Across runs, the copy's own `.git` file says it: its
+  /// modification time is set at every turn ([_touch]).
+  final Map<String, DateTime> _lastUsed = {};
+
+  /// Copies being looked at and removed right now, by task_key. A turn that needs one waits.
+  final Map<String, Future<void>> _removals = {};
 
   final Map<String, TaskIsolationConfig> _taskConfigs = {};
   final Map<String, WorkspaceRoot> _taskRoots = {};
@@ -106,7 +121,10 @@ class IsolatedTaskRegistry {
     }
     _taskConfigs[taskId] = TaskIsolationConfig(taskKey: taskKey, baseBranch: baseBranch);
     final existing = _taskKeyWorktrees[taskKey];
-    if (existing != null) _taskRoots[taskId] = existing.root;
+    if (existing != null && !_removals.containsKey(taskKey)) {
+      _taskRoots[taskId] = existing.root;
+      _touch(taskKey, existing.root.canonicalPath);
+    }
   }
 
   /// Synchronous fast path -- see [needsResolution]'s doc comment for why callers must check
@@ -121,7 +139,9 @@ class IsolatedTaskRegistry {
     if (taskId == null) return null;
     final bound = _taskRoots[taskId];
     if (bound == null) return null;
-    return _live(bound, _taskConfigs[taskId]?.taskKey);
+    final taskKey = _taskConfigs[taskId]?.taskKey;
+    if (taskKey != null) _lastUsed[taskKey] = _clock();
+    return _live(bound, taskKey);
   }
 
   WorkspaceRoot _live(WorkspaceRoot bound, String? taskKey) {
@@ -174,10 +194,13 @@ class IsolatedTaskRegistry {
     final config = _taskConfigs[taskId];
     if (config == null) return null;
     final taskKey = config.taskKey;
+    // Being tidied away: wait for the answer. It is then bound again, or made anew below.
+    await _removals[taskKey];
 
     final existing = _taskKeyWorktrees[taskKey];
     if (existing != null) {
       _taskRoots[taskId] = existing.root;
+      _touch(taskKey, existing.root.canonicalPath);
       return _live(existing.root, taskKey);
     }
 
@@ -239,6 +262,7 @@ class IsolatedTaskRegistry {
       branch: branch,
     );
     _taskRoots[taskId] = ephemeralRoot;
+    _touch(taskKey, canonicalWorktreePath);
     return ephemeralRoot;
   }
 
@@ -248,9 +272,78 @@ class IsolatedTaskRegistry {
 
   IsolatedTask? infoFor(String taskKey) => _taskKeyWorktrees[taskKey];
 
+  /// Removes the copies no turn has used for [unusedAfter] and that hold nothing: no changed, new or
+  /// ignored file and no commit of their own (`GitService.worktreeIsUntouched`). A chat that only asked
+  /// questions left its whole copy of the project behind for good (desktop test, 2026-12-30). One that
+  /// holds anything stays until the person merges or discards it. A chat that comes back gets a new
+  /// copy, of the project as it then is.
+  ///
+  /// Looks at the folders on disk, so copies of earlier runs are found too. Answers how many went.
+  Future<int> removeUnused() async {
+    var removed = 0;
+    for (final parent in List.of(_roots.all)) {
+      final workspacesDir = p.join(parent.canonicalPath, '.aura-workspaces');
+      if (FileSystemEntity.typeSync(workspacesDir, followLinks: false) != FileSystemEntityType.directory) continue;
+      final List<FileSystemEntity> entries;
+      try {
+        entries = Directory(workspacesDir).listSync(followLinks: false);
+      } on FileSystemException {
+        continue;
+      }
+      for (final entry in entries) {
+        final taskKey = p.basename(entry.path);
+        if (entry is! Directory || !isSafeTaskKey(taskKey) || !_isUnused(taskKey, entry.path)) continue;
+        final done = _removeIfUntouched(parent.canonicalPath, entry.path, taskKey);
+        _removals[taskKey] = done;
+        try {
+          if (await done) removed++;
+        } finally {
+          _removals.remove(taskKey);
+        }
+      }
+    }
+    return removed;
+  }
+
+  bool _isUnused(String taskKey, String worktreePath) {
+    final DateTime onDisk;
+    try {
+      final marker = File(p.join(worktreePath, '.git'));
+      // A copy git made has a `.git` *file*. Anything else here is not one, and not ours to judge.
+      if (FileSystemEntity.typeSync(marker.path, followLinks: false) != FileSystemEntityType.file) return false;
+      onDisk = marker.lastModifiedSync();
+    } on FileSystemException {
+      return false;
+    }
+    final before = _clock().subtract(unusedAfter);
+    final inThisRun = _lastUsed[taskKey];
+    return onDisk.isBefore(before) && (inThisRun == null || inThisRun.isBefore(before));
+  }
+
+  Future<bool> _removeIfUntouched(String parentRoot, String worktreePath, String taskKey) async {
+    final branch = 'aura/task-$taskKey';
+    // Unbound first, without a gap: a turn that comes now goes through [resolve], which waits.
+    _taskRoots.removeWhere((taskId, _) => _taskConfigs[taskId]?.taskKey == taskKey);
+    if (!await _git.worktreeIsUntouched(parentRoot, worktreePath, branch: branch)) return false;
+    if (!await _git.removeUntouchedWorktree(parentRoot, worktreePath, branch: branch)) return false;
+    _taskKeyWorktrees.remove(taskKey);
+    _lastUsed.remove(taskKey);
+    return true;
+  }
+
+  void _touch(String taskKey, String worktreePath) {
+    final now = _clock();
+    _lastUsed[taskKey] = now;
+    try {
+      File(p.join(worktreePath, '.git')).setLastModifiedSync(now);
+    } on FileSystemException {
+      // The next run then goes by an older time; what the copy holds still decides.
+    }
+  }
+
   /// Tears down the isolated worktree/branch for [taskKey] entirely. Only ever invoked by a
   /// human's explicit "Discard" action (D9, `ControlServer`'s `/git/discard-task` route), never
-  /// by the agent itself. Throws [TaskNotFoundError] for an unknown task_key.
+  /// by the agent itself; [removeUnused] is the one other way a copy goes, and only an empty one. Throws [TaskNotFoundError] for an unknown task_key.
   Future<Map<String, Object?>> discard(String taskKey) async {
     final info = _taskKeyWorktrees.remove(taskKey);
     if (info == null) {

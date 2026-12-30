@@ -32,6 +32,7 @@ import 'containment.dart';
 import 'debug_session_manager.dart';
 import 'diagnostics_service.dart';
 import 'error_codes.dart';
+import 'folder_search.dart';
 import 'git_init.dart';
 import 'git_service.dart';
 import 'isolated_task_registry.dart';
@@ -279,6 +280,8 @@ class ControlServer {
           await _handleList(request);
         case 'GET /read':
           await _handleRead(request);
+        case 'GET /search':
+          await _handleSearch(request);
         case 'GET /terminal':
           await _handleTerminalUpgrade(request);
         case 'GET /debug':
@@ -493,6 +496,17 @@ class ControlServer {
         } on InvalidRootError catch (error) {
           await _fail(request, 400, error.code, error.message);
         }
+      case 'open':
+        // Opening a folder inside a granted one asks nothing: it is shared already (desktop test,
+        // 2026-12-30). `covered: false` is not a failure: the app then asks, and grants.
+        try {
+          final before = roots.all.length;
+          final root = roots.openWithin(path);
+          if (root != null && roots.all.length != before) workspaceStore.save(roots);
+          await _respond(request, 200, {'covered': root != null, 'root': ?root?.toJson()});
+        } on InvalidRootError catch (error) {
+          await _fail(request, 400, error.code, error.message);
+        }
       case 'revoke':
         final removed = roots.removeRoot(path);
         if (removed) workspaceStore.save(roots);
@@ -599,6 +613,31 @@ class ControlServer {
       });
     } on ContainmentViolation catch (error) {
       await _fail(request, 403, error.code, error.message);
+    } on RootNotFoundError {
+      await _fail(request, 404, HostdErrorCode.rootNotGranted, '$rootParam is not a granted root');
+    }
+  }
+
+  /// The lines of a granted folder's files that hold `text`, for the IDE's Search panel: the look the
+  /// agent's `search` RPC takes (`folder_search.dart`), with the same limits and the same refusal to
+  /// show a line of a file of secrets. Runs no program and writes nothing.
+  Future<void> _handleSearch(HttpRequest request) async {
+    final query = request.uri.queryParameters;
+    final rootParam = query['root'];
+    final text = query['text'];
+    if (rootParam == null || text == null || text.trim().isEmpty || text.contains('\n') || text.length > 1000) {
+      await _fail(request, 400, HostdErrorCode.missingParameter,
+          'root and text query parameters are required, and text must be part of one line');
+      return;
+    }
+    try {
+      final root = _requireRoot(workspaceStore.load(), rootParam);
+      final found = await searchLines(root.canonicalPath, root.canonicalPath, text,
+          ignoreCase: query['match_case'] != 'true');
+      await _respond(request, 200, {
+        'matches': [for (final m in found.lines) {'path': m.path, 'line': m.line, 'text': m.text}],
+        'more': found.more,
+      });
     } on RootNotFoundError {
       await _fail(request, 404, HostdErrorCode.rootNotGranted, '$rootParam is not a granted root');
     }

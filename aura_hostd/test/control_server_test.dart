@@ -776,6 +776,42 @@ void main() {
     await wrongToken.close();
   });
 
+  test('POST /roots open: a folder inside a shared one opens and every IDE route works in it', () async {
+    final inside = '$workspaceRoot${Platform.pathSeparator}subdir';
+    File('$inside${Platform.pathSeparator}note.txt').writeAsStringSync('A Needle here\n');
+    final (missing, _) = await client.request('GET', '/list?root=${Uri.encodeQueryComponent(inside)}');
+    expect(missing, 404, reason: 'not before it is opened');
+
+    final (status, body) = await client.request('POST', '/roots', body: {'action': 'open', 'path': inside});
+    expect(status, 200);
+    expect(body['covered'], isTrue);
+    expect((body['root'] as Map)['path'], inside);
+    expect((await client.request('GET', '/list?root=${Uri.encodeQueryComponent(inside)}')).$1, 200);
+    expect((await client.request('POST', '/git/init', body: {'root': inside})).$1, 200);
+
+    final elsewhere = Directory.systemTemp.createTempSync('aura_hostd_elsewhere_');
+    addTearDown(() => elsewhere.deleteSync(recursive: true));
+    final (askStatus, ask) = await client.request('POST', '/roots', body: {'action': 'open', 'path': elsewhere.path});
+    expect((askStatus, ask['covered'], ask['root']), (200, false, null));
+    expect(workspaceStore.load().all.map((r) => r.canonicalPath), [workspaceRoot, inside]);
+    expect((await client.request('POST', '/roots', body: {'action': 'open', 'path': inside}, withOperator: false)).$1, 403);
+  });
+
+  test('GET /search finds lines in a granted folder only', () async {
+    String url(String root, String text, [String more = '']) =>
+        '/search?root=${Uri.encodeQueryComponent(root)}&text=${Uri.encodeQueryComponent(text)}$more';
+    final (status, body) = await client.request('GET', url(workspaceRoot, 'HELLO'));
+    expect(status, 200);
+    expect(body['matches'], [
+      {'path': 'hello.txt', 'line': 1, 'text': 'hello world'},
+    ]);
+    expect(body['more'], isFalse);
+    expect((await client.request('GET', url(workspaceRoot, 'HELLO', '&match_case=true'))).$2['matches'], isEmpty);
+    expect((await client.request('GET', url(workspaceRoot, ' '))).$1, 400);
+    expect((await client.request('GET', url(Directory.systemTemp.path, 'hello'))).$1, 404);
+    expect((await client.request('GET', url(workspaceRoot, 'hello'), withToken: false)).$1, 401);
+  });
+
   test('grant, trust, and revoke a root round-trip through the same store the CLI uses', () async {
     final newRoot = Directory.systemTemp.createTempSync('aura_hostd_control_test_new_root_');
     addTearDown(() => newRoot.deleteSync(recursive: true));

@@ -87,6 +87,7 @@ final List<ShortcutEntry> desktopIdeShortcutEntries = [
   ShortcutEntry((l) => l.shortcutsIdePreviousTab,
       const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true),
       appleKey: const SingleActivator(LogicalKeyboardKey.arrowLeft, meta: true, alt: true)),
+  ShortcutEntry((l) => l.ideSearchTitle, const SingleActivator(LogicalKeyboardKey.keyF, control: true, shift: true)),
   ShortcutEntry((l) => l.shortcutsIdeSidebar, const SingleActivator(LogicalKeyboardKey.keyB, control: true)),
   ShortcutEntry((l) => l.shortcutsIdeChat, const SingleActivator(LogicalKeyboardKey.keyL, control: true)),
   ShortcutEntry((l) => l.shortcutsIdeAgentPanel, const SingleActivator(LogicalKeyboardKey.keyJ, control: true)),

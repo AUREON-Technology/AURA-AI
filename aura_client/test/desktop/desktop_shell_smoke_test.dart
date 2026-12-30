@@ -70,6 +70,7 @@ import 'package:go_router/go_router.dart';
 /// The rail's live items, then the title bar's chat and panel toggles (all hidden to begin with).
 const _destinations = [
   'Explorer (Ctrl+B)',
+  'Search in files',
   'Source Control',
   'Agent',
   _showChat,

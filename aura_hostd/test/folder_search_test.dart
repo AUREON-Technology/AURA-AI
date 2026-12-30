@@ -96,4 +96,28 @@ void main() {
     on = false;
     await expectLater(remote.search({'task_id': task}), throwsA(isA<RpcError>()));
   });
+
+  group('searchLines, for the IDE\'s Search panel', () {
+    Future<List<String>> found(String text, {bool ignoreCase = true}) async => [
+          for (final m in (await searchLines(root, root, text, ignoreCase: ignoreCase)).lines) '${m.path}:${m.line}',
+        ];
+
+    test('takes no notice of the case unless asked to', () async {
+      expect(await found('HOME'), ['src/Home.tsx:1', 'src/Home.tsx:2', 'src/pages/Cart.tsx:1']);
+      expect(await found('HOME', ignoreCase: false), isEmpty);
+    });
+
+    test('shows no secrets, and no line a second time from a chat\'s copy', () async {
+      write('.aura-workspaces/chat-1/src/Home.tsx', 'Home');
+      expect(await found('hunter2'), isEmpty);
+      expect(await found('home'), hasLength(3));
+    });
+
+    test('says that there was more than it returns', () async {
+      write('many.txt', 'needle\n' * 300);
+      final result = await searchLines(root, root, 'needle');
+      expect(result.lines, hasLength(200));
+      expect(result.more, isTrue);
+    });
+  });
 }

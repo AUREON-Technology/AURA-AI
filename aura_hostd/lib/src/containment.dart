@@ -176,19 +176,25 @@ class InvalidRootError implements Exception {
 /// A single granted workspace root. `trusted` controls command policy (see `command_policy.dart`)
 /// -- it never controls containment, which is unconditional for every root.
 class WorkspaceRoot {
-  WorkspaceRoot({required this.canonicalPath, required this.trusted});
+  WorkspaceRoot({required this.canonicalPath, required this.trusted, this.within});
 
   final String canonicalPath;
   final bool trusted;
 
-  WorkspaceRoot copyWith({bool? trusted}) =>
-      WorkspaceRoot(canonicalPath: canonicalPath, trusted: trusted ?? this.trusted);
+  /// Set on a folder that was only opened, inside one the person had granted
+  /// ([WorkspaceRoots.openWithin]): that folder's canonical path. It gives nothing the granted folder
+  /// does not, takes its trust, and goes when it goes.
+  final String? within;
 
-  Map<String, Object?> toJson() => {'path': canonicalPath, 'trusted': trusted};
+  WorkspaceRoot copyWith({bool? trusted}) =>
+      WorkspaceRoot(canonicalPath: canonicalPath, trusted: trusted ?? this.trusted, within: within);
+
+  Map<String, Object?> toJson() => {'path': canonicalPath, 'trusted': trusted, 'within': ?within};
 
   static WorkspaceRoot fromJson(Map<String, dynamic> json) => WorkspaceRoot(
         canonicalPath: json['path'] as String,
         trusted: json['trusted'] as bool? ?? false,
+        within: json['within'] as String?,
       );
 }
 
@@ -292,7 +298,22 @@ class WorkspaceRoots {
 
   /// Validates and adds [rawPath] as a granted root. Throws [InvalidRootError] if the path is
   /// denylisted (directly or through a symlink), does not exist, or is not a directory.
-  WorkspaceRoot addRoot(String rawPath, {bool trusted = false}) {
+  WorkspaceRoot addRoot(String rawPath, {bool trusted = false}) => _add(rawPath, trusted: trusted);
+
+  /// The root for a folder the person opened, when it is already granted or lies inside a folder that
+  /// is; null when nothing covers it, and then opening it has to ask. A folder inside a granted one
+  /// becomes a root of its own, so that git, the file tree and the agent work in it and not in the
+  /// folder around it. That widens nothing: every path in it was reachable already, its trust is the
+  /// trust of the folder that covers it, and revoking that folder takes this one along.
+  WorkspaceRoot? openWithin(String rawPath) {
+    final canonical = _tryResolve(rawPath);
+    if (canonical == null || !Directory(canonical).existsSync()) return null;
+    final covering = findContainingRoot(canonical);
+    if (covering == null || covering.canonicalPath == canonical) return covering;
+    return _add(canonical, trusted: covering.trusted, within: covering.within ?? covering.canonicalPath);
+  }
+
+  WorkspaceRoot _add(String rawPath, {required bool trusted, String? within}) {
     if (!Directory(rawPath).existsSync()) {
       throw InvalidRootError(
         '$rawPath does not exist or is not a directory',
@@ -334,7 +355,7 @@ class WorkspaceRoots {
       }
     }
     final existingIndex = _roots.indexWhere((r) => r.canonicalPath == canonical);
-    final root = WorkspaceRoot(canonicalPath: canonical, trusted: trusted);
+    final root = WorkspaceRoot(canonicalPath: canonical, trusted: trusted, within: within);
     if (existingIndex >= 0) {
       _roots[existingIndex] = root;
     } else {
@@ -346,7 +367,8 @@ class WorkspaceRoots {
   bool removeRoot(String rawPath) {
     final canonical = _tryResolve(rawPath) ?? p.normalize(rawPath);
     final before = _roots.length;
-    _roots.removeWhere((r) => r.canonicalPath == canonical || r.canonicalPath == p.normalize(rawPath));
+    final paths = {canonical, p.normalize(rawPath)};
+    _roots.removeWhere((r) => paths.contains(r.canonicalPath) || paths.contains(r.within));
     return _roots.length != before;
   }
 
@@ -354,7 +376,10 @@ class WorkspaceRoots {
     final canonical = _tryResolve(rawPath) ?? p.normalize(rawPath);
     final index = _roots.indexWhere((r) => r.canonicalPath == canonical);
     if (index < 0) return null;
-    _roots[index] = _roots[index].copyWith(trusted: trusted);
+    for (var i = 0; i < _roots.length; i++) {
+      // A folder opened inside this one follows its trust, both ways.
+      if (i == index || _roots[i].within == canonical) _roots[i] = _roots[i].copyWith(trusted: trusted);
+    }
     return _roots[index];
   }
 

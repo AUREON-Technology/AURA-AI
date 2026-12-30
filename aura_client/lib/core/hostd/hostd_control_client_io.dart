@@ -181,6 +181,29 @@ class HostdControlClient {
   Future<Map<String, dynamic>> grantRoot(String path, {bool trusted = false}) =>
       _request('POST', '/roots', body: {'action': 'grant', 'path': path, 'trusted': trusted});
 
+  /// Opens [path] when it is shared already, itself or through a folder around it, and answers whether
+  /// commands may run there. Shares nothing new. Null when it is not shared, and with a daemon from
+  /// before this: the person is then asked, as they always were.
+  Future<({bool trusted})?> openSharedFolder(String path) async {
+    try {
+      final result = await _request('POST', '/roots', body: {'action': 'open', 'path': path});
+      if (result['covered'] != true) return null;
+      final root = result['root'];
+      return (trusted: root is Map && root['trusted'] == true);
+    } on HostdControlError {
+      return null;
+    }
+  }
+
+  /// The lines of the shared folder [root] that hold [text]: `{matches: [{path, line, text}], more}`.
+  Future<Map<String, dynamic>> searchFiles({required String root, required String text, bool matchCase = false}) =>
+      _request(
+        'GET',
+        '/search?root=${Uri.encodeQueryComponent(root)}&text=${Uri.encodeQueryComponent(text)}&match_case=$matchCase',
+        // The daemon itself stops looking after 15 seconds.
+        timeout: const Duration(seconds: 25),
+      );
+
   Future<void> revokeRoot(String path) =>
       _request('POST', '/roots', body: {'action': 'revoke', 'path': path});
 

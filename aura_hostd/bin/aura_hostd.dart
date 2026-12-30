@@ -271,6 +271,18 @@ Future<void> _runDaemon(ConfigStore configStore, WorkspaceStore workspaceStore) 
     },
     log: (line) => stdout.writeln('[aura_hostd] $line'),
   );
+  // Copies of a project that a chat made, never changed and has not used for a day. Not while the agent
+  // runs a command: it may be running in one of them.
+  Timer.periodic(const Duration(hours: 1), (_) async {
+    if (backend.runningCommandCount > 0) return;
+    try {
+      final removed = await isolatedTasks.removeUnused();
+      if (removed > 0) stdout.writeln('[aura_hostd] removed $removed unused project copies of old chats');
+    } on Object catch (error) {
+      stdout.writeln('[aura_hostd] could not tidy unused project copies: $error');
+    }
+  });
+
   if (configStore.load().authToken == null) {
     stdout.writeln(
       'No auth token configured yet -- run `aura_hostd auth pair`, or pair from the AURA app, '

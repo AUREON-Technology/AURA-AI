@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:aura_hostd/src/containment.dart';
@@ -374,6 +375,68 @@ void main() {
       expect(isFilesystemRoot('/home/me/project', style: p.Style.posix), isFalse);
       expect(isFilesystemRoot('/etc', style: p.Style.posix), isFalse);
       expect(isFilesystemRoot('relative', style: p.Style.posix), isFalse);
+    });
+  });
+
+  group('openWithin: a folder inside a granted one', () {
+    late Directory temp;
+    late String outer;
+    late String inner;
+    late WorkspaceRoots roots;
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('aura_hostd_within_');
+      final base = temp.resolveSymbolicLinksSync();
+      outer = (Directory(p.join(base, 'work'))..createSync()).path;
+      inner = (Directory(p.join(outer, 'shop', 'app'))..createSync(recursive: true)).path;
+      Directory(p.join(base, 'work-other')).createSync();
+      roots = WorkspaceRoots(const []);
+    });
+    tearDown(() => temp.deleteSync(recursive: true));
+
+    test('opens with the trust of the folder around it, and only when one is granted', () {
+      expect(roots.openWithin(inner), isNull);
+      expect(roots.all, isEmpty);
+      roots.addRoot(outer, trusted: true);
+      final opened = roots.openWithin(inner)!;
+      expect((opened.canonicalPath, opened.trusted, opened.within), (inner, true, outer));
+      expect(roots.openWithin(inner)!.canonicalPath, inner);
+      expect(roots.all, hasLength(2), reason: 'listed once');
+      expect(roots.openWithin(outer)!.within, isNull);
+    });
+
+    test('a folder beside it, a missing one and a link that leads out are not covered', () {
+      roots.addRoot(outer);
+      expect(roots.openWithin(p.join(p.dirname(outer), 'work-other')), isNull);
+      expect(roots.openWithin(p.join(outer, 'nothing')), isNull);
+      final link = Link(p.join(outer, 'out'))..createSync(p.join(p.dirname(outer), 'work-other'));
+      expect(roots.openWithin(link.path), isNull);
+      expect(roots.all, hasLength(1));
+    });
+
+    test('trust and revocation of the outer folder reach it, and survive a restart', () {
+      roots.addRoot(outer, trusted: true);
+      roots.openWithin(inner);
+      roots.openWithin(p.dirname(inner)); // between the two
+      roots = WorkspaceRoots([for (final r in roots.all) WorkspaceRoot.fromJson(jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>)]);
+      roots.setTrusted(outer, false);
+      expect(roots.all.map((r) => r.trusted), everyElement(isFalse));
+      expect(roots.removeRoot(outer), isTrue);
+      expect(roots.all, isEmpty, reason: 'nothing stays shared behind the person\'s back');
+    });
+
+    test('a folder opened inside an opened one goes with the granted one too', () {
+      roots.addRoot(outer);
+      roots.openWithin(p.dirname(inner));
+      expect(roots.openWithin(inner)!.within, outer);
+    });
+
+    test('a folder the person granted themselves keeps its own trust and stays', () {
+      roots.addRoot(outer, trusted: true);
+      roots.addRoot(inner);
+      expect(roots.openWithin(inner)!.trusted, isFalse);
+      roots.removeRoot(outer);
+      expect(roots.all.single.canonicalPath, inner);
     });
   });
 }

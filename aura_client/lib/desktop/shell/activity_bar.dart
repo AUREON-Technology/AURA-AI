@@ -1,9 +1,9 @@
 /// Activity bar (the rail) for the Desktop IDE (docs/design/aura-ide/main-window.jpg).
 ///
-/// Explorer, Source Control and Agent (chats, tasks and approvals in one panel), and Settings at the
+/// Explorer, Search, Source Control and Agent (chats, tasks and approvals in one panel), and Settings at the
 /// foot (2026-12-13, docs/plans/simpler-ide-layout_plan.md). The greyed items the design drew but
-/// nothing was built behind (Connectors, Test & Debug, Search, Remote Explorer, Extensions) are
-/// gone from the bar. Go to File and the bottom panel are in the menus, on the keyboard and in the
+/// nothing was built behind (Connectors, Test & Debug, Remote Explorer, Extensions) are gone from the
+/// bar; Search came back once it was built (2026-12-30). Go to File and the bottom panel are in the menus, on the keyboard and in the
 /// command palette; the chat and the panel also have title bar toggles.
 library;
 
@@ -94,6 +94,19 @@ class ActivityBar extends ConsumerWidget {
                           final notifier = ref.read(layoutNotifierProvider.notifier);
                           _openPrimary(
                               notifier, layoutState, PrimarySidebarPanel.explorer, notifier.showExplorerPanel);
+                        },
+                        density: ideDensity,
+                      ),
+                      _ActivityItem(
+                        icon: Icons.search,
+                        selectedIcon: Icons.search,
+                        label: l10n.ideActivitySearch,
+                        tooltip: l10n.ideSearchTitle,
+                        isSelected: layoutState.showPrimarySidebar &&
+                            layoutState.primarySidebarPanel == PrimarySidebarPanel.search,
+                        onTap: () {
+                          final notifier = ref.read(layoutNotifierProvider.notifier);
+                          _openPrimary(notifier, layoutState, PrimarySidebarPanel.search, notifier.showSearchPanel);
                         },
                         density: ideDensity,
                       ),

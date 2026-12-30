@@ -139,6 +139,45 @@ void main() {
     expect(seenBody, {'action': 'grant', 'path': '/x', 'trusted': true});
   });
 
+  test('a folder inside a shared one is opened with the trust the daemon gives it', () async {
+    Object? answer = {'covered': true, 'root': {'path': '/x/y', 'trusted': true, 'within': '/x'}};
+    Map<String, dynamic>? seenBody;
+    final server = await _FakeControlServer.start(
+      respond: (request, body) {
+        seenBody = body;
+        return answer as Map<String, dynamic>;
+      },
+    );
+    addTearDown(server.close);
+    final client = HostdControlClient(
+      discoverEndpoint: () async => HostdControlEndpoint(port: server._httpServer.port, token: 't'),
+    );
+
+    expect(await client.openSharedFolder('/x/y'), (trusted: true));
+    expect(seenBody, {'action': 'open', 'path': '/x/y'});
+    answer = {'covered': false};
+    expect(await client.openSharedFolder('/z'), isNull);
+  });
+
+  test('a search names its folder, its text and whether letters must match', () async {
+    Uri? asked;
+    final server = await _FakeControlServer.start(
+      respond: (request, body) {
+        asked = request.uri;
+        return {'matches': <dynamic>[], 'more': false};
+      },
+    );
+    addTearDown(server.close);
+    final client = HostdControlClient(
+      discoverEndpoint: () async => HostdControlEndpoint(port: server._httpServer.port, token: 't'),
+    );
+
+    await client.searchFiles(root: r'C:\my files', text: 'a&b=بحث', matchCase: true);
+
+    expect(asked!.path, '/search');
+    expect(asked!.queryParameters, {'root': r'C:\my files', 'text': 'a&b=بحث', 'match_case': 'true'});
+  });
+
   test('a non-2xx response is surfaced as HostdControlError with the server\'s error message', () async {
     final httpServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     unawaited(() async {

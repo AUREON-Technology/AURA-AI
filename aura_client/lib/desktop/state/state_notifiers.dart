@@ -1322,6 +1322,17 @@ class LayoutNotifier extends StateNotifier<LayoutState> {
     unawaited(_persist());
   }
 
+  /// Shows Search in files in the primary sidebar, ready to type in.
+  void showSearchPanel() {
+    state = state.copyWith(
+      showPrimarySidebar: true,
+      primarySidebarPanel: PrimarySidebarPanel.search,
+      searchFocusRequests: state.searchFocusRequests + 1,
+    );
+    _publishVisibility('primary', true);
+    unawaited(_persist());
+  }
+
   /// Shows the Source Control (Git) panel in the primary sidebar -- D5's activity-bar wiring.
   void showSourceControlPanel() {
     state = state.copyWith(showPrimarySidebar: true, primarySidebarPanel: PrimarySidebarPanel.sourceControl);

@@ -39,7 +39,10 @@ class HostdControlClient {
   Future<Map<String, dynamic>> status() async => _unavailable();
   Future<List<Map<String, dynamic>>> roots() async => _unavailable();
   Future<Map<String, dynamic>> grantRoot(String path, {bool trusted = false}) async => _unavailable();
+  Future<({bool trusted})?> openSharedFolder(String path) async => _unavailable();
   Future<void> revokeRoot(String path) async => _unavailable();
+  Future<Map<String, dynamic>> searchFiles({required String root, required String text, bool matchCase = false}) async =>
+      _unavailable();
   Future<void> setTrusted(String path, bool trusted) async => _unavailable();
   Future<Map<String, dynamic>> listDirectory({required String root, String path = ''}) async =>
       _unavailable();

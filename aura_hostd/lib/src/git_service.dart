@@ -702,6 +702,38 @@ class GitService {
     return {'ok': true, 'branch_deleted': branchResult.exitCode == 0};
   }
 
+  /// Whether a task's copy holds nothing of its own: no changed, new or ignored file, still on
+  /// [branch], and every commit of that branch is in what [cwd] has checked out. A probe that fails or
+  /// takes too long counts as "it holds something".
+  Future<bool> worktreeIsUntouched(String cwd, String worktreePath, {required String branch}) async {
+    try {
+      final head = await _runBounded(worktreePath, ['symbolic-ref', '--quiet', 'HEAD'], _probeTimeout);
+      if (head.exitCode != 0 || head.stdout.trim() != 'refs/heads/$branch') return false;
+      final status = await _runBounded(
+          worktreePath, ['status', '--porcelain', '--untracked-files=all', '--ignored'], _localTimeout);
+      if (status.exitCode != 0 || status.stdout.trim().isNotEmpty) return false;
+      final merged =
+          await _runBounded(cwd, ['merge-base', '--is-ancestor', 'refs/heads/$branch', 'HEAD'], _probeTimeout);
+      return merged.exitCode == 0;
+    } on Exception {
+      return false;
+    }
+  }
+
+  /// Removes a copy that [worktreeIsUntouched] found empty. Neither step is forced, so git still
+  /// refuses if something was written there in between: `worktree remove` keeps a changed copy, and
+  /// `branch -d` keeps a branch with a commit of its own. Answers whether the copy is gone.
+  Future<bool> removeUntouchedWorktree(String cwd, String worktreePath, {required String branch}) async {
+    try {
+      final removed = await _runBounded(cwd, ['worktree', 'remove', worktreePath], _localTimeout);
+      if (removed.exitCode != 0) return false;
+      await _runBounded(cwd, ['branch', '-d', branch], _probeTimeout);
+      return true;
+    } on Exception {
+      return false;
+    }
+  }
+
   /// Appends [pattern] to `.git/info/exclude` if not already present -- best-effort and silently
   /// skipped on any filesystem error, since this is a cosmetic nicety (keeping the human's own
   /// `git status` clean of the isolation directory), not the actual isolation mechanism itself

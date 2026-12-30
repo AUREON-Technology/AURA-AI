@@ -4202,6 +4202,12 @@ abstract class AppLocalizations {
   /// **'Source Control'**
   String get ideActivitySourceControl;
 
+  /// Desktop IDE activity bar: search across files (not available yet)
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get ideActivitySearch;
+
   /// Desktop IDE activity bar: opens the IDE's Settings view
   ///
   /// In en, this message translates to:
@@ -4219,12 +4225,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Test & Debug'**
   String get ideActivityTestAndDebug;
-
-  /// Desktop IDE activity bar: search across files (not available yet)
-  ///
-  /// In en, this message translates to:
-  /// **'Search'**
-  String get ideActivitySearch;
 
   /// Desktop IDE activity bar: remote explorer (not available yet)
   ///
@@ -4393,6 +4393,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go to File...'**
   String get ideCmdGoToFile;
+
+  /// The IDE panel, its menu entry and its command
+  ///
+  /// In en, this message translates to:
+  /// **'Search in files'**
+  String get ideSearchTitle;
+
+  /// Hint of the field in Search in files
+  ///
+  /// In en, this message translates to:
+  /// **'Type and press Enter'**
+  String get ideSearchHint;
+
+  /// Toggle in Search in files
+  ///
+  /// In en, this message translates to:
+  /// **'Match capital and small letters'**
+  String get ideSearchMatchCase;
+
+  /// First half of ideSearchFound
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 result} other{{count} results}}'**
+  String ideSearchResults(int count);
+
+  /// Second half of ideSearchFound
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String ideSearchFiles(int count);
+
+  /// 3 results in 2 files
+  ///
+  /// In en, this message translates to:
+  /// **'{results} in {files}.'**
+  String ideSearchFound(String results, String files);
+
+  /// After ideSearchFound when the answer was cut
+  ///
+  /// In en, this message translates to:
+  /// **'There are more. Type more of the text to narrow it down.'**
+  String get ideSearchMore;
+
+  /// Search in files found nothing
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found.'**
+  String get ideSearchNone;
+
+  /// Search in files gave up before it had seen every file
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found before the search stopped: this folder is very large. Open a smaller one and search there.'**
+  String get ideSearchStopped;
+
+  /// Search in files before the first search
+  ///
+  /// In en, this message translates to:
+  /// **'Files of passwords and keys, and generated folders, are left out.'**
+  String get ideSearchSecretsNote;
+
+  /// Search in files when the open folder is not shared
+  ///
+  /// In en, this message translates to:
+  /// **'Share this folder with AURA to search in it.'**
+  String get ideSearchGrant;
+
+  /// Search in files with a daemon that has no search
+  ///
+  /// In en, this message translates to:
+  /// **'File access on this computer is from an older version. Restart it, or update AURA, to search.'**
+  String get ideSearchOldDaemon;
 
   /// Desktop IDE command palette: save command
   ///
