@@ -315,6 +315,24 @@ void main() {
     });
   });
 
+  test('each end is reported once: Stop as Stop, anything else with its code', () async {
+    final h = _Harness();
+    final exits = <(int?, bool)>[];
+    h.supervisor.exits.listen((e) => exits.add((e.code, e.stoppedHere)));
+
+    await h.supervisor.start('/opt/aura/aura_hostd');
+    await h.crash(255);
+    await h.fireRestart();
+    await h.crash(0);
+    await h.supervisor.start('/opt/aura/aura_hostd');
+    h.supervisor.stop();
+    await h.crash(-15);
+    h.supervisor.stop();
+    await pumpEventQueue();
+
+    expect(exits, [(255, false), (0, false), (null, true)]);
+  });
+
   test('start() while a restart is pending starts now and resets the count', () async {
     final h = _Harness();
     await h.supervisor.start('/opt/aura/aura_hostd');

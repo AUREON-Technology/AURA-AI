@@ -790,7 +790,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hostdPairedToOtherServer(String appBackendUrl) {
-    return 'This app is signed in to $appBackendUrl. Pair again to move the daemon there.';
+    return 'This app is signed in to $appBackendUrl. Pair again to move file access there.';
   }
 
   @override
@@ -1432,7 +1432,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calendarEventDeleted => 'Event deleted successfully.';
 
   @override
-  String get hostPanelTitle => 'Host Daemon';
+  String get hostPanelTitle => 'File access';
 
   @override
   String get hostFullSettings => 'Full Settings';
@@ -1451,24 +1451,23 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get hostStatusNotRunning => 'Not running';
+  String get hostStatusNotRunning => 'File access is off';
 
   @override
-  String get hostStatusRunningNotPaired => 'Running, not paired';
+  String get hostStatusRunningNotPaired => 'On, not paired';
 
   @override
-  String get hostStatusRunningOtherServer =>
-      'Running, paired to a different server';
+  String get hostStatusRunningOtherServer => 'On, paired to a different server';
 
   @override
-  String get hostStatusRunningPaired => 'Running, paired';
+  String get hostStatusRunningPaired => 'On';
 
   @override
-  String get hostStatusReconnecting => 'Running, reconnecting...';
+  String get hostStatusReconnecting => 'On, reconnecting...';
 
   @override
   String get hostStatusPairedUpdateDaemon =>
-      'Running, paired (update aura_hostd)';
+      'On, but too old to say whether it is connected. Update AURA.';
 
   @override
   String hostBackendLabel(String url) {
@@ -1505,7 +1504,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hostOtherServerNotice(String url) {
-    return 'This app is signed in to $url. Pair again to move the daemon there.';
+    return 'This app is signed in to $url. Pair again to move file access there.';
   }
 
   @override
@@ -1516,19 +1515,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostRequiredNotRunning =>
-      'The host daemon isn\'t running. Start it so AURA can reach this workspace\'s files.';
+      'File access is off. Start it so AURA can reach this folder.';
 
   @override
   String get hostRequiredNotPaired =>
-      'The host daemon is running but isn\'t paired with your account. Pair it to continue.';
+      'File access is on but isn\'t linked to your account. Pair it to continue.';
 
   @override
   String get agentHostNotRunning =>
-      'Host daemon isn\'t running. Engineer can\'t read or change files until it starts.';
+      'File access is off. AURA can\'t read or change files until you start it.';
 
   @override
   String get agentHostNotPaired =>
-      'Host daemon isn\'t paired. Engineer can\'t read or change files until you pair it.';
+      'File access isn\'t linked to your account. AURA can\'t read or change files until you pair it.';
 
   @override
   String get hostStart => 'Start';
@@ -1549,23 +1548,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostPair => 'Pair';
 
   @override
-  String get hostGrantedRoots => 'Granted Roots';
+  String get hostGrantedRoots => 'Shared folders';
 
   @override
   String get hostTrusted => 'Trusted';
 
   @override
   String get hostSetExecutableFirst =>
-      'Set the aura_hostd executable path in Full Settings first.';
+      'This AURA came without its file access program. Choose one in Full Settings first.';
 
   @override
   String hostCouldNotStart(String error) {
-    return 'Could not start aura_hostd: $error';
+    return 'Could not start file access: $error';
   }
 
   @override
   String hostCouldNotStop(String error) {
-    return 'Could not stop aura_hostd: $error';
+    return 'Could not stop file access: $error';
   }
 
   @override
@@ -1719,11 +1718,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get terminalGrantWorkspace =>
-      'Grant this workspace to the host daemon to use the terminal.';
+      'Share this folder with AURA to use the terminal.';
 
   @override
   String get terminalUntrusted =>
-      'Workspace is not trusted. Trust it in the daemon settings to use the terminal.';
+      'This folder isn\'t trusted. Trust it in the file access settings to use the terminal.';
 
   @override
   String get terminalStarting => 'Starting terminal...';
@@ -1916,16 +1915,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringDaemonPathMissing =>
-      'Set the aura_hostd executable path first.';
+      'Choose the file access program first.';
 
   @override
   String engineeringDaemonStartFailed(String error) {
-    return 'Could not start aura_hostd: $error';
+    return 'Could not start file access: $error';
   }
 
   @override
   String engineeringDaemonStopFailed(String error) {
-    return 'Could not stop aura_hostd: $error';
+    return 'Could not stop file access: $error';
   }
 
   @override
@@ -1965,7 +1964,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String engineeringGrantRootFailed(String path, String error) {
-    return 'Could not grant $path: $error';
+    return 'Could not share $path: $error';
   }
 
   @override
@@ -1980,7 +1979,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringRevoke => 'Revoke';
 
   @override
-  String get engineeringDaemonTitle => 'Desktop Engineer Daemon';
+  String get engineeringDaemonTitle => 'File access settings';
 
   @override
   String engineeringDaemonStatusFailed(String error) {
@@ -1995,24 +1994,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Installed builds use the aura_hostd that ships with this app. To use another one, point this at it (see aura_hostd/README.md); clear it to go back to the bundled one.';
 
   @override
-  String get engineeringDaemonNotRunning => 'Not running';
+  String get engineeringDaemonNotRunning => 'File access is off';
 
   @override
-  String get engineeringDaemonRunningNotPaired => 'Running, not paired';
+  String get engineeringDaemonRunningNotPaired => 'On, not paired';
 
   @override
   String get engineeringDaemonRunningOtherServer =>
-      'Running, paired to a different server';
+      'On, paired to a different server';
 
   @override
-  String get engineeringDaemonRunningPaired => 'Running, paired';
+  String get engineeringDaemonRunningPaired => 'On';
 
   @override
-  String get engineeringDaemonReconnecting => 'Running, reconnecting...';
+  String get engineeringDaemonReconnecting => 'On, reconnecting...';
 
   @override
   String get engineeringDaemonPairedUpdateNeeded =>
-      'Running, paired -- update aura_hostd to see connection status';
+      'On, but too old to say whether it is connected. Update AURA.';
 
   @override
   String engineeringDaemonBackend(String url) {
@@ -2038,7 +2037,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringNoRoots =>
-      'No folders granted yet -- the agent can\'t read or write anything on this machine until you add one.';
+      'No folders shared yet. AURA can\'t read or write anything on this computer until you add one.';
 
   @override
   String get engineeringRootTrusted =>
@@ -2682,23 +2681,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideStatusNoBranch => 'No branch';
 
   @override
-  String get ideStatusHostNotRunning => 'Host Not Running';
+  String get ideStatusHostNotRunning => 'File access is off';
 
   @override
-  String get ideStatusHostNotPaired => 'Host Not Paired';
+  String get ideStatusHostNotPaired => 'File access not paired';
 
   @override
   String get ideStatusHostOtherServer =>
-      'Host paired to a different server -- re-pair';
+      'File access is paired to a different server. Pair it again.';
 
   @override
-  String get ideStatusHostConnected => 'Host Connected';
+  String get ideStatusHostConnected => 'File access is on';
 
   @override
   String get ideStatusReconnecting => 'Reconnecting to server...';
 
   @override
-  String get ideStatusHostUnknown => 'Host Status Unknown (update aura_hostd)';
+  String get ideStatusHostUnknown =>
+      'File access is on, but too old to say more. Update AURA.';
 
   @override
   String ideStatusPendingApprovals(int count) {
@@ -2862,26 +2862,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideApprove => 'Approve';
 
   @override
-  String get explorerGrantTitle => 'Grant workspace to hostd?';
+  String get explorerGrantTitle => 'Share this folder with AURA?';
 
   @override
   String explorerGrantBody(String root) {
-    return 'This allows the AURA agent to read and write files in \"$root\".';
+    return 'AURA will be able to read and write files in \"$root\".';
   }
 
   @override
-  String get explorerGrant => 'Grant';
+  String get explorerGrant => 'Share';
 
   @override
-  String get explorerAccessGranted => 'Workspace access granted';
+  String get explorerAccessGranted => 'Folder shared';
 
   @override
   String explorerGrantFailed(String error) {
-    return 'Could not grant root: $error';
+    return 'Could not share the folder: $error';
   }
 
   @override
-  String get explorerHostOffline => 'Host offline';
+  String get explorerHostOffline => 'File access is off';
 
   @override
   String get explorerNoWorkspaceTitle => 'No workspace open';
@@ -2898,17 +2898,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get explorerAccessRequiredBody =>
-      'This folder is outside every root granted to the host daemon. Grant access to browse it here and let the AURA agent work in it.';
+      'This folder isn\'t shared with AURA yet. Share it to browse it here and let AURA work in it.';
 
   @override
-  String get explorerGrantAccess => 'Grant Access';
+  String get explorerGrantAccess => 'Share this folder';
 
   @override
   String get explorerOutsideGrantedRoots =>
-      'This folder is outside every root granted to the host daemon.';
+      'This folder isn\'t shared with AURA.';
 
   @override
-  String get explorerHostUnreachable => 'The host daemon is unreachable.';
+  String get explorerHostUnreachable => 'File access is off.';
 
   @override
   String get explorerDirectoryNotFound => 'Directory not found';
@@ -3047,7 +3047,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gitGrantRequired =>
-      'Grant this workspace to the host daemon to use Source Control.';
+      'Share this folder with AURA to use Source Control.';
 
   @override
   String get gitFetchTooltip => 'Fetch from all remotes';
@@ -3700,24 +3700,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get coreHostdNotRunning => 'aura_hostd is not running.';
+  String get coreHostdNotRunning => 'File access is off.';
 
   @override
   String get coreHostdNotRunningTerminal =>
-      'aura_hostd is not running. Start it from the Host Daemon panel, then press Restart.';
+      'File access is not running. Start it from the File access panel, then press Restart.';
 
   @override
   String coreHostdUnreachable(String error) {
-    return 'Could not reach aura_hostd: $error';
+    return 'Could not reach file access: $error';
   }
 
   @override
   String get coreHostdOutOfDate =>
-      'The local aura_hostd daemon does not recognize this request -- it may be out of date. Rebuild and restart aura_hostd, then try again.';
+      'File access doesn\'t recognize this request; it may be out of date. Update AURA, then stop and start file access.';
 
   @override
   String get coreHostdNotRunningStartIt =>
-      'aura_hostd is not running. Start it and try again.';
+      'File access is off. Start it and try again.';
 
   @override
   String get coreHostdNotOnWeb =>
@@ -3732,14 +3732,14 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'aura_hostd crashed $count times in a row; see the log above',
+      other: 'File access crashed $count times in a row; see the log above',
     );
     return '$_temp0';
   }
 
   @override
   String coreHostdRestartFailed(String error) {
-    return 'could not restart aura_hostd: $error';
+    return 'could not restart file access: $error';
   }
 
   @override
@@ -4558,20 +4558,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdCodeUnauthorized =>
-      'The Host Daemon refused the request because its access key didn\'t match. Restart the Host Daemon and try again.';
+      'File access refused the request because its key didn\'t match. Stop it, start it again, and retry.';
 
   @override
   String hostdCodeInternalError(String detail) {
-    return 'The Host Daemon ran into a problem: $detail';
+    return 'File access ran into a problem: $detail';
   }
 
   @override
   String get hostdCodeMissingParameter =>
-      'The request to the Host Daemon was missing something it needs. Update the app and try again.';
+      'The request to file access was missing something it needs. Update the app and try again.';
 
   @override
   String get hostdCodeUnknownAction =>
-      'The Host Daemon doesn\'t know this action. It may be out of date.';
+      'File access doesn\'t know this action. It may be out of date.';
 
   @override
   String get hostdCodeRootNotGranted =>
@@ -4586,7 +4586,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdCodeOperatorSecretRequired =>
-      'Only the AURA app that started the Host Daemon can do this. Stop the daemon and start it from this app (Host panel > Start), then try again.';
+      'Only the AURA window that started file access can do this. Press Stop, then Start from this window, and try again.';
 
   @override
   String get hostdCodeNotARegularFile =>
@@ -4611,7 +4611,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdCodeUnknownDiagnosticsTool =>
-      'The Host Daemon doesn\'t know this diagnostics tool.';
+      'File access doesn\'t know this diagnostics tool.';
 
   @override
   String get hostdCodeTaskNotFound =>
@@ -4913,17 +4913,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get engineerDesktopNotConnected => 'Your computer isn\'t connected';
-
-  @override
-  String get engineerDesktopRemoteOff =>
-      'Remote control is off on your computer — turn it on in AURA on the computer';
-
-  @override
-  String get engineerDesktopNoFolders =>
-      'Your computer hasn\'t shared any folders yet — add one in AURA on the computer';
-
-  @override
   String get engineerDesktopFolderLabel => 'Folder on your computer';
 
   @override
@@ -4931,6 +4920,121 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerDesktopRefresh => 'Check again';
+
+  @override
+  String get fileAccessTitle => 'File access';
+
+  @override
+  String get fileAccessOn => 'On';
+
+  @override
+  String get fileAccessOnWithApp => 'On, starts with AURA';
+
+  @override
+  String get fileAccessOff => 'Off';
+
+  @override
+  String get fileAccessAskTitle => 'Start file access when AURA opens?';
+
+  @override
+  String get fileAccessAskBody =>
+      'AURA can then read and change files in the folders you shared, without you pressing Start each time. What needs your approval stays the same.\n\nYou can change this in Settings, Remote Control.';
+
+  @override
+  String get fileAccessAskAlways => 'Always';
+
+  @override
+  String get fileAccessAskOnce => 'Just this time';
+
+  @override
+  String get fileAccessWithAppTitle => 'Start file access when AURA opens';
+
+  @override
+  String get fileAccessWithAppNote =>
+      'Closing AURA doesn\'t stop file access. Press Stop to turn it off: it then stays off until you press Start.';
+
+  @override
+  String fileAccessEndTurnedOff(String when) {
+    return 'You turned it off on $when.';
+  }
+
+  @override
+  String fileAccessEndClosed(String when) {
+    return 'It closed on $when, and not from this app.';
+  }
+
+  @override
+  String fileAccessEndCrashed(String when, int code) {
+    return 'It crashed on $when (code $code).';
+  }
+
+  @override
+  String fileAccessOtherCopy(String path) {
+    return 'File access runs an older or different copy, which app updates don\'t replace: $path';
+  }
+
+  @override
+  String get fileAccessUseBundled => 'Use the one that came with AURA';
+
+  @override
+  String get fileAccessUseBundledDone =>
+      'File access now uses the copy that came with AURA.';
+
+  @override
+  String get phoneReadyIntro =>
+      'Three things let your phone start sessions here.';
+
+  @override
+  String get phoneReadyDone => 'Your phone can start sessions here.';
+
+  @override
+  String get phoneReadyFolder => 'Shared folder';
+
+  @override
+  String phoneReadyFolderMore(String path, int count) {
+    return '$path and $count more';
+  }
+
+  @override
+  String get phoneReadyOpenFolder => 'Open a folder in AURA, then share it.';
+
+  @override
+  String get engineerComputerChecking => 'Checking…';
+
+  @override
+  String get engineerComputerReady => 'Ready';
+
+  @override
+  String get engineerComputerFileAccessOff => 'File access is off';
+
+  @override
+  String get engineerComputerControlOff => 'Phone control is off';
+
+  @override
+  String get engineerComputerNoFolder => 'No folder shared yet';
+
+  @override
+  String get engineerComputerIsOffline => 'Offline';
+
+  @override
+  String get engineerComputerStepStart =>
+      'AURA is open on your computer. There, press Start next to “File access is off”.';
+
+  @override
+  String get engineerComputerStepControl =>
+      'On your computer, open Settings, Remote Control and turn on “Allow control from my phone and the web”.';
+
+  @override
+  String get engineerComputerStepFolder =>
+      'On your computer, open a folder in AURA and press “Share this folder”.';
+
+  @override
+  String get engineerComputerStepOpen =>
+      'Open AURA on your computer, then check again.';
+
+  @override
+  String get engineerComputerStepPair =>
+      'Pair your computer with this account to start sessions on it.';
 
   @override
   String get hostdCodeGitPushNeedsApproval =>
@@ -4962,7 +5066,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdCodeInvalidTaskKey =>
-      'The Host Daemon didn\'t recognize this task. Update the app and try again.';
+      'File access didn\'t recognize this task. Update the app and try again.';
 
   @override
   String get hostdCodeIsolatedTaskUnresolved =>
@@ -4970,7 +5074,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdCodeInvalidOrigin =>
-      'The Host Daemon couldn\'t tell where this request came from, so it refused it. Update the app and try again.';
+      'File access couldn\'t tell where this request came from, so it refused it. Update the app and try again.';
 
   @override
   String get hostdCodeSecretReadRemote =>
@@ -4978,7 +5082,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdCodeUnknownTask =>
-      'The AURA daemon on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.';
+      'File access on this computer restarted during this task, so it no longer knows it. Ask again to start a new one.';
 
   @override
   String get hostdCodeDiagnosticsUntrusted =>
@@ -4986,7 +5090,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostdCodeInvalidRequestBody =>
-      'The request to the Host Daemon wasn\'t in the form it expects. Update the app and try again.';
+      'The request to file access wasn\'t in the form it expects. Update the app and try again.';
 
   @override
   String get gitInitBannerTitle => 'This folder isn\'t a git repository';
@@ -7345,10 +7449,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Specifies the color theme used in the workbench.';
 
   @override
-  String get ideSettingsDaemonOffline =>
-      'The host daemon isn\'t running, so remote control can\'t be changed here.';
-
-  @override
   String get ideSettingsProfileSubtitle =>
       'Signed-in account, security and sign out';
 
@@ -7710,9 +7810,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerNoSessionsMatch => 'No sessions match';
 
   @override
-  String get engineerComputerConnected => 'Computer connected';
-
-  @override
   String get engineerMenuRemoteControl => 'Remote Control';
 
   @override
@@ -7794,7 +7891,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerWhereNoCode => 'No code';
 
   @override
-  String get engineerFirstMessageHint => 'What should the Engineer do?';
+  String get engineerFirstMessageHint => 'What should AURA work on?';
 
   @override
   String get engineerStartSession => 'Start';
@@ -8037,7 +8134,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'Control this computer from your phone. On the phone open Engineer, then Remote Control, then Pair a desktop. It shows a key like XXXX-XXXX-XXXX; type it here within 10 minutes.';
+      'Control this computer from your phone. On the phone open Code, tap the computer line at the top, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.';
 
   @override
   String get ideRemoteTerminalTitle => 'Allow terminal commands from phone';
@@ -8703,16 +8800,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerTabProjects => 'Projects';
-
-  @override
-  String engineerComputerOnline(String name) {
-    return '$name online';
-  }
-
-  @override
-  String engineerComputerOffline(String name) {
-    return '$name offline';
-  }
 
   @override
   String engineerComputersOnline(int online, int total) {
@@ -12033,11 +12120,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Updates come from AURA\'s GitHub releases. AURA checks each one\'s signature and SHA-256 before it installs anything.';
 
   @override
-  String get updatesDaemonLabel => 'Daemon';
+  String get updatesDaemonLabel => 'File access program';
 
   @override
   String updatesDaemonBehind(int daemonBuild, int appBuild) {
-    return 'Build $daemonBuild is running, but this app is build $appBuild. Restart the daemon to use the new build.';
+    return 'Build $daemonBuild is running, but this app is build $appBuild. Restart file access to use the new build.';
   }
 
   @override
@@ -12045,7 +12132,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not running, or too old to report its build';
 
   @override
-  String get updatesDaemonRestart => 'Restart daemon';
+  String get updatesDaemonRestart => 'Restart file access';
 
   @override
   String get skillsLead =>

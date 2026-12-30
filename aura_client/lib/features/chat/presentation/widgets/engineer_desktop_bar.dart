@@ -15,6 +15,7 @@ import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import 'package:aura_client/features/engineering/data/computer_status.dart';
 import 'package:aura_client/features/engineering/presentation/git_init_prompt.dart';
 
 import '../../data/engineer_remote_folder.dart';
@@ -28,19 +29,17 @@ class EngineerDesktopBar extends ConsumerWidget {
     final l10n = context.l10n;
     final folders = ref.watch(hostFoldersProvider);
 
-    final Widget content = switch (folders) {
-      AsyncData(:final value) => switch (value.state) {
-          HostFoldersState.notConnected => _Message(l10n.engineerDesktopNotConnected),
-          HostFoldersState.remoteControlOff => _Message(l10n.engineerDesktopRemoteOff),
-          HostFoldersState.noFolders => _Message(l10n.engineerDesktopNoFolders),
-          HostFoldersState.available => _FolderPicker(folders: value),
-        },
-      AsyncError() => _Message(l10n.engineerDesktopCheckFailed, color: palette.danger),
-      _ => const Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-        ),
-    };
+    final check = watchComputer(ref, withName: false);
+    final problem = computerProblem(l10n, check);
+
+    final Widget content = problem != null
+        ? _Message(problem, color: check.failed ? palette.danger : null)
+        : check.ready
+            ? _FolderPicker(folders: check.folders!)
+            : const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+              );
 
     return Container(
       width: double.infinity,
@@ -61,7 +60,7 @@ class EngineerDesktopBar extends ConsumerWidget {
               IconButton(
                 tooltip: l10n.engineerDesktopRefresh,
                 icon: Icon(Icons.refresh, size: 18, color: palette.textSecondary),
-                onPressed: () => ref.invalidate(hostFoldersProvider),
+                onPressed: () => recheckComputer(ref),
               ),
             ],
           ),

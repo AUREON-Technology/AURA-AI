@@ -118,7 +118,7 @@ void main() {
         throwsA(isA<HostdTerminalUnavailable>().having(
           (e) => e.message,
           'message',
-          allOf(contains('not running'), contains('Host Daemon'), contains('Restart')),
+          allOf(contains('not running'), contains('File access panel'), contains('Restart')),
         )),
       );
       await client.dispose();

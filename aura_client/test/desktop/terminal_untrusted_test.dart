@@ -73,10 +73,10 @@ void main() {
   testWidgets('an untrusted folder says where to trust it, not at a panel that is not there', (tester) async {
     await pumpUntrusted(tester);
 
-    final message = find.textContaining('not trusted');
+    final message = find.textContaining("isn't trusted");
     expect(message, findsOneWidget);
     expect(tester.widget<Text>(message).data, isNot(contains('Host panel')));
-    expect(tester.widget<Text>(message).data, contains('daemon settings'));
+    expect(tester.widget<Text>(message).data, contains('file access settings'));
   });
 
   testWidgets('the message has a button that opens the daemon settings', (tester) async {

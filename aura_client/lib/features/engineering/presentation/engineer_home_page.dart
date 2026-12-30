@@ -18,8 +18,8 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/agent_task_repository.dart';
 import '../data/cloud_sessions_repository.dart';
+import '../data/computer_status.dart';
 import '../data/engineer_sessions.dart';
-import '../data/host_devices_repository.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 import 'cloud_refusal.dart';
 import 'cloud_session_page.dart' show CloudSessionStart;
@@ -108,7 +108,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     final l10n = context.l10n;
     final CloudSession session;
     try {
-      session = await ref.read(cloudSessionsClientProvider).create(repo);
+      session = await ref.read(cloudSessionsClientProvider).create(repo, title: cloudSessionTitleFrom(message));
     } catch (e) {
       if (!mounted) return;
       AuraSnackbar.show(context,
@@ -233,7 +233,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
       builder: (context, box) {
         // Only Sessions opens a session beside the list.
         _split = _tab == _HomeTab.sessions && masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
-        final list = _list(folders, canStart: canStart);
+        final list = _list(canStart: canStart);
         if (!_split) {
           return Scaffold(backgroundColor: palette.background, appBar: bar(), body: list);
         }
@@ -272,7 +272,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     refreshEngineerSessions(ref);
   }
 
-  Widget _list(AsyncValue<HostFolders> folders, {required bool canStart}) {
+  Widget _list({required bool canStart}) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     if (_tab == _HomeTab.activity) {
@@ -281,7 +281,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _computerLine(folders),
+            _computerLine(),
             const SizedBox(height: AuraSpacing.sm),
             _tabs(),
             const SizedBox(height: AuraSpacing.md),
@@ -333,7 +333,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AuraSpacing.md),
         children: [
-          _computerLine(folders),
+          _computerLine(),
           const SizedBox(height: AuraSpacing.sm),
           _tabs(),
           const SizedBox(height: AuraSpacing.md),
@@ -420,48 +420,31 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         onSelectionChanged: (picked) => setState(() => _tab = picked.first),
       );
 
-  /// The computer line: its name and whether it is online, how many are when there are several,
-  /// an offer to pair when none is; tapping it opens Remote Control. What the computer allows
-  /// (control off, no folders, check failed) follows in words. A server without the paired-computers
-  /// route, or a list still loading, shows only the latter, as before.
-  Widget _computerLine(AsyncValue<HostFolders> folders) {
+  /// The computer line: its name (how many are online when there are several) and one status for
+  /// it, or an offer to pair when there is none; tapping it opens Remote Control. The step that is
+  /// left is in the New session sheet, where it is needed. Nothing until there is something to say.
+  Widget _computerLine() {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final (String? allows, Color allowsColor) = folders.hasError && !folders.isLoading
-        ? (l10n.engineerDesktopCheckFailed, palette.danger)
-        : switch (folders.value?.state) {
-            HostFoldersState.available => (l10n.engineerComputerConnected, palette.success),
-            HostFoldersState.noFolders => (l10n.engineerDesktopNoFolders, palette.warning),
-            HostFoldersState.remoteControlOff => (l10n.engineerDesktopRemoteOff, palette.warning),
-            HostFoldersState.notConnected => (l10n.engineerDesktopNotConnected, palette.textSecondary),
-            null => (null, palette.textSecondary),
-          };
-    final paired = ref.watch(pairedComputersProvider).value;
-    final computers = paired != null && paired.supported ? paired.computers : null;
-    final connected = folders.value?.state != null && folders.value?.state != HostFoldersState.notConnected;
+    final check = watchComputer(ref);
+    final paired = check.paired;
+    final state = check.state;
+    if (state == null && !check.failed && (paired == null || paired.isEmpty)) return const SizedBox.shrink();
 
-    String? name;
-    Color nameColor = palette.textSecondary;
-    var offerPairing = false;
-    if (computers != null) {
-      final online = computers.where((c) => c.online).length;
-      if (computers.isEmpty) {
-        // A computer that is connected though none is paired (this very computer) is not "none".
-        offerPairing = !connected;
-        name = offerPairing ? l10n.engineerComputerNonePaired : null;
-      } else if (computers.length == 1) {
-        final one = computers.single;
-        final label = one.name ?? l10n.engineerComputerUnnamed;
-        name = one.online ? l10n.engineerComputerOnline(label) : l10n.engineerComputerOffline(label);
-        nameColor = one.online ? palette.success : palette.textSecondary;
-      } else {
-        name = l10n.engineerComputersOnline(online, computers.length);
-        nameColor = online > 0 ? palette.success : palette.textSecondary;
-      }
-    }
-    // The line that names the computer says "connected" already; only a problem is added to it.
-    final showAllows = allows != null && !(name != null && folders.value?.state == HostFoldersState.available);
-    if (name == null && !showAllows) return const SizedBox.shrink();
+    final offerPairing = state == ComputerState.nonePaired;
+    final name = offerPairing
+        ? l10n.engineerComputerNonePaired
+        : paired != null && paired.length > 1
+            ? l10n.engineerComputersOnline(paired.where((c) => c.online).length, paired.length)
+            : check.name ?? l10n.engineerComputerUnnamed;
+    final (String? status, Color color) = check.failed
+        ? (l10n.engineerDesktopCheckFailed, palette.danger)
+        : switch (state) {
+            null || ComputerState.nonePaired => (null, palette.textSecondary),
+            ComputerState.ready => (computerStateLabel(l10n, ComputerState.ready), palette.success),
+            ComputerState.offline => (computerStateLabel(l10n, ComputerState.offline), palette.textSecondary),
+            final other => (computerStateLabel(l10n, other), palette.warning),
+          };
     final text = Theme.of(context).textTheme;
     return InkWell(
       key: const ValueKey('engineer-computer-line'),
@@ -471,16 +454,19 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.computer_outlined, size: 16, color: name != null ? nameColor : allowsColor),
+            Icon(Icons.computer_outlined, size: 16, color: color),
             const SizedBox(width: AuraSpacing.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (name != null)
-                    Text(name, key: const ValueKey('engineer-computer-name'), style: text.bodySmall?.copyWith(color: palette.textPrimary)),
-                  if (showAllows)
-                    Text(allows, style: TextStyle(fontSize: 12, color: palette.textSecondary)),
+                  Text(name, key: const ValueKey('engineer-computer-name'), style: text.bodySmall?.copyWith(color: palette.textPrimary)),
+                  if (status != null)
+                    Text(
+                      status,
+                      key: const ValueKey('engineer-computer-status'),
+                      style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600),
+                    ),
                   if (offerPairing)
                     Text(
                       l10n.engineerComputerPairOffer,

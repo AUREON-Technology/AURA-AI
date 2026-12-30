@@ -339,16 +339,31 @@ void main() {
     expect(find.byKey(const ValueKey('engineer-search')), findsOneWidget);
   });
 
-  testWidgets('the status line says connected, remote control off, or not connected', (tester) async {
-    for (final (folders, words) in [
-      (_connected, _en.engineerComputerConnected),
-      (const HostFolders(connected: true, remoteControl: false), _en.engineerDesktopRemoteOff),
-      (const HostFolders(connected: false), _en.engineerDesktopNotConnected),
-    ]) {
-      await pump(tester, app(folders: folders));
-      expect(find.text(words), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
+  testWidgets('one status for the computer, in both languages', (tester) async {
+    PairedComputers pc({required bool online}) =>
+        PairedComputers(computers: [PairedComputer(linkId: 'L1', name: 'Office PC', online: online)]);
+    for (final (locale, l10n) in [(const Locale('en'), _en), (const Locale('ar'), _ar)]) {
+      for (final (folders, paired, words) in [
+        (_connected, pc(online: true), l10n.engineerComputerReady),
+        (const HostFolders(connected: true, remoteControl: true), pc(online: true), l10n.engineerComputerNoFolder),
+        (const HostFolders(connected: true, remoteControl: false), pc(online: true), l10n.engineerComputerControlOff),
+        // What was reported 2026-12-30: it said "online" and "isn't connected" together.
+        (const HostFolders(connected: false), pc(online: true), l10n.engineerComputerFileAccessOff),
+        (const HostFolders(connected: false), pc(online: false), l10n.engineerComputerIsOffline),
+      ]) {
+        await pump(tester, app(folders: folders, paired: paired, locale: locale));
+        final line = find.byKey(const ValueKey('engineer-computer-line'));
+        final said = tester.widgetList<Text>(find.descendant(of: line, matching: find.byType(Text))).map((t) => t.data);
+        expect(said, ['Office PC', words]);
+        await tester.pumpWidget(const SizedBox());
+      }
     }
+  });
+
+  testWidgets('a server that cannot list computers still gives one status', (tester) async {
+    await pump(tester, app(folders: const HostFolders(connected: false)));
+    expect(find.text(_en.engineerComputerUnnamed), findsOneWidget);
+    expect(find.text(_en.engineerComputerIsOffline), findsOneWidget);
   });
 
   testWidgets('when the computer check cannot reach the server, + is disabled and the list still shows',
@@ -652,12 +667,12 @@ void main() {
       expect(find.text('Add pagination'), findsNothing);
     });
 
-    testWidgets('one computer: its name and that it is online, tappable to Remote Control', (tester) async {
+    testWidgets('one computer: its name and its status, tappable to Remote Control', (tester) async {
       await pump(
         tester,
         app(paired: const PairedComputers(computers: [PairedComputer(linkId: 'L1', name: 'Work desktop', online: true)])),
       );
-      expect(find.text(_en.engineerComputerOnline('Work desktop')), findsOneWidget);
+      expect(find.text('Work desktop'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('engineer-computer-line')));
       await tester.pumpAndSettle();
       expect(find.text('at /engineer-remote-control'), findsOneWidget);
@@ -692,8 +707,8 @@ void main() {
           paired: const PairedComputers(computers: [PairedComputer(linkId: 'L1', name: 'Work desktop', online: true)]),
         ),
       );
-      expect(find.text(_en.engineerComputerOnline('Work desktop')), findsOneWidget);
-      expect(find.text(_en.engineerDesktopRemoteOff), findsOneWidget);
+      expect(find.text('Work desktop'), findsOneWidget);
+      expect(find.text(_en.engineerComputerControlOff), findsOneWidget);
     });
 
     testWidgets('Sessions and Projects: Projects lists the IDE projects with their computer and branch', (tester) async {

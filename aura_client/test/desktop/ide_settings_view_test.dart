@@ -357,14 +357,16 @@ void main() {
     );
   });
 
-  testWidgets('Remote Control without a daemon shows no switch, only the way to the daemon page',
+  testWidgets('Remote Control without a daemon offers Start and the way to its settings, and no switch that needs it',
       (tester) async {
     await app.withApp(tester, TargetPlatform.windows, (router, container) async {
       await openSettings(tester);
       await tapAndSettle(tester, category(IdeSettingsCategory.remoteControl));
 
-      expect(inSettings(find.byType(Switch)), findsNothing);
-      expect(inSettings(find.text(l10n.ideSettingsDaemonOffline)), findsOneWidget);
+      expect(inSettings(find.byKey(const Key('phone-ready-start'))), findsOneWidget);
+      // "Start file access when AURA opens" is this app's own.
+      expect(inSettings(find.byType(Switch)), findsOneWidget);
+      expect(inSettings(find.byKey(const Key('file-access-with-app'))), findsOneWidget);
 
       await tapAndSettle(tester, settingsRow(l10n.engineeringDaemonTitle));
       expect(location(router), '/engineer-daemon');

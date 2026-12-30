@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/hostd/file_access.dart';
 import 'package:aura_client/desktop/shell/activity_bar.dart';
 import 'package:aura_client/desktop/shell/bottom_panel.dart';
 import 'package:aura_client/desktop/shell/desktop_breakpoint.dart';
@@ -86,6 +87,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       (_, folder) => _refreshForFolder(folder),
       fireImmediately: true,
     );
+    // File access starts with AURA when the person chose that, and how it ends is recorded for as
+    // long as the IDE is open.
+    ref.listenManual(fileAccessEndProvider, (_, _) {});
+    unawaited(ref.read(fileAccessWithAppProvider.future));
   }
 
   /// What Source Control's badge counts, asked for when a folder opens, so it is right before the

@@ -54,7 +54,7 @@ void main() {
     );
 
     expect(find.text('Re-pair required'), findsOneWidget);
-    expect(find.text('Running, reconnecting...'), findsNothing);
+    expect(find.text('On, reconnecting...'), findsNothing);
     expect(find.text('Re-pair'), findsOneWidget);
   });
 
@@ -65,7 +65,7 @@ void main() {
       HostdStatusSnapshot(reachable: true, authenticated: true, backendConnected: false),
     );
 
-    expect(find.text('Running, reconnecting...'), findsOneWidget);
+    expect(find.text('On, reconnecting...'), findsOneWidget);
     expect(find.text('Pair'), findsNothing);
     expect(find.text('Re-pair'), findsNothing);
   });
@@ -73,7 +73,7 @@ void main() {
   testWidgets('an unpaired daemon offers Pair', (tester) async {
     await _pump(tester, HostdStatusSnapshot(reachable: true, backendConnected: false));
 
-    expect(find.text('Running, not paired'), findsOneWidget);
+    expect(find.text('On, not paired'), findsOneWidget);
     expect(find.text('Pair'), findsOneWidget);
   });
 

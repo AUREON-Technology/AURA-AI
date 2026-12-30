@@ -8,7 +8,17 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (simpler app screens, steps 1 to 3; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (one status for your computer; simpler app screens, steps 1 to 3; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-30 (one status for your computer, branch `claude/computer-one-status`, draft PR)
+
+Plan and checks by hand: [`computer-sessions_plan.md`](../plans/computer-sessions_plan.md). BUILT, TESTED locally in
+English and Arabic, not tried on a device. No server change; phones need a new app build.
+
+- The Code page said a computer was online and "isn't connected" at once. It now has one status, and New session shows
+  the one step that is left, with "Check again".
+- A computer that is not ready no longer turns into "No code" by itself.
+- Cloud sessions are named from their first message.
 
 ## Update 2026-12-30 (simpler app screens, step 3: one box, branch `claude/simpler-app-3-box`, draft PR)
 

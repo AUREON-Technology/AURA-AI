@@ -788,7 +788,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String hostdPairedToOtherServer(String appBackendUrl) {
-    return 'التطبيق ده مسجّل دخول على $appBackendUrl. اعمل Pair تاني عشان تنقل الـ daemon هناك.';
+    return 'التطبيق ده مسجّل دخول على $appBackendUrl. اربطه تاني علشان تنقل الوصول للملفات هناك.';
   }
 
   @override
@@ -1433,7 +1433,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get calendarEventDeleted => 'الميعاد اتمسح.';
 
   @override
-  String get hostPanelTitle => 'الـ Host Daemon';
+  String get hostPanelTitle => 'الوصول للملفات';
 
   @override
   String get hostFullSettings => 'كل الإعدادات';
@@ -1452,7 +1452,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get hostStatusNotRunning => 'مش شغّال';
+  String get hostStatusNotRunning => 'الوصول للملفات مقفول';
 
   @override
   String get hostStatusRunningNotPaired => 'شغّال، بس مش متربط';
@@ -1461,13 +1461,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get hostStatusRunningOtherServer => 'شغّال، ومتربط بسيرفر تاني';
 
   @override
-  String get hostStatusRunningPaired => 'شغّال ومتربط';
+  String get hostStatusRunningPaired => 'شغّال';
 
   @override
   String get hostStatusReconnecting => 'شغّال، وبيحاول يتصل تاني...';
 
   @override
-  String get hostStatusPairedUpdateDaemon => 'شغّال ومتربط (حدّث aura_hostd)';
+  String get hostStatusPairedUpdateDaemon =>
+      'شغّال، بس قديم ومش بيقول متصل ولا لأ. حدّث AURA.';
 
   @override
   String hostBackendLabel(String url) {
@@ -1504,7 +1505,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String hostOtherServerNotice(String url) {
-    return 'التطبيق ده مسجّل دخول على $url. اربطه تاني عشان تنقل الـ daemon هناك.';
+    return 'التطبيق ده مسجّل دخول على $url. اربطه تاني علشان تنقل الوصول للملفات هناك.';
   }
 
   @override
@@ -1515,19 +1516,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostRequiredNotRunning =>
-      'الـ Host daemon مش شغّال. شغّله علشان AURA يقدر يوصل لملفات الـ workspace ده.';
+      'الوصول للملفات مقفول. شغّله علشان AURA يقدر يوصل للفولدر ده.';
 
   @override
   String get hostRequiredNotPaired =>
-      'الـ Host daemon شغّال بس مش متربط بحسابك. اربطه علشان تكمّل.';
+      'الوصول للملفات شغّال بس مش متربط بحسابك. اربطه علشان تكمّل.';
 
   @override
   String get agentHostNotRunning =>
-      'الـ Host daemon مش شغّال. الـ Engineer مش هيقدر يقرا أو يعدّل الملفات لحد ما يشتغل.';
+      'الوصول للملفات مقفول. AURA مش هيقدر يقرا أو يعدّل الملفات لحد ما تشغّله.';
 
   @override
   String get agentHostNotPaired =>
-      'الـ Host daemon مش متربط. الـ Engineer مش هيقدر يقرا أو يعدّل الملفات لحد ما تربطه.';
+      'الوصول للملفات مش متربط بحسابك. AURA مش هيقدر يقرا أو يعدّل الملفات لحد ما تربطه.';
 
   @override
   String get hostStart => 'تشغيل';
@@ -1548,23 +1549,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String get hostPair => 'ربط';
 
   @override
-  String get hostGrantedRoots => 'الفولدرات المسموحة';
+  String get hostGrantedRoots => 'الفولدرات المتشاركة';
 
   @override
   String get hostTrusted => 'موثوق';
 
   @override
   String get hostSetExecutableFirst =>
-      'حدد مسار ملف تشغيل aura_hostd من «كل الإعدادات» الأول.';
+      'نسخة AURA دي جاية من غير برنامج الوصول للملفات. اختار واحد من «كل الإعدادات» الأول.';
 
   @override
   String hostCouldNotStart(String error) {
-    return 'مقدرناش نشغّل aura_hostd: $error';
+    return 'مقدرناش نشغّل الوصول للملفات: $error';
   }
 
   @override
   String hostCouldNotStop(String error) {
-    return 'مقدرناش نوقف aura_hostd: $error';
+    return 'مقدرناش نوقف الوصول للملفات: $error';
   }
 
   @override
@@ -1719,11 +1720,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get terminalGrantWorkspace =>
-      'اسمح للـ Host Daemon بمساحة الشغل دي عشان تستخدم التيرمينال.';
+      'شارك الفولدر ده مع AURA علشان تستخدم التيرمينال.';
 
   @override
   String get terminalUntrusted =>
-      'مساحة الشغل دي مش موثوقة. خليها موثوقة من إعدادات الـ Daemon عشان تستخدم التيرمينال.';
+      'الفولدر ده مش موثوق. خليه موثوق من إعدادات الوصول للملفات علشان تستخدم التيرمينال.';
 
   @override
   String get terminalStarting => 'التيرمينال بيشتغل...';
@@ -1913,16 +1914,16 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringDaemonPathMissing =>
-      'حدد مسار ملف تشغيل aura_hostd الأول.';
+      'اختار برنامج الوصول للملفات الأول.';
 
   @override
   String engineeringDaemonStartFailed(String error) {
-    return 'مقدرناش نشغّل aura_hostd: $error';
+    return 'مقدرناش نشغّل الوصول للملفات: $error';
   }
 
   @override
   String engineeringDaemonStopFailed(String error) {
-    return 'مقدرناش نوقف aura_hostd: $error';
+    return 'مقدرناش نوقف الوصول للملفات: $error';
   }
 
   @override
@@ -1962,7 +1963,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String engineeringGrantRootFailed(String path, String error) {
-    return 'مقدرناش نسمح بـ $path: $error';
+    return 'مقدرناش نشارك $path: $error';
   }
 
   @override
@@ -1977,8 +1978,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringRevoke => 'شيل الصلاحية';
 
   @override
-  String get engineeringDaemonTitle =>
-      'الـ Host Daemon بتاع المهندس على الكمبيوتر';
+  String get engineeringDaemonTitle => 'إعدادات الوصول للملفات';
 
   @override
   String engineeringDaemonStatusFailed(String error) {
@@ -1993,7 +1993,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'النسخ المتسطّبة بتستخدم aura_hostd اللي جاي مع الأبلكيشن. لو عايز تستخدم واحد تاني، حط مساره هنا (شوف aura_hostd/README.md)؛ وامسحه عشان ترجع للي جاي مع الأبلكيشن.';
 
   @override
-  String get engineeringDaemonNotRunning => 'مش شغّال';
+  String get engineeringDaemonNotRunning => 'الوصول للملفات مقفول';
 
   @override
   String get engineeringDaemonRunningNotPaired => 'شغّال، بس مش مربوط';
@@ -2002,14 +2002,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringDaemonRunningOtherServer => 'شغّال، ومربوط بسيرفر تاني';
 
   @override
-  String get engineeringDaemonRunningPaired => 'شغّال ومربوط';
+  String get engineeringDaemonRunningPaired => 'شغّال';
 
   @override
   String get engineeringDaemonReconnecting => 'شغّال، وبيحاول يتصل تاني...';
 
   @override
   String get engineeringDaemonPairedUpdateNeeded =>
-      'شغّال ومربوط -- حدّث aura_hostd عشان تشوف حالة الاتصال';
+      'شغّال، بس قديم ومش بيقول متصل ولا لأ. حدّث AURA.';
 
   @override
   String engineeringDaemonBackend(String url) {
@@ -2035,7 +2035,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringNoRoots =>
-      'لسه مفيش فولدرات متاحة -- الـ agent مش هيقدر يقرا أو يكتب أي حاجة على الجهاز ده لحد ما تضيف واحد.';
+      'لسه مفيش فولدرات متشاركة. AURA مش هيقدر يقرا أو يكتب أي حاجة على الكمبيوتر ده لحد ما تضيف واحد.';
 
   @override
   String get engineeringRootTrusted =>
@@ -2686,24 +2686,24 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideStatusNoBranch => 'مفيش Branch';
 
   @override
-  String get ideStatusHostNotRunning => 'الـ Host مش شغال';
+  String get ideStatusHostNotRunning => 'الوصول للملفات مقفول';
 
   @override
-  String get ideStatusHostNotPaired => 'الـ Host مش متربط';
+  String get ideStatusHostNotPaired => 'الوصول للملفات مش متربط';
 
   @override
   String get ideStatusHostOtherServer =>
-      'الـ Host متربط بسيرفر تاني -- اربطه من جديد';
+      'الوصول للملفات متربط بسيرفر تاني. اربطه من جديد.';
 
   @override
-  String get ideStatusHostConnected => 'الـ Host متصل';
+  String get ideStatusHostConnected => 'الوصول للملفات شغّال';
 
   @override
   String get ideStatusReconnecting => 'بنعيد الاتصال بالسيرفر...';
 
   @override
   String get ideStatusHostUnknown =>
-      'حالة الـ Host مش معروفة (حدّث aura_hostd)';
+      'الوصول للملفات شغّال، بس قديم ومش بيقول أكتر. حدّث AURA.';
 
   @override
   String ideStatusPendingApprovals(int count) {
@@ -2887,26 +2887,26 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideApprove => 'موافقة';
 
   @override
-  String get explorerGrantTitle => 'تدّي hostd صلاحية على مساحة الشغل دي؟';
+  String get explorerGrantTitle => 'تشارك الفولدر ده مع AURA؟';
 
   @override
   String explorerGrantBody(String root) {
-    return 'كده وكيل AURA هيقدر يقرا ويكتب ملفات في \"$root\".';
+    return 'AURA هيقدر يقرا ويكتب ملفات في \"$root\".';
   }
 
   @override
-  String get explorerGrant => 'اسمح';
+  String get explorerGrant => 'شارك';
 
   @override
-  String get explorerAccessGranted => 'اتدّت صلاحية الوصول لمساحة الشغل';
+  String get explorerAccessGranted => 'الفولدر اتشارك';
 
   @override
   String explorerGrantFailed(String error) {
-    return 'معرفناش ندّي الصلاحية: $error';
+    return 'معرفناش نشارك الفولدر: $error';
   }
 
   @override
-  String get explorerHostOffline => 'الـ Host مش متصل';
+  String get explorerHostOffline => 'الوصول للملفات مقفول';
 
   @override
   String get explorerNoWorkspaceTitle => 'مفيش مساحة شغل مفتوحة';
@@ -2923,17 +2923,16 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get explorerAccessRequiredBody =>
-      'الفولدر ده برّه كل الـ roots اللي الـ Host Daemon واخد صلاحية عليها. اسمح بالوصول علشان تتصفحه هنا ويقدر وكيل AURA يشتغل فيه.';
+      'الفولدر ده لسه مش متشارك مع AURA. شاركه علشان تتصفحه هنا ويقدر AURA يشتغل فيه.';
 
   @override
-  String get explorerGrantAccess => 'اسمح بالوصول';
+  String get explorerGrantAccess => 'شارك الفولدر ده';
 
   @override
-  String get explorerOutsideGrantedRoots =>
-      'الفولدر ده برّه كل الـ roots اللي الـ Host Daemon واخد صلاحية عليها.';
+  String get explorerOutsideGrantedRoots => 'الفولدر ده مش متشارك مع AURA.';
 
   @override
-  String get explorerHostUnreachable => 'مفيش اتصال بالـ Host Daemon.';
+  String get explorerHostUnreachable => 'الوصول للملفات مقفول.';
 
   @override
   String get explorerDirectoryNotFound => 'الفولدر مش موجود';
@@ -3072,7 +3071,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get gitGrantRequired =>
-      'ادّي الـ Host Daemon صلاحية على مساحة الشغل دي علشان تستخدم Source Control.';
+      'شارك الفولدر ده مع AURA علشان تستخدم Source Control.';
 
   @override
   String get gitFetchTooltip => 'Fetch من كل الـ remotes';
@@ -3740,24 +3739,24 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get coreHostdNotRunning => 'aura_hostd مش شغّال.';
+  String get coreHostdNotRunning => 'الوصول للملفات مقفول.';
 
   @override
   String get coreHostdNotRunningTerminal =>
-      'aura_hostd مش شغّال. شغّله من لوحة الـ Host Daemon وبعدين دوس إعادة تشغيل.';
+      'الوصول للملفات مش شغّال. شغّله من لوحة الوصول للملفات وبعدين دوس إعادة تشغيل.';
 
   @override
   String coreHostdUnreachable(String error) {
-    return 'مقدرناش نوصل لـ aura_hostd: $error';
+    return 'مقدرناش نوصل لبرنامج الوصول للملفات: $error';
   }
 
   @override
   String get coreHostdOutOfDate =>
-      'الـ aura_hostd اللي على جهازك مش فاهم الطلب ده -- ممكن يكون قديم. اعمل Build تاني لـ aura_hostd وشغّله من الأول، وبعدين جرّب تاني.';
+      'برنامج الوصول للملفات مش فاهم الطلب ده، ممكن يكون قديم. حدّث AURA، وبعدين وقّف الوصول للملفات وشغّله.';
 
   @override
   String get coreHostdNotRunningStartIt =>
-      'aura_hostd مش شغّال. شغّله وجرّب تاني.';
+      'الوصول للملفات مقفول. شغّله وجرّب تاني.';
 
   @override
   String get coreHostdNotOnWeb =>
@@ -3772,18 +3771,18 @@ class AppLocalizationsAr extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'aura_hostd وقع $count مرة ورا بعض؛ شوف الـ log اللي فوق',
-      many: 'aura_hostd وقع $count مرة ورا بعض؛ شوف الـ log اللي فوق',
-      few: 'aura_hostd وقع $count مرات ورا بعض؛ شوف الـ log اللي فوق',
-      two: 'aura_hostd وقع مرتين ورا بعض؛ شوف الـ log اللي فوق',
-      one: 'aura_hostd وقع مرة؛ شوف الـ log اللي فوق',
+      other: 'الوصول للملفات وقع $count مرة ورا بعض؛ شوف الـ log اللي فوق',
+      many: 'الوصول للملفات وقع $count مرة ورا بعض؛ شوف الـ log اللي فوق',
+      few: 'الوصول للملفات وقع $count مرات ورا بعض؛ شوف الـ log اللي فوق',
+      two: 'الوصول للملفات وقع مرتين ورا بعض؛ شوف الـ log اللي فوق',
+      one: 'الوصول للملفات وقع مرة؛ شوف الـ log اللي فوق',
     );
     return '$_temp0';
   }
 
   @override
   String coreHostdRestartFailed(String error) {
-    return 'مقدرناش نعيد تشغيل aura_hostd: $error';
+    return 'مقدرناش نعيد تشغيل الوصول للملفات: $error';
   }
 
   @override
@@ -4611,20 +4610,20 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdCodeUnauthorized =>
-      'الـ Host Daemon رفض الطلب علشان مفتاح الوصول مش مطابق. شغّل الـ Host Daemon من الأول وجرّب تاني.';
+      'الوصول للملفات رفض الطلب علشان المفتاح مش مطابق. وقّفه وشغّله تاني وجرّب من جديد.';
 
   @override
   String hostdCodeInternalError(String detail) {
-    return 'الـ Host Daemon حصلت عنده مشكلة: $detail';
+    return 'الوصول للملفات حصلت عنده مشكلة: $detail';
   }
 
   @override
   String get hostdCodeMissingParameter =>
-      'الطلب اللي راح للـ Host Daemon كان ناقصه حاجة. حدّث التطبيق وجرّب تاني.';
+      'الطلب اللي راح لبرنامج الوصول للملفات كان ناقصه حاجة. حدّث التطبيق وجرّب تاني.';
 
   @override
   String get hostdCodeUnknownAction =>
-      'الـ Host Daemon مش عارف الإجراء ده. ممكن يكون قديم.';
+      'برنامج الوصول للملفات مش عارف الإجراء ده. ممكن يكون قديم.';
 
   @override
   String get hostdCodeRootNotGranted =>
@@ -4639,7 +4638,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdCodeOperatorSecretRequired =>
-      'تطبيق AURA اللي شغّل الـ Host Daemon هو بس اللي يقدر يعمل ده. وقّف الـ daemon وشغّله من التطبيق ده (لوحة Host > تشغيل)، وبعدين جرّب تاني.';
+      'نافذة AURA اللي شغّلت الوصول للملفات هي بس اللي تقدر تعمل ده. دوس «إيقاف» وبعدها «تشغيل» من هنا، وجرّب تاني.';
 
   @override
   String get hostdCodeNotARegularFile =>
@@ -4663,7 +4662,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdCodeUnknownDiagnosticsTool =>
-      'الـ Host Daemon مش عارف أداة الفحص دي.';
+      'برنامج الوصول للملفات مش عارف أداة الفحص دي.';
 
   @override
   String get hostdCodeTaskNotFound =>
@@ -4962,17 +4961,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get engineerDesktopNotConnected => 'الكمبيوتر بتاعك مش متوصّل';
-
-  @override
-  String get engineerDesktopRemoteOff =>
-      'التحكم عن بُعد مقفول على الكمبيوتر بتاعك — شغّله من AURA على الكمبيوتر';
-
-  @override
-  String get engineerDesktopNoFolders =>
-      'الكمبيوتر بتاعك لسه مسمحش بأي فولدر — ضيف واحد من AURA على الكمبيوتر';
-
-  @override
   String get engineerDesktopFolderLabel => 'فولدر على الكمبيوتر بتاعك';
 
   @override
@@ -4980,6 +4968,120 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerDesktopRefresh => 'شيّك تاني';
+
+  @override
+  String get fileAccessTitle => 'الوصول للملفات';
+
+  @override
+  String get fileAccessOn => 'شغّال';
+
+  @override
+  String get fileAccessOnWithApp => 'شغّال، وبيبدأ مع AURA';
+
+  @override
+  String get fileAccessOff => 'مقفول';
+
+  @override
+  String get fileAccessAskTitle => 'نشغّل الوصول للملفات لما AURA يفتح؟';
+
+  @override
+  String get fileAccessAskBody =>
+      'كده AURA يقدر يقرا ويعدّل الملفات في الفولدرات اللي شاركتها، من غير ما تدوس «تشغيل» كل مرة. واللي محتاج موافقتك مش هيتغيّر.\n\nتقدر تغيّر ده من الإعدادات، التحكم عن بُعد.';
+
+  @override
+  String get fileAccessAskAlways => 'دايمًا';
+
+  @override
+  String get fileAccessAskOnce => 'المرة دي بس';
+
+  @override
+  String get fileAccessWithAppTitle => 'شغّل الوصول للملفات لما AURA يفتح';
+
+  @override
+  String get fileAccessWithAppNote =>
+      'قفل AURA مش بيوقف الوصول للملفات. علشان تقفله دوس «إيقاف»، وهيفضل مقفول لحد ما تدوس «تشغيل».';
+
+  @override
+  String fileAccessEndTurnedOff(String when) {
+    return 'إنت قفلته يوم $when.';
+  }
+
+  @override
+  String fileAccessEndClosed(String when) {
+    return 'اتقفل يوم $when، ومش من التطبيق ده.';
+  }
+
+  @override
+  String fileAccessEndCrashed(String when, int code) {
+    return 'وقع يوم $when (كود $code).';
+  }
+
+  @override
+  String fileAccessOtherCopy(String path) {
+    return 'الوصول للملفات شغّال من نسخة تانية أو أقدم، وتحديثات التطبيق مش بتغيّرها: $path';
+  }
+
+  @override
+  String get fileAccessUseBundled => 'استخدم اللي جاي مع AURA';
+
+  @override
+  String get fileAccessUseBundledDone =>
+      'الوصول للملفات بقى بيستخدم النسخة اللي جاية مع AURA.';
+
+  @override
+  String get phoneReadyIntro => 'تلات حاجات بتخلي موبايلك يبدأ جلسات هنا.';
+
+  @override
+  String get phoneReadyDone => 'موبايلك يقدر يبدأ جلسات هنا.';
+
+  @override
+  String get phoneReadyFolder => 'فولدر متشارك';
+
+  @override
+  String phoneReadyFolderMore(String path, int count) {
+    return '$path و$count كمان';
+  }
+
+  @override
+  String get phoneReadyOpenFolder => 'افتح فولدر في AURA وبعدها شاركه.';
+
+  @override
+  String get engineerComputerChecking => 'بنشيّك…';
+
+  @override
+  String get engineerComputerReady => 'جاهز';
+
+  @override
+  String get engineerComputerFileAccessOff => 'الوصول للملفات مقفول';
+
+  @override
+  String get engineerComputerControlOff => 'التحكم من الموبايل مقفول';
+
+  @override
+  String get engineerComputerNoFolder => 'لسه مفيش فولدر متشارك';
+
+  @override
+  String get engineerComputerIsOffline => 'مش متصل';
+
+  @override
+  String get engineerComputerStepStart =>
+      'AURA مفتوح على الكمبيوتر بتاعك. دوس هناك «تشغيل» جنب «الوصول للملفات مقفول».';
+
+  @override
+  String get engineerComputerStepControl =>
+      'على الكمبيوتر بتاعك، افتح الإعدادات، التحكم عن بُعد وشغّل «اسمح بالتحكم من موبايلي ومن الويب».';
+
+  @override
+  String get engineerComputerStepFolder =>
+      'على الكمبيوتر بتاعك، افتح فولدر في AURA ودوس «شارك الفولدر ده».';
+
+  @override
+  String get engineerComputerStepOpen =>
+      'افتح AURA على الكمبيوتر بتاعك، وبعدها شيّك تاني.';
+
+  @override
+  String get engineerComputerStepPair =>
+      'اربط الكمبيوتر بتاعك بالحساب ده علشان تبدأ جلسات عليه.';
 
   @override
   String get hostdCodeGitPushNeedsApproval =>
@@ -5011,7 +5113,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdCodeInvalidTaskKey =>
-      'الـ Host Daemon معرفش المهمة دي. حدّث التطبيق وجرّب تاني.';
+      'برنامج الوصول للملفات معرفش المهمة دي. حدّث التطبيق وجرّب تاني.';
 
   @override
   String get hostdCodeIsolatedTaskUnresolved =>
@@ -5019,7 +5121,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdCodeInvalidOrigin =>
-      'الـ Host Daemon معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.';
+      'برنامج الوصول للملفات معرفش الطلب ده جاي منين، علشان كده رفضه. حدّث التطبيق وجرّب تاني.';
 
   @override
   String get hostdCodeSecretReadRemote =>
@@ -5027,7 +5129,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdCodeUnknownTask =>
-      'الـ daemon بتاع AURA على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.';
+      'الوصول للملفات على الكمبيوتر ده اتعمله restart في نص المهمة، فمبقاش عارفها. اسأل تاني علشان تبدأ واحدة جديدة.';
 
   @override
   String get hostdCodeDiagnosticsUntrusted =>
@@ -5035,7 +5137,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get hostdCodeInvalidRequestBody =>
-      'الطلب اللي راح للـ Host Daemon مكانش بالشكل اللي مستنيه. حدّث التطبيق وجرّب تاني.';
+      'الطلب اللي راح لبرنامج الوصول للملفات مكانش بالشكل اللي مستنيه. حدّث التطبيق وجرّب تاني.';
 
   @override
   String get gitInitBannerTitle => 'الفولدر ده مش ريبو Git';
@@ -7366,10 +7468,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'بيحدد ثيم الألوان المستخدم في مساحة العمل.';
 
   @override
-  String get ideSettingsDaemonOffline =>
-      'الـ Host Daemon مش شغّال، فمينفعش تغيّر التحكم عن بُعد من هنا.';
-
-  @override
   String get ideSettingsProfileSubtitle => 'الحساب والأمان وتسجيل الخروج';
 
   @override
@@ -7730,9 +7828,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerNoSessionsMatch => 'مفيش جلسات مطابقة';
 
   @override
-  String get engineerComputerConnected => 'الكمبيوتر متوصل';
-
-  @override
   String get engineerMenuRemoteControl => 'التحكم عن بُعد';
 
   @override
@@ -7812,7 +7907,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerWhereNoCode => 'من غير كود';
 
   @override
-  String get engineerFirstMessageHint => 'عايز المهندس يعمل إيه؟';
+  String get engineerFirstMessageHint => 'AURA يشتغل على إيه؟';
 
   @override
   String get engineerStartSession => 'ابدأ';
@@ -8049,7 +8144,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'تحكّم في هذا الكمبيوتر من هاتفك. افتح Engineer على الهاتف ثم التحكم عن بُعد ثم اربط كمبيوتر. سيعرض مفتاحًا مثل XXXX-XXXX-XXXX، اكتبه هنا خلال 10 دقائق.';
+      'اتحكم في الكمبيوتر ده من موبايلك. على الموبايل افتح الكود، ودوس على سطر الكمبيوتر فوق، وبعدها «احصل على رمز ربط». اكتب الرمز هنا خلال 10 دقايق؛ شكله XXXX-XXXX-XXXX.';
 
   @override
   String get ideRemoteTerminalTitle => 'اسمح بأوامر الترمنال من الموبايل';
@@ -8701,16 +8796,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerTabProjects => 'المشاريع';
-
-  @override
-  String engineerComputerOnline(String name) {
-    return '$name متصل';
-  }
-
-  @override
-  String engineerComputerOffline(String name) {
-    return '$name غير متصل';
-  }
 
   @override
   String engineerComputersOnline(int online, int total) {
@@ -12066,18 +12151,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'التحديثات جاية من إصدارات AURA على GitHub، وAURA بيراجع توقيع كل واحد وSHA-256 بتاعه قبل ما يثبّت أي حاجة.';
 
   @override
-  String get updatesDaemonLabel => 'الخدمة المحلية';
+  String get updatesDaemonLabel => 'برنامج الوصول للملفات';
 
   @override
   String updatesDaemonBehind(int daemonBuild, int appBuild) {
-    return 'الإصدار $daemonBuild هو اللي شغال، بس التطبيق ده إصدار $appBuild. أعد تشغيل الخدمة عشان تستخدم الإصدار الجديد.';
+    return 'الإصدار $daemonBuild هو اللي شغال، بس التطبيق ده إصدار $appBuild. أعد تشغيل الوصول للملفات عشان تستخدم الإصدار الجديد.';
   }
 
   @override
   String get updatesDaemonUnknown => 'مش شغالة، أو قديمة ومش بتقول إصدارها';
 
   @override
-  String get updatesDaemonRestart => 'أعد تشغيل الخدمة';
+  String get updatesDaemonRestart => 'أعد تشغيل الوصول للملفات';
 
   @override
   String get skillsLead =>

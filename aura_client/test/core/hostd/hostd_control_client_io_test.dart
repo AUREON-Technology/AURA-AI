@@ -184,7 +184,7 @@ void main() {
     } on HostdControlError catch (error) {
       expect(error.statusCode, 404);
       expect(error.message, contains('out of date'));
-      expect(error.message, contains('Rebuild and restart'));
+      expect(error.message, contains('stop and start file access'));
     }
   });
 

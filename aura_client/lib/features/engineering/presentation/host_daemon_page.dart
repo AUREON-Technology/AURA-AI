@@ -11,7 +11,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_control_client.dart';
 import 'package:aura_client/core/hostd/hostd_error_messages.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart';
-import 'package:aura_client/core/hostd/hostd_supervisor.dart';
+import 'package:aura_client/desktop/host/host_access.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'package:aura_client/core/platform/web_capabilities.dart';
@@ -75,34 +75,8 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
       return;
     }
     setState(() => _starting = true);
-    try {
-      await ref.read(hostdSupervisorProvider).start(path);
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      ref.invalidate(hostdStatusProvider);
-    } catch (error) {
-      if (mounted) {
-        AuraSnackbar.show(context, message: context.l10n.engineeringDaemonStartFailed(describeHostdError(error)), kind: AuraSnackbarKind.error);
-      }
-    } finally {
-      if (mounted) setState(() => _starting = false);
-    }
-  }
-
-  Future<void> _stopDaemon(HostdSupervisor supervisor) async {
-    if (supervisor.isSpawnedHere) {
-      supervisor.stop();
-    } else {
-      try {
-        await ref.read(hostdControlClientProvider).shutdown();
-      } catch (error) {
-        if (mounted) {
-          AuraSnackbar.show(context, message: context.l10n.engineeringDaemonStopFailed(describeHostdError(error)), kind: AuraSnackbarKind.error);
-        }
-        return;
-      }
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    ref.invalidate(hostdStatusProvider);
+    await startHostDaemon(context, ref, executable: path);
+    if (mounted) setState(() => _starting = false);
   }
 
   Future<void> _pairDevice() async {
@@ -173,7 +147,7 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
           _buildExecutablePathCard(palette),
           const SizedBox(height: AuraSpacing.lg),
           statusAsync.when(
-            data: (status) => _buildStatusCard(palette, status, supervisor),
+            data: (status) => _buildStatusCard(palette, status),
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => Text(context.l10n.engineeringDaemonStatusFailed(describeHostdError(error)), style: TextStyle(color: palette.danger)),
           ),
@@ -227,7 +201,7 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
     );
   }
 
-  Widget _buildStatusCard(AuraPalette palette, HostdStatusSnapshot status, HostdSupervisor supervisor) {
+  Widget _buildStatusCard(AuraPalette palette, HostdStatusSnapshot status) {
     // Paired, but to a server other than the one this app is signed in to -- see
     // HostdStatusSnapshot.pairedToDifferentServer. Pairing again is the only way to move it.
     final appBackendUrl = ref.watch(backendUrlProvider);
@@ -299,7 +273,7 @@ class _HostDaemonPageState extends ConsumerState<HostDaemonPage> {
                   label: context.l10n.engineeringDaemonStop,
                   icon: Icons.stop,
                   variant: AuraButtonVariant.secondary,
-                  onPressed: () => _stopDaemon(supervisor),
+                  onPressed: () => stopHostDaemon(context, ref),
                 ),
               if (status.canPair || (status.reachable && otherServer))
                 AuraButton(

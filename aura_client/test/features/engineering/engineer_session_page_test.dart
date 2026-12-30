@@ -514,7 +514,8 @@ void main() {
     await open(tester);
 
     expect(find.textContaining('I will read the route handler.'), findsOneWidget);
-    expect(find.text(_en.engineerDesktopNotConnected), findsOneWidget);
+    expect(find.textContaining(_en.engineerComputerFileAccessOff), findsWidgets);
+    expect(find.textContaining(_en.engineerComputerStepStart), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField).last).enabled, isFalse);
     await close(tester);
   });

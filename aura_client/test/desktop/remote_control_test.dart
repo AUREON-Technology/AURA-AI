@@ -1,4 +1,5 @@
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/hostd/hostd_providers.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/desktop/remote/remote_control_client.dart';
 import 'package:aura_client/desktop/remote/remote_control_dialog.dart';
@@ -44,7 +45,11 @@ class _FakeClient implements RemoteControlClient {
 
 Future<void> _open(WidgetTester tester, _FakeClient client) async {
   await tester.pumpWidget(ProviderScope(
-    overrides: [remoteControlClientProvider.overrideWithValue(client)],
+    overrides: [
+      remoteControlClientProvider.overrideWithValue(client),
+      // The checklist above the key is covered by phone_ready_checklist_test.dart.
+      hostdStatusProvider.overrideWith((ref) => const Stream.empty()),
+    ],
     child: MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

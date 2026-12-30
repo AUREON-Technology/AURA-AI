@@ -3,11 +3,13 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-29** (updates that install themselves; maths formulas; a new chat on every start).
+[README.md](README.md). **Last updated 2026-12-30** (file access that starts with AURA; updates that install themselves; maths formulas; a new chat on every start).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-30, file access that starts with AURA (branch `claude/computer-one-status`, draft PR; BUILT, TESTED locally with a stand-in daemon, not run on Windows; `aura_hostd` unchanged).** People now see the host daemon as "File access". The first Start asks once whether it starts when AURA opens; Stop keeps it off until Start. Settings > Remote Control and the pairing dialog list the three things a phone needs. How it last ended is kept and shown, and a saved path to another copy of the daemon can be swapped for the one that came with the app. Plan: [`computer-sessions_plan.md`](../plans/computer-sessions_plan.md).
 
 **Update 2026-12-29, updates that install themselves (branch `claude/deploy-app-updates`, draft PR; BUILT, TESTED locally, not run on Windows).** New versions come from the releases the owner publishes with `deploy_app.ps1`. A downloaded update installs, with no window, when AURA closes, unless this computer can be controlled from a phone or the agent is running commands. One switch in Settings › Updates, *Update automatically*. The daemon's `/status` gained `running_commands`. Plan: [`deploy-app-releases_plan.md`](../plans/deploy-app-releases_plan.md).
 

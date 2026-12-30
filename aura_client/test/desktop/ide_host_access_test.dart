@@ -54,7 +54,7 @@ void main() {
       ));
       await tester.pump();
 
-      expect(find.textContaining("isn't running"), findsOneWidget);
+      expect(find.textContaining('File access is off'), findsOneWidget);
       expect(find.text('Start'), findsOneWidget);
       expect(find.text(grant), findsNothing);
     });
@@ -66,7 +66,7 @@ void main() {
       ));
       await tester.pump();
 
-      expect(find.textContaining("isn't paired"), findsOneWidget);
+      expect(find.textContaining("isn't linked to your account"), findsOneWidget);
       expect(find.text('Pair'), findsOneWidget);
     });
 
@@ -78,7 +78,7 @@ void main() {
       await tester.pump();
 
       expect(find.text(grant), findsOneWidget);
-      expect(find.text('Grant Access'), findsOneWidget);
+      expect(find.text('Share this folder'), findsOneWidget);
       expect(find.text('Start'), findsNothing);
     });
   });

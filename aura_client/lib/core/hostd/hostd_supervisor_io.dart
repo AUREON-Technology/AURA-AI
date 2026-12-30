@@ -69,6 +69,7 @@ class HostdSupervisor {
   final StreamController<String> _logLines = StreamController<String>.broadcast();
   final StreamController<HostdSupervisorState> _states =
       StreamController<HostdSupervisorState>.broadcast();
+  final StreamController<HostdExit> _exits = StreamController<HostdExit>.broadcast();
 
   Process? _process;
   String? _executable;
@@ -99,6 +100,9 @@ class HostdSupervisor {
   /// The current state, and every change to it.
   HostdSupervisorState get state => _state;
   Stream<HostdSupervisorState> get states => _states.stream;
+
+  /// Each end of a process started here, so that a screen can say when and how it stopped.
+  Stream<HostdExit> get exits => _exits.stream;
 
   bool get isSpawnedHere => _process != null;
 
@@ -147,6 +151,7 @@ class HostdSupervisor {
 
   void _onExit(int code) {
     _process = null;
+    if (!_exits.isClosed) _exits.add(HostdExit(code: code));
     if (!_wanted) {
       _emit(HostdSupervisorState.idle);
       return;
@@ -248,6 +253,7 @@ class HostdSupervisor {
     _pendingRestart = null;
     _generation++;
     HostdOperatorSecret.set(null);
+    if (_process != null && !_exits.isClosed) _exits.add(const HostdExit(code: null, stoppedHere: true));
     _process?.kill(ProcessSignal.sigterm);
     _process = null;
     _emit(HostdSupervisorState.idle);
@@ -257,5 +263,6 @@ class HostdSupervisor {
     stop();
     _logLines.close();
     _states.close();
+    _exits.close();
   }
 }

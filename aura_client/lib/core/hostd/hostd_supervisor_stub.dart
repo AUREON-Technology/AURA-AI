@@ -12,6 +12,8 @@ class HostdSupervisor {
 
   Stream<HostdSupervisorState> get states => const Stream.empty();
 
+  Stream<HostdExit> get exits => const Stream.empty();
+
   bool get isSpawnedHere => false;
 
   int? get pid => null;
