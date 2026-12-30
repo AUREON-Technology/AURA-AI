@@ -8,7 +8,20 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-29** (the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (simpler app screens, step 1; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-30 (simpler app screens, step 1: faults, branch `claude/simpler-app-1-faults`, draft PR)
+
+Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
+English and Arabic, not tried on a device. App and web only; needs a new app build on phones.
+
+- The Ask Copilot button is gone. "Remind me" is no longer suggested, and saving a task says that no reminder is sent.
+- New build offers only the places that can run it. Finished builds stay in the Code list.
+- Code sessions open in Code from Chats, the menu and notifications.
+- Deleting a memory or a document has Undo; a pasted text is cleared only once it is stored.
+- Settings has Permissions, the version and updates, and a launch check (fingerprint, face or passcode) that is off at
+  first.
+- Phones and the web no longer list this device's own request log as notifications.
 
 ## Update 2026-12-29 (the profile page and phones that cannot be verified, branch `claude/profile-and-phone-sign-in`, draft PR)
 
