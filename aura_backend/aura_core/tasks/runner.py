@@ -120,6 +120,8 @@ NOT_CARRIED_FIELDS: dict[str, str] = {
 #: connector sign-ins), so the refusal is a guard for the next producer of a queued turn, not a
 #: change for the current ones.
 REFUSED_IF_SET_FIELDS: dict[str, str] = {
+    "approval_edits": "what the person changed on the card (ADR-092) would be lost, and the call would run as it "
+                      "was before they changed it, with the push they left out",
     "inherited_taint": "a tainted turn would resume clean, with side-effecting tools unconfirmed (ADR-006)",
     "handoff_context": "a delegated child's handoff would be lost, and with it its fenced DATA context",
     "delegated_tool_prefixes": "a delegated child's tool-prefix narrowing would be lost",

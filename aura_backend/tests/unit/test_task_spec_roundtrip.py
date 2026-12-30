@@ -82,6 +82,7 @@ NON_DEFAULTS = {
 
 #: A value that is not the field's default, for each field a task cannot keep.
 REFUSED_SAMPLES = {
+    "approval_edits": ({"approval_id": "appr-1", "push": False},),
     "inherited_taint": True,
     "handoff_context": (CallerContext.of(id="handoff:1", text="goal", source="handoff"),),
     "delegated_tool_prefixes": frozenset({"read_"}),
