@@ -16,6 +16,7 @@ import '../../core/platform/aura_platform.dart';
 import '../../core/routing/router.dart' show isReachableRoute;
 import '../../l10n/l10n.dart';
 import '../chat/presentation/open_conversation.dart';
+import '../tasks/data/task_repository.dart' show tasksStreamProvider;
 import '../workspaces/data/workspace_models.dart' show formatEgp;
 import 'notifications_client.dart';
 
@@ -65,7 +66,10 @@ class AppNotification {
   /// A server notification is a kind plus parameters; the words are this app's, so they follow the
   /// language on screen. A kind a newer server added falls back to a generic line rather than
   /// disappearing.
-  static AppNotification fromServerNotification(ServerNotification n) {
+  ///
+  /// [tasks] are the titles on this device by id: the server sends a reminder's task by its id alone,
+  /// because it never puts a person's own words in a notification.
+  static AppNotification fromServerNotification(ServerNotification n, {Map<String, String> tasks = const {}}) {
     final l10n = currentL10n;
     final (title, message, isError) = switch (n.kind) {
       'approval_pending' => (l10n.notifApprovalPendingTitle, l10n.notifApprovalPendingMessage, false),
@@ -85,6 +89,14 @@ class AppNotification {
       'session_finished' => (l10n.notifSessionFinishedTitle, l10n.notifSessionFinishedMessage, false),
       'session_failed' => (l10n.notifSessionFailedTitle, l10n.notifSessionFailedMessage, true),
       'membership_ended' => (l10n.notifMembershipEndedTitle, l10n.notifMembershipEndedMessage, false),
+      'task_reminder' => (
+          switch (tasks['${n.params['task_id']}']) {
+            final title? => l10n.notifTaskReminderTitle(title),
+            null => l10n.notifTaskReminderTitlePlain,
+          },
+          l10n.notifTaskReminderMessage,
+          false,
+        ),
       _ => (l10n.notifUnknownTitle, l10n.notifUnknownMessage, false),
     };
     final route = routeForNotification(n);
@@ -115,7 +127,8 @@ class AppNotification {
     final route = switch (n.kind) {
       'approval_pending' when params['task_id'] != null || const {'ide', 'cloud'}.contains(params['session_kind']) =>
         alertRoute('approval_needed'),
-      'plan_ready' || 'task_finished' || 'chat_reply' || 'session_finished' || 'session_failed' => alertRoute(n.kind),
+      'plan_ready' || 'task_finished' || 'chat_reply' || 'session_finished' || 'session_failed' || 'task_reminder' =>
+        alertRoute(n.kind),
       'run_failed' => params['status'] == 'auto_paused' ? alertRoute('agent_paused') : '/engineer-history',
       // The page with what is left today and this month, not the cost of each model (`/usage`).
       'usage_limit_reached' => '/plan',
@@ -174,7 +187,11 @@ final notificationsProvider = StreamProvider.autoDispose<List<AppNotification>>(
   (ref) {
     final db = ref.watch(databaseProvider);
     final server = ref.watch(serverInboxProvider).value ?? ServerInbox.empty;
-    final fromServer = server.items.map(AppNotification.fromServerNotification);
+    // Only read when a reminder is listed, so the page asks nothing of the task table otherwise.
+    final tasks = server.items.any((n) => n.kind == 'task_reminder')
+        ? {for (final task in ref.watch(tasksStreamProvider).value ?? const <Task>[]) task.id: task.title}
+        : const <String, String>{};
+    final fromServer = server.items.map((n) => AppNotification.fromServerNotification(n, tasks: tasks));
     if (!isDesktopIde) {
       return Stream.value(fromServer.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
     }

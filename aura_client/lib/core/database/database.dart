@@ -41,6 +41,9 @@ class Tasks extends Table {
   BoolColumn get isCompleted => boolean()();
   TextColumn get googleTaskId => text().nullable()();
   TextColumn get category => text()(); // personal, academic, client, project
+  // When the server alerts the person's phones, and daily / weekly / monthly (ADR-091).
+  DateTimeColumn get remindAt => dateTime().nullable()();
+  TextColumn get repeatRule => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   BoolColumn get isSynced => boolean().withDefault(const Constant(false))();
   DateTimeColumn get updatedAt => dateTime().nullable()();
@@ -389,7 +392,7 @@ class AppDatabase extends _$AppDatabase {
   static const Uuid _outboxIds = Uuid();
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   Future<List<TelemetryLog>> getTelemetry() => select(telemetryLogs).get();
   Future<void> insertTelemetry(TelemetryLogsCompanion log) => into(telemetryLogs).insert(log);
@@ -746,6 +749,10 @@ class AppDatabase extends _$AppDatabase {
             // as an orphan table; the rows were never used by any feature. IF EXISTS: a database
             // that never had the table (created fresh at 17+) has nothing to drop.
             await customStatement('DROP TABLE IF EXISTS agent_configurations');
+          }
+          if (from < 19) {
+            await _addColumnIfMissing(m, tasks, tasks.remindAt);
+            await _addColumnIfMissing(m, tasks, tasks.repeatRule);
           }
         },
         beforeOpen: (details) async {

@@ -313,3 +313,43 @@ Smaller choices taken here:
 9. Repeat 1 to 6 in Arabic, and with the largest text size.
 
 An installed older version keeps working: the server did not change.
+
+## Step 7, built
+
+A task can alert the person at its time, and come round again. Decision record:
+[ADR-091](../architecture/091-task-reminders.md).
+
+| Before | Now |
+|---|---|
+| A task had a time and nothing happened when it came | "Remind me" in the task sheet: an alert on the phone at that time. The row shows a bell |
+| A task happened once | "Repeat": Never, Every day, Every week, Every month. A tick moves it to its next day and says which |
+| "Remind me" in a chat saved a task with no alert, and said so | The approval card says when AURA will remind you, and approving sets it |
+| | Notifications lists "Reminder: water the plants", and the alert opens Tasks |
+
+**Server and database.** Migration 0073 adds four empty columns and two small indexes to `tasks`; nothing saved changes. The
+gateway looks for due reminders every 30 seconds. There is no new address and no new package.
+
+Smaller choices taken here:
+
+- The alert on the lock screen says "You have a reminder" and not what it is, the rule every AURA alert follows.
+- Quiet hours hold a reminder's alert back like any other. It still shows in Notifications.
+- A reminder comes at the time the task is due. An earlier one ("remind me an hour before") can be asked for in a chat, and
+  the sheet shows it.
+- A task with no time asks for one when the reminder is switched on.
+- There is no separate switch for reminders in the Notifications settings; "All alerts" covers them.
+- The wording is "on your phone", not "on this phone", because the website sets reminders too.
+- The app asks to send alerts when the first reminder is set, and says so when the phone refuses them.
+- The planner is now told the person's date and time, so "tomorrow at 9" is the right day.
+
+### Real phone checklist for step 7 (needs the server first, then a new app build)
+
+1. Open Tasks, make a task for three minutes from now and switch on "Remind me". Allow alerts when asked. The row has a bell.
+2. Close the app and lock the phone. The alert comes within half a minute of the time, and a tap opens Tasks.
+3. Open Notifications: "Reminder:" and the task's name are under Updates.
+4. In a chat, write "Remind me tomorrow at 9 to call the bank". The card says tomorrow at 9:00. Approve it and look in Tasks.
+5. Make a task that repeats every day and tick it. A line says when it comes back, and it stays in the list.
+6. Switch the reminder off on a task and see that nothing comes.
+7. Set quiet hours around now and repeat 1: nothing on the lock screen, and the line is in Notifications.
+8. Repeat 1 and 4 in Arabic.
+
+An older app on the new server works as before. A new app on an older server keeps the reminder and no alert comes.

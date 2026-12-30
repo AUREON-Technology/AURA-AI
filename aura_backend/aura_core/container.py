@@ -365,6 +365,7 @@ class Container:
         # INT-004: pins live in a store every gateway worker reads, not in this worker's memory.
         self.advisory_store = self._build_advisory_store()
         self.push_notifier = self._build_push_notifier()
+        self.task_reminders = self._build_task_reminders()
         #: Alerts being sent, held so none is collected mid-flight.
         self._alert_tasks: set[asyncio.Task] = set()
         self.prompt_pins = self._build_prompt_pins()
@@ -2708,6 +2709,17 @@ class Container:
         from .adapters.advisories_memory import InMemoryAdvisoryStore
 
         return InMemoryAdvisoryStore()
+
+    def _build_task_reminders(self) -> Any:
+        """The look for due task reminders (ADR-091), or ``None``: it reads the synced ``tasks`` table, which
+        only a Postgres deployment has. The gateway starts it (``api/v3.py``)."""
+        if not self.settings.push.task_reminders or self.settings.infrastructure.memory_backend != "postgres":
+            return None
+        from .adapters.postgres_task_reminders import PostgresTaskReminderStore
+        from .notifications.task_reminders import TaskReminders
+
+        store = PostgresTaskReminderStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        return TaskReminders(store, self.inbox, self.push_notifier, self.clock)
 
     def _build_push_notifier(self) -> Any:
         """Push notifications (ADR-060). Tokens are stored whenever the app registers one; a sender

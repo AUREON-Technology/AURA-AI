@@ -18,6 +18,8 @@ class SyncPayloads {
         "due_date": t.dueDate?.toUtc().toIso8601String(),
         "completed_at": t.isCompleted ? (t.updatedAt ?? DateTime.now()).toUtc().toIso8601String() : null,
         "google_task_id": t.googleTaskId,
+        "remind_at": t.remindAt?.toUtc().toIso8601String(),
+        "repeat_rule": t.repeatRule,
       };
 
   static Map<String, dynamic> calendarEvent(CalendarEvent e) => {

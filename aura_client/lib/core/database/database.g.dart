@@ -97,6 +97,28 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _remindAtMeta = const VerificationMeta(
+    'remindAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> remindAt = GeneratedColumn<DateTime>(
+    'remind_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _repeatRuleMeta = const VerificationMeta(
+    'repeatRule',
+  );
+  @override
+  late final GeneratedColumn<String> repeatRule = GeneratedColumn<String>(
+    'repeat_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -144,6 +166,8 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     isCompleted,
     googleTaskId,
     category,
+    remindAt,
+    repeatRule,
     createdAt,
     isSynced,
     updatedAt,
@@ -206,6 +230,18 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
       );
     } else if (isInserting) {
       context.missing(_categoryMeta);
+    }
+    if (data.containsKey('remind_at')) {
+      context.handle(
+        _remindAtMeta,
+        remindAt.isAcceptableOrUnknown(data['remind_at']!, _remindAtMeta),
+      );
+    }
+    if (data.containsKey('repeat_rule')) {
+      context.handle(
+        _repeatRuleMeta,
+        repeatRule.isAcceptableOrUnknown(data['repeat_rule']!, _repeatRuleMeta),
+      );
     }
     if (data.containsKey('created_at')) {
       context.handle(
@@ -272,6 +308,14 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         DriftSqlType.string,
         data['${effectivePrefix}category'],
       )!,
+      remindAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}remind_at'],
+      ),
+      repeatRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}repeat_rule'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -309,6 +353,8 @@ class Task extends DataClass implements Insertable<Task> {
   final bool isCompleted;
   final String? googleTaskId;
   final String category;
+  final DateTime? remindAt;
+  final String? repeatRule;
   final DateTime createdAt;
   final bool isSynced;
   final DateTime? updatedAt;
@@ -321,6 +367,8 @@ class Task extends DataClass implements Insertable<Task> {
     required this.isCompleted,
     this.googleTaskId,
     required this.category,
+    this.remindAt,
+    this.repeatRule,
     required this.createdAt,
     required this.isSynced,
     this.updatedAt,
@@ -346,6 +394,12 @@ class Task extends DataClass implements Insertable<Task> {
       map['google_task_id'] = Variable<String>(googleTaskId);
     }
     map['category'] = Variable<String>(category);
+    if (!nullToAbsent || remindAt != null) {
+      map['remind_at'] = Variable<DateTime>(remindAt);
+    }
+    if (!nullToAbsent || repeatRule != null) {
+      map['repeat_rule'] = Variable<String>(repeatRule);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['is_synced'] = Variable<bool>(isSynced);
     if (!nullToAbsent || updatedAt != null) {
@@ -370,6 +424,12 @@ class Task extends DataClass implements Insertable<Task> {
           ? const Value.absent()
           : Value(googleTaskId),
       category: Value(category),
+      remindAt: remindAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remindAt),
+      repeatRule: repeatRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(repeatRule),
       createdAt: Value(createdAt),
       isSynced: Value(isSynced),
       updatedAt: updatedAt == null && nullToAbsent
@@ -392,6 +452,8 @@ class Task extends DataClass implements Insertable<Task> {
       isCompleted: serializer.fromJson<bool>(json['isCompleted']),
       googleTaskId: serializer.fromJson<String?>(json['googleTaskId']),
       category: serializer.fromJson<String>(json['category']),
+      remindAt: serializer.fromJson<DateTime?>(json['remindAt']),
+      repeatRule: serializer.fromJson<String?>(json['repeatRule']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       isSynced: serializer.fromJson<bool>(json['isSynced']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
@@ -409,6 +471,8 @@ class Task extends DataClass implements Insertable<Task> {
       'isCompleted': serializer.toJson<bool>(isCompleted),
       'googleTaskId': serializer.toJson<String?>(googleTaskId),
       'category': serializer.toJson<String>(category),
+      'remindAt': serializer.toJson<DateTime?>(remindAt),
+      'repeatRule': serializer.toJson<String?>(repeatRule),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'isSynced': serializer.toJson<bool>(isSynced),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
@@ -424,6 +488,8 @@ class Task extends DataClass implements Insertable<Task> {
     bool? isCompleted,
     Value<String?> googleTaskId = const Value.absent(),
     String? category,
+    Value<DateTime?> remindAt = const Value.absent(),
+    Value<String?> repeatRule = const Value.absent(),
     DateTime? createdAt,
     bool? isSynced,
     Value<DateTime?> updatedAt = const Value.absent(),
@@ -436,6 +502,8 @@ class Task extends DataClass implements Insertable<Task> {
     isCompleted: isCompleted ?? this.isCompleted,
     googleTaskId: googleTaskId.present ? googleTaskId.value : this.googleTaskId,
     category: category ?? this.category,
+    remindAt: remindAt.present ? remindAt.value : this.remindAt,
+    repeatRule: repeatRule.present ? repeatRule.value : this.repeatRule,
     createdAt: createdAt ?? this.createdAt,
     isSynced: isSynced ?? this.isSynced,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
@@ -456,6 +524,10 @@ class Task extends DataClass implements Insertable<Task> {
           ? data.googleTaskId.value
           : this.googleTaskId,
       category: data.category.present ? data.category.value : this.category,
+      remindAt: data.remindAt.present ? data.remindAt.value : this.remindAt,
+      repeatRule: data.repeatRule.present
+          ? data.repeatRule.value
+          : this.repeatRule,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       isSynced: data.isSynced.present ? data.isSynced.value : this.isSynced,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -473,6 +545,8 @@ class Task extends DataClass implements Insertable<Task> {
           ..write('isCompleted: $isCompleted, ')
           ..write('googleTaskId: $googleTaskId, ')
           ..write('category: $category, ')
+          ..write('remindAt: $remindAt, ')
+          ..write('repeatRule: $repeatRule, ')
           ..write('createdAt: $createdAt, ')
           ..write('isSynced: $isSynced, ')
           ..write('updatedAt: $updatedAt')
@@ -490,6 +564,8 @@ class Task extends DataClass implements Insertable<Task> {
     isCompleted,
     googleTaskId,
     category,
+    remindAt,
+    repeatRule,
     createdAt,
     isSynced,
     updatedAt,
@@ -506,6 +582,8 @@ class Task extends DataClass implements Insertable<Task> {
           other.isCompleted == this.isCompleted &&
           other.googleTaskId == this.googleTaskId &&
           other.category == this.category &&
+          other.remindAt == this.remindAt &&
+          other.repeatRule == this.repeatRule &&
           other.createdAt == this.createdAt &&
           other.isSynced == this.isSynced &&
           other.updatedAt == this.updatedAt);
@@ -520,6 +598,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
   final Value<bool> isCompleted;
   final Value<String?> googleTaskId;
   final Value<String> category;
+  final Value<DateTime?> remindAt;
+  final Value<String?> repeatRule;
   final Value<DateTime> createdAt;
   final Value<bool> isSynced;
   final Value<DateTime?> updatedAt;
@@ -533,6 +613,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.isCompleted = const Value.absent(),
     this.googleTaskId = const Value.absent(),
     this.category = const Value.absent(),
+    this.remindAt = const Value.absent(),
+    this.repeatRule = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -547,6 +629,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     required bool isCompleted,
     this.googleTaskId = const Value.absent(),
     required String category,
+    this.remindAt = const Value.absent(),
+    this.repeatRule = const Value.absent(),
     required DateTime createdAt,
     this.isSynced = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -566,6 +650,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Expression<bool>? isCompleted,
     Expression<String>? googleTaskId,
     Expression<String>? category,
+    Expression<DateTime>? remindAt,
+    Expression<String>? repeatRule,
     Expression<DateTime>? createdAt,
     Expression<bool>? isSynced,
     Expression<DateTime>? updatedAt,
@@ -580,6 +666,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
       if (isCompleted != null) 'is_completed': isCompleted,
       if (googleTaskId != null) 'google_task_id': googleTaskId,
       if (category != null) 'category': category,
+      if (remindAt != null) 'remind_at': remindAt,
+      if (repeatRule != null) 'repeat_rule': repeatRule,
       if (createdAt != null) 'created_at': createdAt,
       if (isSynced != null) 'is_synced': isSynced,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -596,6 +684,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Value<bool>? isCompleted,
     Value<String?>? googleTaskId,
     Value<String>? category,
+    Value<DateTime?>? remindAt,
+    Value<String?>? repeatRule,
     Value<DateTime>? createdAt,
     Value<bool>? isSynced,
     Value<DateTime?>? updatedAt,
@@ -610,6 +700,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
       isCompleted: isCompleted ?? this.isCompleted,
       googleTaskId: googleTaskId ?? this.googleTaskId,
       category: category ?? this.category,
+      remindAt: remindAt ?? this.remindAt,
+      repeatRule: repeatRule ?? this.repeatRule,
       createdAt: createdAt ?? this.createdAt,
       isSynced: isSynced ?? this.isSynced,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -648,6 +740,12 @@ class TasksCompanion extends UpdateCompanion<Task> {
     if (category.present) {
       map['category'] = Variable<String>(category.value);
     }
+    if (remindAt.present) {
+      map['remind_at'] = Variable<DateTime>(remindAt.value);
+    }
+    if (repeatRule.present) {
+      map['repeat_rule'] = Variable<String>(repeatRule.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -674,6 +772,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
           ..write('isCompleted: $isCompleted, ')
           ..write('googleTaskId: $googleTaskId, ')
           ..write('category: $category, ')
+          ..write('remindAt: $remindAt, ')
+          ..write('repeatRule: $repeatRule, ')
           ..write('createdAt: $createdAt, ')
           ..write('isSynced: $isSynced, ')
           ..write('updatedAt: $updatedAt, ')
@@ -9944,6 +10044,8 @@ typedef $$TasksTableCreateCompanionBuilder =
       required bool isCompleted,
       Value<String?> googleTaskId,
       required String category,
+      Value<DateTime?> remindAt,
+      Value<String?> repeatRule,
       required DateTime createdAt,
       Value<bool> isSynced,
       Value<DateTime?> updatedAt,
@@ -9959,6 +10061,8 @@ typedef $$TasksTableUpdateCompanionBuilder =
       Value<bool> isCompleted,
       Value<String?> googleTaskId,
       Value<String> category,
+      Value<DateTime?> remindAt,
+      Value<String?> repeatRule,
       Value<DateTime> createdAt,
       Value<bool> isSynced,
       Value<DateTime?> updatedAt,
@@ -10012,6 +10116,16 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<String> get category => $composableBuilder(
     column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get remindAt => $composableBuilder(
+    column: $table.remindAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10080,6 +10194,16 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get remindAt => $composableBuilder(
+    column: $table.remindAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -10136,6 +10260,14 @@ class $$TasksTableAnnotationComposer
   GeneratedColumn<String> get category =>
       $composableBuilder(column: $table.category, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get remindAt =>
+      $composableBuilder(column: $table.remindAt, builder: (column) => column);
+
+  GeneratedColumn<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -10182,6 +10314,8 @@ class $$TasksTableTableManager
                 Value<bool> isCompleted = const Value.absent(),
                 Value<String?> googleTaskId = const Value.absent(),
                 Value<String> category = const Value.absent(),
+                Value<DateTime?> remindAt = const Value.absent(),
+                Value<String?> repeatRule = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
@@ -10195,6 +10329,8 @@ class $$TasksTableTableManager
                 isCompleted: isCompleted,
                 googleTaskId: googleTaskId,
                 category: category,
+                remindAt: remindAt,
+                repeatRule: repeatRule,
                 createdAt: createdAt,
                 isSynced: isSynced,
                 updatedAt: updatedAt,
@@ -10210,6 +10346,8 @@ class $$TasksTableTableManager
                 required bool isCompleted,
                 Value<String?> googleTaskId = const Value.absent(),
                 required String category,
+                Value<DateTime?> remindAt = const Value.absent(),
+                Value<String?> repeatRule = const Value.absent(),
                 required DateTime createdAt,
                 Value<bool> isSynced = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
@@ -10223,6 +10361,8 @@ class $$TasksTableTableManager
                 isCompleted: isCompleted,
                 googleTaskId: googleTaskId,
                 category: category,
+                remindAt: remindAt,
+                repeatRule: repeatRule,
                 createdAt: createdAt,
                 isSynced: isSynced,
                 updatedAt: updatedAt,

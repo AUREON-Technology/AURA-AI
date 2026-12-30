@@ -1038,6 +1038,7 @@ class PlanningEngine:
             priority=plan.goal.priority,
             conversation=plan.goal.conversation,
             folder=plan.goal.folder,
+            clock=plan.goal.clock,
             workbench=plan.goal.workbench,
         )
         if plan.goal.workbench is not None:
@@ -1193,7 +1194,9 @@ def _create_image_steps(goal: Goal, tool_names: set[Any]) -> list[PlanStep]:
 def _goal_text(goal: Goal) -> str:
     """The goal as the planner sees it. With ``success_criteria`` (ADR-047) they are listed, so the
     plan includes a step that produces evidence for each; without them it is the description
-    unchanged."""
+    unchanged. A goal that carries the person's clock says it last."""
+    if goal.clock:
+        return f"{_goal_text(replace(goal, clock=''))}\n\n{goal.clock}"
     if not goal.success_criteria:
         return goal.description
     listed = "\n".join(f"- {c}" for c in goal.success_criteria)

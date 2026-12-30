@@ -7,7 +7,7 @@ today" every evening, with the record right there. Every day boundary those two 
 now comes from here, in the user's own zone.
 
 The zone is the ``users.timezone`` column (migration 0018), written from the client's
-``X-Client-Timezone`` header (``api/v2/insights.py``). Anything missing or unusable resolves to
+``X-Client-Timezone`` header (``api/v2/insights.py`` and ``api/v2/sync.py``). Anything missing or unusable resolves to
 UTC, which is exactly the behaviour before this module existed, so a user whose client never
 sent a zone sees no change.
 """
@@ -15,6 +15,7 @@ sent a zone sees no change.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from zoneinfo import ZoneInfo
 
 # The validator itself lives in ``aura_core`` (stdlib only) so the v3 gateway shares it; re-exported
@@ -25,6 +26,15 @@ from aura_core.text.timezone import (  # noqa: F401
     normalize_timezone,
     resolve_timezone,
 )
+
+
+def remember_timezone(user: Any, client_timezone: str | None) -> None:
+    """Stores the zone the client reported on its ``users`` row, for the jobs that have no request to read it
+    from. A missing or unrecognised value leaves the stored one alone: an old client, or a platform that could
+    not tell, must not reset a correctly set-up user back to UTC."""
+    valid = normalize_timezone(client_timezone)
+    if valid is not None and user.timezone != valid:
+        user.timezone = valid
 
 
 def local_now(now: datetime, tz: ZoneInfo) -> datetime:

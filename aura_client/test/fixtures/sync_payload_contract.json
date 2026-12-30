@@ -113,6 +113,8 @@
       "google_task_id",
       "priority",
       "project_id",
+      "remind_at",
+      "repeat_rule",
       "title_enc"
     ],
     "required": [

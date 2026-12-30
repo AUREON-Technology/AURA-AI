@@ -20,7 +20,7 @@ from infrastructure.db.user_repo import get_or_create_user
 from services.insights import generate_insights_for_user
 from services.jwt_auth import verify_access_token
 from services.user_language import LANGUAGE_HEADER, remember_language
-from services.user_time import TIMEZONE_HEADER, normalize_timezone
+from services.user_time import TIMEZONE_HEADER, remember_timezone
 
 router = APIRouter(prefix="/api/v3/insights", tags=["insights"])
 
@@ -40,16 +40,6 @@ class InsightResponse(BaseModel):
     #: any insight generated before this field existed -- `payload.get` defaults it, not a
     #: migration, since it lives in the JSON blob, not a column.
     citations: list[str] = []
-
-
-def _remember_timezone(user: User, client_timezone: str | None) -> None:
-    """Stores the zone the client reported (``X-Client-Timezone``) so the scheduled runs, which
-    have no request to read it from, compute "today" in it too (audit F-17). A missing or
-    unrecognised value leaves the stored one alone: an old client, or a platform that could not
-    tell, must not reset a correctly set-up user back to UTC."""
-    valid = normalize_timezone(client_timezone)
-    if valid is not None and user.timezone != valid:
-        user.timezone = valid
 
 
 def _to_response(row: Insight) -> InsightResponse:
@@ -73,7 +63,7 @@ async def list_insights(
 ):
     _require_db_configured()
     user = await get_or_create_user(db, user_info)
-    _remember_timezone(user, client_timezone)
+    remember_timezone(user, client_timezone)
     remember_language(user, client_language)
     result = await db.execute(
         select(Insight)
@@ -93,7 +83,7 @@ async def generate_insights(
 ):
     _require_db_configured()
     user = await get_or_create_user(db, user_info)
-    _remember_timezone(user, client_timezone)
+    remember_timezone(user, client_timezone)
     remember_language(user, client_language)
     # Flushed before generating: the rules read the zone back from the users row.
     await db.flush()

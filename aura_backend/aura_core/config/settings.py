@@ -2773,11 +2773,15 @@ class PushSettings:
     environment when it is needed (``credentials_info``). ``include_detail`` adds the held
     action's one-line headline to the notification, which then shows on a lock screen: off by
     default, so the default message is generic.
+
+    ``task_reminders`` (``AURA_TASK_REMINDERS_ENABLED``) is the switch for the look for due task
+    reminders (ADR-091). It is on by default and costs one small indexed read every 30 seconds.
     """
 
     enabled: bool = False
     fcm_credentials_file: str = ""
     include_detail: bool = False
+    task_reminders: bool = True
 
     #: Where the service-account JSON may be, the push-only name first.
     CREDENTIALS_ENVS: ClassVar[tuple[str, ...]] = ("AURA_PUSH_FCM_CREDENTIALS_JSON", "FIREBASE_CREDENTIALS_JSON")
@@ -2805,6 +2809,7 @@ class PushSettings:
             enabled=_bool("PUSH_ENABLED", False),
             fcm_credentials_file=_env("PUSH_FCM_CREDENTIALS_FILE", "") or "",
             include_detail=_bool("PUSH_INCLUDE_DETAIL", False),
+            task_reminders=_bool("TASK_REMINDERS_ENABLED", True),
         )
 
 

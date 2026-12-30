@@ -10958,12 +10958,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codeWorking => 'Working on it…';
 
   @override
-  String get pendingActionsTaskNoReminder =>
-      'It goes to Tasks. AURA can\'t send a reminder yet.';
-
-  @override
-  String get pendingActionsTasksSaved =>
-      'Saved to Tasks. AURA can\'t send a reminder yet.';
+  String get pendingActionsTasksSaved => 'Saved to Tasks.';
 
   @override
   String get newProjectRunsNowhere =>
@@ -11571,4 +11566,73 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get libraryDocumentHeldBack => 'Held back by the safety check';
+
+  @override
+  String get tasksRemind => 'Remind me';
+
+  @override
+  String get tasksRemindHelp => 'An alert on your phone at that time';
+
+  @override
+  String tasksRemindAt(String time) {
+    return 'An alert on your phone at $time';
+  }
+
+  @override
+  String get tasksRemindPassed =>
+      'That time has already passed. Pick a later one, or turn the reminder off.';
+
+  @override
+  String get tasksRepeat => 'Repeat';
+
+  @override
+  String get tasksRepeatNever => 'Never';
+
+  @override
+  String get tasksRepeatDaily => 'Every day';
+
+  @override
+  String get tasksRepeatWeekly => 'Every week';
+
+  @override
+  String get tasksRepeatMonthly => 'Every month';
+
+  @override
+  String get tasksHasReminder => 'Reminder on';
+
+  @override
+  String tasksComesBack(String when) {
+    return 'Done for now. It comes back $when.';
+  }
+
+  @override
+  String get tasksSavedAlertsOff =>
+      'Saved, but alerts are off for AURA in this phone\'s settings, so no reminder can arrive.';
+
+  @override
+  String notifTaskReminderTitle(String task) {
+    return 'Reminder: $task';
+  }
+
+  @override
+  String get notifTaskReminderTitlePlain => 'Reminder';
+
+  @override
+  String get notifTaskReminderMessage => 'Open Tasks to see it.';
+
+  @override
+  String pendingActionsReminderAt(String time) {
+    return 'AURA will remind you $time.';
+  }
+
+  @override
+  String get pendingActionsNoReminder => 'It goes to Tasks, with no reminder.';
+
+  @override
+  String get pendingActionsReminderSaved =>
+      'Saved to Tasks. AURA will remind you.';
+
+  @override
+  String get pendingActionsAlertsOff =>
+      'Saved to Tasks, but alerts are off for AURA in this phone\'s settings, so no reminder can arrive.';
 }

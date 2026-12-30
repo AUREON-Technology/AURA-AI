@@ -104,4 +104,43 @@ void main() {
     expect(chats.single.pinned, isTrue, reason: 'conversations is a known table now');
     expect(await db.getSyncCursor(), 'txid:9', reason: 'the cursor advances, or the device re-pulls forever');
   });
+
+  // The other way round: a server that is behind the app names no reminder, which is not "none".
+  test('a task from a server without reminders keeps the one this device holds', () async {
+    Map<String, dynamic> page(Map<String, dynamic> extra) => {
+          'cursor': 'txid:9',
+          'data': {
+            'tasks': [
+              {
+                'id': 't1',
+                'title_enc': 'Water',
+                'priority': 'medium',
+                'created_at': '2026-12-30T10:00:00Z',
+                'updated_at': '2026-12-30T10:00:00Z',
+                'deleted_at': null,
+                ...extra,
+              },
+            ],
+          },
+        };
+    var next = page({'remind_at': '2027-01-02T07:00:00+00:00', 'repeat_rule': 'daily'});
+    final server = MockClient((_) async => http.Response(jsonEncode(next), 200));
+    final container = ProviderContainer(overrides: [
+      tokenManagerProvider.overrideWith((ref) => _SignedInTokens(ref)),
+      syncClientProvider.overrideWith((ref) => SyncClient(db, ref, httpClient: server)),
+    ]);
+    addTearDown(container.dispose);
+    Future<(DateTime?, String?)> pulled() async {
+      expect((await container.read(syncClientProvider).pull()).ok, isTrue);
+      final task = (await db.select(db.tasks).get()).single;
+      return (task.remindAt?.toUtc(), task.repeatRule);
+    }
+
+    final set = (DateTime.utc(2027, 1, 2, 7), 'daily');
+    expect(await pulled(), set);
+    next = page({});
+    expect(await pulled(), set);
+    next = page({'remind_at': null, 'repeat_rule': null});
+    expect(await pulled(), (null, null));
+  });
 }

@@ -17806,16 +17806,10 @@ abstract class AppLocalizations {
   /// **'Working on it…'**
   String get codeWorking;
 
-  /// Under a proposed task on the approval card: the task is saved, but no alert is sent at its time
-  ///
-  /// In en, this message translates to:
-  /// **'It goes to Tasks. AURA can\'t send a reminder yet.'**
-  String get pendingActionsTaskNoReminder;
-
   /// Snackbar after only tasks were approved: where they went, and that no alert is sent
   ///
   /// In en, this message translates to:
-  /// **'Saved to Tasks. AURA can\'t send a reminder yet.'**
+  /// **'Saved to Tasks.'**
   String get pendingActionsTasksSaved;
 
   /// New build: neither the cloud nor a computer can run it, so it cannot be sent
@@ -18873,6 +18867,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Held back by the safety check'**
   String get libraryDocumentHeldBack;
+
+  /// Task sheet: the switch that sets an alert at the time the task is due
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me'**
+  String get tasksRemind;
+
+  /// Under Remind me in the task sheet: what the switch does
+  ///
+  /// In en, this message translates to:
+  /// **'An alert on your phone at that time'**
+  String get tasksRemindHelp;
+
+  /// Under Remind me in the task sheet when the alert comes before the task is due; time is a day and a time
+  ///
+  /// In en, this message translates to:
+  /// **'An alert on your phone at {time}'**
+  String tasksRemindAt(String time);
+
+  /// Task sheet: the reminder time chosen is in the past
+  ///
+  /// In en, this message translates to:
+  /// **'That time has already passed. Pick a later one, or turn the reminder off.'**
+  String get tasksRemindPassed;
+
+  /// Task sheet: the row that sets how often a task comes round again
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get tasksRepeat;
+
+  /// Task sheet: the task does not repeat
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get tasksRepeatNever;
+
+  /// Task sheet: the task repeats each day
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get tasksRepeatDaily;
+
+  /// Task sheet: the task repeats each week on the same day
+  ///
+  /// In en, this message translates to:
+  /// **'Every week'**
+  String get tasksRepeatWeekly;
+
+  /// Task sheet: the task repeats each month on the same date
+  ///
+  /// In en, this message translates to:
+  /// **'Every month'**
+  String get tasksRepeatMonthly;
+
+  /// Screen reader label of the bell on a task that will alert
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder on'**
+  String get tasksHasReminder;
+
+  /// After ticking a repeating task; when is a weekday or a date, sometimes with a time
+  ///
+  /// In en, this message translates to:
+  /// **'Done for now. It comes back {when}.'**
+  String tasksComesBack(String when);
+
+  /// After saving a task with a reminder on a phone that refuses alerts
+  ///
+  /// In en, this message translates to:
+  /// **'Saved, but alerts are off for AURA in this phone\'s settings, so no reminder can arrive.'**
+  String get tasksSavedAlertsOff;
+
+  /// Notification line when the time of a task's reminder came; task is its title
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder: {task}'**
+  String notifTaskReminderTitle(String task);
+
+  /// Notification line when the time of a task's reminder came and the task is no longer on this device
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder'**
+  String get notifTaskReminderTitlePlain;
+
+  /// Under a task reminder in Notifications
+  ///
+  /// In en, this message translates to:
+  /// **'Open Tasks to see it.'**
+  String get notifTaskReminderMessage;
+
+  /// Under a proposed task on the approval card: when the alert comes; time is a day and a time
+  ///
+  /// In en, this message translates to:
+  /// **'AURA will remind you {time}.'**
+  String pendingActionsReminderAt(String time);
+
+  /// Under a proposed task on the approval card that sets no alert
+  ///
+  /// In en, this message translates to:
+  /// **'It goes to Tasks, with no reminder.'**
+  String get pendingActionsNoReminder;
+
+  /// After approving a proposed task that has a reminder
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Tasks. AURA will remind you.'**
+  String get pendingActionsReminderSaved;
+
+  /// After approving a proposed task with a reminder on a phone that refuses alerts
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Tasks, but alerts are off for AURA in this phone\'s settings, so no reminder can arrive.'**
+  String get pendingActionsAlertsOff;
 }
 
 class _AppLocalizationsDelegate

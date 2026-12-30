@@ -10,6 +10,8 @@ import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/sync/sync_payloads.dart';
 import 'package:aura_client/core/undo/undoable_deletes.dart';
 
+import '../domain/task_repeat.dart';
+
 class TaskRepository {
   final AppDatabase _db;
   final _uuid = const Uuid();
@@ -36,6 +38,8 @@ class TaskRepository {
     required String priority,
     DateTime? dueDate,
     required String category,
+    DateTime? remindAt,
+    String? repeatRule,
   }) async {
     final id = _uuid.v4();
     final task = TasksCompanion.insert(
@@ -45,6 +49,8 @@ class TaskRepository {
       priority: priority.toLowerCase(),
       dueDate: Value(dueDate),
       category: category.toLowerCase(),
+      remindAt: Value(remindAt),
+      repeatRule: Value(repeatRule),
       isCompleted: false,
       createdAt: DateTime.now(),
       isSynced: const Value(false),
@@ -55,7 +61,26 @@ class TaskRepository {
   }
 
   // Toggle task complete status
-  Future<void> toggleTaskComplete(String id, bool isCompleted) async {
+  /// Ticks a task or takes the tick off. A repeating task that is ticked moves to its next day instead
+  /// of ending, reminder with it; that day is what this returns, and null for any other tick.
+  Future<DateTime?> toggleTaskComplete(String id, bool isCompleted) async {
+    if (!isCompleted) {
+      final task = await (_db.select(_db.tasks)..where((t) => t.id.equals(id))).getSingleOrNull();
+      final repeat = TaskRepeat.of(task?.repeatRule);
+      final due = task?.dueDate;
+      if (task != null && due != null && repeat != TaskRepeat.never) {
+        // Ticked early or late, it comes back on the first day still to come after the one it was for.
+        DateTime? next(DateTime? at) {
+          if (at == null) return null;
+          final now = DateTime.now();
+          return nextOccurrence(at, repeat, after: at.isAfter(now) ? at : now);
+        }
+
+        final following = next(due);
+        await updateTask(task.copyWith(dueDate: Value(following), remindAt: Value(next(task.remindAt))));
+        return following;
+      }
+    }
     await (_db.update(_db.tasks)..where((t) => t.id.equals(id))).write(
       TasksCompanion(
         isCompleted: Value(!isCompleted),
@@ -64,6 +89,7 @@ class TaskRepository {
       ),
     );
     await _enqueueUpsert(id);
+    return null;
   }
 
   // Delete a task. The outbox 'delete' op (soft-deleted server-side, see

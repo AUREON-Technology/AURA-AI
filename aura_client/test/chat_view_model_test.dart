@@ -38,6 +38,8 @@ void main() {
           required priority,
           dueDate,
           required category,
+          remindAt,
+          repeatRule,
         }) async {
           createdTitle = title;
         },

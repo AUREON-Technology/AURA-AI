@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/database/database.dart';
 
 import '../data/task_repository.dart';
+import '../domain/task_repeat.dart';
 import '../domain/task_when.dart';
 
 /// The person's tasks in the order the page shows them: a group per stretch of time, the groups with
@@ -32,13 +33,21 @@ class TasksViewModel extends Notifier<void> {
 
   TaskRepository get _tasks => ref.read(taskRepositoryProvider);
 
-  Future<void> toggleComplete(Task task) => _tasks.toggleTaskComplete(task.id, task.isCompleted);
+  /// The day a repeating task comes back on once it is ticked; null for any other tick.
+  Future<DateTime?> toggleComplete(Task task) => _tasks.toggleTaskComplete(task.id, task.isCompleted);
 
   Future<void> deleteTask(String id) => _tasks.deleteTask(id);
 
   /// Saves a new task, or the changes to [task]. The category and priority a task was given stay with
   /// it; the page shows neither.
-  Future<void> save({Task? task, required String title, required String note, DateTime? due}) {
+  Future<void> save({
+    Task? task,
+    required String title,
+    required String note,
+    DateTime? due,
+    DateTime? remindAt,
+    TaskRepeat repeat = TaskRepeat.never,
+  }) {
     final description = note.trim().isEmpty ? null : note.trim();
     if (task == null) {
       return _tasks.addTask(
@@ -47,12 +56,16 @@ class TasksViewModel extends Notifier<void> {
         priority: 'medium',
         category: 'personal',
         dueDate: due,
+        remindAt: remindAt,
+        repeatRule: repeat.rule,
       );
     }
     return _tasks.updateTask(task.copyWith(
       title: title.trim(),
       description: Value(description),
       dueDate: Value(due),
+      remindAt: Value(remindAt),
+      repeatRule: Value(repeat.rule),
     ));
   }
 }

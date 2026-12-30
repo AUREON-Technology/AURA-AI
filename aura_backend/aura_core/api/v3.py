@@ -4103,13 +4103,17 @@ def build_app(
         if firer is not None and tasks_settings.enabled and tasks_settings.schedules_enabled:
             app.state.schedule_ticker = asyncio.create_task(
                 firer.run(tasks_settings.schedules_tick_s), name="agent-schedules")
+        reminders = getattr(container, "task_reminders", None)
+        if reminders is not None:
+            app.state.reminder_ticker = asyncio.create_task(reminders.run(), name="task-reminders")
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
-        ticker = getattr(app.state, "schedule_ticker", None)
-        if ticker is not None:
-            ticker.cancel()
-            await asyncio.gather(ticker, return_exceptions=True)
+        for name in ("schedule_ticker", "reminder_ticker"):
+            ticker = getattr(app.state, name, None)
+            if ticker is not None:
+                ticker.cancel()
+                await asyncio.gather(ticker, return_exceptions=True)
         # uvicorn sends lifespan shutdown only after its graceful drain
         # (--timeout-graceful-shutdown) has let in-flight requests and streams finish, so closing
         # the pools and clients here cannot pull them out from under a live turn (R2.7).

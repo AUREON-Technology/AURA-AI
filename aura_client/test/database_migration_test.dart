@@ -6,7 +6,7 @@
 // what each `if (from < N)` block of `AppDatabase.migration` added (read from that code). What
 // remains is that version's tables and columns holding that version's rows. Reopening it runs the
 // real `onUpgrade` from there. `every migration step is in the table` fails when a step is added
-// to `onUpgrade` without a line here, so a schema 19 cannot ship untested.
+// to `onUpgrade` without a line here, so a schema 20 cannot ship untested.
 //
 // Not covered: the browser storage engine. The web build runs this same `onUpgrade` over
 // sqlite3.wasm (`open_connection_web.dart`); the SQL is identical, but IndexedDB/OPFS persistence
@@ -56,9 +56,10 @@ const _steps = <_Step>[
   _Step(16), // data only: desktop_terminal_state wiped
   _Step(17, tables: ['conversations']),
   _Step(18), // agent_configurations dropped; recreated below for older versions
+  _Step(19, columns: {'tasks': ['remind_at', 'repeat_rule']}),
 ];
 
-const _current = 18;
+const _current = 19;
 const _uuid = '11111111-1111-1111-1111-111111111111';
 
 Future<List<Map<String, Object?>>> _rows(AppDatabase db, String sql) async =>

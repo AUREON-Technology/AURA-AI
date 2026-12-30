@@ -46,7 +46,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import DateTime, select, text, tuple_
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -58,6 +58,7 @@ from infrastructure.db.models import SYNCABLE_MODELS
 from infrastructure.db.user_repo import get_or_create_user as _get_or_create_user
 from services import sync_retention
 from services.jwt_auth import verify_access_token
+from services.user_time import TIMEZONE_HEADER, remember_timezone
 
 router = APIRouter(prefix="/api/v3", tags=["sync"])
 logger = logging.getLogger("aura_backend.sync")
@@ -71,9 +72,15 @@ def _require_db_configured():
         )
 
 
+#: What the reminder job keeps on a task (ADR-091): no device needs it, and none may set it.
+_SERVER_ONLY_COLUMNS = frozenset({"reminded_at", "next_remind_at"})
+
+
 def _row_to_dict(row) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for col in row.__table__.columns:
+        if col.name in _SERVER_ONLY_COLUMNS:
+            continue
         value = getattr(row, col.name)
         if isinstance(value, datetime):
             value = value.isoformat()
@@ -129,7 +136,7 @@ def payload_contract() -> dict[str, dict[str, list[str]]]:
     """
     contract: dict[str, dict[str, list[str]]] = {}
     for table, model in sorted(SYNCABLE_MODELS.items()):
-        writable = [c for c in model.__table__.columns if c.name not in _SERVER_OWNED_COLUMNS]
+        writable = [c for c in model.__table__.columns if c.name not in _SERVER_OWNED_COLUMNS | _SERVER_ONLY_COLUMNS]
         contract[table] = {
             "columns": sorted(c.name for c in writable),
             "required": sorted(
@@ -402,6 +409,7 @@ async def pull_sync(
     since: Optional[str] = None,
     limit: Optional[int] = Query(default=None, ge=1),
     page: Optional[str] = None,
+    client_timezone: Optional[str] = Header(default=None, alias=TIMEZONE_HEADER),
     user_info: dict = Depends(verify_access_token),
     db: AsyncSession = Depends(get_db),
 ):
@@ -415,6 +423,7 @@ async def pull_sync(
     """
     _require_db_configured()
     user = await _get_or_create_user(db, user_info)
+    remember_timezone(user, client_timezone)  # a repeating reminder keeps the person's own clock (ADR-091)
 
     snapshot = (await db.execute(_SNAPSHOT_SQL)).one()
 
@@ -650,7 +659,7 @@ async def _apply_mutation(
         columns = model.__table__.columns
         for key, value in payload.items():
             # Columns only: `hasattr` also matched ORM internals (`metadata`, `registry`, ...).
-            if key in _SERVER_OWNED_COLUMNS or key not in columns:
+            if key in _SERVER_OWNED_COLUMNS or key in _SERVER_ONLY_COLUMNS or key not in columns:
                 continue
             setattr(existing, key, _coerce_value(model, key, value))
         # Set after the payload loop, so it records the envelope's value and cannot be
@@ -708,6 +717,7 @@ async def _row_exists(db: AsyncSession, user_id, raw: dict[str, Any]) -> bool:
 @router.post("/sync", response_model=list[SyncMutationResult], response_model_exclude_none=True)
 async def push_sync(
     body: SyncPushRequest,
+    client_timezone: Optional[str] = Header(default=None, alias=TIMEZONE_HEADER),
     user_info: dict = Depends(verify_access_token),
     db: AsyncSession = Depends(get_db),
 ):
@@ -737,6 +747,7 @@ async def push_sync(
             "received": len(body.mutations),
         })
     user = await _get_or_create_user(db, user_info)
+    remember_timezone(user, client_timezone)
     user_id = user.id
     now = datetime.now(timezone.utc)
 
