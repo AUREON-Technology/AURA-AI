@@ -113,7 +113,7 @@ List<InboxItem> inboxItemsFrom({
       kind: InboxItemKind.skill,
       title: skill.name,
       detail: '',
-      route: '/library?tab=skills',
+      route: '/skills',
     ));
   }
   return items;

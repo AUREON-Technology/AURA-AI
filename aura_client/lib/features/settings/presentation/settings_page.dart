@@ -10,7 +10,6 @@ import 'package:aura_client/features/engineering/presentation/cloud_consent_tile
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show NotificationBellIcon;
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
-import 'package:aura_client/core/update/presentation/app_updates_card.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'settings_groups.dart';
@@ -18,11 +17,8 @@ import 'settings_rows.dart';
 
 /// Settings (called "You" before the navy redesign, and still on the desktop app's tab).
 ///
-/// Every build but the desktop IDE shows six rows (simpler app layout, 2026-12-13): the person's
-/// profile, which opens Account, then Workspace and plan, Connections, Code, Appearance, and Help
-/// and legal; each group opens a page with the rows it holds (`SettingsGroupPage`). On a wide web
-/// window each opens beside this list. Tasks, goals and projects moved to Plan; memory, knowledge,
-/// skills, agents and tools to Library; approvals to the Inbox.
+/// Every build but the desktop IDE shows the profile, which opens Account, and eight rows (simpler
+/// app, step 4, 2026-12-30): `settingsGroupRows`. On a wide web window each opens beside this list.
 ///
 /// The desktop app's You keeps its one grouped list as it was (`_youRows`).
 class SettingsPage extends ConsumerWidget {
@@ -78,18 +74,10 @@ class SettingsPage extends ConsumerWidget {
     ));
   }
 
-  /// The desktop app's You, as it has always been: every page in one grouped list.
+  /// The desktop app's You: the pages that app has, in one grouped list.
   List<Widget> _youRows(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     return <Widget>[
-      // The navy design's profile header; the desktop app's You has the Profile row only.
-      if (!isDesktopIde) ...[
-        SettingsProfileHeader(
-          selected: isSettingsPageOpen(context, '/profile'),
-          onTap: () => openSettingsPage(context, '/profile'),
-        ),
-        const SizedBox(height: AuraSpacing.lg),
-      ],
       AuraSectionLabel(l10n.settingsSectionAccount),
       AuraCard(
         padding: EdgeInsets.zero,
@@ -151,16 +139,6 @@ class SettingsPage extends ConsumerWidget {
               onTap: () => openSettingsPage(context, '/server-environment'),
               ),
             ],
-            if (settingsRouted('/desktop-devices')) ...[
-              const SettingsRowDivider(),
-              AuraListTile(
-                icon: Icons.devices_outlined,
-                title: l10n.devicesTitle,
-                subtitle: l10n.settingsDevicesSubtitle,
-                selected: isSettingsPageOpen(context, '/desktop-devices'),
-                onTap: () => openSettingsPage(context, '/desktop-devices'),
-              ),
-            ],
             const SettingsRowDivider(),
             AuraListTile(
               key: const Key('sign-in-methods-tile'),
@@ -177,174 +155,38 @@ class SettingsPage extends ConsumerWidget {
       ),
       const SizedBox(height: AuraSpacing.xl),
       ...settingsSection(l10n.settingsSectionYourAura, [
-        if (settingsRouted('/knowledge'))
-          AuraListTile(
-            icon: Icons.folder_shared_outlined,
-            title: l10n.knowledgeTitle,
-            subtitle: l10n.settingsKnowledgeSubtitle,
-            selected: isSettingsPageOpen(context, '/knowledge'),
-            onTap: () => openSettingsPage(context, '/knowledge'),
-          ),
-        if (settingsRouted('/memory'))
-          AuraListTile(
-            icon: Icons.psychology_outlined,
-            title: l10n.memoryTitle,
-            subtitle: l10n.settingsMemorySubtitle,
-            selected: isSettingsPageOpen(context, '/memory'),
-            onTap: () => openSettingsPage(context, '/memory'),
-          ),
-        if (settingsRouted('/automations'))
-          AuraListTile(
-            icon: Icons.bolt_outlined,
-            iconColor: AuraPalette.of(context).warning,
-            title: l10n.settingsAutomationsTitle,
-            subtitle: l10n.settingsAutomationsSubtitle,
-            selected: isSettingsPageOpen(context, '/automations'),
-            onTap: () => openSettingsPage(context, '/automations'),
-          ),
-        // The tasks Copilot saves (owner decision F-8). On the wide layout this row is
-        // the page's way in beside the rail's shortcut; on a phone the side menu has one.
-        if (settingsRouted('/tasks'))
-          AuraListTile(
-            key: const Key('tasks-tile'),
-            icon: Icons.task_alt,
-            title: l10n.sideMenuTasks,
-            subtitle: l10n.settingsTasksSubtitle,
-            selected: isSettingsPageOpen(context, '/tasks'),
-            onTap: () => openSettingsPage(context, '/tasks'),
-          ),
-        // Projects and Goals had no way in once the Life tab left the app (UX-15).
-        if (settingsRouted('/projects'))
-          AuraListTile(
-            key: const Key('projects-tile'),
-            icon: Icons.folder_outlined,
-            title: l10n.projectsTitle,
-            subtitle: l10n.projectsSubtitle,
-            selected: isSettingsPageOpen(context, '/projects'),
-            onTap: () => openSettingsPage(context, '/projects'),
-          ),
-        if (settingsRouted('/goals'))
-          AuraListTile(
-            key: const Key('goals-tile'),
-            icon: Icons.flag_outlined,
-            title: l10n.goalsPageTitle,
-            subtitle: l10n.goalsPageSubtitle,
-            selected: isSettingsPageOpen(context, '/goals'),
-            onTap: () => openSettingsPage(context, '/goals'),
-          ),
-        if (settingsRouted('/custom-agents'))
-          AuraListTile(
-            key: const Key('custom-agents-tile'),
-            icon: Icons.tune,
-            title: l10n.customAgentsTitle,
-            subtitle: l10n.settingsCustomAgentsSubtitle,
-            selected: isSettingsPageOpen(context, '/custom-agents'),
-            onTap: () => openSettingsPage(context, '/custom-agents'),
-          ),
-        if (settingsRouted('/skills'))
-          AuraListTile(
-            key: const Key('skills-tile'),
-            icon: Icons.auto_awesome_outlined,
-            title: l10n.skillsTitle,
-            subtitle: l10n.settingsSkillsSubtitle,
-            selected: isSettingsPageOpen(context, '/skills'),
-            onTap: () => openSettingsPage(context, '/skills'),
-          ),
-        if (settingsRouted('/tools'))
-          AuraListTile(
-            icon: Icons.handyman_outlined,
-            title: l10n.toolsTitle,
-            subtitle: l10n.settingsToolsSubtitle,
-            selected: isSettingsPageOpen(context, '/tools'),
-            onTap: () => openSettingsPage(context, '/tools'),
-          ),
-        if (settingsRouted('/feedback'))
-          AuraListTile(
-            icon: Icons.rate_review_outlined,
-            title: l10n.feedbackTitle,
-            subtitle: l10n.settingsFeedbackSubtitle,
-            selected: isSettingsPageOpen(context, '/feedback'),
-            onTap: () => openSettingsPage(context, '/feedback'),
-          ),
+        AuraListTile(
+          icon: Icons.handyman_outlined,
+          title: l10n.toolsTitle,
+          subtitle: l10n.settingsToolsSubtitle,
+          selected: isSettingsPageOpen(context, '/tools'),
+          onTap: () => openSettingsPage(context, '/tools'),
+        ),
       ]),
-      // Code on the phone and web app (Engineer before the navy redesign); the desktop
-      // app keeps the old name.
-      ...settingsSection(isDesktopIde ? l10n.settingsSectionEngineer : l10n.sideMenuCode, [
-        if (settingsRouted('/engineer-history'))
-          AuraListTile(
-            icon: Icons.code_outlined,
-            title: l10n.sideMenuCode,
-            subtitle: l10n.settingsEngineerSubtitle,
-            selected: isSettingsPageOpen(context, '/engineer-history'),
-            onTap: () => openSettingsPage(context, '/engineer-history'),
-          ),
-        if (settingsRouted('/engineer-preferences'))
-          AuraListTile(
-            key: const Key('engineer-preferences-tile'),
-            icon: Icons.rule_outlined,
-            title: l10n.engineerPrefsTitle,
-            subtitle: l10n.settingsEngineerPrefsSubtitle,
-            selected: isSettingsPageOpen(context, '/engineer-preferences'),
-            onTap: () => openSettingsPage(context, '/engineer-preferences', inPane: true),
-          ),
-        // Phone and web only (phone spec P8): the same page as the Engineer menu's.
-        if (!isDesktopIde && settingsRouted('/engineer-remote-control'))
-          AuraListTile(
-            key: const Key('remote-control-tile'),
-            icon: Icons.settings_remote_outlined,
-            title: l10n.engineerRcTitle,
-            subtitle: l10n.engineerRcDesktops,
-            selected: isSettingsPageOpen(context, '/engineer-remote-control'),
-            onTap: () => openSettingsPage(context, '/engineer-remote-control', inPane: true),
-          ),
-        if (settingsRouted('/github-connect'))
-          AuraListTile(
-            icon: Icons.hub_outlined,
-            title: l10n.settingsGithubTitle,
-            subtitle: l10n.settingsGithubSubtitle,
-            selected: isSettingsPageOpen(context, '/github-connect'),
-            onTap: () => openSettingsPage(context, '/github-connect', inPane: true),
-          ),
+      ...settingsSection(l10n.settingsSectionEngineer, [
+        AuraListTile(
+          key: const Key('engineer-preferences-tile'),
+          icon: Icons.rule_outlined,
+          title: l10n.engineerPrefsTitle,
+          subtitle: l10n.settingsEngineerPrefsSubtitle,
+          selected: isSettingsPageOpen(context, '/engineer-preferences'),
+          onTap: () => openSettingsPage(context, '/engineer-preferences', inPane: true),
+        ),
+        AuraListTile(
+          icon: Icons.hub_outlined,
+          title: l10n.settingsGithubTitle,
+          subtitle: l10n.settingsGithubSubtitle,
+          selected: isSettingsPageOpen(context, '/github-connect'),
+          onTap: () => openSettingsPage(context, '/github-connect', inPane: true),
+        ),
         const EngineerConsentTile(),
         if (ref.watch(cloudConsentGivenProvider)) const CloudConsentTile(),
-      ]),
-      ...settingsSection(l10n.settingsSectionSystem, [
-        if (settingsRouted('/models'))
-          AuraListTile(
-            icon: Icons.cloud_outlined,
-            iconColor: AuraPalette.of(context).info,
-            title: l10n.engineStatusTitle,
-            subtitle: l10n.settingsEngineStatusSubtitle,
-            selected: isSettingsPageOpen(context, '/models'),
-            onTap: () => openSettingsPage(context, '/models'),
-          ),
-        if (settingsRouted('/analytics'))
-          AuraListTile(
-            icon: Icons.phone_iphone_outlined,
-            iconColor: AuraPalette.of(context).success,
-            title: l10n.settingsUsageTitle,
-            subtitle: l10n.settingsUsageSubtitle,
-            selected: isSettingsPageOpen(context, '/analytics'),
-            onTap: () => openSettingsPage(context, '/analytics'),
-          ),
       ]),
       // The terms, privacy and refund policies, there to read again after sign-up (the
       // stores and Fawry ask for them in the app). Each opens in the browser.
       ...settingsSection(l10n.settingsSectionLegal, settingsLegalRows(context, ref)),
-      // Release-train updates from GitHub Releases (the phone; the desktop IDE has its own page).
-      if (showsAppUpdates && !isDesktopIde) ...[
-        AuraSectionLabel(l10n.updatesTitle),
-        const AuraCard(child: AppUpdatesCard()),
-      ],
       AuraSectionLabel(l10n.settingsSectionAbout),
       const AuraCard(child: SettingsAboutCard()),
-      // The design ends Settings with Sign out, in the danger colour. The profile page
-      // keeps its own; the desktop app signs out from its sign-in screen and keeps You
-      // as it was.
-      if (!isDesktopIde) ...[
-        const SizedBox(height: AuraSpacing.xl),
-        const SettingsSignOutButton(),
-      ],
     ];
   }
 }

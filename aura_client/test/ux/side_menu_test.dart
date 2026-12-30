@@ -279,7 +279,7 @@ void main() {
       await settle(tester);
       router.go('/settings');
       await settle(tester);
-      await tester.tap(find.text(_en.appearanceTitle).first);
+      await tester.tap(find.byKey(const ValueKey('settings-group-appearance')));
       await settle(tester);
       expect(location(router), '/appearance');
       expect(find.byType(BackButton), findsOneWidget);
@@ -334,9 +334,7 @@ void main() {
         ('/tasks', 'plan', '/planner?tab=tasks'),
         ('/goals', 'plan', '/planner?tab=goals'),
         ('/projects', 'plan', '/planner?tab=projects'),
-        ('/memory', 'library', '/library?tab=memory'),
         ('/knowledge', 'library', '/library?tab=knowledge'),
-        ('/skills', 'library', '/library?tab=skills'),
         ('/custom-agents', 'library', '/library?tab=agents'),
         ('/tools', 'library', '/library?tab=tools'),
       ]) {

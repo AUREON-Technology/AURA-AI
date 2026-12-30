@@ -32,10 +32,10 @@ void main() {
   testWidgets('shows usage and when it resets', (tester) async {
     await pumpPlan(tester, setup: (f) => f.usage = PlanUsage(plan: 'free', seats: 1, messagesUsed: 12,
         messagesAllowed: 50, storageUsed: 0, storageAllowed: 1024, engineer: false, resetsAt: DateTime.utc(2026, 12, 1)));
-    expect(find.text('Plan: Free'), findsOneWidget, reason: 'a name, not the server slug (F55)');
+    expect(find.descendant(of: find.byKey(const Key('plan-usage')), matching: find.text('Free')), findsOneWidget,
+        reason: 'a name, not the server slug (F55)');
     expect(find.text('Messages this month: 12 of 50'), findsOneWidget);
     expect(find.textContaining('Resets on'), findsOneWidget);
-    expect(find.text('Engineer agent: Pro and Team plans'), findsOneWidget);
   });
 
   PlanUsage withTokens(PlanTokens? tokens) => PlanUsage(plan: 'team', seats: 3, messagesUsed: 1, messagesAllowed: 4500,
@@ -88,7 +88,7 @@ void main() {
   });
 
   testWidgets('a plan without a token limit says so and still shows use', (tester) async {
-    await pumpPlan(tester, setup: (f) => f.usage = withTokens(const PlanTokens(
+    await pumpPlan(tester, teamActive: true, setup: (f) => f.usage = withTokens(const PlanTokens(
           perUserAllowed: 0,
           allMembers: true,
           members: [MemberTokens(userId: 'me', used: 42, isYou: true)],
@@ -97,12 +97,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This plan sets no token limit.'), findsOneWidget);
     expect(find.text('42 used'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('plan-tokens')), matching: find.byType(LinearProgressIndicator)),
+        findsNothing);
   });
 
   testWidgets('an older server that reports no tokens shows no tokens card', (tester) async {
     await pumpPlan(tester, setup: (f) => f.usage = withTokens(null));
     expect(find.byKey(const Key('plan-tokens')), findsNothing);
+  });
+
+  testWidgets('one person alone sees no list of members', (tester) async {
+    await pumpPlan(tester, setup: (f) => f.usage = withTokens(const PlanTokens(
+          perUserAllowed: 3000000,
+          allMembers: true,
+          members: [MemberTokens(userId: 'me', used: 42, isYou: true)],
+        )));
+    expect(find.byKey(const Key('plan-tokens')), findsNothing);
+  });
+
+  group('the comparison', () {
+    Finder inTable(String text) =>
+        find.descendant(of: find.byKey(const Key('plan-comparison')), matching: find.text(text));
+
+    testWidgets('shows the three plans and what each allows, also in a store build', (tester) async {
+      await pumpPlan(tester, web: false);
+      await tester.ensureVisible(find.byKey(const Key('plan-comparison')));
+      for (final text in ['Free', 'Pro', 'Team', 'Messages a day', '25', '150', 'No limit', 'Cloud code', 'Shared chats']) {
+        expect(inTable(text), findsOneWidget, reason: text);
+      }
+      // Cloud code in two plans, shared chats in one; no price anywhere in it (store rules).
+      expect(find.descendant(of: find.byKey(const Key('plan-comparison')), matching: find.byIcon(Icons.check)),
+          findsNWidgets(3));
+      expect(find.descendant(of: find.byKey(const Key('plan-comparison')), matching: find.textContaining('EGP')),
+          findsNothing);
+      expect(find.byKey(const Key('plan-billing-off')), findsNothing);
+    });
+
+    testWidgets('an older server that says less shows only what it said', (tester) async {
+      await pumpPlan(tester, setup: (f) => f.planOffers = const [
+            PlanOffer(id: 'free', pricePiastres: null, workspaceKinds: ['personal']),
+            PlanOffer(id: 'pro', pricePiastres: 17100, workspaceKinds: ['personal']),
+          ]);
+      expect(inTable('Shared chats'), findsOneWidget);
+      expect(inTable('Messages a day'), findsNothing);
+      expect(inTable('Cloud code'), findsNothing);
+    });
+
+    test('an offer reads what the plan allows', () {
+      final offer = PlanOffer.fromJson(
+          {'id': 'pro', 'messages_per_day': 150, 'messages_per_month': 4500, 'cloud_sessions': true});
+      expect((offer.messagesPerDay, offer.messagesPerMonth, offer.cloudSessions), (150, 4500, true));
+      final older = PlanOffer.fromJson({'id': 'pro'});
+      expect((older.messagesPerDay, older.messagesPerMonth, older.cloudSessions), (null, null, null));
+    });
   });
 
   test('PlanUsage reads the tokens block', () {
@@ -227,6 +274,7 @@ void main() {
 
   testWidgets('a team owner buys seats', (tester) async {
     await pumpPlan(tester, teamActive: true);
+    await tester.ensureVisible(find.byKey(const Key('plan-buy-team')));
     await tester.enterText(find.byKey(const Key('plan-seats')), '4');
     await tester.tap(find.byKey(const Key('plan-buy-team')));
     await tester.pumpAndSettle();
@@ -275,7 +323,7 @@ void main() {
           payments: const [],
         ),
     );
-    expect(find.text('الباقة: المجانية'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('plan-usage')), matching: find.text('المجانية')), findsOneWidget);
     expect(find.text('الاشتراك: الدفع متأخر'), findsOneWidget);
     expect(find.textContaining('past_due'), findsNothing);
     expect(find.textContaining('free'), findsNothing);
@@ -292,6 +340,7 @@ void main() {
   testWidgets('seats that are not a whole number are refused, not bought as one', (tester) async {
     await pumpPlan(tester, teamActive: true);
     for (final typed in ['abc', '0', '2.5']) {
+      await tester.ensureVisible(find.byKey(const Key('plan-buy-team')));
       await tester.enterText(find.byKey(const Key('plan-seats')), typed);
       await tester.tap(find.byKey(const Key('plan-buy-team')));
       await tester.pumpAndSettle();

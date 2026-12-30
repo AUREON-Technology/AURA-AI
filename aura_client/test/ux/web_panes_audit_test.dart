@@ -79,6 +79,7 @@ GoRouter _router({String start = '/settings', required bool isWeb}) => GoRouter(
             GoRoute(path: '/profile', builder: (_, _) => const _Form()),
             EngineerRoute(path: '/engineer-history', page: (_, _) => const Text('Engineer list body')),
             EngineerRoute(path: '/engineer-preferences', page: (_, _) => const Text('Prefs body')),
+            EngineerRoute(path: '/engineer-notifications', page: (_, _) => const Text('Alerts body')),
             EngineerRoute(path: '/engineer-remote-control', page: (_, _) => const Text('Remote body')),
             EngineerRoute(path: '/github-connect', page: (_, _) => const Text('GitHub body')),
           ],
@@ -166,9 +167,8 @@ void main() {
     final l10n = lookupAppLocalizations(locale);
     group('W-16 (${locale.languageCode}): the Settings menu keeps its place', () {
       for (final row in [
-        (group: 'code', key: const Key('engineer-preferences-tile'), body: 'Prefs body', path: '/engineer-preferences'),
-        (group: 'connections', key: const Key('remote-control-tile'), body: 'Remote body', path: '/engineer-remote-control'),
-        (group: 'connections', key: const Key('github-tile'), body: 'GitHub body', path: '/github-connect'),
+        (group: 'apps', key: const Key('computers-tile'), body: 'Remote body', path: '/engineer-remote-control'),
+        (group: 'apps', key: const Key('github-tile'), body: 'GitHub body', path: '/github-connect'),
       ]) {
         testWidgets('${row.path} opens from its group in the pane, menu still there, rail on Settings',
             (tester) async {
@@ -206,14 +206,15 @@ void main() {
         });
       }
 
-      testWidgets('the Code group stays in Settings; Code itself is the rail\'s', (tester) async {
+      testWidgets('Notifications, a Code page, opens beside Settings; Code itself is the rail\'s', (tester) async {
         await _size(tester, 1280);
         final router = _router(isWeb: true);
         await tester.pumpWidget(_app(router, locale: locale));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('settings-group-code')));
+        await tester.tap(find.byKey(const ValueKey('settings-group-notifications')));
         await tester.pumpAndSettle();
-        expect(_location(router), '/settings/code');
+        expect(find.text('Alerts body'), findsOneWidget);
+        expect(_location(router), '/engineer-notifications?from=settings');
         expect(_railIndex(tester), _settingsIndex);
         expect(find.byType(SettingsPage), findsOneWidget);
 

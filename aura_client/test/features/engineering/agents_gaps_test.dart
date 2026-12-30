@@ -15,7 +15,7 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/engineering/data/engineer_file_repository.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/data/run_history_repository.dart';
-import 'package:aura_client/features/engineering/presentation/engineer_remote_control_page.dart';
+import 'package:aura_client/features/engineering/presentation/computers_page.dart';
 import 'package:aura_client/features/engineering/presentation/run_history_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -172,12 +172,13 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           hostDevicesRepositoryProvider.overrideWithValue(_Devices()),
+          desktopSignInsProvider.overrideWith((ref) async => const []),
           hostStatusProvider.overrideWith((ref) async => status),
         ],
         child: const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: EngineerRemoteControlPage(),
+          home: ComputersPage(),
         ),
       ));
       await tester.pumpAndSettle();

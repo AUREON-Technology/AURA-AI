@@ -1,3 +1,5 @@
+import 'package:aura_client/core/account/account_client.dart';
+import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -18,6 +20,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../support/no_identity.dart';
+
 /// The web build's wide layout (docs/plans/client-web-app_plan.md): the You menu stays beside the
 /// open page, and Engineer's runs list beside the open run. Below the split width, and off the
 /// web, both are the mobile screens.
@@ -25,8 +29,8 @@ import 'package:go_router/go_router.dart';
 final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
 final AppLocalizations _ar = lookupAppLocalizations(const Locale('ar'));
 
-/// The Settings menu, by its Workspace row: on screen only where the menu is.
-final _menu = find.text(_en.settingsGroupWorkspace);
+/// The Settings menu, by its Permissions row: on screen only where the menu is.
+final _menu = find.text(_en.permTitle);
 
 Future<void> _size(WidgetTester tester, double w, [double h = 900]) async {
   tester.view.physicalSize = Size(w, h);
@@ -69,6 +73,7 @@ GoRouter _shell({required bool isWeb, String start = '/settings'}) => GoRouter(
               path: '/settings/:group',
               builder: (_, state) => SettingsGroupPage(group: SettingsGroup.named(state.pathParameters['group'])!),
             ),
+            GoRoute(path: '/sign-in-methods', builder: (_, _) => const Text('Sign-in body')),
             GoRoute(path: '/profile', builder: (_, _) => const Text('Profile body')),
             GoRoute(path: '/appearance', builder: (_, _) => const Text('Appearance body')),
             GoRoute(path: '/github-connect', builder: (_, _) => const Text('GitHub body')),
@@ -82,6 +87,9 @@ Widget _shellApp(GoRouter router, {Locale locale = const Locale('en')}) => Provi
         parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
         inboxBadgeCountProvider.overrideWithValue(0),
         unreadNotificationCountProvider.overrideWithValue(0),
+        identityServiceProvider.overrideWithValue(NoIdentity()),
+        accountProfileProvider.overrideWith(
+            (ref) async => const AccountProfile(id: 'u1', displayName: 'Sam', language: 'en', role: 'User')),
       ],
       child: MaterialApp.router(
         theme: AuraThemeV2.light,
@@ -150,17 +158,17 @@ void main() {
       expect(find.text('Appearance body'), findsNothing);
       expect(find.byKey(const ValueKey('settings-group-page-account')), findsOneWidget);
       expect(router.canPop(), isFalse);
-      await tester.tap(find.text(_en.settingsProfileTitle));
+      await tester.tap(find.byKey(const Key('sign-in-methods-tile')));
       await tester.pumpAndSettle();
-      expect(find.text('Profile body'), findsOneWidget);
+      expect(find.text('Sign-in body'), findsOneWidget);
       expect(_menu, findsOneWidget);
     });
 
     testWidgets('the open row is marked selected, a group\'s row for the pages it holds', (tester) async {
       for (final (start, title) in [
-        ('/appearance', _en.appearanceTitle),
-        ('/settings/connections', _en.settingsGroupConnections),
-        ('/github-connect?from=settings', _en.settingsGroupConnections),
+        ('/appearance', _en.settingsAppearanceLanguageTitle),
+        ('/settings/apps', _en.settingsAppsTitle),
+        ('/github-connect?from=settings', _en.settingsAppsTitle),
       ]) {
         await _size(tester, 1280);
         await tester.pumpWidget(_shellApp(_shell(isWeb: true, start: start)));
@@ -180,7 +188,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final menuX = tester.getCenter(find.text(_ar.settingsGroupWorkspace)).dx;
+      final menuX = tester.getCenter(find.text(_ar.permTitle)).dx;
       final pageX = tester.getCenter(find.text('Profile body')).dx;
       expect(menuX, greaterThan(pageX));
     });

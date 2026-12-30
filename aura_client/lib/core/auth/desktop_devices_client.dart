@@ -19,6 +19,7 @@ class DesktopDevice {
     this.name,
     this.createdAt,
     this.current = false,
+    this.linkId,
   });
 
   final String deviceId;
@@ -29,12 +30,17 @@ class DesktopDevice {
   /// Whether the token this list was fetched with belongs to this very device.
   final bool current;
 
+  /// The remote-control link of the computer this sign-in is on, when the server knows it: the
+  /// Computers page shows that computer once.
+  final String? linkId;
+
   factory DesktopDevice.fromJson(Map<String, dynamic> json) => DesktopDevice(
         deviceId: json['device_id'] as String,
         kind: (json['kind'] as String?) ?? 'unknown',
         name: json['name'] as String?,
         createdAt: json['created_at'] is String ? DateTime.tryParse(json['created_at'] as String) : null,
         current: json['current'] == true,
+        linkId: json['link_id'] is String ? json['link_id'] as String : null,
       );
 }
 

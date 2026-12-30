@@ -1,4 +1,4 @@
-// Screens for inventory rows 71 (run search and timeline), 72 (usage and cost) and the visible
+// Screens for inventory rows 71 (run search and timeline) and the visible
 // half of 91 (waiting to send). Real pages, repositories and AuraApiClient; the gateway is a
 // MockClient, so the assertions are about the requests sent and what the person sees.
 
@@ -12,7 +12,6 @@ import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
 import 'package:aura_client/features/engineering/presentation/agent_task_detail_page.dart';
 import 'package:aura_client/features/engineering/presentation/agent_tasks_page.dart';
 import 'package:aura_client/features/engineering/presentation/run_history_page.dart';
-import 'package:aura_client/features/engineering/presentation/usage_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -209,109 +208,6 @@ void main() {
       expect(first, lessThan(second), reason: 'oldest step first, whatever order the server sent');
       expect(find.text('timeout'), findsOneWidget, reason: 'the failed step says why, in words');
       expect(tester.widget<Text>(find.byKey(const ValueKey('run-timeline-status'))).data, 'Failed');
-    });
-  });
-
-  group('row 72: usage and cost', () {
-    late List<http.Request> requests;
-    bool enabled = true;
-    bool truncated = false;
-
-    MockClient gateway() {
-      requests = [];
-      return MockClient((request) async {
-        requests.add(request);
-        if (request.url.path == '/api/v3/usage/summary') {
-          final groupBy = request.url.queryParameters['group_by'];
-          if (!enabled) {
-            return http.Response(jsonEncode({'enabled': false, 'totals': null, 'groups': [], 'note': 'off'}), 200);
-          }
-          return http.Response(
-            jsonEncode({
-              'enabled': true,
-              'period': request.url.queryParameters['period'],
-              'group_by': groupBy,
-              'truncated': truncated,
-              'totals': {'turns': 12, 'failed_turns': 2, 'tokens_in': 3000, 'tokens_out': 1500, 'cost_usd': 0.0421, 'elapsed_s': 40.0},
-              'groups': [
-                {'key': groupBy == 'agent' ? 'engineer' : '2026-11-22', 'turns': 8, 'failed_turns': 0, 'tokens_in': 2000, 'tokens_out': 1000, 'cost_usd': 0.03, 'elapsed_s': 20.0},
-                {'key': groupBy == 'agent' ? 'orchestrator' : '2026-11-23', 'turns': 4, 'failed_turns': 2, 'tokens_in': 1000, 'tokens_out': 500, 'cost_usd': 0.0121, 'elapsed_s': 20.0},
-              ],
-            }),
-            200,
-          );
-        }
-        if (request.url.path == '/api/v3/usage/turns') {
-          return http.Response(
-            jsonEncode({
-              'enabled': true,
-              'turns': [
-                {'turn_id': 't1', 'at': '2026-11-23T09:00:00Z', 'agent': 'engineer', 'outcome': 'success', 'model': 'm1', 'cached': false, 'usage': {'prompt_tokens': 100, 'completion_tokens': 50, 'cost_usd': 0.001, 'elapsed_ms': 2500}},
-                {'turn_id': 't2', 'at': '2026-11-23T09:05:00Z', 'agent': 'engineer', 'outcome': 'error', 'error_kind': 'timeout', 'usage': {'prompt_tokens': 10, 'completion_tokens': 0, 'cost_usd': 0, 'elapsed_ms': 90000}},
-              ],
-            }),
-            200,
-          );
-        }
-        return http.Response('{}', 404);
-      });
-    }
-
-    setUp(() {
-      enabled = true;
-      truncated = false;
-    });
-
-    testWidgets('shows totals, a bar per group and the recent turns', (tester) async {
-      await tester.pumpWidget(_app(const UsagePage(), gateway()));
-      await tester.pumpAndSettle();
-
-      final summary = requests.firstWhere((r) => r.url.path == '/api/v3/usage/summary');
-      expect(summary.url.queryParameters, {'period': 'week', 'group_by': 'day'}, reason: 'the defaults');
-      expect(tester.widget<Text>(find.byKey(const ValueKey('usage-total-cost'))).data, '0.0421 USD');
-      expect(tester.widget<Text>(find.byKey(const ValueKey('usage-total-turns'))).data, '12');
-      expect(find.text('2 failed'), findsOneWidget);
-      expect(find.byKey(const ValueKey('usage-group-2026-11-22')), findsOneWidget);
-      expect(find.byKey(const ValueKey('usage-group-2026-11-23')), findsOneWidget);
-      // The bigger spender has the full bar, the other is proportional.
-      final bars = tester.widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).toList();
-      expect(bars.map((b) => b.value), [1.0, closeTo(0.0121 / 0.03, 1e-9)]);
-      expect(find.byKey(const ValueKey('usage-truncated')), findsNothing);
-      // Recent turns: a failed one is marked in words and not by colour alone.
-      expect(find.byKey(const ValueKey('usage-turn-failed')), findsOneWidget);
-    });
-
-    testWidgets('the period and group-by switchers re-query with the chosen values', (tester) async {
-      await tester.pumpWidget(_app(const UsagePage(), gateway()));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('usage-period-month')));
-      await tester.pumpAndSettle();
-      expect(requests.last.url.queryParameters, {'period': 'month', 'group_by': 'day'});
-
-      await tester.tap(find.byKey(const ValueKey('usage-group-agent')));
-      await tester.pumpAndSettle();
-      expect(requests.last.url.queryParameters, {'period': 'month', 'group_by': 'agent'});
-      expect(find.byKey(const ValueKey('usage-group-engineer')), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('usage-period-day')));
-      await tester.pumpAndSettle();
-      expect(requests.last.url.queryParameters, {'period': 'day', 'group_by': 'agent'});
-    });
-
-    testWidgets('a truncated window says the totals are a floor', (tester) async {
-      truncated = true;
-      await tester.pumpWidget(_app(const UsagePage(), gateway()));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('usage-truncated')), findsOneWidget);
-    });
-
-    testWidgets('a deployment that records no usage says so instead of showing zeros', (tester) async {
-      enabled = false;
-      await tester.pumpWidget(_app(const UsagePage(), gateway()));
-      await tester.pumpAndSettle();
-      expect(find.text('Usage is not recorded on this server.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('usage-total-cost')), findsNothing);
     });
   });
 

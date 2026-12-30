@@ -39,10 +39,10 @@ class WebDaemonNotice extends StatelessWidget {
             message: phone ? l10n.phoneDaemonUnavailableMessage : l10n.webDaemonUnavailableMessage,
             actionLabel: installer.isEmpty ? l10n.webManageDevices : l10n.webGetDesktopApp,
             onAction: installer.isEmpty
-                ? () => context.push('/desktop-devices')
+                ? () => context.push('/engineer-remote-control')
                 : () => launchUrl(Uri.parse(installer), webOnlyWindowName: '_self'),
             secondaryActionLabel: installer.isEmpty ? null : l10n.webManageDevices,
-            onSecondaryAction: installer.isEmpty ? null : () => context.push('/desktop-devices'),
+            onSecondaryAction: installer.isEmpty ? null : () => context.push('/engineer-remote-control'),
           ),
         ),
       ),

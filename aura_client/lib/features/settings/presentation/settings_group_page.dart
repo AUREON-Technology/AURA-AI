@@ -10,19 +10,20 @@ import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/routing/router.dart' show ShellLayout;
 import 'package:aura_client/core/update/app_build_info.dart';
 import 'package:aura_client/core/update/presentation/app_updates_card.dart';
+import 'package:aura_client/features/account/presentation/account_sections.dart';
 import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
-import 'package:aura_client/features/engineering/presentation/cloud_consent_tile.dart';
-import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
-import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
+import 'package:aura_client/features/auth/presentation/verify_email_banner.dart';
+import 'package:aura_client/features/workspaces/presentation/create_team_dialog.dart';
+import 'package:aura_client/features/workspaces/presentation/workspace_providers.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import 'personalization_page.dart';
 import 'settings_groups.dart';
 import 'settings_rows.dart';
 
-/// One of Settings' groups (`/settings/<group>`): the rows the group holds, each opening the page
-/// it always opened. Every page the long Settings list had is still one tap from a group, apart
-/// from those that moved to the Inbox, Plan, Library and Code.
+/// One of Settings' pages of rows (`/settings/<group>`): Account, Personalization, Connected apps
+/// or Help.
 class SettingsGroupPage extends ConsumerWidget {
   const SettingsGroupPage({super.key, required this.group});
 
@@ -40,16 +41,16 @@ class SettingsGroupPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (group == SettingsGroup.personalization) return const PersonalizationPage();
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final title = group == SettingsGroup.account ? l10n.settingsSectionAccount : group.title(l10n);
     return AuraListTileStyle(
       child: Scaffold(
         backgroundColor: palette.background,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          title: Text(title, style: Theme.of(context).textTheme.headlineMedium),
+          title: Text(group.title(l10n), style: Theme.of(context).textTheme.headlineMedium),
         ),
         body: AuraReadableWidth(
           enabled: true,
@@ -75,57 +76,46 @@ class SettingsGroupPage extends ConsumerWidget {
         );
     switch (group) {
       case SettingsGroup.account:
+        // Someone with a team has the Team row in Settings; anyone else can start one here.
+        final noTeam = ref.watch(workspacesListProvider).value?.every((ws) => !ws.isTeam) ?? false;
         return [
-          _card([
-            tile('/profile', Icons.person_outline, l10n.settingsProfileTitle, subtitle: l10n.settingsProfileSubtitle),
-            if (settingsRouted('/sign-in-methods'))
-              tile('/sign-in-methods', Icons.key_outlined, l10n.signInMethodsTitle,
-                  subtitle: l10n.signInMethodsSubtitle, key: const Key('sign-in-methods-tile')),
-            if (settingsRouted('/two-step'))
-              tile('/two-step', Icons.verified_user_outlined, l10n.twoStepTitle, key: const Key('two-step-tile')),
-            if (settingsRouted('/permissions'))
-              tile('/permissions', Icons.rule_outlined, l10n.permTitle,
-                  subtitle: l10n.permTileSubtitle, key: const Key('permissions-tile')),
+          const VerifyEmailBanner(),
+          const AccountDetailsCard(),
+          const SizedBox(height: AuraSpacing.lg),
+          settingsCard([
+            // Two-step verification is on that page.
+            tile('/sign-in-methods', Icons.key_outlined, l10n.signInMethodsTitle,
+                subtitle: l10n.settingsSignInSubtitle, key: const Key('sign-in-methods-tile')),
             // Only where the phone has a fingerprint, a face or a passcode to ask for.
             if (ref.watch(appLockSupportedProvider).value ?? false) const AppLockTile(),
-            const DeleteAccountTile(),
+            if (noTeam)
+              AuraListTile(
+                key: const Key('create-team-tile'),
+                icon: Icons.groups_outlined,
+                title: l10n.workspaceCreateTeam,
+                onTap: () => unawaited(showCreateTeamDialog(context, ref)),
+              ),
           ]),
-          const SizedBox(height: AuraSpacing.xl),
-          // Sign out lives here (and on the profile page), not on Tasks any more.
-          const SettingsSignOutButton(),
+          const SizedBox(height: AuraSpacing.lg),
+          const AccountDataCard(),
+          const SizedBox(height: AuraSpacing.lg),
+          settingsCard(const [DeleteAccountTile()]),
         ];
-      case SettingsGroup.workspace:
+      case SettingsGroup.personalization:
+        return const [];
+      case SettingsGroup.apps:
         return [
-          _card([
-            // Team chats shows only while a team is active, so the two share one row's place.
-            const Column(children: [WorkspaceTile(), TeamChatsTile()]),
-            tile('/plan', Icons.workspace_premium_outlined, l10n.planTitle, key: const Key('plan-tile')),
-            if (settingsRouted('/usage'))
-              tile('/usage', Icons.data_usage_outlined, l10n.settingsCodeUsageTitle,
-                  key: const Key('code-usage-tile'), code: true),
-            if (settingsRouted('/analytics'))
-              tile('/analytics', Icons.phone_iphone_outlined, l10n.settingsUsageTitle,
-                  subtitle: l10n.settingsUsageSubtitle),
-          ]),
-        ];
-      case SettingsGroup.connections:
-        return [
-          _card([
-            if (settingsRouted('/engineer-remote-control'))
-              tile('/engineer-remote-control', Icons.settings_remote_outlined, l10n.engineerRcTitle,
-                  subtitle: l10n.engineerRcDesktops, key: const Key('remote-control-tile'), code: true),
-            if (settingsRouted('/desktop-devices'))
-              tile('/desktop-devices', Icons.devices_outlined, l10n.devicesTitle, subtitle: l10n.settingsDevicesSubtitle),
+          settingsCard([
+            tile('/engineer-remote-control', Icons.computer_outlined, l10n.computersTitle,
+                subtitle: l10n.computersSubtitle, key: const Key('computers-tile'), code: true),
             // On a phone or in a browser the page only says that it cannot be done there.
-            if (localDaemonAvailable() && settingsRouted('/engineer-daemon'))
+            if (localDaemonAvailable())
               tile('/engineer-daemon', Icons.memory_outlined, l10n.engineerMenuDaemon,
                   key: const Key('daemon-tile'), code: true),
-            if (settingsRouted('/github-connect'))
-              tile('/github-connect', Icons.hub_outlined, l10n.settingsGithubTitle,
-                  subtitle: l10n.settingsGithubSubtitle, key: const Key('github-tile'), code: true),
-            if (settingsRouted('/automations'))
-              tile('/automations', Icons.bolt_outlined, l10n.settingsAutomationsTitle,
-                  subtitle: l10n.settingsAutomationsSubtitle, key: const Key('automations-tile')),
+            tile('/github-connect', Icons.hub_outlined, l10n.settingsGithubTitle,
+                subtitle: l10n.settingsGithubSubtitle, key: const Key('github-tile'), code: true),
+            tile('/automations', Icons.bolt_outlined, l10n.settingsAutomationsTitle,
+                subtitle: l10n.settingsAutomationsSubtitle, key: const Key('automations-tile')),
             // A release build has one server to offer, so no picker (see
             // BackendUrlSettings.selectableEnvironments).
             if (BackendUrlSettings.offersEnvironmentChoice)
@@ -133,30 +123,12 @@ class SettingsGroupPage extends ConsumerWidget {
                   subtitle: l10n.settingsServerEnvironmentSubtitle),
           ]),
         ];
-      case SettingsGroup.code:
-        return [
-          _card([
-            if (settingsRouted('/engineer-preferences'))
-              tile('/engineer-preferences', Icons.rule_outlined, l10n.engineerPrefsTitle,
-                  subtitle: l10n.settingsEngineerPrefsSubtitle, key: const Key('engineer-preferences-tile'), code: true),
-            if (settingsRouted('/engineer-notifications'))
-              tile('/engineer-notifications', Icons.notifications_outlined, l10n.settingsCodeNotifications,
-                  key: const Key('engineer-notifications-tile'), code: true),
-            const EngineerConsentTile(),
-            if (ref.watch(cloudConsentGivenProvider)) const CloudConsentTile(),
-          ]),
-        ];
       case SettingsGroup.help:
         return [
-          _card([
-            if (settingsRouted('/feedback'))
-              tile('/feedback', Icons.rate_review_outlined, l10n.feedbackTitle, subtitle: l10n.settingsFeedbackSubtitle),
-            if (settingsRouted('/models'))
-              tile('/models', Icons.cloud_outlined, l10n.engineStatusTitle, subtitle: l10n.settingsEngineStatusSubtitle),
-          ]),
+          // How to reach us, then the terms, privacy and refund policies (the stores and Fawry ask
+          // for them in the app). Each opens in the browser.
+          settingsCard(settingsLegalRows(context, ref, contact: true)),
           const SizedBox(height: AuraSpacing.xl),
-          // The terms, privacy and refund policies (the stores and Fawry ask for them in the app).
-          ...settingsSection(l10n.settingsSectionLegal, settingsLegalRows(context, ref)),
           // "Later" on an update says it waits in Settings: this is the place. An iPhone and the web,
           // which update elsewhere, show the version alone.
           AuraSectionLabel(showsAppUpdates ? l10n.updatesTitle : l10n.updatesVersionLabel),
@@ -167,19 +139,6 @@ class SettingsGroupPage extends ConsumerWidget {
         ];
     }
   }
-
-  /// A card of rows with a hairline between them.
-  Widget _card(List<Widget> rows) => AuraCard(
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            for (final (i, row) in rows.indexed) ...[
-              if (i > 0) const SettingsRowDivider(),
-              row,
-            ],
-          ],
-        ),
-      );
 }
 
 /// The version of an app that does not update itself from here.

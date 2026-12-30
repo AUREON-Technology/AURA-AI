@@ -46,9 +46,12 @@ from ..domain.remote import (
     format_key, generate_key, normalize_key, valid_client_id,
 )
 from ..domain.remote import KEY_ALPHABET  # noqa: E402  (re-exported)
+from ..observability.logging import get_logger
 
 #: A ``step`` event's id: the chat stream's step ids (``vision``, ``s1``, a uuid) fit it.
 _STEP_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+
+logger = get_logger("api.v3.remote_control")
 
 __all__ = ["register_remote_ops", "normalize_key", "KEY_ALPHABET"]
 
@@ -226,6 +229,20 @@ def register_remote_ops(
         await store().save_link(updated)
         return updated
 
+    async def note_computer(caller: Any, link: DeviceLink) -> None:
+        """Tell the device registry that the desktop app making this call is ``link``'s computer.
+        The device id is a signed claim of its own token, so nothing in the request names it. Only
+        a label for the person's list of computers: a failure is never the caller's problem."""
+        noter = getattr(container, "device_link_noter", None)
+        device_id = getattr(caller, "device_id", None)
+        if noter is None or not device_id or getattr(caller, "origin", None) != "desktop":
+            return
+        try:
+            # The registry's Redis client is synchronous.
+            await asyncio.to_thread(noter, owner_of(caller), device_id, link.link_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("could not note a computer's remote-control link", extra={"error": type(exc).__name__})
+
     async def require_phone_active(link: DeviceLink) -> None:
         if link.status(now()) == LINK_IDLE:
             raise LinkIdleError("this link went idle; reconnect it to continue", details={"link_id": link.link_id})
@@ -307,6 +324,7 @@ def register_remote_ops(
         if link is None:
             await store().note_failed_accept(owner, at)
             raise HTTPException(status_code=400, detail="Key is invalid, expired, or already used.")
+        await note_computer(caller, link)
         return JSONResponse(content={"link_id": link.link_id, "phone_name": link.phone_name})
 
     # -- links ---------------------------------------------------------------------------
@@ -366,6 +384,8 @@ def register_remote_ops(
         link = await link_or_404(owner_of(caller), link_id)
         if payload.side == "phone" and link.status(now()) == LINK_IDLE:
             return JSONResponse(content={"status": LINK_IDLE, "idle_timeout_minutes": link.idle_timeout_minutes})
+        if payload.side == "desktop":
+            await note_computer(caller, link)
         link = await touch(link, side=payload.side)
         return JSONResponse(content={"status": link.status(now()), "idle_timeout_minutes": link.idle_timeout_minutes})
 

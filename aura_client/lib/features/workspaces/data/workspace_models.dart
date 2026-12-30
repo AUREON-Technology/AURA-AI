@@ -139,9 +139,19 @@ class PlanOffer {
     this.minSeats = 1,
     this.maxSeats,
     this.workspaceKinds = const [],
+    this.messagesPerDay,
+    this.messagesPerMonth,
+    this.cloudSessions,
   });
 
   final String id;
+
+  /// What the plan allows, for the comparison. 0: no limit of that kind. Null from an older server.
+  final int? messagesPerDay;
+  final int? messagesPerMonth;
+
+  /// Whether the plan includes code sessions in the cloud. Null from an older server.
+  final bool? cloudSessions;
 
   /// VAT-inclusive, per seat when [pricePerSeat]. Null while billing is off or the plan is not sold.
   final int? pricePiastres;
@@ -168,6 +178,9 @@ class PlanOffer {
         workspaceKinds: [
           for (final k in json['workspace_kinds'] is List ? json['workspace_kinds'] as List : const []) '$k',
         ],
+        messagesPerDay: json['messages_per_day'] == null ? null : _int(json['messages_per_day']),
+        messagesPerMonth: json['messages_per_month'] == null ? null : _int(json['messages_per_month']),
+        cloudSessions: json['cloud_sessions'] is bool ? json['cloud_sessions'] as bool : null,
       );
 }
 

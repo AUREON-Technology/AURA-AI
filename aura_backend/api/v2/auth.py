@@ -155,6 +155,9 @@ class DesktopDevice(BaseModel):
     kind: str
     created_at: str | None = None
     current: bool = False
+    #: The remote-control link of the computer this device is on (``GET /api/v3/remote/desktops``),
+    #: when known: Settings shows that computer once.
+    link_id: str | None = None
 
 
 class DesktopDevicesResponse(BaseModel):

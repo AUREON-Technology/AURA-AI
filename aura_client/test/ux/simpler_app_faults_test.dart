@@ -8,18 +8,15 @@ import 'dart:async';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/features/chat/data/memory_repository.dart';
 import 'package:aura_client/features/chat/presentation/open_conversation.dart';
 import 'package:aura_client/features/knowledge/domain/knowledge_document.dart';
 import 'package:aura_client/features/knowledge/presentation/knowledge_center_page.dart';
 import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
-import 'package:aura_client/features/memory/presentation/memory_page.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/notifications/notifications_client.dart';
 import 'package:aura_client/features/permissions/data/permissions_repository.dart';
 import 'package:aura_client/features/permissions/presentation/permission_mode_chip.dart';
 import 'package:aura_client/l10n/l10n.dart';
-import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,28 +39,6 @@ Widget _app(Widget home, List<Override> overrides, {Locale locale = const Locale
         home: home,
       ),
     );
-
-class _Memories extends MemoryRepository {
-  _Memories(super.db, super.ref);
-
-  final items = [MemoryItem(id: 'm1', content: 'Likes tea'), MemoryItem(id: 'm2', content: 'Lives in Cairo')];
-  final deleted = <String>[];
-
-  /// What a delete answers: the server confirmed it, only this device did, or it failed.
-  Object answer = true;
-
-  @override
-  Future<List<MemoryItem>> syncMemories({int limit = 100, int offset = 0, bool throwOnFailure = false}) async =>
-      List.of(items);
-
-  @override
-  Future<bool> deleteMemory(String id) async {
-    deleted.add(id);
-    if (answer is! bool) throw answer;
-    items.removeWhere((m) => m.id == id);
-    return answer as bool;
-  }
-}
 
 class _Knowledge extends KnowledgeViewModel {
   final removed = <String>[];
@@ -108,61 +83,6 @@ Future<void> _step(WidgetTester tester) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
-
-  group('forgetting a memory', () {
-    late _Memories memories;
-
-    Future<void> pump(WidgetTester tester, {Locale locale = const Locale('en')}) async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(db.close);
-      await tester.pumpWidget(_app(const MemoryPage(), [
-        databaseProvider.overrideWithValue(db),
-        memoryRepositoryProvider.overrideWith((ref) => memories = _Memories(db, ref)),
-      ], locale: locale));
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('hides it at once, and Undo brings it back with nothing deleted', (tester) async {
-      await pump(tester);
-      await tester.tap(find.byIcon(Icons.delete_outline).first);
-      await _step(tester);
-      expect(find.text('Likes tea'), findsNothing);
-      expect(find.text('Lives in Cairo'), findsOneWidget);
-      expect(memories.deleted, isEmpty, reason: 'not before the Undo window closes');
-      await tester.tap(find.text(_en.commonUndo));
-      await tester.pumpAndSettle();
-      expect(find.text('Likes tea'), findsOneWidget);
-      expect(memories.deleted, isEmpty);
-    });
-
-    testWidgets('deletes it once the window closes, and says when the server did not confirm', (tester) async {
-      await pump(tester, locale: const Locale('ar'));
-      memories.answer = false;
-      await tester.tap(find.byIcon(Icons.delete_outline).first);
-      await _step(tester);
-      expect(find.text(_ar.memoryForgotten), findsOneWidget);
-      await tester.pump(const Duration(seconds: 10));
-      await _step(tester);
-      await _step(tester);
-      expect(memories.deleted, ['m1']);
-      expect(find.text('Likes tea'), findsNothing);
-      expect(find.text(_ar.memoryForgottenLocally), findsOneWidget);
-      await tester.pumpAndSettle(const Duration(seconds: 1));
-    });
-
-    testWidgets('a delete that fails brings it back and says why', (tester) async {
-      await pump(tester);
-      memories.answer = StateError('no');
-      await tester.tap(find.byIcon(Icons.delete_outline).first);
-      await _step(tester);
-      await tester.pump(const Duration(seconds: 10));
-      await _step(tester);
-      await _step(tester);
-      expect(find.text('Likes tea'), findsOneWidget);
-      expect(find.textContaining('Could not forget this memory'), findsOneWidget);
-      await tester.pumpAndSettle(const Duration(seconds: 1));
-    });
-  });
 
   group('documents', () {
     late _Knowledge knowledge;

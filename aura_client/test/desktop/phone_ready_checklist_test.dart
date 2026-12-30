@@ -291,9 +291,9 @@ void main() {
     expect(find.byType(PhoneReadyChecklist), findsOneWidget);
     expect(done(tester, 'control'), isFalse);
     // The directions name what the phone really shows.
-    expect(l10n.ideRemoteIntro, allOf(contains(l10n.sideMenuCode), contains(l10n.codeGetPairCode)));
+    expect(l10n.ideRemoteIntro, allOf(contains(l10n.sideMenuSettings), contains(l10n.computersTitle), contains(l10n.codeGetPairCode)));
     final ar = lookupAppLocalizations(const Locale('ar'));
-    expect(ar.ideRemoteIntro, allOf(contains(ar.sideMenuCode), contains(ar.codeGetPairCode)));
+    expect(ar.ideRemoteIntro, allOf(contains(ar.sideMenuSettings), contains(ar.computersTitle), contains(ar.codeGetPairCode)));
     await unmount(tester);
   });
 

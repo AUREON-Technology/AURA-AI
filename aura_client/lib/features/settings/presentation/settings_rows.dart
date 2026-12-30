@@ -36,23 +36,14 @@ bool settingsRouted(String path) => isReachableRoute(path, desktop: isDesktopIde
 List<Widget> settingsSection(String title, List<Widget> rows) => [
   if (rows.isNotEmpty) ...[
     AuraSectionLabel(title),
-    AuraCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (final (i, row) in rows.indexed) ...[
-            if (i > 0) const SettingsRowDivider(),
-            row,
-          ],
-        ],
-      ),
-    ),
+    settingsCard(rows),
     const SizedBox(height: AuraSpacing.xl),
   ],
 ];
 
-/// A row for each legal page this build links (all three by default: the live policy page).
-List<Widget> settingsLegalRows(BuildContext context, WidgetRef ref) {
+/// A row for each legal page this build links (all three by default: the live policy page), and with
+/// [contact], how to reach the people behind AURA first.
+List<Widget> settingsLegalRows(BuildContext context, WidgetRef ref, {bool contact = false}) {
   final l10n = context.l10n;
   final links = ref.watch(legalLinksProvider);
   final palette = AuraPalette.of(context);
@@ -64,31 +55,45 @@ List<Widget> settingsLegalRows(BuildContext context, WidgetRef ref) {
         onTap: () => openLegalPage(context, ref.read(legalPageLauncherProvider), uri),
       );
   return [
+    if (contact && links.contact != null)
+      row('contact', Icons.support_agent_outlined, l10n.settingsContactUs, links.contact!),
     if (links.terms != null) row('terms', Icons.description_outlined, l10n.legalTerms, links.terms!),
     if (links.privacy != null) row('privacy', Icons.privacy_tip_outlined, l10n.legalPrivacy, links.privacy!),
     if (links.refund != null) row('refund', Icons.receipt_long_outlined, l10n.legalRefund, links.refund!),
   ];
 }
 
-/// The person's initial, name and a line under it ("Edit profile", or what the Account group
-/// holds) at the top of Settings; opens the profile page or the Account group.
+/// A card of rows with a hairline between them.
+Widget settingsCard(List<Widget> rows) => AuraCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (final (i, row) in rows.indexed) ...[
+            if (i > 0) const SettingsRowDivider(),
+            row,
+          ],
+        ],
+      ),
+    );
+
+/// The person's initial, name and email at the top of Settings; opens Account.
 class SettingsProfileHeader extends ConsumerWidget {
-  const SettingsProfileHeader({super.key, required this.selected, required this.onTap, this.subtitle});
+  const SettingsProfileHeader({super.key, required this.selected, required this.onTap});
 
   final bool selected;
   final VoidCallback onTap;
-
-  /// The line under the name; "Edit profile" when null.
-  final String? subtitle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     // With no name to show (still loading, or a profile without one) the header reads just
-    // "Edit profile", so the Account section's Profile row is not named twice.
-    final name = profileDisplayName(ref.watch(authProvider).value, fallback: '');
-    final subtitle = this.subtitle ?? l10n.settingsEditProfile;
+    // "Edit profile".
+    final profile = ref.watch(authProvider).value;
+    final name = profileDisplayName(profile, fallback: '');
+    final email = profile?.email ?? '';
+    // Someone with no name is shown by their email, so it is not written twice.
+    final subtitle = email.isNotEmpty && email != name ? email : l10n.settingsEditProfile;
     final radius = BorderRadius.circular(AuraRadius.lg);
     return Semantics(
       button: true,
@@ -166,6 +171,32 @@ class SettingsSignOutButton extends ConsumerWidget {
         },
         icon: const Icon(Icons.logout, size: 20),
         label: Text(context.l10n.signOut),
+      ),
+    );
+  }
+}
+
+/// Sign out as the last row of Settings' list, in the danger colour; asks first, as
+/// [SettingsSignOutButton] does.
+class SettingsSignOutRow extends ConsumerWidget {
+  const SettingsSignOutRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final danger = AuraPalette.of(context).danger;
+    final title = Theme.of(context).textTheme.titleSmall?.copyWith(color: danger);
+    return Theme(
+      data: Theme.of(context).copyWith(textTheme: Theme.of(context).textTheme.copyWith(titleSmall: title)),
+      child: AuraListTile(
+        key: const ValueKey('settings-sign-out'),
+        icon: Icons.logout,
+        iconColor: danger,
+        title: context.l10n.signOut,
+        trailing: const SizedBox.shrink(),
+        onTap: () async {
+          final signedOut = await confirmAndSignOut(context, ref);
+          if (signedOut && context.mounted) context.go('/login');
+        },
       ),
     );
   }

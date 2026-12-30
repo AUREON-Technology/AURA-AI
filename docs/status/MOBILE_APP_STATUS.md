@@ -8,7 +8,7 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (one status for your computer; simpler app screens, steps 1 to 3; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (one status for your computer; simpler app screens, steps 1 to 4; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
 
 ## Update 2026-12-30 (one status for your computer, branch `claude/computer-one-status`, draft PR)
 
@@ -20,7 +20,17 @@ English and Arabic, not tried on a device. No server change; phones need a new a
 - A computer that is not ready no longer turns into "No code" by itself.
 - Cloud sessions are named from their first message.
 
-## Update 2026-12-30 (simpler app screens, step 3: one box, branch `claude/simpler-app-3-box`, draft PR)
+## Update 2026-12-30 (simpler app screens, step 4: Settings in eight rows, branch `claude/simpler-app-4-settings`, draft PR)
+
+Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
+English and Arabic, not tried on a device. Needs a new app build on phones. No new package.
+
+- Settings is the name (Account) and eight rows, with Sign out last. A Team row shows to someone with a team.
+- Plan and usage, Permissions and Computers each take the place of two or three pages. Personalization holds the memory
+  switch, the memories as sentences, and Skills. Old addresses open the page that took over.
+- `CONTACT_URL` sets where Contact us goes.
+
+## Update 2026-12-30 (simpler app screens, step 3: one box, branch `claude/simpler-app-3-box`, #680, merged)
 
 Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
 English and Arabic, not tried on a device. Needs a new app build on phones, which gains the package `image_picker`.
@@ -30,7 +40,7 @@ English and Arabic, not tried on a device. Needs a new app build on phones, whic
 - The first screen is one question with four short starts. A started chat has its own name on top.
 - The context meter shows from 80 percent. The tools switch and the plan are left to Code.
 
-## Update 2026-12-30 (simpler app screens, step 2: one menu, branch `claude/simpler-app-2-menu`, draft PR)
+## Update 2026-12-30 (simpler app screens, step 2: one menu, branch `claude/simpler-app-2-menu`, #678, merged)
 
 Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
 English and Arabic, not tried on a device. App and web only; needs a new app build on phones.

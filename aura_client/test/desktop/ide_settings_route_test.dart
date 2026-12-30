@@ -48,14 +48,13 @@ void main() {
 
   /// Rows of You whose screens the desktop build does not route.
   List<String> mobileOnlyRows() => [
-        l10n.devicesTitle,
+        l10n.computersTitle,
         l10n.knowledgeTitle,
-        l10n.memoryTitle,
+        l10n.settingsPersonalizationTitle,
         l10n.settingsAutomationsTitle,
         l10n.customAgentsTitle,
         l10n.feedbackTitle,
         l10n.engineStatusTitle,
-        l10n.settingsUsageTitle,
       ];
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
@@ -172,8 +171,6 @@ void main() {
       for (final title in mobileOnlyRows()) {
         expect(find.text(title), findsNothing, reason: title);
       }
-      // A section that would now be empty is gone with its heading.
-      expect(find.text(l10n.settingsSectionSystem.toUpperCase()), findsNothing);
       // "Your AURA" keeps the one page the desktop build routes there: the Tools list (UX-TL-03).
       expect(find.text(l10n.settingsSectionYourAura.toUpperCase()), findsOneWidget);
       expect(find.text(l10n.toolsTitle), findsOneWidget);
@@ -219,21 +216,20 @@ void main() {
     });
   });
 
-  testWidgets('mobile keeps every one of those pages: in a Settings group or a Library tab', (tester) async {
+  testWidgets('mobile keeps every one of those pages: under Settings or in a Library tab', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: const Size(700, 3000), (router, container) async {
       router.go('/you');
       await settle(tester);
       expect(find.byType(FloatingActionButton), findsNothing);
 
-      // Since the simpler app layout (2026-12-13) Settings is six rows, each group a page.
+      // Since the simpler app's step 4 (2026-12-30) Settings is eight rows, some a page of rows.
       final where = <String, String>{
-        l10n.devicesTitle: '/settings/connections',
-        l10n.settingsAutomationsTitle: '/settings/connections',
-        l10n.settingsGithubTitle: '/settings/connections',
-        l10n.feedbackTitle: '/settings/help',
-        l10n.engineStatusTitle: '/settings/help',
-        l10n.settingsUsageTitle: '/settings/workspace',
-        l10n.memoryTitle: '/library',
+        l10n.computersTitle: '/settings/apps',
+        l10n.settingsAutomationsTitle: '/settings/apps',
+        l10n.settingsGithubTitle: '/settings/apps',
+        l10n.feedbackTitle: '/feedback',
+        l10n.engineStatusTitle: '/models',
+        l10n.personalizationRemembers.toUpperCase(): '/settings/personalization',
         l10n.knowledgeTitle: '/library',
         l10n.libraryTabAgents: '/library',
       };

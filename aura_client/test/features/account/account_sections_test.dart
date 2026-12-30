@@ -10,6 +10,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/account/presentation/account_sections.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
+import 'package:aura_client/features/workspaces/presentation/plan_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,16 +57,13 @@ class _FakeAccount implements AccountClient {
   Future<AccountProfile> profile() async => current;
 
   @override
-  Future<AccountProfile> updateProfile({String? displayName, String? language, String? timezone}) async {
-    patches.add({'display_name': displayName, 'language': language, 'timezone': timezone});
-    if (timezone == 'Mars/Base') {
-      throw const AuraApiError(error: 'invalid_field', message: 'invalid_field', retryable: false, statusCode: 422);
-    }
+  Future<AccountProfile> updateProfile({required String displayName}) async {
+    patches.add({'display_name': displayName});
     current = AccountProfile(
       id: current.id,
-      displayName: displayName ?? current.displayName,
-      language: language ?? current.language,
-      timezone: timezone ?? current.timezone,
+      displayName: displayName,
+      language: current.language,
+      timezone: current.timezone,
       role: current.role,
     );
     return current;
@@ -159,12 +157,15 @@ TextField _field(WidgetTester tester, String key) =>
 
 void main() {
   group('profile', () {
-    testWidgets('loads the server profile and saves only what changed', (tester) async {
+    testWidgets('loads the server profile and saves the name', (tester) async {
       final account = _FakeAccount();
       await _pump(tester, const AccountDetailsCard(), account: account);
 
       expect(_field(tester, 'account-display-name').controller!.text, 'Anas');
-      expect(find.text('Role: User'), findsOneWidget);
+      // No role, language or time zone: the first means nothing to a person, Appearance has the
+      // second, and the phone reports the third.
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.textContaining('Role'), findsNothing);
 
       await tester.enterText(
           find.descendant(of: find.byKey(const Key('account-display-name')), matching: find.byType(TextField)), 'Anas I.');
@@ -173,22 +174,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(account.patches, [
-        {'display_name': 'Anas I.', 'language': null, 'timezone': null},
+        {'display_name': 'Anas I.'},
       ]);
       expect(find.text('Your details are saved.'), findsOneWidget);
-    });
-
-    testWidgets('a time zone the server refuses is named on the field', (tester) async {
-      final account = _FakeAccount();
-      await _pump(tester, const AccountDetailsCard(), account: account);
-
-      await tester.enterText(
-          find.descendant(of: find.byKey(const Key('account-timezone')), matching: find.byType(TextField)), 'Mars/Base');
-      await tester.pump();
-      await tester.tap(find.byKey(const Key('account-save')));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('not a time zone name'), findsOneWidget);
     });
 
     testWidgets('an account without a password is not offered a password change', (tester) async {
@@ -299,21 +287,18 @@ void main() {
   });
 
   group('usage', () {
-    testWidgets('shows the plan, messages, storage, tokens and history', (tester) async {
-      await _pump(tester, const AccountUsageCard(), account: _FakeAccount());
+    testWidgets('shows the plan by name, messages, storage and the share of text used', (tester) async {
+      await _pump(tester, PlanUsageCard.own(_FakeAccount().usageValue), account: _FakeAccount());
 
-      expect(find.text('Plan: free'), findsOneWidget);
-      expect(find.text('Messages: 40 of 100'), findsOneWidget);
+      expect(find.text('Free'), findsOneWidget);
+      expect(find.text('Messages this month: 40 of 100'), findsOneWidget);
       expect(find.text('Storage: 3.0 MB of 1.0 GB'), findsOneWidget);
-      expect(find.text('3456 tokens over 12 replies this month'), findsOneWidget);
-      expect(find.text('Tokens: 150,000 of 200,000'), findsOneWidget);
-      expect(find.text('2026-11'), findsOneWidget);
+      expect(find.text('Text read and written this month: 75% used'), findsOneWidget);
+      expect(find.textContaining('oken'), findsNothing, reason: 'no word a person would have to look up');
+      expect(find.textContaining('Resets on'), findsOneWidget);
     });
 
-    testWidgets('shows this hour and today with their refill times and how an hour shares the day',
-        (tester) async {
-      final account = _FakeAccount()
-        ..usageValue = AccountUsage.fromJson({
+    AccountUsage windows({required int hour, required int day}) => AccountUsage.fromJson({
           'metered': true,
           'period': '2026-12',
           'plan': {'id': 'free'},
@@ -323,13 +308,13 @@ void main() {
             'hour': {
               'period': '2026-12-20T14',
               'resets_at': DateTime(2026, 12, 20, 15).toUtc().toIso8601String(),
-              'messages': {'used': 3, 'allowed': 4},
+              'messages': {'used': hour, 'allowed': 4},
               'tokens': {'used': 11200, 'allowed': 16000},
             },
             'day': {
               'period': '2026-12-20',
               'resets_at': DateTime(2026, 12, 21, 2).toUtc().toIso8601String(),
-              'messages': {'used': 6, 'allowed': 10},
+              'messages': {'used': day, 'allowed': 10},
               'tokens': {'used': 24000, 'allowed': 40000},
             },
             'month': {
@@ -341,47 +326,41 @@ void main() {
             'hour_share_percent': 40,
           },
         }, {'messages': []});
-      await _pump(tester, const AccountUsageCard(), account: account);
-      expect(find.byKey(const Key('usage-window-hour')), findsOneWidget);
-      expect(find.byKey(const Key('usage-window-day')), findsOneWidget);
-      expect(find.text('This hour'), findsOneWidget);
-      expect(find.text('Today'), findsOneWidget);
-      expect(find.text('Messages: 3 of 4'), findsOneWidget);
-      expect(find.text('Messages: 6 of 10'), findsOneWidget);
-      expect(find.text('Tokens: 11,200 of 16,000'), findsOneWidget);
-      expect(find.text('Refills at 3:00 PM'), findsOneWidget);
-      expect(find.byKey(const Key('usage-hour-share-note')), findsOneWidget);
-      expect(find.text('This month'), findsOneWidget);
+
+    testWidgets('shows this hour and today, and when more messages come', (tester) async {
+      await _pump(tester, PlanUsageCard.own(windows(hour: 3, day: 6)), account: _FakeAccount());
+      expect(find.text('Messages this hour: 3 of 4'), findsOneWidget);
+      expect(find.text('Messages today: 6 of 10'), findsOneWidget);
+      expect(find.text('Messages this month: 41 of 150'), findsOneWidget);
+      expect(find.text('Text read and written this hour: 70% used'), findsOneWidget);
+      expect(find.text('Text read and written today: 60% used'), findsOneWidget);
+      expect(find.text('More messages at 2:00 AM'), findsOneWidget);
     });
 
-    testWidgets('coding has its own line where the plan counts it apart', (tester) async {
-      final account = _FakeAccount()
-        ..usageValue = AccountUsage.fromJson({
-          'metered': true, 'period': '2026-12', 'plan': {'id': 'pro'}, 'tokens': {'available': false},
-          'coding_tokens': {'used': 25000, 'allowed': 500000},
-        }, {'messages': []});
-      await _pump(tester, const AccountUsageCard(), account: account);
-      expect(find.text('Coding tokens: 25,000 of 500,000'), findsOneWidget);
+    testWidgets('with the hour used up, more comes at its end; with the day used up, tomorrow', (tester) async {
+      await _pump(tester, PlanUsageCard.own(windows(hour: 4, day: 6)), account: _FakeAccount());
+      expect(find.text('More messages at 3:00 PM'), findsOneWidget);
+      await _pump(tester, PlanUsageCard.own(windows(hour: 4, day: 10)), account: _FakeAccount());
+      expect(find.text('More messages at 2:00 AM'), findsOneWidget);
     });
 
-    testWidgets('and none where it shares the chat tokens', (tester) async {
-      await _pump(tester, const AccountUsageCard(), account: _FakeAccount());
-      expect(find.byKey(const Key('usage-coding-tokens')), findsNothing);
-    });
-
-    testWidgets('an older server sends no windows and the card is as before', (tester) async {
-      await _pump(tester, const AccountUsageCard(), account: _FakeAccount());
-      expect(find.byKey(const Key('usage-window-hour')), findsNothing);
-      expect(find.text('This month'), findsNothing);
+    testWidgets('coding has its own line where the plan counts it apart, and none where it does not', (tester) async {
+      final apart = AccountUsage.fromJson({
+        'metered': true, 'period': '2026-12', 'plan': {'id': 'pro'}, 'tokens': {'available': false},
+        'coding_tokens': {'used': 25000, 'allowed': 500000},
+      }, {'messages': []});
+      await _pump(tester, PlanUsageCard.own(apart), account: _FakeAccount());
+      expect(find.text('Code this month: 5% used'), findsOneWidget);
+      await _pump(tester, PlanUsageCard.own(_FakeAccount().usageValue), account: _FakeAccount());
+      expect(find.textContaining('Code this month'), findsNothing);
     });
 
     testWidgets('an unmetered account is told it has no limits', (tester) async {
-      final account = _FakeAccount()
-        ..usageValue = AccountUsage.fromJson(
-            {'metered': false, 'period': '2026-12', 'tokens': {'available': false}}, {'messages': []});
-      await _pump(tester, const AccountUsageCard(), account: account);
+      final free = AccountUsage.fromJson(
+          {'metered': false, 'period': '2026-12', 'tokens': {'available': false}}, {'messages': []});
+      await _pump(tester, PlanUsageCard.own(free), account: _FakeAccount());
       expect(find.text('Your account has no usage limits.'), findsOneWidget);
-      expect(find.textContaining('Messages:'), findsNothing);
+      expect(find.textContaining('Messages'), findsNothing);
     });
   });
 

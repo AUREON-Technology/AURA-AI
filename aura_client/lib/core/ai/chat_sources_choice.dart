@@ -6,7 +6,8 @@
 // the whole app that lasted until it closed, so switching one off for one chat switched it off in
 // every other chat too.
 //
-// Everything on is the default and is not stored.
+// A chat nobody changed has no stored row: it follows the defaults, which are everything on, except
+// memory, whose default is the lasting switch in Settings > Personalization ([useMemoryProvider]).
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -28,8 +29,6 @@ class ChatSourcesChoice {
 
   static const all = ChatSourcesChoice();
 
-  bool get isDefault => documents && memory && tools;
-
   ChatSourcesChoice copyWith({bool? documents, bool? memory, bool? tools}) => ChatSourcesChoice(
         documents: documents ?? this.documents,
         memory: memory ?? this.memory,
@@ -38,19 +37,19 @@ class ChatSourcesChoice {
 
   Map<String, dynamic> toJson() => {'documents': documents, 'memory': memory, 'tools': tools};
 
-  /// A row that cannot be read counts as everything on, as an untouched chat does.
-  static ChatSourcesChoice fromStored(String? raw) {
-    if (raw == null) return all;
+  /// A row that cannot be read counts as [untouched], as a chat with no row does.
+  static ChatSourcesChoice fromStored(String? raw, {ChatSourcesChoice untouched = all}) {
+    if (raw == null) return untouched;
     try {
       final json = jsonDecode(raw);
-      if (json is! Map) return all;
+      if (json is! Map) return untouched;
       return ChatSourcesChoice(
         documents: json['documents'] != false,
         memory: json['memory'] != false,
         tools: json['tools'] != false,
       );
     } catch (_) {
-      return all;
+      return untouched;
     }
   }
 
@@ -71,25 +70,57 @@ class ChatSourcesChoiceStore {
 
   static String _key(String conversationId) => 'chat.sources_choice.$conversationId';
 
+  static const _useMemoryKey = 'chat.use_memory';
+
+  /// Whether chats use the person's memory unless one turned it off itself. On at first.
+  Future<bool> loadUseMemory() async =>
+      (await SharedPreferences.getInstance()).getBool(_useMemoryKey) ?? true;
+
+  Future<void> saveUseMemory(bool value) async =>
+      (await SharedPreferences.getInstance()).setBool(_useMemoryKey, value);
+
   Future<ChatSourcesChoice> load(String conversationId) async {
     final prefs = await SharedPreferences.getInstance();
-    return ChatSourcesChoice.fromStored(prefs.getString(_key(conversationId)));
+    return ChatSourcesChoice.fromStored(
+      prefs.getString(_key(conversationId)),
+      untouched: ChatSourcesChoice(memory: await loadUseMemory()),
+    );
   }
 
+  /// A choice that says what an untouched chat would do is not stored, so the chat goes on
+  /// following the lasting switch.
   Future<void> save(String conversationId, ChatSourcesChoice choice) async {
     final prefs = await SharedPreferences.getInstance();
-    if (choice.isDefault) {
+    if (choice == ChatSourcesChoice(memory: await loadUseMemory())) {
       await prefs.remove(_key(conversationId));
     } else {
       await prefs.setString(_key(conversationId), jsonEncode(choice.toJson()));
     }
   }
 
-  Future<void> clear(String conversationId) => save(conversationId, ChatSourcesChoice.all);
+  Future<void> clear(String conversationId) async =>
+      (await SharedPreferences.getInstance()).remove(_key(conversationId));
 }
 
 final chatSourcesChoiceStoreProvider =
     Provider<ChatSourcesChoiceStore>((ref) => const ChatSourcesChoiceStore());
+
+/// Settings > Personalization's "Use my memory": what every chat does unless it was turned on or off
+/// there. Kept on this device, like each chat's own choice. Null until it was read.
+class UseMemoryNotifier extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() => ref.read(chatSourcesChoiceStoreProvider).loadUseMemory();
+
+  Future<void> set(bool value) async {
+    await ref.read(chatSourcesChoiceStoreProvider).saveUseMemory(value);
+    if (!ref.mounted) return;
+    state = AsyncData(value);
+    // Open chats read it again, those that chose for themselves included: theirs is stored.
+    ref.invalidate(chatSourcesChoiceProvider);
+  }
+}
+
+final useMemoryProvider = AsyncNotifierProvider<UseMemoryNotifier, bool>(UseMemoryNotifier.new);
 
 /// The choice for one conversation, as the UI shows it. Loads from the device on first read and
 /// writes through on every change.

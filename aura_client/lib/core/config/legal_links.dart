@@ -9,26 +9,31 @@ import 'package:flutter/foundation.dart';
 
 @immutable
 class LegalLinks {
-  const LegalLinks({this.terms, this.privacy, this.refund});
+  const LegalLinks({this.terms, this.privacy, this.refund, this.contact});
 
   /// The live policy page and its three sections, used when a build sets nothing else.
   static const defaultTermsUrl = 'https://web.aureon-ai.tech/us#terms';
   static const defaultPrivacyUrl = 'https://web.aureon-ai.tech/us#privacy';
   static const defaultRefundUrl = 'https://web.aureon-ai.tech/us#refund';
 
+  /// How to reach the people behind AURA: the same page's contact section.
+  static const defaultContactUrl = 'https://web.aureon-ai.tech/us#contact';
+
   factory LegalLinks.fromEnvironment() => LegalLinks.fromStrings(
         terms: const String.fromEnvironment('TERMS_URL', defaultValue: defaultTermsUrl),
         privacy: const String.fromEnvironment('PRIVACY_URL', defaultValue: defaultPrivacyUrl),
         refund: const String.fromEnvironment('REFUND_URL', defaultValue: defaultRefundUrl),
+        contact: const String.fromEnvironment('CONTACT_URL', defaultValue: defaultContactUrl),
       );
 
   /// Links from raw addresses; anything that is not an https address with a host is left out.
-  factory LegalLinks.fromStrings({String terms = '', String privacy = '', String refund = ''}) =>
-      LegalLinks(terms: _uri(terms), privacy: _uri(privacy), refund: _uri(refund));
+  factory LegalLinks.fromStrings({String terms = '', String privacy = '', String refund = '', String contact = ''}) =>
+      LegalLinks(terms: _uri(terms), privacy: _uri(privacy), refund: _uri(refund), contact: _uri(contact));
 
   final Uri? terms;
   final Uri? privacy;
   final Uri? refund;
+  final Uri? contact;
 
   bool get isEmpty => terms == null && privacy == null && refund == null;
 

@@ -37,7 +37,7 @@ Widget _shell(String start) {
       ShellRoute(
         builder: (context, state, child) => ShellLayout(child: child),
         routes: [
-          for (final path in ['/engineer-history', '/engineer-activity', '/usage', '/engineer-session/:id'])
+          for (final path in ['/engineer-history', '/engineer-activity', '/engineer-session/:id'])
             EngineerRoute(path: path, page: (_, _) => const Text('Engineer body')),
           GoRoute(path: '/settings', builder: (_, _) => const Text('You body')),
           GoRoute(path: '/chat', builder: (_, _) => const Text('Chat body')),
@@ -137,7 +137,6 @@ void main() {
         '/engineer-tasks/new',
         '/engineer-tasks/:id',
         '/engineer-runs',
-        '/usage',
         '/github-connect',
         '/engineer-daemon',
         '/engineer-daemon/browse',
@@ -167,7 +166,7 @@ void main() {
 
   testWidgets('the side menu marks Code on the pages that belong to it', (tester) async {
     _phone(tester);
-    for (final path in ['/engineer-history', '/engineer-activity', '/usage', '/engineer-session/s1']) {
+    for (final path in ['/engineer-history', '/engineer-activity', '/engineer-session/s1']) {
       await tester.pumpWidget(_shell(path));
       await tester.pumpAndSettle();
       await _openSideMenu(tester);

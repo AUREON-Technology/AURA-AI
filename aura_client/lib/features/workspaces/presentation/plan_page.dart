@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/account/account_client.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/network/aura_api_error.dart';
 import '../../../core/network/aura_failure.dart';
@@ -95,58 +96,250 @@ class _PlanBody extends ConsumerWidget {
     final l10n = context.l10n;
     final usage = ref.watch(planUsageProvider(workspace.id));
     final billing = ref.watch(billingStatusProvider(workspace.id));
-    return ListView(padding: const EdgeInsets.all(AuraSpacing.lg), children: [
-      Text(workspaceName(context, workspace), style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: AuraSpacing.md),
-      if (usage.value?.overLimits case final over? when over.isNotEmpty) ...[
-        OverLimitBanner(workspace: workspace, overLimits: over, onPlanPage: true),
-        const SizedBox(height: AuraSpacing.md),
-      ],
-      if (usage.value case final u? when u.overLimits.isEmpty && u.uploadsPaused != null) ...[
-        UploadsPausedBanner(workspace: workspace, usage: u),
-        const SizedBox(height: AuraSpacing.md),
-      ],
-      usage.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true,
-            onRetry: () => ref.invalidate(planUsageProvider(workspace.id))),
-        data: (u) => AuraCard(
-          key: const Key('plan-usage'),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(l10n.planCurrent(planLabel(context, u.plan)), style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AuraSpacing.sm),
-            Text(l10n.planMessages('${u.messagesUsed}', '${u.messagesAllowed}')),
-            if (u.resetsAt != null) Text(l10n.planResets(_date(context, u.resetsAt))),
-            Text(l10n.planStorage(_bytes(u.storageUsed), _bytes(u.storageAllowed))),
-            Text(u.engineer ? l10n.planEngineerIncluded : l10n.planEngineerNotIncluded),
-            if (workspace.isTeam) Text(l10n.planSeats('${u.seatLimit ?? u.seats}')),
-          ]),
-        ),
-      ),
-      if (usage.value?.tokens case final tokens?) ...[
+    // The person's own numbers know this hour and today; a team's page has the month it shares.
+    final own = workspace.isTeam ? null : ref.watch(accountUsageProvider);
+    final mine = own?.value;
+    return AuraReadableWidth(
+      enabled: true,
+      maxWidth: 720,
+      child: ListView(padding: const EdgeInsets.all(AuraSpacing.lg), children: [
+        if (workspace.isTeam) ...[
+          Text(workspaceName(context, workspace), style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: AuraSpacing.md),
+        ],
+        if (usage.value?.overLimits case final over? when over.isNotEmpty) ...[
+          OverLimitBanner(workspace: workspace, overLimits: over, onPlanPage: true),
+          const SizedBox(height: AuraSpacing.md),
+        ],
+        if (usage.value case final u? when u.overLimits.isEmpty && u.uploadsPaused != null) ...[
+          UploadsPausedBanner(workspace: workspace, usage: u),
+          const SizedBox(height: AuraSpacing.md),
+        ],
+        if (own != null && own.isLoading && !own.hasError && mine == null)
+          const Center(child: CircularProgressIndicator())
+        else if (mine != null)
+          PlanUsageCard.own(mine)
+        else
+          usage.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true, onRetry: () {
+              ref.invalidate(planUsageProvider(workspace.id));
+              ref.invalidate(accountUsageProvider);
+            }),
+            data: (u) => PlanUsageCard.shared(u, seats: workspace.isTeam),
+          ),
+        // Each member's share: a team's matter. Alone, the card above says it.
+        if (usage.value?.tokens case final tokens? when workspace.isTeam) ...[
+          const SizedBox(height: AuraSpacing.lg),
+          PlanTokensCard(tokens: tokens, resetsAt: usage.value?.resetsAt),
+        ],
+        const SizedBox(height: AuraSpacing.xl),
+        PlanComparison(nothingOnSale: workspace.isOwner && billing.hasValue && billing.value == null),
         const SizedBox(height: AuraSpacing.lg),
-        PlanTokensCard(tokens: tokens, resetsAt: usage.value?.resetsAt),
-      ],
-      const SizedBox(height: AuraSpacing.lg),
-      billing.when(
-        loading: () => const SizedBox.shrink(),
-        error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true),
-        data: (status) => _BillingSection(workspace: workspace, status: status),
-      ),
-    ]);
+        billing.when(
+          loading: () => const SizedBox.shrink(),
+          error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true),
+          // Null for someone who may not see it, and while billing is off: nothing to buy, pay or
+          // cancel then, which the line under the comparison says.
+          data: (status) => status != null
+              ? _BillingSection(workspace: workspace, status: status)
+              : workspace.isOwner
+                  ? const SizedBox.shrink()
+                  : Text(l10n.planOwnerOnly, key: const Key('plan-owner-only')),
+        ),
+      ]),
+    );
   }
+}
+
+/// One count against its allowance.
+typedef _Meter = ({String label, double share});
+
+/// What is left, in one card: this hour, today, this month and storage, each with a bar, and when
+/// more comes. Tokens are said in plain words and as a share, because a person can run out of them
+/// with messages left.
+class PlanUsageCard extends StatelessWidget {
+  /// The person's own allowance (`GET /me/usage`).
+  const PlanUsageCard.own(AccountUsage this.own, {super.key})
+      : shared = null,
+        seats = false;
+
+  /// A team's, or a person's from a server that did not answer the other route.
+  const PlanUsageCard.shared(PlanUsage this.shared, {super.key, this.seats = false}) : own = null;
+
+  final AccountUsage? own;
+  final PlanUsage? shared;
+  final bool seats;
+
+  static _Meter? _meter(int? used, int? allowed, String Function(String, String) label, [String Function(int)? show]) {
+    if (used == null || allowed == null || allowed <= 0) return null;
+    final text = show ?? (n) => '$n';
+    return (label: label(text(used), text(allowed)), share: used / allowed);
+  }
+
+  static _Meter? _text(int? used, int? allowed, String Function(int) label) {
+    if (used == null || allowed == null || allowed <= 0) return null;
+    return (label: label((used * 100 / allowed).round().clamp(0, 100)), share: used / allowed);
+  }
+
+  List<_Meter?> _own(AppLocalizations l10n, AccountUsage u) {
+    UsageWindow? window(String name) => u.windows.where((w) => w.name == name).firstOrNull;
+    final hour = window('hour');
+    final day = window('day');
+    return [
+      _meter(hour?.messagesUsed, hour?.messagesAllowed, l10n.planUsageHour),
+      _meter(day?.messagesUsed, day?.messagesAllowed, l10n.planUsageDay),
+      _meter(u.messagesUsed, u.messagesAllowed, l10n.planMessages),
+      _text(hour?.tokensUsed, hour?.tokensAllowed, l10n.planUsageTextHour),
+      _text(day?.tokensUsed, day?.tokensAllowed, l10n.planUsageTextDay),
+      _text(u.planTokensUsed, u.planTokensAllowed, l10n.planUsageTextMonth),
+      _text(u.codingTokensUsed, u.codingTokensAllowed, l10n.planUsageCodeMonth),
+      _meter(u.storageUsedBytes, u.storageAllowedBytes, l10n.planUsageStorage, _bytes),
+    ];
+  }
+
+  /// When more comes: the hour's end while the hour is what ran out, else the day's, else the
+  /// month's.
+  String? _more(BuildContext context) {
+    final l10n = context.l10n;
+    final u = own;
+    if (u == null) return shared?.resetsAt == null ? null : l10n.planResets(_date(context, shared!.resetsAt));
+    UsageWindow? window(String name) => u.windows.where((w) => w.name == name && w.resetsAt != null).firstOrNull;
+    final hour = window('hour');
+    final day = window('day');
+    final hourOut = hour != null && hour.messagesAllowed > 0 && hour.messagesUsed >= hour.messagesAllowed;
+    final dayOut = day != null && day.messagesAllowed > 0 && day.messagesUsed >= day.messagesAllowed;
+    final next = hourOut && !dayOut ? hour : day;
+    if (next != null) {
+      return l10n.planUsageMoreAt(TimeOfDay.fromDateTime(next.resetsAt!.toLocal()).format(context));
+    }
+    return u.resetsAt == null ? null : l10n.planResets(_date(context, u.resetsAt));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final u = own;
+    final plan = u != null ? u.planId : shared!.plan;
+    final metered = u?.metered ?? true;
+    final meters = !metered
+        ? const <_Meter?>[]
+        : u != null
+            ? _own(l10n, u)
+            : [
+                _meter(shared!.messagesUsed, shared!.messagesAllowed, l10n.planMessages),
+                _meter(shared!.storageUsed, shared!.storageAllowed, l10n.planUsageStorage, _bytes),
+              ];
+    final more = metered ? _more(context) : null;
+    return AuraCard(
+      key: const Key('plan-usage'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (plan != null) Text(planLabel(context, plan), style: text.titleMedium),
+        if (!metered) Text(l10n.usageNotMetered, style: text.bodyMedium),
+        for (final meter in meters.nonNulls) ...[
+          const SizedBox(height: AuraSpacing.sm),
+          Text(meter.label, style: text.bodyMedium),
+          const SizedBox(height: AuraSpacing.xs),
+          LinearProgressIndicator(
+            value: meter.share.clamp(0.0, 1.0),
+            color: meter.share >= 1 ? palette.danger : (meter.share >= 0.8 ? palette.warning : null),
+          ),
+        ],
+        if (more != null) ...[
+          const SizedBox(height: AuraSpacing.md),
+          Text(more, key: const Key('plan-more'), style: text.bodySmall?.copyWith(color: palette.textSecondary)),
+        ],
+        if (seats) Text(l10n.planSeats('${shared!.seatLimit ?? shared!.seats}'), style: text.bodyMedium),
+      ]),
+    );
+  }
+}
+
+/// Free, Pro and Team side by side, from the server's own catalogue. Always shown: "See plans" used
+/// to lead to a page with none. No prices here, since a store build may not show the web's; the
+/// buttons below have them. Nothing at all while the catalogue cannot be read.
+class PlanComparison extends ConsumerWidget {
+  const PlanComparison({super.key, required this.nothingOnSale});
+
+  /// Nothing can be bought in this app now, which a line says.
+  final bool nothingOnSale;
+
+  static const _order = ['free', 'pro', 'team'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    final all = ref.watch(planCatalogueProvider).value ?? const <PlanOffer>[];
+    final plans = [
+      for (final id in _order) ?all.where((p) => p.id == id).firstOrNull,
+    ];
+    if (plans.length < 2) return nothingOnSale ? _note(l10n, text, palette) : const SizedBox.shrink();
+    Widget cell(Widget child, {bool first = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+          child: Align(alignment: first ? AlignmentDirectional.centerStart : Alignment.center, child: child),
+        );
+    Widget has(bool yes) => yes
+        ? Icon(Icons.check, size: 20, color: palette.success, semanticLabel: l10n.commonYes)
+        : Text('–', style: text.bodyMedium?.copyWith(color: palette.textDisabled));
+    TableRow row(String label, Widget Function(PlanOffer) value) => TableRow(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.border))),
+          children: [
+            cell(Text(label, style: text.bodyMedium), first: true),
+            for (final plan in plans) cell(value(plan)),
+          ],
+        );
+    return Column(
+      key: const Key('plan-comparison'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AuraSectionLabel(l10n.planCompare),
+        AuraCard(
+          child: Table(
+            columnWidths: const {0: FlexColumnWidth(1.6)},
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              TableRow(children: [
+                const SizedBox.shrink(),
+                for (final plan in plans) cell(Text(planLabel(context, plan.id), style: text.titleSmall)),
+              ]),
+              if (plans.every((p) => p.messagesPerDay != null))
+                row(
+                  l10n.planCompareDay,
+                  (p) => Text(p.messagesPerDay == 0 ? l10n.planCompareNoLimit : '${p.messagesPerDay}',
+                      textAlign: TextAlign.center, style: text.bodyMedium),
+                ),
+              if (plans.every((p) => p.cloudSessions != null))
+                row(l10n.planCompareCloud, (p) => has(p.cloudSessions!)),
+              row(l10n.planCompareShared, (p) => has(p.workspaceKinds.contains('team'))),
+            ],
+          ),
+        ),
+        if (nothingOnSale) ...[const SizedBox(height: AuraSpacing.sm), _note(l10n, text, palette)],
+      ],
+    );
+  }
+
+  Widget _note(AppLocalizations l10n, TextTheme text, AuraPalette palette) => Text(
+        l10n.planNotOnSale,
+        key: const Key('plan-billing-off'),
+        style: text.bodySmall?.copyWith(color: palette.textSecondary),
+      );
 }
 
 class _BillingSection extends ConsumerWidget {
   const _BillingSection({required this.workspace, required this.status});
 
   final WorkspaceSummary workspace;
-  final BillingStatus? status;
+  final BillingStatus status;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final sub = status?.subscription;
+    final sub = status.subscription;
     final children = <Widget>[];
     if (sub != null) {
       children.add(AuraCard(
@@ -163,7 +356,7 @@ class _BillingSection extends ConsumerWidget {
     if (ref.watch(fawryBuildProvider)) {
       final now = DateTime.now().toUtc();
       final pending = [
-        for (final p in status?.payments ?? const <PaymentView>[])
+        for (final p in status.payments)
           if (p.status == 'pending' && p.referenceNumber != null && (p.expiresAt == null || p.expiresAt!.isAfter(now))) p,
       ];
       if (pending.isNotEmpty) {
@@ -177,7 +370,7 @@ class _BillingSection extends ConsumerWidget {
         }
       }
     }
-    final paid = [for (final p in status?.payments ?? const <PaymentView>[]) if (p.status == 'paid') p];
+    final paid = [for (final p in status.payments) if (p.status == 'paid') p];
     if (paid.isNotEmpty) {
       children.add(AuraSectionHeader(title: l10n.planPaymentsSection));
       for (final p in paid) {
@@ -192,10 +385,8 @@ class _BillingSection extends ConsumerWidget {
     children.add(AuraSectionHeader(title: l10n.planUpgradeSection));
     if (!workspace.isOwner) {
       children.add(Text(l10n.planOwnerOnly, key: const Key('plan-owner-only')));
-    } else if (status == null) {
-      children.add(Text(l10n.planBillingOff, key: const Key('plan-billing-off')));
     } else if (ref.watch(storeGatewayProvider).kind != null) {
-      children.add(_storeArea(context, status!));
+      children.add(_storeArea(context, status));
     } else if (!ref.watch(canCheckoutHereProvider)) {
       // Neither a store nor Fawry in this build (the Mac App Store, phase 1): say so, point nowhere.
       children.add(Text(l10n.planUnavailableHere, key: const Key('plan-mobile')));
@@ -205,7 +396,7 @@ class _BillingSection extends ConsumerWidget {
       children.add(Text(l10n.planStoreElsewhere, key: const Key('plan-store-elsewhere')));
     } else {
       // A Paymob checkout started earlier and not finished: the Owner can go back to it.
-      final open = status!.payments.where((p) => p.status == 'pending' && p.checkoutUrl != null).firstOrNull;
+      final open = status.payments.where((p) => p.status == 'pending' && p.checkoutUrl != null).firstOrNull;
       if (open != null) {
         children.add(_ContinuePayment(payment: open));
         children.add(const SizedBox(height: AuraSpacing.sm));

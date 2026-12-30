@@ -9,9 +9,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from services.jwt_auth import list_devices_for_uid, revoke_device
+from services.jwt_auth import list_devices_for_uid, note_device_link, revoke_device
 
-__all__ = ["revoke_paired_devices"]
+__all__ = ["note_paired_device", "revoke_paired_devices"]
+
+
+def note_paired_device(uid: str, device_id: str, link_id: str) -> None:
+    """Record which remote-control link a desktop sign-in belongs to. ``aura_service`` attaches it
+    to the container as ``container.device_link_noter``, for the reason above."""
+    note_device_link(uid, device_id, link_id)
 
 
 async def revoke_paired_devices(uid: str) -> list[dict[str, Any]]:

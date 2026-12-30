@@ -156,9 +156,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get knowledgeTitle => 'Knowledge';
 
   @override
-  String get memoryTitle => 'Memory';
-
-  @override
   String get feedbackTitle => 'Feedback';
 
   @override
@@ -218,9 +215,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionEngineer => 'Engineer';
 
   @override
-  String get settingsSectionSystem => 'System';
-
-  @override
   String get settingsSectionAbout => 'About';
 
   @override
@@ -240,83 +234,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Production or development backend';
 
   @override
-  String get settingsDevicesSubtitle =>
-      'Desktop sign-ins and paired Engineer daemons';
-
-  @override
-  String get devicesTitle => 'Desktop devices';
-
-  @override
-  String get devicesIntro =>
-      'Every desktop app signed in to your account and every paired Engineer daemon. Revoke one to sign it out at once.';
-
-  @override
-  String get devicesEmpty => 'No desktop devices';
-
-  @override
-  String get devicesEmptyMessage =>
-      'Sign in on the desktop app or pair an Engineer daemon and it will appear here.';
-
-  @override
-  String get devicesLoadFailed => 'Couldn\'t load your devices';
-
-  @override
-  String get devicesRetry => 'Try again';
-
-  @override
-  String get devicesUnnamed => 'Unnamed device';
-
-  @override
-  String get devicesKindApp => 'Desktop app';
-
-  @override
-  String get devicesKindDaemon => 'Engineer daemon';
-
-  @override
-  String get devicesKindUnknown => 'Device';
-
-  @override
   String devicesPairedOn(String date) {
     return 'since $date';
   }
 
   @override
-  String get devicesThisDevice => 'this device';
-
-  @override
-  String get devicesRevoke => 'Revoke';
-
-  @override
-  String get devicesKeep => 'Keep';
-
-  @override
-  String get devicesRevokeConfirmTitle => 'Revoke this device?';
-
-  @override
-  String devicesRevokeConfirmMessage(String name) {
-    return '$name will be signed out immediately and will have to sign in or pair again.';
-  }
-
-  @override
-  String get devicesRevoked => 'Device revoked.';
-
-  @override
-  String get devicesRevokeFailed => 'Couldn\'t revoke that device. Try again.';
-
-  @override
-  String get settingsKnowledgeSubtitle => 'Documents Copilot can search';
-
-  @override
-  String get settingsMemorySubtitle => 'Typed facts AURA remembers';
-
-  @override
-  String get settingsFeedbackSubtitle => 'Corrections you’ve sent';
-
-  @override
   String get settingsEngineerTitle => 'Engineer';
-
-  @override
-  String get settingsEngineerSubtitle => 'Workspaces, PRs, and sandbox runs';
 
   @override
   String get settingsGithubTitle => 'GitHub Connection';
@@ -325,20 +248,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGithubSubtitle => 'Connect your own GitHub account';
 
   @override
-  String get settingsEngineStatusSubtitle =>
-      'Whether AURA’s server is reachable';
-
-  @override
   String get settingsAutomationsTitle => 'Automations';
 
   @override
   String get settingsAutomationsSubtitle => 'Gmail, GitHub, and Drive helpers';
-
-  @override
-  String get settingsUsageTitle => 'Usage on this device';
-
-  @override
-  String get settingsUsageSubtitle => 'Local latency and request counts';
 
   @override
   String get settingsDesktopIdeTitle => 'Desktop IDE';
@@ -4167,16 +4080,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get memoryFilterAll => 'All';
-
-  @override
-  String get memoryEmptyTitle => 'No memories yet';
-
-  @override
-  String get memoryEmptyMessage =>
-      'Save a fact with a kind so Copilot can use it later.';
-
-  @override
   String get memoryForgotten => 'Memory forgotten';
 
   @override
@@ -4190,33 +4093,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get memoryAddTitle => 'Remember this';
-
-  @override
-  String get memoryFactLabel => 'Fact';
-
-  @override
-  String get memorySubjectLabel => 'Subject (optional)';
-
-  @override
-  String get memoryKindField => 'Kind';
-
-  @override
-  String get memoryKindWorking => 'working';
-
-  @override
-  String get memoryKindEpisodic => 'episodic';
-
-  @override
-  String get memoryKindSemantic => 'semantic';
-
-  @override
-  String get memoryKindEntity => 'entity';
-
-  @override
-  String get memoryKindProcedural => 'procedural';
-
-  @override
-  String get memoryKindReflection => 'reflection';
 
   @override
   String get projectsWelcomeBack => 'Welcome back,';
@@ -4278,60 +4154,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get projectsStatusOnHold => 'on hold';
-
-  @override
-  String get analyticsTitle => 'System Analytics Dashboard';
-
-  @override
-  String get analyticsEmptyTitle => 'No telemetry metrics collected yet';
-
-  @override
-  String get analyticsEmptyMessage =>
-      'Metrics will appear once you stream prompts.';
-
-  @override
-  String get analyticsTotalRequests => 'Total Requests';
-
-  @override
-  String get analyticsAvgLatency => 'Avg Latency';
-
-  @override
-  String get analyticsFailovers => 'Failovers';
-
-  @override
-  String get analyticsErrorsLogged => 'Errors Logged';
-
-  @override
-  String get analyticsLatencyHistory =>
-      'Latency History (Last 10 Request Streams)';
-
-  @override
-  String get analyticsInsufficientData => 'Insufficient data';
-
-  @override
-  String get analyticsInferencePaths => 'Inference Path Distribution';
-
-  @override
-  String get analyticsNoInferenceData => 'No inference data';
-
-  @override
-  String get analyticsFailoverStats => 'API Failover Statistics';
-
-  @override
-  String get analyticsNoFailoverEvents => 'No failover events';
-
-  @override
-  String analyticsSuccessCount(int count) {
-    return 'Success ($count)';
-  }
-
-  @override
-  String analyticsFailoversCount(int count) {
-    return 'Failovers ($count)';
-  }
-
-  @override
-  String get analyticsLatestLogs => 'Latest Telemetry Logs';
 
   @override
   String get lifeHubFilterAll => 'All';
@@ -4793,7 +4615,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerConsentBodyChoice =>
-      'Nothing is sent until you agree. You can withdraw in Settings → Engineer at any time; the Engineer then stops until you agree again. Other AURA features are not affected.';
+      'Nothing is sent until you agree. You can withdraw in Settings → Permissions at any time; the Engineer then stops until you agree again. Other AURA features are not affected.';
 
   @override
   String get engineerConsentAgree => 'Agree and continue';
@@ -5361,11 +5183,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planTitle => 'Plan and usage';
 
   @override
-  String planCurrent(String plan) {
-    return 'Plan: $plan';
-  }
-
-  @override
   String planMessages(String used, String allowed) {
     return 'Messages this month: $used of $allowed';
   }
@@ -5374,17 +5191,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String planResets(String date) {
     return 'Resets on $date';
   }
-
-  @override
-  String planStorage(String used, String allowed) {
-    return 'Knowledge storage: $used of $allowed';
-  }
-
-  @override
-  String get planEngineerIncluded => 'Engineer agent included';
-
-  @override
-  String get planEngineerNotIncluded => 'Engineer agent: Pro and Team plans';
 
   @override
   String planSeats(String seats) {
@@ -5485,9 +5291,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planOwnerOnly => 'Only the workspace owner can change the plan.';
-
-  @override
-  String get planBillingOff => 'Upgrades are not available yet.';
 
   @override
   String get planCancel => 'Cancel subscription';
@@ -5979,77 +5782,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get usageTitle => 'Usage and cost';
-
-  @override
-  String get usagePeriodDay => '24 hours';
-
-  @override
-  String get usagePeriodWeek => '7 days';
-
-  @override
-  String get usagePeriodMonth => '30 days';
-
-  @override
-  String get usageGroupDay => 'By day';
-
-  @override
-  String get usageGroupAgent => 'By agent';
-
-  @override
-  String get usageGroupTask => 'By task';
-
-  @override
-  String get usageTotalTurns => 'Turns';
-
-  @override
-  String get usageTotalTokensIn => 'Tokens in';
-
-  @override
-  String get usageTotalTokensOut => 'Tokens out';
-
-  @override
-  String get usageTotalCost => 'Cost';
-
-  @override
-  String usageFailedTurns(int count) {
-    return '$count failed';
-  }
-
-  @override
   String usageCostValue(String amount) {
     return '$amount USD';
   }
-
-  @override
-  String get usageTruncated =>
-      'Totals may be incomplete: the server keeps only the most recent turns.';
-
-  @override
-  String get usageDisabled => 'Usage is not recorded on this server.';
-
-  @override
-  String get usageNoData => 'Nothing recorded in this period';
-
-  @override
-  String get usageNoTask => 'No task';
-
-  @override
-  String get usageBreakdown => 'Breakdown';
-
-  @override
-  String get usageRecentTurns => 'Recent turns';
-
-  @override
-  String usageTurnLine(int tokens, String seconds) {
-    return '$tokens tokens, $seconds s';
-  }
-
-  @override
-  String get usageTurnFailed => 'Failed';
-
-  @override
-  String get usageTurnCached => 'Cached';
 
   @override
   String get hostdCodeProtectedGitInternals =>
@@ -6475,25 +6210,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountDetailsTitle => 'Your details';
 
   @override
-  String accountRoleLabel(String role) {
-    return 'Role: $role';
-  }
-
-  @override
   String get accountDisplayNameLabel => 'Display name';
-
-  @override
-  String get accountLanguageLabel => 'Language';
-
-  @override
-  String get accountTimezoneLabel => 'Time zone';
-
-  @override
-  String get accountTimezoneHint => 'For example Africa/Cairo';
-
-  @override
-  String get accountInvalidTimezone =>
-      'That is not a time zone name. Use one like Africa/Cairo.';
 
   @override
   String get accountSave => 'Save';
@@ -6611,38 +6328,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelTrainsOnPrompts => 'May train on prompts';
 
   @override
-  String get usageServerTitle => 'Your plan this month';
-
-  @override
   String get usageNotMetered => 'Your account has no usage limits.';
-
-  @override
-  String usagePlan(String plan) {
-    return 'Plan: $plan';
-  }
-
-  @override
-  String usageMessages(int used, int allowed) {
-    return 'Messages: $used of $allowed';
-  }
-
-  @override
-  String usageStorage(String used, String allowed) {
-    return 'Storage: $used of $allowed';
-  }
-
-  @override
-  String usageTokens(int tokens, int turns) {
-    return '$tokens tokens over $turns replies this month';
-  }
-
-  @override
-  String usageResets(String date) {
-    return 'Resets on $date';
-  }
-
-  @override
-  String get usageHistoryTitle => 'Messages by month';
 
   @override
   String get accountDataTitle => 'Your data';
@@ -6741,10 +6427,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customAgentsTitle => 'Custom agents';
-
-  @override
-  String get settingsCustomAgentsSubtitle =>
-      'Your own versions of the assistants';
 
   @override
   String get customAgentsExplainer =>
@@ -7395,11 +7077,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get planTokensOnlyYours =>
       'Owners and admins see every member\'s usage.';
-
-  @override
-  String usagePlanTokens(String used, String allowed) {
-    return 'Tokens: $used of $allowed';
-  }
 
   @override
   String get engineeringGithubWaiting =>
@@ -8134,7 +7811,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'Control this computer from your phone. On the phone open Code, tap the computer line at the top, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.';
+      'Control this computer from your phone. On the phone open Settings, then Computers, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.';
 
   @override
   String get ideRemoteTerminalTitle => 'Allow terminal commands from phone';
@@ -8261,19 +7938,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save your settings. Try again.';
 
   @override
-  String get engineerRcTitle => 'Remote Control';
-
-  @override
-  String get engineerRcDesktops => 'Connected desktops';
-
-  @override
-  String get engineerRcNone => 'No desktop is paired';
-
-  @override
-  String get engineerRcNoneMessage =>
-      'Open AURA AI IDE on your computer and sign in with this account. It shows up here once it is paired.';
-
-  @override
   String get engineerRcOnline => 'Online';
 
   @override
@@ -8288,29 +7952,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerRcNeverSeen => 'Not seen yet';
 
   @override
-  String get engineerRcRemoteOn => 'Remote Control is on';
-
-  @override
   String get engineerRcRemoteOff => 'Remote Control is off at the computer';
 
   @override
   String get engineerRcSilent =>
       'A computer is connected but is not answering right now.';
-
-  @override
-  String get engineerRcDisconnect => 'Disconnect';
-
-  @override
-  String engineerRcDisconnectTitle(String name) {
-    return 'Disconnect $name?';
-  }
-
-  @override
-  String get engineerRcDisconnectBody =>
-      'The computer has to be paired again before the Engineer can use it.';
-
-  @override
-  String get engineerRcDisconnected => 'Disconnected';
 
   @override
   String get engineerRcOldServer =>
@@ -8368,7 +8014,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerRcKeyHelp =>
-      'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.';
+      'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type the code.';
 
   @override
   String get engineerRcKeyExpires => 'Works once, for 10 minutes.';
@@ -8379,13 +8025,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get engineerRcKeyExpired => 'The key expired. Make a new one.';
+  String get engineerRcKeyExpired => 'The code expired. Make a new one.';
 
   @override
-  String get engineerRcKeyFailed => 'Could not make a key. Try again.';
+  String get engineerRcKeyFailed => 'Could not make a code. Try again.';
 
   @override
-  String get engineerRcKeyNew => 'New key';
+  String get engineerRcKeyNew => 'New code';
 
   @override
   String get engineerRcIdle => 'Disconnected after inactivity';
@@ -10187,9 +9833,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skillsTitle => 'Skills';
 
   @override
-  String get settingsSkillsSubtitle => 'How AURA handles each kind of request';
-
-  @override
   String get skillsExplainer =>
       'AURA matches each request to a skill and shows the one it used as a step. AURA\'s own skills are always there. A skill found online is added only after you approve it.';
 
@@ -10282,9 +9925,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get codeSearchProjects => 'Search projects';
-
-  @override
-  String get codePairNewDesktop => 'Pair a new desktop';
 
   @override
   String get codePairRefused =>
@@ -10385,10 +10025,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tasksViewTasks => 'View tasks';
 
   @override
-  String get settingsTasksSubtitle =>
-      'Your to-dos, including the ones Copilot saves';
-
-  @override
   String get settingsSectionLegal => 'Legal';
 
   @override
@@ -10406,9 +10042,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String onboardingPageOf(int current, int total) {
     return 'Page $current of $total';
   }
-
-  @override
-  String get memoryAddTooltip => 'Add a memory';
 
   @override
   String get voiceLiveMicDenied =>
@@ -10596,13 +10229,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inboxOpen => 'Open';
 
   @override
-  String get inboxApprovalHistory => 'Approval history';
-
-  @override
-  String get inboxApprovalHistorySubtitle =>
-      'What AURA asked to do and what was decided';
-
-  @override
   String get inboxMarkAllRead => 'Mark all as read';
 
   @override
@@ -10651,41 +10277,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codeActivityBackground => 'Background';
 
   @override
-  String get settingsAccountSubtitle =>
-      'Profile, sign-in, permissions, delete account';
+  String get settingsGroupHelp => 'Help';
 
   @override
-  String get settingsGroupWorkspace => 'Workspace and plan';
-
-  @override
-  String get settingsGroupWorkspaceSubtitle => 'Team, team chats, plan, usage';
-
-  @override
-  String get settingsGroupConnections => 'Connections';
-
-  @override
-  String get settingsGroupConnectionsSubtitle =>
-      'Computers, GitHub, Gmail, Drive, server';
-
-  @override
-  String get settingsGroupCodeSubtitle =>
-      'Engineer preferences, notification hours';
-
-  @override
-  String get settingsGroupAppearanceSubtitle => 'Theme and language';
-
-  @override
-  String get settingsGroupHelp => 'Help and legal';
-
-  @override
-  String get settingsGroupHelpSubtitle =>
-      'Feedback, AURA status, version, terms, privacy';
-
-  @override
-  String get settingsCodeNotifications => 'Notifications and quiet hours';
-
-  @override
-  String get settingsCodeUsageTitle => 'Code usage';
+  String get settingsGroupHelpSubtitle => 'Contact us, updates, privacy';
 
   @override
   String get ideActivityAgent => 'Agent';
@@ -11379,25 +10974,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get usageWindowHour => 'This hour';
-
-  @override
-  String get usageWindowDay => 'Today';
-
-  @override
-  String get usageWindowMonth => 'This month';
-
-  @override
-  String usageWindowRefills(String time) {
-    return 'Refills at $time';
-  }
-
-  @override
-  String usageHourShareNote(int hour, int day) {
-    return 'One hour can use up to $hour of today\'s $day messages. What an hour leaves unused stays in today\'s total.';
-  }
-
-  @override
   String failurePlanLimitAtTime(String time) {
     return 'at $time';
   }
@@ -11539,29 +11115,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatAboutReducedShort => 'Reduced mode';
 
   @override
-  String get permModeAsk => 'Ask first';
+  String get permModeAsk => 'Asks first';
 
   @override
-  String get permModePlan => 'Approve the plan';
+  String get permModePlan => 'Shows a plan';
 
   @override
-  String get permModeEdits => 'Accept edits';
+  String get permModeEdits => 'Edits files freely';
 
   @override
-  String get permModeAuto => 'Auto';
+  String get permModeAuto => 'Works on its own';
 
   @override
-  String get permModeAskDesc => 'Asks before anything that needs your OK';
+  String get permModeAskDesc => 'Before anything that needs your OK';
 
   @override
-  String get permModePlanDesc => 'You approve the plan once, the steps run';
+  String get permModePlanDesc => 'You approve it once, then it works';
 
   @override
-  String get permModeEditsDesc =>
-      'File edits in this workspace run without asking';
+  String get permModeEditsDesc => 'Still asks for everything else';
 
   @override
-  String get permModeAutoDesc => 'Runs everything except what always asks';
+  String get permModeAutoDesc => 'Except for what always asks';
 
   @override
   String get permModeSheetTitle => 'Permission mode';
@@ -11672,30 +11247,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permTileSubtitle => 'Modes, saved rules and what ran';
 
   @override
-  String get permDefaultMode => 'Default mode';
-
-  @override
-  String get permDefaultModeIntro =>
-      'New chats start in this mode. Each chat can change it from the chip beside the message box.';
-
-  @override
   String get permDefaultModeSaved => 'Default mode saved';
 
   @override
-  String get permRulesTitle => 'Rules';
+  String get permAllowHeader => 'You always allow';
 
   @override
-  String get permAllowHeader => 'Allow';
+  String get permAskHeader => 'Asks every time';
 
   @override
-  String get permAskHeader => 'Ask';
-
-  @override
-  String get permDenyHeader => 'Deny';
+  String get permDenyHeader => 'Never allowed';
 
   @override
   String get permNoRules =>
-      'No rules yet. Answer an approval with Allow for this chat, or add one here.';
+      'Nothing yet. When AURA asks, you can choose Always allow.';
 
   @override
   String get permScopeChat => 'This chat';
@@ -11707,10 +11272,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permScopeScheduled => 'Scheduled runs';
 
   @override
-  String get permRevoke => 'Revoke';
+  String get permRevoke => 'Remove';
 
   @override
-  String get permRevokeTitle => 'Revoke this rule?';
+  String get permRevokeTitle => 'Remove this rule?';
 
   @override
   String permRevokeBody(String rule) {
@@ -11718,7 +11283,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get permRevoked => 'Rule revoked';
+  String get permRevoked => 'Rule removed';
 
   @override
   String get permAddRule => 'Add rule';
@@ -12432,11 +11997,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String usageCodingTokens(String used, String allowed) {
-    return 'Coding tokens: $used of $allowed';
-  }
-
-  @override
   String get codeSteerNow => 'Send now';
 
   @override
@@ -12869,4 +12429,269 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatMoreFiles(int count) {
     return 'Files in this chat ($count)';
   }
+
+  @override
+  String get settingsPersonalizationTitle => 'Personalization';
+
+  @override
+  String get settingsPersonalizationSubtitle => 'Memory, skills';
+
+  @override
+  String get settingsAppearanceLanguageTitle => 'Appearance and language';
+
+  @override
+  String get settingsPermissionsSubtitle => 'When AURA asks first';
+
+  @override
+  String get settingsAppsTitle => 'Connected apps';
+
+  @override
+  String get settingsAppsSubtitle => 'Computers, GitHub';
+
+  @override
+  String get settingsContactUs => 'Contact us';
+
+  @override
+  String get settingsTeamTitle => 'Team';
+
+  @override
+  String get personalizationUseMemory => 'Use my memory';
+
+  @override
+  String get personalizationUseMemoryHint =>
+      'In every chat, unless you turn it off there';
+
+  @override
+  String get personalizationRemembers => 'What AURA remembers';
+
+  @override
+  String get personalizationEmpty =>
+      'Nothing yet. AURA keeps what matters as you chat, or you can add it.';
+
+  @override
+  String get personalizationAdd => 'Add something';
+
+  @override
+  String get personalizationAddHint => 'For example: I prefer short answers';
+
+  @override
+  String get personalizationEdit => 'Edit';
+
+  @override
+  String get personalizationRemove => 'Remove';
+
+  @override
+  String get personalizationMore => 'Edit or remove';
+
+  @override
+  String get personalizationEditTitle => 'Edit what AURA remembers';
+
+  @override
+  String get personalizationSkills => 'Skills AURA can use';
+
+  @override
+  String personalizationSkillsWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count wait for your OK',
+      one: '1 waits for your OK',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get personalizationClear => 'Clear all memory';
+
+  @override
+  String get personalizationClearTitle => 'Clear all memory?';
+
+  @override
+  String get personalizationClearBody =>
+      'AURA forgets everything it remembers about you, in every chat. This can\'t be undone.';
+
+  @override
+  String get personalizationCleared => 'AURA forgot everything.';
+
+  @override
+  String get personalizationClearedLater =>
+      'Cleared here. AURA\'s server finishes the next time it can be reached.';
+
+  @override
+  String get permInNewChats => 'In new chats, AURA';
+
+  @override
+  String get permHistory => 'What you allowed and refused';
+
+  @override
+  String get permAdvanced => 'Advanced';
+
+  @override
+  String get permAdvancedHint => 'Add a rule, what always asks, and what ran';
+
+  @override
+  String get permSharing => 'Sharing your code';
+
+  @override
+  String permUntil(String date) {
+    return 'Until $date';
+  }
+
+  @override
+  String get computersTitle => 'Computers';
+
+  @override
+  String get computersSubtitle => 'Phone control and sign-ins';
+
+  @override
+  String get computersControlled =>
+      'You can start and steer code sessions there.';
+
+  @override
+  String get computersStop => 'Stop phone control';
+
+  @override
+  String computersStopTitle(String name) {
+    return 'Stop controlling $name?';
+  }
+
+  @override
+  String get computersStopBody =>
+      'Your phone and the web can\'t start or steer code sessions there until you add it again. It stays signed in.';
+
+  @override
+  String get computersStopped => 'Phone control stopped.';
+
+  @override
+  String get computersSignOut => 'Sign it out';
+
+  @override
+  String computersSignOutTitle(String name) {
+    return 'Sign $name out?';
+  }
+
+  @override
+  String get computersSignOutBody =>
+      'AURA is signed out on that computer at once, and phone control stops. Use it for a computer you lost or no longer have.';
+
+  @override
+  String computersSignedOut(String name) {
+    return '$name is signed out.';
+  }
+
+  @override
+  String get computersSignOutFailed => 'Couldn\'t sign it out. Try again.';
+
+  @override
+  String get computersOther => 'Also signed in';
+
+  @override
+  String get computersOtherHint =>
+      'A computer moves up to the list when AURA is opened on it.';
+
+  @override
+  String get computersKindApp => 'AURA for Windows';
+
+  @override
+  String get computersKindHelper => 'AURA\'s helper for files and commands';
+
+  @override
+  String get computersSignInsFailed =>
+      'Couldn\'t load where you are signed in. Pull down to try again.';
+
+  @override
+  String get computersNone => 'No computer yet';
+
+  @override
+  String get computersNoneHint =>
+      'Add one below to run code sessions on it from here.';
+
+  @override
+  String get computersAdd => 'Add a computer';
+
+  @override
+  String get computersStepInstall => '1. Install AURA for Windows';
+
+  @override
+  String get computersStepInstallHint =>
+      'Copy the link, open it there and sign in';
+
+  @override
+  String get computersCopyLink => 'Copy the link';
+
+  @override
+  String get computersStepPair => '2. Pair it with a code';
+
+  @override
+  String get computersStepAllow => '3. Allow phone control and share a folder';
+
+  @override
+  String get computersStepAllowHint =>
+      'On the computer: Settings, then Remote Control';
+
+  @override
+  String planUsageHour(String used, String allowed) {
+    return 'Messages this hour: $used of $allowed';
+  }
+
+  @override
+  String planUsageDay(String used, String allowed) {
+    return 'Messages today: $used of $allowed';
+  }
+
+  @override
+  String planUsageStorage(String used, String allowed) {
+    return 'Storage: $used of $allowed';
+  }
+
+  @override
+  String planUsageTextHour(int percent) {
+    return 'Text read and written this hour: $percent% used';
+  }
+
+  @override
+  String planUsageTextDay(int percent) {
+    return 'Text read and written today: $percent% used';
+  }
+
+  @override
+  String planUsageTextMonth(int percent) {
+    return 'Text read and written this month: $percent% used';
+  }
+
+  @override
+  String planUsageCodeMonth(int percent) {
+    return 'Code this month: $percent% used';
+  }
+
+  @override
+  String planUsageMoreAt(String time) {
+    return 'More messages at $time';
+  }
+
+  @override
+  String get planCompare => 'Compare plans';
+
+  @override
+  String get planCompareDay => 'Messages a day';
+
+  @override
+  String get planCompareCloud => 'Cloud code';
+
+  @override
+  String get planCompareShared => 'Shared chats';
+
+  @override
+  String get planCompareNoLimit => 'No limit';
+
+  @override
+  String get planNotOnSale => 'Pro and Team are not on sale in the app yet.';
+
+  @override
+  String personalizationShowAll(int count) {
+    return 'Show all $count';
+  }
+
+  @override
+  String get settingsSignInSubtitle => 'Google, email, two-step verification';
 }

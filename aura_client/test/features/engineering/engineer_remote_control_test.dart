@@ -1,10 +1,12 @@
-// Phone Engineer tab: Remote Control lists the paired computers and whether each is online.
+// Settings > Connected apps > Computers: every computer once, stopping phone control, signing one out,
+// and the steps to add one.
 
 import 'dart:async';
 
+import 'package:aura_client/core/auth/desktop_devices_client.dart';
 import 'package:aura_client/features/engineering/presentation/hostd_pairing_flow.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
-import 'package:aura_client/features/engineering/presentation/engineer_remote_control_page.dart';
+import 'package:aura_client/features/engineering/presentation/computers_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -58,6 +60,25 @@ class _Repo implements HostDevicesRepository {
   }
 }
 
+class _Devices implements DesktopDevicesClient {
+  _Devices(this.devices);
+
+  List<DesktopDevice> devices;
+  final revoked = <String>[];
+  bool failList = false;
+  bool failRevoke = false;
+
+  @override
+  Future<List<DesktopDevice>> list() async => failList ? throw StateError('down') : devices;
+
+  @override
+  Future<void> revoke(String deviceId) async {
+    if (failRevoke) throw StateError('no');
+    revoked.add(deviceId);
+    devices = [for (final d in devices) if (d.deviceId != deviceId) d];
+  }
+}
+
 void main() {
   test('rows without an id are dropped and names are trimmed', () {
     expect(PairedComputer.tryParse({'device_name': 'x'}), isNull);
@@ -72,6 +93,7 @@ void main() {
     String locale = 'en',
     double? width,
     Completer<void>? hold,
+    _Devices? devices,
   }) async {
     if (width != null) {
       tester.view
@@ -81,12 +103,15 @@ void main() {
     }
     final repo = _Repo(result)..hold = hold;
     await tester.pumpWidget(ProviderScope(
-      overrides: [hostDevicesRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        hostDevicesRepositoryProvider.overrideWithValue(repo),
+        desktopDevicesClientProvider.overrideWithValue(devices ?? _Devices(const [])),
+      ],
       child: MaterialApp(
         locale: Locale(locale),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const EngineerRemoteControlPage(pairPollInterval: Duration(milliseconds: 50)),
+        home: const ComputersPage(pairPollInterval: Duration(milliseconds: 50)),
       ),
     ));
     if (hold == null) await tester.pumpAndSettle();
@@ -104,7 +129,7 @@ void main() {
     );
     expect(find.text('Work desktop'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('status-a'))).data, _en.engineerRcOnline);
-    expect(find.text(_en.engineerRcRemoteOn), findsOneWidget);
+    expect(find.text(_en.computersControlled), findsNWidgets(3));
     expect(tester.widget<Text>(find.byKey(const Key('status-b'))).data, startsWith(_en.engineerRcOffline));
     expect(tester.widget<Text>(find.byKey(const Key('status-b'))).data, contains('Dec 4'));
     expect(tester.widget<Text>(find.byKey(const Key('status-c'))).data, _en.engineerRcOffline);
@@ -116,7 +141,9 @@ void main() {
   testWidgets('with none paired it says how to pair, not an error', (tester) async {
     await pump(tester, const PairedComputers(computers: []));
     expect(find.byKey(const Key('rc-none')), findsOneWidget);
-    expect(find.text(_en.engineerRcNoneMessage), findsOneWidget);
+    expect(find.text(_en.computersNoneHint), findsOneWidget);
+    expect(find.text(_en.computersStepInstall), findsOneWidget);
+    expect(find.text(_en.computersStepAllow), findsOneWidget);
   });
 
   testWidgets('an older server says it cannot list computers, not "none paired"', (tester) async {
@@ -125,14 +152,14 @@ void main() {
     expect(find.byKey(const Key('rc-none')), findsNothing);
   });
 
-  testWidgets('disconnect asks first, then unpairs and refreshes', (tester) async {
+  testWidgets('stopping phone control asks first, then unpairs and refreshes', (tester) async {
     final repo = await pump(
       tester,
       const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Work desktop', online: true)]),
     );
     await tester.tap(find.byKey(const Key('disconnect-a')));
     await tester.pumpAndSettle();
-    expect(find.text(_en.engineerRcDisconnectTitle('Work desktop')), findsOneWidget);
+    expect(find.text(_en.computersStopTitle('Work desktop')), findsOneWidget);
     expect(repo.disconnected, isEmpty, reason: 'nothing happens before the person confirms');
     await tester.tap(find.byKey(const Key('confirm-disconnect')));
     await tester.pumpAndSettle();
@@ -200,21 +227,84 @@ void main() {
     expect(find.byKey(const Key('reconnect-a')), findsNothing);
   });
 
-  group('navy redesign', () {
-    testWidgets('each desktop has a monitor tile and an outlined Disconnect', (tester) async {
-      await pump(tester, const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Desk', online: true)]));
-      expect(
-        find.descendant(of: find.byKey(const Key('computer-tile-a')), matching: find.byIcon(Icons.desktop_windows_outlined)),
-        findsOneWidget,
-      );
-      expect(tester.widget(find.byKey(const Key('disconnect-a'))), isA<OutlinedButton>());
+  group('one computer, once', () {
+    const desk = PairedComputer(linkId: 'a', name: 'ANAS-PC', online: true, remoteControl: true);
+    DesktopDevice signIn(String id, String name, {String kind = 'app', String? link}) =>
+        DesktopDevice(deviceId: id, kind: kind, name: name, linkId: link, createdAt: DateTime(2026, 12, 3));
+
+    testWidgets('its sign-ins are part of its card, and signing it out also ends phone control', (tester) async {
+      final devices = _Devices([
+        signIn('app', 'ANAS-PC', link: 'a'),
+        signIn('helper', 'ANAS-PC', kind: 'daemon', link: 'a'),
+        signIn('old', 'LAPTOP'),
+      ]);
+      final repo = await pump(tester, const PairedComputers(computers: [desk]), devices: devices);
+      expect(find.text('ANAS-PC'), findsOneWidget);
+      expect(find.byKey(const Key('sign-in-old')), findsOneWidget);
+      expect(find.byKey(const Key('sign-in-app')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('sign-out-a')));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.computersSignOutTitle('ANAS-PC')), findsOneWidget);
+      expect([...devices.revoked, ...repo.disconnected], isEmpty, reason: 'nothing before the person confirms');
+      await tester.tap(find.byKey(const Key('confirm-sign-out')));
+      await tester.pumpAndSettle();
+      expect(devices.revoked, ['app', 'helper']);
+      expect(repo.disconnected, ['a']);
+      expect(find.text('ANAS-PC'), findsNothing);
+      expect(find.byKey(const Key('sign-in-old')), findsOneWidget);
     });
 
-    testWidgets('one heading: the app bar says "Connected desktops", not a second title over the list', (tester) async {
+    testWidgets('a sign-in the server cannot place is listed apart, and signs out alone', (tester) async {
+      final devices = _Devices([signIn('x', 'ANAS-PC')]);
+      final repo = await pump(tester, const PairedComputers(computers: [desk]), devices: devices);
+      // The same name is no proof that it is the same computer.
+      expect(find.byKey(const Key('sign-out-a')), findsNothing);
+      expect(find.text(_en.computersOther.toUpperCase()), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('sign-out-x')));
+      await tester.tap(find.byKey(const Key('sign-out-x')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm-sign-out')));
+      await tester.pumpAndSettle();
+      expect(devices.revoked, ['x']);
+      expect(repo.disconnected, isEmpty);
+      expect(find.text(_en.computersOther.toUpperCase()), findsNothing);
+    });
+
+    testWidgets('a sign-out that fails says so and keeps the computer', (tester) async {
+      final devices = _Devices([signIn('app', 'ANAS-PC', link: 'a')])..failRevoke = true;
+      final repo = await pump(tester, const PairedComputers(computers: [desk]), devices: devices);
+      await tester.tap(find.byKey(const Key('sign-out-a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm-sign-out')));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.computersSignOutFailed), findsOneWidget);
+      expect(repo.disconnected, isEmpty);
+      expect(find.byKey(const Key('computer-a')), findsOneWidget);
+    });
+
+    testWidgets('sign-ins that did not load are said, and the computers still show', (tester) async {
+      await pump(tester, const PairedComputers(computers: [desk]), devices: _Devices(const [])..failList = true);
+      expect(find.byKey(const Key('computer-a')), findsOneWidget);
+      expect(find.byKey(const Key('sign-ins-failed')), findsOneWidget);
+    });
+
+    testWidgets('a computer that refuses phone control says so', (tester) async {
+      await pump(tester, const PairedComputers(computers: [
+        PairedComputer(linkId: 'a', name: 'Desk', online: true, remoteControl: false),
+      ]));
+      expect(find.text(_en.engineerRcRemoteOff), findsOneWidget);
+      expect(find.text(_en.computersControlled), findsNothing);
+    });
+  });
+
+  group('navy redesign', () {
+    testWidgets('one heading, Computers, whose + leads to the steps', (tester) async {
       await pump(tester, const PairedComputers(computers: [PairedComputer(linkId: 'a', name: 'Desk', online: true)]));
-      expect(find.descendant(of: find.byType(AppBar), matching: find.text(_en.engineerRcDesktops)), findsOneWidget);
-      expect(find.text(_en.engineerRcDesktops), findsOneWidget);
-      expect(find.text(_en.engineerRcTitle), findsNothing);
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text(_en.computersTitle)), findsOneWidget);
+      await tester.tap(find.byKey(const Key('computers-add')));
+      await tester.pumpAndSettle();
+      expect(find.text(_en.computersStepPair).hitTestable(), findsOneWidget);
     });
 
     testWidgets('pairing is a card on the page, with Copy and the key laid out left to right', (tester) async {

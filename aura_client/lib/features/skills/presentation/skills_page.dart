@@ -1,4 +1,4 @@
-// Settings → Skills (ADR-076): AURA's own skills, grouped and searchable (2026-12-21), each opening
+// Settings → Personalization → Skills (ADR-076): AURA's own skills, grouped and searchable (2026-12-21), each opening
 // its details with Use this skill; the skills the person approved, each with Remove; and the ones
 // found online that still wait for an answer, with the same card the chat shows under a reply.
 // On a wide window the details sit beside the list instead of in a sheet.
@@ -15,10 +15,7 @@ import 'package:aura_client/features/skills/presentation/skill_labels.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 class SkillsPage extends ConsumerStatefulWidget {
-  const SkillsPage({super.key, this.embedded = false});
-
-  /// True inside a hub's tab (Plan or Library), whose own app bar names the page: no app bar here.
-  final bool embedded;
+  const SkillsPage({super.key});
 
   @override
   ConsumerState<SkillsPage> createState() => _SkillsPageState();
@@ -202,7 +199,7 @@ class _SkillsPageState extends ConsumerState<SkillsPage> {
     final proposals = ref.watch(skillProposalsProvider).value ?? const <SkillProposal>[];
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: widget.embedded ? null : AppBar(
+      appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(l10n.skillsTitle, style: Theme.of(context).textTheme.headlineMedium),

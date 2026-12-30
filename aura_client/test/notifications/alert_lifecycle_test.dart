@@ -295,7 +295,7 @@ void main() {
       expect(route('run_failed', {'run_id': 'r', 'status': 'failed'}), '/engineer-runs');
       expect(route('run_failed', {'agent_id': 'custom:a', 'status': 'auto_paused'}), '/custom-agents');
       // What is left today and this month, not the cost of each model.
-      expect(route('usage_limit_reached'), '/analytics');
+      expect(route('usage_limit_reached'), '/plan');
       expect(route('membership_ended'), '/engineer-tasks');
       for (final kind in ['payment_received', 'renewal_due', 'payment_past_due', 'price_change']) {
         expect(route(kind), '/plan', reason: kind);
@@ -314,7 +314,7 @@ void main() {
     });
 
     test('the desktop app gets no link to a page it does not have', () {
-      expect(route('usage_limit_reached', const {}, true), isNull);
+      expect(route('usage_limit_reached', const {}, true), '/plan');
       expect(route('session_finished', {'session_id': 's', 'session_kind': 'cloud'}, true), isNull);
       expect(route('plan_ready', {'task_id': 't'}, true), '/engineer-tasks/t');
     });

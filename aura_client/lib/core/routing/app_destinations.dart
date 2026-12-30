@@ -24,7 +24,7 @@ const appShortcutDestinations = [AppDestination.chats, AppDestination.code, AppD
 const _planRoots = ['/planner', '/tasks', '/goals', '/projects'];
 
 /// The pages Library gathers under its tabs, by their own addresses.
-const _libraryRoots = ['/library', '/knowledge', '/memory', '/skills', '/custom-agents', '/tools', '/files'];
+const _libraryRoots = ['/library', '/knowledge', '/custom-agents', '/tools', '/files'];
 
 /// Notifications. What was approved and refused is a page of Settings > Permissions.
 const _inboxRoots = ['/inbox'];

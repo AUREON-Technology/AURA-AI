@@ -35,7 +35,7 @@ class AppearancePage extends ConsumerWidget {
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          title: Text(l10n.appearanceTitle, style: Theme.of(context).textTheme.headlineMedium),
+          title: Text(l10n.settingsAppearanceLanguageTitle, style: Theme.of(context).textTheme.headlineMedium),
         ),
         body: Align(
           alignment: Alignment.topCenter,

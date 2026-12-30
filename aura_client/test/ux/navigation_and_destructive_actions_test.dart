@@ -183,7 +183,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Appearance'));
+    await tester.tap(find.text('Appearance and language'));
     await tester.pumpAndSettle();
     expect(find.text('Appearance page'), findsOneWidget);
     expect(find.byType(BackButton), findsOneWidget, reason: 'a pushed page has a back arrow');
