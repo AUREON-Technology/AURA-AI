@@ -82,7 +82,7 @@ void main() {
     await tester.tap(find.byKey(const Key('chat-model-chip')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Model for this chat'), findsOneWidget);
+    expect(find.text('Who answers?'), findsOneWidget);
     expect(find.byKey(const Key('chat-model-option-automatic')), findsOneWidget);
     expect(find.byKey(const Key('chat-model-option-policy-cheapest')), findsNothing, reason: 'behind a row of its own');
     await openHowAutomatic(tester);
@@ -225,6 +225,26 @@ void main() {
     await tester.tap(find.byKey(const Key('chat-model-option-automatic')));
     await tester.pumpAndSettle();
     expect((await store.loadForNewChats()).isAutomatic, isTrue);
+  });
+
+  testWidgets('a long catalog shows two and keeps the rest behind More models, but never the chosen one',
+      (tester) async {
+    CatalogModel m(String id) => CatalogModel(id: id, model: id, local: false, available: true, name: 'Model $id');
+    final container = await pumpChip(tester, models: [for (final id in ['a', 'b', 'c', 'd']) m(id)]);
+    Finder row(String id) => find.byKey(Key('chat-model-option-model-$id'));
+    await tester.tap(find.byKey(const Key('chat-model-chip')));
+    await tester.pumpAndSettle();
+    expect([for (final id in ['a', 'b', 'c', 'd']) row(id).evaluate().length], [1, 1, 0, 0]);
+    expect(find.text('Model c, Model d'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('chat-model-more')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(row('d'));
+    await tester.tap(row('d'));
+    await tester.pumpAndSettle();
+    expect(container.read(chatModelChoiceProvider('conv-1')).model, 'd');
+    expect(row('d'), findsOneWidget);
+    expect(find.text('Model c'), findsWidgets);
   });
 
   testWidgets('for coding only models allowed to are listed', (tester) async {

@@ -304,14 +304,20 @@ class PermissionRunningBanner extends ConsumerWidget {
 /// The chip on its own line above the message box, start-aligned; nothing at all while the server
 /// has not said it supports permissions, so the composer keeps its height.
 class PermissionComposerRow extends ConsumerWidget {
-  const PermissionComposerRow({super.key, required this.conversationId, this.enabled = true});
+  const PermissionComposerRow({super.key, required this.conversationId, this.enabled = true, this.always = true});
 
   final String conversationId;
   final bool enabled;
 
+  /// Whether the row shows for Ask first too, the usual mode, rather than only for the others.
+  final bool always;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!permissionsSupported(ref)) return const SizedBox.shrink();
+    if (!always && ref.watch(chatPermissionModeProvider(conversationId)) == kDefaultPermissionMode) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
       child: Align(

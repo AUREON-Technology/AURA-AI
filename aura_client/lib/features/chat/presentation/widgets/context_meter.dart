@@ -41,7 +41,8 @@ Color contextMeterColor(AuraPalette palette, int percent) {
   return palette.brandOnSurfaceText;
 }
 
-final _snapshotProvider = Provider.autoDispose.family<ContextSnapshot?, String>((ref, conversationId) {
+/// The context of a chat's newest reply that reported one, or null.
+final chatContextProvider = Provider.autoDispose.family<ContextSnapshot?, String>((ref, conversationId) {
   final messages = ref.watch(chatMessagesStreamProvider(conversationId)).value ?? const <Message>[];
   return latestContextSnapshot(messages);
 });
@@ -55,9 +56,14 @@ class ContextMeterButton extends ConsumerWidget {
     this.compact = false,
     this.snapshot,
     this.newChat = true,
+    this.onlyWhenNearlyFull = false,
   });
 
   final String conversationId;
+
+  /// Shows nothing below [kContextWarnPercent] percent: a chat's top bar, where the figure matters
+  /// only then and is otherwise under the three dots.
+  final bool onlyWhenNearlyFull;
 
   /// The ring alone, for a phone's top bar, where the chat's title needs the room (2026-12-20);
   /// the percent is in the tooltip, the screen reader's label and the sheet.
@@ -72,8 +78,8 @@ class ContextMeterButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final snapshot = this.snapshot ?? ref.watch(_snapshotProvider(conversationId));
-    if (snapshot == null) return const SizedBox.shrink();
+    final snapshot = this.snapshot ?? ref.watch(chatContextProvider(conversationId));
+    if (snapshot == null || (onlyWhenNearlyFull && !snapshot.nearlyFull)) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
     final percent = snapshot.percent;
     final color = contextMeterColor(palette, percent);
@@ -190,7 +196,7 @@ class ContextMeterSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final snapshot = this.snapshot ?? ref.watch(_snapshotProvider(conversationId));
+    final snapshot = this.snapshot ?? ref.watch(chatContextProvider(conversationId));
     if (snapshot == null) return const SizedBox.shrink();
     final colors = {
       'instructions': palette.brand,
@@ -344,7 +350,7 @@ class ContextMeterWarning extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final snapshot = ref.watch(_snapshotProvider(conversationId));
+    final snapshot = ref.watch(chatContextProvider(conversationId));
     if (snapshot == null || !snapshot.nearlyFull) return const SizedBox.shrink();
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;

@@ -4,13 +4,13 @@
 import 'dart:convert';
 
 import 'package:aura_client/core/ai/chat_plan_choice.dart';
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
-import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_plan_sheet.dart';
 import 'package:aura_client/features/chat/presentation/widgets/turn_status_row.dart';
@@ -294,7 +294,7 @@ void main() {
     testWidgets('the sheet says when tools are off, because nothing is planned then', (tester) async {
       await pump(tester, const ChatPlanSheet(conversationId: 'conv-1'));
       expect(find.byKey(const Key('chat-plan-tools-off')), findsNothing);
-      container.read(chatViewModelProvider.notifier).setUseTools(false);
+      await container.read(chatSourcesChoiceProvider('conv-1').notifier).set(tools: false);
       await tester.pump();
       expect(find.byKey(const Key('chat-plan-tools-off')), findsOneWidget);
       await tearDownTree(tester);
@@ -318,14 +318,6 @@ void main() {
       await tester.tapAt(const Offset(10, 10)); // dismiss the sheet
       await tester.pumpAndSettle();
       expect(badge().isLabelVisible, isTrue);
-      await tearDownTree(tester);
-    });
-
-    testWidgets('without a conversation the menu has no plan entry', (tester) async {
-      await pump(tester, const Center(child: ContextOptionsButton(enabled: true)));
-      await tester.tap(find.byKey(const ValueKey('chat-options-button')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('chat-option-plan')), findsNothing);
       await tearDownTree(tester);
     });
 

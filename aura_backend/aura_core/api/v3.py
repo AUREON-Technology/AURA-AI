@@ -1322,6 +1322,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         ``agent_tasks.max_attachment_bytes`` is the same for ``/agents/tasks/attachments``
         (INT-001): the size that route refuses above, so the New project screen can say so
         before it uploads a file nginx or the gateway would reject.
+
+        ``voice.notes`` says a voice note can be written out here (``/voice/transcribe`` answers
+        503 without a speech-to-text engine) and ``voice.live`` that a live conversation can start:
+        it is switched on and both speech engines loaded. The app shows each button only then.
         """
         vision = settings.vision
         return JSONResponse(content={
@@ -1337,6 +1341,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             "generated_media": await _generated_media_capabilities(),
             # ADR-082: files kept in a chat's context (``/chats/{session_id}/files``).
             "chat_files": chat_files_capability(settings),
+            # The same two objects the voice routes refuse without.
+            "voice": {
+                "notes": getattr(container, "stt_engine", None) is not None,
+                "live": bool((getattr(container, "live_voice", None) or {}).get("enabled")),
+            },
             # What a client may offer for choosing how a chat is answered (``GET /models``).
             "models": {
                 "routing_policies": [p.value for p in RoutingPolicy],

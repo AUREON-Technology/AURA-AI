@@ -8,7 +8,17 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (simpler app screens, steps 1 and 2; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (simpler app screens, steps 1 to 3; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-30 (simpler app screens, step 3: one box, branch `claude/simpler-app-3-box`, draft PR)
+
+Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
+English and Arabic, not tried on a device. Needs a new app build on phones, which gains the package `image_picker`.
+
+- One message box with +, who answers, the microphone and live voice. + holds the camera, photos, files, create an image,
+  a skill, the repository, and whether this chat may use the person's documents and memory, saved per chat.
+- The first screen is one question with four short starts. A started chat has its own name on top.
+- The context meter shows from 80 percent. The tools switch and the plan are left to Code.
 
 ## Update 2026-12-30 (simpler app screens, step 2: one menu, branch `claude/simpler-app-2-menu`, draft PR)
 

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../../data/chat_repository.dart';
@@ -46,65 +45,35 @@ class ContinueLastChat extends ConsumerWidget {
             l10n.localeName,
             use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
           );
-    final radius = BorderRadius.circular(AuraRadius.lg);
-    final code = ref.watch(codeConversationIdsProvider).contains(last);
     void open() => openConversation(context, ref, last);
+    final line = l10n.chatContinueNamed(title);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AuraSpacing.md),
-      child: Semantics(
-        button: true,
-        label: [l10n.chatContinueLast, title, ?badge?.label, ?time].join('. '),
-        excludeSemantics: true,
+    return Semantics(
+      button: true,
+      label: [line, ?badge?.label, ?time].join('. '),
+      excludeSemantics: true,
+      onTap: open,
+      child: InkWell(
+        key: const ValueKey('home-continue-last-chat'),
+        borderRadius: BorderRadius.circular(AuraRadius.lg),
         onTap: open,
-        child: Material(
-          color: palette.surfaceVariant,
-          shape: RoundedRectangleBorder(borderRadius: radius, side: BorderSide(color: palette.brand)),
-          child: InkWell(
-            key: const ValueKey('home-continue-last-chat'),
-            borderRadius: radius,
-            onTap: open,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: AuraSpacing.lg,
-                vertical: AuraSpacing.md,
-              ),
-              child: Row(
-                children: [
-                  Icon(code ? Icons.code : Icons.history, size: 20, color: palette.brandOnSurfaceText),
-                  const SizedBox(width: AuraSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          l10n.chatContinueLast,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: palette.textPrimary),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textDirection: directionOfText(title),
-                          style: TextStyle(fontSize: 13, color: palette.textSecondary),
-                        ),
-                        if (badge != null) ...[
-                          const SizedBox(height: AuraSpacing.xs),
-                          badge,
-                        ],
-                      ],
-                    ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    line,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, color: palette.textSecondary),
                   ),
-                  if (time != null) ...[
-                    const SizedBox(width: AuraSpacing.sm),
-                    Text(time, style: TextStyle(color: palette.textSecondary, fontSize: 12)),
-                  ],
-                ],
-              ),
+                ),
+                if (badge != null) ...[const SizedBox(width: AuraSpacing.sm), badge],
+              ],
             ),
           ),
         ),

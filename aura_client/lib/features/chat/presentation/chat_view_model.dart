@@ -22,9 +22,6 @@ String get kDefaultImageQuestion => currentL10n.chatDefaultImageQuestion;
 
 @immutable
 class ChatUiState {
-  final bool useRag;
-  final bool useMemory;
-  final bool useTools;
   /// Conversations with a send still being carried out; each locks only its own composer.
   final Set<String> sendingIn;
   final bool consumedInitialQuery;
@@ -34,9 +31,6 @@ class ChatUiState {
   final bool approvingActions;
 
   const ChatUiState({
-    this.useRag = true,
-    this.useMemory = true,
-    this.useTools = true,
     this.sendingIn = const {},
     this.consumedInitialQuery = false,
     this.approvingActions = false,
@@ -58,17 +52,11 @@ class ChatUiState {
   }
 
   ChatUiState copyWith({
-    bool? useRag,
-    bool? useMemory,
-    bool? useTools,
     Set<String>? sendingIn,
     bool? consumedInitialQuery,
     bool? approvingActions,
   }) {
     return ChatUiState(
-      useRag: useRag ?? this.useRag,
-      useMemory: useMemory ?? this.useMemory,
-      useTools: useTools ?? this.useTools,
       sendingIn: sendingIn ?? this.sendingIn,
       consumedInitialQuery: consumedInitialQuery ?? this.consumedInitialQuery,
       approvingActions: approvingActions ?? this.approvingActions,
@@ -87,18 +75,6 @@ class ChatViewModel extends Notifier<ChatUiState> {
 
   void _doneSending(String conversationId) {
     state = state.copyWith(sendingIn: {...state.sendingIn}..remove(conversationId));
-  }
-
-  void setUseRag(bool value) {
-    state = state.copyWith(useRag: value);
-  }
-
-  void setUseMemory(bool value) {
-    state = state.copyWith(useMemory: value);
-  }
-
-  void setUseTools(bool value) {
-    state = state.copyWith(useTools: value);
   }
 
   void startNewSession() => ref.read(activeConversationIdProvider.notifier).startNew();
@@ -132,9 +108,6 @@ class ChatViewModel extends Notifier<ChatUiState> {
       await ref.read(chatRepositoryProvider).sendChatMessage(
             conversationId: sessionId,
             userContent: query.trim(),
-            useRag: state.useRag,
-            useMemory: state.useMemory,
-            useTools: state.useTools,
             workspaceRoot: workspaceRoot,
             desktopTaskIsolation: desktopTaskIsolation,
           );
@@ -184,9 +157,6 @@ class ChatViewModel extends Notifier<ChatUiState> {
       await ref.read(chatRepositoryProvider).sendChatMessage(
             conversationId: sessionId,
             userContent: trimmed.isEmpty ? kDefaultImageQuestion : trimmed,
-            useRag: state.useRag,
-            useMemory: state.useMemory,
-            useTools: state.useTools,
             images: images,
             agentId: agentId,
             workspaceRoot: workspaceRoot,

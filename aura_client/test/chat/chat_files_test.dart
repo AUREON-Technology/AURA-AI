@@ -187,7 +187,7 @@ void main() {
   });
 
   group('+ menu', () {
-    testWidgets('offers Attach file first when the server keeps chat files, and attaches the pick',
+    testWidgets('Files keeps the pick in the chat when the server does that',
         (tester) async {
       final (container, client) = await pump(
         tester,
@@ -200,20 +200,32 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('chat-add-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('chat-add-file')), findsOneWidget);
-      expect(find.text(en.chatAttachFile), findsOneWidget);
-      expect(find.byKey(const ValueKey('chat-add-document')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('chat-add-file')));
       await tester.pumpAndSettle();
       expect(client.attached, ['notes.txt']);
       expect(container.read(chatFilesProvider('c1')).value!.files.map((f) => f.name), contains('notes.txt'));
     });
 
-    testWidgets('keeps today\'s menu on a server without chat files', (tester) async {
-      await pump(tester, const ChatAddMenu(conversationId: 'c1', enabled: true), caps: ChatFilesCapabilities.off);
+    testWidgets('Files adds to the documents on a server without chat files', (tester) async {
+      var picked = 0;
+      final (_, client) = await pump(
+        tester,
+        ChatAddMenu(
+          conversationId: 'c1',
+          enabled: true,
+          pickDocuments: () async {
+            picked++;
+            return const [];
+          },
+        ),
+        caps: ChatFilesCapabilities.off,
+      );
       await tester.tap(find.byKey(const ValueKey('chat-add-button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('chat-add-file')), findsNothing);
-      expect(find.byKey(const ValueKey('chat-add-document')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('chat-add-file')));
+      await tester.pumpAndSettle();
+      expect(picked, 1);
+      expect(client.attached, isEmpty);
     });
 
     testWidgets('says why a file was refused', (tester) async {

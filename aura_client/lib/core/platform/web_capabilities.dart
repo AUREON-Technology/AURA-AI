@@ -2,7 +2,7 @@
 ///
 /// The web app is the mobile app's structure in a browser (docs/plans/client-web-app_plan.md);
 /// these gates are where it differs. Each takes `isWeb` so a test can ask the web's answer on the
-/// test host, the way `chatHeaderShowsLiveVoice` and `DesktopSignInPage._isWeb` do.
+/// test host, the way [isNativePhone] and `DesktopSignInPage._isWeb` do.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +10,11 @@ import 'package:flutter/foundation.dart';
 /// Whether this build can record a voice note into the chat composer. The recorder writes the
 /// clip to a file (`dart:io`) and a browser has none.
 bool voiceNoteAvailable({bool isWeb = kIsWeb}) => !isWeb;
+
+/// Whether this is the app on an iPhone or an Android phone: it has a camera, a photo library and
+/// the streaming microphone live voice needs.
+bool isNativePhone({bool isWeb = kIsWeb, TargetPlatform? platform}) =>
+    !isWeb && const {TargetPlatform.android, TargetPlatform.iOS}.contains(platform ?? defaultTargetPlatform);
 
 /// Whether live (duplex) voice can run. Needs a streaming microphone and a PCM sink; the web has
 /// neither (`live_mic_source.dart`, `live_audio_sink.dart`). `/voice` is sent back to the chat.

@@ -1,15 +1,16 @@
+import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_header.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
-import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/sync/sync_engine.dart';
 
 const _phoneSize = Size(360, 640);
@@ -66,53 +67,29 @@ void main() {
     }
   });
 
-  testWidgets('a started chat names the agent that answered last, with Share moved to the menu', (
-    tester,
-  ) async {
-    final reply = Message(
-      id: 'a1',
-      conversationId: 'c1',
-      role: 'assistant',
-      content: 'Here is the plan.',
-      agentId: 'auto',
-      createdAt: DateTime(2026, 12, 16),
-      turnMetaJson: const TurnMeta(continuesAgent: 'coding_agent').encode(),
-    );
+  testWidgets('a started chat shows its own name, New chat and the three dots', (tester) async {
     for (final size in [_phoneSize, _compactPhoneSize]) {
       await _pumpMobileChatHeader(
         tester,
         size,
         conversationId: 'c1',
-        extra: [chatMessagesStreamProvider('c1').overrideWith((ref) => Stream.value([reply]))],
+        extra: [
+          chatMessagesStreamProvider('c1').overrideWith((ref) => Stream.value(const [])),
+          chatFilesCapabilitiesProvider.overrideWith((ref) async => ChatFilesCapabilities.off),
+          conversationTitlesProvider.overrideWith(
+            (ref) => Stream.value(const {'c1': 'A long first question about two slow days in Aswan with no walking'}),
+          ),
+          conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
+        ],
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('chat-mobile-title-agent')), findsOneWidget);
-      expect(find.text('Coding Agent'), findsOneWidget);
-      expect(find.byKey(const ValueKey('chat-settings-button')), findsNothing,
-          reason: 'on a phone the title line opens the settings');
+      expect(tester.widget<Text>(find.byKey(const ValueKey('chat-title'))).data, startsWith('A long first question'));
+      expect(find.byKey(const ValueKey('chat-header-new')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-more-button')), findsOneWidget);
+      // Nothing to say about the context until it is nearly full.
+      expect(find.byKey(const ValueKey('chat-context-meter')), findsNothing);
     }
-  });
-
-  test('the title names the newest reply\'s agent, and none for an automatic one', () {
-    Message m(String id, int minute, {String? agent, TurnMeta meta = const TurnMeta()}) => Message(
-          id: id,
-          conversationId: 'c1',
-          role: 'assistant',
-          content: '',
-          agentId: agent,
-          createdAt: DateTime(2026, 12, 16, 10, minute),
-          turnMetaJson: meta.encode(),
-        );
-    expect(latestAnsweringAgent(const []), isNull);
-    expect(latestAnsweringAgent([m('a', 1, agent: 'auto')]), isNull);
-    expect(
-      latestAnsweringAgent([
-        m('b', 2, agent: 'auto', meta: const TurnMeta(resolvedAgent: 'research_agent')),
-        m('a', 1, agent: 'engineer'),
-      ]),
-      'research_agent',
-    );
   });
 }
 
@@ -142,8 +119,10 @@ Future<void> _pumpMobileChatHeader(
       ],
       child: MaterialApp(
         theme: AuraThemeV2.dark,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: ChatHeader(isMobile: true, settingsConversationId: conversationId),
+          body: ChatHeader(isMobile: true, startedConversationId: conversationId),
         ),
       ),
     ),

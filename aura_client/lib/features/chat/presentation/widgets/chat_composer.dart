@@ -5,10 +5,13 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/ai/chat_plan_choice.dart';
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/shortcuts/shortcut_reference.dart';
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart' show kEngineerAgentId;
@@ -30,7 +33,7 @@ import 'chat_image_attachments.dart';
 import 'chat_model_chip.dart';
 import 'chat_plan_sheet.dart';
 import 'chat_repo_picker.dart';
-import 'chat_settings_sheet.dart';
+import 'chat_settings_row.dart';
 import 'chat_slash_menu.dart';
 import 'queued_message_bar.dart';
 import 'voice_recorder_button.dart';
@@ -57,6 +60,7 @@ class ChatComposer extends ConsumerStatefulWidget {
     this.engineerStyle = false,
     this.footer,
     this.pill = false,
+    this.focusNode,
     this.alwaysShowSettings = false,
     @visibleForTesting this.isWeb = kIsWeb,
   });
@@ -68,14 +72,16 @@ class ChatComposer extends ConsumerStatefulWidget {
   /// A small line under the box, in the Code look only.
   final String? footer;
 
-  /// Draws the composer as Home's rounded box (an empty chat, navy redesign): the field and its
-  /// buttons on one surface with a border, and a round Send. Only the look changes; every button,
-  /// key and action is the same as in the ordinary composer.
+  /// An empty chat: no line above the box and tighter room around it. Only the look changes; every
+  /// button, key and action is the same as in a running chat.
   final bool pill;
 
-  /// Shows the settings row (sources and tools, model, repository) above the box even after the
-  /// chat has started. Off in the chat screen, where the header's settings button holds them once
-  /// the first message is sent; on in panels that have no such header.
+  /// The field's focus, for a screen that puts words in it for the person to finish.
+  final FocusNode? focusNode;
+
+  /// Shows the settings row (sources and tools, model, repository) above the box. Off in the chat
+  /// screen, whose box has the model in it and the rest behind +; on in the desktop AI panel, which
+  /// is too narrow for that and works on code, where the tools switch and the plan belong.
   final bool alwaysShowSettings;
 
   /// Whether this is the browser build, where Enter's meaning follows the input mode.
@@ -99,6 +105,7 @@ class ChatComposer extends ConsumerStatefulWidget {
 ///   document, shortcuts). Nothing typed after a slash is sent as a command.
 class _ChatComposerState extends ConsumerState<ChatComposer> {
   final _documentButton = GlobalKey<AttachDocumentButtonState>();
+  final _addMenu = GlobalKey<ChatAddMenuState>();
 
   /// The reply whose end a queued message waits for.
   String? _replyId;
@@ -180,12 +187,14 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     final imagesFull =
         vision != null && ref.read(pendingChatImagesProvider(id)).length >= vision.maxImages;
     return [
-      ChatSlashCommand(
-        keyword: 'plan',
-        label: l10n.chatPlanMenuItem,
-        icon: Icons.checklist,
-        run: () => showChatPlanSheet(context, id),
-      ),
+      // A plan and a definition of done are for work on code.
+      if (widget.alwaysShowSettings || widget.agentId == kEngineerAgentId)
+        ChatSlashCommand(
+          keyword: 'plan',
+          label: l10n.chatPlanMenuItem,
+          icon: Icons.checklist,
+          run: () => showChatPlanSheet(context, id),
+        ),
       if (vision != null && vision.canAttach && !imagesFull)
         ChatSlashCommand(
           keyword: 'image',
@@ -205,12 +214,13 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
         icon: Icons.memory,
         run: () => showChatModelSheet(context, id, coding: widget.agentId == kEngineerAgentId),
       ),
-      ChatSlashCommand(
-        keyword: 'sources',
-        label: l10n.chatSlashSources,
-        icon: Icons.tune,
-        run: () => showChatSettingsSheet(context, id),
-      ),
+      if (!widget.engineerStyle && !widget.alwaysShowSettings)
+        ChatSlashCommand(
+          keyword: 'sources',
+          label: l10n.chatSlashSources,
+          icon: Icons.tune,
+          run: () => _addMenu.currentState?.open(),
+        ),
       ChatSlashCommand(
         keyword: 'repo',
         label: l10n.chatSlashRepo,
@@ -482,7 +492,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
               );
             },
           ),
-          if (pill || widget.alwaysShowSettings) ...[
+          if (widget.alwaysShowSettings) ...[
             ChatSettingsRow(conversationId: id, enabled: !locked),
             const SizedBox(height: AuraSpacing.sm),
           ],
@@ -494,120 +504,98 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
           // ADR-085: "Running on your approval" while a turn runs in a mode other than Ask first,
           // then the chat's permission mode. Both take no room on a server without permissions.
           PermissionRunningBanner(conversationId: id),
-          PermissionComposerRow(conversationId: id, enabled: !locked),
+          PermissionComposerRow(
+            conversationId: id,
+            enabled: !locked,
+            // Settings > Permissions holds the everyday choice; a chat shows its own only when it is
+            // not the usual one.
+            always: isDesktopIde || widget.alwaysShowSettings || widget.agentId == kEngineerAgentId,
+          ),
           _PillFrame(
-            child: Row(
-              // Send stays at the bottom edge as the field grows to several lines.
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // The settings now sit above the box (or behind the header's settings button), so
-                // the only control before the field is the + menu: images and documents.
-                _CompactOnPhone(
-                  compact: widget.isMobile,
-                  child: ChatAddMenu(
-                    conversationId: id,
-                    enabled: !locked,
-                    documentKey: _documentButton,
-                    onCreateImage: _startImageRequest,
-                  ),
-                ),
-                Expanded(
-                  // Arabic typed into an English app reads right-to-left, and English or code typed
-                  // into an Arabic app left-to-right: the field follows its own first strong letter.
-                  child: ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: widget.controller,
-                    builder: (context, value, _) => EnterToSend(
-                      controller: widget.controller,
-                      enabled: fieldEnabled && enterSends,
-                      onSend: () => _submit(isStreaming: isStreaming, fieldEnabled: fieldEnabled),
-                      child: Focus(
-                        canRequestFocus: false,
-                        skipTraversal: true,
-                        onKeyEvent: (_, event) => _onKey(event, fieldEnabled: fieldEnabled, isStreaming: isStreaming),
-                        child: TextField(
-                          key: const ValueKey('chat-composer-field'),
-                          controller: widget.controller,
-                          textDirection: directionOfText(value.text) ?? Directionality.of(context),
-                          enabled: fieldEnabled,
-                          // A prompt can run to several paragraphs (pasted code, a spec): the field
-                          // grows to six lines and then scrolls. Where Enter sends, Shift+Enter
-                          // breaks the line; elsewhere Enter breaks it and Send sends.
-                          minLines: 1,
-                          maxLines: 6,
-                          keyboardType: TextInputType.multiline,
-                          textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
-                          decoration: InputDecoration(
-                            hintText: hint,
-                            // A hint never wraps: one line, cut with an ellipsis if it must be.
-                            hintMaxLines: 1,
-                            // The box is the border.
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            disabledBorder: InputBorder.none,
-                            filled: false,
+                // Arabic typed into an English app reads right-to-left, and English or code typed
+                // into an Arabic app left-to-right: the field follows its own first strong letter.
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: widget.controller,
+                  builder: (context, value, _) => EnterToSend(
+                    controller: widget.controller,
+                    enabled: fieldEnabled && enterSends,
+                    onSend: () => _submit(isStreaming: isStreaming, fieldEnabled: fieldEnabled),
+                    child: Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: (_, event) => _onKey(event, fieldEnabled: fieldEnabled, isStreaming: isStreaming),
+                      child: TextField(
+                        key: const ValueKey('chat-composer-field'),
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        textDirection: directionOfText(value.text) ?? Directionality.of(context),
+                        enabled: fieldEnabled,
+                        // A prompt can run to several paragraphs (pasted code, a spec): the field
+                        // grows to six lines and then scrolls. Where Enter sends, Shift+Enter
+                        // breaks the line; elsewhere Enter breaks it and Send sends.
+                        minLines: 1,
+                        maxLines: 6,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: enterSends ? TextInputAction.send : TextInputAction.newline,
+                        decoration: InputDecoration(
+                          hintText: hint,
+                          // A hint never wraps: one line, cut with an ellipsis if it must be.
+                          hintMaxLines: 1,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AuraSpacing.sm,
+                            vertical: AuraSpacing.sm,
                           ),
-                          style: TextStyle(color: palette.textPrimary),
+                          // The box is the border.
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          filled: false,
                         ),
+                        style: TextStyle(color: palette.textPrimary),
                       ),
                     ),
                   ),
                 ),
-                // One button on the right: the mic while the box is empty, Send once something is
-                // typed or an image waits, and Stop while a reply streams. While a reply streams
-                // and text is typed, Queue sits before Stop.
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: widget.controller,
-                  builder: (context, value, _) {
-                    final hasText = value.text.trim().isNotEmpty;
-                    final hasImages = ref.watch(pendingChatImagesProvider(id)).isNotEmpty;
-                    final showMic = !isStreaming && !hasText && !hasImages && voiceNoteAvailable();
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isStreaming && fieldEnabled && hasText)
-                          IconButton(
-                            key: const ValueKey('chat-queue-button'),
-                            tooltip: l10n.chatQueueButton,
-                            icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
-                            onPressed: _queue,
-                          ),
-                        if (showMic)
-                          VoiceRecorderButton(
-                            key: const ValueKey('chat-voice-button'),
-                            enabled: !locked,
-                            onTranscribed: (text) {
-                              final existing = widget.controller.text;
-                              _setText(existing.isEmpty ? text : '$existing $text');
-                            },
-                          )
-                        else ...[
-                          const SizedBox(width: AuraSpacing.xs),
-                          Container(
-                            // A round Send in the accent, at the end of the box.
-                            decoration: BoxDecoration(color: palette.brand, shape: BoxShape.circle),
-                            // While a response streams, Send becomes Stop: it unlocks the chat at
-                            // once and keeps whatever text already arrived (F-31).
-                            child: isStreaming
-                                ? IconButton(
-                                    key: const ValueKey('chat-stop-button'),
-                                    tooltip: l10n.chatStopGenerating,
-                                    icon: Icon(Icons.stop_rounded, color: palette.onBrand),
-                                    onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(id),
-                                  )
-                                : IconButton(
-                                    key: const ValueKey('chat-send-button'),
-                                    tooltip: l10n.chatSend,
-                                    icon: Icon(Icons.arrow_upward, color: palette.onBrand),
-                                    onPressed: locked || queued != null
-                                        ? null
-                                        : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
-                                  ),
-                          ),
-                        ],
-                      ],
-                    );
-                  },
+                // Under the words: + (photos, files, a skill, what this chat may draw on), who
+                // answers, then the microphone and one round button.
+                _CompactOnPhone(
+                  compact: widget.isMobile,
+                  child: Row(
+                    children: [
+                      ChatAddMenu(
+                        key: _addMenu,
+                        conversationId: id,
+                        enabled: !locked,
+                        documentKey: _documentButton,
+                        onCreateImage: _startImageRequest,
+                        withSources: !widget.alwaysShowSettings,
+                      ),
+                      Expanded(
+                        child: widget.alwaysShowSettings
+                            ? const SizedBox.shrink()
+                            : Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: ChatModelChip(
+                                  conversationId: id,
+                                  enabled: !locked,
+                                  inBox: true,
+                                  coding: widget.agentId == kEngineerAgentId,
+                                ),
+                              ),
+                      ),
+                      ..._boxEnd(
+                        context,
+                        locked: locked,
+                        isStreaming: isStreaming,
+                        queued: queued,
+                        fieldEnabled: fieldEnabled,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -619,6 +607,82 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
 }
 
 extension on _ChatComposerState {
+  /// The end of the box's row. The microphone writes a voice note out into the field. The round
+  /// button after it is Stop while a reply streams, Send once something is typed or an image waits,
+  /// and live voice in an empty box where the server has it. While a reply streams and text is
+  /// typed, Queue sits before Stop.
+  List<Widget> _boxEnd(
+    BuildContext context, {
+    required bool locked,
+    required bool isStreaming,
+    required QueuedChatMessage? queued,
+    required bool fieldEnabled,
+  }) {
+    final palette = AuraPalette.of(context);
+    final l10n = context.l10n;
+    final id = widget.conversationId;
+    // Not known yet, or not said by an older server: the microphone shows as it always did, and
+    // live voice waits for a yes.
+    final voice = ref.watch(voiceCapabilitiesProvider).value ?? VoiceCapabilities.unknown;
+    final hasImages = ref.watch(pendingChatImagesProvider(id)).isNotEmpty;
+    final notes = voiceNoteAvailable() && voice.notes;
+    return [
+      if (!isStreaming && notes)
+        VoiceRecorderButton(
+          key: const ValueKey('chat-voice-button'),
+          enabled: !locked,
+          onTranscribed: (text) {
+            final existing = widget.controller.text;
+            _setText(existing.isEmpty ? text : '$existing $text');
+          },
+        ),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: widget.controller,
+        builder: (context, value, _) {
+          final hasText = value.text.trim().isNotEmpty;
+          final empty = !hasText && !hasImages;
+          final live = empty && isNativePhone() && voice.live;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isStreaming && fieldEnabled && hasText)
+                IconButton(
+                  key: const ValueKey('chat-queue-button'),
+                  tooltip: l10n.chatQueueButton,
+                  icon: Icon(Icons.schedule_send_outlined, color: palette.textSecondary),
+                  onPressed: _queue,
+                ),
+              if (isStreaming)
+                // Stop unlocks the chat at once and keeps whatever text already arrived (F-31).
+                _RoundButton(
+                  key: const ValueKey('chat-stop-button'),
+                  tooltip: l10n.chatStopGenerating,
+                  icon: Icons.stop_rounded,
+                  onPressed: () => ref.read(chatRepositoryProvider).stopStreaming(id),
+                )
+              else if (live)
+                _RoundButton(
+                  key: const ValueKey('chat-live-voice-button'),
+                  tooltip: l10n.chatLiveVoice,
+                  icon: Icons.graphic_eq,
+                  onPressed: locked ? null : () => context.push('/voice'),
+                )
+              else if (!empty || !notes)
+                _RoundButton(
+                  key: const ValueKey('chat-send-button'),
+                  tooltip: l10n.chatSend,
+                  icon: Icons.arrow_upward,
+                  onPressed: locked || queued != null
+                      ? null
+                      : () => _submit(isStreaming: false, fieldEnabled: fieldEnabled),
+                ),
+            ],
+          );
+        },
+      ),
+    ];
+  }
+
   /// The same composer in the Code look: everything above the field stays above it, and the
   /// field, its controls and Send/Stop sit in [EngineerComposer]'s pill.
   Widget _engineerComposer(
@@ -680,7 +744,7 @@ extension on _ChatComposerState {
       leading: [
         ContextOptionsButton(enabled: !locked, conversationId: id),
         AttachImageButton(conversationId: id, enabled: !locked),
-        AttachDocumentButton(key: _documentButton, enabled: !locked),
+        AttachDocumentButton(key: _documentButton, enabled: !locked, conversationId: id),
       ],
       fieldWrapper: (field) => EnterToSend(
         controller: widget.controller,
@@ -711,8 +775,8 @@ extension on _ChatComposerState {
   }
 }
 
-/// The rounded box around the composer's row: + on the start side, the field, then the mic and a
-/// round Send on the end side. Drawn in an empty chat and in a running one alike.
+/// The rounded box around the words and the row under them. Drawn in an empty chat and in a running
+/// one alike.
 class _PillFrame extends StatelessWidget {
   const _PillFrame({required this.child});
 
@@ -734,19 +798,19 @@ class _PillFrame extends StatelessWidget {
   }
 }
 
-/// Knowledge, Memory and Tools for the next turn, folded into one menu in the input row (audit F5).
-/// They used to be three chips above the field, always on screen, which made the composer three
-/// rows tall on a phone for settings most turns never change. A dot on the button says when one
-/// of them is off, so a turn that will not search knowledge is still visible before sending.
+/// Knowledge, memory and tools of one chat, folded into one menu, for the Code screens' box and the
+/// desktop AI panel. A chat's own box has the first two in its + sheet; turning every tool off is for
+/// work on code. A dot on the button says when one of them is off, so a turn that will not search
+/// knowledge is still visible before sending.
 ///
-/// With a [conversationId] the menu also opens the plan sheet (plan mode and definition of done,
-/// `chat_plan_sheet.dart`); the dot then also says when this chat is not on Automatic or has a
-/// definition of done waiting for its next message.
+/// The menu also opens the plan sheet (plan mode and definition of done, `chat_plan_sheet.dart`); the
+/// dot then also says when this chat is not on Automatic or has a definition of done waiting for its
+/// next message.
 class ContextOptionsButton extends ConsumerWidget {
-  const ContextOptionsButton({super.key, required this.enabled, this.conversationId, this.labelled = false});
+  const ContextOptionsButton({super.key, required this.enabled, required this.conversationId, this.labelled = false});
 
   final bool enabled;
-  final String? conversationId;
+  final String conversationId;
 
   /// Drawn as a chip that says "Sources & tools" (the settings row above the box) rather than
   /// a bare icon (the Code screens' box).
@@ -756,39 +820,38 @@ class ContextOptionsButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final chat = ref.watch(chatViewModelProvider);
-    final vm = ref.read(chatViewModelProvider.notifier);
     final id = conversationId;
-    final planChanged = id != null && !ref.watch(chatPlanChoiceProvider(id)).isAutomatic;
-    final anyOff = !chat.useRag || !chat.useMemory || !chat.useTools;
+    final sources = ref.watch(chatSourcesChoiceProvider(id));
+    final set = ref.read(chatSourcesChoiceProvider(id).notifier).set;
+    final planChanged = !ref.watch(chatPlanChoiceProvider(id)).isAutomatic;
+    final anyOff = !sources.isDefault;
 
     return MenuAnchor(
       menuChildren: [
         CheckboxMenuButton(
           key: const ValueKey('chat-option-knowledge'),
-          value: chat.useRag,
-          onChanged: (v) => vm.setUseRag(v ?? true),
+          value: sources.documents,
+          onChanged: (v) => set(documents: v ?? true),
           child: Text(l10n.chatToggleKnowledge),
         ),
         CheckboxMenuButton(
           key: const ValueKey('chat-option-memory'),
-          value: chat.useMemory,
-          onChanged: (v) => vm.setUseMemory(v ?? true),
+          value: sources.memory,
+          onChanged: (v) => set(memory: v ?? true),
           child: Text(l10n.chatToggleMemory),
         ),
         CheckboxMenuButton(
           key: const ValueKey('chat-option-tools'),
-          value: chat.useTools,
-          onChanged: (v) => vm.setUseTools(v ?? true),
+          value: sources.tools,
+          onChanged: (v) => set(tools: v ?? true),
           child: Text(l10n.chatToggleTools),
         ),
-        if (id != null)
-          MenuItemButton(
-            key: const ValueKey('chat-option-plan'),
-            leadingIcon: const Icon(Icons.checklist, size: 18),
-            onPressed: () => showChatPlanSheet(context, id),
-            child: Text(l10n.chatPlanMenuItem),
-          ),
+        MenuItemButton(
+          key: const ValueKey('chat-option-plan'),
+          leadingIcon: const Icon(Icons.checklist, size: 18),
+          onPressed: () => showChatPlanSheet(context, id),
+          child: Text(l10n.chatPlanMenuItem),
+        ),
       ],
       builder: (context, controller, _) => labelled
           ? Tooltip(
@@ -816,6 +879,27 @@ class ContextOptionsButton extends ConsumerWidget {
                 child: Icon(Icons.tune, color: palette.textSecondary),
               ),
             ),
+    );
+  }
+}
+
+/// The one round button at the end of the box, in the accent: Send, Stop or live voice.
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({super.key, required this.tooltip, required this.icon, required this.onPressed});
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuraPalette.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: AuraSpacing.xs),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: palette.brand, shape: BoxShape.circle),
+        child: IconButton(tooltip: tooltip, icon: Icon(icon, color: palette.onBrand), onPressed: onPressed),
+      ),
     );
   }
 }

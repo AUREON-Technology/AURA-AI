@@ -11,10 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/ai/chat_plan_choice.dart';
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-import '../chat_view_model.dart';
 
 Future<void> showChatPlanSheet(BuildContext context, String conversationId) {
   return showModalBottomSheet<void>(
@@ -59,7 +59,7 @@ class _ChatPlanSheetState extends ConsumerState<ChatPlanSheet> {
     final id = widget.conversationId;
     final choice = ref.watch(chatPlanChoiceProvider(id));
     final notifier = ref.read(chatPlanChoiceProvider(id).notifier);
-    final toolsOff = !ref.watch(chatViewModelProvider).useTools;
+    final toolsOff = !ref.watch(chatSourcesChoiceProvider(id)).tools;
     final full = choice.criteria.length >= kMaxCriteria;
 
     return SafeArea(

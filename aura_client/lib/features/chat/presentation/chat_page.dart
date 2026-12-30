@@ -50,6 +50,7 @@ class ChatPage extends ConsumerStatefulWidget {
 
 class _ChatPageState extends ConsumerState<ChatPage> {
   final _messageController = TextEditingController();
+  final _composerFocus = FocusNode();
   final _scrollController = StickyBottomController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -105,11 +106,21 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   void dispose() {
     _draftProbe.detach(_hasDraft);
     _messageController.dispose();
+    _composerFocus.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   void _scrollToBottom() => _scrollController.scrollToEnd();
+
+  /// A start tapped in an empty chat: its opening words go in the box, for the person to finish.
+  void _startWith(String words) {
+    _messageController.value = TextEditingValue(
+      text: words,
+      selection: TextSelection.collapsed(offset: words.length),
+    );
+    _composerFocus.requestFocus();
+  }
 
   /// WP8 (D-10): an Engineer turn from here works in the folder the desktop bar shows, on the
   /// user's own computer. Null for any other persona, and whenever the computer offers none.
@@ -224,8 +235,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       onToggleInspector: isMobile || !AuraWorkspaceShell.fitsInspector(MediaQuery.sizeOf(context).width)
                           ? null
                           : () => setState(() => _inspectorOpen = !_inspectorOpen),
-                      // Once the chat has started the settings leave the box for this button.
-                      settingsConversationId: isHome ? null : activeSessionId,
+                      startedConversationId: isHome ? null : activeSessionId,
                     ),
                     Expanded(
                       // Web: a readable column in the middle of a wide window. A no-op elsewhere.
@@ -233,7 +243,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         data: (messages) {
                           if (messages.isEmpty) {
                             return EmptyStateChat(
-                              onSuggestionSelected: (prompt) => _messageController.text = prompt,
+                              onSuggestionSelected: _startWith,
                               // A wide window has the list of chats beside it.
                               lastChat: isMobile ? ContinueLastChat(activeSessionId: activeSessionId) : null,
                             );
@@ -339,6 +349,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         conversationId: activeSessionId,
                         agentId: agentId,
                         pill: isHome,
+                        focusNode: _composerFocus,
                       ),
                     ),
                     if (isHome) const AuraReadableWidth(child: HomeDisclaimer()),
