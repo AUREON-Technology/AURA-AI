@@ -177,7 +177,8 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('chat-composer-field')), '/');
       await tester.pump();
       expect(find.byKey(const ValueKey('chat-slash-menu')), findsOneWidget);
-      expect(find.byKey(const ValueKey('chat-slash-plan')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-slash-sources')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-slash-plan')), findsNothing, reason: 'a plan is for work on code');
       expect(find.byKey(const ValueKey('chat-slash-shortcuts')), findsOneWidget);
       expect(find.byKey(const ValueKey('chat-slash-image')), findsNothing, reason: 'no image support here');
 
@@ -194,14 +195,14 @@ void main() {
     testWidgets('Escape closes the menu and keeps the text', (tester) async {
       await pumpComposer(tester);
       await focusField(tester);
-      await tester.enterText(find.byKey(const ValueKey('chat-composer-field')), '/pl');
+      await tester.enterText(find.byKey(const ValueKey('chat-composer-field')), '/mo');
       await tester.pump();
       expect(find.byKey(const ValueKey('chat-slash-menu')), findsOneWidget);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(find.byKey(const ValueKey('chat-slash-menu')), findsNothing);
-      expect(controller.text, '/pl');
+      expect(controller.text, '/mo');
     });
   });
 

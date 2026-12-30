@@ -1211,86 +1211,8 @@ abstract class AppLocalizations {
   /// Empty chat title
   ///
   /// In en, this message translates to:
-  /// **'Ask Copilot Anything'**
+  /// **'What can I help with?'**
   String get chatEmptyTitle;
-
-  /// Empty chat message
-  ///
-  /// In en, this message translates to:
-  /// **'Programming questions, academic inquiries, or coordinating your tasks.'**
-  String get chatEmptyMessage;
-
-  /// Empty chat suggestion title
-  ///
-  /// In en, this message translates to:
-  /// **'Explain a Concept'**
-  String get chatSuggestExplainTitle;
-
-  /// Empty chat suggestion subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Ask a programming or academic question'**
-  String get chatSuggestExplainSubtitle;
-
-  /// Prompt sent when the suggestion is tapped
-  ///
-  /// In en, this message translates to:
-  /// **'Explain how dependency injection works'**
-  String get chatSuggestExplainPrompt;
-
-  /// Empty chat suggestion title
-  ///
-  /// In en, this message translates to:
-  /// **'Add a Task'**
-  String get chatSuggestTaskTitle;
-
-  /// Empty chat suggestion subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Note something to do and when it is due'**
-  String get chatSuggestTaskSubtitle;
-
-  /// Prompt sent when the suggestion is tapped
-  ///
-  /// In en, this message translates to:
-  /// **'Add a task: call the bank on Thursday'**
-  String get chatSuggestTaskPrompt;
-
-  /// Empty chat suggestion title
-  ///
-  /// In en, this message translates to:
-  /// **'Draft a Message'**
-  String get chatSuggestWriteTitle;
-
-  /// Empty chat suggestion subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Get a short, polite email or reply written for you'**
-  String get chatSuggestWriteSubtitle;
-
-  /// Prompt sent when the suggestion is tapped
-  ///
-  /// In en, this message translates to:
-  /// **'Help me write a short email asking to move tomorrow\'s meeting'**
-  String get chatSuggestWritePrompt;
-
-  /// Empty chat suggestion title
-  ///
-  /// In en, this message translates to:
-  /// **'Agent Memory'**
-  String get chatSuggestMemoryTitle;
-
-  /// Empty chat suggestion subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'View facts the system has remembered about me'**
-  String get chatSuggestMemorySubtitle;
-
-  /// Prompt sent when the suggestion is tapped
-  ///
-  /// In en, this message translates to:
-  /// **'What do you remember about me?'**
-  String get chatSuggestMemoryPrompt;
 
   /// Feedback sheet title and rate button tooltip
   ///
@@ -13233,7 +13155,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatModelSheetTitle.
   ///
   /// In en, this message translates to:
-  /// **'Model for this chat'**
+  /// **'Who answers?'**
   String get chatModelSheetTitle;
 
   /// No description provided for @chatModelSheetIntro.
@@ -18145,7 +18067,7 @@ abstract class AppLocalizations {
   /// Chat composer: the + button on the left of the message box that opens Attach image and Add a document
   ///
   /// In en, this message translates to:
-  /// **'Add image or document'**
+  /// **'Add photos, files and more'**
   String get chatAddMenuTooltip;
 
   /// Chat composer: chip above the message box (before the first message) that opens Knowledge, Memory, Tools and Plan
@@ -18183,24 +18105,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No repository'**
   String get chatRepoNone;
-
-  /// Chat header: the sliders button's tooltip and the title of its sheet
-  ///
-  /// In en, this message translates to:
-  /// **'Chat settings'**
-  String get chatSettingsTitle;
-
-  /// Chat settings sheet: note under the title
-  ///
-  /// In en, this message translates to:
-  /// **'Changes apply from your next message.'**
-  String get chatSettingsNote;
-
-  /// Chat settings sheet: row that opens the model choice
-  ///
-  /// In en, this message translates to:
-  /// **'Model'**
-  String get chatSettingsModel;
 
   /// Composer slash menu: entry that opens the model choice
   ///
@@ -18679,7 +18583,7 @@ abstract class AppLocalizations {
   /// Chat + menu: starts a message asking for an image
   ///
   /// In en, this message translates to:
-  /// **'Create image'**
+  /// **'Create an image'**
   String get chatCreateImage;
 
   /// Text the + menu's Create image puts in the message box (ends with a space; the person finishes it)
@@ -18693,12 +18597,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Attach file'**
   String get chatAttachFile;
-
-  /// Chat + menu: the line under Attach file
-  ///
-  /// In en, this message translates to:
-  /// **'Stays in this chat for every answer'**
-  String get chatAttachFileHint;
 
   /// Title of the sheet listing the files attached to this chat
   ///
@@ -20314,12 +20212,6 @@ abstract class AppLocalizations {
   /// **'Stays on until you remove it'**
   String get skillChipHint;
 
-  /// Card on the empty chat (Home) screen of a phone: opens the most recent conversation, whose title is shown under it
-  ///
-  /// In en, this message translates to:
-  /// **'Continue your last chat'**
-  String get chatContinueLast;
-
   /// Cloud sessions: refusal cloud_not_in_plan (Free has the Engineer on a computer, not the cloud)
   ///
   /// In en, this message translates to:
@@ -21141,6 +21033,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Done'**
   String get searchTaskDone;
+
+  /// + sheet tile: take a photo for the message
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get chatAddCamera;
+
+  /// + sheet tile: pick photos for the message
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get chatAddPhotos;
+
+  /// + sheet tile: attach files
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get chatAddFiles;
+
+  /// + sheet row: opens the skills
+  ///
+  /// In en, this message translates to:
+  /// **'Use a skill'**
+  String get chatAddSkill;
+
+  /// + sheet switch: whether this chat may search the documents the person added
+  ///
+  /// In en, this message translates to:
+  /// **'My documents'**
+  String get chatMyDocuments;
+
+  /// Under My documents while it is on
+  ///
+  /// In en, this message translates to:
+  /// **'AURA may search them in this chat'**
+  String get chatMyDocumentsOn;
+
+  /// + sheet switch: whether this chat may use what AURA remembers about the person
+  ///
+  /// In en, this message translates to:
+  /// **'My memory'**
+  String get chatMyMemory;
+
+  /// Under My memory while it is on
+  ///
+  /// In en, this message translates to:
+  /// **'AURA may use it in this chat'**
+  String get chatMyMemoryOn;
+
+  /// Under My documents or My memory while it is off
+  ///
+  /// In en, this message translates to:
+  /// **'Off for this chat only'**
+  String get chatSourceOff;
+
+  /// The phone refused the camera or the photo library
+  ///
+  /// In en, this message translates to:
+  /// **'AURA could not open the camera or your photos. Check its permissions in your phone settings.'**
+  String get chatCameraUnavailable;
+
+  /// Who answers? sheet: the models after the first two
+  ///
+  /// In en, this message translates to:
+  /// **'More models'**
+  String get chatModelMore;
+
+  /// Empty chat: a way to start
+  ///
+  /// In en, this message translates to:
+  /// **'Explain something'**
+  String get chatStartExplain;
+
+  /// The opening words Explain something puts in the message box, with a space at the end
+  ///
+  /// In en, this message translates to:
+  /// **'Explain '**
+  String get chatStartExplainWords;
+
+  /// Empty chat: a way to start
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message'**
+  String get chatStartWrite;
+
+  /// The opening words Write a message puts in the message box, with a space at the end
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message to '**
+  String get chatStartWriteWords;
+
+  /// Empty chat: opens Code
+  ///
+  /// In en, this message translates to:
+  /// **'Work on code'**
+  String get chatStartCode;
+
+  /// Empty chat: opens the chat before this one, by its name
+  ///
+  /// In en, this message translates to:
+  /// **'Continue: {title}'**
+  String chatContinueNamed(String title);
+
+  /// The three dots of a chat: opens what fills its context
+  ///
+  /// In en, this message translates to:
+  /// **'Context: {percent}% full'**
+  String chatMoreContext(int percent);
+
+  /// The three dots of a chat: opens the files it holds
+  ///
+  /// In en, this message translates to:
+  /// **'Files in this chat ({count})'**
+  String chatMoreFiles(int count);
 }
 
 class _AppLocalizationsDelegate

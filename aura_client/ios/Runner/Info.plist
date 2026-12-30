@@ -59,6 +59,9 @@
 	     (ITMS-90683), even though the app only opens the Files picker (FileType.custom). -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>AURA opens your photo library only when you choose an image to attach to a message.</string>
+	<!-- image_picker: the + sheet's Camera. Without this key iOS closes the app when it opens. -->
+	<key>NSCameraUsageDescription</key>
+	<string>AURA opens the camera only when you choose to take a photo for a message.</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>AURA opens your media library only when you choose a file to attach.</string>
 	<key>UIApplicationSceneManifest</key>

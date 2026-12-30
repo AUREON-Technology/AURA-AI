@@ -1,11 +1,11 @@
 // Composer options folded into one menu (audit F5) and Retry on the newest answer (audit F4).
 import 'dart:convert';
 
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/security/encryption_service.dart';
-import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_composer.dart';
 import 'package:aura_client/features/chat/presentation/widgets/message_bubble.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -66,7 +66,7 @@ void main() {
     testWidgets('Knowledge, Memory and Tools live in one menu', (tester) async {
       // The button alone: the full composer also builds the voice recorder, whose plugin a
       // headless test has no channel for.
-      await pump(tester, const Center(child: ContextOptionsButton(enabled: true)));
+      await pump(tester, const Center(child: ContextOptionsButton(enabled: true, conversationId: 'conv-1')));
 
       expect(find.byTooltip(en.chatSourcesAndTools), findsOneWidget);
 
@@ -76,8 +76,7 @@ void main() {
 
       await tester.tap(find.text(en.chatToggleKnowledge));
       await tester.pumpAndSettle();
-      expect(container.read(chatViewModelProvider).useRag, isFalse);
-      expect(container.read(chatViewModelProvider).useMemory, isTrue);
+      expect(container.read(chatSourcesChoiceProvider('conv-1')), const ChatSourcesChoice(documents: false));
 
       // A dot on the button says one of them is off.
       final badge = tester.widget<Badge>(

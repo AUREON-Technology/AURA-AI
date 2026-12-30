@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:aura_client/features/generated_files/data/generated_file.dart';
+import 'package:aura_client/features/generated_files/data/generated_files_repository.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
@@ -163,7 +165,12 @@ void main() {
     testWidgets('the empty chat state renders without overflow', (tester) async {
       await _setPhoneSize(tester);
       await tester.pumpWidget(
-        _rtlApp(Scaffold(body: EmptyStateChat(onSuggestionSelected: (_) {}))),
+        ProviderScope(
+          overrides: [
+            generatedMediaCapabilitiesProvider.overrideWith((ref) async => const GeneratedMediaCapabilities(images: true)),
+          ],
+          child: _rtlApp(Scaffold(body: EmptyStateChat(onSuggestionSelected: (_) {}))),
+        ),
       );
       await tester.pump();
 

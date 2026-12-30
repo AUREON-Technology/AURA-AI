@@ -329,10 +329,10 @@ void main() {
       await tester.runAsync(() => message('older', 'user', 'Fix my build', at: DateTime(2026, 12, 23, 9)));
       await tester.runAsync(() => message('newest', 'user', 'Plan two days in Luxor', at: DateTime(2026, 12, 24, 19, 40)));
       final container = await pump(tester);
-      expect(find.text(en.chatContinueLast), findsOneWidget);
-      expect(find.text('Plan two days in Luxor'), findsOneWidget);
-      expect(find.textContaining('7:40'), findsOneWidget);
-      expect(find.text('Fix my build'), findsNothing);
+      expect(find.text(en.chatContinueNamed('Plan two days in Luxor')), findsOneWidget);
+      // A screen reader also hears when.
+      expect(find.bySemanticsLabel(RegExp('7:40')), findsOneWidget);
+      expect(find.textContaining('Fix my build'), findsNothing);
       await tester.tap(card);
       expect(container.read(activeConversationIdProvider), 'newest');
       await close(tester);
@@ -350,7 +350,7 @@ void main() {
     testWidgets('keeps the old fixed chat reachable, under its name', (tester) async {
       await tester.runAsync(() => message('default_session', 'user', 'Hello'));
       await pump(tester);
-      expect(find.text(en.chatDefaultSession), findsOneWidget);
+      expect(find.text(en.chatContinueNamed(en.chatDefaultSession)), findsOneWidget);
       await close(tester);
     });
 
@@ -370,8 +370,8 @@ void main() {
       await tester.runAsync(() => message('newest', 'user', 'رتّبلي يومين في الأقصر'));
       await pump(tester, locale: const Locale('ar'));
       expect(tester.takeException(), isNull);
-      final title = tester.getCenter(find.text(ar.chatContinueLast)).dx;
-      expect(tester.getCenter(find.byIcon(Icons.history)).dx, greaterThan(title));
+      final line = tester.widget<Text>(find.descendant(of: card, matching: find.byType(Text)));
+      expect(line.data, ar.chatContinueNamed('رتّبلي يومين في الأقصر'));
       await close(tester);
     });
   });

@@ -30,6 +30,7 @@ import 'tool_chips.dart';
 import 'turn_meta.dart';
 import '../../../core/ai/chat_model_choice.dart';
 import '../../../core/ai/chat_plan_choice.dart';
+import '../../../core/ai/chat_sources_choice.dart';
 
 // `interrupted`: the stream ended early (Stop, a drop, or the idle timeout) and whatever text had
 // arrived was kept, marked [TurnMeta.interrupted] -- never replaced by the error bubble.
@@ -500,9 +501,6 @@ class ChatRepository {
   Future<bool> sendChatMessage({
     required String conversationId,
     required String userContent,
-    bool useRag = true,
-    bool useMemory = true,
-    bool useTools = true,
     List<String> approvalIds = const [],
     bool persistUserMessage = true,
     List<ChatImageAttachment> images = const [],
@@ -652,13 +650,15 @@ class ChatRepository {
           debugPrint("[ChatRepository] could not read the previous agent: $e");
         }
       }
+      // What this chat may draw on, for a first send and a resend alike.
+      final sources = await _ref.read(chatSourcesChoiceStoreProvider).load(conversationId);
       final sseOutcome = await _sendViaSse(
         message: userContent,
         sessionId: conversationId,
         agentId: activeAgentId,
-        useRag: useRag,
-        useMemory: useMemory,
-        useTools: useTools,
+        useRag: sources.documents,
+        useMemory: sources.memory,
+        useTools: sources.tools,
         approvalIds: approvalIds,
         assistantMsgId: assistantMsgId,
         images: images,
@@ -1749,6 +1749,7 @@ class ChatRepository {
     // This device's plan choice for the conversation goes with it.
     await _ref.read(chatPlanChoiceStoreProvider).clear(conversationId);
     await _ref.read(chatPermissionModeStoreProvider).clear(conversationId);
+    await _ref.read(chatSourcesChoiceStoreProvider).clear(conversationId);
   }
 }
 

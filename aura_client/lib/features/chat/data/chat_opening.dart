@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aura_client/core/ai/chat_model_choice.dart';
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/ai/chat_plan_choice.dart';
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/platform/open_chat_memory.dart';
 
@@ -79,6 +80,7 @@ class DesktopChatOpening {
       await const ChatPlanChoiceStore().clear(unused);
       await const ChatPermissionModeStore().clear(unused);
       await const ChatModelChoiceStore().clear(unused);
+      await const ChatSourcesChoiceStore().clear(unused);
       return (id: unused, isNew: true);
     } catch (e) {
       debugPrint('[Chat] could not read the chat to reopen: $e');

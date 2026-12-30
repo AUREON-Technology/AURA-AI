@@ -614,53 +614,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'AURA finished without an answer. Retry to send your last message again.';
 
   @override
-  String get chatEmptyTitle => 'Ask Copilot Anything';
-
-  @override
-  String get chatEmptyMessage =>
-      'Programming questions, academic inquiries, or coordinating your tasks.';
-
-  @override
-  String get chatSuggestExplainTitle => 'Explain a Concept';
-
-  @override
-  String get chatSuggestExplainSubtitle =>
-      'Ask a programming or academic question';
-
-  @override
-  String get chatSuggestExplainPrompt =>
-      'Explain how dependency injection works';
-
-  @override
-  String get chatSuggestTaskTitle => 'Add a Task';
-
-  @override
-  String get chatSuggestTaskSubtitle =>
-      'Note something to do and when it is due';
-
-  @override
-  String get chatSuggestTaskPrompt => 'Add a task: call the bank on Thursday';
-
-  @override
-  String get chatSuggestWriteTitle => 'Draft a Message';
-
-  @override
-  String get chatSuggestWriteSubtitle =>
-      'Get a short, polite email or reply written for you';
-
-  @override
-  String get chatSuggestWritePrompt =>
-      'Help me write a short email asking to move tomorrow\'s meeting';
-
-  @override
-  String get chatSuggestMemoryTitle => 'Agent Memory';
-
-  @override
-  String get chatSuggestMemorySubtitle =>
-      'View facts the system has remembered about me';
-
-  @override
-  String get chatSuggestMemoryPrompt => 'What do you remember about me?';
+  String get chatEmptyTitle => 'What can I help with?';
 
   @override
   String get chatRateAnswer => 'Rate this answer';
@@ -7862,7 +7816,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatModelAutomaticDesc => 'AURA chooses for each message';
 
   @override
-  String get chatModelSheetTitle => 'Model for this chat';
+  String get chatModelSheetTitle => 'Who answers?';
 
   @override
   String get chatModelSheetIntro => 'You can change it at any time.';
@@ -10775,7 +10729,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatAddMenuTooltip => 'Add image or document';
+  String get chatAddMenuTooltip => 'Add photos, files and more';
 
   @override
   String get chatSourcesChip => 'Sources & tools';
@@ -10795,15 +10749,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatRepoNone => 'No repository';
-
-  @override
-  String get chatSettingsTitle => 'Chat settings';
-
-  @override
-  String get chatSettingsNote => 'Changes apply from your next message.';
-
-  @override
-  String get chatSettingsModel => 'Model';
 
   @override
   String get chatSlashModel => 'Model';
@@ -11128,16 +11073,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatCreateImage => 'Create image';
+  String get chatCreateImage => 'Create an image';
 
   @override
   String get chatCreateImagePrefix => 'Create an image of ';
 
   @override
   String get chatAttachFile => 'Attach file';
-
-  @override
-  String get chatAttachFileHint => 'Stays in this chat for every answer';
 
   @override
   String get chatFilesTitle => 'Files in this chat';
@@ -12186,9 +12128,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skillChipHint => 'Stays on until you remove it';
 
   @override
-  String get chatContinueLast => 'Continue your last chat';
-
-  @override
   String get engineerCloudReasonPlan => 'Cloud sessions come with Pro and Team';
 
   @override
@@ -12779,4 +12718,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchTaskDone => 'Done';
+
+  @override
+  String get chatAddCamera => 'Camera';
+
+  @override
+  String get chatAddPhotos => 'Photos';
+
+  @override
+  String get chatAddFiles => 'Files';
+
+  @override
+  String get chatAddSkill => 'Use a skill';
+
+  @override
+  String get chatMyDocuments => 'My documents';
+
+  @override
+  String get chatMyDocumentsOn => 'AURA may search them in this chat';
+
+  @override
+  String get chatMyMemory => 'My memory';
+
+  @override
+  String get chatMyMemoryOn => 'AURA may use it in this chat';
+
+  @override
+  String get chatSourceOff => 'Off for this chat only';
+
+  @override
+  String get chatCameraUnavailable =>
+      'AURA could not open the camera or your photos. Check its permissions in your phone settings.';
+
+  @override
+  String get chatModelMore => 'More models';
+
+  @override
+  String get chatStartExplain => 'Explain something';
+
+  @override
+  String get chatStartExplainWords => 'Explain ';
+
+  @override
+  String get chatStartWrite => 'Write a message';
+
+  @override
+  String get chatStartWriteWords => 'Write a message to ';
+
+  @override
+  String get chatStartCode => 'Work on code';
+
+  @override
+  String chatContinueNamed(String title) {
+    return 'Continue: $title';
+  }
+
+  @override
+  String chatMoreContext(int percent) {
+    return 'Context: $percent% full';
+  }
+
+  @override
+  String chatMoreFiles(int count) {
+    return 'Files in this chat ($count)';
+  }
 }

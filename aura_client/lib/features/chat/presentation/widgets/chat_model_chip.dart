@@ -15,6 +15,7 @@ import 'package:aura_client/features/account/presentation/account_sections.dart'
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../../data/chat_repository.dart';
+import 'chat_panel.dart';
 
 /// What the chip says for [choice]: the model's own name when it is in [models], else its id.
 String chatModelChoiceLabel(BuildContext context, ChatModelChoice choice, List<CatalogModel> models) {
@@ -31,13 +32,16 @@ String chatModelChoiceLabel(BuildContext context, ChatModelChoice choice, List<C
 }
 
 class ChatModelChip extends ConsumerWidget {
-  const ChatModelChip({super.key, required this.conversationId, this.enabled = true, this.compact = false, this.coding = false});
+  const ChatModelChip({super.key, required this.conversationId, this.enabled = true, this.compact = false, this.inBox = false, this.coding = false});
 
   final String conversationId;
   final bool enabled;
 
   /// Icon only: for a composer too narrow for a labelled chip (the desktop AI panel).
   final bool compact;
+
+  /// The words and a small arrow with no border, for the row inside the message box.
+  final bool inBox;
 
   /// Whether this conversation does coding work ([ChatModelSheet.coding]).
   final bool coding;
@@ -65,6 +69,27 @@ class ChatModelChip extends ConsumerWidget {
         onPressed: enabled ? () => showChatModelSheet(context, conversationId, coding: coding) : null,
       );
     }
+    if (inBox) {
+      return Tooltip(
+        message: l10n.chatModelChipTooltip,
+        child: TextButton(
+          key: const Key('chat-model-chip'),
+          style: TextButton.styleFrom(
+            foregroundColor: palette.textSecondary,
+            padding: const EdgeInsetsDirectional.only(start: AuraSpacing.sm, end: AuraSpacing.xs),
+            minimumSize: const Size(44, 40),
+          ),
+          onPressed: enabled ? () => showChatModelSheet(context, conversationId, coding: coding) : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1)),
+              const Icon(Icons.arrow_drop_down, size: 20),
+            ],
+          ),
+        ),
+      );
+    }
     return Tooltip(
       message: l10n.chatModelChipTooltip,
       child: ActionChip(
@@ -80,79 +105,17 @@ class ChatModelChip extends ConsumerWidget {
   }
 }
 
-/// Opens the picker: a sheet on a phone, and on a wide screen a panel beside what was tapped
-/// ([context]'s own box). [coding] lists only the models that can be chosen for coding work.
-Future<void> showChatModelSheet(BuildContext context, String conversationId, {bool coding = false}) {
-  if (MediaQuery.sizeOf(context).width < _panelBreakpoint) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
+/// Opens the picker ([showChatPanel]). [coding] lists only the models that can be chosen for coding
+/// work.
+Future<void> showChatModelSheet(BuildContext context, String conversationId, {bool coding = false}) =>
+    showChatPanel<void>(
+      context,
+      panelKey: const Key('chat-model-panel'),
       builder: (_) => ChatModelSheet(conversationId: conversationId, coding: coding),
     );
-  }
-  final box = context.findRenderObject();
-  final anchor = box is RenderBox && box.hasSize ? box.localToGlobal(Offset.zero) & box.size : null;
-  return showDialog<void>(
-    context: context,
-    barrierColor: Colors.transparent,
-    builder: (dialog) => CustomSingleChildLayout(
-      delegate: _BesideAnchor(anchor),
-      child: Material(
-        key: const Key('chat-model-panel'),
-        color: Theme.of(dialog).colorScheme.surface,
-        elevation: 12,
-        clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(AuraRadius.lg),
-        child: Padding(
-          padding: const EdgeInsets.only(top: AuraSpacing.lg),
-          child: ChatModelSheet(conversationId: conversationId, coding: coding),
-        ),
-      ),
-    ),
-  );
-}
 
-const _panelBreakpoint = 768.0;
-
-/// Above the anchor when there is more room there, else below it, and always inside the window.
-class _BesideAnchor extends SingleChildLayoutDelegate {
-  const _BesideAnchor(this.anchor);
-
-  final Rect? anchor;
-  static const _width = 420.0;
-  static const _gap = 8.0;
-
-  bool _above(Size window) => anchor != null && anchor!.top >= window.height - anchor!.bottom;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final window = constraints.biggest;
-    final a = anchor;
-    final room = a == null ? window.height : (_above(window) ? a.top : window.height - a.bottom);
-    return BoxConstraints(
-      maxWidth: _width.clamp(0, window.width - 2 * _gap),
-      // A button in the middle of a short window leaves little on either side: then it may overlap.
-      maxHeight: (room - 2 * _gap).clamp((window.height * 0.6).clamp(0, 480), window.height - 2 * _gap),
-    );
-  }
-
-  @override
-  Offset getPositionForChild(Size window, Size child) {
-    final a = anchor;
-    if (a == null) return Offset((window.width - child.width) / 2, (window.height - child.height) / 2);
-    final top = _above(window) ? a.top - _gap - child.height : a.bottom + _gap;
-    // Under or over the button, growing towards the side with more room.
-    final left = a.center.dx > window.width / 2 ? a.right - child.width : a.left;
-    return Offset(
-      left.clamp(_gap, window.width - child.width - _gap),
-      top.clamp(_gap, window.height - child.height - _gap),
-    );
-  }
-
-  @override
-  bool shouldRelayout(_BesideAnchor old) => old.anchor != anchor;
-}
+/// How many models a chat's sheet lists before "More models".
+const _shownModels = 2;
 
 class ChatModelSheet extends ConsumerWidget {
   const ChatModelSheet({super.key, required this.conversationId, this.coding = false});
@@ -183,6 +146,28 @@ class ChatModelSheet extends ConsumerWidget {
     ];
     final policies = loaded?.routingPolicies ?? const <String>[];
     final small = Theme.of(context).textTheme.bodySmall;
+
+    // A chat shows the first two and the one it uses; the rest wait behind "More models". Coding
+    // lists them all: there are few, and the choice matters more.
+    final first = [
+      for (final (i, m) in models.indexed)
+        if (coding || models.length <= _shownModels + 1 || i < _shownModels || m.id == choice.model) m,
+    ];
+    final more = [for (final m in models) if (!first.contains(m)) m];
+    Widget option(CatalogModel m) => _Option(
+          optionKey: Key('chat-model-option-model-${m.id}'),
+          selected: choice.model == m.id,
+          title: m.displayName,
+          subtitle: catalogModelLine(context, m),
+          tag: switch (m.pace) {
+            'fast' => l10n.chatModelTagFast,
+            'balanced' => l10n.chatModelTagBalanced,
+            'strong' => l10n.chatModelTagStrong,
+            _ => null,
+          },
+          faded: m.backAt != null || !m.available,
+          onTap: () => pick(ChatModelChoice(model: m.id, name: m.displayName)),
+        );
 
     return SafeArea(
       child: ConstrainedBox(
@@ -215,20 +200,20 @@ class ChatModelSheet extends ConsumerWidget {
                 title: l10n.chatModelNotListed(choice.name ?? choice.model!),
                 onTap: () {},
               ),
-            for (final m in models)
-              _Option(
-                optionKey: Key('chat-model-option-model-${m.id}'),
-                selected: choice.model == m.id,
-                title: m.displayName,
-                subtitle: catalogModelLine(context, m),
-                tag: switch (m.pace) {
-                  'fast' => l10n.chatModelTagFast,
-                  'balanced' => l10n.chatModelTagBalanced,
-                  'strong' => l10n.chatModelTagStrong,
-                  _ => null,
-                },
-                faded: m.backAt != null || !m.available,
-                onTap: () => pick(ChatModelChoice(model: m.id, name: m.displayName)),
+            for (final m in first) option(m),
+            if (more.isNotEmpty)
+              ExpansionTile(
+                key: const Key('chat-model-more'),
+                tilePadding: EdgeInsets.zero,
+                shape: const Border(),
+                collapsedShape: const Border(),
+                title: Text(l10n.chatModelMore),
+                subtitle: Text(
+                  more.map((m) => m.displayName).join(', '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                children: [for (final m in more) option(m)],
               ),
             if (coding && loaded != null && models.isEmpty)
               Padding(

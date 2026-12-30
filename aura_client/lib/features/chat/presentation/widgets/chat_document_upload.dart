@@ -2,13 +2,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/knowledge/presentation/knowledge_center_page.dart'
     show kKnowledgeUploadExtensions;
 import 'package:aura_client/features/knowledge/presentation/knowledge_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';
-
-import '../chat_view_model.dart';
 
 /// What one document upload came to: the message to show, and whether it is a failure.
 typedef DocumentUploadOutcome = ({String message, bool error});
@@ -21,9 +20,12 @@ typedef DocumentUploadOutcome = ({String message, bool error});
 /// key and error wording), then the Knowledge toggle is switched on, since a document that the
 /// next answer ignores would look like a failure.
 class AttachDocumentButton extends ConsumerStatefulWidget {
-  const AttachDocumentButton({super.key, required this.enabled, this.pickFiles, this.upload, this.buttonBuilder});
+  const AttachDocumentButton({super.key, required this.enabled, this.conversationId, this.pickFiles, this.upload, this.buttonBuilder});
 
   final bool enabled;
+
+  /// The chat whose answers look in the documents again once one is added. Null changes no chat.
+  final String? conversationId;
 
   /// Draws the button in place of the default icon, given the action that starts an upload
   /// (null while the button is off). The composer's + menu uses it. The spinner still shows
@@ -90,7 +92,8 @@ class AttachDocumentButtonState extends ConsumerState<AttachDocumentButton> {
     }
 
     // A document the next answer would not look in is a document that seems to have been lost.
-    if (anySaved) ref.read(chatViewModelProvider.notifier).setUseRag(true);
+    final id = widget.conversationId;
+    if (anySaved && id != null) await ref.read(chatSourcesChoiceProvider(id).notifier).set(documents: true);
     if (mounted) setState(() => _uploading = false);
   }
 

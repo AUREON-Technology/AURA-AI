@@ -76,6 +76,10 @@ dependencies:
   # voice note for POST /api/v3/voice/transcribe and play back POST /api/v3/voice/speak's WAV
   # response. All three keep processing server-side -- nothing here runs local inference.
   file_picker: ^8.1.2
+  # The phone's camera and photo library for images that go with a message (2026-12-30,
+  # lib/features/chat/data/phone_photos.dart). It opens the system camera app, so Android needs no
+  # camera permission; iOS needs the purpose string in Info.plist.
+  image_picker: ^1.2.4
   # Pinned to 7.x, not the first 5.x release tried: 5.2.1 resolves record_linux 0.7.2 against
   # record_platform_interface 1.6.0, and that combination fails to compile -- RecordLinux does
   # not implement startStream/hasPermission as the newer platform interface declares them. 6.0.0

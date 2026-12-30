@@ -1,230 +1,81 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/routing/app_destinations.dart';
+import 'package:aura_client/features/generated_files/data/generated_files_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// Copilot's first screen, the Home of the phone and web app: the AURA mark, Copilot's greeting
-/// and three ways to start (navy redesign, docs/plans/client-navy-redesign_plan.md, decision 5:
-/// the design's layout with Copilot's own wording and suggestions).
-///
-/// It is the screen a new user sees most, so it carries the brand mark rather
-/// than the neutral grey icon [AuraEmptyState] uses for "nothing here yet" --
-/// an empty conversation is an invitation, not an absence.
-class EmptyStateChat extends StatelessWidget {
-  final Function(String) onSuggestionSelected;
+/// An empty chat, the first screen of the phone and web app: one question, four short ways to
+/// start, and the way back to the chat before this one. The message box under it does the rest
+/// (docs/plans/simpler-app-screens_plan.md, step 3).
+class EmptyStateChat extends ConsumerWidget {
+  /// Given the opening words of a message, for the person to finish. Nothing is sent.
+  final ValueChanged<String> onSuggestionSelected;
 
-  /// The way back to the chat before this one, above the suggestions. Null where the list of chats
-  /// is already on screen.
+  /// The way back to the chat before this one. Null where the list of chats is already on screen.
   final Widget? lastChat;
 
   const EmptyStateChat({super.key, required this.onSuggestionSelected, this.lastChat});
 
-  /// How many of Copilot's suggestions the Home shows, as the design does: the first ones of the
-  /// list below, in its order.
-  static const int shownSuggestions = 3;
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final makesImages = ref.watch(generatedMediaCapabilitiesProvider).value?.images ?? false;
 
-    final suggestions = [
-      (
-        Icons.lightbulb_outline,
-        l10n.chatSuggestExplainTitle,
-        l10n.chatSuggestExplainSubtitle,
-        l10n.chatSuggestExplainPrompt,
-      ),
-      // No suggestion leads to calendar, finance or health: the app has no screen for them, so a
-      // first-run user would save something they can never find (design review MOB-1). A task
-      // has one again (owner decision F-8): the Tasks page, from the side menu or Settings, and
-      // the "saved" snackbar's View tasks.
-      (
-        Icons.check_circle_outline,
-        l10n.chatSuggestTaskTitle,
-        l10n.chatSuggestTaskSubtitle,
-        l10n.chatSuggestTaskPrompt,
-      ),
-      (
-        Icons.edit_note_outlined,
-        l10n.chatSuggestWriteTitle,
-        l10n.chatSuggestWriteSubtitle,
-        l10n.chatSuggestWritePrompt,
-      ),
-      (
-        Icons.psychology_outlined,
-        l10n.chatSuggestMemoryTitle,
-        l10n.chatSuggestMemorySubtitle,
-        l10n.chatSuggestMemoryPrompt,
-      ),
+    // Each leads to something the app has. No calendar, finance or health: there is no screen for
+    // them, so a first-run user would save something they can never find (design review MOB-1).
+    final starts = <(String key, String label, VoidCallback onTap)>[
+      ('explain', l10n.chatStartExplain, () => onSuggestionSelected(l10n.chatStartExplainWords)),
+      ('write', l10n.chatStartWrite, () => onSuggestionSelected(l10n.chatStartWriteWords)),
+      if (makesImages) ('image', l10n.chatCreateImage, () => onSuggestionSelected(l10n.chatCreateImagePrefix)),
+      ('code', l10n.chatStartCode, () => context.go(AppDestination.code.location)),
     ];
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AuraSpacing.lg,
-          vertical: AuraSpacing.xl,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg, vertical: AuraSpacing.xl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const ExcludeSemantics(
-                child: AuraEntrance(
-                  offset: 0,
-                  child: AuraBreathe(child: HomeBrandMark()),
-                ),
-              ),
-              const SizedBox(height: AuraSpacing.xl),
-              AuraEntrance(
-                delay: AuraEntrance.stagger(1),
-                child: Semantics(
+          child: AuraEntrance(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(
                   header: true,
                   child: Text(
                     l10n.chatEmptyTitle,
                     textAlign: TextAlign.center,
-                    style: textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AuraSpacing.sm),
-              AuraEntrance(
-                delay: AuraEntrance.stagger(2),
-                child: Text(
-                  l10n.chatEmptyMessage,
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AuraSpacing.xl),
-              ?lastChat,
-              for (final (i, s) in suggestions.take(shownSuggestions).indexed) ...[
-                if (i > 0) const SizedBox(height: AuraSpacing.md),
-                AuraEntrance(
-                  delay: AuraEntrance.stagger(i + 3),
-                  child: HomeSuggestionCard(
-                    key: ValueKey('home-suggestion-$i'),
-                    icon: s.$1,
-                    title: s.$2,
-                    subtitle: s.$3,
-                    onTap: () => onSuggestionSelected(s.$4),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The AURA mark at the top of Home: the app icon in a round tile ringed in the accent, with a
-/// soft glow of the same colour around it.
-class HomeBrandMark extends StatelessWidget {
-  const HomeBrandMark({super.key, this.size = 88});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    return Container(
-      key: const ValueKey('home-brand-mark'),
-      width: size,
-      height: size,
-      padding: const EdgeInsets.all(AuraSpacing.md),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: palette.surface,
-        border: Border.all(color: palette.brand, width: 3),
-        boxShadow: [
-          BoxShadow(color: palette.brand.withValues(alpha: 0.35), blurRadius: 36, spreadRadius: 2),
-        ],
-      ),
-      child: ClipOval(
-        child: Image.asset(
-          'assets/app_icon.png',
-          fit: BoxFit.contain,
-          excludeFromSemantics: true,
-          errorBuilder: (_, _, _) => Icon(Icons.auto_awesome, color: palette.brand, size: size * 0.4),
-        ),
-      ),
-    );
-  }
-}
-
-/// One way to start on Home: an accent icon, a title and a one-line description on a card. A tap
-/// puts the suggestion's prompt in the message box, as before; nothing is sent until Send.
-class HomeSuggestionCard extends StatelessWidget {
-  const HomeSuggestionCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final radius = BorderRadius.circular(AuraRadius.lg);
-    return Semantics(
-      button: true,
-      label: '$title. $subtitle',
-      excludeSemantics: true,
-      child: Material(
-        color: palette.surface,
-        shape: RoundedRectangleBorder(borderRadius: radius, side: BorderSide(color: palette.border)),
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.symmetric(
-              horizontal: AuraSpacing.lg,
-              vertical: AuraSpacing.md,
-            ),
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: palette.brandOnSurfaceText),
-                const SizedBox(width: AuraSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                           color: palette.textPrimary,
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: palette.textSecondary),
-                      ),
-                    ],
                   ),
                 ),
+                const SizedBox(height: AuraSpacing.xl),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: AuraSpacing.sm,
+                  runSpacing: AuraSpacing.sm,
+                  children: [
+                    for (final (key, label, onTap) in starts)
+                      ActionChip(
+                        key: ValueKey('chat-start-$key'),
+                        label: Text(label),
+                        shape: const StadiumBorder(),
+                        side: BorderSide(color: palette.border),
+                        backgroundColor: palette.surface,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        onPressed: onTap,
+                      ),
+                  ],
+                ),
+                if (lastChat case final last?) ...[
+                  const SizedBox(height: AuraSpacing.lg),
+                  last,
+                ],
               ],
             ),
           ),

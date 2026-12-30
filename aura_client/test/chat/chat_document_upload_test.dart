@@ -2,7 +2,7 @@ import 'dart:typed_data';
 // The chat box can add a document to Knowledge: it uploads, says how it went, and turns the
 // Knowledge toggle on so the next answer uses it.
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/features/chat/presentation/widgets/chat_document_upload.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:file_picker/file_picker.dart';
@@ -10,11 +10,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 PlatformFile _file(String name, {List<int>? bytes}) =>
     PlatformFile(name: name, size: bytes?.length ?? 0, bytes: bytes == null ? null : Uint8List.fromList(bytes));
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   final en = lookupAppLocalizations(const Locale('en'));
 
   late ProviderContainer container;
@@ -43,6 +45,7 @@ void main() {
         home: Scaffold(
           body: AttachDocumentButton(
             enabled: enabled,
+            conversationId: 'c1',
             pickFiles: () async => files,
             upload: (title, bytes, filename) async {
               uploads.add((title: title, bytes: bytes, filename: filename));
@@ -56,8 +59,8 @@ void main() {
 
   testWidgets('uploads the picked file under its own name, reports it and turns Knowledge on', (tester) async {
     await pump(tester, files: [_file('plan.pdf', bytes: [1, 2, 3])], outcome: (_) => (message: 'Uploaded.', error: false));
-    container.read(chatViewModelProvider.notifier).setUseRag(false);
-    expect(container.read(chatViewModelProvider).useRag, isFalse);
+    await container.read(chatSourcesChoiceProvider('c1').notifier).set(documents: false);
+    expect(container.read(chatSourcesChoiceProvider('c1')).documents, isFalse);
 
     await tester.tap(find.byTooltip(en.chatAttachDocument));
     await tester.pumpAndSettle();
@@ -66,7 +69,7 @@ void main() {
     expect(uploads.single.title, 'plan.pdf');
     expect(uploads.single.bytes, [1, 2, 3]);
     expect(find.text(en.chatDocumentResult('plan.pdf', 'Uploaded.')), findsOneWidget);
-    expect(container.read(chatViewModelProvider).useRag, isTrue);
+    expect(container.read(chatSourcesChoiceProvider('c1')).documents, isTrue);
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -76,13 +79,13 @@ void main() {
       files: [_file('huge.pdf', bytes: [1])],
       outcome: (_) => (message: 'This PDF is larger than the server\'s 10 MB limit.', error: true),
     );
-    container.read(chatViewModelProvider.notifier).setUseRag(false);
+    await container.read(chatSourcesChoiceProvider('c1').notifier).set(documents: false);
 
     await tester.tap(find.byTooltip(en.chatAttachDocument));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('larger than the server'), findsOneWidget);
-    expect(container.read(chatViewModelProvider).useRag, isFalse);
+    expect(container.read(chatSourcesChoiceProvider('c1')).documents, isFalse);
     await tester.pump(const Duration(seconds: 5));
   });
 

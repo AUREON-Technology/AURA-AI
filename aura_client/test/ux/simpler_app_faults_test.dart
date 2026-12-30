@@ -325,12 +325,6 @@ void main() {
     expect(find.text('permissions of chat-1'), findsOneWidget);
     expect(find.byType(PermissionModeSheet), findsNothing);
   });
-
-  test('the first screen no longer promises a reminder', () {
-    for (final l10n in [_en, _ar]) {
-      expect(l10n.chatSuggestTaskPrompt.toLowerCase(), isNot(anyOf(contains('remind'), contains('ذكّر'))));
-    }
-  });
 }
 
 /// A device log with a stopped answer and a real failure in it.

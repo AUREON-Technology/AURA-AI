@@ -92,7 +92,7 @@ Smaller choices taken here:
   the database. Nothing typed in the search is sent; only the list of file names is asked of the server.
 - Letters that Arabic writers use for each other (أ and ا, ة and ه, ى and ي) match.
 - The checkpoint of a chat, a developer's tool, stays on the website only.
-- "Use my documents" left the old drawer; the same switch is in "Sources & tools" until step 3.
+- "Use my documents" left the old drawer; step 3 put the same switch behind +.
 - Tasks still has Goals and Projects as tabs until step 6.
 
 ### Real phone checklist for step 2 (needs a new app build)
@@ -105,3 +105,51 @@ Smaller choices taken here:
 5. Press the bell. Back returns to the page you were on.
 6. Settings > Account > Permissions > Approval history opens.
 7. Repeat 1 to 3 in Arabic, and with the largest text size.
+
+## Step 3, built
+
+Everything a message needs is in one box. App, and one field from the server.
+
+| Before | Now |
+|---|---|
+| A logo, a greeting, three cards and a card for the last chat | "What can I help with?", four short starts and one line, "Continue: ...". A start puts its opening words in the box, ready to finish |
+| A row above the box (sources and tools, model, repository), which moved to the title and a settings sheet once the chat started | The box holds +, who answers, the microphone and one round button. It is the same before and during a chat |
+| + with images and a document; skills, repository and switches in three other places | One + sheet: Camera, Photos, Files, create an image, a skill, the repository, My documents and My memory |
+| Knowledge, memory and tools switched off for every chat at once, until the app closed; a retry switched them on again | Saved with each chat on this device, and a retry keeps to them |
+| The agent that answered last and the model as the title | The chat's own name, New chat, and three dots with the context, the files, Share and Export |
+| The context meter on every started chat | Only from 80 percent, and always under the three dots |
+| Live voice under the three dots, whether or not the server had it | A button in the empty box, only when `GET /api/v3/capabilities` says `voice.live`. The microphone goes when `voice.notes` is false |
+| The permission mode above every box | Only when it is not Ask first. Settings > Permissions holds the usual one |
+
+New package: `image_picker` 1.2.4, for the phone's camera and photo library. Photos are asked for at 2,048 pixels and
+JPEG quality 85, so they fit the server's limit and a HEIC photo arrives as one it can read. Android needs no new
+permission, because the system's camera app takes the picture; iOS asks once.
+
+Smaller choices taken here:
+
+- The Windows app's AI panel keeps its row of chips with the tools switch and the plan, since it works on code. The Code
+  box keeps both too, until step 5. The plan leaves ordinary chats; one already chosen for an old chat still applies.
+- Where the server keeps files in the chat, Files puts them there. "Also save to Knowledge" is in the chat's files list,
+  and `/document` still adds one straight away.
+- "Who answers?" shows two models and the chosen one; the others are behind More models. "How Automatic chooses" stays,
+  folded at the end.
+- On a phone the sync mark shows only when something is not saved on the server.
+- If Android closes AURA while its camera is open, that photo is not brought back; the person takes it again.
+- On a wide window + and the model open as a panel beside the button.
+
+### Real phone checklist for step 3 (needs a new app build)
+
+1. Open the app. Tap "Explain something": the words are in the box and the keyboard is up.
+2. Press +, Camera, and take a photo. Ask about it. Refuse the camera permission once on an iPhone: a message says what to
+   check.
+3. Press +, Photos, and pick two photos at once. Press +, Files, and add a PDF.
+4. Turn My memory off in one chat. The + has a dot; another chat still has it on. Close the app and open it: the first
+   chat still has it off.
+5. Tap Automatic, pick another model, and send a message.
+6. Use the microphone, then type a few words after what it wrote.
+7. The round button is live voice in an empty box only if the server has it, and Send once there is text.
+8. In a started chat, the three dots show the context, the files and Export. Share shows in a team workspace.
+9. Repeat 1, 3 and 5 in Arabic, and with the largest text size.
+
+An installed older version keeps working: the server only adds `voice` to its answer. A new version on an older server
+shows the microphone and no live voice button.

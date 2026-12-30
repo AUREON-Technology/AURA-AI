@@ -93,6 +93,15 @@ class CapabilitiesClient {
   /// it could not be asked (offline, a timeout, a 5xx, a refused token): that is not an answer,
   /// and must not hide the attach button for the rest of the session (F25).
   Future<VisionCapabilities> vision() async {
+    final answer = await _ask();
+    return answer == null ? VisionCapabilities.unavailable : VisionCapabilities.fromJson(answer);
+  }
+
+  /// What the server says about voice. Throws, as [vision] does, when it could not be asked.
+  Future<VoiceCapabilities> voice() async => VoiceCapabilities.fromJson(await _ask());
+
+  /// The answer, or null from a gateway without the route or with one that is no object.
+  Future<Map<String, dynamic>?> _ask() async {
     final backendUrl = _ref.read(backendUrlProvider);
     final token = await _ref.read(tokenManagerProvider).getValidAccessToken();
     final headers = <String, String>{
@@ -105,15 +114,33 @@ class CapabilitiesClient {
             ? client.get(uri, headers: headers)
             : http.get(uri, headers: headers))
         .timeout(const Duration(seconds: 10));
-    // An older gateway has no capabilities route: it cannot understand images either.
-    if (response.statusCode == 404) return VisionCapabilities.unavailable;
+    if (response.statusCode == 404) return null;
     if (response.statusCode != 200) {
       throw http.ClientException('capabilities check failed: HTTP ${response.statusCode}', uri);
     }
     final decoded = jsonDecode(response.body);
-    return decoded is Map<String, dynamic>
-        ? VisionCapabilities.fromJson(decoded)
-        : VisionCapabilities.unavailable;
+    return decoded is Map<String, dynamic> ? decoded : null;
+  }
+}
+
+/// What `GET /api/v3/capabilities` says about voice (`voice`, 2026-12-30).
+@immutable
+class VoiceCapabilities {
+  const VoiceCapabilities({required this.notes, required this.live});
+
+  /// A voice note can be written out. A server that does not say is asked as before: the
+  /// microphone shows, and an answer that it cannot is explained then.
+  final bool notes;
+
+  /// A live conversation can start. Only a server that says so gets the button.
+  final bool live;
+
+  static const unknown = VoiceCapabilities(notes: true, live: false);
+
+  factory VoiceCapabilities.fromJson(Map<String, dynamic>? json) {
+    final voice = json?['voice'];
+    if (voice is! Map) return unknown;
+    return VoiceCapabilities(notes: voice['notes'] != false, live: voice['live'] == true);
   }
 }
 
@@ -128,6 +155,17 @@ final visionCapabilitiesProvider = FutureProvider.autoDispose<VisionCapabilities
     return capabilities;
   },
   // The button's own retry (and the next composer) asks again; no background retry loop.
+  retry: (_, _) => null,
+);
+
+/// As [visionCapabilitiesProvider]: kept for the session once answered, asked again by the next
+/// message box when it could not be.
+final voiceCapabilitiesProvider = FutureProvider.autoDispose<VoiceCapabilities>(
+  (ref) async {
+    final capabilities = await ref.read(capabilitiesClientProvider).voice();
+    ref.keepAlive();
+    return capabilities;
+  },
   retry: (_, _) => null,
 );
 

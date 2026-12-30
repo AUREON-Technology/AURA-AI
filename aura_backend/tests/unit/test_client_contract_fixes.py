@@ -183,3 +183,29 @@ class TestLearningLogIsNotAnOpenTrainingInlet:
         assert record["submitted_by"] == "admin-7"
         assert "user_id" not in record or record["user_id"] == "admin-7"
         assert record["prompt"] == "p"
+
+
+class TestCapabilitiesSayWhatVoiceCanDo:
+    """The app shows the microphone and the live-voice button from this answer (simpler app, step 3),
+    so each flag must agree with the route behind it."""
+
+    def test_off_when_no_engine_is_loaded(self, container) -> None:
+        container.stt_engine = None
+        container.live_voice = None
+        with _client(container) as client:
+            assert client.get("/api/v3/capabilities").json()["voice"] == {"notes": False, "live": False}
+            refused = client.post(
+                "/api/v3/voice/transcribe", files={"file": ("note.wav", b"RIFF", "audio/wav")}
+            )
+        assert refused.status_code == 503, refused.text
+
+    def test_on_when_both_are_ready(self, container) -> None:
+        container.stt_engine = object()
+        container.live_voice = {"enabled": True}
+        with _client(container) as client:
+            assert client.get("/api/v3/capabilities").json()["voice"] == {"notes": True, "live": True}
+
+    def test_a_live_voice_that_is_switched_off_is_not_offered(self, container) -> None:
+        container.live_voice = {"enabled": False}
+        with _client(container) as client:
+            assert client.get("/api/v3/capabilities").json()["voice"]["live"] is False

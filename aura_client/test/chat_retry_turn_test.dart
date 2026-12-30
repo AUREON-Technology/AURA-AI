@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:aura_client/core/ai/chat_sources_choice.dart';
 import 'package:aura_client/core/ai/online_agents/sse_agent_client.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/core/database/database.dart';
@@ -35,6 +36,7 @@ typedef _Request = ({
   List<String> approvalIds,
   String? workspaceRoot,
   bool isolation,
+  (bool, bool, bool) sources,
 });
 
 /// Records each request and plays the next script (default: a short, finished answer).
@@ -70,6 +72,7 @@ class _ScriptedSseClient extends SseAgentClient {
       approvalIds: List.of(approvalIds),
       workspaceRoot: workspaceRoot,
       isolation: desktopTaskIsolation,
+      sources: (useKnowledge, useMemory, useTools),
     ));
     final error = throwNext;
     throwNext = null;
@@ -197,6 +200,21 @@ void main() {
       final sent = sseOf(restarted).requests.single;
       expect(sent.workspaceRoot, '/home/me/aura');
       expect(sent.isolation, isTrue);
+    });
+
+    test('a message and its retry both keep to what the chat may draw on', () async {
+      await const ChatSourcesChoiceStore().save('conv-1', const ChatSourcesChoice(documents: false));
+      final c = session();
+      sseOf(c).throwNext = Exception('SSE chat request failed with status 503');
+      final repo = c.read(chatRepositoryProvider);
+      await repo.sendChatMessage(conversationId: 'conv-1', userContent: 'hello');
+      final error = (await rows()).singleWhere((m) => m.role == 'assistant');
+      await repo.retryLastFailedTurn(conversationId: 'conv-1', errorMessageId: error.id);
+      await repo.sendChatMessage(conversationId: 'conv-2', userContent: 'hello');
+      expect(
+        [for (final r in sseOf(c).requests) r.sources],
+        [(false, true, true), (false, true, true), (true, true, true)],
+      );
     });
 
     test('while a reply is streaming, Retry does nothing destructive', () async {

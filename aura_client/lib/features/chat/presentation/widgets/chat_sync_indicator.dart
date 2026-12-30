@@ -10,7 +10,9 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/core/sync/sync_status_view.dart';
+import 'package:aura_client/features/sync/sync_engine.dart';
 
 import '../chat_view_model.dart';
 
@@ -20,6 +22,14 @@ class ChatSyncIndicator extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A phone's bar speaks up only when something is not saved on the server.
+    if (isMobile) {
+      final phase = auraSyncPhaseFor(
+        ref.watch(syncEngineProvider),
+        ref.watch(parkedOutboxCountProvider).value ?? 0,
+      );
+      if (phase == AuraSyncPhase.synced || phase == AuraSyncPhase.syncing) return const SizedBox.shrink();
+    }
     return AuraSyncStatusView(
       showLabel: !isMobile,
       onSyncNow: () => ref.read(chatViewModelProvider.notifier).synchronize(),

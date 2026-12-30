@@ -613,50 +613,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'AURA خلّص من غير ما يرد. دوس «جرّب تاني» عشان تبعت آخر رسالة تاني.';
 
   @override
-  String get chatEmptyTitle => 'اسأل Copilot أي حاجة';
-
-  @override
-  String get chatEmptyMessage =>
-      'أسئلة برمجة، أو أسئلة دراسية، أو تنظيم مهامك.';
-
-  @override
-  String get chatSuggestExplainTitle => 'اشرحلي فكرة';
-
-  @override
-  String get chatSuggestExplainSubtitle => 'اسأل سؤال في البرمجة أو الدراسة';
-
-  @override
-  String get chatSuggestExplainPrompt =>
-      'اشرحلي الـ dependency injection بيشتغل إزاي';
-
-  @override
-  String get chatSuggestTaskTitle => 'ضيف مهمة';
-
-  @override
-  String get chatSuggestTaskSubtitle => 'دوّن حاجة محتاج تعملها وميعادها';
-
-  @override
-  String get chatSuggestTaskPrompt => 'ضيف مهمة: أكلم البنك يوم الخميس';
-
-  @override
-  String get chatSuggestWriteTitle => 'اكتب رسالة';
-
-  @override
-  String get chatSuggestWriteSubtitle => 'خلّيني أكتبلك إيميل أو رد قصير ومؤدب';
-
-  @override
-  String get chatSuggestWritePrompt =>
-      'ساعدني أكتب إيميل قصير أطلب فيه تأجيل اجتماع بكرة';
-
-  @override
-  String get chatSuggestMemoryTitle => 'ذاكرة الـ Agent';
-
-  @override
-  String get chatSuggestMemorySubtitle =>
-      'شوف المعلومات اللي النظام فاكرها عني';
-
-  @override
-  String get chatSuggestMemoryPrompt => 'إنت فاكر إيه عني؟';
+  String get chatEmptyTitle => 'أقدر أساعدك في إيه؟';
 
   @override
   String get chatRateAnswer => 'قيّم الإجابة دي';
@@ -7876,7 +7833,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatModelAutomaticDesc => 'AURA بيختار لكل رسالة';
 
   @override
-  String get chatModelSheetTitle => 'النموذج لهذه المحادثة';
+  String get chatModelSheetTitle => 'مين يرد؟';
 
   @override
   String get chatModelSheetIntro => 'تقدر تغيّره في أي وقت.';
@@ -10774,7 +10731,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get chatAddMenuTooltip => 'إضافة صورة أو مستند';
+  String get chatAddMenuTooltip => 'ضيف صور وملفات وأكتر';
 
   @override
   String get chatSourcesChip => 'المصادر والأدوات';
@@ -10793,15 +10750,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatRepoNone => 'من غير ريبو';
-
-  @override
-  String get chatSettingsTitle => 'إعدادات المحادثة';
-
-  @override
-  String get chatSettingsNote => 'التغييرات بتسري من رسالتك الجاية.';
-
-  @override
-  String get chatSettingsModel => 'الموديل';
 
   @override
   String get chatSlashModel => 'الموديل';
@@ -11133,9 +11081,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatAttachFile => 'إرفاق ملف';
-
-  @override
-  String get chatAttachFileHint => 'بيفضل في المحادثة دي لكل الردود';
 
   @override
   String get chatFilesTitle => 'الملفات في المحادثة دي';
@@ -12215,9 +12160,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get skillChipHint => 'هتفضل شغالة لحد ما تشيلها';
 
   @override
-  String get chatContinueLast => 'كمّل آخر محادثة';
-
-  @override
   String get engineerCloudReasonPlan => 'جلسات السحابة بتيجي مع Pro وTeam';
 
   @override
@@ -12829,4 +12771,68 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get searchTaskDone => 'خلصت';
+
+  @override
+  String get chatAddCamera => 'الكاميرا';
+
+  @override
+  String get chatAddPhotos => 'الصور';
+
+  @override
+  String get chatAddFiles => 'الملفات';
+
+  @override
+  String get chatAddSkill => 'استخدم مهارة';
+
+  @override
+  String get chatMyDocuments => 'مستنداتي';
+
+  @override
+  String get chatMyDocumentsOn => 'AURA يقدر يدوّر فيها في المحادثة دي';
+
+  @override
+  String get chatMyMemory => 'ذاكرتي';
+
+  @override
+  String get chatMyMemoryOn => 'AURA يقدر يستخدمها في المحادثة دي';
+
+  @override
+  String get chatSourceOff => 'مقفولة في المحادثة دي بس';
+
+  @override
+  String get chatCameraUnavailable =>
+      'AURA ماقدرش يفتح الكاميرا أو الصور. راجع صلاحياته في إعدادات الموبايل.';
+
+  @override
+  String get chatModelMore => 'نماذج تانية';
+
+  @override
+  String get chatStartExplain => 'اشرحلي حاجة';
+
+  @override
+  String get chatStartExplainWords => 'اشرحلي ';
+
+  @override
+  String get chatStartWrite => 'اكتب رسالة';
+
+  @override
+  String get chatStartWriteWords => 'اكتب رسالة لـ ';
+
+  @override
+  String get chatStartCode => 'اشتغل على كود';
+
+  @override
+  String chatContinueNamed(String title) {
+    return 'كمّل: $title';
+  }
+
+  @override
+  String chatMoreContext(int percent) {
+    return 'السياق: مليان $percent%';
+  }
+
+  @override
+  String chatMoreFiles(int count) {
+    return 'ملفات المحادثة ($count)';
+  }
 }

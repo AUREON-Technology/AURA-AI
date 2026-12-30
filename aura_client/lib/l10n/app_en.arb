@@ -820,61 +820,9 @@
   "@chatNoReplyBody": {
     "description": "Empty-answer card body"
   },
-  "chatEmptyTitle": "Ask Copilot Anything",
+  "chatEmptyTitle": "What can I help with?",
   "@chatEmptyTitle": {
     "description": "Empty chat title"
-  },
-  "chatEmptyMessage": "Programming questions, academic inquiries, or coordinating your tasks.",
-  "@chatEmptyMessage": {
-    "description": "Empty chat message"
-  },
-  "chatSuggestExplainTitle": "Explain a Concept",
-  "@chatSuggestExplainTitle": {
-    "description": "Empty chat suggestion title"
-  },
-  "chatSuggestExplainSubtitle": "Ask a programming or academic question",
-  "@chatSuggestExplainSubtitle": {
-    "description": "Empty chat suggestion subtitle"
-  },
-  "chatSuggestExplainPrompt": "Explain how dependency injection works",
-  "@chatSuggestExplainPrompt": {
-    "description": "Prompt sent when the suggestion is tapped"
-  },
-  "chatSuggestTaskTitle": "Add a Task",
-  "@chatSuggestTaskTitle": {
-    "description": "Empty chat suggestion title"
-  },
-  "chatSuggestTaskSubtitle": "Note something to do and when it is due",
-  "@chatSuggestTaskSubtitle": {
-    "description": "Empty chat suggestion subtitle"
-  },
-  "chatSuggestTaskPrompt": "Add a task: call the bank on Thursday",
-  "@chatSuggestTaskPrompt": {
-    "description": "Prompt sent when the suggestion is tapped"
-  },
-  "chatSuggestWriteTitle": "Draft a Message",
-  "@chatSuggestWriteTitle": {
-    "description": "Empty chat suggestion title"
-  },
-  "chatSuggestWriteSubtitle": "Get a short, polite email or reply written for you",
-  "@chatSuggestWriteSubtitle": {
-    "description": "Empty chat suggestion subtitle"
-  },
-  "chatSuggestWritePrompt": "Help me write a short email asking to move tomorrow's meeting",
-  "@chatSuggestWritePrompt": {
-    "description": "Prompt sent when the suggestion is tapped"
-  },
-  "chatSuggestMemoryTitle": "Agent Memory",
-  "@chatSuggestMemoryTitle": {
-    "description": "Empty chat suggestion title"
-  },
-  "chatSuggestMemorySubtitle": "View facts the system has remembered about me",
-  "@chatSuggestMemorySubtitle": {
-    "description": "Empty chat suggestion subtitle"
-  },
-  "chatSuggestMemoryPrompt": "What do you remember about me?",
-  "@chatSuggestMemoryPrompt": {
-    "description": "Prompt sent when the suggestion is tapped"
   },
   "chatRateAnswer": "Rate this answer",
   "@chatRateAnswer": {
@@ -9498,7 +9446,7 @@
   "chatModelChipTooltip": "Choose the model for this chat",
   "chatModelAutomatic": "Automatic",
   "chatModelAutomaticDesc": "AURA chooses for each message",
-  "chatModelSheetTitle": "Model for this chat",
+  "chatModelSheetTitle": "Who answers?",
   "chatModelSheetIntro": "You can change it at any time.",
   "chatModelPinnedNote": "Only this model answers. If it is unavailable you will be asked what to do; AURA will not switch for you.",
   "chatModelLoadFailed": "The models could not be loaded. Automatic still works.",
@@ -11096,7 +11044,7 @@
   "@chatPersonaAuto": {"description": "Chat: name for the assistant when it picks the agent for each message itself (ADR-079); also fills the composer hint, e.g. Ask AURA anything"},
   "chatAgentHelpedBy": "with help from {names}",
   "@chatAgentHelpedBy": {"description": "Chat reply: after the name of the agent that answered, the other agents that helped with parts of the request (ADR-079)", "placeholders": {"names": {"type": "String"}}},
-  "chatAddMenuTooltip": "Add image or document",
+  "chatAddMenuTooltip": "Add photos, files and more",
   "@chatAddMenuTooltip": {"description": "Chat composer: the + button on the left of the message box that opens Attach image and Add a document"},
   "chatSourcesChip": "Sources & tools",
   "@chatSourcesChip": {"description": "Chat composer: chip above the message box (before the first message) that opens Knowledge, Memory, Tools and Plan"},
@@ -11110,12 +11058,6 @@
   "@chatRepoSheetNote": {"description": "Chat: note under the title of the repository sheet"},
   "chatRepoNone": "No repository",
   "@chatRepoNone": {"description": "Chat: the repository sheet's first option, and the Chat settings value when none is chosen"},
-  "chatSettingsTitle": "Chat settings",
-  "@chatSettingsTitle": {"description": "Chat header: the sliders button's tooltip and the title of its sheet"},
-  "chatSettingsNote": "Changes apply from your next message.",
-  "@chatSettingsNote": {"description": "Chat settings sheet: note under the title"},
-  "chatSettingsModel": "Model",
-  "@chatSettingsModel": {"description": "Chat settings sheet: row that opens the model choice"},
   "chatSlashModel": "Model",
   "@chatSlashModel": {"description": "Composer slash menu: entry that opens the model choice"},
   "chatSlashSources": "Sources & tools",
@@ -11274,14 +11216,12 @@
   "@myFilesLoadMore": {"description": "My files: loads the next page"},
   "myFilesRowActions": "Actions for {name}",
   "@myFilesRowActions": {"description": "My files: tooltip of a row's menu", "placeholders": {"name": {"type": "String"}}},
-  "chatCreateImage": "Create image",
+  "chatCreateImage": "Create an image",
   "@chatCreateImage": {"description": "Chat + menu: starts a message asking for an image"},
   "chatCreateImagePrefix": "Create an image of ",
   "@chatCreateImagePrefix": {"description": "Text the + menu's Create image puts in the message box (ends with a space; the person finishes it)"},
   "chatAttachFile": "Attach file",
   "@chatAttachFile": {"description": "Chat + menu and the files sheet: attach a file that stays in this chat for every answer (ADR-082)"},
-  "chatAttachFileHint": "Stays in this chat for every answer",
-  "@chatAttachFileHint": {"description": "Chat + menu: the line under Attach file"},
   "chatFilesTitle": "Files in this chat",
   "@chatFilesTitle": {"description": "Title of the sheet listing the files attached to this chat"},
   "chatFilesCount": "{count, plural, =1{1 file} other{{count} files}}",
@@ -11803,8 +11743,6 @@
   "@skillChipLabel": {"placeholders": {"name": {"type": "String"}}},
   "skillChipRemove": "Remove the picked skill",
   "skillChipHint": "Stays on until you remove it",
-  "chatContinueLast": "Continue your last chat",
-  "@chatContinueLast": {"description": "Card on the empty chat (Home) screen of a phone: opens the most recent conversation, whose title is shown under it"},
   "engineerCloudReasonPlan": "Cloud sessions come with Pro and Team",
   "@engineerCloudReasonPlan": {"description": "Cloud sessions: refusal cloud_not_in_plan (Free has the Engineer on a computer, not the cloud)"},
   "engineerCloudConsentPointWhere": "Cloud sessions run on AURA's servers, not on your computer.",
@@ -12099,5 +12037,43 @@
   "searchFileAdded": "Document you added",
   "@searchFileAdded": {"description": "Under a document in the search results"},
   "searchTaskDone": "Done",
-  "@searchTaskDone": {"description": "Under a finished task in the search results"}
+  "@searchTaskDone": {"description": "Under a finished task in the search results"},
+  "chatAddCamera": "Camera",
+  "@chatAddCamera": {"description": "+ sheet tile: take a photo for the message"},
+  "chatAddPhotos": "Photos",
+  "@chatAddPhotos": {"description": "+ sheet tile: pick photos for the message"},
+  "chatAddFiles": "Files",
+  "@chatAddFiles": {"description": "+ sheet tile: attach files"},
+  "chatAddSkill": "Use a skill",
+  "@chatAddSkill": {"description": "+ sheet row: opens the skills"},
+  "chatMyDocuments": "My documents",
+  "@chatMyDocuments": {"description": "+ sheet switch: whether this chat may search the documents the person added"},
+  "chatMyDocumentsOn": "AURA may search them in this chat",
+  "@chatMyDocumentsOn": {"description": "Under My documents while it is on"},
+  "chatMyMemory": "My memory",
+  "@chatMyMemory": {"description": "+ sheet switch: whether this chat may use what AURA remembers about the person"},
+  "chatMyMemoryOn": "AURA may use it in this chat",
+  "@chatMyMemoryOn": {"description": "Under My memory while it is on"},
+  "chatSourceOff": "Off for this chat only",
+  "@chatSourceOff": {"description": "Under My documents or My memory while it is off"},
+  "chatCameraUnavailable": "AURA could not open the camera or your photos. Check its permissions in your phone settings.",
+  "@chatCameraUnavailable": {"description": "The phone refused the camera or the photo library"},
+  "chatModelMore": "More models",
+  "@chatModelMore": {"description": "Who answers? sheet: the models after the first two"},
+  "chatStartExplain": "Explain something",
+  "@chatStartExplain": {"description": "Empty chat: a way to start"},
+  "chatStartExplainWords": "Explain ",
+  "@chatStartExplainWords": {"description": "The opening words Explain something puts in the message box, with a space at the end"},
+  "chatStartWrite": "Write a message",
+  "@chatStartWrite": {"description": "Empty chat: a way to start"},
+  "chatStartWriteWords": "Write a message to ",
+  "@chatStartWriteWords": {"description": "The opening words Write a message puts in the message box, with a space at the end"},
+  "chatStartCode": "Work on code",
+  "@chatStartCode": {"description": "Empty chat: opens Code"},
+  "chatContinueNamed": "Continue: {title}",
+  "@chatContinueNamed": {"description": "Empty chat: opens the chat before this one, by its name", "placeholders": {"title": {"type": "String"}}},
+  "chatMoreContext": "Context: {percent}% full",
+  "@chatMoreContext": {"description": "The three dots of a chat: opens what fills its context", "placeholders": {"percent": {"type": "int"}}},
+  "chatMoreFiles": "Files in this chat ({count})",
+  "@chatMoreFiles": {"description": "The three dots of a chat: opens the files it holds", "placeholders": {"count": {"type": "int"}}}
 }
