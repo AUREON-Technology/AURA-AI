@@ -8910,6 +8910,24 @@ abstract class AppLocalizations {
   /// **'You\'ve shared the most chats allowed. Unshare one first.'**
   String get teamChatsTooMany;
 
+  /// Desktop notice title for sign-in methods and two-step verification
+  ///
+  /// In en, this message translates to:
+  /// **'Managed in the web app'**
+  String get accountOnWebTitle;
+
+  /// Desktop notice body
+  ///
+  /// In en, this message translates to:
+  /// **'This app signs in through your browser. Manage sign-in methods and two-step verification in the web app or on your phone.'**
+  String get accountOnWebMessage;
+
+  /// Desktop notice button
+  ///
+  /// In en, this message translates to:
+  /// **'Open the web app'**
+  String get accountOnWebOpen;
+
   /// Linked accounts page title
   ///
   /// In en, this message translates to:
