@@ -5,8 +5,11 @@ import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/core/database/database.dart' show ChatConversation;
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/chat_session_status.dart';
+import 'package:aura_client/features/chat/data/chats_list_activity.dart';
 import 'package:aura_client/features/chat/presentation/open_conversation.dart';
 import 'package:aura_client/features/inbox/data/inbox_items.dart';
+import 'package:aura_client/features/notifications/notifications_client.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +37,7 @@ GoRouter _shellRouter(String initialLocation) => GoRouter(
       ],
     );
 
-Widget _app(GoRouter router, {int waiting = 0}) => ProviderScope(
+Widget _app(GoRouter router, {int waiting = 0, int unread = 0}) => ProviderScope(
       // ShellLayout now carries SyncAlertBanner, which reads the parked
       // outbox count from the database. Left to the real provider that opens
       // sqlite and leaves a pending timer behind, which fails this test at
@@ -48,8 +51,15 @@ Widget _app(GoRouter router, {int waiting = 0}) => ProviderScope(
         conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
         codeConversationIdsProvider.overrideWithValue(const {}),
         authProvider.overrideWith(_SignedIn.new),
-        // The Inbox count on the menu reads the held approvals (chats and the server); none here.
+        chatsListActivityProvider.overrideWith((ref) => Stream.value(const <String, ChatActivity>{})),
+        chatSessionStatusesProvider.overrideWithValue(const {}),
+        // What waits, and the updates: read from the chats, the Code lists and the server.
         inboxBadgeCountProvider.overrideWithValue(waiting),
+        needsYouItemsProvider.overrideWithValue([
+          for (var i = 1; i <= waiting; i++)
+            InboxItem(kind: InboxItemKind.build, title: 'Build $i', detail: '', route: '/engineer-tasks/$i'),
+        ]),
+        serverInboxProvider.overrideWith((ref) async => ServerInbox(items: const [], unread: unread)),
       ],
       child: MaterialApp.router(
         theme: AuraThemeV2.light,
@@ -75,7 +85,7 @@ Future<void> _openSideMenu(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('mobile shell: the side menu offers Inbox, Chats, Code, Plan and Library, not Today or Life Hub',
+  testWidgets('mobile shell: the side menu offers Code, Tasks and Library, the chats and the bell, not Today or Life Hub',
       (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
@@ -88,12 +98,14 @@ void main() {
     expect(find.byType(NavigationRail), findsNothing);
 
     await _openSideMenu(tester);
-    for (final label in ['Inbox', 'Chats', 'Code', 'Plan', 'Library']) {
+    for (final label in ['Search', 'New chat', 'Code', 'Tasks', 'Library', 'First chat']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    // Projects and Tasks are tabs of Code and Plan now (simpler app layout).
-    expect(find.text('Projects'), findsNothing);
-    expect(find.text('Tasks'), findsNothing);
+    expect(find.byKey(const ValueKey('side-menu-inbox')), findsOneWidget);
+    // The five places of 2026-12-13 are three (simpler app, step 2).
+    for (final label in ['Inbox', 'Chats', 'Plan', 'Projects']) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
     expect(find.text('Copilot'), findsNothing);
     expect(find.text('Engineer'), findsNothing);
     expect(find.text('Today'), findsNothing);
@@ -126,14 +138,14 @@ void main() {
     }
   });
 
-  testWidgets('the side menu fits a 360px phone, in the panel colour, with Chats marked', (
+  testWidgets('the side menu fits a 360px phone, in the panel colour, with the open place marked', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
 
-    await tester.pumpWidget(_app(_shellRouter('/chat')));
+    await tester.pumpWidget(_app(_shellRouter('/engineer-history')));
     await tester.pumpAndSettle();
     await _openSideMenu(tester);
 
@@ -144,17 +156,17 @@ void main() {
     final rect = tester.getRect(menu);
     expect(rect.left, 0);
     expect(rect.right, lessThan(360));
-    for (final name in ['new-chat', 'inbox', 'chats', 'code', 'plan', 'library', 'profile']) {
+    for (final name in ['search', 'inbox', 'new-chat', 'code', 'plan', 'library', 'profile']) {
       final item = tester.getRect(find.byKey(ValueKey('side-menu-$name')));
       expect(item.left, greaterThanOrEqualTo(rect.left), reason: name);
       expect(item.right, lessThanOrEqualTo(rect.right), reason: name);
       expect(item.bottom, lessThanOrEqualTo(640), reason: name);
     }
-    expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-chats'))).selected, isTrue);
-    expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isFalse);
+    expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isTrue);
+    expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-plan'))).selected, isFalse);
   });
 
-  testWidgets('a wide window keeps the rail: Inbox, Chats, Code, Plan, Library and Settings', (tester) async {
+  testWidgets('a wide window keeps the rail: Chats, Code, Tasks, Library, Notifications and Settings', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -166,11 +178,11 @@ void main() {
     expect(find.byType(Drawer), findsNothing);
     final rail = find.byType(NavigationRail);
     for (final label in [
-      _en.sideMenuInbox,
       _en.sideMenuChats,
       _en.sideMenuCode,
-      _en.sideMenuPlan,
+      _en.sideMenuTasks,
       _en.sideMenuLibrary,
+      _en.sideMenuInbox,
       _en.sideMenuSettings,
     ]) {
       expect(find.descendant(of: rail, matching: find.text(label)), findsOneWidget, reason: label);
@@ -203,7 +215,7 @@ void main() {
     expect(find.byKey(const ValueKey('shortcut-reference')), findsOneWidget);
   });
 
-  testWidgets('the Inbox item counts what waits, on the rail and in the side menu', (tester) async {
+  testWidgets('Notifications counts what waits, on the rail and on the bell of the side menu', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -217,12 +229,21 @@ void main() {
     tester.view.physicalSize = const Size(400, 800);
     await tester.pumpAndSettle();
     await _openSideMenu(tester);
-    final pill = find.byKey(const ValueKey('side-menu-inbox-count'));
-    expect(pill, findsOneWidget);
-    expect(find.descendant(of: pill, matching: find.text('3')), findsOneWidget);
+    final bell = find.byKey(const ValueKey('side-menu-inbox-count'));
+    expect(find.descendant(of: bell, matching: find.text('3')), findsOneWidget);
   });
 
-  testWidgets('nothing waiting: no count on the Inbox item', (tester) async {
+  testWidgets('unread news alone is a dot without a number', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_app(_shellRouter('/chat'), unread: 2));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Badge>(find.byKey(const ValueKey('rail-inbox-count'))).label, isNull);
+  });
+
+  testWidgets('nothing waiting: no count on Notifications', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

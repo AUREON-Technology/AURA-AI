@@ -7,12 +7,16 @@ import '../../core/design_system/design_system.dart';
 import '../../core/platform/aura_platform.dart';
 import '../../core/shortcuts/shortcut_reference.dart';
 import '../../l10n/l10n.dart';
+import '../chat/data/chat_repository.dart';
+import '../chat/presentation/open_conversation.dart';
+import '../chat/presentation/widgets/chats_list_view.dart' show conversationLabel;
+import '../search/data/app_search.dart';
 
 /// Global command palette (Doc/V2_BLUEPRINT.md §3) — reachable from any
 /// screen via Ctrl/Cmd+K or the floating trigger in [ShellLayout], instead
 /// of requiring the user to know which of 6+ tabs a feature lives in (UX
 /// finding #3 in the blueprint's audit). Combines static navigation
-/// destinations with a live search over local tasks so "find and go to X"
+/// destinations with a live search over the chats' names and local tasks so "find and go to X"
 /// is one interaction instead of tab-hop-then-scroll. Calendar events are not
 /// searched: no screen shows them any more, so a result would lead nowhere.
 class _Destination {
@@ -23,13 +27,12 @@ class _Destination {
 }
 
 List<_Destination> _destinations(AppLocalizations l10n) => [
-  _Destination(l10n.sideMenuInbox, Icons.inbox_outlined, '/inbox'),
   _Destination(l10n.sideMenuChats, Icons.chat_bubble_outline, '/chat'),
   _Destination(l10n.sideMenuCode, Icons.code_outlined, '/engineer-history'),
   _Destination(l10n.newProjectTitle, Icons.add_box_outlined, '/engineer-tasks/new'),
-  _Destination(l10n.sideMenuPlan, Icons.event_note_outlined, '/planner'),
   _Destination(l10n.sideMenuTasks, Icons.task_alt, '/tasks'),
   _Destination(l10n.sideMenuLibrary, Icons.local_library_outlined, '/library'),
+  _Destination(l10n.sideMenuInbox, Icons.notifications_outlined, '/inbox'),
   // The desktop app keeps the name You for it, as on its own tab.
   _Destination(canRunDesktopIde ? l10n.navYou : l10n.sideMenuSettings, Icons.settings_outlined, '/settings'),
   _Destination(l10n.knowledgeTitle, Icons.folder_shared_outlined, '/knowledge'),
@@ -113,6 +116,24 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         .toList();
   }
 
+  /// The chats whose name holds the query, newest first. The desktop app shows no chat page.
+  List<({String id, String label})> get _matchingChats {
+    final query = _query.trim();
+    if (query.length < 2 || canRunDesktopIde) return const [];
+    final titles = ref.watch(conversationTitlesProvider).value ?? const <String, String?>{};
+    final settings = ref.watch(conversationSettingsProvider).value ?? const <String, ChatConversation>{};
+    final sessions = ref.watch(conversationsStreamProvider).value ?? const <String>[];
+    return [
+      for (final hit in searchChats(
+        query: query,
+        sessions: sessions,
+        labels: {for (final s in sessions) s: conversationLabel(context.l10n, s, titles, settings)},
+        texts: const [],
+      ).take(5))
+        (id: hit.id, label: hit.title),
+    ];
+  }
+
   void _go(String route) {
     final navigator = Navigator.of(context);
     navigator.pop();
@@ -127,6 +148,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final destinations = _matchingDestinations;
+    final chats = _matchingChats;
 
     final viewInsets = MediaQuery.viewInsetsOf(context);
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -190,6 +212,19 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                   shrinkWrap: true,
                   padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
                   children: [
+                    if (chats.isNotEmpty) ...[
+                      _GroupLabel(context.l10n.sideMenuChats),
+                      for (final (id: id, label: label) in chats)
+                        _ResultTile(
+                          key: ValueKey('palette-chat-$id'),
+                          icon: ref.watch(codeConversationIdsProvider).contains(id) ? Icons.code : Icons.chat_bubble_outline,
+                          label: label,
+                          onTap: () {
+                            final page = Navigator.of(context)..pop();
+                            openConversation(page.context, ref, id);
+                          },
+                        ),
+                    ],
                     if (_matchingTasks.isNotEmpty) ...[
                       _GroupLabel(context.l10n.sideMenuTasks),
                       for (final t in _matchingTasks)
@@ -208,7 +243,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                           onTap: () => _go(d.route),
                         ),
                     ],
-                    if (destinations.isEmpty && _matchingTasks.isEmpty)
+                    if (destinations.isEmpty && _matchingTasks.isEmpty && chats.isEmpty)
                       AuraEmptyState(
                         icon: Icons.search_off,
                         title: context.l10n.paletteNoMatches,
@@ -256,6 +291,7 @@ class _ResultTile extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   const _ResultTile({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,

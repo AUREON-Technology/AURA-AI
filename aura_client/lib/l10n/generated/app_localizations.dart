@@ -428,16 +428,16 @@ abstract class AppLocalizations {
   /// **'Nothing is processed on this device. AURA works with more than one AI model, and other companies run them. To answer you, AURA sends them your message and what the answer needs, which can include your documents, memories and files. Once you agree in the app, the Engineer sends what it reads and runs to Claude, by Anthropic. The Privacy Policy says who receives what.'**
   String get onboardingPrivacyBody;
 
-  /// Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings
+  /// Onboarding page 3 title: the side menu holds the chats, the places and the settings
   ///
   /// In en, this message translates to:
-  /// **'Chats, Code, Tasks and Settings'**
+  /// **'Everything in one menu'**
   String get onboardingTourTitle;
 
   /// Onboarding page 3 body
   ///
   /// In en, this message translates to:
-  /// **'Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.'**
+  /// **'The menu holds your chats, with a search on top, and Code, Tasks and Library. The bell shows what needs you. Tap your name for your account and settings.'**
   String get onboardingTourBody;
 
   /// Onboarding button that skips the remaining intro pages
@@ -1118,12 +1118,6 @@ abstract class AppLocalizations {
   /// **'Send'**
   String get chatSend;
 
-  /// Chat header menu button tooltip (opens the session drawer)
-  ///
-  /// In en, this message translates to:
-  /// **'Chat sessions'**
-  String get chatOpenSessions;
-
   /// Chat header: opens live voice
   ///
   /// In en, this message translates to:
@@ -1669,12 +1663,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'ACTIVE PERSONA'**
   String get chatActivePersonaHeader;
-
-  /// Chat sidebar knowledge toggle
-  ///
-  /// In en, this message translates to:
-  /// **'Use Knowledge (RAG)'**
-  String get chatUseKnowledge;
 
   /// Chat sidebar section header
   ///
@@ -15991,7 +15979,7 @@ abstract class AppLocalizations {
   /// Chat list: header over chats waiting on the person's approval
   ///
   /// In en, this message translates to:
-  /// **'NEEDS ATTENTION'**
+  /// **'NEEDS YOU'**
   String get chatNeedsAttentionHeader;
 
   /// Chat list: header over chats with a reply in progress
@@ -17374,23 +17362,11 @@ abstract class AppLocalizations {
   /// **'New chat'**
   String get sideMenuNewChat;
 
-  /// Side menu: heading over the most recent conversations
-  ///
-  /// In en, this message translates to:
-  /// **'Recents'**
-  String get sideMenuRecents;
-
   /// Side menu: shown under Recents when there are no conversations
   ///
   /// In en, this message translates to:
   /// **'No chats yet'**
   String get sideMenuNoRecents;
-
-  /// Side menu: shown under Recents when the conversation list failed to load
-  ///
-  /// In en, this message translates to:
-  /// **'Recent chats could not be loaded'**
-  String get sideMenuRecentsUnavailable;
 
   /// Tooltip of the button that opens the phone side menu
   ///
@@ -17728,35 +17704,17 @@ abstract class AppLocalizations {
   /// **'Other'**
   String get toolCategoryOther;
 
-  /// Side menu and rail: everything waiting on the person (approvals and updates)
+  /// Bell of the side menu, item of the rail and page title: what waits on the person, and updates
   ///
   /// In en, this message translates to:
-  /// **'Inbox'**
+  /// **'Notifications'**
   String get sideMenuInbox;
-
-  /// Side menu and rail: Tasks, Goals and Projects in one place (not the subscription plan)
-  ///
-  /// In en, this message translates to:
-  /// **'Plan'**
-  String get sideMenuPlan;
-
-  /// Side menu: quiet hint after Plan, naming what it holds
-  ///
-  /// In en, this message translates to:
-  /// **'Tasks · Goals'**
-  String get sideMenuPlanHint;
 
   /// Side menu and rail: Memory, Knowledge, Skills, Agents and Tools in one place
   ///
   /// In en, this message translates to:
   /// **'Library'**
   String get sideMenuLibrary;
-
-  /// Side menu: quiet hint after Library, naming what it holds
-  ///
-  /// In en, this message translates to:
-  /// **'Memory · Skills'**
-  String get sideMenuLibraryHint;
 
   /// Screen reader label of the Inbox count in the side menu and rail
   ///
@@ -21081,6 +21039,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read the cloud notice'**
   String get engineerCloudReadNotice;
+
+  /// Read out with the menu button while an update is unread
+  ///
+  /// In en, this message translates to:
+  /// **'New notifications'**
+  String get sideMenuNews;
+
+  /// Button in the side menu under Needs you, when more things wait than it names
+  ///
+  /// In en, this message translates to:
+  /// **'See all {count}'**
+  String sideMenuWaitingAll(int count);
+
+  /// Kind of a waiting item in Notifications: a skill found online that waits for an answer
+  ///
+  /// In en, this message translates to:
+  /// **'Skill'**
+  String get inboxKindSkill;
+
+  /// Shown in Notifications in place of Nothing is waiting on you, when the server did not answer
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check everything that may be waiting. Pull down to try again.'**
+  String get inboxNeedsYouUnknown;
+
+  /// Hint in the search page's field
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get searchHint;
+
+  /// The search page before anything is typed
+  ///
+  /// In en, this message translates to:
+  /// **'Search your chats, files and tasks.'**
+  String get searchIntro;
+
+  /// Filter on the search page: every kind of result
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get searchAll;
+
+  /// Filter and heading on the search page
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get searchChats;
+
+  /// Filter and heading on the search page
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get searchFiles;
+
+  /// Filter and heading on the search page
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get searchTasks;
+
+  /// Tooltip of the button that empties the search field
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get searchClear;
+
+  /// The search page when nothing matches
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found for “{query}”'**
+  String searchNothing(String query);
+
+  /// Under the search results while older messages are being read
+  ///
+  /// In en, this message translates to:
+  /// **'Still looking through older messages…'**
+  String get searchReading;
+
+  /// Under the search results when the server did not give the files
+  ///
+  /// In en, this message translates to:
+  /// **'Your files couldn\'t be searched right now.'**
+  String get searchFilesIncomplete;
+
+  /// Under a file in the search results
+  ///
+  /// In en, this message translates to:
+  /// **'Made by AURA'**
+  String get searchFileMade;
+
+  /// Under a document in the search results
+  ///
+  /// In en, this message translates to:
+  /// **'Document you added'**
+  String get searchFileAdded;
+
+  /// Under a finished task in the search results
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get searchTaskDone;
 }
 
 class _AppLocalizationsDelegate

@@ -140,11 +140,11 @@ void main() {
       });
     });
 
-    testWidgets('Plan: each tab is the page it gathers', (tester) async {
+    testWidgets('Tasks: each tab is the page it gathers', (tester) async {
       await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
         router.go(PlannerHubPage.path);
         await settle(tester);
-        expect(find.text(_en.sideMenuPlan), findsOneWidget);
+        expect(find.descendant(of: find.byType(AppBar), matching: find.text(_en.sideMenuTasks)), findsWidgets);
         for (final (id, type) in [
           ('goals', GoalsPage),
           ('projects', ProjectsPage),

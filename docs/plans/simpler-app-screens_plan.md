@@ -1,8 +1,8 @@
 # Plan: simpler app screens
 
 Status: **approved on 2026-12-30** (the owner said "Build with your picks" to the design page "Simpler AURA app").
-Step 1 is built and tested locally in English and Arabic; the checks on a real phone below are still open. The other
-steps follow, each in its own draft pull request. Scope: the phone app and the web app, which share these pages.
+Step 1 is merged (#676). Step 2 is built and tested locally in English and Arabic. The checks on a real phone below are
+still open. The other steps follow, each in its own draft pull request. Scope: the phone app and the web app, which share these pages.
 The Windows and Linux app keeps its own pages, and the operator console is not touched.
 
 ## Goal
@@ -70,3 +70,38 @@ Engineer notice still name old places; they change with steps 2 and 4, when the 
 10. Repeat 2, 6 and 9 in Arabic, and with the largest text size.
 
 A version already installed keeps working: nothing on the server changes in this step.
+
+## Step 2, built
+
+One menu holds every chat. App only; nothing on the server changes.
+
+| Before | Now |
+|---|---|
+| Two drawers: the menu with 8 recent chats, and a list of all chats behind an icon in the chat | One menu with every chat: what needs you, pinned, working, failed or stopped, then by day, and the archive folded at the end |
+| Five places: Inbox, Chats, Code, Plan, Library | Three: Code, Tasks, Library. The chats are the menu itself. A wide window's rail has Chats, Code, Tasks, Library, Notifications and Settings |
+| The Inbox, with a count of held approvals only | Notifications, from a bell in the menu. The number counts everything that waits: held approvals, code sessions, builds and skills. A dot is unread news. The menu button carries a dot too |
+| Search found pages, not chats | Search finds chats by name and by what was said, files, documents and tasks. On a wide window Ctrl+K finds chats by name too |
+| A menu button on every chat row | Touch and hold (or right-click) for rename, pin, export, archive and delete |
+| Approval history inside the Inbox | A row in Settings > Account > Permissions. The desktop IDE keeps its page |
+
+Smaller choices taken here:
+
+- "Needs you" names three things and links to the rest. A chat that waits is listed there once, not again under its day.
+- Archive and delete close the menu, so that Undo is not hidden under it.
+- The search reads the newest 5,000 messages on this device, since they are encrypted there and cannot be searched by
+  the database. Nothing typed in the search is sent; only the list of file names is asked of the server.
+- Letters that Arabic writers use for each other (أ and ا, ة and ه, ى and ي) match.
+- The checkpoint of a chat, a developer's tool, stays on the website only.
+- "Use my documents" left the old drawer; the same switch is in "Sources & tools" until step 3.
+- Tasks still has Goals and Projects as tabs until step 6.
+
+### Real phone checklist for step 2 (needs a new app build)
+
+1. Open the menu with the button and by swiping from the edge. Every chat is there, by day.
+2. Touch and hold a chat: rename it, pin it, archive it, press Undo. Delete one and press Undo.
+3. Open the search from the menu. Type a word that was only said inside a chat, a file's name and a task's name.
+4. Ask for something that needs your approval in one chat, then open another. The menu button has a dot, the menu names
+   it under "Needs you", and Open leads to its card.
+5. Press the bell. Back returns to the page you were on.
+6. Settings > Account > Permissions > Approval history opens.
+7. Repeat 1 to 3 in Arabic, and with the largest text size.

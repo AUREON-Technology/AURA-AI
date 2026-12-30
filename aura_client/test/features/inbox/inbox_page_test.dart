@@ -1,9 +1,13 @@
-/// The Inbox page (`/inbox`, simpler app layout, 2026-12-13): what waits on the person and the
+/// Notifications (`/inbox`, the Inbox until step 2 of the simpler app, 2026-12-30): what waits on the person and the
 /// updates, each row opening the place where its own card is. Nothing here approves or refuses.
 library;
 
+import 'dart:io' show SocketException;
+
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart' show kEngineerAgentId;
+import 'package:aura_client/core/ai/skills_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/approvals/data/held_approvals.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
@@ -49,6 +53,7 @@ GoRouter _router() => GoRouter(
           '/engineer-notifications',
           '/engineer-session/:id',
           '/engineer-tasks/:id',
+          '/library',
         ])
           GoRoute(path: path, builder: (_, state) => Scaffold(body: Text('at ${state.uri.path}'))),
       ],
@@ -58,6 +63,8 @@ Future<(GoRouter, ProviderContainer)> _pump(
   WidgetTester tester, {
   List<HeldApprovalGroup> held = const [],
   List<AgentTask> builds = const [],
+  Object? buildsError,
+  List<SkillProposal> skills = const [],
   List<AppNotification> notifications = const [],
   ServerInbox inbox = ServerInbox.empty,
   Locale locale = const Locale('en'),
@@ -72,7 +79,8 @@ Future<(GoRouter, ProviderContainer)> _pump(
       heldApprovalsProvider.overrideWithValue(held),
       agentConversationsStreamProvider(kEngineerAgentId).overrideWith((ref) => Stream.value(const ['code-1'])),
       engineerHomeSessionsProvider.overrideWithValue(const AsyncData(<EngineerSession>[])),
-      agentTasksProvider.overrideWith((ref) async => builds),
+      agentTasksProvider.overrideWith((ref) async => buildsError == null ? builds : throw buildsError),
+      skillProposalsProvider.overrideWith((ref) async => skills),
       notificationsProvider.overrideWith((ref) => Stream.value(notifications)),
       serverInboxProvider.overrideWith((ref) async => inbox),
     ],
@@ -91,18 +99,16 @@ Future<(GoRouter, ProviderContainer)> _pump(
 String _path(GoRouter router) => router.routerDelegate.currentConfiguration.last.matchedLocation;
 
 void main() {
-  testWidgets('nothing waiting and no updates: both say so, and the history is a tap away', (tester) async {
-    final (router, _) = await _pump(tester);
+  testWidgets('nothing waiting and no updates: both say so', (tester) async {
+    await _pump(tester);
 
     expect(find.text(_en.sideMenuInbox), findsOneWidget);
     expect(find.text(_en.inboxNeedsYou(0).toUpperCase()), findsOneWidget);
     expect(find.byKey(const Key('inbox-nothing-waits')), findsOneWidget);
     expect(find.byKey(const Key('inbox-no-updates')), findsOneWidget);
     expect(find.byKey(const Key('inbox-server-unreachable')), findsNothing);
-
-    await tester.tap(find.byKey(const Key('inbox-approval-history')));
-    await tester.pumpAndSettle();
-    expect(_path(router), '/approvals');
+    // What was approved and refused is a page of Settings > Permissions now.
+    expect(find.text(_en.inboxApprovalHistory), findsNothing);
   });
 
   testWidgets('a held chat call, a held Code call and a waiting build are listed, each with its kind',
@@ -151,6 +157,28 @@ void main() {
     await tester.tap(find.byKey(const Key('inbox-needs-you-2')));
     await tester.pumpAndSettle();
     expect(find.text('at /engineer-tasks/b1'), findsOneWidget);
+  });
+
+  testWidgets('a skill that waits for an answer is listed and opens Skills', (tester) async {
+    final (router, _) = await _pump(tester, skills: const [
+      SkillProposal(id: 'p1', name: 'Invoice layout'),
+      SkillProposal(id: 'p2', name: 'Old one', status: 'dismissed'),
+    ]);
+    expect(find.text(_en.inboxNeedsYou(1).toUpperCase()), findsOneWidget);
+    expect(find.text(_en.inboxKindSkill), findsOneWidget);
+    await tester.tap(find.byKey(const Key('inbox-needs-you-0')));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.toString(), '/library?tab=skills');
+  });
+
+  testWidgets('no answer about the builds is not "nothing is waiting"; a refusal is an answer', (tester) async {
+    await _pump(tester, buildsError: const SocketException('no route'));
+    expect(find.text(_en.inboxNeedsYouUnknown), findsOneWidget);
+    expect(find.text(_en.inboxNothingNeedsYou), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, buildsError: const AuraApiError(error: 'no', retryable: false, statusCode: 403, message: 'no'));
+    expect(find.text(_en.inboxNothingNeedsYou), findsOneWidget);
   });
 
   testWidgets('updates list the notifications, and say when the server could not be asked', (tester) async {

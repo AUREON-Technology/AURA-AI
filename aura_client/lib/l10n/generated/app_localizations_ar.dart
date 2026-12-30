@@ -185,11 +185,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'مفيش حاجة بتتعالج على الجهاز ده. AURA بيشتغل بأكتر من نموذج ذكاء اصطناعي، وبتشغّلهم شركات تانية. علشان يرد عليك، AURA بيبعت لهم رسالتك واللي الرد محتاجه، وده ممكن يشمل مستنداتك وذكرياتك وملفاتك. بعد ما توافق في التطبيق، المهندس بيبعت اللي بيقراه واللي بيشغّله لـ Claude من Anthropic. سياسة الخصوصية بتوضّح مين بيستلم إيه.';
 
   @override
-  String get onboardingTourTitle => 'المحادثات والكود والمهام والإعدادات';
+  String get onboardingTourTitle => 'كل حاجة في قايمة واحدة';
 
   @override
   String get onboardingTourBody =>
-      'محادثاتك ومشاريع الكود ومهامك في القايمة الجانبية. «اسأل Copilot» على بُعد لمسة في أغلب الشاشات، وحسابك وذاكرتك ومستنداتك تحت «الإعدادات».';
+      'القايمة فيها محادثاتك والبحث فوقها، ومعاها الكود والمهام والمكتبة. الجرس بيوريك اللي مستنيك. دوس على اسمك تلاقي حسابك والإعدادات.';
 
   @override
   String get onboardingSkip => 'تخطّي';
@@ -559,9 +559,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatSend => 'إرسال';
 
   @override
-  String get chatOpenSessions => 'جلسات الشات';
-
-  @override
   String get chatLiveVoice => 'صوت مباشر';
 
   @override
@@ -870,9 +867,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatActivePersonaHeader => 'الشخصية الحالية';
-
-  @override
-  String get chatUseKnowledge => 'استخدام المعرفة (RAG)';
 
   @override
   String get chatRoutingHeader => 'توجيه الذكاء الاصطناعي';
@@ -9469,7 +9463,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cloudCloneStartFailed => 'تعذّر بدء نسخ المستودع.';
 
   @override
-  String get chatNeedsAttentionHeader => 'محتاجة انتباهك';
+  String get chatNeedsAttentionHeader => 'مستنيك';
 
   @override
   String get chatWorkingHeader => 'شغالة دلوقتي';
@@ -10311,13 +10305,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get sideMenuNewChat => 'محادثة جديدة';
 
   @override
-  String get sideMenuRecents => 'الأخيرة';
-
-  @override
   String get sideMenuNoRecents => 'مفيش محادثات لسه';
-
-  @override
-  String get sideMenuRecentsUnavailable => 'مقدرناش نحمّل المحادثات الأخيرة';
 
   @override
   String get sideMenuOpen => 'افتح القايمة';
@@ -10515,19 +10503,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get toolCategoryOther => 'أدوات تانية';
 
   @override
-  String get sideMenuInbox => 'الوارد';
-
-  @override
-  String get sideMenuPlan => 'الخطة';
-
-  @override
-  String get sideMenuPlanHint => 'المهام · الأهداف';
+  String get sideMenuInbox => 'الإشعارات';
 
   @override
   String get sideMenuLibrary => 'المكتبة';
-
-  @override
-  String get sideMenuLibraryHint => 'الذاكرة · المهارات';
 
   @override
   String inboxBadgeLabel(int count) {
@@ -12794,4 +12773,60 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudReadNotice => 'اقرا إشعار السحابة';
+
+  @override
+  String get sideMenuNews => 'فيه إشعارات جديدة';
+
+  @override
+  String sideMenuWaitingAll(int count) {
+    return 'شوف الكل ($count)';
+  }
+
+  @override
+  String get inboxKindSkill => 'مهارة';
+
+  @override
+  String get inboxNeedsYouUnknown =>
+      'معرفناش نشوف كل اللي ممكن يكون مستنيك. اسحب لتحت وجرّب تاني.';
+
+  @override
+  String get searchHint => 'ابحث';
+
+  @override
+  String get searchIntro => 'ابحث في محادثاتك وملفاتك ومهامك.';
+
+  @override
+  String get searchAll => 'الكل';
+
+  @override
+  String get searchChats => 'المحادثات';
+
+  @override
+  String get searchFiles => 'الملفات';
+
+  @override
+  String get searchTasks => 'المهام';
+
+  @override
+  String get searchClear => 'امسح البحث';
+
+  @override
+  String searchNothing(String query) {
+    return 'مفيش نتيجة لـ «$query»';
+  }
+
+  @override
+  String get searchReading => 'لسه بندوّر في الرسايل القديمة…';
+
+  @override
+  String get searchFilesIncomplete => 'معرفناش ندوّر في ملفاتك دلوقتي.';
+
+  @override
+  String get searchFileMade => 'AURA عملته';
+
+  @override
+  String get searchFileAdded => 'مستند إنت ضفته';
+
+  @override
+  String get searchTaskDone => 'خلصت';
 }

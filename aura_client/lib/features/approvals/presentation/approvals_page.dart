@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../core/network/aura_failure_view.dart';
+import '../../../core/platform/aura_platform.dart';
 import '../../../l10n/l10n.dart';
 import '../data/approvals_history.dart';
 import 'held_approvals_section.dart';
@@ -14,8 +15,8 @@ final approvalsFirstPageProvider =
   (ref, filter) => ref.read(approvalsHistoryClientProvider).page(status: filter?.name),
 );
 
-/// What waits on the person across their chats ([HeldApprovalsSection]), then what AURA asked to
-/// do and what was decided -- `GET /approvals`, read-only.
+/// On the desktop IDE what waits on the person across their chats ([HeldApprovalsSection]), then
+/// everywhere what AURA asked to do and what was decided -- `GET /approvals`, read-only.
 class ApprovalsPage extends ConsumerStatefulWidget {
   const ApprovalsPage({super.key});
 
@@ -67,8 +68,9 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
       appBar: AppBar(title: Text(l10n.approvalsTitle)),
       body: Column(
         children: [
-          // Held calls across every chat, above the record of past decisions.
-          const HeldApprovalsSection(),
+          // Held calls across every chat, above the record of past decisions. Elsewhere than on the
+          // desktop IDE they are in Notifications, and this page is the history alone.
+          if (isDesktopIde) const HeldApprovalsSection(),
           SizedBox(
             height: 56,
             child: ListView(

@@ -1,5 +1,5 @@
-/// The menu of every build but the desktop app (simpler app layout, 2026-12-13): Inbox, Chats,
-/// Code, Plan, Library and Settings, and which of them each address belongs to.
+/// The places of every build but the desktop app (simpler app, step 2, 2026-12-30): Chats, Code,
+/// Tasks, Library, Notifications and Settings, and which of them each address belongs to.
 library;
 
 import 'package:aura_client/core/routing/app_destinations.dart';
@@ -8,13 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 AppDestination _for(String location) => appDestinationFor(Uri.parse(location));
 
 void main() {
-  test('the menu, in order, and where each item goes', () {
+  test('the places, in order, and where each item goes', () {
     expect(AppDestination.values.map((d) => d.location), [
-      '/inbox',
       '/chat',
       '/engineer-history',
       '/planner',
       '/library',
+      '/inbox',
       '/settings',
     ]);
   });
@@ -26,9 +26,11 @@ void main() {
   test('each address belongs to its item', () {
     final expected = {
       '/inbox': AppDestination.inbox,
-      '/approvals': AppDestination.inbox,
+      // The history of approvals is a page of Settings > Permissions.
+      '/approvals': AppDestination.settings,
       '/chat': AppDestination.chats,
       '/chat/abc': AppDestination.chats,
+      '/search': AppDestination.chats,
       '/engineer-history': AppDestination.code,
       '/engineer-history?tab=projects': AppDestination.code,
       '/engineer-projects': AppDestination.code,
@@ -65,11 +67,11 @@ void main() {
     expect(_for('/github-connect?from=you'), AppDestination.settings);
   });
 
-  test('the Inbox, Plan and Library are pages of their own on the web, not beside Settings', () {
-    for (final path in ['/inbox', '/approvals', '/planner', '/tasks', '/library', '/memory', '/knowledge/graph']) {
+  test('Notifications, Tasks and Library are pages of their own on the web, not beside Settings', () {
+    for (final path in ['/inbox', '/search', '/planner', '/tasks', '/library', '/memory', '/knowledge/graph']) {
       expect(isMenuHubPath(path), isTrue, reason: path);
     }
-    for (final path in ['/settings', '/profile', '/plan', '/chat', '/engineer-history', '/settings/help']) {
+    for (final path in ['/settings', '/approvals', '/profile', '/plan', '/chat', '/engineer-history', '/settings/help']) {
       expect(isMenuHubPath(path), isFalse, reason: path);
     }
   });

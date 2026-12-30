@@ -5,8 +5,11 @@
 // Rules and patterns are code-like text (`Command(npm test *)`), shown left to right in an Arabic
 // page too.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -14,6 +17,7 @@ import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/permissions_repository.dart';
@@ -204,6 +208,19 @@ class _PermissionsBody extends ConsumerWidget {
         // Activity.
         AuraSectionLabel(l10n.permActivityTitle),
         const _ActivityList(),
+        // Every call AURA asked about and the answer. The desktop IDE lists it beside this page.
+        if (!isDesktopIde) ...[
+          const SizedBox(height: AuraSpacing.lg),
+          _ListCard(
+            child: AuraListTile(
+              key: const Key('permissions-approval-history'),
+              icon: Icons.fact_check_outlined,
+              title: l10n.inboxApprovalHistory,
+              subtitle: l10n.inboxApprovalHistorySubtitle,
+              onTap: () => unawaited(context.push('/approvals')),
+            ),
+          ),
+        ],
       ],
     );
   }

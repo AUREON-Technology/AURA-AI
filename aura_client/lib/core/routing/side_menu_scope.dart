@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/inbox/data/inbox_items.dart';
 import '../../l10n/l10n.dart';
+import '../design_system/design_system.dart';
 
 /// Put above the routed page by the phone shell (`ShellLayout`, width under 768), which shows the
 /// app's side menu as a drawer. A page asks it to open the menu; anywhere else (a wide window,
@@ -18,20 +21,35 @@ class SideMenuScope extends InheritedWidget {
   bool updateShouldNotify(SideMenuScope oldWidget) => false;
 }
 
-/// The button that opens the phone side menu. Renders nothing outside the phone shell.
-class SideMenuButton extends StatelessWidget {
+/// The button that opens the phone side menu, with a dot while something waits on the person or an
+/// update is unread. Renders nothing outside the phone shell.
+class SideMenuButton extends ConsumerWidget {
   const SideMenuButton({super.key});
 
   static const buttonKey = ValueKey('side-menu-button');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scope = SideMenuScope.maybeOf(context);
     if (scope == null) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final attention = ref.watch(attentionProvider);
+    final (dot, said) = switch (attention) {
+      (waiting: > 0, news: _) => (palette.warning, l10n.inboxBadgeLabel(attention.waiting)),
+      (waiting: _, news: true) => (palette.brand, l10n.sideMenuNews),
+      _ => (null, null),
+    };
     return IconButton(
       key: buttonKey,
-      icon: const Icon(Icons.menu),
-      tooltip: context.l10n.sideMenuOpen,
+      icon: Badge(
+        key: const ValueKey('side-menu-button-dot'),
+        isLabelVisible: dot != null,
+        backgroundColor: dot,
+        smallSize: 8,
+        child: const Icon(Icons.menu),
+      ),
+      tooltip: [l10n.sideMenuOpen, ?said].join('. '),
       onPressed: scope.open,
     );
   }
