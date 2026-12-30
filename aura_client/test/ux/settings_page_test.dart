@@ -78,7 +78,6 @@ const _groupRows = {
   SettingsGroup.apps: {
     'computers-tile': '/engineer-remote-control',
     'github-tile': '/github-connect',
-    'automations-tile': '/automations',
   },
 };
 
@@ -167,10 +166,7 @@ void main() {
     // What moved to the Inbox and Library is not listed here any more.
     for (final title in [
       _en.approvalsTitle,
-      _en.knowledgeTitle,
-      _en.projectsTitle,
-      _en.goalsPageTitle,
-      _en.customAgentsTitle,
+      _en.libraryTabDocuments,
       _en.toolsTitle,
     ]) {
       expect(find.widgetWithText(AuraListTile, title), findsNothing, reason: title);
@@ -323,11 +319,10 @@ void main() {
     expect(find.byKey(const Key('create-team-tile')), findsOneWidget);
   });
 
-  testWidgets('a Code page opened from Connected apps carries the Settings flag; another does not', (tester) async {
+  testWidgets('a Code page opened from Connected apps carries the Settings flag', (tester) async {
     for (final (key, path, flag) in [
       ('computers-tile', '/engineer-remote-control', '?from=settings'),
       ('github-tile', '/github-connect', '?from=settings'),
-      ('automations-tile', '/automations', ''),
     ]) {
       final router = _router([path], initialLocation: SettingsGroup.apps.path);
       await _pump(tester, router);

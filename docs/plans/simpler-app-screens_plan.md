@@ -1,8 +1,8 @@
 # Plan: simpler app screens
 
 Status: **approved on 2026-12-30** (the owner said "Build with your picks" to the design page "Simpler AURA app").
-Steps 1 to 3 are merged (#676, #678, #680). Step 4 is built and tested locally in English and Arabic. The checks on a real
-phone below are still open. The other steps follow, each in its own draft pull request. Scope: the phone app and the web
+Steps 1 to 4 are merged (#676, #678, #680, #682). Step 5 is #687. Step 6 is built and tested locally in English and Arabic.
+The checks on a real phone below are still open. Step 7 follows in its own draft pull request. Scope: the phone app and the web
 app, which share these pages. The Windows and Linux app keeps its own pages, and the operator console is not touched.
 
 ## Goal
@@ -257,3 +257,59 @@ Smaller choices taken here:
 
 An installed older version keeps working, apart from the difference named above. A new version on an older server works too:
 the older server ignores `place` and guesses as it does today, and refuses only a plan sent to GitHub.
+
+## Step 6, built
+
+Library, Tasks, and the pages that go. App only: no server or database change. **Merge step 5 (#687) and the desktop app
+fixes (#688) first.**
+
+| Before | Now |
+|---|---|
+| Library with four tabs: Knowledge, Agents, Tools, My files | Two: Files, what AURA made, as pictures; Documents, what you gave it, as one list. Search and + in the bar |
+| Knowledge opened on two forms, a search box and a token budget, with the documents under them | The documents first. + uploads a file or takes pasted text. "Find a passage" looks inside them |
+| A document said "v1 · active" and "Always in context (CAG)" | It says "Read in every chat", that there is no room for that, or that the safety check held it back |
+| Tasks as the first of three tabs, with a category filter, a Google sync button and its log | One page: Overdue, Today, This week, Later, No date, and Done folded away. A tap opens a task to change its title, note, day and time, or to delete it |
+| A failure to read the tasks had no way out | It says so, with Retry |
+
+Pages that left the phone and the web, and where their old addresses open now:
+
+| Gone | Opens |
+|---|---|
+| Goals, Projects (the list under Tasks) | Tasks |
+| Knowledge graph | Library, Documents |
+| Custom agents, the Feedback list | Settings > Personalization |
+| Automations | Settings > Connected apps |
+| Tools | Permissions. The Windows and Linux app keeps the page |
+| Engine status | Settings |
+| The hidden Home, Life Hub, Calendar, Finance and Health | Chats, as before |
+
+An alert that an agent was paused opens Notifications.
+
+**What was saved.** Counted on 2026-12-30 from the size of the production tables, before anything was removed: no goals, no
+custom agents, no agent schedules, and a few projects. Nothing is deleted from the server. Goals, projects, calendar,
+finance and health records still sync, and are in the data download. A saved custom agent keeps working.
+
+Smaller choices taken here:
+
+- The GitHub token that Automations asked people to type is deleted from the phone at the next start. GitHub is connected
+  under Connected apps.
+- Google Tasks sync has no button. Its code and tests stay, because it can come back once Google approves the permission.
+- A new task gets the medium priority and the personal category, and an old one keeps its own. No page shows either.
+- The files AURA made this month are no longer counted on the Files page. The storage and how long files are kept are.
+- The chat runs only the tasks it suggests. Suggested events, expenses and health records had no page and were refused already.
+- The chart package `fl_chart` left with Finance and Health.
+- The server still serves insights, the knowledge graph and the two analysis routes. No app calls them.
+
+### Real phone checklist for step 6 (needs a new app build)
+
+1. Open Library. Files shows what AURA made, as pictures. Open one, then download one from its ⋮ menu.
+2. Tap Documents, then +. Upload a PDF. Add another by pasting text. Both appear, and AURA uses them in a chat.
+3. In a document's ⋮ menu choose "Read in every chat", then delete a document and press Undo.
+4. Tap "Find a passage" and look for a word that is in one of them.
+5. Open Tasks. Press +, write a title, pick a day and a time, and save. It is under the right heading.
+6. Tap it, change the title and the day, save. Tick it: it moves to Done. Open Done and untick it.
+7. Ask AURA in a chat to add a task, approve, and press View tasks.
+8. Open a web link you saved before to Goals, Knowledge or Automations: it opens the page in the table above.
+9. Repeat 1 to 6 in Arabic, and with the largest text size.
+
+An installed older version keeps working: the server did not change.

@@ -26,27 +26,8 @@ class TaskRepository {
     await _db.enqueueOutbox(table: 'tasks', recordId: id, operation: 'upsert', payload: SyncPayloads.task(row));
   }
 
-  // Watch tasks filtered by category or all tasks if null/all
-  Stream<List<Task>> watchTasks({String? categoryFilter}) {
-    if (categoryFilter == null || categoryFilter == 'All') {
-      return (_db.select(_db.tasks)
-            ..orderBy([
-              (t) => OrderingTerm(expression: t.isCompleted, mode: OrderingMode.asc),
-              (t) => OrderingTerm(expression: t.dueDate, mode: OrderingMode.asc),
-              (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
-            ]))
-          .watch();
-    } else {
-      return (_db.select(_db.tasks)
-            ..where((t) => t.category.equals(categoryFilter.toLowerCase()))
-            ..orderBy([
-              (t) => OrderingTerm(expression: t.isCompleted, mode: OrderingMode.asc),
-              (t) => OrderingTerm(expression: t.dueDate, mode: OrderingMode.asc),
-              (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
-            ]))
-          .watch();
-    }
-  }
+  /// Every task on this device.
+  Stream<List<Task>> watchTasks() => _db.select(_db.tasks).watch();
 
   // Insert a task
   Future<void> addTask({
@@ -105,7 +86,8 @@ class TaskRepository {
     await _enqueueUpsert(task.id);
   }
 
-  // Bidirectional Google Tasks Sync
+  /// Google Tasks, both ways. No screen offers it (2026-12-30): it needs Google's approval of the
+  /// tasks permission first, and works on Android only. Kept, with its tests, for when it does.
   Future<List<String>> syncGoogleTasks({required bool isMock}) async {
     final logs = <String>[];
     logs.add("Initializing Tasks sync process...");
@@ -344,25 +326,13 @@ final taskRepositoryProvider = Provider<TaskRepository>((ref) {
   return TaskRepository(db);
 });
 
-// Category filter state provider
-class TaskCategoryFilter extends Notifier<String> {
-  @override
-  String build() => 'All';
-  void setFilter(String category) => state = category;
-}
-
-final taskCategoryFilterProvider = NotifierProvider<TaskCategoryFilter, String>(() {
-  return TaskCategoryFilter();
-});
-
 // Stream Provider for tasks. A task whose delete is still inside its undo
 // window is left out here, so every list built on this hides it at once
 // without the row being deleted yet (see undoable_deletes.dart).
 final tasksStreamProvider = StreamProvider.autoDispose<List<Task>>((ref) {
   final repository = ref.watch(taskRepositoryProvider);
-  final filter = ref.watch(taskCategoryFilterProvider);
   final pendingDeletes = ref.watch(undoableDeletesProvider);
-  final tasks = repository.watchTasks(categoryFilter: filter);
+  final tasks = repository.watchTasks();
   if (pendingDeletes.isEmpty) return tasks;
   return tasks.map(
     (list) => list.where((t) => !pendingDeletes.contains(taskUndoKey(t.id))).toList(),

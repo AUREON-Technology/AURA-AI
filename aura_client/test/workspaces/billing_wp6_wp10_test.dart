@@ -163,7 +163,7 @@ void main() {
             f.workspaces = [personal, team()];
             f.usage = _usage(paused: const LimitExcess(used: 30 * 1024 * 1024, allowed: 25 * 1024 * 1024));
           },
-          routes: [GoRoute(path: '/knowledge', builder: (_, _) => const Scaffold(body: Text('DOCUMENTS')))]);
+          routes: [GoRoute(path: '/library', builder: (_, _) => const Scaffold(body: Text('DOCUMENTS')))]);
       expect(find.byKey(const Key('over-limit-banner')), findsNothing);
       expect(find.textContaining('Your files are 5.0 MB over the'), findsOneWidget);
       expect(find.textContaining('You can keep chatting.'), findsOneWidget);

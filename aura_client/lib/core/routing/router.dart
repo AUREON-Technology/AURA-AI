@@ -8,9 +8,7 @@ import '../../features/auth/presentation/linked_accounts_page.dart';
 import '../../features/auth/presentation/two_step_page.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/profile_page.dart';
-import '../../features/automations/presentation/automations_page.dart';
 import '../../features/chat/presentation/chat_page.dart';
-import '../../features/chat/presentation/chat_route_extra.dart';
 import '../../features/command_palette/command_palette.dart';
 import '../shortcuts/shortcut_reference.dart';
 import '../platform/browser_address.dart';
@@ -31,24 +29,15 @@ import '../../features/engineering/presentation/cloud_session_page.dart';
 import '../../features/engineering/data/code_start.dart' show NewSessionRequest;
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
-import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/skills/presentation/skills_page.dart';
 import '../../features/engineering/presentation/agent_activity_center_page.dart';
 import '../../features/engineering/presentation/describe_task_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
 import '../../features/engineering/presentation/host_daemon_page.dart';
 import '../../features/engineering/presentation/host_file_browser_page.dart';
-import '../../features/feedback/presentation/feedback_page.dart';
-import '../../features/knowledge/presentation/knowledge_center_page.dart';
-import '../../features/knowledge/presentation/knowledge_graph_page.dart';
-import '../../features/models/presentation/model_manager_page.dart';
 import '../../features/onboarding/presentation/onboarding_gate.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
-import '../../features/projects/presentation/projects_page.dart';
-import '../../features/goals/presentation/goals_page.dart';
-import '../../features/hubs/presentation/library_hub_page.dart';
-import '../../features/generated_files/presentation/my_files_page.dart';
-import '../../features/hubs/presentation/plan_hub_page.dart';
+import '../../features/library/presentation/library_page.dart';
 import '../../features/inbox/data/inbox_items.dart';
 import '../../features/inbox/presentation/inbox_page.dart';
 import '../../features/tasks/presentation/tasks_page.dart';
@@ -135,7 +124,7 @@ class ShellLayout extends ConsumerWidget {
               label: l10n?.sideMenuCode ?? 'Code',
               location: destination.location,
             ),
-          AppDestination.plan => (
+          AppDestination.tasks => (
               icon: Icons.check_circle_outline,
               selected: Icons.check_circle,
               label: l10n?.sideMenuTasks ?? 'Tasks',
@@ -211,8 +200,8 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/chat') ||
       path == '/engineer-history' ||
       path == InboxPage.path ||
-      path == PlannerHubPage.path ||
-      path == LibraryHubPage.path ||
+      path == TasksPage.path ||
+      path == LibraryPage.path ||
       isSettingsRoot(path);
 
   int _calculateSelectedIndex(BuildContext context) {
@@ -886,11 +875,21 @@ class EngineerRoute extends GoRoute {
 String youRedirect(Uri uri) =>
     Uri(path: '/settings', queryParameters: uri.queryParameters.isEmpty ? null : uri.queryParameters).toString();
 
-/// Where an old address of a page that now sits under a tab of a menu item goes, on a build with
-/// that menu (every build but the desktop IDE): the menu item's page, on that tab. Null keeps the
-/// old page, as the desktop app does.
-String? hubTabRedirect(String hub, String tab, {bool? desktop}) =>
-    (desktop ?? isDesktopIde) ? null : Uri(path: hub, queryParameters: {'tab': tab}).toString();
+/// Addresses of pages other pages took over, and of pages the app no longer has, with where each
+/// opens now. The desktop IDE never shows any of them.
+const kMovedAddresses = {
+  '/planner': TasksPage.path,
+  '/goals': TasksPage.path,
+  '/projects': TasksPage.path,
+  '/knowledge': '/library?tab=documents',
+  '/knowledge/graph': '/library?tab=documents',
+  '/files': '/library?tab=files',
+  '/custom-agents': '/settings/personalization',
+  '/automations': '/settings/apps',
+  '/feedback': '/settings/personalization',
+  '/learning': '/settings/personalization',
+  '/models': '/settings',
+};
 
 /// Where a page that is now part of another one goes, on every build but the desktop IDE, which
 /// keeps the page.
@@ -956,7 +955,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Settings was called You until the navy redesign; old links keep working, and so does a
       // query on them (`?from=you` is read like `?from=settings`).
       GoRoute(path: '/you', redirect: (context, state) => youRedirect(state.uri)),
-      GoRoute(path: '/learning', redirect: (context, state) => '/feedback'),
       GoRoute(
         path: '/voice',
         // A browser has no streaming mic or PCM sink: back to the chat, not a dead screen.
@@ -967,32 +965,30 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) => ShellLayout(child: child),
         routes: [
           GoRoute(
-            path: '/automations',
-            builder: (context, state) => const AutomationsPage(),
-          ),
-          GoRoute(
             path: '/chat',
-            builder: (context, state) =>
-                ChatPage(initialQuery: chatInitialQueryFromExtra(state.extra)),
+            builder: (context, state) => const ChatPage(),
           ),
-          // Notifications, the menu's search, and Tasks and Library. Tasks' hub is
-          // `/planner`: `/plan` is the subscription page.
+          // Notifications, the menu's search, Tasks and Library.
           GoRoute(path: InboxPage.path, builder: (context, state) => const InboxPage()),
           GoRoute(path: SearchPage.path, builder: (context, state) => const SearchPage()),
+          // Tasks came back for the 2026-12 release (owner decision F-8, 2026-12-10): a task the chat
+          // saves has to be somewhere the person can see, change, tick and delete.
+          GoRoute(path: TasksPage.path, builder: (context, state) => const TasksPage()),
           GoRoute(
-            path: PlannerHubPage.path,
-            builder: (context, state) => PlannerHubPage(initialTab: state.uri.queryParameters['tab']),
-          ),
-          GoRoute(
-            path: LibraryHubPage.path,
-            // Two tabs moved to Settings > Personalization.
+            path: LibraryPage.path,
+            // Memory and Skills moved to Settings > Personalization; Tools and Agents are gone.
             redirect: (context, state) => switch (state.uri.queryParameters['tab']) {
-              'memory' => SettingsGroup.personalization.path,
+              'memory' || 'agents' => SettingsGroup.personalization.path,
               'skills' => '/skills',
+              'tools' => '/permissions',
               _ => null,
             },
-            builder: (context, state) => LibraryHubPage(initialTab: state.uri.queryParameters['tab']),
+            builder: (context, state) => LibraryPage(tab: LibraryTab.named(state.uri.queryParameters['tab'])),
           ),
+          // Old addresses of what Tasks and Library took over, and of pages the app no longer has
+          // (simpler app, step 6, 2026-12-30). Saved links and older alerts still name them.
+          for (final MapEntry(key: from, value: to) in kMovedAddresses.entries)
+            GoRoute(path: from, redirect: (context, state) => to),
           GoRoute(
             path: '/settings',
             builder: (context, state) => const SettingsPage(),
@@ -1034,25 +1030,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             redirect: (context, state) => movedRedirect(SettingsGroup.account.path),
             builder: (context, state) => const ProfilePage(),
           ),
-          GoRoute(
-            path: '/knowledge',
-            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'knowledge'),
-            builder: (context, state) => const KnowledgeCenterPage(),
-          ),
-          GoRoute(
-            path: '/knowledge/graph',
-            builder: (context, state) => const KnowledgeGraphPage(),
-          ),
           // What AURA remembers is part of Personalization.
           GoRoute(path: '/memory', redirect: (context, state) => SettingsGroup.personalization.path),
-          GoRoute(
-            path: '/feedback',
-            builder: (context, state) => const FeedbackPage(),
-          ),
-          // The desktop app keeps Tools as a page of its own (it has no Library).
+          // The desktop app keeps Tools; elsewhere what AURA may do is under Permissions.
           GoRoute(
             path: '/tools',
-            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'tools'),
+            redirect: (context, state) => movedRedirect('/permissions'),
             builder: (context, state) => const ToolsPage(),
           ),
           GoRoute(
@@ -1067,10 +1050,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/desktop-devices', redirect: (context, state) => '/engineer-remote-control'),
           GoRoute(path: '/analytics', redirect: (context, state) => '/plan'),
           GoRoute(path: '/usage', redirect: (context, state) => '/plan'),
-          GoRoute(
-            path: '/models',
-            builder: (context, state) => const ModelManagerPage(),
-          ),
           // The desktop app's own page. Elsewhere asking is under Permissions, and lessons under
           // Personalization.
           EngineerRoute(
@@ -1079,19 +1058,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             page: (context, state) => const EngineerPreferencesPage(),
           ),
           GoRoute(
-            path: '/custom-agents',
-            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'agents'),
-            builder: (context, state) => const CustomAgentsPage(),
-          ),
-          GoRoute(
             path: '/skills',
             builder: (context, state) => const SkillsPage(),
-          ),
-          // The files AURA made (ADR-084): Library's My files tab; a page of its own on the desktop app.
-          GoRoute(
-            path: MyFilesPage.path,
-            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'files'),
-            builder: (context, state) => const MyFilesPage(),
           ),
           // Code's home: one list, over the box that starts anything new. `?plan=first` opens it with
           // "Show me the plan first" on. The Projects tab it had is a page of its own now.
@@ -1213,24 +1181,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             // The root travels in `extra`, which a typed URL or a refresh does not have.
             redirect: (context, state) => engineerDaemonBrowseRedirect(state.extra),
             page: (context, state) => HostFileBrowserPage(root: state.extra as String),
-          ),
-          GoRoute(
-            path: '/projects',
-            redirect: (context, state) => hubTabRedirect(PlannerHubPage.path, 'projects'),
-            builder: (context, state) => const ProjectsPage(),
-          ),
-          GoRoute(
-            path: '/goals',
-            redirect: (context, state) => hubTabRedirect(PlannerHubPage.path, 'goals'),
-            builder: (context, state) => const GoalsPage(),
-          ),
-          // Tasks came back for this release (owner decision F-8, 2026-12-10): Copilot's add_task
-          // still runs, and a task it saves has to be somewhere the person can see, tick and delete.
-          // The first tab of Plan now; it has no floating button of its own, so Ask Copilot shows.
-          GoRoute(
-            path: '/tasks',
-            redirect: (context, state) => hubTabRedirect(PlannerHubPage.path, 'tasks'),
-            builder: (context, state) => const TasksPage(),
           ),
         ],
       ),

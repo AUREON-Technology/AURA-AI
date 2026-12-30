@@ -7,9 +7,6 @@ import 'package:aura_client/core/ai/chat_files/chat_files.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-import '../../calendar/data/calendar_repository.dart';
-import '../../finance/data/finance_repository.dart';
-import '../../health/data/health_repository.dart';
 import '../../sync/sync_engine.dart';
 import '../../tasks/data/task_repository.dart';
 import '../data/chat_opening.dart';
@@ -24,15 +21,13 @@ String get kDefaultImageQuestion => currentL10n.chatDefaultImageQuestion;
 class ChatUiState {
   /// Conversations with a send still being carried out; each locks only its own composer.
   final Set<String> sendingIn;
-  final bool consumedInitialQuery;
 
   /// Suggested actions are being carried out (F20): Approve shows a spinner and a second tap is
-  /// ignored rather than creating every task and expense twice.
+  /// ignored rather than creating every task twice.
   final bool approvingActions;
 
   const ChatUiState({
     this.sendingIn = const {},
-    this.consumedInitialQuery = false,
     this.approvingActions = false,
   });
 
@@ -45,20 +40,12 @@ class ChatUiState {
     return text.trim().isNotEmpty || hasImages;
   }
 
-  bool canConsumeInitialQuery(String? query) {
-    if (consumedInitialQuery) return false;
-    final trimmed = query?.trim();
-    return trimmed != null && trimmed.isNotEmpty;
-  }
-
   ChatUiState copyWith({
     Set<String>? sendingIn,
-    bool? consumedInitialQuery,
     bool? approvingActions,
   }) {
     return ChatUiState(
       sendingIn: sendingIn ?? this.sendingIn,
-      consumedInitialQuery: consumedInitialQuery ?? this.consumedInitialQuery,
       approvingActions: approvingActions ?? this.approvingActions,
     );
   }
@@ -95,26 +82,6 @@ class ChatViewModel extends Notifier<ChatUiState> {
 
   Future<void> synchronize() {
     return ref.read(syncEngineProvider.notifier).synchronize();
-  }
-
-  /// Auto-sends the Home capture-bar query once. Returns false if already consumed.
-  /// [workspaceRoot] as for [sendMessage].
-  Future<bool> consumeInitialQuery(String query, {String? workspaceRoot, bool desktopTaskIsolation = false}) async {
-    if (!state.canConsumeInitialQuery(query)) return false;
-    final sessionId = ref.read(activeConversationIdProvider);
-    state = state.copyWith(consumedInitialQuery: true);
-    _startSending(sessionId);
-    try {
-      await ref.read(chatRepositoryProvider).sendChatMessage(
-            conversationId: sessionId,
-            userContent: query.trim(),
-            workspaceRoot: workspaceRoot,
-            desktopTaskIsolation: desktopTaskIsolation,
-          );
-      return true;
-    } finally {
-      _doneSending(sessionId);
-    }
   }
 
   /// Send-in-flight lock: ignores empty text and overlapping streams. Attached images
@@ -225,28 +192,7 @@ class ChatViewModel extends Notifier<ChatUiState> {
     final actions = ref.read(pendingActionsProvider(sessionId));
     if (actions.isEmpty) return null;
     state = state.copyWith(approvingActions: true);
-    final executor = PendingActionsExecutor(
-      addTask: ref.read(taskRepositoryProvider).addTask,
-      addEvent: ({
-        required String title,
-        String? description,
-        required DateTime startTime,
-        required DateTime endTime,
-      }) {
-        return ref.read(calendarRepositoryProvider).addEvent(
-              title: title,
-              description: description,
-              startTime: startTime,
-              endTime: endTime,
-            );
-      },
-      addTransaction: ref.read(financeRepositoryProvider).addTransaction,
-      logWater: ref.read(healthRepositoryProvider).logWater,
-      logSleep: ref.read(healthRepositoryProvider).logSleep,
-      logCalories: ref.read(healthRepositoryProvider).logCalories,
-      logExercise: ref.read(healthRepositoryProvider).logExercise,
-      logWeight: ref.read(healthRepositoryProvider).logWeight,
-    );
+    final executor = PendingActionsExecutor(addTask: ref.read(taskRepositoryProvider).addTask);
     try {
       return await executor.execute(actions);
     } finally {

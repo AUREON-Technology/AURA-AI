@@ -61,21 +61,6 @@ void main() {
           required category,
         }) async =>
             saved.add('task'),
-        addEvent: ({required title, description, required startTime, required endTime}) async =>
-            saved.add('event'),
-        addTransaction: ({
-          required type,
-          required amount,
-          required category,
-          description,
-          required date,
-        }) async =>
-            saved.add('transaction'),
-        logWater: (date, value) async => saved.add('water'),
-        logSleep: (date, value) async => saved.add('sleep'),
-        logCalories: (date, value) async => saved.add('calories'),
-        logExercise: (date, value) async => saved.add('exercise'),
-        logWeight: (date, value) async => saved.add('weight'),
       );
 
       final outcome = await executor.execute([

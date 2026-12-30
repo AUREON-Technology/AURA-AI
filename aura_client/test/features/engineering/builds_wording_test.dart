@@ -56,11 +56,9 @@ void main() {
     expect(arabic, isEmpty);
   });
 
-  // "Project" keeps meaning the code, and You's goal projects keep their name.
-  test('strings that mean the code or a goal project are left alone', () {
+  // "Project" keeps meaning the code.
+  test('strings that mean the code are left alone', () {
     final en = _arb('en');
     expect(en['agentTaskStepPackage'], 'Package the project as a ZIP');
-    expect(en['projectsTitle'], 'Projects');
-    expect(en['projectsNew'], 'New Project');
   });
 }

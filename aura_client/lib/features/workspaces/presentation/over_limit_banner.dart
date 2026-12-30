@@ -14,6 +14,7 @@ import '../../../core/network/aura_failure.dart' show formatByteSize;
 import '../../../core/workspaces/active_workspace.dart';
 import '../../../l10n/l10n.dart';
 import '../data/workspace_models.dart';
+import '../../library/presentation/library_page.dart' show LibraryTab;
 import 'plan_page.dart' show planUsageProvider;
 import 'workspace_providers.dart';
 
@@ -92,7 +93,7 @@ class UploadsPausedBanner extends StatelessWidget {
       icon: Icons.cloud_off_outlined,
       message: mine ? l10n.uploadsPausedYours(over, plan) : l10n.uploadsPausedMember(over, plan),
       actionLabel: mine ? l10n.uploadsPausedManage : null,
-      onAction: mine ? () => context.push('/knowledge') : null,
+      onAction: mine ? () => context.push(LibraryTab.documents.location) : null,
     );
   }
 }

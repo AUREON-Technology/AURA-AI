@@ -40,9 +40,7 @@ import 'widgets/chat_model_chip.dart';
 /// settings_page.dart already do this (see Doc/V2_BLUEPRINT.md §13 Phase 2 --
 /// a deliberate incremental migration, not a big-bang swap).
 class ChatPage extends ConsumerStatefulWidget {
-  final String? initialQuery;
-
-  const ChatPage({super.key, this.initialQuery});
+  const ChatPage({super.key});
 
   @override
   ConsumerState<ChatPage> createState() => _ChatPageState();
@@ -82,24 +80,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   void initState() {
     super.initState();
     _draftProbe = ref.read(chatDraftProbeProvider)..attach(_hasDraft);
-    final q = widget.initialQuery?.trim();
-    if (q == null || q.isEmpty) return;
-    _messageController.text = q;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _consumeInitialQuery(q));
-  }
-
-  /// Auto-sends the Home capture-bar query once. [ChatUiState.consumedInitialQuery]
-  /// prevents a second send on rebuild; we intentionally do not call [GoRouter.go]
-  /// here because re-navigating to `/chat` would dispose this page mid-callback.
-  Future<void> _consumeInitialQuery(String query) async {
-    if (!mounted) return;
-    // The query stays in the composer when the user declines the Engineer notice.
-    if (!await _engineerConsentGiven() || !mounted) return;
-    _messageController.clear();
-    final root = _remoteWorkspaceRoot();
-    unawaited(ref
-        .read(chatViewModelProvider.notifier)
-        .consumeInitialQuery(query, workspaceRoot: root, desktopTaskIsolation: root != null));
   }
 
   @override

@@ -1,210 +1,243 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
-import '../data/task_repository.dart';
-import 'tasks_view_model.dart';
-import 'widgets/add_task_dialog.dart';
-import 'widgets/empty_state_tasks.dart';
-import 'widgets/task_item_card.dart';
-import 'widgets/task_sync_logs_sheet.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/routing/side_menu_scope.dart';
+import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// The person's tasks. Shown as the Plan page's first tab; signing out and the greeting that
-/// once headed this page live in Settings › Account.
-class TasksPage extends ConsumerWidget {
+import '../data/task_repository.dart';
+import '../domain/task_when.dart';
+import 'tasks_view_model.dart';
+import 'widgets/task_sheet.dart';
+
+/// Tasks (`/tasks`): the person's tasks, by when they are due. A tap on one opens it to change; the
+/// circle in front of it ticks it.
+class TasksPage extends ConsumerStatefulWidget {
   const TasksPage({super.key});
+
+  static const path = '/tasks';
+
+  @override
+  ConsumerState<TasksPage> createState() => _TasksPageState();
+}
+
+class _TasksPageState extends ConsumerState<TasksPage> {
+  bool _showDone = false;
+
+  Future<void> _open([Task? task]) async {
+    final result = await showTaskSheet(context, task: task);
+    if (result != TaskSheetResult.delete || task == null || !mounted) return;
+    final tasks = ref.read(tasksViewModelProvider.notifier);
+    // Hidden now, deleted once the Undo window closes (F-34).
+    deleteWithUndo(
+      context,
+      ref,
+      key: taskUndoKey(task.id),
+      message: context.l10n.tasksTaskDeleted,
+      commit: () => tasks.deleteTask(task.id),
+    );
+  }
+
+  String _title(AppLocalizations l10n, TaskGroup group) => switch (group) {
+        TaskGroup.overdue => l10n.tasksGroupOverdue,
+        TaskGroup.today => l10n.tasksGroupToday,
+        TaskGroup.thisWeek => l10n.tasksGroupThisWeek,
+        TaskGroup.later => l10n.tasksGroupLater,
+        TaskGroup.noDate => l10n.tasksGroupNoDate,
+        TaskGroup.done => l10n.tasksGroupDone,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final tasks = ref.watch(tasksStreamProvider);
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: sideMenuLeading(context),
+        title: Text(l10n.sideMenuTasks, style: Theme.of(context).textTheme.headlineMedium),
+        actions: [
+          IconButton(
+            key: const ValueKey('tasks-add'),
+            icon: const Icon(Icons.add),
+            tooltip: l10n.tasksNew,
+            onPressed: _open,
+          ),
+          const SizedBox(width: AuraSpacing.xs),
+        ],
+      ),
+      body: AuraReadableWidth(
+        enabled: true,
+        maxWidth: 720,
+        child: tasks.when(
+          skipLoadingOnReload: true,
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Center(
+            child: SingleChildScrollView(
+              child: AuraFailureView(
+                failure: AuraFailure.from(error),
+                showDetail: false,
+                onRetry: () => ref.invalidate(tasksStreamProvider),
+              ),
+            ),
+          ),
+          data: (list) => list.isEmpty ? _empty(l10n) : _list(context, l10n, list),
+        ),
+      ),
+    );
+  }
+
+  Widget _empty(AppLocalizations l10n) => Center(
+        child: SingleChildScrollView(
+          child: AuraEmptyState(
+            key: const ValueKey('tasks-empty'),
+            icon: Icons.check_circle_outline,
+            title: l10n.tasksEmptyTitle,
+            message: l10n.tasksEmptyMessage,
+            actionLabel: l10n.tasksNew,
+            onAction: _open,
+          ),
+        ),
+      );
+
+  Widget _list(BuildContext context, AppLocalizations l10n, List<Task> list) {
+    final palette = AuraPalette.of(context);
+    final now = DateTime.now();
+    final groups = groupTasks(list, now);
+    return ListView(
+      key: const ValueKey('tasks-list'),
+      padding: const EdgeInsets.all(AuraSpacing.lg),
+      children: [
+        for (final MapEntry(key: group, value: tasks) in groups.entries) ...[
+          if (group == TaskGroup.done)
+            // Done tasks stay out of the way until asked for.
+            InkWell(
+              key: const ValueKey('tasks-done-toggle'),
+              borderRadius: BorderRadius.circular(AuraRadius.md),
+              onTap: () => setState(() => _showDone = !_showDone),
+              child: Semantics(
+                button: true,
+                expanded: _showDone,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Expanded(child: _heading(context, '${_title(l10n, group)} · ${tasks.length}')),
+                      Icon(_showDone ? Icons.expand_less : Icons.expand_more, color: palette.textSecondary),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+              child: _heading(context, _title(l10n, group), late: group == TaskGroup.overdue),
+            ),
+          if (group != TaskGroup.done || _showDone)
+            AuraCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (final (index, task) in tasks.indexed) ...[
+                    if (index > 0) Divider(height: 1, color: palette.border),
+                    _TaskRow(task: task, group: group, now: now, onOpen: () => _open(task)),
+                  ],
+                ],
+              ),
+            ),
+          const SizedBox(height: AuraSpacing.lg),
+        ],
+      ],
+    );
+  }
+
+  Widget _heading(BuildContext context, String text, {bool late = false}) {
+    final palette = AuraPalette.of(context);
+    return Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: Theme.of(context)
+            .textTheme
+            .titleSmall
+            ?.copyWith(color: late ? palette.danger : palette.textSecondary),
+      ),
+    );
+  }
+}
+
+class _TaskRow extends ConsumerWidget {
+  const _TaskRow({required this.task, required this.group, required this.now, required this.onOpen});
+
+  final Task task;
+  final TaskGroup group;
+  final DateTime now;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tasksAsync = ref.watch(tasksStreamProvider);
-    final currentFilter = ref.watch(taskCategoryFilterProvider);
-    final ui = ref.watch(tasksViewModelProvider);
-    final vm = ref.read(tasksViewModelProvider.notifier);
+    final l10n = context.l10n;
     final palette = AuraPalette.of(context);
-
-    return Scaffold(
-      backgroundColor: palette.background,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0.8, -0.6),
-            radius: 1.2,
-            colors: [
-              palette.brand.withValues(alpha: 0.12),
-              Colors.transparent,
-            ],
+    final due = task.dueDate;
+    final when = due == null
+        ? null
+        : dueLabel(due, now,
+            locale: Localizations.localeOf(context).toLanguageTag(), inToday: group == TaskGroup.today);
+    final style = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        IconButton(
+          key: ValueKey('task-tick-${task.id}'),
+          tooltip: task.isCompleted ? l10n.taskMarkNotDone : l10n.taskMarkDone,
+          icon: Icon(
+            task.isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
+            color: task.isCompleted ? palette.success : palette.textSecondary,
           ),
+          onPressed: () => ref.read(tasksViewModelProvider.notifier).toggleComplete(task),
         ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.spaceBetween,
+        Expanded(
+          child: InkWell(
+            key: ValueKey('task-row-${task.id}'),
+            onTap: onOpen,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                    AuraSpacing.xs, AuraSpacing.sm, AuraSpacing.lg, AuraSpacing.sm),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.l10n.tasksPageTitle,
-                          style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w900,
-                              ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          context.l10n.tasksPageSubtitle,
-                          style: TextStyle(color: palette.textSecondary, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (ui.syncLogs.isNotEmpty)
-                          IconButton(
-                            icon: Icon(Icons.receipt_long, color: palette.textSecondary),
-                            tooltip: context.l10n.tasksViewSyncLogs,
-                            onPressed: () => showTaskSyncLogsSheet(context, ui.syncLogs),
-                          ),
-                        ui.isSyncing
-                            ? Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                decoration: BoxDecoration(
-                                  color: palette.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: palette.border),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: palette.brandOnSurfaceText),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(context.l10n.tasksSyncing, style: TextStyle(fontSize: 14, color: palette.textPrimary)),
-                                  ],
-                                ),
-                              )
-                            : ElevatedButton.icon(
-                                onPressed: () async {
-                                  final logs = await vm.syncGoogleTasks();
-                                  if (logs == null || !context.mounted) return;
-                                  final hadErrors = logs.any((l) => l.contains('error'));
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        hadErrors
-                                            ? context.l10n.tasksSyncFailed
-                                            : context.l10n.tasksSyncSucceeded,
-                                      ),
-                                      backgroundColor: hadErrors ? palette.danger : palette.success,
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.sync),
-                                label: Text(context.l10n.tasksSyncButton),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: palette.brand,
-                                  foregroundColor: palette.onBrand,
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                ),
-                              ),
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            showDialog(
-                              context: context,
-                              builder: (context) => const AddTaskDialog(),
-                            );
-                          },
-                          icon: const Icon(Icons.add, size: 20),
-                          label: Text(context.l10n.tasksAddTask),
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: ['All', 'Personal', 'Academic', 'Client', 'Project'].map((category) {
-                      final isSelected = currentFilter == category;
-                      return Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 8.0),
-                        child: InkWell(
-                          onTap: () => vm.setCategoryFilter(category),
-                          borderRadius: BorderRadius.circular(20),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                            decoration: BoxDecoration(
-                              gradient: isSelected ? palette.brandGradient : null,
-                              color: isSelected ? null : palette.surfaceVariant,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: isSelected ? Colors.transparent : palette.border,
-                              ),
-                            ),
-                            child: Text(
-                              taskCategoryLabel(context.l10n, category),
-                              style: TextStyle(
-                                color: isSelected ? palette.onBrand : palette.textSecondary,
-                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Expanded(
-                  child: tasksAsync.when(
-                    data: (tasks) {
-                      if (tasks.isEmpty) {
-                        return const Center(child: EmptyStateTasks());
-                      }
-                      return ListView.builder(
-                        padding: const EdgeInsets.only(bottom: AuraSpacing.lg),
-                        itemCount: tasks.length,
-                        itemBuilder: (context, index) {
-                          return TaskItemCard(task: tasks[index]);
-                        },
-                      );
-                    },
-                    loading: () => Center(
-                      child: CircularProgressIndicator(color: palette.brand),
-                    ),
-                    error: (err, stack) => Center(
-                      child: SingleChildScrollView(
-                        child: AuraFailureView(failure: AuraFailure.from(err)),
+                    Text(
+                      task.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: style.titleSmall?.copyWith(
+                        color: task.isCompleted ? palette.textSecondary : null,
+                        decoration: task.isCompleted ? TextDecoration.lineThrough : null,
                       ),
                     ),
-                  ),
+                    if (when != null)
+                      Text(
+                        when,
+                        style: style.bodySmall
+                            ?.copyWith(color: group == TaskGroup.overdue ? palette.danger : palette.textSecondary),
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

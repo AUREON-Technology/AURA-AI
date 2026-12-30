@@ -117,7 +117,7 @@ void main() {
       'session_failed': '/engineer-remote-session/s-ide',
       'session_finished_cloud': '/engineer-cloud-session/s-cloud',
       'session_failed_cloud': '/engineer-cloud-session/s-cloud',
-      'agent_paused': '/custom-agents',
+      'agent_paused': '/inbox',
       'test': '/engineer-notifications',
     };
 
@@ -293,7 +293,7 @@ void main() {
       expect(route('session_failed', {'session_id': 's', 'link_id': 'l'}), '/engineer-remote-session/s');
       expect(route('chat_reply', {'session_id': 's', 'link_id': 'l'}), '/engineer-remote-session/s');
       expect(route('run_failed', {'run_id': 'r', 'status': 'failed'}), '/engineer-history');
-      expect(route('run_failed', {'agent_id': 'custom:a', 'status': 'auto_paused'}), '/custom-agents');
+      expect(route('run_failed', {'agent_id': 'custom:a', 'status': 'auto_paused'}), '/inbox');
       // What is left today and this month, not the cost of each model.
       expect(route('usage_limit_reached'), '/plan');
       expect(route('membership_ended'), '/engineer-history');

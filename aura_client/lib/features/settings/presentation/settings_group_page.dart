@@ -114,8 +114,6 @@ class SettingsGroupPage extends ConsumerWidget {
                   key: const Key('daemon-tile'), code: true),
             tile('/github-connect', Icons.hub_outlined, l10n.settingsGithubTitle,
                 subtitle: l10n.settingsGithubSubtitle, key: const Key('github-tile'), code: true),
-            tile('/automations', Icons.bolt_outlined, l10n.settingsAutomationsTitle,
-                subtitle: l10n.settingsAutomationsSubtitle, key: const Key('automations-tile')),
             // A release build has one server to offer, so no picker (see
             // BackendUrlSettings.selectableEnvironments).
             if (BackendUrlSettings.offersEnvironmentChoice)

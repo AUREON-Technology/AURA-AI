@@ -78,63 +78,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get greetingMorning => 'صباح الخير';
-
-  @override
-  String get greetingAfternoon => 'نهارك سعيد';
-
-  @override
-  String get greetingEvening => 'مساء الخير';
-
-  @override
-  String get captureBarHint => 'اسأل AURA أي حاجة، أو سجّل مهمة…';
-
-  @override
-  String get dueToday => 'مطلوب النهارده';
-
-  @override
-  String get viewAll => 'عرض الكل';
-
-  @override
-  String get nothingDueToday => 'مفيش حاجة مطلوبة النهارده';
-
-  @override
-  String get allCaughtUp => 'إنت مخلّص كل حاجة.';
-
-  @override
-  String get couldNotLoadDueToday => 'مقدرناش نحمّل حاجات النهارده';
-
-  @override
-  String get activeTasks => 'المهام الشغالة';
-
-  @override
-  String get waterToday => 'المية النهارده';
-
-  @override
-  String get spentThisPeriod => 'المصروف في الفترة دي';
-
-  @override
-  String get aiSystemStatus => 'حالة نظام الذكاء الاصطناعي';
-
-  @override
-  String get serverInference => 'خدمة AURA AI';
-
-  @override
-  String get statusReady => 'جاهز';
-
-  @override
-  String get statusUnavailable => 'مش متاح';
-
-  @override
-  String get localData => 'البيانات المحلية';
-
-  @override
-  String get encryptedAesGcm => 'متشفرة (AES-256-GCM)';
-
-  @override
-  String get settingsTooltip => 'أنا';
-
-  @override
   String get navToday => 'النهارده';
 
   @override
@@ -147,22 +90,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get navYou => 'أنا';
 
   @override
-  String get lifeHubTitle => 'حياتي';
-
-  @override
   String get youTitle => 'أنا';
 
   @override
-  String get knowledgeTitle => 'المعرفة';
-
-  @override
-  String get feedbackTitle => 'الملاحظات';
-
-  @override
   String get appearanceTitle => 'المظهر';
-
-  @override
-  String get engineStatusTitle => 'حالة المحرك';
 
   @override
   String get onboardingNext => 'التالي';
@@ -245,12 +176,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsGithubSubtitle => 'اربط حساب GitHub بتاعك';
-
-  @override
-  String get settingsAutomationsTitle => 'الأتمتة';
-
-  @override
-  String get settingsAutomationsSubtitle => 'مساعدين Gmail و GitHub و Drive';
 
   @override
   String get settingsDesktopIdeTitle => 'IDE الديسكتوب';
@@ -548,23 +473,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatFeedbackSent => 'شكرًا — الملاحظات اتبعتت.';
 
   @override
-  String get memoryBankTitle => 'بنك الذاكرة';
-
-  @override
-  String get memoryBankExplainer =>
-      'دي معلومات وتفضيلات AURA عرفها عنك. بتتضاف كـ system prompts عشان التفكير يبقى مخصّص ليك.';
-
-  @override
-  String get memoryBankAddHint => 'ضيف معلومة بنفسك...';
-
-  @override
-  String get memoryBankEmpty =>
-      'مفيش ذكريات متسجّلة لسه. AURA بيستخرجها لوحده من المحادثات، أو تقدر تضيف واحدة من فوق.';
-
-  @override
-  String get memoryBankDelete => 'مسح الذكرى';
-
-  @override
   String get chatCloudUnavailableTitle =>
       'الذكاء الاصطناعي السحابي مش متاح دلوقتي';
 
@@ -684,9 +592,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get refresh => 'تحديث';
 
   @override
-  String get changeDate => 'تغيير التاريخ';
-
-  @override
   String get clearDueDate => 'شيل ميعاد التسليم';
 
   @override
@@ -715,27 +620,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get voiceLiveArabicUnavailable =>
       'الصوت المباشر بالعربي مش متاح على السيرفر ده لسه، فالجلسة هتكمل بالإنجليزي.';
-
-  @override
-  String get eventChangeStart => 'تغيير وقت البداية';
-
-  @override
-  String get eventChangeEnd => 'تغيير وقت النهاية';
-
-  @override
-  String get eventAdd => 'إضافة ميعاد';
-
-  @override
-  String get eventDelete => 'مسح الميعاد';
-
-  @override
-  String get calendarPreviousMonth => 'الشهر اللي فات';
-
-  @override
-  String get calendarNextMonth => 'الشهر الجاي';
-
-  @override
-  String get githubImportSubtask => 'استيراد كمهمة برمجة';
 
   @override
   String get chatActivePersonaHeader => 'الشخصية الحالية';
@@ -828,9 +712,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get commonDelete => 'مسح';
 
   @override
-  String get commonEdit => 'تعديل';
-
-  @override
   String get commonAdd => 'إضافة';
 
   @override
@@ -879,116 +760,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get commonNo => 'لأ';
 
   @override
-  String get healthPageTitle => 'متابعة الصحة';
-
-  @override
-  String get healthPageSubtitle =>
-      'تابع لياقتك، وسجّل المية والنوم، وراجع سجلاتك';
-
-  @override
-  String get healthDailyGoalsTitle => 'تقدّم أهداف النهارده';
-
-  @override
-  String healthWeightBadge(String weight) {
-    return 'الوزن: $weight كجم';
-  }
-
-  @override
-  String get healthWaterIntake => 'شرب المية';
-
-  @override
-  String get healthUnitMl => 'مل';
-
-  @override
-  String get healthSleepDuration => 'مدة النوم';
-
-  @override
-  String get healthUnitMins => 'دقيقة';
-
-  @override
-  String healthSleepHoursProgress(String hours) {
-    return '$hours / 8.0 ساعة';
-  }
-
-  @override
-  String get healthExerciseDuration => 'مدة التمرين';
-
-  @override
-  String get healthCaloriesConsumed => 'السعرات اللي اتاكلت';
-
-  @override
-  String get healthUnitKcal => 'سعرة';
-
-  @override
-  String get healthQuickLoggerTitle => 'تسجيل سريع';
-
-  @override
-  String get healthAddWater250 => '+250 مل مية';
-
-  @override
-  String get healthAddWater500 => '+500 مل مية';
-
-  @override
-  String get healthLogSleepTitle => 'سجّل مدة النوم';
-
-  @override
-  String get healthSleepMinutesLabel => 'دقايق النوم';
-
-  @override
-  String get healthSleepMinutesHint => 'مثلاً 480 يعني 8 ساعات';
-
-  @override
-  String get healthLogSleep => 'سجّل النوم';
-
-  @override
-  String get healthLogExerciseTitle => 'سجّل مدة التمرين';
-
-  @override
-  String get healthExerciseMinutesLabel => 'دقايق التمرين';
-
-  @override
-  String healthExampleHint(String example) {
-    return 'مثلاً $example';
-  }
-
-  @override
-  String get healthLogExercise => 'سجّل التمرين';
-
-  @override
-  String get healthLogCaloriesTitle => 'سجّل السعرات';
-
-  @override
-  String get healthKcalConsumedLabel => 'السعرات اللي اتاكلت';
-
-  @override
-  String get healthLogCalories => 'سجّل السعرات';
-
-  @override
-  String get healthLogWeightTitle => 'سجّل وزنك الحالي';
-
-  @override
-  String get healthWeightKgLabel => 'الوزن (كجم)';
-
-  @override
-  String get healthLogWeight => 'سجّل الوزن';
-
-  @override
-  String get healthWeeklyTrendsTitle => 'مؤشرات الصحة في الأسبوع';
-
-  @override
-  String get healthWeeklyTrendsEmpty =>
-      'سجّل قياساتك عشان الرسوم الأسبوعية تتملي';
-
-  @override
-  String get healthWaterChartTitle => 'شرب المية (مل)';
-
-  @override
-  String get healthWeightChartTitle => 'تغيّر الوزن (كجم)';
-
-  @override
-  String get healthWeightChartEmpty => 'سجّل وزنك عشان يظهر خط التغيّر';
-
-  @override
   String get knowledgeFileReadFailed => 'معرفناش نقرا الملف ده.';
 
   @override
@@ -996,9 +767,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get knowledgeTitleLabel => 'العنوان';
-
-  @override
-  String get knowledgeContentLabel => 'المحتوى';
 
   @override
   String get knowledgeTitleContentRequired => 'لازم تكتب العنوان والمحتوى.';
@@ -1026,50 +794,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'مقدرناش نوصل للسيرفر، فاللي ظاهر هو إشعارات الجهاز ده بس.';
 
   @override
-  String get knowledgeSearchEmpty => 'دوّرنا في مكتبتك — مفيش حاجة ليها علاقة.';
-
-  @override
-  String get knowledgeCagTitle => 'موجود في السياق على طول (CAG)';
-
-  @override
-  String knowledgeCagBudget(int tokens, int budget) {
-    return 'الميزانية $tokens / $budget token';
-  }
-
-  @override
-  String get knowledgeCagNothingPinned => 'مفيش حاجة متثبتة لسه';
-
-  @override
-  String get knowledgeCagHandbook => 'الدليل';
-
-  @override
-  String get knowledgeCagYours => 'بتاعك';
-
-  @override
-  String knowledgeCagDocTokens(String tokens) {
-    return '$tokens token';
-  }
-
-  @override
-  String get knowledgeLibrary => 'المكتبة';
+  String get knowledgeSearchEmpty => 'مفيش حاجة في مستنداتك شبه كده.';
 
   @override
   String get knowledgeLoadFailed => 'معرفناش نحمّل المستندات';
 
   @override
   String get knowledgeEmptyTitle => 'مفيش مستندات لسه';
-
-  @override
-  String get knowledgeEmptyMessage => 'احفظ عنوان وشوية كلام عشان تبني مكتبتك.';
-
-  @override
-  String get knowledgeAlwaysInContext => 'في السياق على طول';
-
-  @override
-  String get knowledgeUnpinTooltip => 'شيله من السياق الدائم';
-
-  @override
-  String get knowledgePinTooltip => 'خليه في السياق على طول';
 
   @override
   String get knowledgeAddFailed => 'معرفناش نضيف المستند ده.';
@@ -1109,104 +840,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get goalsDefaultUserName => 'مستخدم Aura';
 
   @override
-  String get goalsPageTitle => 'الأهداف';
-
-  @override
-  String get goalsPageSubtitle => 'تابع طموحاتك وتقدّمك';
-
-  @override
-  String get goalsNewGoal => 'هدف جديد';
-
-  @override
-  String get goalsEmptyTitle => 'مفيش أهداف لسه';
-
-  @override
-  String get goalsEmptyMessage => 'اعمل أول هدف ليك عشان تبدأ';
-
-  @override
-  String get goalsCreateGoalTitle => 'إنشاء هدف';
-
-  @override
-  String get goalsTitleRequiredLabel => 'العنوان *';
-
-  @override
-  String get goalsDescriptionLabel => 'الوصف';
-
-  @override
-  String get goalsStatusLabel => 'الحالة';
-
-  @override
-  String get goalsPriorityLabel => 'الأولوية';
-
-  @override
-  String get goalsSetTargetDate => 'حدد تاريخ الهدف (اختياري)';
-
-  @override
-  String goalsTargetDate(String date) {
-    return 'الميعاد المستهدف: $date';
-  }
-
-  @override
-  String goalsProgressPercent(int percent) {
-    return 'التقدّم: $percent%';
-  }
-
-  @override
-  String get goalsCreate => 'إنشاء';
-
-  @override
-  String get goalsStatusActive => 'شغّال';
-
-  @override
-  String get goalsStatusAchieved => 'اتحقق';
-
-  @override
-  String get goalsStatusAbandoned => 'اتساب';
-
-  @override
-  String get goalsPriorityLow => 'منخفضة';
-
-  @override
-  String get goalsPriorityMedium => 'متوسطة';
-
-  @override
-  String get goalsPriorityHigh => 'عالية';
-
-  @override
   String get tasksWelcomeBack => 'أهلاً بيك تاني،';
 
   @override
   String get tasksDefaultUserName => 'مستخدم Aura';
-
-  @override
-  String get tasksPageTitle => 'مساحة المهام';
-
-  @override
-  String get tasksPageSubtitle => 'رتّب أولوياتك وظبّط أهدافك';
-
-  @override
-  String get tasksViewSyncLogs => 'عرض سجل المزامنة';
-
-  @override
-  String get tasksSyncing => 'جاري المزامنة...';
-
-  @override
-  String get tasksSyncFailed => 'حصلت مشاكل في مزامنة المهام.';
-
-  @override
-  String get tasksSyncSucceeded => 'مزامنة Google Tasks خلصت بنجاح!';
-
-  @override
-  String get tasksSyncButton => 'مزامنة المهام';
-
-  @override
-  String get tasksAddTask => 'إضافة مهمة';
-
-  @override
-  String get tasksAddNewTaskTitle => 'إضافة مهمة جديدة';
-
-  @override
-  String get tasksTitleLabel => 'عنوان المهمة';
 
   @override
   String get tasksTitleHint => 'محتاج تعمل إيه؟';
@@ -1215,137 +852,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get tasksTitleRequired => 'اكتب عنوان لو سمحت';
 
   @override
-  String get tasksDescriptionLabel => 'الوصف';
-
-  @override
-  String get tasksDescriptionHint => 'ضيف تفاصيل (اختياري)';
-
-  @override
-  String get tasksCategoryLabel => 'التصنيف';
-
-  @override
-  String get tasksPriorityLabel => 'الأولوية';
-
-  @override
   String get tasksNoDueDate => 'مفيش ميعاد تسليم متحدد';
 
   @override
-  String get tasksSaveTask => 'حفظ المهمة';
-
-  @override
-  String get tasksCategoryAll => 'الكل';
-
-  @override
-  String get tasksCategoryPersonal => 'شخصي';
-
-  @override
-  String get tasksCategoryAcademic => 'دراسي';
-
-  @override
-  String get tasksCategoryClient => 'عميل';
-
-  @override
-  String get tasksCategoryProject => 'مشروع';
-
-  @override
-  String get tasksPriorityLow => 'منخفضة';
-
-  @override
-  String get tasksPriorityMedium => 'متوسطة';
-
-  @override
-  String get tasksPriorityHigh => 'عالية';
-
-  @override
-  String get tasksEmptyTitle => 'خلّصت كل حاجة!';
+  String get tasksEmptyTitle => 'مفيش مهام لسه';
 
   @override
   String get tasksEmptyMessage =>
-      'استمتع بيومك أو اعمل مهمة جديدة عشان تفضل منظّم.';
-
-  @override
-  String get tasksSyncLogTitle => 'سجل مزامنة المهام';
-
-  @override
-  String get tasksSyncLogEmpty => 'مفيش سجلات لسه. دوس مزامنة عشان تبدأ.';
-
-  @override
-  String get tasksDeleteTask => 'مسح المهمة';
+      'ضيف واحدة من هنا، أو اطلب من AURA يضيفها في محادثة.';
 
   @override
   String get tasksTaskDeleted => 'المهمة اتمسحت';
-
-  @override
-  String get calendarSyncFailed => 'حصلت مشاكل في مزامنة التقويم.';
-
-  @override
-  String get calendarSyncSucceeded => 'مزامنة Google Calendar خلصت بنجاح!';
-
-  @override
-  String get calendarPageTitle => 'التقويم';
-
-  @override
-  String get calendarPageSubtitle =>
-      'نظّم مواعيدك على الجهاز واعمل مزامنة مع Google';
-
-  @override
-  String get calendarViewSyncLogs => 'عرض سجل المزامنة';
-
-  @override
-  String get calendarSyncing => 'جاري المزامنة...';
-
-  @override
-  String get calendarSyncButton => 'مزامنة التقويم';
-
-  @override
-  String get calendarSyncLogTitle => 'سجل المزامنة';
-
-  @override
-  String get calendarSyncLogEmpty => 'مفيش سجلات لسه. دوس مزامنة عشان تبدأ.';
-
-  @override
-  String get calendarCreateEventTitle => 'إنشاء ميعاد';
-
-  @override
-  String get calendarEventTitleLabel => 'عنوان الميعاد';
-
-  @override
-  String get calendarEventTitleHint => 'مثلاً اجتماع الفريق اليومي';
-
-  @override
-  String get calendarEventDescriptionLabel => 'الوصف (اختياري)';
-
-  @override
-  String get calendarEventDescriptionHint => 'اكتب تفاصيل الميعاد';
-
-  @override
-  String get calendarStartTime => 'وقت البداية';
-
-  @override
-  String get calendarEndTime => 'وقت النهاية';
-
-  @override
-  String get calendarEventCreated => 'الميعاد اتعمل بنجاح!';
-
-  @override
-  String get calendarCreate => 'إنشاء';
-
-  @override
-  String get calendarNoEvents => 'مفيش مواعيد النهارده';
-
-  @override
-  String get calendarCloudSynced => 'اتزامن مع السحابة';
-
-  @override
-  String get calendarDeleteEventTitle => 'مسح الميعاد';
-
-  @override
-  String calendarDeleteEventConfirm(String title) {
-    return 'متأكد إنك عايز تمسح «$title»؟';
-  }
-
-  @override
-  String get calendarEventDeleted => 'الميعاد اتمسح.';
 
   @override
   String get hostPanelTitle => 'الوصول للملفات';
@@ -2030,313 +1547,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringLinkCopied => 'اتنسخ اللينك';
-
-  @override
-  String get automationsTitle => 'أتمتة AURA';
-
-  @override
-  String get automationsSubtitle =>
-      'طلّع مهام من الإيميلات والـ issues، واعمل هيكل لمساحات الشغل';
-
-  @override
-  String get automationsTabGmail => 'تحليل إيميلات Gmail';
-
-  @override
-  String get automationsTabGithub => 'استيراد issues من GitHub';
-
-  @override
-  String get automationsTabDrive => 'بناء مساحة شغل على Drive';
-
-  @override
-  String get automationsGmailUnavailableTitle => 'ربط Gmail مش متاح';
-
-  @override
-  String get automationsGmailUnavailableBody =>
-      'انت داخل بحساب مطوّر تجريبي. الإيميلات اللي ماتقرتش الحقيقية بتتجاب بس لما تدخل بحساب Google حقيقي.';
-
-  @override
-  String get automationsGmailRecentUnread => 'آخر الإيميلات اللي ماتقرتش';
-
-  @override
-  String get automationsGmailFetchUnread => 'هات اللي ماتقراش';
-
-  @override
-  String get automationsGmailFetching => 'بنجيب...';
-
-  @override
-  String get automationsGmailEmpty =>
-      'مفيش إيميلات ماتقرتش اتجابت. دوس على الزرار عشان تجيبها.';
-
-  @override
-  String automationsGmailFrom(String sender) {
-    return 'من: $sender';
-  }
-
-  @override
-  String get automationsGmailAnalyze => 'حلّل بالـ AI';
-
-  @override
-  String automationsGmailCategory(String category) {
-    return 'التصنيف: $category';
-  }
-
-  @override
-  String get automationsGmailUrgent => 'مستعجل';
-
-  @override
-  String get automationsGmailLowUrgency => 'مش مستعجل';
-
-  @override
-  String get automationsGmailAiSummary => 'ملخص الـ AI';
-
-  @override
-  String get automationsGmailActionItems => 'المهام اللي اتطلّعت';
-
-  @override
-  String automationsGmailSuggestedDeadline(String date) {
-    return 'آخر ميعاد مقترح: $date';
-  }
-
-  @override
-  String get automationsGmailImportTask => 'ضيفها كمهمة في AURA';
-
-  @override
-  String automationsGmailImportedTask(String title) {
-    return 'اتضافت المهمة: $title';
-  }
-
-  @override
-  String automationsGmailFetchError(String error) {
-    return 'مشكلة في جلب إيميلات Gmail: $error';
-  }
-
-  @override
-  String automationsGmailAnalysisFailed(String error) {
-    return 'التحليل فشل: $error';
-  }
-
-  @override
-  String get automationsGmailNoSubject => 'من غير عنوان';
-
-  @override
-  String get automationsGmailUnknownSender => 'راسل مش معروف';
-
-  @override
-  String get automationsGithubSetup => 'إعداد ربط GitHub';
-
-  @override
-  String get automationsGithubPatLabel => 'GitHub PAT (الـ token الشخصي)';
-
-  @override
-  String get automationsGithubRepoLabel => 'مسار الريبو';
-
-  @override
-  String get automationsGithubLoadIssues => 'هات الـ issues بتاعة الريبو';
-
-  @override
-  String get automationsGithubLoading => 'جاري تحميل الـ issues من GitHub...';
-
-  @override
-  String get automationsGithubEmpty => 'مفيش issues مفتوحة اتجابت.';
-
-  @override
-  String get automationsGithubExtractSubtasks => 'طلّع المهام الفرعية';
-
-  @override
-  String automationsGithubComplexity(String complexity) {
-    return 'الصعوبة: $complexity';
-  }
-
-  @override
-  String automationsGithubPriority(String priority) {
-    return 'الأولوية: $priority';
-  }
-
-  @override
-  String get automationsGithubIssueSummary => 'ملخص الـ issue';
-
-  @override
-  String get automationsGithubCodingTasks => 'مهام البرمجة اللي اتطلّعت';
-
-  @override
-  String get automationsGithubImported => 'اتضافت مهمة البرمجة!';
-
-  @override
-  String get automationsGithubMissingInput =>
-      'لازم تكتب الـ GitHub PAT ومسار الريبو الاتنين.';
-
-  @override
-  String get automationsGithubRepoFormat =>
-      'مسار الريبو لازم يكون بالشكل ده \'owner/repo\' (زي owner/AURA-AI).';
-
-  @override
-  String automationsGithubFetchFailed(String error) {
-    return 'جلب البيانات من GitHub فشل: $error';
-  }
-
-  @override
-  String automationsGithubAnalysisFailed(String error) {
-    return 'تحليل الـ issue فشل: $error';
-  }
-
-  @override
-  String get automationsDriveUnavailableTitle =>
-      'إنشاء مساحة شغل على Google Drive مش متاح';
-
-  @override
-  String get automationsDriveUnavailableBody =>
-      'انت داخل بحساب مطوّر تجريبي. فولدرات مساحة الشغل على Drive بتتعمل بس لما تدخل بحساب Google حقيقي.';
-
-  @override
-  String get automationsDriveGeneratorTitle =>
-      'إنشاء مساحة شغل لمشروع على Drive';
-
-  @override
-  String get automationsDriveGeneratorBody =>
-      'اكتب تفاصيل المشروع. AURA هتعمل فولدر على Google Drive وتحط فيه مستند Markdown فيه خطة المشروع مترتبة.';
-
-  @override
-  String get automationsDriveProjectName => 'اسم المشروع';
-
-  @override
-  String get automationsDriveProjectNameHint => 'مثلاً: أبلكيشن موبايل فريلانس';
-
-  @override
-  String get automationsDriveProjectDescription =>
-      'وصف المشروع / الخطوط العريضة';
-
-  @override
-  String get automationsDriveProjectDescriptionHint =>
-      'اوصف التفاصيل عشان نعمل خطة جاهزة';
-
-  @override
-  String get automationsDriveGenerate => 'اعمل مساحة الشغل على Drive';
-
-  @override
-  String get automationsDriveConsole => 'سجل خطوات الأتمتة';
-
-  @override
-  String get automationsDriveInitializing =>
-      'بنجهّز فولدرات مساحة شغل المشروع...';
-
-  @override
-  String automationsDriveFailed(String error) {
-    return 'إنشاء مساحة الشغل فشل: $error';
-  }
-
-  @override
-  String get automationsDriveRequestingPermissions =>
-      'بنطلب صلاحيات التخزين على Drive...';
-
-  @override
-  String get automationsDriveConnected => 'اتصلنا بـ Google Drive.';
-
-  @override
-  String automationsDriveCreatedFolder(String name) {
-    return 'اتعمل الفولدر: $name';
-  }
-
-  @override
-  String automationsDriveCreatedDocument(String name) {
-    return 'اتعمل المستند: $name';
-  }
-
-  @override
-  String get automationsDriveDone => 'مساحة الشغل على Drive اتعملت بنجاح!';
-
-  @override
-  String get financeTitle => 'دفتر الماليات';
-
-  @override
-  String get financeSubtitle => 'تابع الدخل والمصاريف، وحلّل فلوسك بتروح فين';
-
-  @override
-  String get financeBalance => 'الرصيد';
-
-  @override
-  String get financeIncome => 'الدخل';
-
-  @override
-  String get financeExpenses => 'المصاريف';
-
-  @override
-  String get financeExpensesByCategory => 'المصاريف حسب التصنيف';
-
-  @override
-  String get financeNoExpenses => 'مفيش مصاريف متسجلة';
-
-  @override
-  String get financeIncomeVsExpense => 'الدخل قصاد المصاريف';
-
-  @override
-  String get financeExpense => 'مصروف';
-
-  @override
-  String get financeLogTransaction => 'سجّل معاملة';
-
-  @override
-  String financeAmountLabel(String currency) {
-    return 'المبلغ ($currency)';
-  }
-
-  @override
-  String get financeCategory => 'التصنيف';
-
-  @override
-  String get financeCategoryFood => 'أكل';
-
-  @override
-  String get financeCategoryStudies => 'دراسة';
-
-  @override
-  String get financeCategoryFreelance => 'فريلانس';
-
-  @override
-  String get financeCategoryHousing => 'سكن';
-
-  @override
-  String get financeCategoryEntertainment => 'ترفيه';
-
-  @override
-  String get financeCategoryUtilities => 'فواتير';
-
-  @override
-  String get financeCategoryTransport => 'مواصلات';
-
-  @override
-  String get financeCategoryOther => 'حاجات تانية';
-
-  @override
-  String get financeDescriptionLabel => 'الوصف (اختياري)';
-
-  @override
-  String get financeDescriptionHint => 'مثلاً: طلبات البيت بتاعة الأسبوع';
-
-  @override
-  String get financeDate => 'التاريخ';
-
-  @override
-  String get financeLogged => 'المعاملة اتسجلت!';
-
-  @override
-  String get financeSubmit => 'سجّل في الدفتر';
-
-  @override
-  String get financeInvalidAmount => 'اكتب مبلغ صحيح أكبر من صفر.';
-
-  @override
-  String get financeChooseCategory => 'اختار تصنيف.';
-
-  @override
-  String get financeRecentActivities => 'آخر المعاملات';
-
-  @override
-  String get financeNoActivities => 'لسه مفيش معاملات متسجلة';
-
-  @override
-  String financeDeletedEntry(String entry) {
-    return 'اتمسحت المعاملة: $entry';
-  }
 
   @override
   String get ideClosePanel => 'اقفل اللوحة';
@@ -3656,24 +2866,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String chatActionScheduleEvent(String title) {
-    return 'تحديد ميعاد: $title';
-  }
-
-  @override
-  String chatActionLogExpense(String amount) {
-    return 'تسجيل مصروف: \$$amount';
-  }
-
-  @override
-  String chatActionLogIncome(String amount) {
-    return 'تسجيل دخل: \$$amount';
-  }
-
-  @override
-  String get chatActionLogHealth => 'تسجيل الصحة';
-
-  @override
   String chatActionUnknownNamed(String type) {
     return 'إجراء مش معروف: $type';
   }
@@ -4144,114 +3336,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get projectsDefaultUserName => 'مستخدم AURA';
 
   @override
-  String get projectsTitle => 'المشاريع';
-
-  @override
-  String get projectsSubtitle => 'نظّم شغلك في مشاريع';
-
-  @override
-  String get projectsNew => 'مشروع جديد';
-
-  @override
-  String get projectsEmptyTitle => 'مفيش مشاريع لسه';
-
-  @override
-  String get projectsEmptyMessage => 'اعمل أول مشروع ليك علشان تبدأ';
-
-  @override
-  String get projectsCreateTitle => 'إنشاء مشروع';
-
-  @override
-  String get projectsTitleField => 'العنوان *';
-
-  @override
-  String get projectsDescriptionField => 'الوصف';
-
-  @override
-  String get projectsStatusField => 'الحالة';
-
-  @override
-  String get projectsSetTargetDate => 'حدد تاريخ مستهدف (اختياري)';
-
-  @override
-  String projectsTarget(String date) {
-    return 'المستهدف: $date';
-  }
-
-  @override
-  String get projectsCreate => 'إنشاء';
-
-  @override
-  String projectsDue(String date) {
-    return 'التسليم: $date';
-  }
-
-  @override
-  String get projectsStatusActive => 'نشط';
-
-  @override
-  String get projectsStatusCompleted => 'خلصان';
-
-  @override
-  String get projectsStatusArchived => 'متأرشف';
-
-  @override
-  String get projectsStatusOnHold => 'متوقف مؤقتاً';
-
-  @override
-  String get lifeHubFilterAll => 'الكل';
-
-  @override
-  String get lifeHubFilterTasks => 'المهام';
-
-  @override
-  String get lifeHubFilterCalendar => 'التقويم';
-
-  @override
-  String get lifeHubFilterFinance => 'الماليات';
-
-  @override
-  String get lifeHubFilterHealth => 'الصحة';
-
-  @override
-  String get lifeHubFilterProjects => 'المشاريع';
-
-  @override
-  String get lifeHubFilterGoals => 'الأهداف';
-
-  @override
-  String get lifeHubAgendaEmptyTitle => 'مفيش حاجة على اللوحة';
-
-  @override
-  String get lifeHubAgendaEmptyMessage =>
-      'ضيف مهمة أو ميعاد أو تسجيل علشان تشوف الأسبوع ده كله في مكان واحد.';
-
-  @override
-  String get lifeHubHealthLogTitle => 'سجل الصحة النهارده';
-
-  @override
-  String lifeHubHealthLogWater(int ml) {
-    return '$ml ml مية';
-  }
-
-  @override
-  String get lifeHubNoUpcomingEvents => 'مفيش مواعيد جاية';
-
-  @override
-  String get lifeHubProjectsEmptyMessage => 'اعمل مشروع علشان تنظّم شغلك.';
-
-  @override
-  String get lifeHubGoalsEmptyTitle => 'مفيش أهداف لسه';
-
-  @override
-  String get lifeHubGoalsEmptyMessage => 'اعمل هدف علشان تتابع طموحاتك.';
-
-  @override
-  String lifeHubGoalProgress(int percent) {
-    return '$percent% خلصان';
-  }
-
-  @override
   String get voiceLiveTranscript => 'النص المكتوب';
 
   @override
@@ -4266,40 +3350,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get voiceLiveAudioUnavailable =>
       'الصوت مش متاح على الجهاز ده، الردود هتظهر كتابة بس';
-
-  @override
-  String get homeAskAuraLabel => 'اسأل AURA أي حاجة';
-
-  @override
-  String get homeSendToAura => 'ابعت لـ AURA';
-
-  @override
-  String get homeInsightsLoadFailed => 'معرفناش نحمّل الملاحظات';
-
-  @override
-  String get homeInsightsLoadFailedMessage =>
-      'اسحب لتحت علشان تحدّث لما النت يرجع.';
-
-  @override
-  String get homeRefreshInsights => 'حدّث الملاحظات';
-
-  @override
-  String get homeDismissInsight => 'تجاهل الملاحظة';
-
-  @override
-  String homeDueTask(String title) {
-    return 'مهمة: $title';
-  }
-
-  @override
-  String homeDueEvent(String title) {
-    return 'ميعاد: $title';
-  }
-
-  @override
-  String homeDueOverdue(String item) {
-    return '$item، متأخر';
-  }
 
   @override
   String get notificationsFailoverTitle => 'تحويل احتياطي في السيرفر';
@@ -4326,33 +3376,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get notificationsLoadFailed => 'معرفناش نحمّل الإشعارات';
-
-  @override
-  String get feedbackEmptyTitle => 'مفيش تصحيحات لسه';
-
-  @override
-  String get feedbackEmptyMessage =>
-      'قيّم رد من Copilot علشان تساعد AURA يتعلم إنت بتفضّل إيه.';
-
-  @override
-  String feedbackRated(int rating, String date) {
-    return 'التقييم $rating/5 · $date';
-  }
-
-  @override
-  String modelsLastResponse(String ms) {
-    return 'آخر رد خد $ms ms';
-  }
-
-  @override
-  String get modelsNoRequestsYet => 'مفيش طلبات لسه في الجلسة دي';
-
-  @override
-  String get modelsCheckAgain => 'افحص تاني';
-
-  @override
-  String get modelsServerNote =>
-      'الطلبات بتتعالج على سيرفرات AURA. مفيش حاجة تنزّلها أو تظبطها على الجهاز ده.';
 
   @override
   String get paletteOpenDesktopIde => 'فتح الـ Desktop IDE';
@@ -4633,10 +3656,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get knowledgeDeleteUnreachable =>
       'معرفناش نوصل لـ AURA عشان نمسح المستند ده.';
-
-  @override
-  String get homeInsightDismissFailed =>
-      'معرفناش نخفي الملاحظة دي. جرّب تاني بعد شوية.';
 
   @override
   String get engineerConsentTitle => 'المهندس بيستخدم Claude من Anthropic';
@@ -6056,76 +5075,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'المساحة اتملت. فضّي مكان أو امسح مساحة العمل.';
 
   @override
-  String get knowledgeUploadFileInstead => 'ارفع ملف بدل كده';
-
-  @override
-  String get knowledgeGraphTitle => 'خريطة المعرفة';
-
-  @override
-  String get knowledgeGraphOpen => 'خريطة المعرفة';
-
-  @override
-  String get knowledgeGraphSearchHint => 'دوّر على ناس، أماكن، حاجات…';
-
-  @override
-  String get knowledgeGraphLoadFailed => 'ماقدرناش نحمّل خريطة المعرفة';
-
-  @override
-  String get knowledgeGraphOffTitle => 'خريطة المعرفة مقفولة';
-
-  @override
-  String get knowledgeGraphOffMessage =>
-      'السيرفر ده مش بيبني خريطة من مستنداتك.';
-
-  @override
-  String get knowledgeGraphEmptyTitle => 'لسه مفيش حاجة';
-
-  @override
-  String get knowledgeGraphEmptyMessage =>
-      'كل ما AURA يقرا مستنداتك، الناس والأماكن والحاجات اللي فيها هتظهر هنا.';
-
-  @override
-  String knowledgeGraphMentions(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count ذكر',
-      one: 'ذكر واحد',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String knowledgeGraphLinks(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count روابط',
-      one: 'رابط واحد',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String knowledgeGraphAliases(String names) {
-    return 'معروف كمان باسم: $names';
-  }
-
-  @override
-  String knowledgeGraphSources(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'من $count مستندات',
-      one: 'من مستند واحد',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get knowledgeGraphNoRelations => 'مفيش روابط بحاجات تانية لسه.';
-
-  @override
   String get chatPlanFeedbackAction => 'اطلب تعديل';
 
   @override
@@ -6384,125 +5333,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String lessonExpires(String date) {
     return 'سيُحذف في $date ما لم توافق عليه.';
-  }
-
-  @override
-  String get customAgentsTitle => 'الوكلاء المخصصون';
-
-  @override
-  String get customAgentsExplainer =>
-      'نسخك الخاصة من مساعدي AURA: اسم وتعليمات إضافية وحدود لما يمكنه الوصول إليه. يعمل كل منها على مساعد مدمج ويمكنه تضييقه فقط. اختره في المحادثة مثل أي مساعد آخر.';
-
-  @override
-  String get customAgentsEmpty => 'ليس لديك وكلاء مخصصون بعد.';
-
-  @override
-  String get customAgentNew => 'وكيل جديد';
-
-  @override
-  String get customAgentEditTitle => 'تعديل الوكيل';
-
-  @override
-  String get customAgentEdit => 'تعديل';
-
-  @override
-  String get customAgentDuplicate => 'نسخ';
-
-  @override
-  String get customAgentActions => 'إجراءات';
-
-  @override
-  String get customAgentName => 'الاسم';
-
-  @override
-  String get customAgentNameRequired => 'أعطِ الوكيل اسمًا.';
-
-  @override
-  String get customAgentNameTaken => 'لديك وكيل بهذا الاسم بالفعل.';
-
-  @override
-  String get customAgentDescription => 'الوصف';
-
-  @override
-  String get customAgentBase => 'مبني على';
-
-  @override
-  String customAgentBuiltOn(String base) {
-    return 'مبني على $base';
-  }
-
-  @override
-  String get customAgentInstruction => 'التعليمات';
-
-  @override
-  String get customAgentInstructionHint =>
-      'مثال: أجب بنقاط قصيرة، واذكر دائمًا المستند الذي استخدمته.';
-
-  @override
-  String get customAgentRisk =>
-      'أكثر البيانات حساسية يمكن لأدواته الوصول إليها';
-
-  @override
-  String customAgentRiskSameAs(String base) {
-    return 'مثل $base';
-  }
-
-  @override
-  String customAgentToolsTitle(int on, int total) {
-    return 'الأدوات ($on من $total شغّالة)';
-  }
-
-  @override
-  String get customAgentToolsHint =>
-      'اقفل الأدوات اللي مش عايز الوكيل يستخدمها. ومينفعش يستخدم غير أدوات الوكيل اللي مبني عليه.';
-
-  @override
-  String get customAgentToolsAllOn => 'شغّل الكل';
-
-  @override
-  String get customAgentToolNotSetUp => 'مش متفعّلة على السيرفر ده';
-
-  @override
-  String get customAgentToolNotPermitted => 'مش متاحة في باقتك أو دورك';
-
-  @override
-  String customAgentToolsTooMany(int max) {
-    return 'الوكيل يقدر يحتفظ بـ $max أداة كحد أقصى. اقفل أدوات تانية.';
-  }
-
-  @override
-  String get riskCeilingPublic => 'المعلومات العامة فقط';
-
-  @override
-  String get riskCeilingPersonal => 'حتى بياناتك الشخصية';
-
-  @override
-  String get riskCeilingConfidential => 'حتى البيانات السرية';
-
-  @override
-  String get riskCeilingSystem => 'حتى إجراءات النظام';
-
-  @override
-  String get customAgentSaved => 'تم حفظ الوكيل.';
-
-  @override
-  String get customAgentDuplicated => 'تم نسخ الوكيل.';
-
-  @override
-  String get customAgentDeleted => 'تم حذف الوكيل.';
-
-  @override
-  String customAgentDeleteTitle(String name) {
-    return 'حذف $name؟';
-  }
-
-  @override
-  String get customAgentDeleteBody =>
-      'تحتفظ المحادثات التي استخدمته برسائلها. تذهب الرسائل الجديدة فيها إلى المساعد الرئيسي.';
-
-  @override
-  String customAgentLimit(int max) {
-    return 'لديك $max وكيلًا، وهو الحد الأقصى. احذف واحدًا لإضافة آخر.';
   }
 
   @override
@@ -9364,18 +8194,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringFolderUp => 'فولدر لفوق';
 
   @override
-  String get modelsChecking => 'بنشوف لو AURA متاحة';
-
-  @override
-  String get modelsReachable => 'AURA متاحة';
-
-  @override
-  String get modelsUnreachable => 'مش قادرين نوصل لـ AURA دلوقتي';
-
-  @override
-  String get modelsUnreachableHelp => 'اتأكد من الاتصال، وبعدين جرّب تاني.';
-
-  @override
   String get markdownLinkTitle => 'تفتح اللينك ده؟';
 
   @override
@@ -9862,17 +8680,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'الصوت المباشر مقدرش يبدأ. اتأكد من الاتصال وجرّب تاني.';
 
   @override
-  String get automationsErrorGithubToken =>
-      'GitHub مقبلش الـ token. راجعه وجرّب تاني.';
-
-  @override
-  String get automationsErrorGithubNotFound =>
-      'GitHub ملقاش الريبو ده، أو الـ token مالوش صلاحية يشوفه.';
-
-  @override
-  String get automationsErrorTryAgain => 'اتأكد من الاتصال وجرّب تاني.';
-
-  @override
   String editorQuickOpenShortcut(String shortcut) {
     return 'فتح سريع ($shortcut)';
   }
@@ -10044,9 +8851,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get inboxNotificationSettings => 'إعدادات الإشعارات';
-
-  @override
-  String get libraryTabAgents => 'الوكلاء';
 
   @override
   String get settingsGroupHelp => 'مساعدة';
@@ -10494,9 +9298,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get myFilesTitle => 'ملفاتي';
-
-  @override
   String myFilesStorage(String used, String allowed) {
     return 'مستخدم $used من $allowed';
   }
@@ -10504,11 +9305,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String myFilesStorageUsed(String used) {
     return 'مستخدم $used';
-  }
-
-  @override
-  String myFilesMonth(int files, int images, int videos) {
-    return 'الشهر ده: اتعمل $files ملف، $images صورة، $videos فيديو';
   }
 
   @override
@@ -12683,4 +11479,99 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get codePlaceGithub => 'GitHub';
+
+  @override
+  String get tasksNew => 'مهمة جديدة';
+
+  @override
+  String get tasksEdit => 'تعديل المهمة';
+
+  @override
+  String get tasksNoteLabel => 'ملاحظة (اختياري)';
+
+  @override
+  String get tasksDueDate => 'ميعادها';
+
+  @override
+  String get tasksDueTime => 'الساعة';
+
+  @override
+  String get tasksAnyTime => 'أي وقت في اليوم ده';
+
+  @override
+  String get tasksClearTime => 'شيل الساعة';
+
+  @override
+  String get tasksSaveFailed => 'المهمة ماتحفظتش. جرّب تاني.';
+
+  @override
+  String get tasksGroupOverdue => 'فات ميعادها';
+
+  @override
+  String get tasksGroupToday => 'النهارده';
+
+  @override
+  String get tasksGroupThisWeek => 'الأسبوع ده';
+
+  @override
+  String get tasksGroupLater => 'بعدين';
+
+  @override
+  String get tasksGroupNoDate => 'من غير ميعاد';
+
+  @override
+  String get tasksGroupDone => 'خلصت';
+
+  @override
+  String get libraryTabFiles => 'الملفات';
+
+  @override
+  String get libraryTabDocuments => 'المستندات';
+
+  @override
+  String get myFilesLead => 'اللي AURA عمله ليك.';
+
+  @override
+  String myFilesFilterTooltip(String kind) {
+    return 'اعرض: $kind';
+  }
+
+  @override
+  String get libraryAddIntro =>
+      'AURA بيقرا مستنداتك وهو بيرد عليك، في كل المحادثات.';
+
+  @override
+  String get libraryAddFile => 'ارفع ملف';
+
+  @override
+  String get libraryPasteText => 'الصق كلام';
+
+  @override
+  String get libraryPasteLabel => 'الكلام';
+
+  @override
+  String get libraryDocumentsLead =>
+      'المستندات اللي ضفتها. AURA بيقراها وهو بيرد عليك.';
+
+  @override
+  String get libraryDocumentsEmpty =>
+      'ضيف PDF أو صفحة أو شوية كلام، وAURA هيستخدمهم وهو بيرد عليك.';
+
+  @override
+  String get libraryFindPassage => 'دوّر جوه المستندات';
+
+  @override
+  String get libraryDocumentPin => 'يتقري في كل محادثة';
+
+  @override
+  String get libraryDocumentUnpin => 'يتقري وقت الحاجة بس';
+
+  @override
+  String get libraryDocumentAlwaysRead => 'بيتقري في كل محادثة';
+
+  @override
+  String get libraryDocumentTooLong => 'مفيش مكان إنه يتقري في كل محادثة';
+
+  @override
+  String get libraryDocumentHeldBack => 'موقوف من فحص الأمان';
 }

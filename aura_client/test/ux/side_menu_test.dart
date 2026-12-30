@@ -93,7 +93,7 @@ void main() {
     await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
       for (final (name, path) in [
         ('code', '/engineer-history'),
-        ('plan', '/planner'),
+        ('tasks', '/tasks'),
         ('library', '/library'),
       ]) {
         await _openMenu(tester);
@@ -104,7 +104,7 @@ void main() {
         expect(find.byKey(const ValueKey('side-menu')), findsNothing, reason: name);
         await _openMenu(tester);
         expect(_selected(tester, name), isTrue, reason: name);
-        for (final other in {'code', 'plan', 'library'}.difference({name})) {
+        for (final other in {'code', 'tasks', 'library'}.difference({name})) {
           expect(_selected(tester, other), isFalse, reason: '$name: $other');
         }
         Scaffold.of(tester.element(_item(name))).closeDrawer();
@@ -328,15 +328,13 @@ void main() {
     });
   });
 
-  testWidgets('a page Plan or Library gathers marks its menu item; an old address opens its tab', (tester) async {
+  testWidgets('Tasks and Library mark their menu item, also from an old address', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
       for (final (address, item, landing) in [
-        ('/tasks', 'plan', '/planner?tab=tasks'),
-        ('/goals', 'plan', '/planner?tab=goals'),
-        ('/projects', 'plan', '/planner?tab=projects'),
-        ('/knowledge', 'library', '/library?tab=knowledge'),
-        ('/custom-agents', 'library', '/library?tab=agents'),
-        ('/tools', 'library', '/library?tab=tools'),
+        ('/tasks', 'tasks', '/tasks'),
+        ('/goals', 'tasks', '/tasks'),
+        ('/knowledge', 'library', '/library?tab=documents'),
+        ('/files', 'library', '/library?tab=files'),
       ]) {
         router.go(address);
         await settle(tester);

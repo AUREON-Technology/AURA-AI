@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -19,6 +21,7 @@ import 'core/platform/document_language.dart';
 import 'core/theme/theme_mode_controller.dart';
 import 'core/routing/router.dart';
 import 'core/security/encryption_service.dart';
+import 'core/security/removed_secrets.dart';
 import 'desktop/shell/title_bar.dart' show AppWindowFrame, isIdeLocation;
 import 'desktop/state/state_notifiers.dart' show editorNotifierProvider;
 import 'desktop/window/window_chrome.dart';
@@ -39,7 +42,8 @@ void main() async {
   }
   _warnIfAndroidDebugUsesLoopback();
   await EncryptionService.init();
-  
+  unawaited(forgetRemovedSecrets());
+
   // Gracefully initialize Firebase for mobile/web, falling back if not configured/supported on
   // the current platform. How it went is kept for the login page, which says up front that
   // sign-in is unavailable rather than letting each button fail (firebase_startup.dart).

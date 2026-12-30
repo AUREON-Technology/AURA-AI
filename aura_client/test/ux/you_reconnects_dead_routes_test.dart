@@ -1,6 +1,4 @@
 import 'package:aura_client/core/design_system/design_system.dart';
-import 'package:aura_client/core/routing/router.dart' show hubTabRedirect;
-import 'package:aura_client/features/hubs/presentation/plan_hub_page.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -12,9 +10,9 @@ import 'package:go_router/go_router.dart';
 
 /// UX-15: Projects, Goals and the notification bell were only reachable from screens no route shows
 /// any more (the Life tab and the old home page). The owner chose to reconnect them, and the You
-/// screen became their way in. Since the simpler app layout (2026-12-13) Projects and Goals are
-/// tabs of Plan, and the notifications are the Inbox's, on every build but the desktop app, whose
-/// You keeps the bell.
+/// screen became their way in. Projects and Goals have since left the app (simpler app, step 6,
+/// 2026-12-30), and the notifications are the Inbox's, on every build but the desktop app, whose You
+/// keeps the bell.
 Future<void> _pumpYou(WidgetTester tester, {int unread = 0}) async {
   final router = GoRouter(
     initialLocation: '/you',
@@ -41,13 +39,7 @@ Future<void> _pumpYou(WidgetTester tester, {int unread = 0}) async {
 }
 
 void main() {
-  test('Projects and Goals open as tabs of Plan, by their old addresses', () {
-    expect(hubTabRedirect(PlannerHubPage.path, 'projects', desktop: false), '/planner?tab=projects');
-    expect(hubTabRedirect(PlannerHubPage.path, 'goals', desktop: false), '/planner?tab=goals');
-    expect(PlannerHubPage.tabIds, ['tasks', 'goals', 'projects']);
-  });
-
-  testWidgets('Settings no longer lists Projects, Goals or the bell: Plan and the Inbox have them',
+  testWidgets('Settings lists no Projects, Goals or bell',
       (tester) async {
     await _pumpYou(tester, unread: 3);
     expect(find.byKey(const Key('projects-tile')), findsNothing);

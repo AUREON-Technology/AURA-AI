@@ -7,14 +7,13 @@ import 'source_scan.dart';
 // User-facing strings belong in lib/l10n/app_en.arb and are read through `context.l10n`
 // (lib/l10n/l10n.dart), so a second locale is a translation file rather than a code change.
 // Chat, sign-in, the You/settings screens and the shared design-system components were
-// extracted first; the features left (goals, projects, automations, health, finance, calendar,
-// analytics, the engineering pages, ...) still hold literals.
+// extracted first; the features left (the engineering pages, ...) still hold literals.
 //
 // The ceiling is today's count. It may only go DOWN: when you extract a feature's strings,
 // lower it here in the same change. Raising it needs a reason that survives review. A
 // `Text('$value')` that only interpolates data counts too -- it is cheap to route through
 // `Text(value)` instead, and the scan stays a plain lexical check.
-const int _ceiling = 24;
+const int _ceiling = 11;
 
 final _textLiteral = RegExp(r'''(?<![\w$.])Text\(\s*['"]''');
 

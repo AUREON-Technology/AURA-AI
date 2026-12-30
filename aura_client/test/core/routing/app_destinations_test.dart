@@ -12,7 +12,7 @@ void main() {
     expect(AppDestination.values.map((d) => d.location), [
       '/chat',
       '/engineer-history',
-      '/planner',
+      '/tasks',
       '/library',
       '/inbox',
       '/settings',
@@ -35,17 +35,9 @@ void main() {
       '/engineer-history?tab=projects': AppDestination.code,
       '/engineer-projects': AppDestination.code,
       '/engineer-session/s1': AppDestination.code,
-      '/planner': AppDestination.plan,
-      '/planner?tab=goals': AppDestination.plan,
-      '/tasks': AppDestination.plan,
-      '/goals': AppDestination.plan,
-      '/projects': AppDestination.plan,
+      '/tasks': AppDestination.tasks,
       '/library': AppDestination.library,
-      '/knowledge': AppDestination.library,
-      '/knowledge/graph': AppDestination.library,
-      '/custom-agents': AppDestination.library,
-      '/tools': AppDestination.library,
-      '/files': AppDestination.library,
+      '/library?tab=documents': AppDestination.library,
       '/settings': AppDestination.settings,
       '/settings/apps': AppDestination.settings,
       // Settings > Personalization holds both.
@@ -53,7 +45,7 @@ void main() {
       '/skills': AppDestination.settings,
       '/profile': AppDestination.settings,
       '/appearance': AppDestination.settings,
-      // `/plan` is the subscription page, under Settings; Plan is `/planner`.
+      // `/plan` is the subscription page, under Settings.
       '/plan': AppDestination.settings,
     };
     for (final MapEntry(key: location, value: destination) in expected.entries) {
@@ -69,7 +61,7 @@ void main() {
   });
 
   test('Notifications, Tasks and Library are pages of their own on the web, not beside Settings', () {
-    for (final path in ['/inbox', '/search', '/planner', '/tasks', '/library', '/knowledge/graph']) {
+    for (final path in ['/inbox', '/search', '/tasks', '/library']) {
       expect(isMenuHubPath(path), isTrue, reason: path);
     }
     for (final path in [

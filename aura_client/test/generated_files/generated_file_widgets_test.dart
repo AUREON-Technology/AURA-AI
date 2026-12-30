@@ -8,7 +8,7 @@ import 'package:aura_client/features/generated_files/data/generated_file.dart';
 import 'package:aura_client/features/generated_files/data/generated_files_repository.dart';
 import 'package:aura_client/features/generated_files/presentation/generated_file_actions.dart';
 import 'package:aura_client/features/generated_files/presentation/generated_file_card.dart';
-import 'package:aura_client/features/generated_files/presentation/my_files_page.dart';
+import 'package:aura_client/features/generated_files/presentation/my_files_view.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -265,19 +265,19 @@ void main() {
 
   group('My files', () {
     testWidgets('empty: says where files come from', (tester) async {
-      await _pump(tester, const SizedBox(height: 800, child: MyFilesPage()), repo: _FakeRepo());
+      await _pump(tester, const SizedBox(height: 800, child: MyFilesView()), repo: _FakeRepo());
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('my-files-empty')), findsOneWidget);
       expect(find.text('No files yet'), findsOneWidget);
     });
 
     testWidgets('a failed load offers to try again', (tester) async {
-      await _pump(tester, const SizedBox(height: 800, child: MyFilesPage()), repo: _FakeRepo(failList: true));
+      await _pump(tester, const SizedBox(height: 800, child: MyFilesView()), repo: _FakeRepo(failList: true));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('my-files-error')), findsOneWidget);
     });
 
-    testWidgets('the list: storage, month, retention, rows, Load more and a filter', (tester) async {
+    testWidgets('the grid: storage, retention, files, Load more and a filter', (tester) async {
       final repo = _FakeRepo(pages: [
         GeneratedFilesPage(
           files: [_pdf, _image.copyForTest(createdAt: DateTime.utc(2026, 12, 20))],
@@ -293,10 +293,9 @@ void main() {
         ),
         const GeneratedFilesPage(files: [_video]),
       ]);
-      await _pump(tester, const SizedBox(height: 1200, child: MyFilesPage()), repo: repo);
+      await _pump(tester, const SizedBox(height: 1200, child: MyFilesView()), repo: repo);
       await tester.pumpAndSettle();
       expect(find.text('312 MB of 1 GB used'), findsOneWidget);
-      expect(find.text('This month: 18 files, 7 images, 2 videos made'), findsOneWidget);
       expect(find.text('Files are removed after 30 days on your plan.'), findsOneWidget);
       expect(find.byKey(const ValueKey('my-files-row-doc_pdf')), findsOneWidget);
       expect(find.byKey(const ValueKey('my-files-row-doc_img')), findsOneWidget);
@@ -307,6 +306,8 @@ void main() {
       expect(find.byKey(const ValueKey('my-files-load-more')), findsNothing);
 
       // Images spans images and charts: asked without a kind, narrowed here.
+      await tester.tap(find.byKey(const ValueKey('my-files-filter')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('my-files-filter-images')));
       await tester.pumpAndSettle();
       expect(repo.listCalls.last, (null, null));
@@ -314,6 +315,8 @@ void main() {
       expect(find.byKey(const ValueKey('my-files-row-doc_img')), findsOneWidget);
 
       // Videos is one kind: the server narrows it.
+      await tester.tap(find.byKey(const ValueKey('my-files-filter')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('my-files-filter-videos')));
       await tester.pumpAndSettle();
       expect(repo.listCalls, contains(('video', null)));
