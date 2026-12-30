@@ -4,7 +4,7 @@ import 'package:aura_client/features/auth/presentation/legal_links_text.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:local_auth/local_auth.dart';
+import 'app_lock.dart';
 import 'auth_provider.dart';
 import 'email_sign_in_form.dart';
 import 'second_factor_dialog.dart';
@@ -18,38 +18,21 @@ import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// The device's biometric API, behind a provider so tests can stand in for it.
-final localAuthenticationProvider = Provider<LocalAuthentication>(
-  (ref) => LocalAuthentication(),
-);
-
 /// What the login page does on open about a session this device already holds.
 enum CachedSessionUnlock {
   /// Nothing: no saved session, or it was just ended by the server ([sessionExpiredProvider]),
   /// in which case the user should read why before anything signs them back in.
   none,
 
-  /// Ask for a fingerprint or face first, then resume it.
-  biometric,
+  /// Ask for a fingerprint, a face or the phone's passcode first, then resume it: the person
+  /// switched that on in Settings > Account ([readAppLock]).
+  locked,
 
-  /// Resume it straight away. With no biometric enrolled (or none on this platform: Linux,
-  /// Windows without Hello, web) there is nothing to prompt for, and until this existed such a
-  /// device had to go through Google on every launch although a valid refresh token was on disk.
-  /// The device's own lock screen is the gate here, as it is for any app that keeps you signed
-  /// in.
+  /// Resume it straight away: the check is off, as it is until the person switches it on, or this
+  /// device has nothing to check with. The device's own lock screen is the gate here, as it is for
+  /// any app that keeps you signed in.
   direct,
 }
-
-/// Whether a fingerprint or face check guards the saved session on this platform: phones only.
-///
-/// Not on the desktop apps (Windows, Linux, macOS), which resume straight away: the computer's own
-/// account lock is the gate, as for any desktop app that keeps you signed in. On Windows the
-/// check could never pass anyway -- `local_auth_windows` refuses `biometricOnly` with
-/// "Windows doesn't support the biometricOnly parameter", so every PC with Windows Hello set up
-/// landed on the sign-in page at each launch although its session was saved. Not in a browser
-/// either, which has no fingerprint or face unlock.
-bool biometricUnlockOffered({required TargetPlatform platform, required bool isWeb}) =>
-    !isWeb && (platform == TargetPlatform.android || platform == TargetPlatform.iOS);
 
 /// Whether the sign-in page offers "Keep me signed in on this computer": the Windows and Linux
 /// desktop app, whose sign-ins go through the browser and save their own session. Phones, the web
@@ -60,12 +43,10 @@ bool keepSignedInOffered({required TargetPlatform platform, required bool isWeb}
 CachedSessionUnlock cachedSessionUnlock({
   required bool hasCachedSession,
   required bool sessionExpired,
-  required bool biometricsEnrolled,
+  required bool lockOn,
 }) {
   if (!hasCachedSession || sessionExpired) return CachedSessionUnlock.none;
-  return biometricsEnrolled
-      ? CachedSessionUnlock.biometric
-      : CachedSessionUnlock.direct;
+  return lockOn ? CachedSessionUnlock.locked : CachedSessionUnlock.direct;
 }
 
 /// Where "Continue with Apple" is offered (SaaS P1-B). The App Store requires it on iOS once
@@ -108,10 +89,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _showDeveloperPanel = false;
   bool _showEmailForm = false;
 
-  late final LocalAuthentication _localAuth = ref.read(
-    localAuthenticationProvider,
-  );
-  bool _canCheckBiometrics = false;
+  /// The person switched the check on, and this phone can still make it.
+  bool _lockOn = false;
   bool _hasCachedCredentials = false;
 
   /// The saved account being signed back in, shown instead of the sign-in options while it is.
@@ -124,39 +103,37 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     _resumeCachedSession();
   }
 
-  /// Whether a fingerprint or face is actually enrolled. `canCheckBiometrics` alone only says
-  /// the hardware exists, and `biometricOnly` then fails on a phone with nothing enrolled.
-  /// Each check is guarded on its own: local_auth has no Linux implementation, and a throw
-  /// there must not also hide the saved session.
-  Future<bool> _biometricsEnrolled() async {
-    // Only phones ask for a fingerprint or face; everything else resumes directly.
-    if (!biometricUnlockOffered(platform: defaultTargetPlatform, isWeb: kIsWeb)) return false;
+  /// Whether the check is on and possible. A phone whose passcode was removed since has nothing to
+  /// ask with, and must not shut its owner out.
+  Future<bool> _lockedOn() async {
+    if (!appLockOffered(platform: defaultTargetPlatform, isWeb: kIsWeb) || !await readAppLock()) return false;
     try {
-      if (!await _localAuth.canCheckBiometrics) return false;
-      return (await _localAuth.getAvailableBiometrics()).isNotEmpty;
+      return await ref.read(localAuthenticationProvider).isDeviceSupported();
     } catch (_) {
-      return false;
+      // Not known is not "nothing to ask with": keep the check, with the other ways in below it.
+      return true;
     }
   }
 
   Future<void> _resumeCachedSession() async {
-    final enrolled = await _biometricsEnrolled();
+    final locked = await _lockedOn();
+    if (!mounted) return;
     var hasCache = false;
     try {
       hasCache = await ref.read(authProvider.notifier).hasCachedCredentials();
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      _canCheckBiometrics = enrolled;
+      _lockOn = locked;
       _hasCachedCredentials = hasCache;
     });
     switch (cachedSessionUnlock(
       hasCachedSession: hasCache,
       sessionExpired: ref.read(sessionExpiredProvider),
-      biometricsEnrolled: enrolled,
+      lockOn: locked,
     )) {
-      case CachedSessionUnlock.biometric:
-        await _authenticateBiometrically();
+      case CachedSessionUnlock.locked:
+        await _unlock();
       case CachedSessionUnlock.direct:
         final auth = ref.read(authProvider.notifier);
         // The resume starts at once; the name it shows is looked up alongside, never in its way.
@@ -180,21 +157,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  Future<void> _authenticateBiometrically() async {
+  Future<void> _unlock() async {
+    final confirmed = await confirmDeviceOwner(
+      ref.read(localAuthenticationProvider),
+      reason: context.l10n.loginBiometricReason,
+    );
+    if (!confirmed || !mounted) return;
     try {
-      final authenticated = await _localAuth.authenticate(
-        localizedReason: context.l10n.loginBiometricReason,
-        options: const AuthenticationOptions(
-          stickyAuth: true,
-          biometricOnly: true,
-        ),
-      );
-      if (!mounted) return;
-      if (authenticated) {
-        await ref.read(authProvider.notifier).signInCached();
-      }
+      await ref.read(authProvider.notifier).signInCached();
     } catch (e) {
-      debugPrint("Biometric auth failed: $e");
+      debugPrint("Unlocking the saved session failed: $e");
     }
   }
 
@@ -488,12 +460,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       // The owner's terms and privacy policy, where this build has them (spec 5.5).
                                       const LegalLinksText(),
                                       const SizedBox(height: AuraSpacing.md),
-                                      if (_canCheckBiometrics &&
-                                          _hasCachedCredentials) ...[
+                                      if (_lockOn && _hasCachedCredentials) ...[
                                         AuraButton(
                                           label: l10n.loginUnlockBiometrics,
                                           icon: Icons.fingerprint,
-                                          onPressed: _authenticateBiometrically,
+                                          onPressed: _unlock,
                                           expand: true,
                                         ),
                                         const SizedBox(height: AuraSpacing.md),

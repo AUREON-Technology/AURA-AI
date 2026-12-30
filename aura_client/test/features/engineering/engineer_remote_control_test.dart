@@ -2,7 +2,6 @@
 
 import 'dart:async';
 
-import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/features/engineering/presentation/hostd_pairing_flow.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_remote_control_page.dart';
@@ -110,7 +109,8 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('status-b'))).data, contains('Dec 4'));
     expect(tester.widget<Text>(find.byKey(const Key('status-c'))).data, _en.engineerRcOffline);
     expect(find.text(_en.engineerRcUnnamed), findsOneWidget);
-    expect(find.text(_en.engineerRcCommandsAlwaysAsk), findsOneWidget);
+    // No switch nobody can move: when AURA asks is set in Settings, Permissions.
+    expect(find.byType(Switch), findsNothing);
   });
 
   testWidgets('with none paired it says how to pair, not an error', (tester) async {
@@ -138,14 +138,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.disconnected, ['a']);
     expect(find.text('Work desktop'), findsNothing);
-  });
-
-  testWidgets('auto-approve of file edits is shown as not available', (tester) async {
-    await pump(tester, const PairedComputers(computers: []));
-    expect(
-      find.descendant(of: find.byType(AuraUnavailable), matching: find.text(_en.engineerRcAutoApprove)),
-      findsOneWidget,
-    );
   });
 
   testWidgets('pairing shows the key, then says the desktop is connected', (tester) async {
@@ -253,17 +245,6 @@ void main() {
       expect(find.byKey(const Key('pair-key')), findsNothing);
       expect(find.byKey(const Key('pair-desktop')), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
-    });
-
-    testWidgets('auto-approve is a disabled switch with "Not available yet" in words', (tester) async {
-      await pump(tester, const PairedComputers(computers: []));
-      expect(find.text(_en.codeApprovalsSection.toUpperCase()), findsOneWidget);
-      final autoSwitch = tester.widget<Switch>(
-        find.descendant(of: find.byKey(const Key('rc-auto-approve')), matching: find.byType(Switch)),
-      );
-      expect(autoSwitch.value, isFalse);
-      expect(autoSwitch.onChanged, isNull);
-      expect(tester.widget<Text>(find.byKey(const Key('rc-auto-approve-unavailable'))).data, _en.ideNotAvailableYet);
     });
 
     testWidgets('skeleton rows while the list loads', (tester) async {

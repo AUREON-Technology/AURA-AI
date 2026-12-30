@@ -29,7 +29,7 @@ enum SettingsGroup {
   /// The pages the group's rows open, so the Settings list marks the group while one is open
   /// beside it.
   List<String> get members => switch (this) {
-        SettingsGroup.account => const ['/profile', '/sign-in-methods', '/two-step'],
+        SettingsGroup.account => const ['/profile', '/sign-in-methods', '/two-step', '/permissions'],
         SettingsGroup.workspace => const ['/workspaces', '/team-chats', '/plan', '/usage', '/analytics'],
         SettingsGroup.connections => const [
             '/engineer-remote-control',

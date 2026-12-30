@@ -9,19 +9,33 @@
 /// raising an alarm.
 library;
 
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aura_client/core/database/database.dart';
+import 'package:aura_client/core/database/database_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/sync/sync_alert_banner.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
+import 'package:aura_client/features/sync/sync_engine.dart';
+
+class _Sync extends SyncEngine {
+  int syncs = 0;
+
+  @override
+  SyncState build() => SyncState.synced;
+
+  @override
+  Future<void> synchronize() async => syncs++;
+}
 
 void main() {
   Future<void> pump(
     WidgetTester tester, {
     required int parked,
-    VoidCallback? onReview,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -30,7 +44,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: AuraThemeV2.dark,
-          home: Scaffold(body: SyncAlertBanner(onReview: onReview)),
+          home: Scaffold(body: const SyncAlertBanner()),
         ),
       ),
     );
@@ -74,14 +88,39 @@ void main() {
         'They are saved on this device.');
   });
 
-  testWidgets('offers Review only when given something to do', (tester) async {
-    await pump(tester, parked: 2);
-    expect(find.text('Review'), findsNothing);
-
-    var reviewed = 0;
-    await pump(tester, parked: 2, onReview: () => reviewed++);
-    await tester.tap(find.text('Review'));
-    expect(reviewed, 1);
+  testWidgets('Try again gives the refused changes their attempts back and syncs at once', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final sync = _Sync();
+    await tester.runAsync(() async {
+      for (final (id, attempts) in [('parked', kMaxOutboxAttempts), ('waiting', 2)]) {
+        await db.into(db.outboxEntries).insert(OutboxEntriesCompanion.insert(
+              id: id,
+              targetTable: 'tasks',
+              recordId: id,
+              operation: 'upsert',
+              clientUpdatedAt: DateTime(2026, 12, 30),
+              createdAt: DateTime(2026, 12, 30),
+              attempts: Value(attempts),
+            ));
+      }
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          syncEngineProvider.overrideWith(() => sync),
+          parkedOutboxCountProvider.overrideWith((ref) => Stream.value(1)),
+        ],
+        child: MaterialApp(theme: AuraThemeV2.dark, home: const Scaffold(body: SyncAlertBanner())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Try again'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    final rows = await tester.runAsync(() => db.select(db.outboxEntries).get());
+    expect({for (final row in rows!) row.id: row.attempts}, {'parked': 0, 'waiting': 2});
+    expect(sync.syncs, 1);
   });
 
   group('AuraBanner', () {

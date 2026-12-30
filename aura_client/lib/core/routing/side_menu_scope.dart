@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
 
-/// The free space a list leaves under its last row on the pages that show the shell's Ask Copilot
-/// button (`ShellLayout.showsAskCopilot`): the button's 56, its 16 margin, and a gap of 16.
-const double askCopilotClearance = 88;
-
 /// Put above the routed page by the phone shell (`ShellLayout`, width under 768), which shows the
 /// app's side menu as a drawer. A page asks it to open the menu; anywhere else (a wide window,
 /// the desktop IDE, a widget test of one page) there is no scope and no menu button.

@@ -294,7 +294,8 @@ void main() {
       expect(route('chat_reply', {'session_id': 's', 'link_id': 'l'}), '/engineer-remote-session/s');
       expect(route('run_failed', {'run_id': 'r', 'status': 'failed'}), '/engineer-runs');
       expect(route('run_failed', {'agent_id': 'custom:a', 'status': 'auto_paused'}), '/custom-agents');
-      expect(route('usage_limit_reached'), '/usage');
+      // What is left today and this month, not the cost of each model.
+      expect(route('usage_limit_reached'), '/analytics');
       expect(route('membership_ended'), '/engineer-tasks');
       for (final kind in ['payment_received', 'renewal_due', 'payment_past_due', 'price_change']) {
         expect(route(kind), '/plan', reason: kind);

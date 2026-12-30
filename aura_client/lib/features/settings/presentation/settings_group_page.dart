@@ -6,7 +6,11 @@ import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/platform/web_capabilities.dart';
 import 'package:aura_client/core/routing/router.dart' show ShellLayout;
+import 'package:aura_client/core/update/app_build_info.dart';
+import 'package:aura_client/core/update/presentation/app_updates_card.dart';
+import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
 import 'package:aura_client/features/engineering/presentation/cloud_consent_tile.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
@@ -79,6 +83,11 @@ class SettingsGroupPage extends ConsumerWidget {
                   subtitle: l10n.signInMethodsSubtitle, key: const Key('sign-in-methods-tile')),
             if (settingsRouted('/two-step'))
               tile('/two-step', Icons.verified_user_outlined, l10n.twoStepTitle, key: const Key('two-step-tile')),
+            if (settingsRouted('/permissions'))
+              tile('/permissions', Icons.rule_outlined, l10n.permTitle,
+                  subtitle: l10n.permTileSubtitle, key: const Key('permissions-tile')),
+            // Only where the phone has a fingerprint, a face or a passcode to ask for.
+            if (ref.watch(appLockSupportedProvider).value ?? false) const AppLockTile(),
             const DeleteAccountTile(),
           ]),
           const SizedBox(height: AuraSpacing.xl),
@@ -107,7 +116,8 @@ class SettingsGroupPage extends ConsumerWidget {
                   subtitle: l10n.engineerRcDesktops, key: const Key('remote-control-tile'), code: true),
             if (settingsRouted('/desktop-devices'))
               tile('/desktop-devices', Icons.devices_outlined, l10n.devicesTitle, subtitle: l10n.settingsDevicesSubtitle),
-            if (settingsRouted('/engineer-daemon'))
+            // On a phone or in a browser the page only says that it cannot be done there.
+            if (localDaemonAvailable() && settingsRouted('/engineer-daemon'))
               tile('/engineer-daemon', Icons.memory_outlined, l10n.engineerMenuDaemon,
                   key: const Key('daemon-tile'), code: true),
             if (settingsRouted('/github-connect'))
@@ -147,6 +157,11 @@ class SettingsGroupPage extends ConsumerWidget {
           const SizedBox(height: AuraSpacing.xl),
           // The terms, privacy and refund policies (the stores and Fawry ask for them in the app).
           ...settingsSection(l10n.settingsSectionLegal, settingsLegalRows(context, ref)),
+          // "Later" on an update says it waits in Settings: this is the place. An iPhone and the web,
+          // which update elsewhere, show the version alone.
+          AuraSectionLabel(showsAppUpdates ? l10n.updatesTitle : l10n.updatesVersionLabel),
+          AuraCard(child: showsAppUpdates ? const AppUpdatesCard() : const _VersionLine()),
+          const SizedBox(height: AuraSpacing.xl),
           AuraSectionLabel(l10n.settingsSectionAbout),
           const AuraCard(child: SettingsAboutCard()),
         ];
@@ -165,4 +180,19 @@ class SettingsGroupPage extends ConsumerWidget {
           ],
         ),
       );
+}
+
+/// The version of an app that does not update itself from here.
+class _VersionLine extends StatelessWidget {
+  const _VersionLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final label = appVersionLabel();
+    return Text(
+      label.isEmpty ? context.l10n.settingsVersionUnknown : label,
+      key: const Key('settings-version'),
+      style: Theme.of(context).textTheme.bodyMedium,
+    );
+  }
 }

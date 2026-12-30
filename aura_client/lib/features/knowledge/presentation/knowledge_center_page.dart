@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/undo/undoable_deletes.dart';
 
+import '../domain/knowledge_document.dart';
 import 'knowledge_view_model.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -30,6 +32,7 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
   final _content = TextEditingController();
   final _search = TextEditingController();
   bool _uploading = false;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -65,18 +68,58 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
 
     setState(() => _uploading = true);
     final title = _title.text.trim().isNotEmpty ? _title.text.trim() : file.name;
-    await ref.read(knowledgeViewModelProvider.notifier).uploadPdf(
+    final typed = _title.text;
+    final stored = await ref.read(knowledgeViewModelProvider.notifier).uploadPdf(
           title: title,
           bytes: bytes,
           filename: file.name,
         );
-    if (mounted) setState(() => _uploading = false);
-    _title.clear();
+    if (!mounted) return;
+    setState(() => _uploading = false);
+    if (stored && _title.text == typed) _title.clear();
+  }
+
+  /// Stores the pasted text. What was typed stays until the server has it: it used to be cleared
+  /// first, so a save that failed lost the text.
+  Future<void> _save() async {
+    final (typedTitle, typedContent) = (_title.text, _content.text);
+    final title = typedTitle.trim();
+    final content = typedContent.trim();
+    if (title.isEmpty || content.isEmpty) {
+      AuraSnackbar.show(
+        context,
+        message: context.l10n.knowledgeTitleContentRequired,
+        kind: AuraSnackbarKind.error,
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    final stored = await ref.read(knowledgeViewModelProvider.notifier).ingest(title: title, content: content);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    // Anything typed while it was being stored is new.
+    if (stored && _title.text == typedTitle) _title.clear();
+    if (stored && _content.text == typedContent) _content.clear();
+  }
+
+  /// Hidden at once and deleted when the Undo window closes (F-34).
+  void _delete(KnowledgeDocument doc) {
+    final knowledge = ref.read(knowledgeViewModelProvider.notifier);
+    deleteWithUndo(
+      context,
+      ref,
+      key: documentUndoKey(doc.id),
+      message: context.l10n.knowledgeDocumentDeleted,
+      commit: () => knowledge.remove(doc.id),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(knowledgeViewModelProvider);
+    // One waiting out its Undo is already gone from the list.
+    final leaving = ref.watch(undoableDeletesProvider);
+    final documents = [for (final d in state.documents) if (!leaving.contains(documentUndoKey(d.id))) d];
     final palette = AuraPalette.of(context);
 
     return Scaffold(
@@ -109,24 +152,8 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
                 AuraButton(
                   label: context.l10n.commonSave,
                   expand: true,
-                  onPressed: () {
-                    final title = _title.text.trim();
-                    final content = _content.text.trim();
-                    if (title.isEmpty || content.isEmpty) {
-                      AuraSnackbar.show(
-                        context,
-                        message: context.l10n.knowledgeTitleContentRequired,
-                        kind: AuraSnackbarKind.error,
-                      );
-                      return;
-                    }
-                    ref.read(knowledgeViewModelProvider.notifier).ingest(
-                          title: title,
-                          content: content,
-                        );
-                    _title.clear();
-                    _content.clear();
-                  },
+                  loading: _saving,
+                  onPressed: _saving ? null : _save,
                 ),
                 const SizedBox(height: AuraSpacing.sm),
                 AuraButton(
@@ -237,14 +264,14 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
               showDetail: false,
               onRetry: () => ref.read(knowledgeViewModelProvider.notifier).refresh(),
             )
-          else if (state.documents.isEmpty)
+          else if (documents.isEmpty)
             AuraEmptyState(
               icon: Icons.folder_open_outlined,
               title: context.l10n.knowledgeEmptyTitle,
               message: context.l10n.knowledgeEmptyMessage,
             )
           else
-            for (final doc in state.documents)
+            for (final doc in documents)
               Padding(
                 padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
                 child: AuraCard(
@@ -284,9 +311,7 @@ class _KnowledgeCenterPageState extends ConsumerState<KnowledgeCenterPage> {
                         IconButton(
                           tooltip: context.l10n.commonDelete,
                           icon: const Icon(Icons.delete_outline),
-                          onPressed: () => ref
-                              .read(knowledgeViewModelProvider.notifier)
-                              .remove(doc.id),
+                          onPressed: () => _delete(doc),
                         ),
                       ],
                     ),

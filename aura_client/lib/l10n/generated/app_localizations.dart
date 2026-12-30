@@ -929,7 +929,7 @@ abstract class AppLocalizations {
   /// OS biometric prompt reason
   ///
   /// In en, this message translates to:
-  /// **'Authenticate to unlock your AURA AI profile'**
+  /// **'Confirm it\'s you to open AURA'**
   String get loginBiometricReason;
 
   /// Sign-in screen tagline
@@ -983,7 +983,7 @@ abstract class AppLocalizations {
   /// Biometric unlock button
   ///
   /// In en, this message translates to:
-  /// **'Unlock with biometrics'**
+  /// **'Unlock AURA'**
   String get loginUnlockBiometrics;
 
   /// Debug-only toggle to show the developer sign-in panel
@@ -1069,24 +1069,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load earlier messages'**
   String get chatLoadEarlier;
-
-  /// Quick capture sheet title
-  ///
-  /// In en, this message translates to:
-  /// **'Ask Copilot'**
-  String get captureTitle;
-
-  /// Quick capture field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Capture a thought, task, or question…'**
-  String get captureHint;
-
-  /// Quick capture send button
-  ///
-  /// In en, this message translates to:
-  /// **'Send to Copilot'**
-  String get captureSend;
 
   /// Composer chip: use knowledge retrieval
   ///
@@ -1277,7 +1259,7 @@ abstract class AppLocalizations {
   /// Prompt sent when the suggestion is tapped
   ///
   /// In en, this message translates to:
-  /// **'Remind me to call the bank on Thursday'**
+  /// **'Add a task: call the bank on Thursday'**
   String get chatSuggestTaskPrompt;
 
   /// Empty chat suggestion title
@@ -6002,12 +5984,6 @@ abstract class AppLocalizations {
   /// **'Development'**
   String get coreBackendEnvironmentDevelopment;
 
-  /// Mobile shell: tooltip on the floating capture button
-  ///
-  /// In en, this message translates to:
-  /// **'Ask Copilot'**
-  String get coreAskCopilotTooltip;
-
   /// Desktop Google sign-in failure: the browser would not open
   ///
   /// In en, this message translates to:
@@ -6403,12 +6379,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 change has not reached the server. It is saved on this device.} other{{count} changes have not reached the server. They are saved on this device.}}'**
   String coreSyncParkedBannerSemantic(int count);
-
-  /// Shell sync banner: action button to review unsynced changes
-  ///
-  /// In en, this message translates to:
-  /// **'Review'**
-  String get coreSyncReview;
 
   /// Desktop IDE: the local Host Daemon (aura_hostd) is not running
   ///
@@ -13927,18 +13897,6 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Commands always ask you first, on the phone.'**
-  String get engineerRcCommandsAlwaysAsk;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-approve file edits'**
-  String get engineerRcAutoApprove;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
   /// **'This server cannot list your computers yet.'**
   String get engineerRcOldServer;
 
@@ -17281,18 +17239,6 @@ abstract class AppLocalizations {
   /// Phone Code screens (navy redesign)
   ///
   /// In en, this message translates to:
-  /// **'Approvals'**
-  String get codeApprovalsSection;
-
-  /// Phone Code screens (navy redesign)
-  ///
-  /// In en, this message translates to:
-  /// **'Ask before running commands'**
-  String get codeAskBeforeCommands;
-
-  /// Phone Code screens (navy redesign)
-  ///
-  /// In en, this message translates to:
   /// **'Pair a new desktop'**
   String get codePairNewDesktop;
 
@@ -17331,12 +17277,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The server could not approve this computer right now. Try again in a moment.'**
   String get codePairServerProblem;
-
-  /// Phone Code screens (navy redesign)
-  ///
-  /// In en, this message translates to:
-  /// **'Aura edits files without asking.'**
-  String get codeAutoApproveBody;
 
   /// Phone Code screens (navy redesign)
   ///
@@ -17989,7 +17929,7 @@ abstract class AppLocalizations {
   /// Settings: what the Account group holds
   ///
   /// In en, this message translates to:
-  /// **'Profile, sign-in, delete account'**
+  /// **'Profile, sign-in, permissions, delete account'**
   String get settingsAccountSubtitle;
 
   /// Settings group: workspace, team, plan and usage
@@ -18037,7 +17977,7 @@ abstract class AppLocalizations {
   /// Settings: what the Help and legal group holds
   ///
   /// In en, this message translates to:
-  /// **'Feedback, AURA status, terms, privacy'**
+  /// **'Feedback, AURA status, version, terms, privacy'**
   String get settingsGroupHelpSubtitle;
 
   /// Settings Code group: the Code alerts and their quiet hours
@@ -21069,6 +21009,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Working on it…'**
   String get codeWorking;
+
+  /// Under a proposed task on the approval card: the task is saved, but no alert is sent at its time
+  ///
+  /// In en, this message translates to:
+  /// **'It goes to Tasks. AURA can\'t send a reminder yet.'**
+  String get pendingActionsTaskNoReminder;
+
+  /// Snackbar after only tasks were approved: where they went, and that no alert is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Tasks. AURA can\'t send a reminder yet.'**
+  String get pendingActionsTasksSaved;
+
+  /// New build: neither the cloud nor a computer can run it, so it cannot be sent
+  ///
+  /// In en, this message translates to:
+  /// **'A build has nowhere to run yet. Connect a computer to start one.'**
+  String get newProjectRunsNowhere;
+
+  /// Settings, Account: switch for the fingerprint, face or passcode check at launch
+  ///
+  /// In en, this message translates to:
+  /// **'Ask who it is when AURA opens'**
+  String get accountLockTitle;
+
+  /// Settings, Account: what the launch check uses
+  ///
+  /// In en, this message translates to:
+  /// **'With this phone\'s fingerprint, face or passcode'**
+  String get accountLockSubtitle;
+
+  /// The phone’s own prompt when the launch check is switched on or off
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it\'s you to change this'**
+  String get accountLockReason;
+
+  /// Snackbar when the launch check was not switched because the prompt was cancelled or failed
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changed, because your phone didn\'t confirm it\'s you.'**
+  String get accountLockUnchanged;
+
+  /// Permission mode sheet: opens Settings, Permissions
+  ///
+  /// In en, this message translates to:
+  /// **'Default and saved rules'**
+  String get permManage;
+
+  /// Snackbar with Undo after a document is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Document deleted'**
+  String get knowledgeDocumentDeleted;
+
+  /// Chats list and menu: screen-reader name of the icon on a chat that opens in Code
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get chatOpensInCode;
+
+  /// Help: shown as the version of a build without a release number
+  ///
+  /// In en, this message translates to:
+  /// **'Built from source'**
+  String get settingsVersionUnknown;
+
+  /// New build: opens the notice to accept before a cloud build can run
+  ///
+  /// In en, this message translates to:
+  /// **'Read the cloud notice'**
+  String get engineerCloudReadNotice;
 }
 
 class _AppLocalizationsDelegate

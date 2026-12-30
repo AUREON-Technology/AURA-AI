@@ -453,8 +453,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'AURA بيرفع التغييرات اللي لسه متزامنتش الأول لو قدر يوصل للسيرفر، وبعدين يمسح بياناته من الجهاز ده. التغييرات اللي مقدرش يرفعها هتضيع.';
 
   @override
-  String get loginBiometricReason =>
-      'أكّد هويتك عشان تفتح بروفايل AURA AI بتاعك';
+  String get loginBiometricReason => 'أكّد إنك إنت عشان تفتح AURA';
 
   @override
   String get loginTagline => 'نظام تشغيل شخصي بالذكاء الاصطناعي';
@@ -485,7 +484,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get loginGoogleBrowser => 'تسجيل الدخول بـ Google (من المتصفح)';
 
   @override
-  String get loginUnlockBiometrics => 'افتح بالبصمة';
+  String get loginUnlockBiometrics => 'افتح AURA';
 
   @override
   String get loginShowDeveloperPanel => 'دخول المطوّرين / من غير اتصال';
@@ -528,15 +527,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatLoadEarlier => 'تحميل الرسايل الأقدم';
-
-  @override
-  String get captureTitle => 'اسأل Copilot';
-
-  @override
-  String get captureHint => 'سجّل فكرة، أو مهمة، أو سؤال…';
-
-  @override
-  String get captureSend => 'ابعت لـ Copilot';
 
   @override
   String get chatToggleKnowledge => 'المعرفة';
@@ -649,7 +639,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatSuggestTaskSubtitle => 'دوّن حاجة محتاج تعملها وميعادها';
 
   @override
-  String get chatSuggestTaskPrompt => 'ذكّرني أكلم البنك يوم الخميس';
+  String get chatSuggestTaskPrompt => 'ضيف مهمة: أكلم البنك يوم الخميس';
 
   @override
   String get chatSuggestWriteTitle => 'اكتب رسالة';
@@ -3507,9 +3497,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get coreBackendEnvironmentDevelopment => 'Development';
 
   @override
-  String get coreAskCopilotTooltip => 'اسأل Copilot';
-
-  @override
   String get coreDesktopSignInBrowserFailed => 'مقدرناش نفتح المتصفح.';
 
   @override
@@ -3800,9 +3787,6 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get coreSyncReview => 'مراجعة';
 
   @override
   String get coreHostdNotRunning => 'aura_hostd مش شغّال.';
@@ -8290,13 +8274,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerRcDisconnected => 'اتفصل';
 
   @override
-  String get engineerRcCommandsAlwaysAsk =>
-      'الأوامر بتسألك الأول دايماً، على الموبايل.';
-
-  @override
-  String get engineerRcAutoApprove => 'موافقة تلقائية على تعديل الملفات';
-
-  @override
   String get engineerRcOldServer => 'السيرفر ده لسه مبيعرضش أجهزتك.';
 
   @override
@@ -10262,12 +10239,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeSearchProjects => 'دوّر في المشاريع';
 
   @override
-  String get codeApprovalsSection => 'الموافقات';
-
-  @override
-  String get codeAskBeforeCommands => 'اسأل قبل تشغيل الأوامر';
-
-  @override
   String get codePairNewDesktop => 'اربط كمبيوتر جديد';
 
   @override
@@ -10290,9 +10261,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get codePairServerProblem =>
       'تعذّر على الخادم الموافقة على هذا الكمبيوتر الآن. حاول مرة أخرى بعد قليل.';
-
-  @override
-  String get codeAutoApproveBody => 'يعدّل Aura الملفات دون أن يسألك.';
 
   @override
   String get codeCopyPairCode => 'انسخ الرمز';
@@ -10653,7 +10621,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsAccountSubtitle =>
-      'الملف الشخصي، تسجيل الدخول، حذف الحساب';
+      'الملف الشخصي، تسجيل الدخول، الأذونات، حذف الحساب';
 
   @override
   String get settingsGroupWorkspace => 'مساحة العمل والباقة';
@@ -10679,7 +10647,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsGroupHelp => 'المساعدة والشروط';
 
   @override
-  String get settingsGroupHelpSubtitle => 'رأيك، حالة AURA، الشروط، الخصوصية';
+  String get settingsGroupHelpSubtitle =>
+      'رأيك، حالة AURA، الإصدار، الشروط، الخصوصية';
 
   @override
   String get settingsCodeNotifications => 'الإشعارات وساعات الهدوء';
@@ -12785,4 +12754,44 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get codeWorking => 'شغال عليها…';
+
+  @override
+  String get pendingActionsTaskNoReminder =>
+      'هتروح للمهام. AURA لسه مابيقدرش يبعت تذكير.';
+
+  @override
+  String get pendingActionsTasksSaved =>
+      'اتحفظت في المهام. AURA لسه مابيقدرش يبعت تذكير.';
+
+  @override
+  String get newProjectRunsNowhere =>
+      'مفيش مكان يشغّل البناء لسه. وصّل كمبيوتر عشان تبدأ.';
+
+  @override
+  String get accountLockTitle => 'اسأل مين بيفتح AURA';
+
+  @override
+  String get accountLockSubtitle => 'ببصمة الموبايل ده أو الوش أو رمز القفل';
+
+  @override
+  String get accountLockReason => 'أكّد إنك إنت عشان تغيّر ده';
+
+  @override
+  String get accountLockUnchanged =>
+      'مفيش حاجة اتغيرت، لأن الموبايل ماأكدش إنك إنت.';
+
+  @override
+  String get permManage => 'الوضع الافتراضي والقواعد المحفوظة';
+
+  @override
+  String get knowledgeDocumentDeleted => 'المستند اتمسح';
+
+  @override
+  String get chatOpensInCode => 'كود';
+
+  @override
+  String get settingsVersionUnknown => 'نسخة من الكود مباشرة';
+
+  @override
+  String get engineerCloudReadNotice => 'اقرا إشعار السحابة';
 }

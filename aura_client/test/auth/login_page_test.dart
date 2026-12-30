@@ -8,6 +8,7 @@ import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/core/config/config.dart';
 import 'package:aura_client/core/config/firebase_startup.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/email_sign_in_form.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';

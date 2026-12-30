@@ -446,6 +446,14 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
+  /// Gives every parked outbox row its attempts back, so the next push sends it again: the person
+  /// pressed Try again on the "changes haven't reached the server" banner. One the server refuses
+  /// again is parked again.
+  Future<void> retryParkedOutbox() async {
+    await (update(outboxEntries)..where((t) => t.attempts.isBiggerOrEqualValue(kMaxOutboxAttempts)))
+        .write(const OutboxEntriesCompanion(attempts: Value(0)));
+  }
+
   /// Number of parked outbox rows: changes this device holds that the server
   /// keeps refusing. Shown by the sync indicator instead of a silent "Synced".
   Stream<int> watchParkedOutboxCount() {

@@ -75,6 +75,8 @@ final undoableDeletesProvider =
 
 String taskUndoKey(String taskId) => 'task:$taskId';
 String chatSessionUndoKey(String sessionId) => 'chat_session:$sessionId';
+String memoryUndoKey(String memoryId) => 'memory:$memoryId';
+String documentUndoKey(String documentId) => 'document:$documentId';
 
 /// Hides the item under [key], shows [message] with an Undo action, and runs
 /// [commit] once the snackbar closes without Undo having been tapped.

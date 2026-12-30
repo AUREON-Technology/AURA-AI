@@ -14,6 +14,7 @@ import '../../data/chat_session_status.dart';
 import '../../data/chats_list_activity.dart';
 import '../chat_view_model.dart';
 import '../chats_list_grouping.dart';
+import '../open_conversation.dart';
 import 'conversation_session_sheets.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
@@ -204,9 +205,9 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     ChatConversation? setting,
     ChatSessionStatus? status,
     ChatActivity? activity,
-    DateTime now,
-  ) {
-    final vm = ref.read(chatViewModelProvider.notifier);
+    DateTime now, {
+    required bool code,
+  }) {
     final l10n = context.l10n;
     final time = activity == null
         ? null
@@ -225,10 +226,11 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
         preview: previewUnlessTitle(label, activity?.preview),
         status: chatStatusBadge(l10n, status),
         selected: session == widget.activeSessionId,
+        code: code,
         trailing: _actions(context, session, label, setting),
         onTap: () {
-          vm.selectSession(session);
           if (widget.isMobile) Navigator.pop(context);
+          openConversation(context, ref, session);
         },
       ),
     );
@@ -270,6 +272,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
     final statuses = ref.watch(chatSessionStatusesProvider);
     final activity = ref.watch(chatsListActivityProvider).value ?? const <String, ChatActivity>{};
     final now = ref.watch(chatsListClockProvider)();
+    final code = ref.watch(codeConversationIdsProvider);
     final offline = ref.watch(aiRouterStatusProvider).isOffline;
     final headerStyle = TextStyle(
       color: palette.textSecondary,
@@ -351,6 +354,7 @@ class _ChatSidebarState extends ConsumerState<ChatSidebar> {
                     statuses[ids[index]],
                     activity[ids[index]],
                     now,
+                    code: code.contains(ids[index]),
                   ),
                 );
             final statusGroups = [
@@ -547,8 +551,11 @@ class ChatsListRow extends StatelessWidget {
     this.preview,
     this.status,
     this.trailing,
+    this.code = false,
   });
 
+  /// A Code session: marked with Code's icon, and it opens there.
+  final bool code;
   final String title;
   final String? time;
   final String? preview;
@@ -579,7 +586,7 @@ class ChatsListRow extends StatelessWidget {
             child: Semantics(
               button: true,
               selected: selected,
-              label: [title, ?status?.label, ?preview, ?time].join('. '),
+              label: [if (code) context.l10n.chatOpensInCode, title, ?status?.label, ?preview, ?time].join('. '),
               excludeSemantics: true,
               onTap: onTap,
               child: InkWell(
@@ -597,6 +604,10 @@ class ChatsListRow extends StatelessWidget {
                     children: [
                       Row(
                         children: [
+                          if (code) ...[
+                            Icon(Icons.code, size: 16, color: palette.textSecondary),
+                            const SizedBox(width: AuraSpacing.xs),
+                          ],
                           Expanded(
                             child: Text(
                               title,

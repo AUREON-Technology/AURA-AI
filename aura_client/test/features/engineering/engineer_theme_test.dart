@@ -19,8 +19,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _engineerBlue = Color(0xFF3170DC);
 
-final AppLocalizations _en = lookupAppLocalizations(const Locale('en'));
-
 class _SignedOut extends AuthNotifier {
   @override
   Future<UserProfile?> build() async => null;
@@ -158,20 +156,14 @@ void main() {
     }
   });
 
-  // It would cover the session composer.
-  testWidgets('the Ask Copilot button is hidden on Engineer screens and still shown on You', (tester) async {
+  testWidgets('the side menu marks Code on the pages that belong to it', (tester) async {
     _phone(tester);
     for (final path in ['/engineer-history', '/engineer-activity', '/usage', '/engineer-session/s1']) {
       await tester.pumpWidget(_shell(path));
       await tester.pumpAndSettle();
-      expect(find.byTooltip(_en.coreAskCopilotTooltip), findsNothing, reason: path);
-      // The page belongs to Code, which the side menu marks.
       await _openSideMenu(tester);
       expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isTrue, reason: path);
       await tester.pumpWidget(const SizedBox());
     }
-    await tester.pumpWidget(_shell('/settings'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip(_en.coreAskCopilotTooltip), findsOneWidget);
   });
 }

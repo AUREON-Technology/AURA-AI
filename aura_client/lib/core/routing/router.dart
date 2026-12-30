@@ -12,7 +12,6 @@ import '../../features/auth/presentation/profile_page.dart';
 import '../../features/automations/presentation/automations_page.dart';
 import '../../features/chat/presentation/chat_page.dart';
 import '../../features/chat/presentation/chat_route_extra.dart';
-import '../../features/chat/presentation/widgets/capture_sheet.dart';
 import '../../features/command_palette/command_palette.dart';
 import '../shortcuts/shortcut_reference.dart';
 import '../platform/browser_address.dart';
@@ -212,13 +211,6 @@ class ShellLayout extends ConsumerWidget {
   /// redirects; a shell built without that redirect (a test) still routes it.
   static bool isSettingsRoot(String path) => path == '/settings' || path == '/you';
 
-  /// Where the Ask Copilot button is shown: three of the menu's own pages. Everywhere else it sat
-  /// over the page's last row or button (Sign out on the profile page, among 25 pages), and each
-  /// new page would have had to remember it. These three leave [askCopilotClearance] under their
-  /// last row.
-  static bool showsAskCopilot(String path) =>
-      path == InboxPage.path || path == PlannerHubPage.path || isSettingsRoot(path);
-
   /// Pages that draw the side menu button in their own AppBar (or header), so the phone shell adds
   /// none: the side menu's destinations.
   static bool drawsOwnSideMenuButton(String path) =>
@@ -238,12 +230,6 @@ class ShellLayout extends ConsumerWidget {
 
   void _onDestinationSelected(BuildContext context, int index) =>
       context.go(_tabs(null)[index].location);
-
-  bool _showCaptureFab(BuildContext context) {
-    final path = GoRouterState.of(context).uri.path;
-    // It asks Copilot, so a build without Copilot (the desktop app) has no button.
-    return showsAskCopilot(path) && isReachableRoute('/chat', desktop: isDesktopIde);
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -268,15 +254,6 @@ class ShellLayout extends ConsumerWidget {
           for (final key in bothModifiers(tabKey)) key: () => _onDestinationSelected(context, shortcutTabs[index]),
     };
 
-    final fab = _showCaptureFab(context)
-        ? FloatingActionButton(
-            heroTag: 'capture_fab',
-            tooltip: l10n.coreAskCopilotTooltip,
-            onPressed: () => showCaptureSheet(context),
-            child: const Icon(Icons.auto_awesome),
-          )
-        : null;
-
     // A phone: the side menu in place of a bottom bar (navy redesign, plan decision 2). The desktop
     // app keeps its two tabs at every width.
     if (isMobile && !isDesktopIde) {
@@ -286,7 +263,6 @@ class ShellLayout extends ConsumerWidget {
         child: Focus(
           autofocus: true,
           child: Scaffold(
-            floatingActionButton: fab,
             drawer: AuraSideMenu(uri: uri),
             body: Builder(
               builder: (scaffoldContext) => SideMenuScope(
@@ -316,7 +292,6 @@ class ShellLayout extends ConsumerWidget {
         child: Focus(
           autofocus: true,
           child: Scaffold(
-            floatingActionButton: fab,
             // The banner sits above the routed screen rather than inside any
             // one of them, so an unsaved change is visible wherever the user
             // happens to be. It renders nothing when there is nothing to say.
@@ -352,7 +327,6 @@ class ShellLayout extends ConsumerWidget {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          floatingActionButton: fab,
           body: Row(
             children: [
               NavigationRail(

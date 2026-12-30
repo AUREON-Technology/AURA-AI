@@ -233,7 +233,9 @@ void main() {
 
     expect(find.text(_en.engineerSectionActive.toUpperCase()), findsOneWidget);
     expect(find.text('Build the todo service'), findsOneWidget);
-    expect(find.text('Build the old service'), findsNothing, reason: 'finished builds are under Builds');
+    // A finished build used to leave the list when it was done, and its result with it.
+    expect(find.text(_en.engineerSectionEarlier.toUpperCase()), findsOneWidget);
+    expect(top(tester, 'Build the old service'), greaterThan(top(tester, 'Build the todo service')));
     await tester.tap(find.text('Build the todo service'));
     await tester.pumpAndSettle();
     expect(find.text('at /engineer-tasks/todo'), findsOneWidget);

@@ -7,6 +7,8 @@ library;
 
 import 'package:aura_client/core/config/backend_url_settings.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/update/presentation/app_updates_card.dart';
+import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
 import 'package:aura_client/features/auth/presentation/legal_links_text.dart';
@@ -17,11 +19,14 @@ import 'package:aura_client/features/settings/presentation/settings_groups.dart'
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/features/workspaces/presentation/workspace_tile.dart';
 import 'package:aura_client/l10n/l10n.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:local_auth/local_auth.dart';
 
 final _en = lookupAppLocalizations(const Locale('en'));
 final _ar = lookupAppLocalizations(const Locale('ar'));
@@ -37,6 +42,31 @@ class _SignedIn extends AuthNotifier {
   Future<void> signOut() async => signOuts++;
 }
 
+/// A phone whose own prompt answers [confirms].
+class _Phone implements LocalAuthentication {
+  _Phone({required this.supported, required this.confirms});
+
+  final bool supported;
+  final bool confirms;
+  int prompts = 0;
+
+  @override
+  Future<bool> isDeviceSupported() async => supported;
+
+  @override
+  Future<bool> authenticate({
+    required String localizedReason,
+    Iterable<dynamic> authMessages = const [],
+    AuthenticationOptions options = const AuthenticationOptions(),
+  }) async {
+    prompts++;
+    return confirms;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Each group's pages, by route, with the row that opens it. Server environment is only offered
 /// where a build has more than one server to pick.
 Map<SettingsGroup, Map<String, String>> _groupRows(AppLocalizations l10n) => {
@@ -44,6 +74,7 @@ Map<SettingsGroup, Map<String, String>> _groupRows(AppLocalizations l10n) => {
         '/profile': l10n.settingsProfileTitle,
         '/sign-in-methods': l10n.signInMethodsTitle,
         '/two-step': l10n.twoStepTitle,
+        '/permissions': l10n.permTitle,
       },
       SettingsGroup.workspace: {
         '/plan': l10n.planTitle,
@@ -53,7 +84,6 @@ Map<SettingsGroup, Map<String, String>> _groupRows(AppLocalizations l10n) => {
       SettingsGroup.connections: {
         '/engineer-remote-control': l10n.engineerRcTitle,
         '/desktop-devices': l10n.devicesTitle,
-        '/engineer-daemon': l10n.engineerMenuDaemon,
         '/github-connect': l10n.settingsGithubTitle,
         '/automations': l10n.settingsAutomationsTitle,
         if (BackendUrlSettings.offersEnvironmentChoice) '/server-environment': l10n.serverEnvironmentTitle,
@@ -183,6 +213,70 @@ void main() {
       await tester.pumpAndSettle();
       expect(_path(router), '/settings', reason: group.name);
     }
+  });
+
+  testWidgets('a phone gets no row for the computer daemon, whose page only says a phone cannot do it',
+      (tester) async {
+    await _pump(tester, _router(const [], initialLocation: SettingsGroup.connections.path));
+    expect(find.byKey(const Key('remote-control-tile')), findsOneWidget);
+    expect(find.byKey(const Key('daemon-tile')), findsNothing);
+  });
+
+  testWidgets('Help shows the version, and on Android the updates "Later" promised', (tester) async {
+    await _pump(tester, _router(const [], initialLocation: SettingsGroup.help.path));
+    expect(find.byType(AppUpdatesCard), findsOneWidget);
+    expect(find.byKey(const Key('settings-version')), findsNothing);
+  });
+
+  testWidgets('Help on an iPhone shows the version alone', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await _pump(tester, _router(const [], initialLocation: SettingsGroup.help.path));
+    debugDefaultTargetPlatformOverride = null;
+    expect(find.byType(AppUpdatesCard), findsNothing);
+    expect(find.byKey(const Key('settings-version')), findsOneWidget);
+  });
+
+  group('the check at launch', () {
+    Future<_Phone> open(WidgetTester tester, {bool supported = true, bool confirms = true}) async {
+      final phone = _Phone(supported: supported, confirms: confirms);
+      await _pump(
+        tester,
+        _router(const [], initialLocation: SettingsGroup.account.path),
+        overrides: [localAuthenticationProvider.overrideWithValue(phone)],
+      );
+      return phone;
+    }
+
+    bool on(WidgetTester tester) => tester.widget<SwitchListTile>(find.byKey(const Key('app-lock-switch'))).value;
+
+    setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+    testWidgets('is off at first, and the phone confirms who it is before it changes either way', (tester) async {
+      final phone = await open(tester);
+      expect(on(tester), isFalse);
+      await tester.tap(find.byKey(const Key('app-lock-switch')));
+      await tester.pumpAndSettle();
+      expect((on(tester), phone.prompts), (true, 1));
+      expect(await readAppLock(), isTrue);
+      await tester.tap(find.byKey(const Key('app-lock-switch')));
+      await tester.pumpAndSettle();
+      expect((on(tester), phone.prompts), (false, 2));
+      expect(await readAppLock(), isFalse);
+    });
+
+    testWidgets('not confirmed: nothing changes, and it says so', (tester) async {
+      await open(tester, confirms: false);
+      await tester.tap(find.byKey(const Key('app-lock-switch')));
+      await tester.pumpAndSettle();
+      expect(on(tester), isFalse);
+      expect(await readAppLock(), isFalse);
+      expect(find.text(_en.accountLockUnchanged), findsOneWidget);
+    });
+
+    testWidgets('a phone with nothing to ask with is not offered it', (tester) async {
+      await open(tester, supported: false);
+      expect(find.byKey(const Key('app-lock-switch')), findsNothing);
+    });
   });
 
   testWidgets('Appearance opens its page straight from the Settings list', (tester) async {
