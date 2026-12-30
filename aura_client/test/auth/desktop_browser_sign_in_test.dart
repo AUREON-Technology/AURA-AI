@@ -22,6 +22,7 @@ import 'package:aura_client/core/config/app_links.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/routing/router.dart';
+import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/desktop_sign_in_page.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';

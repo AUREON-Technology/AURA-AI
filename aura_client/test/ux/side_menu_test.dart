@@ -9,6 +9,8 @@ import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/routing/side_menu.dart';
 import 'package:aura_client/core/routing/side_menu_scope.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/presentation/open_conversation.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_session_page.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -145,6 +147,27 @@ void main() {
       await settle(tester);
       expect(location(router), '/chat');
       expect(container.read(activeConversationIdProvider), 'session_2');
+    });
+  });
+
+  testWidgets('a Code session in Recents is marked and opens on its Code page, not as a chat', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, overrides: [
+      ..._recentsOverrides,
+      codeConversationIdsProvider.overrideWithValue(const {'session_2'}),
+    ], (router, container) async {
+      final before = container.read(activeConversationIdProvider);
+      await _openMenu(tester);
+      final row = find.byKey(const ValueKey('side-menu-recent-session_2'));
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.code)), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('side-menu-recent-session_1')), matching: find.byIcon(Icons.code)),
+        findsNothing,
+      );
+      await tester.tap(row);
+      await settle(tester);
+      expect(find.byType(EngineerSessionPage), findsOneWidget);
+      expect(container.read(activeConversationIdProvider), before, reason: 'the open chat is not this one');
+      tester.takeException();
     });
   });
 

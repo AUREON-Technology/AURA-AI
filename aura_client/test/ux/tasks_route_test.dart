@@ -76,9 +76,6 @@ void main() {
       expect(find.byKey(const ValueKey('side-menu-fallback-bar')), findsNothing);
       // Tasks no longer greets the person or signs them out; Sign out is in Settings > Account.
       expect(find.byIcon(Icons.logout), findsNothing);
-      // One of the three pages with Ask Copilot.
-      expect(ShellLayout.showsAskCopilot(PlannerHubPage.path), isTrue);
-      expect(find.byTooltip(_en.coreAskCopilotTooltip), findsOneWidget);
 
       await tester.tap(find.byKey(SideMenuButton.buttonKey).first);
       await settle(tester);

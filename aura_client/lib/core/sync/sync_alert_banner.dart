@@ -20,22 +20,28 @@
 /// server, whatever the engine last reported.
 library;
 
+import 'dart:async';
+
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/connection/local_storage_status.dart';
+import '../database/database_provider.dart';
 import '../design_system/components/aura_banner.dart';
 import '../design_system/components/aura_empty_state.dart' show AuraStateTone;
+import '../../features/sync/sync_engine.dart';
 import 'sync_client.dart';
 
 class SyncAlertBanner extends ConsumerWidget {
-  const SyncAlertBanner({super.key, this.onReview});
+  const SyncAlertBanner({super.key});
 
-  /// Optional "what do I do about it" action. Omitted, the banner still
-  /// reports the condition — saying nothing would be worse than saying it
-  /// without a button.
-  final VoidCallback? onReview;
+  /// "Try again": sends the refused changes once more, now rather than at the next sync.
+  static Future<void> _retry(WidgetRef ref) async {
+    final sync = ref.read(syncEngineProvider.notifier);
+    await ref.read(databaseProvider).retryParkedOutbox();
+    await sync.synchronize();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,8 +73,8 @@ class SyncAlertBanner extends ConsumerWidget {
             tone: AuraStateTone.warning,
             message: context.l10n.coreSyncParkedBanner(parked),
             semanticLabel: context.l10n.coreSyncParkedBannerSemantic(parked),
-            actionLabel: onReview == null ? null : context.l10n.coreSyncReview,
-            onAction: onReview,
+            actionLabel: context.l10n.coreUnreachableRetry,
+            onAction: () => unawaited(_retry(ref)),
           ),
       ],
     );

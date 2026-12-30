@@ -177,7 +177,7 @@ void main() {
       // "Your AURA" keeps the one page the desktop build routes there: the Tools list (UX-TL-03).
       expect(find.text(l10n.settingsSectionYourAura.toUpperCase()), findsOneWidget);
       expect(find.text(l10n.toolsTitle), findsOneWidget);
-      // "Ask Copilot" goes to /chat, which the desktop build does not show.
+      // No page of the shell has a floating button any more, on any build.
       expect(find.byType(FloatingActionButton), findsNothing);
       // What stays.
       expect(find.text(l10n.settingsProfileTitle), findsOneWidget);
@@ -223,7 +223,7 @@ void main() {
     await app.withApp(tester, TargetPlatform.android, size: const Size(700, 3000), (router, container) async {
       router.go('/you');
       await settle(tester);
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
 
       // Since the simpler app layout (2026-12-13) Settings is six rows, each group a page.
       final where = <String, String>{

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -9,10 +10,17 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/idempotency.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
+import 'package:aura_client/core/routing/router.dart' show isReachableRoute;
+import 'package:aura_client/features/chat/data/agents_repository.dart' show agentsProvider;
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/agent_task_repository.dart';
+import '../data/cloud_execution.dart';
+import '../data/cloud_sessions_repository.dart' show cloudExecutionProvider;
 import '../data/github_integration_repository.dart';
+import 'cloud_consent_sheet.dart';
+import 'cloud_refusal.dart';
 import 'engineer_consent_sheet.dart';
 
 /// Picks files to attach; `(name, bytes)` each. A provider so tests can stand in for the picker.
@@ -62,12 +70,46 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
   final List<_PendingFile> _files = [];
   bool _useRepo = false;
   String? _repo;
-  String _target = 'cloud';
+
+  /// What the person picked; null until they do.
+  String? _target;
   bool _submitting = false;
 
-  /// The chosen target, unless that is This computer and no computer is connected.
-  String get _effectiveTarget =>
-      _target == 'desktop' && ref.read(runtimeConnectedProvider).value == false ? 'cloud' : _target;
+  /// Where the build may run, from what the server says it would accept: the cloud only when it is
+  /// open to this person (`GET /agents` `execution`, as the new-session sheet does), and the computer
+  /// unless it is known not to be connected. An unknown answer about the computer (no Engineer grant,
+  /// offline) leaves it to be chosen, with the pairing note (ADR-066). It used to start on Cloud
+  /// whoever asked, and the refusal came after the spec was written and the plan approved.
+  ({bool cloud, bool desktop, String? target}) _places(CloudExecution cloud, bool? connected) {
+    final cloudOk = cloud.cloudAvailable;
+    final desktopOk = connected != false;
+    final target = switch (_target) {
+      'cloud' when cloudOk => 'cloud',
+      'desktop' when desktopOk => 'desktop',
+      _ when cloudOk => 'cloud',
+      _ when desktopOk => 'desktop',
+      _ => null,
+    };
+    return (cloud: cloudOk, desktop: desktopOk, target: target);
+  }
+
+  String? get _effectiveTarget =>
+      _places(ref.read(cloudExecutionProvider), ref.read(runtimeConnectedProvider).value).target;
+
+  /// The server has not said yet where a build may run.
+  bool get _checkingPlaces =>
+      (ref.read(agentsProvider).isLoading && !ref.read(agentsProvider).hasValue) ||
+      (ref.read(runtimeConnectedProvider).isLoading && !ref.read(runtimeConnectedProvider).hasValue);
+
+  /// The server decides again whether the cloud is open once they are back.
+  Future<void> _connectGithub() async {
+    await context.push('/github-connect');
+    if (mounted) ref.invalidate(agentsProvider);
+  }
+
+  Future<void> _readCloudNotice() async {
+    if (await showCloudConsentSheet(context) && mounted) ref.invalidate(agentsProvider);
+  }
 
   @override
   void dispose() {
@@ -129,6 +171,8 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
 
   bool get _canSubmit =>
       !_submitting &&
+      !_checkingPlaces &&
+      _effectiveTarget != null &&
       _spec.text.trim().isNotEmpty &&
       _spec.text.length <= kProjectSpecMaxChars &&
       !_files.any((f) => f.uploading) &&
@@ -157,7 +201,8 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
       ref.invalidate(agentTasksProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.newProjectSubmitted)));
-      context.go('/engineer-tasks/${accepted.task.id}');
+      // In this page's place, so Back leads to where the build was started from.
+      context.pushReplacement('/engineer-tasks/${accepted.task.id}');
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AuraFailure.from(error).message)));
@@ -173,10 +218,12 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final over = _spec.text.length > kProjectSpecMaxChars;
-    // Only a definite "not connected" disables This computer; an unknown answer (no Engineer
-    // grant, offline) leaves it selectable with the pairing note (ADR-066).
-    final desktopOffline = ref.watch(runtimeConnectedProvider).value == false;
-    final target = _effectiveTarget;
+    final cloud = ref.watch(cloudExecutionProvider);
+    final places = _places(cloud, ref.watch(runtimeConnectedProvider).value);
+    ref.watch(agentsProvider); // For [_checkingPlaces].
+    final target = places.target;
+    final checking = _checkingPlaces;
+    final desktopOffline = !places.desktop;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -218,8 +265,15 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
           AuraSectionHeader(title: l10n.newProjectRunsHeading),
           SegmentedButton<String>(
             key: const ValueKey('new-project-target'),
+            // Nothing is chosen while neither can run it.
+            emptySelectionAllowed: true,
             segments: [
-              ButtonSegment(value: 'cloud', icon: const Icon(Icons.cloud_outlined), label: Text(l10n.newProjectRunsCloud)),
+              ButtonSegment(
+                value: 'cloud',
+                icon: const Icon(Icons.cloud_outlined),
+                label: Text(l10n.newProjectRunsCloud),
+                enabled: places.cloud,
+              ),
               ButtonSegment(
                 value: 'desktop',
                 icon: const Icon(Icons.computer),
@@ -227,9 +281,36 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
                 enabled: !desktopOffline,
               ),
             ],
-            selected: {target},
-            onSelectionChanged: (value) => setState(() => _target = value.first),
+            selected: {?target},
+            onSelectionChanged: (value) => setState(() => _target = value.firstOrNull ?? _target),
           ),
+          if (!places.cloud && !checking)
+            Padding(
+              key: const ValueKey('new-project-cloud-refused'),
+              padding: const EdgeInsets.only(top: AuraSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    cloud.known ? cloudRefusalText(l10n, cloud.reason) : l10n.engineerCloudNotOnServer,
+                    style: text.bodySmall?.copyWith(color: palette.textSecondary),
+                  ),
+                  // The two reasons the person can do something about, as in the new-session sheet.
+                  if (cloud.reason == 'github_not_connected')
+                    TextButton(
+                      key: const ValueKey('new-project-cloud-github'),
+                      onPressed: _connectGithub,
+                      child: Text(l10n.engineerCloudConnectGithub),
+                    )
+                  else if (cloud.reason == 'cloud_consent_required')
+                    TextButton(
+                      key: const ValueKey('new-project-cloud-notice'),
+                      onPressed: _readCloudNotice,
+                      child: Text(l10n.engineerCloudReadNotice),
+                    ),
+                ],
+              ),
+            ),
           if (desktopOffline)
             Padding(
               key: const ValueKey('new-project-desktop-offline'),
@@ -241,6 +322,23 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
               padding: const EdgeInsets.only(top: AuraSpacing.xs),
               child: Text(l10n.newProjectRunsDesktopNote, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
             ),
+          if (target == null && !checking)
+            Padding(
+              key: const ValueKey('new-project-nowhere'),
+              padding: const EdgeInsets.only(top: AuraSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.newProjectRunsNowhere, style: text.bodyMedium?.copyWith(color: palette.warning)),
+                  if (isReachableRoute('/engineer-remote-control', desktop: isDesktopIde))
+                    TextButton(
+                      key: const ValueKey('new-project-connect-computer'),
+                      onPressed: () => unawaited(context.push('/engineer-remote-control')),
+                      child: Text(l10n.engineerComputerPairOffer),
+                    ),
+                ],
+              ),
+            ),
           const SizedBox(height: AuraSpacing.lg),
           AuraSectionHeader(title: l10n.newProjectDeliveryHeading),
           SwitchListTile(
@@ -250,7 +348,7 @@ class _NewProjectPageState extends ConsumerState<NewProjectPage> {
             subtitle: Text(
               _useRepo
                   ? l10n.newProjectUseRepoNote
-                  : (target == 'cloud' ? l10n.newProjectNoRepoCloud : l10n.newProjectNoRepoDesktop),
+                  : (target == 'desktop' ? l10n.newProjectNoRepoDesktop : l10n.newProjectNoRepoCloud),
             ),
             value: _useRepo,
             onChanged: (value) => setState(() => _useRepo = value),

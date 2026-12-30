@@ -9,7 +9,9 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
+import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
+import 'package:aura_client/features/engineering/data/cloud_execution.dart';
 import 'package:aura_client/features/engineering/data/github_integration_repository.dart';
 import 'package:aura_client/features/engineering/presentation/new_project_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -70,6 +72,9 @@ class _Rig {
   /// `GET /runtime/status`'s `connected`; null answers 403 (no Engineer grant).
   bool? connected;
 
+  /// `GET /agents`' `execution`: what the server says of the cloud for this person.
+  CloudExecution cloud = const CloudExecution(known: true, cloudAvailable: true);
+
   /// `GET /engineering/consent`'s `accepted`; null answers 404 (the gate then lets it through).
   bool? consented;
   List<GithubRepository>? repos = const [GithubRepository(fullName: 'acme/app', defaultBranch: 'main')];
@@ -125,6 +130,7 @@ Widget _app(_Rig rig, {Locale locale = const Locale('en')}) {
     routes: [
       GoRoute(path: '/engineer-tasks/new', builder: (_, _) => const NewProjectPage()),
       GoRoute(path: '/engineer-tasks/:id', builder: (_, state) => Scaffold(body: Text('task ${state.pathParameters['id']}'))),
+      GoRoute(path: '/engineer-remote-control', builder: (_, _) => const Scaffold(body: Text('computers page'))),
       GoRoute(path: '/github-connect', builder: (_, _) => const Scaffold(body: Text('connect page'))),
     ],
   );
@@ -137,6 +143,7 @@ Widget _app(_Rig rig, {Locale locale = const Locale('en')}) {
       projectFilePickerProvider.overrideWithValue(() async => rig.picks),
       taskAttachmentUploaderProvider.overrideWithValue(rig.upload),
       githubRepositoriesProvider.overrideWith((ref) async => rig.repos),
+      agentsProvider.overrideWith((ref) async => AgentList(const [], execution: rig.cloud)),
     ],
     child: MaterialApp.router(
       theme: AuraThemeV2.dark,
@@ -248,6 +255,50 @@ void main() {
     await tester.pumpAndSettle();
     await _tapKey(tester, 'new-project-submit');
     expect(rig.submitted.single['delivery'], {'target': 'cloud'});
+  });
+
+  testWidgets('cloud refused, computer connected: the build goes to the computer, and Cloud says why', (tester) async {
+    final rig = _Rig()
+      ..connected = true
+      ..cloud = const CloudExecution(known: true, cloudAvailable: false, reason: 'cloud_not_in_plan');
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await _scrollTo(tester, find.byKey(const ValueKey('new-project-cloud-refused')));
+    expect(find.text('Cloud sessions come with Pro and Team'), findsOneWidget);
+    await tester.tap(find.text('Cloud'));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-submit');
+    expect(rig.submitted.single['delivery'], {'target': 'desktop'});
+  });
+
+  testWidgets('nowhere to run: nothing is chosen, it cannot be sent, and it leads to connecting a computer',
+      (tester) async {
+    final rig = _Rig()
+      ..connected = false
+      ..cloud = const CloudExecution(known: true, cloudAvailable: false, reason: 'cloud_unavailable');
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('new-project-spec')), 'Build it');
+    await tester.pumpAndSettle();
+    final target = find.byKey(const ValueKey('new-project-target'));
+    await _scrollTo(tester, target);
+    expect(tester.widget<SegmentedButton<String>>(target).selected, isEmpty);
+    await _scrollTo(tester, find.byKey(const ValueKey('new-project-submit')));
+    expect(_submit(tester).onPressed, isNull);
+    await _tapKey(tester, 'new-project-connect-computer');
+    expect(find.text('computers page'), findsOneWidget);
+    expect(rig.submitted, isEmpty);
+  });
+
+  testWidgets('cloud waiting on GitHub offers to connect it', (tester) async {
+    final rig = _Rig()
+      ..connected = false
+      ..cloud = const CloudExecution(known: true, cloudAvailable: false, reason: 'github_not_connected');
+    await tester.pumpWidget(_app(rig));
+    await tester.pumpAndSettle();
+    await _tapKey(tester, 'new-project-cloud-github');
+    expect(find.text('connect page'), findsOneWidget);
   });
 
   testWidgets('a connected computer can be chosen, with no offline reason', (tester) async {

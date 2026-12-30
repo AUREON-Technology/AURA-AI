@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/auth_provider.dart';
 import '../../features/chat/data/chat_repository.dart';
 import '../../features/chat/presentation/chat_view_model.dart';
+import '../../features/chat/presentation/open_conversation.dart';
 import '../../features/chat/presentation/widgets/chat_sidebar.dart' show conversationLabel;
 import '../../features/command_palette/command_palette.dart';
 import '../../features/inbox/data/inbox_items.dart';
@@ -351,6 +352,7 @@ class _Recents extends ConsumerWidget {
         if (recent.isEmpty) {
           return Align(alignment: AlignmentDirectional.topStart, child: note(l10n.sideMenuNoRecents));
         }
+        final code = ref.watch(codeConversationIdsProvider);
         return ListView.builder(
           key: const ValueKey('side-menu-recents'),
           padding: EdgeInsets.zero,
@@ -359,12 +361,13 @@ class _Recents extends ConsumerWidget {
             final session = recent[index];
             final selected = onChatsPage && session == active;
             return _RecentRow(
+              code: code.contains(session),
               key: ValueKey('side-menu-recent-$session'),
               label: conversationLabel(l10n, session, titles, settings),
               selected: selected,
               onTap: () {
-                ref.read(chatViewModelProvider.notifier).selectSession(session);
-                AuraSideMenu._go(context, '/chat');
+                Scaffold.maybeOf(context)?.closeDrawer();
+                openConversation(context, ref, session);
               },
             );
           },
@@ -375,7 +378,10 @@ class _Recents extends ConsumerWidget {
 }
 
 class _RecentRow extends StatelessWidget {
-  const _RecentRow({super.key, required this.label, required this.selected, required this.onTap});
+  const _RecentRow({super.key, required this.label, required this.selected, required this.onTap, this.code = false});
+
+  /// A Code session, which opens on its Code page.
+  final bool code;
 
   final String label;
   final bool selected;
@@ -396,11 +402,21 @@ class _RecentRow extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.md, vertical: AuraSpacing.sm + 2),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
+            child: Row(
+              children: [
+                if (code) ...[
+                  Icon(Icons.code, size: 16, color: palette.textSecondary, semanticLabel: context.l10n.chatOpensInCode),
+                  const SizedBox(width: AuraSpacing.sm),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

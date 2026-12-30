@@ -16,7 +16,6 @@ import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/ai/engineer/host_status_client.dart';
-import 'package:aura_client/desktop/shell/unavailable.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -144,82 +143,9 @@ class _EngineerRemoteControlPageState extends ConsumerState<EngineerRemoteContro
                   onClose: _closePairing,
                 ),
               ],
-              const SizedBox(height: AuraSpacing.md),
-              AuraSectionHeader(title: l10n.codeApprovalsSection, overline: true),
-              AuraCard(
-                key: const Key('rc-approvals'),
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    // Commands always ask: the server holds every command for a yes. Shown on and fixed.
-                    _SwitchRow(
-                      key: const Key('rc-commands-ask'),
-                      title: l10n.codeAskBeforeCommands,
-                      subtitle: l10n.engineerRcCommandsAlwaysAsk,
-                      value: true,
-                    ),
-                    Divider(height: 1, color: palette.border),
-                    // Designed, not built: shown, plainly not usable, and saying so in words.
-                    AuraUnavailable(
-                      label: l10n.engineerRcAutoApprove,
-                      child: _SwitchRow(
-                        key: const Key('rc-auto-approve'),
-                        title: l10n.engineerRcAutoApprove,
-                        subtitle: l10n.codeAutoApproveBody,
-                        value: false,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, 0, AuraSpacing.lg, AuraSpacing.md),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          l10n.ideNotAvailableYet,
-                          key: const Key('rc-auto-approve-unavailable'),
-                          style: text.bodySmall?.copyWith(color: palette.textSecondary),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// A title, a line under it and a switch that cannot be changed here.
-class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({super.key, required this.title, required this.subtitle, required this.value});
-
-  final String title;
-  final String subtitle;
-  final bool value;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final palette = AuraPalette.of(context);
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.lg, AuraSpacing.md, AuraSpacing.sm, AuraSpacing.md),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: text.titleSmall),
-                const SizedBox(height: 2),
-                Text(subtitle, style: text.bodySmall?.copyWith(color: palette.textSecondary)),
-              ],
-            ),
-          ),
-          const SizedBox(width: AuraSpacing.sm),
-          Switch(value: value, onChanged: null),
-        ],
       ),
     );
   }

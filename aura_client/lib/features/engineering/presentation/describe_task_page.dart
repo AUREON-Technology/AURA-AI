@@ -228,7 +228,8 @@ class _DescribeTaskPageState extends ConsumerState<DescribeTaskPage> {
       ref.invalidate(agentTasksProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.newProjectSubmitted)));
-      context.go('/engineer-tasks/${accepted.task.id}');
+      // In this page's place, so Back leads to where the build was started from.
+      context.pushReplacement('/engineer-tasks/${accepted.task.id}');
     } catch (error) {
       if (!mounted) return;
       // A refusal the server will give again for this text frees the key; a failure that may have

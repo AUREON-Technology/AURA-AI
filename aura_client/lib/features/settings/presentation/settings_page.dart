@@ -60,8 +60,7 @@ class SettingsPage extends ConsumerWidget {
           // keep it to a readable column.
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(
-            padding: const EdgeInsets.all(AuraSpacing.lg)
-                .copyWith(bottom: isDesktopIde ? AuraSpacing.lg : askCopilotClearance),
+            padding: const EdgeInsets.all(AuraSpacing.lg),
             // Each heading and its card arrive in turn, top to bottom.
             children: [
               for (final (i, item) in (isDesktopIde ? _youRows(context, ref) : settingsGroupRows(context, ref)).indexed)

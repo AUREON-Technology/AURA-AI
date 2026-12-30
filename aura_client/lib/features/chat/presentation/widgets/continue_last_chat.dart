@@ -8,8 +8,8 @@ import 'package:aura_client/l10n/l10n.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_session_status.dart';
 import '../../data/chats_list_activity.dart';
-import '../chat_view_model.dart';
 import '../chats_list_grouping.dart';
+import '../open_conversation.dart';
 import 'chat_sidebar.dart';
 
 /// The way back to the chat before this one, on a phone's Home: every opening starts a new chat, so
@@ -47,7 +47,8 @@ class ContinueLastChat extends ConsumerWidget {
             use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
           );
     final radius = BorderRadius.circular(AuraRadius.lg);
-    void open() => ref.read(chatViewModelProvider.notifier).selectSession(last);
+    final code = ref.watch(codeConversationIdsProvider).contains(last);
+    void open() => openConversation(context, ref, last);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AuraSpacing.md),
@@ -70,7 +71,7 @@ class ContinueLastChat extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.history, size: 20, color: palette.brandOnSurfaceText),
+                  Icon(code ? Icons.code : Icons.history, size: 20, color: palette.brandOnSurfaceText),
                   const SizedBox(width: AuraSpacing.md),
                   Expanded(
                     child: Column(

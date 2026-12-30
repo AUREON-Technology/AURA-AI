@@ -73,6 +73,14 @@ class PendingActionsCard extends ConsumerWidget {
                 ),
               );
             }),
+            // AURA keeps a task's date but has nothing that alerts at it, so "remind me" must not read
+            // as a promise.
+            if (actions.any((a) => a is Map && a['type'] == 'add_task'))
+              Text(
+                context.l10n.pendingActionsTaskNoReminder,
+                key: const Key('pending-actions-no-reminder'),
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
+              ),
             Divider(color: palette.border, height: 20),
             Wrap(
               alignment: WrapAlignment.end,
@@ -98,6 +106,7 @@ class PendingActionsCard extends ConsumerWidget {
                     final messenger = ScaffoldMessenger.of(context);
                     // Read before the actions run: the card is cleared once they have.
                     final savesTask = actions.any((a) => a is Map && a['type'] == 'add_task');
+                    final onlyTasks = actions.every((a) => a is Map && a['type'] == 'add_task');
                     final router = GoRouter.maybeOf(context);
                     final outcome = await ref
                         .read(chatViewModelProvider.notifier)
@@ -109,6 +118,7 @@ class PendingActionsCard extends ConsumerWidget {
                       context.l10n,
                       // A saved task is on the Tasks page (owner decision F-8): say where it went.
                       viewTasks: savesTask && router != null ? () => router.go('/tasks') : null,
+                      onlyTasks: onlyTasks,
                     ));
                   },
                 ),
@@ -125,10 +135,11 @@ class PendingActionsCard extends ConsumerWidget {
     AuraPalette palette,
     AppLocalizations l10n, {
     VoidCallback? viewTasks,
+    bool onlyTasks = false,
   }) {
     if (outcome.allSucceeded) {
       return SnackBar(
-        content: Text(l10n.pendingActionsAllSucceeded),
+        content: Text(onlyTasks ? l10n.pendingActionsTasksSaved : l10n.pendingActionsAllSucceeded),
         backgroundColor: palette.success,
         action: viewTasks == null
             ? null

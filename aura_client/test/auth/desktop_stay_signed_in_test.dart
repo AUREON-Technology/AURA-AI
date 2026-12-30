@@ -18,6 +18,7 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/config/firebase_startup.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
@@ -85,17 +86,17 @@ const _savedProfile = {
 };
 
 void main() {
-  group('which platforms ask for a fingerprint or face', () {
+  group('which platforms offer the check at launch', () {
     test('phones do', () {
-      expect(biometricUnlockOffered(platform: TargetPlatform.android, isWeb: false), isTrue);
-      expect(biometricUnlockOffered(platform: TargetPlatform.iOS, isWeb: false), isTrue);
+      expect(appLockOffered(platform: TargetPlatform.android, isWeb: false), isTrue);
+      expect(appLockOffered(platform: TargetPlatform.iOS, isWeb: false), isTrue);
     });
 
     test('the desktop apps and the web resume straight away', () {
       for (final platform in [TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS]) {
-        expect(biometricUnlockOffered(platform: platform, isWeb: false), isFalse, reason: '$platform');
+        expect(appLockOffered(platform: platform, isWeb: false), isFalse, reason: '$platform');
       }
-      expect(biometricUnlockOffered(platform: TargetPlatform.android, isWeb: true), isFalse);
+      expect(appLockOffered(platform: TargetPlatform.android, isWeb: true), isFalse);
     });
   });
 

@@ -585,7 +585,7 @@
   "@signOutConfirmBody": {
     "description": "Sign-out confirmation dialog body"
   },
-  "loginBiometricReason": "Authenticate to unlock your AURA AI profile",
+  "loginBiometricReason": "Confirm it's you to open AURA",
   "@loginBiometricReason": {
     "description": "OS biometric prompt reason"
   },
@@ -621,7 +621,7 @@
   "@loginGoogleBrowser": {
     "description": "Browser-based Google sign-in button (desktop)"
   },
-  "loginUnlockBiometrics": "Unlock with biometrics",
+  "loginUnlockBiometrics": "Unlock AURA",
   "@loginUnlockBiometrics": {
     "description": "Biometric unlock button"
   },
@@ -680,18 +680,6 @@
   "chatLoadEarlier": "Load earlier messages",
   "@chatLoadEarlier": {
     "description": "Chat: loads older messages"
-  },
-  "captureTitle": "Ask Copilot",
-  "@captureTitle": {
-    "description": "Quick capture sheet title"
-  },
-  "captureHint": "Capture a thought, task, or question…",
-  "@captureHint": {
-    "description": "Quick capture field hint"
-  },
-  "captureSend": "Send to Copilot",
-  "@captureSend": {
-    "description": "Quick capture send button"
   },
   "chatToggleKnowledge": "Knowledge",
   "@chatToggleKnowledge": {
@@ -864,7 +852,7 @@
   "@chatSuggestTaskSubtitle": {
     "description": "Empty chat suggestion subtitle"
   },
-  "chatSuggestTaskPrompt": "Remind me to call the bank on Thursday",
+  "chatSuggestTaskPrompt": "Add a task: call the bank on Thursday",
   "@chatSuggestTaskPrompt": {
     "description": "Prompt sent when the suggestion is tapped"
   },
@@ -4652,10 +4640,6 @@
   "@coreBackendEnvironmentDevelopment": {
     "description": "Server environment picker: the development server"
   },
-  "coreAskCopilotTooltip": "Ask Copilot",
-  "@coreAskCopilotTooltip": {
-    "description": "Mobile shell: tooltip on the floating capture button"
-  },
   "coreDesktopSignInBrowserFailed": "Could not open the system browser.",
   "@coreDesktopSignInBrowserFailed": {
     "description": "Desktop Google sign-in failure: the browser would not open"
@@ -4974,10 +4958,6 @@
         "type": "int"
       }
     }
-  },
-  "coreSyncReview": "Review",
-  "@coreSyncReview": {
-    "description": "Shell sync banner: action button to review unsynced changes"
   },
   "coreHostdNotRunning": "aura_hostd is not running.",
   "@coreHostdNotRunning": {
@@ -9703,10 +9683,6 @@
   "@engineerRcDisconnectBody": {"description": "Phone Engineer tab"},
   "engineerRcDisconnected": "Disconnected",
   "@engineerRcDisconnected": {"description": "Phone Engineer tab"},
-  "engineerRcCommandsAlwaysAsk": "Commands always ask you first, on the phone.",
-  "@engineerRcCommandsAlwaysAsk": {"description": "Phone Engineer tab"},
-  "engineerRcAutoApprove": "Auto-approve file edits",
-  "@engineerRcAutoApprove": {"description": "Phone Engineer tab"},
   "engineerRcOldServer": "This server cannot list your computers yet.",
   "@engineerRcOldServer": {"description": "Phone Engineer tab"},
   "engineerRcUnnamed": "Unnamed computer",
@@ -10812,10 +10788,6 @@
   "@codeProjectUpdated": {"description": "Phone Code screens (navy redesign)", "placeholders": {"when": {"type": "String"}}},
   "codeSearchProjects": "Search projects",
   "@codeSearchProjects": {"description": "Phone Code screens (navy redesign)"},
-  "codeApprovalsSection": "Approvals",
-  "@codeApprovalsSection": {"description": "Phone Code screens (navy redesign)"},
-  "codeAskBeforeCommands": "Ask before running commands",
-  "@codeAskBeforeCommands": {"description": "Phone Code screens (navy redesign)"},
   "codePairNewDesktop": "Pair a new desktop",
   "@codePairNewDesktop": {"description": "Phone Code screens (navy redesign)"},
   "codePairRefused": "The server did not accept this pairing code. Start pairing again to get a new one.",
@@ -10830,8 +10802,6 @@
   "@codePairSignInAgain": {"description": "Phone Code screens (navy redesign)"},
   "codePairServerProblem": "The server could not approve this computer right now. Try again in a moment.",
   "@codePairServerProblem": {"description": "Phone Code screens (navy redesign)"},
-  "codeAutoApproveBody": "Aura edits files without asking.",
-  "@codeAutoApproveBody": {"description": "Phone Code screens (navy redesign)"},
   "codeCopyPairCode": "Copy code",
   "@codeCopyPairCode": {"description": "Phone Code screens (navy redesign)"},
   "codeGetPairCode": "Get a pairing code",
@@ -11058,7 +11028,7 @@
   "@codeActivityChanges": {"description": "Code Activity filter: pull requests, branches, commits and commands the Engineer made"},
   "codeActivityBackground": "Background",
   "@codeActivityBackground": {"description": "Code Activity filter: background subtasks"},
-  "settingsAccountSubtitle": "Profile, sign-in, delete account",
+  "settingsAccountSubtitle": "Profile, sign-in, permissions, delete account",
   "@settingsAccountSubtitle": {"description": "Settings: what the Account group holds"},
   "settingsGroupWorkspace": "Workspace and plan",
   "@settingsGroupWorkspace": {"description": "Settings group: workspace, team, plan and usage"},
@@ -11074,7 +11044,7 @@
   "@settingsGroupAppearanceSubtitle": {"description": "Settings: what Appearance holds"},
   "settingsGroupHelp": "Help and legal",
   "@settingsGroupHelp": {"description": "Settings group: feedback, AURA status and the legal pages"},
-  "settingsGroupHelpSubtitle": "Feedback, AURA status, terms, privacy",
+  "settingsGroupHelpSubtitle": "Feedback, AURA status, version, terms, privacy",
   "@settingsGroupHelpSubtitle": {"description": "Settings: what the Help and legal group holds"},
   "settingsCodeNotifications": "Notifications and quiet hours",
   "@settingsCodeNotifications": {"description": "Settings Code group: the Code alerts and their quiet hours"},
@@ -12089,5 +12059,29 @@
   "codePlaceCloud": "Cloud",
   "@codePlaceCloud": {"description": "Under a cloud session's message box: where it runs"},
   "codeWorking": "Working on it…",
-  "@codeWorking": {"description": "In place of a reply that has not said anything yet"}
+  "@codeWorking": {"description": "In place of a reply that has not said anything yet"},
+  "pendingActionsTaskNoReminder": "It goes to Tasks. AURA can't send a reminder yet.",
+  "@pendingActionsTaskNoReminder": {"description": "Under a proposed task on the approval card: the task is saved, but no alert is sent at its time"},
+  "pendingActionsTasksSaved": "Saved to Tasks. AURA can't send a reminder yet.",
+  "@pendingActionsTasksSaved": {"description": "Snackbar after only tasks were approved: where they went, and that no alert is sent"},
+  "newProjectRunsNowhere": "A build has nowhere to run yet. Connect a computer to start one.",
+  "@newProjectRunsNowhere": {"description": "New build: neither the cloud nor a computer can run it, so it cannot be sent"},
+  "accountLockTitle": "Ask who it is when AURA opens",
+  "@accountLockTitle": {"description": "Settings, Account: switch for the fingerprint, face or passcode check at launch"},
+  "accountLockSubtitle": "With this phone's fingerprint, face or passcode",
+  "@accountLockSubtitle": {"description": "Settings, Account: what the launch check uses"},
+  "accountLockReason": "Confirm it's you to change this",
+  "@accountLockReason": {"description": "The phone’s own prompt when the launch check is switched on or off"},
+  "accountLockUnchanged": "Nothing changed, because your phone didn't confirm it's you.",
+  "@accountLockUnchanged": {"description": "Snackbar when the launch check was not switched because the prompt was cancelled or failed"},
+  "permManage": "Default and saved rules",
+  "@permManage": {"description": "Permission mode sheet: opens Settings, Permissions"},
+  "knowledgeDocumentDeleted": "Document deleted",
+  "@knowledgeDocumentDeleted": {"description": "Snackbar with Undo after a document is deleted"},
+  "chatOpensInCode": "Code",
+  "@chatOpensInCode": {"description": "Chats list and menu: screen-reader name of the icon on a chat that opens in Code"},
+  "settingsVersionUnknown": "Built from source",
+  "@settingsVersionUnknown": {"description": "Help: shown as the version of a build without a release number"},
+  "engineerCloudReadNotice": "Read the cloud notice",
+  "@engineerCloudReadNotice": {"description": "New build: opens the notice to accept before a cloud build can run"}
 }

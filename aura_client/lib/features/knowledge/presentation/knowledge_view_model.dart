@@ -143,6 +143,9 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     }
   }
 
+  /// Whether the server holds what was sent: it was stored, or it already had the same text.
+  static bool _held(KnowledgeIngestResult result) => const {null, '', 'unchanged_content'}.contains(result.skippedReason);
+
   @override
   KnowledgeUiState build() {
     // The list belongs to one scope. Switching team rebuilds it, and sign-out invalidates it
@@ -183,7 +186,8 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
     }
   }
 
-  Future<void> ingest({
+  /// Whether the server now holds the text (or already did): what was typed can go.
+  Future<bool> ingest({
     required String title,
     required String content,
     String? documentId,
@@ -199,22 +203,24 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
           documentId: documentId,
           idempotencyKey: pending.key,
         );
-    if (!_current(generation)) return;
+    if (!_current(generation)) return result.ok;
     _pendingIngest = !result.ok && result.retryWithSameKey ? pending : null;
     if (!result.ok) {
       state = state.copyWith(
         ingestMessage: _failureMessage(result, pdf: false),
         ingestError: true,
       );
-      return;
+      return false;
     }
     if (_reportSaved(result, pdf: false)) await refresh();
+    return _held(result);
   }
 
   /// Uploads a file: a PDF or, by extension, a Markdown, text or HTML file (the server chooses the
   /// parser from [filename], and a name with no extension is a PDF). Named `uploadPdf` for its
   /// first use; messages say "PDF" only for a PDF.
-  Future<void> uploadPdf({
+  /// Whether the server now holds it, as [ingest] says.
+  Future<bool> uploadPdf({
     required String title,
     required List<int> bytes,
     String filename = 'document.pdf',
@@ -228,16 +234,17 @@ class KnowledgeViewModel extends Notifier<KnowledgeUiState> {
           filename: filename,
           idempotencyKey: pending.key,
         );
-    if (!_current(generation)) return;
+    if (!_current(generation)) return result.ok;
     _pendingUpload = !result.ok && result.retryWithSameKey ? pending : null;
     if (!result.ok) {
       state = state.copyWith(
         ingestMessage: _failureMessage(result, pdf: pdf),
         ingestError: true,
       );
-      return;
+      return false;
     }
     if (_reportSaved(result, pdf: pdf)) await refresh();
+    return _held(result);
   }
 
   Future<void> search(String query) async {

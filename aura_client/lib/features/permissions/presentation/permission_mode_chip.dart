@@ -5,8 +5,11 @@
 // All three are hidden while the server has not said it supports permissions (an older server
 // answers 404, offline answers nothing): the chat then behaves exactly as before.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -163,6 +166,22 @@ class PermissionModeSheet extends ConsumerWidget {
                 },
                 note: allowed.contains(mode) ? null : l10n.permModeProTeam,
                 palette: palette,
+              ),
+            // Where the default and the "Always allow" rules saved from an approval card are kept.
+            // The desktop IDE has them in its own Settings.
+            if (!isDesktopIde && GoRouter.maybeOf(context) != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('permission-mode-manage'),
+                  onPressed: () {
+                    final router = GoRouter.of(context);
+                    Navigator.of(context).pop();
+                    unawaited(router.push(Uri(path: '/permissions', queryParameters: {'session': conversationId}).toString()));
+                  },
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: Text(l10n.permManage),
+                ),
               ),
           ],
         ),

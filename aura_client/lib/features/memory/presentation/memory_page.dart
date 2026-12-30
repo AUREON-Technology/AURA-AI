@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/features/chat/data/memory_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -27,6 +28,9 @@ class MemoryPage extends ConsumerWidget {
       }
     });
     final state = ref.watch(memoryViewModelProvider);
+    // One waiting out its Undo is already gone from the list.
+    final leaving = ref.watch(undoableDeletesProvider);
+    final visible = [for (final m in state.visible) if (!leaving.contains(memoryUndoKey(m.id))) m];
     final palette = AuraPalette.of(context);
 
     return Scaffold(
@@ -84,7 +88,7 @@ class MemoryPage extends ConsumerWidget {
           const SizedBox(height: AuraSpacing.md),
           // Above the list when there is one, so a failed refresh is said
           // even while older memories are still on screen.
-          if (!state.loading && state.error != null && state.visible.isNotEmpty)
+          if (!state.loading && state.error != null && visible.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.lg),
               child: AuraFailureView(
@@ -97,13 +101,13 @@ class MemoryPage extends ConsumerWidget {
           Expanded(
             child: state.loading
                 ? const Center(child: CircularProgressIndicator())
-                : state.error != null && state.visible.isEmpty
+                : state.error != null && visible.isEmpty
                     ? AuraFailureView(
                         failure: AuraFailure.from(state.error),
                         showDetail: false,
                         onRetry: () => ref.read(memoryViewModelProvider.notifier).refresh(),
                       )
-                    : state.visible.isEmpty
+                    : visible.isEmpty
                     ? AuraEmptyState(
                         icon: Icons.psychology_outlined,
                         title: context.l10n.memoryEmptyTitle,
@@ -116,11 +120,11 @@ class MemoryPage extends ConsumerWidget {
                           AuraSpacing.lg,
                           88,
                         ),
-                        itemCount: state.visible.length,
+                        itemCount: visible.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(height: AuraSpacing.sm),
                         itemBuilder: (context, index) {
-                          final item = state.visible[index];
+                          final item = visible[index];
                           return AuraCard(
                             child: ListTile(
                               contentPadding: EdgeInsets.zero,
@@ -147,26 +151,32 @@ class MemoryPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _remove(BuildContext context, WidgetRef ref, String id) async {
-    try {
-      final confirmed = await ref.read(memoryViewModelProvider.notifier).remove(id);
-      if (!context.mounted) return;
-      AuraSnackbar.show(
-        context,
-        message: confirmed
-            ? context.l10n.memoryForgotten
-            : context.l10n.memoryForgottenLocally,
-        kind: confirmed ? AuraSnackbarKind.success : AuraSnackbarKind.info,
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      final failure = AuraFailure.from(e);
-      AuraSnackbar.show(
-        context,
-        message: context.l10n.memoryForgetFailed(failure.message),
-        kind: AuraSnackbarKind.error,
-      );
-    }
+  /// Hidden at once and forgotten when the Undo window closes, as a task or a chat is (F-34): one
+  /// tap used to forget it for good. How it went is said then, where it did not simply work.
+  void _remove(BuildContext context, WidgetRef ref, String id) {
+    final memory = ref.read(memoryViewModelProvider.notifier);
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final palette = AuraPalette.of(context);
+    deleteWithUndo(
+      context,
+      ref,
+      key: memoryUndoKey(id),
+      message: l10n.memoryForgotten,
+      commit: () async {
+        try {
+          if (await memory.remove(id)) return;
+          AuraSnackbar.showOn(messenger, palette: palette, message: l10n.memoryForgottenLocally);
+        } catch (e) {
+          AuraSnackbar.showOn(
+            messenger,
+            palette: palette,
+            message: l10n.memoryForgetFailed(AuraFailure.from(e).message),
+            kind: AuraSnackbarKind.error,
+          );
+        }
+      },
+    );
   }
 
   Future<void> _showAdd(BuildContext context, WidgetRef ref) async {

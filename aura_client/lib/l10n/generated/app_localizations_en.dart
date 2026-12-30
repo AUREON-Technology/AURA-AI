@@ -454,8 +454,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'AURA uploads unsynced changes first when it can reach the server, then clears its data from this device. Changes it cannot upload are lost.';
 
   @override
-  String get loginBiometricReason =>
-      'Authenticate to unlock your AURA AI profile';
+  String get loginBiometricReason => 'Confirm it\'s you to open AURA';
 
   @override
   String get loginTagline => 'Personal AI Operating System';
@@ -486,7 +485,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginGoogleBrowser => 'Sign in with Google (browser)';
 
   @override
-  String get loginUnlockBiometrics => 'Unlock with biometrics';
+  String get loginUnlockBiometrics => 'Unlock AURA';
 
   @override
   String get loginShowDeveloperPanel => 'Developer / offline access';
@@ -529,15 +528,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatLoadEarlier => 'Load earlier messages';
-
-  @override
-  String get captureTitle => 'Ask Copilot';
-
-  @override
-  String get captureHint => 'Capture a thought, task, or question…';
-
-  @override
-  String get captureSend => 'Send to Copilot';
 
   @override
   String get chatToggleKnowledge => 'Knowledge';
@@ -652,7 +642,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Note something to do and when it is due';
 
   @override
-  String get chatSuggestTaskPrompt => 'Remind me to call the bank on Thursday';
+  String get chatSuggestTaskPrompt => 'Add a task: call the bank on Thursday';
 
   @override
   String get chatSuggestWriteTitle => 'Draft a Message';
@@ -3477,9 +3467,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get coreBackendEnvironmentDevelopment => 'Development';
 
   @override
-  String get coreAskCopilotTooltip => 'Ask Copilot';
-
-  @override
   String get coreDesktopSignInBrowserFailed =>
       'Could not open the system browser.';
 
@@ -3763,9 +3750,6 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get coreSyncReview => 'Review';
 
   @override
   String get coreHostdNotRunning => 'aura_hostd is not running.';
@@ -8284,13 +8268,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerRcDisconnected => 'Disconnected';
 
   @override
-  String get engineerRcCommandsAlwaysAsk =>
-      'Commands always ask you first, on the phone.';
-
-  @override
-  String get engineerRcAutoApprove => 'Auto-approve file edits';
-
-  @override
   String get engineerRcOldServer =>
       'This server cannot list your computers yet.';
 
@@ -10272,12 +10249,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codeSearchProjects => 'Search projects';
 
   @override
-  String get codeApprovalsSection => 'Approvals';
-
-  @override
-  String get codeAskBeforeCommands => 'Ask before running commands';
-
-  @override
   String get codePairNewDesktop => 'Pair a new desktop';
 
   @override
@@ -10300,9 +10271,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get codePairServerProblem =>
       'The server could not approve this computer right now. Try again in a moment.';
-
-  @override
-  String get codeAutoApproveBody => 'Aura edits files without asking.';
 
   @override
   String get codeCopyPairCode => 'Copy code';
@@ -10663,7 +10631,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codeActivityBackground => 'Background';
 
   @override
-  String get settingsAccountSubtitle => 'Profile, sign-in, delete account';
+  String get settingsAccountSubtitle =>
+      'Profile, sign-in, permissions, delete account';
 
   @override
   String get settingsGroupWorkspace => 'Workspace and plan';
@@ -10690,7 +10659,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsGroupHelpSubtitle =>
-      'Feedback, AURA status, terms, privacy';
+      'Feedback, AURA status, version, terms, privacy';
 
   @override
   String get settingsCodeNotifications => 'Notifications and quiet hours';
@@ -12733,4 +12702,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get codeWorking => 'Working on it…';
+
+  @override
+  String get pendingActionsTaskNoReminder =>
+      'It goes to Tasks. AURA can\'t send a reminder yet.';
+
+  @override
+  String get pendingActionsTasksSaved =>
+      'Saved to Tasks. AURA can\'t send a reminder yet.';
+
+  @override
+  String get newProjectRunsNowhere =>
+      'A build has nowhere to run yet. Connect a computer to start one.';
+
+  @override
+  String get accountLockTitle => 'Ask who it is when AURA opens';
+
+  @override
+  String get accountLockSubtitle =>
+      'With this phone\'s fingerprint, face or passcode';
+
+  @override
+  String get accountLockReason => 'Confirm it\'s you to change this';
+
+  @override
+  String get accountLockUnchanged =>
+      'Nothing changed, because your phone didn\'t confirm it\'s you.';
+
+  @override
+  String get permManage => 'Default and saved rules';
+
+  @override
+  String get knowledgeDocumentDeleted => 'Document deleted';
+
+  @override
+  String get chatOpensInCode => 'Code';
+
+  @override
+  String get settingsVersionUnknown => 'Built from source';
+
+  @override
+  String get engineerCloudReadNotice => 'Read the cloud notice';
 }

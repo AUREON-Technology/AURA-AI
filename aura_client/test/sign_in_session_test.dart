@@ -2,7 +2,8 @@
 ///
 /// * A device with no biometric enrolled had to sign in with Google on every launch, although a
 ///   valid refresh token was on disk: the saved session was only ever resumed after a
-///   fingerprint or face check. It is now resumed directly when there is nothing to prompt for.
+///   fingerprint or face check. It is now resumed directly, unless the person switched the check
+///   on in Settings > Account (2026-12-30).
 /// * Google sign-in "succeeded" without asking the backend, so an account the backend refuses
 ///   got in on a session nothing could renew. The exchange now runs at sign-in.
 /// * A refresh token left by an earlier session survived a sign-in as a different account, so
@@ -18,11 +19,13 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/config/backend_url_provider.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
+import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/login_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -50,17 +53,15 @@ class _LocalBackend extends BackendUrlNotifier {
 }
 
 class _FakeLocalAuth implements LocalAuthentication {
-  _FakeLocalAuth({required this.enrolled});
+  _FakeLocalAuth({this.supported = true, this.confirms = false});
 
-  final bool enrolled;
+  final bool supported;
+  bool confirms;
+  bool passcodeAllowed = false;
   int prompts = 0;
 
   @override
-  Future<bool> get canCheckBiometrics async => true;
-
-  @override
-  Future<List<BiometricType>> getAvailableBiometrics() async =>
-      enrolled ? const [BiometricType.fingerprint] : const [];
+  Future<bool> isDeviceSupported() async => supported;
 
   @override
   Future<bool> authenticate({
@@ -69,7 +70,8 @@ class _FakeLocalAuth implements LocalAuthentication {
     AuthenticationOptions options = const AuthenticationOptions(),
   }) async {
     prompts++;
-    return false;
+    passcodeAllowed = !options.biometricOnly;
+    return confirms;
   }
 
   @override
@@ -97,28 +99,28 @@ class _Expired extends SessionExpiredNotifier {
 
 void main() {
   group('cachedSessionUnlock', () {
-    test('resumes directly when no biometric is enrolled', () {
+    test('resumes directly while the check is off', () {
       expect(
-        cachedSessionUnlock(hasCachedSession: true, sessionExpired: false, biometricsEnrolled: false),
+        cachedSessionUnlock(hasCachedSession: true, sessionExpired: false, lockOn: false),
         CachedSessionUnlock.direct,
       );
     });
 
-    test('asks for a biometric first when one is enrolled', () {
+    test('asks first once the person switched the check on', () {
       expect(
-        cachedSessionUnlock(hasCachedSession: true, sessionExpired: false, biometricsEnrolled: true),
-        CachedSessionUnlock.biometric,
+        cachedSessionUnlock(hasCachedSession: true, sessionExpired: false, lockOn: true),
+        CachedSessionUnlock.locked,
       );
     });
 
     test('does nothing without a saved session, or right after the server ended it', () {
-      for (final enrolled in [true, false]) {
+      for (final lockOn in [true, false]) {
         expect(
-          cachedSessionUnlock(hasCachedSession: false, sessionExpired: false, biometricsEnrolled: enrolled),
+          cachedSessionUnlock(hasCachedSession: false, sessionExpired: false, lockOn: lockOn),
           CachedSessionUnlock.none,
         );
         expect(
-          cachedSessionUnlock(hasCachedSession: true, sessionExpired: true, biometricsEnrolled: enrolled),
+          cachedSessionUnlock(hasCachedSession: true, sessionExpired: true, lockOn: lockOn),
           CachedSessionUnlock.none,
         );
       }
@@ -128,11 +130,14 @@ void main() {
   group('LoginPage on open', () {
     Future<(_SavedSession, _FakeLocalAuth)> open(
       WidgetTester tester, {
-      required bool enrolled,
+      bool locked = false,
+      bool supported = true,
+      bool confirms = false,
       bool expired = false,
     }) async {
+      FlutterSecureStorage.setMockInitialValues({if (locked) kAppLockKey: 'on'});
       final auth = _SavedSession();
-      final localAuth = _FakeLocalAuth(enrolled: enrolled);
+      final localAuth = _FakeLocalAuth(supported: supported, confirms: confirms);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -148,25 +153,42 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
       return (auth, localAuth);
     }
 
-    testWidgets('resumes the saved session when no biometric is enrolled', (tester) async {
-      final (auth, localAuth) = await open(tester, enrolled: false);
+    testWidgets('resumes the saved session with no prompt: the check is off until it is switched on', (tester) async {
+      final (auth, localAuth) = await open(tester);
+      expect(auth.resumed, 1);
+      expect(localAuth.prompts, 0);
+      expect(find.byIcon(Icons.fingerprint), findsNothing);
+    });
+
+    testWidgets('switched on, it asks first and offers to ask again', (tester) async {
+      final (auth, localAuth) = await open(tester, locked: true);
+      expect(localAuth.prompts, 1);
+      expect(localAuth.passcodeAllowed, isTrue, reason: 'a phone with only a passcode can answer too');
+      expect(auth.resumed, 0, reason: 'the fake prompt fails, so nothing is resumed');
+      localAuth.confirms = true;
+      await tester.ensureVisible(find.byIcon(Icons.fingerprint));
+      await tester.tap(find.byIcon(Icons.fingerprint));
+      await tester.pumpAndSettle();
+      expect(auth.resumed, 1);
+    });
+
+    testWidgets('confirmed at launch, it resumes', (tester) async {
+      final (auth, _) = await open(tester, locked: true, confirms: true);
+      expect(auth.resumed, 1);
+    });
+
+    testWidgets('a phone with nothing to ask with is not shut out', (tester) async {
+      final (auth, localAuth) = await open(tester, locked: true, supported: false);
       expect(auth.resumed, 1);
       expect(localAuth.prompts, 0);
     });
 
-    testWidgets('prompts for a biometric when one is enrolled', (tester) async {
-      final (auth, localAuth) = await open(tester, enrolled: true);
-      expect(localAuth.prompts, 1);
-      expect(auth.resumed, 0, reason: 'the fake prompt fails, so nothing is resumed');
-    });
-
     testWidgets('resumes nothing after the server ended the session', (tester) async {
-      final (auth, localAuth) = await open(tester, enrolled: false, expired: true);
+      final (auth, localAuth) = await open(tester, expired: true);
       expect(auth.resumed, 0);
       expect(localAuth.prompts, 0);
     });

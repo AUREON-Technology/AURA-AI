@@ -1,5 +1,6 @@
-// The shell's "Ask Copilot" button sat over the last row of 25 pages (Sign out on the profile page
-// among them). It is shown on Inbox, Plan and the Settings menu, which leave room for it.
+// The shell drew an "Ask Copilot" button over the last row of 25 pages, later of three. It sent what
+// was typed once for each time the app was started and after that lost it, so it is gone
+// (docs/plans/simpler-app-screens_plan.md, finding 2): New chat is in the menu.
 
 import 'package:aura_client/core/database/database.dart' show ChatConversation;
 import 'package:aura_client/core/design_system/design_system.dart';
@@ -12,8 +13,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-
-final _en = lookupAppLocalizations(const Locale('en'));
 
 Widget _app(String start) => ProviderScope(
       overrides: [
@@ -44,34 +43,16 @@ Widget _app(String start) => ProviderScope(
     );
 
 void main() {
-  test('Ask Copilot belongs to Inbox, Plan and the Settings menu only', () {
-    for (final path in ['/inbox', '/planner', '/settings', '/you']) {
-      expect(ShellLayout.showsAskCopilot(path), isTrue, reason: path);
-    }
-    for (final path in ['/profile', '/appearance', '/plan', '/knowledge', '/memory', '/library', '/life/tasks',
-        '/chat', '/engineer-history', '/settings/account']) {
-      expect(ShellLayout.showsAskCopilot(path), isFalse, reason: path);
-    }
-  });
-
   for (final width in [400.0, 1200.0]) {
-    testWidgets('Ask Copilot is on the menu pages and off the pages inside them ($width px)', (tester) async {
+    testWidgets('no page has a floating button of the shell ($width px)', (tester) async {
       tester.view.physicalSize = Size(width, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
-      for (final (path, shown) in [
-        ('/inbox', true),
-        ('/planner', true),
-        ('/settings', true),
-        ('/profile', false),
-        ('/knowledge', false),
-        ('/memory', false),
-        ('/custom-agents', false),
-        ('/life', false),
-      ]) {
+      for (final path in ['/inbox', '/planner', '/settings', '/profile', '/knowledge', '/memory']) {
         await tester.pumpWidget(_app(path));
         await tester.pumpAndSettle();
-        expect(find.byTooltip(_en.coreAskCopilotTooltip), shown ? findsOneWidget : findsNothing, reason: path);
+        expect(find.text('$path body'), findsOneWidget);
+        expect(find.byType(FloatingActionButton), findsNothing, reason: path);
         await tester.pumpWidget(const SizedBox());
       }
     });

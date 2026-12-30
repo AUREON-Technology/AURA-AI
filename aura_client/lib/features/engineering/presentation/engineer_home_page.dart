@@ -290,9 +290,7 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
       );
     }
     final sessionsAsync = ref.watch(engineerHomeSessionsProvider);
-    final builds = groupProjects(ref.watch(agentTasksProvider).asData?.value ?? const <AgentTask>[])
-        .where((b) => b.inProgress)
-        .toList();
+    final builds = groupProjects(ref.watch(agentTasksProvider).asData?.value ?? const <AgentTask>[]);
     final query = _search.text.trim().toLowerCase();
     bool matches(String text) => query.isEmpty || text.toLowerCase().contains(query);
 
@@ -306,7 +304,10 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
             s.status != EngineerSessionStatus.needsApproval && s.status != EngineerSessionStatus.running)
         .toList();
     final archived = found.where((s) => s.archived).toList();
-    final shownBuilds = builds.where((b) => matches(b.goal)).toList();
+    final foundBuilds = builds.where((b) => matches(b.goal)).toList();
+    final shownBuilds = foundBuilds.where((b) => b.inProgress).toList();
+    // A finished build stays in the list, where its result is: it used to vanish when it was done.
+    final finishedBuilds = foundBuilds.where((b) => !b.inProgress).toList();
     bool waits(AgentProject b) => const {'awaiting_approval', 'plan_ready'}.contains(b.latest.status);
 
     // What needs the person comes first, then what is running.
@@ -317,8 +318,14 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
       for (final b in shownBuilds.where((b) => !waits(b))) _buildCard(b),
     ];
 
+    // Sessions and finished builds together, newest first.
+    final earlierCards = <({DateTime at, Widget card})>[
+      for (final s in earlier) (at: s.updatedAt, card: _sessionCard(s)),
+      for (final b in finishedBuilds) (at: b.latest.createdAt, card: _buildCard(b)),
+    ]..sort((a, b) => b.at.compareTo(a.at));
+
     final nothing = all.isEmpty && builds.isEmpty;
-    final noMatch = !nothing && active.isEmpty && earlier.isEmpty && (!_showArchived || archived.isEmpty);
+    final noMatch = !nothing && active.isEmpty && earlierCards.isEmpty && (!_showArchived || archived.isEmpty);
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -376,9 +383,9 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
               ),
             ),
           if (active.isNotEmpty) ...[AuraSectionHeader(title: l10n.engineerSectionActive, overline: true), ...active],
-          if (earlier.isNotEmpty) ...[
+          if (earlierCards.isNotEmpty) ...[
             AuraSectionHeader(title: l10n.engineerSectionEarlier, overline: true),
-            for (final s in earlier) _sessionCard(s),
+            for (final e in earlierCards) e.card,
           ],
           if (all.any((s) => s.archived)) ...[
             Align(

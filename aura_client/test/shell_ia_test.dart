@@ -5,6 +5,7 @@ import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/core/database/database.dart' show ChatConversation;
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/presentation/open_conversation.dart';
 import 'package:aura_client/features/inbox/data/inbox_items.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
@@ -45,6 +46,7 @@ Widget _app(GoRouter router, {int waiting = 0}) => ProviderScope(
         conversationsStreamProvider.overrideWith((ref) => Stream.value(const ['s1'])),
         conversationTitlesProvider.overrideWith((ref) => Stream.value(const {'s1': 'First chat'})),
         conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
+        codeConversationIdsProvider.overrideWithValue(const {}),
         authProvider.overrideWith(_SignedIn.new),
         // The Inbox count on the menu reads the held approvals (chats and the server); none here.
         inboxBadgeCountProvider.overrideWithValue(waiting),

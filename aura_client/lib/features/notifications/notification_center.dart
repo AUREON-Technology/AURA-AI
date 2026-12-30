@@ -15,7 +15,7 @@ import '../../core/notifications/push_token_source.dart' show PushOpen;
 import '../../core/platform/aura_platform.dart';
 import '../../core/routing/router.dart' show isReachableRoute;
 import '../../l10n/l10n.dart';
-import '../chat/data/chat_repository.dart';
+import '../chat/presentation/open_conversation.dart';
 import '../workspaces/data/workspace_models.dart' show formatEgp;
 import 'notifications_client.dart';
 
@@ -117,7 +117,8 @@ class AppNotification {
         alertRoute('approval_needed'),
       'plan_ready' || 'task_finished' || 'chat_reply' || 'session_finished' || 'session_failed' => alertRoute(n.kind),
       'run_failed' => params['status'] == 'auto_paused' ? alertRoute('agent_paused') : '/engineer-runs',
-      'usage_limit_reached' => '/usage',
+      // The page with what is left today and this month, not the cost of each model (`/usage`).
+      'usage_limit_reached' => '/analytics',
       'price_change' || 'payment_received' || 'renewal_due' || 'payment_past_due' => '/plan',
       'membership_ended' => '/engineer-tasks',
       _ => null,
@@ -138,7 +139,9 @@ class AppNotification {
     );
   }
 
+  /// A device event worth a line, or null. An answer the person stopped is not a failure.
   static AppNotification? fromTelemetry(TelemetryLog log) {
+    if (log.eventType == 'interrupted' && log.errorMessage == 'stopped_by_user') return null;
     if (log.eventType == 'failover') {
       return AppNotification(
         id: log.id,
@@ -164,13 +167,17 @@ class AppNotification {
   }
 }
 
-/// The device's own events (AI failovers, request errors) and the server inbox, newest first.
-/// The server inbox is optional: with it unreachable or empty, this is the device's list alone.
+/// The server inbox, newest first; on the desktop IDE also the device's own events (AI failovers,
+/// request errors), which are a developer's news. On a phone or the web they are not: an answer the
+/// person stopped, or one another model gave, was listed there as "Request failed".
 final notificationsProvider = StreamProvider.autoDispose<List<AppNotification>>(
   (ref) {
     final db = ref.watch(databaseProvider);
     final server = ref.watch(serverInboxProvider).value ?? ServerInbox.empty;
     final fromServer = server.items.map(AppNotification.fromServerNotification);
+    if (!isDesktopIde) {
+      return Stream.value(fromServer.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
+    }
     return db.watchTelemetry().map(
       (logs) =>
           [
@@ -394,10 +401,9 @@ class NotificationTile extends ConsumerWidget {
   /// Audit C5: an approval notification opens the chat it is about, where the waiting approval is
   /// shown (on this device or, raised elsewhere, as the server's banner).
   void _open(BuildContext context, WidgetRef ref, String conversationId) {
-    ref.read(activeConversationIdProvider.notifier).setSession(conversationId);
-    final router = GoRouter.maybeOf(context);
-    if (inSheet) Navigator.of(context).maybePop();
-    if (!isDesktopIde) router?.go('/chat');
+    // Close the notification sheet, then open the chat.
+    if (inSheet) Navigator.of(context).pop();
+    openConversation(context, ref, conversationId);
   }
 
   /// Tapping a server notification marks that one read on the server. Best effort: offline, the
@@ -434,6 +440,7 @@ class NotificationTile extends ConsumerWidget {
     }
     final conversationId = item.conversationId;
     if (conversationId == null) return tile;
+    ref.watch(codeConversationIdsProvider); // Read by openConversation when it is tapped.
     return InkWell(
       key: ValueKey('notification-open-${item.id}'),
       onTap: () {
