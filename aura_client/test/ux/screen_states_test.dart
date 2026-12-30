@@ -480,8 +480,8 @@ void main() {
       await tester.tap(find.text(l10n.onboardingNext));
       await tester.pumpAndSettle();
       expect(tester.getSemantics(dots), isSemantics(label: 'Page 3 of 3'));
-      for (final label in [l10n.sideMenuChats, l10n.sideMenuCode, l10n.sideMenuTasks, l10n.settingsPageTitle]) {
-        expect(l10n.onboardingTourTitle, contains(label));
+      for (final label in [l10n.sideMenuCode, l10n.sideMenuTasks, l10n.sideMenuLibrary]) {
+        expect(l10n.onboardingTourBody, contains(label));
       }
       for (final gone in ['Today', 'Life Hub', 'You']) {
         expect(l10n.onboardingTourTitle, isNot(contains(gone)));
