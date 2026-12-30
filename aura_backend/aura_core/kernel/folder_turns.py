@@ -12,6 +12,7 @@ from dataclasses import replace
 from typing import Any, Mapping, Sequence
 
 from ..domain.caller_context import CallerContext, split_context_text
+from ..domain.delivery import SERVER_PLACES
 from ..domain.folder import LOOK_TOOL, FolderLook, folder_block, look_from, look_of_held_plan, shown_folder
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
@@ -54,6 +55,8 @@ class FolderTurnsMixin:
         """The folder this turn works in, or ``None``: only the Engineer's turns have the tools for one."""
         if not request.use_tools or not shown_folder(request.workspace_root):
             return None
+        if self.place_of(request) in SERVER_PLACES:
+            return None  # sent to GitHub or the cloud, so the folder is not where it works
         agent = self._resolve_agent(request)
         if agent is None or "engineer" not in (agent.id, self._base_agent_id(request, agent)):
             return None

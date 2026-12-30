@@ -415,6 +415,11 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         #: nothing: every call still goes through the person's own GitHub connection. Absent: as
         #: before (the call's own repo, else the server default).
         repo: str | None = Field(default=None, max_length=201, pattern=REPO_PATTERN)
+        #: Where the person chose for this turn to work: ``github`` (GitHub's files, branches and pull
+        #: requests, nothing run) or ``desktop`` (their connected computer, refused when none is). A
+        #: cloud session's turn is known by its session and always works in the cloud. Absent: a
+        #: connected computer first, then the sandbox, as before.
+        place: Literal["github", "desktop"] | None = None
         #: Desktop IDE only: this turn relays a message sent from the phone over that Remote Control
         #: link. It runs with the remote origin (the phone's rules: held side effects on this
         #: computer, the daemon's Remote Control switch and approvals), whatever the token says.
@@ -1058,6 +1063,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
             workspace_root=payload.workspace_root,
             chat_repo=repo or payload.repo,
             code_session=in_code_session,
+            place="cloud" if in_code_session else payload.place,
             host_device_id=payload.host_device_id,
             # WP8: from the token's signed claim, never from the request body -- except that a
             # relayed phone message (`remote_link_id`) narrows it to "remote".

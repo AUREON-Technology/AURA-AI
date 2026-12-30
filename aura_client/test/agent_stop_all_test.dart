@@ -8,7 +8,7 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/engineering/data/run_history_repository.dart';
-import 'package:aura_client/features/engineering/presentation/run_history_page.dart';
+import 'package:aura_client/features/engineering/presentation/stop_everything.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:aura_client/l10n/generated/app_localizations_en.dart';
@@ -75,23 +75,7 @@ class _Repo extends RunHistoryRepository {
   _Repo(this.gateway) : super(_NoApi());
 
   final _Gateway gateway;
-  int searches = 0;
   int stops = 0;
-
-  @override
-  Future<RunSearchResult> search({
-    String query = '',
-    String? status,
-    int limit = 30,
-  }) async {
-    searches++;
-    return const RunSearchResult(
-      query: '',
-      totalMatches: 0,
-      runs: [],
-      goalTextSearchable: false,
-    );
-  }
 
   @override
   Future<StopAllResult> stopAll() async {
@@ -173,9 +157,11 @@ void main() {
   });
 
   late _Repo repo;
+  bool? asked;
 
   Future<void> pump(WidgetTester tester, _Gateway gateway) async {
     repo = _Repo(gateway);
+    asked = null;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [runHistoryRepositoryProvider.overrideWithValue(repo)],
@@ -187,7 +173,15 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const RunHistoryPage(),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => TextButton(
+                key: const ValueKey('stop-all-button'),
+                onPressed: () async => asked = await stopEverything(context, ref),
+                child: const Text('stop'),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -201,14 +195,15 @@ void main() {
     await pump(tester, gateway);
     await tester.tap(find.byKey(const ValueKey('stop-all-button')));
     await tester.pumpAndSettle();
-    expect(find.text(AppLocalizationsEn().agentStopAllTitle), findsWidgets);
+    expect(find.text(AppLocalizationsEn().codeStopEverything), findsWidgets);
     await tester.tap(find.text(AppLocalizationsEn().cancel));
     await tester.pumpAndSettle();
     expect(repo.stops, 0);
+    expect(asked, isFalse, reason: 'the page has nothing to load again');
   });
 
   testWidgets(
-    'confirming stops, says how many turns and sessions, and refreshes the list',
+    'confirming stops, says how many turns and sessions, and has the list loaded again',
     (tester) async {
       final gateway = _Gateway();
       await pump(tester, gateway);
@@ -221,12 +216,7 @@ void main() {
         find.text(AppLocalizationsEn().agentStopAllDone(2, 1)),
         findsOneWidget,
       );
-      expect(
-        repo.searches,
-        greaterThan(1),
-        reason:
-            'the run list is reloaded so the stopped runs show their new state',
-      );
+      expect(asked, isTrue, reason: 'the list is loaded again, so what was stopped shows its new state');
     },
   );
 
@@ -263,7 +253,7 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text(AppLocalizationsEn().agentStopAllNothing), findsNothing);
       // ENG-C07: the design system's snackbar, in its error colours, not a bare SnackBar.
-      final context = tester.element(find.byType(RunHistoryPage));
+      final context = tester.element(find.byKey(const ValueKey('stop-all-button')));
       final snack = tester.widget<SnackBar>(find.byType(SnackBar));
       expect(snack.backgroundColor, AuraPalette.of(context).danger);
       expect(snack.behavior, SnackBarBehavior.floating);

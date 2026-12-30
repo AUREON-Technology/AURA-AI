@@ -39,6 +39,17 @@ import 'queued_message_bar.dart';
 import 'voice_recorder_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+/// What the box shows where it starts something new: its own hint, [controls] (where the work goes)
+/// in the place of the model, and [add] in the place of the + menu when given. It has no permission
+/// row and no live voice: those belong to a chat that is open.
+class ComposerStart {
+  const ComposerStart({required this.hint, required this.controls, this.add});
+
+  final String hint;
+  final Widget controls;
+  final Widget? add;
+}
+
 class ChatComposer extends ConsumerStatefulWidget {
   final TextEditingController controller;
   final bool isMobile;
@@ -63,6 +74,8 @@ class ChatComposer extends ConsumerStatefulWidget {
     this.pill = false,
     this.focusNode,
     this.alwaysShowSettings = false,
+    this.start,
+    this.place,
     @visibleForTesting this.isWeb = kIsWeb,
   });
 
@@ -88,6 +101,12 @@ class ChatComposer extends ConsumerStatefulWidget {
   /// screen, whose box has the model in it and the rest behind +; on in the desktop AI panel, which
   /// is too narrow for that and works on code, where the tools switch and the plan belong.
   final bool alwaysShowSettings;
+
+  /// Set where the box starts something new instead of writing to an open chat (the Code page).
+  final ComposerStart? start;
+
+  /// Where the session works, first in the line under the box; in the Code look only.
+  final Widget? place;
 
   /// Whether this is the browser build, where Enter's meaning follows the input mode.
   final bool isWeb;
@@ -200,38 +219,41 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
           icon: Icons.checklist,
           run: () => showChatPlanSheet(context, id),
         ),
-      if (vision != null && vision.canAttach && !imagesFull)
+      if (vision != null && vision.canAttach && !imagesFull && widget.start?.add == null)
         ChatSlashCommand(
           keyword: 'image',
           label: l10n.chatAttachImage,
           icon: Icons.image_outlined,
           run: () => attachChatImages(context, ref, id, vision, pickFiles: AttachImageButton.platformPick),
         ),
-      ChatSlashCommand(
-        keyword: 'document',
-        label: l10n.chatAttachDocument,
-        icon: Icons.note_add_outlined,
-        run: () => _documentButton.currentState?.attach(),
-      ),
+      if (widget.start?.add == null)
+        ChatSlashCommand(
+          keyword: 'document',
+          label: l10n.chatAttachDocument,
+          icon: Icons.note_add_outlined,
+          run: () => _documentButton.currentState?.attach(),
+        ),
       ChatSlashCommand(
         keyword: 'model',
         label: l10n.chatSlashModel,
         icon: Icons.memory,
         run: () => showChatModelSheet(context, id, coding: widget.agentId == kEngineerAgentId),
       ),
-      if (!widget.engineerStyle && !widget.alwaysShowSettings)
+      if (!widget.engineerStyle && !widget.alwaysShowSettings && widget.start == null)
         ChatSlashCommand(
           keyword: 'sources',
           label: l10n.chatSlashSources,
           icon: Icons.tune,
           run: () => _addMenu.currentState?.open(),
         ),
-      ChatSlashCommand(
-        keyword: 'repo',
-        label: l10n.chatSlashRepo,
-        icon: Icons.folder_outlined,
-        run: () => showChatRepoSheet(context, id),
-      ),
+      // The box that starts something new has the repository in it.
+      if (widget.start == null)
+        ChatSlashCommand(
+          keyword: 'repo',
+          label: l10n.chatSlashRepo,
+          icon: Icons.folder_outlined,
+          run: () => showChatRepoSheet(context, id),
+        ),
       ChatSlashCommand(
         keyword: 'shortcuts',
         label: l10n.shortcutsTitle,
@@ -402,7 +424,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
         _onTurnEnded();
       }
     });
-    final (personaLabel, _) = personaDisplay(widget.agentId);
+    // In Code the person writes to AURA; which agent answers is not theirs to know.
+    final personaLabel = widget.engineerStyle ? context.l10n.appName : personaDisplay(widget.agentId).$1;
     if (kIsWeb) InputModeTracker.instance.ensureStarted();
 
     // Rebuilds when the input mode flips (a finger after a mouse, or a physical key seen), since
@@ -437,7 +460,9 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
     final fieldEnabled = widget.enabled && queued == null && (!locked || isStreaming);
 
     final String hint;
-    if (queued != null) {
+    if (widget.start case final start?) {
+      hint = start.hint;
+    } else if (queued != null) {
       hint = l10n.chatQueuedFieldHint;
     } else if (isStreaming && widget.enabled) {
       // On a phone the long hint wrapped over four lines in the narrow field while a reply ran.
@@ -508,6 +533,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
           if (ref.watch(pendingChatImagesProvider(id)).isNotEmpty) const SizedBox(height: AuraSpacing.sm),
           // ADR-085: "Running on your approval" while a turn runs in a mode other than Ask first,
           // then the chat's permission mode. Both take no room on a server without permissions.
+          if (widget.start == null) ...[
           PermissionRunningBanner(conversationId: id),
           PermissionComposerRow(
             conversationId: id,
@@ -516,6 +542,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
             // not the usual one.
             always: isDesktopIde || widget.alwaysShowSettings || widget.agentId == kEngineerAgentId,
           ),
+          ],
           _PillFrame(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -571,16 +598,16 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                   compact: widget.isMobile,
                   child: Row(
                     children: [
-                      ChatAddMenu(
+                      widget.start?.add ?? ChatAddMenu(
                         key: _addMenu,
                         conversationId: id,
                         enabled: !locked,
                         documentKey: _documentButton,
                         onCreateImage: _startImageRequest,
-                        withSources: !widget.alwaysShowSettings,
+                        withSources: !widget.alwaysShowSettings && widget.start == null,
                       ),
                       Expanded(
-                        child: widget.alwaysShowSettings
+                        child: widget.start?.controls ?? (widget.alwaysShowSettings
                             ? const SizedBox.shrink()
                             : Align(
                                 alignment: AlignmentDirectional.centerStart,
@@ -590,7 +617,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
                                   inBox: true,
                                   coding: widget.agentId == kEngineerAgentId,
                                 ),
-                              ),
+                              )),
                       ),
                       ..._boxEnd(
                         context,
@@ -646,7 +673,7 @@ extension on _ChatComposerState {
         builder: (context, value, _) {
           final hasText = value.text.trim().isNotEmpty;
           final empty = !hasText && !hasImages;
-          final live = empty && isNativePhone() && voice.live;
+          final live = empty && isNativePhone() && voice.live && widget.start == null;
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -713,6 +740,7 @@ extension on _ChatComposerState {
         conversationId: id,
         enabled: !locked,
         remoteComputer: widget.remoteComputer,
+        place: widget.place,
         meter: ContextMeterButton(conversationId: id, newChat: false),
       ),
       safeArea: false,

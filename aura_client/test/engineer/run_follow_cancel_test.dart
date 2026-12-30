@@ -12,7 +12,7 @@ import 'dart:convert';
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
-import 'package:aura_client/features/engineering/presentation/run_history_page.dart';
+import 'package:aura_client/features/engineering/presentation/run_timeline_sheet.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -401,91 +401,6 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.byKey(const ValueKey('run-cancel')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
-    });
-  });
-
-  group('runs by day', () {
-    MockClient gateway({bool empty = false}) => MockClient((request) async {
-          if (request.url.path == '/api/v3/agents/runs/search') {
-            return http.Response(
-              jsonEncode({
-                'query': '',
-                'total_matches': 0,
-                'runs': [],
-                'search_scope': {'goal_text_searchable': false, 'note': ''},
-              }),
-              200,
-            );
-          }
-          if (request.url.path == '/api/v3/agents/runs/timeline') {
-            return http.Response(
-              jsonEncode({
-                'days': empty
-                    ? []
-                    : [
-                        {
-                          'date': '2026-11-20',
-                          'runs': 2,
-                          'by_status': {'completed': 1, 'failed': 1},
-                          'tool_calls': 7,
-                          'tool_calls_ok': 6,
-                          'elapsed_s': 30.0,
-                          'tokens_used': 1200,
-                          'items': [
-                            {'id': 'r-a', 'agent': 'engineer', 'status': 'completed', 'created_at': '2026-11-20T10:00:00Z', 'elapsed_s': 10.0, 'goal_preview': 'add a health check'},
-                            {'id': 'r-b', 'agent': 'engineer', 'status': 'failed', 'created_at': '2026-11-20T09:00:00Z', 'elapsed_s': 20.0},
-                          ],
-                        },
-                      ],
-                'totals': {'runs': empty ? 0 : 2},
-              }),
-              200,
-            );
-          }
-          if (request.url.path == '/api/v3/agents/runs/r-a') {
-            return http.Response(jsonEncode({..._run('r-a', 'completed'), 'steps': [_step(1)]}), 200);
-          }
-          return http.Response('{}', 404);
-        });
-
-    testWidgets('the switch shows each day with its counts, and a run opens its timeline', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('run-days')), findsNothing, reason: 'the list is the default view');
-
-      await tester.tap(find.text('By day'));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const ValueKey('run-day-2026-11-20')), findsOneWidget);
-      expect(find.text('2 runs · 7 tool calls · 1200 tokens'), findsOneWidget);
-      expect(find.text('Completed 1 · Failed 1'), findsOneWidget);
-      expect(find.text('add a health check'), findsOneWidget);
-      expect(find.byKey(const ValueKey('run-search-button')), findsNothing, reason: 'search belongs to the list view');
-
-      await tester.tap(find.byKey(const ValueKey('run-day-item-r-a')));
-      await tester.pumpAndSettle();
-      expect(find.text('Run timeline'), findsOneWidget);
-      expect(find.byKey(const ValueKey('run-step-1')), findsOneWidget);
-    });
-
-    testWidgets('no runs in the window is an empty state, not an error', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway(empty: true)));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('By day'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('run-days-empty')), findsOneWidget);
-      expect(find.text('No runs in the last 14 days'), findsOneWidget);
-    });
-
-    testWidgets('switching back to Runs returns to the search list', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('By day'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Runs'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('run-search-button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('run-days')), findsNothing);
     });
   });
 }

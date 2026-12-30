@@ -8,10 +8,12 @@ import 'package:aura_client/core/markdown/math_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:aura_client/core/ai/chat_repo_choice.dart' show repoShortName;
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'package:aura_client/features/chat/data/server_approvals.dart' show serverApprovalExpiriesProvider;
@@ -19,8 +21,10 @@ import 'package:aura_client/features/chat/data/turn_meta.dart' show PendingToolC
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart' show HeadlinedCall;
 
 import '../data/agent_task_repository.dart';
+import 'engineer_composer.dart';
 import 'engineer_consent_sheet.dart';
 import 'engineer_drafts.dart';
+import 'engineer_session_header.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 
 /// "Stop this task?", asked before any cancel -- from the task's own page and from its row in the
@@ -264,7 +268,12 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
                 icon: const Icon(Icons.close),
                 onPressed: widget.onClose,
               ),
-        title: Text(l10n.agentTaskDetailTitle),
+        // The header of every code session: its name, and under it how it stands and where it works.
+        centerTitle: true,
+        title: switch (taskAsync.value) {
+          final task? => _title(context, task),
+          null => Text(l10n.agentTaskDetailTitle),
+        },
       ),
       body: taskAsync.when(
         // The poll re-reads the task: keep the page (an awaiting-approval task's held-call cards
@@ -283,7 +292,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
                 title: l10n.agentTaskNotFoundTitle,
                 message: l10n.agentTaskNotFoundMessage,
                 actionLabel: MaterialLocalizations.of(context).backButtonTooltip,
-                onAction: () => context.canPop() ? context.pop() : context.go('/engineer-tasks'),
+                onAction: () => context.canPop() ? context.pop() : context.go(isDesktopIde ? '/engineer-tasks' : '/engineer-history'),
               )
             : AuraFailureView(
                 failure: AuraFailure.from(error),
@@ -293,7 +302,43 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
     );
   }
 
-  Widget _body(BuildContext context, AgentTask task) {
+  Widget _title(BuildContext context, AgentTask task) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    final repo = task.delivery?['repo']?.toString();
+    final place = switch (task.delivery?['target']) {
+      'github' => l10n.codePlaceGithub,
+      'desktop' => l10n.engineerComputerUnnamed,
+      'cloud' => l10n.codePlaceCloud,
+      _ => null,
+    };
+    // The word says how it stands; its colour only repeats it. Read out when it changes.
+    return Semantics(
+      liveRegion: true,
+      child: EngineerSessionTitle(
+        title: task.goal.split('\n').first,
+        status: agentTaskStatusLabel(l10n, task.status),
+        statusKey: const ValueKey('agent-task-status'),
+        statusColor: switch (task.status) {
+          'failed' => palette.danger,
+          'succeeded' || 'plan_approved' => palette.success,
+          'plan_ready' || 'awaiting_approval' => palette.warning,
+          'queued' || 'running' => palette.brandOnSurfaceText,
+          _ => palette.textSecondary,
+        },
+        project: [if (repo != null) repoShortName(repo), ?place].join(' · '),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, AgentTask task) => Column(
+        children: [
+          Expanded(child: _conversation(context, task)),
+          ?_composer(context, task),
+        ],
+      );
+
+  Widget _conversation(BuildContext context, AgentTask task) {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     return RefreshIndicator(
@@ -304,9 +349,7 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         children: [
           // A follow-up turn shows what was said before it, oldest first, like a chat.
           if (task.isFollowUp) _EarlierTurns(task: task),
-          _StatusChip(task: task),
-          const SizedBox(height: AuraSpacing.sm),
-          Text(task.goal, style: text.titleMedium),
+          _Bubble.person(text: task.goal),
           if (task.delivery != null) ...[
             const SizedBox(height: AuraSpacing.sm),
             _DeliveryLine(delivery: task.delivery!),
@@ -352,62 +395,39 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
           if (task.deliveryMode != null && task.persona == 'engineer') ..._deliverySteps(context, task),
           if (task.prUrl != null || task.artifact != null || (task.deliveryMode == 'folder' && task.status == 'succeeded'))
             ..._result(context, task),
-          if (const {'queued', 'running', 'awaiting_approval'}.contains(task.status)) ...[
-            const SizedBox(height: AuraSpacing.lg),
-            AuraButton(
-              key: const ValueKey('agent-task-stop'),
-              label: context.l10n.agentTaskStopTask,
-              icon: Icons.stop_circle_outlined,
-              variant: AuraButtonVariant.ghost,
-              onPressed: _busy ? null : _stop,
-            ),
-          ],
-          ..._chatBox(context, task),
         ],
       ),
     );
   }
 
-  /// The message box under an Engineer turn: once the turn has ended the person can answer it,
-  /// and the Engineer carries on in the same build. While it runs, a line says when they can.
-  List<Widget> _chatBox(BuildContext context, AgentTask task) {
+  /// The server's limit on a follow-up (`FollowUpRequest.message`).
+  static const _maxMessage = 8000;
+
+  /// The message box, as in every other code session. While the work goes on it holds Stop; once a
+  /// turn has ended the person can answer it, and AURA carries on in the same work. Null where there
+  /// is nothing to stop or answer: a plan is answered with its own buttons.
+  Widget? _composer(BuildContext context, AgentTask task) {
     final l10n = context.l10n;
-    final palette = AuraPalette.of(context);
-    final note = Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary);
-    if (task.persona == 'analyst') return const [];
-    if (task.isActive || task.status == 'awaiting_approval') {
-      return [
-        const SizedBox(height: AuraSpacing.md),
-        Text(l10n.agentTaskChatWaitNote, key: const ValueKey('agent-task-chat-wait'), style: note),
-      ];
-    }
-    if (!task.acceptsFollowUp) return const [];
-    return [
-      const SizedBox(height: AuraSpacing.lg),
-      AuraSectionHeader(title: l10n.agentTaskChatHeading),
-      Text(l10n.agentTaskChatNote, style: note),
-      const SizedBox(height: AuraSpacing.sm),
-      AuraTextField(
-        key: const ValueKey('agent-task-chat-field'),
+    final active = const {'queued', 'running', 'awaiting_approval'}.contains(task.status);
+    if (!active && (task.persona == 'analyst' || !task.acceptsFollowUp)) return null;
+    final tooLong = _message.text.length > _maxMessage;
+    return AuraReadableWidth(
+      child: EngineerComposer(
         controller: _message,
-        hintText: l10n.agentTaskChatHint,
+        hintText: active ? l10n.agentTaskChatWaitNote : l10n.agentTaskChatHint,
+        enabled: !active,
+        fieldKey: const ValueKey('agent-task-chat-field'),
+        sendKey: const ValueKey('agent-task-chat-send'),
+        sendTooltip: l10n.agentTaskChatSend,
+        stopKey: const ValueKey('agent-task-stop'),
+        stopTooltip: l10n.agentTaskStopTask,
+        onStop: active ? (_busy ? () {} : _stop) : null,
         maxLines: 4,
-        // The server's limit (FollowUpRequest.message).
-        maxLength: 8000,
+        footer: tooLong ? l10n.newProjectTooLong(_maxMessage) : null,
         onChanged: (_) => setState(() => _messageKey = null),
+        onSend: _busy || tooLong || _message.text.trim().isEmpty ? null : _sendMessage,
       ),
-      const SizedBox(height: AuraSpacing.xs),
-      Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: AuraButton(
-          key: const ValueKey('agent-task-chat-send'),
-          label: l10n.agentTaskChatSend,
-          icon: Icons.send_outlined,
-          loading: _busy,
-          onPressed: _busy || _message.text.trim().isEmpty ? null : _sendMessage,
-        ),
-      ),
-    ];
+    );
   }
 
   // -- held calls (D-7: each confirmed on its own) ------------------------------------------
@@ -774,41 +794,6 @@ class _AgentTaskDetailPageState extends ConsumerState<AgentTaskDetailPage> {
         ),
       ],
     ];
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.task});
-
-  final AgentTask task;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final word = agentTaskStatusLabel(context.l10n, task.status);
-    final (icon, color) = switch (task.status) {
-      'failed' => (Icons.error_outline, palette.danger),
-      'succeeded' || 'plan_approved' => (Icons.check_circle_outline, palette.success),
-      'plan_ready' || 'awaiting_approval' => (Icons.rate_review_outlined, palette.warning),
-      'queued' || 'running' => (Icons.schedule, palette.textSecondary),
-      _ => (Icons.circle_outlined, palette.textSecondary),
-    };
-    // Colour is never the only signal: the icon and the word say the same thing.
-    return Semantics(
-      label: word,
-      liveRegion: true,
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: AuraSpacing.xs),
-          Text(
-            word,
-            key: const ValueKey('agent-task-status'),
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
-          ),
-        ],
-      ),
-    );
   }
 }
 

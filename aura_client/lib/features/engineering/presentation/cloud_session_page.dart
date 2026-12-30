@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:aura_client/core/ai/chat_repo_choice.dart' show repoShortName;
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
@@ -667,6 +668,11 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
     };
   }
 
+  /// Whether the copy of the repository needs a card. One that is there, or was never asked for, does
+  /// not: starting it is in the menu.
+  bool _cloneSaysSomething(CloudClone? clone) =>
+      _cloneUnavailable || _cloneLost || _cloneNotice != null || (clone != null && !clone.isReady);
+
   Widget _cloneCard(CloudClone? clone) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
@@ -686,28 +692,24 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           if (clone.percent != null) Text(l10n.cloudClonePercent(clone.percent!), key: const ValueKey('cloud-clone-percent'), style: small),
         ],
       );
-    } else if (clone != null && clone.isReady) {
-      body = Row(children: [
-        Icon(Icons.check_circle_outline, size: 18, color: palette.success),
-        const SizedBox(width: AuraSpacing.sm),
-        Expanded(child: Text(l10n.cloudCloneReady, key: const ValueKey('cloud-clone-ready'))),
-      ]);
     } else {
       final failed = clone != null && clone.isFailed;
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            failed ? _cloneFailureText(clone) : l10n.cloudCloneNone,
-            key: ValueKey(failed ? 'cloud-clone-failed' : 'cloud-clone-none'),
-            style: failed ? TextStyle(color: palette.danger) : small,
-          ),
-          const SizedBox(height: AuraSpacing.sm),
+          if (failed) ...[
+            Text(
+              _cloneFailureText(clone),
+              key: const ValueKey('cloud-clone-failed'),
+              style: TextStyle(color: palette.danger),
+            ),
+            const SizedBox(height: AuraSpacing.sm),
+          ],
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: AuraButton(
-              key: ValueKey(failed ? 'cloud-clone-retry' : 'cloud-clone-start'),
-              label: failed ? l10n.retry : l10n.cloudCloneStart,
+              key: const ValueKey('cloud-clone-retry'),
+              label: l10n.retry,
               variant: AuraButtonVariant.secondary,
               onPressed: _cloneBusy ? null : _startClone,
             ),
@@ -807,7 +809,10 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
           status: status == null ? null : _statusText(status),
           statusColor: status == null ? null : _statusColor(palette, status),
           statusKey: const ValueKey('cloud-status'),
-          project: record?.title.isNotEmpty == true ? record!.repo : null,
+          project: [
+            if (record?.title.isNotEmpty == true) repoShortName(record!.repo),
+            l10n.codePlaceCloud,
+          ].join(' · '),
         ),
         actions: [
           if (record != null)
@@ -818,6 +823,10 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
                 // cloud-sessions plan's.
                 if (value == 'files') {
                   unawaited(context.push('/engineer-cloud-files/${Uri.encodeComponent(widget.sessionId)}'));
+                  return;
+                }
+                if (value == 'copy') {
+                  await _startClone();
                   return;
                 }
                 final nav = Navigator.of(context);
@@ -834,6 +843,8 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
               },
               itemBuilder: (_) => [
                 PopupMenuItem(value: 'files', child: Text(l10n.engineerChangedFilesTitle)),
+                if (clone == null && !_cloneUnavailable && !_cloneBusy && !record.archived)
+                  PopupMenuItem(key: const ValueKey('cloud-clone-start'), value: 'copy', child: Text(l10n.cloudCloneStart)),
                 PopupMenuItem(value: 'archive', child: Text(l10n.engineerCloudArchive)),
                 PopupMenuItem(value: 'delete', child: Text(l10n.engineerCloudDelete)),
               ],
@@ -850,7 +861,8 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
                     controller: _scroll,
                     padding: const EdgeInsets.all(AuraSpacing.lg),
                     children: [
-                      if (record != null && !record.archived)
+                      // Only while there is something to say: a copy that runs, failed or was lost sight of.
+                      if (record != null && !record.archived && _cloneSaysSomething(clone))
                         Padding(
                           padding: const EdgeInsets.only(bottom: AuraSpacing.md),
                           child: _cloneCard(clone),

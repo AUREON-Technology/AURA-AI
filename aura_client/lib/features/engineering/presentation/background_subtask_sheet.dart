@@ -1,15 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
-import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/background_subtasks_repository.dart';
@@ -28,180 +25,6 @@ String backgroundSubtaskStatusLabel(AppLocalizations l10n, BackgroundSubtask tas
     'interrupted' => l10n.bgTaskStatusInterrupted,
     _ => task.status,
   };
-}
-
-/// The work the assistant handed to another agent to finish in the background (ADR-040): what is
-/// running, what finished, and a way to open one or stop it. Reached from the Engineer menu.
-///
-/// Off by default on the server; where it is off the page says so (an empty state, not an error).
-/// While something is running and the page is on screen the list is read again every few seconds;
-/// when nothing is running, or the page is closed, nothing polls.
-class BackgroundSubtasksPage extends ConsumerStatefulWidget {
-  const BackgroundSubtasksPage({
-    super.key,
-    @visibleForTesting this.isWeb = kIsWeb,
-    @visibleForTesting this.pollEvery = kBackgroundSubtaskPollEvery,
-  });
-
-  final bool isWeb;
-  final Duration pollEvery;
-
-  @override
-  ConsumerState<BackgroundSubtasksPage> createState() => _BackgroundSubtasksPageState();
-}
-
-class _BackgroundSubtasksPageState extends ConsumerState<BackgroundSubtasksPage> {
-  Timer? _timer;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  /// One read is pending at a time: a timer is armed only after an answer says something is still
-  /// running, so a slow server is never asked faster than it answers.
-  void _schedule(BackgroundSubtasks tasks) {
-    _timer?.cancel();
-    if (!tasks.hasActive) return;
-    _timer = Timer(widget.pollEvery, () {
-      if (mounted) ref.invalidate(backgroundSubtasksProvider);
-    });
-  }
-
-  Future<void> _refresh() => ref.refresh(backgroundSubtasksProvider.future);
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    final async = ref.watch(backgroundSubtasksProvider);
-    // Re-arm on every answer (and keep the previous one while the next loads).
-    ref.listen(backgroundSubtasksProvider, (_, next) {
-      final value = next.value;
-      if (value != null) _schedule(value);
-    });
-
-    return Scaffold(
-      backgroundColor: palette.background,
-      appBar: AppBar(
-        backgroundColor: palette.background,
-        title: Text(l10n.engineerMenuBackgroundTasks),
-        actions: [AuraRefreshAction(isWeb: widget.isWeb, onRefresh: _refresh)],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          key: const ValueKey('bg-tasks-list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AuraSpacing.md),
-          children: [
-            async.when(
-              skipLoadingOnReload: true,
-              data: (tasks) {
-                if (!tasks.available) {
-                  return AuraEmptyState(
-                    key: const ValueKey('bg-tasks-unavailable'),
-                    icon: Icons.layers_clear_outlined,
-                    title: l10n.bgTasksUnavailableTitle,
-                    message: l10n.bgTasksUnavailableMessage,
-                  );
-                }
-                if (tasks.tasks.isEmpty) {
-                  return AuraEmptyState(
-                    key: const ValueKey('bg-tasks-empty'),
-                    icon: Icons.layers_outlined,
-                    title: l10n.bgTasksEmptyTitle,
-                    message: l10n.bgTasksEmptyMessage,
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.bgTasksIntro,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
-                    ),
-                    const SizedBox(height: AuraSpacing.md),
-                    for (final task in tasks.tasks)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-                        child: BackgroundSubtaskTile(
-                          task: task,
-                          onTap: () => showBackgroundSubtask(context, task, pollEvery: widget.pollEvery),
-                        ),
-                      ),
-                  ],
-                );
-              },
-              loading: () => const Padding(
-                padding: EdgeInsets.symmetric(vertical: AuraSpacing.xl),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-              error: (err, _) => AuraFailureView(
-                failure: AuraFailure.from(err),
-                onRetry: () => ref.invalidate(backgroundSubtasksProvider),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One task in the list: the agent, what it was asked, and where it stands in words and an icon
-/// (never colour alone).
-class BackgroundSubtaskTile extends StatelessWidget {
-  const BackgroundSubtaskTile({super.key, required this.task, this.onTap});
-
-  final BackgroundSubtask task;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    final word = backgroundSubtaskStatusLabel(l10n, task);
-    final (icon, color) = _statusLook(palette, task);
-    final when = task.createdAt;
-    return AuraCard(
-      key: ValueKey('bg-task-${task.id}'),
-      onTap: onTap,
-      semanticLabel: '${task.agent}, $word',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: color),
-          const SizedBox(width: AuraSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  task.subtask.isEmpty ? task.agent : task.subtask,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: directionOfText(task.subtask),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    l10n.bgTaskAgent(task.agent),
-                    if (when != null) DateFormat.MMMd().add_jm().format(when),
-                  ].join(' · '),
-                  style: TextStyle(fontSize: 12, color: palette.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AuraSpacing.sm),
-          Text(word, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
-        ],
-      ),
-    );
-  }
 }
 
 (IconData, Color) _statusLook(AuraPalette palette, BackgroundSubtask task) {

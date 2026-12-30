@@ -12,9 +12,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../features/auth/presentation/auth_provider.dart';
 import '../../features/chat/data/chat_repository.dart' show activeConversationIdProvider;
+import '../../features/inbox/presentation/inbox_page.dart' show InboxPage;
 import '../../features/notifications/notifications_client.dart';
 import '../config/app_links.dart' show desktopSignInPath;
 import '../network/aura_api_error.dart';
+import '../platform/aura_platform.dart';
 import '../routing/router.dart';
 import 'push_registration.dart';
 import 'push_token_source.dart';
@@ -139,14 +141,17 @@ String? routeForPush(PushOpen open) => switch (open.type) {
       // A held task names itself: the tap opens the task that needs the answer, not the chat
       // session it ran in. A held chat turn carries no task id and still opens its session.
       'approval_needed' when open.taskId.isNotEmpty => _taskRoute(open),
-      // An unattended run waits in the list of runs; it has no session page.
-      'approval_needed' when open.sessionKind == 'agent_run' => '/engineer-runs',
+      // An unattended run has no session page: what waits for the person is in Notifications.
+      'approval_needed' when open.sessionKind == 'agent_run' => InboxPage.path,
       'session_finished' || 'session_failed' || 'chat_reply' || 'approval_needed' => _sessionRoute(open),
-      'plan_ready' || 'task_finished' => open.taskId.isEmpty ? '/engineer-tasks' : _taskRoute(open),
+      'plan_ready' || 'task_finished' => open.taskId.isEmpty ? _listRoute : _taskRoute(open),
       'agent_paused' => '/custom-agents',
       'test' => '/engineer-notifications',
       _ => null,
     };
+
+/// The list of builds: Code's own, except in the desktop app, which has its page.
+String get _listRoute => isDesktopIde ? '/engineer-tasks' : '/engineer-history';
 
 String _taskRoute(PushOpen open) => '/engineer-tasks/${Uri.encodeComponent(open.taskId)}';
 

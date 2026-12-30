@@ -34,6 +34,7 @@ import secrets
 import threading
 from typing import Any
 
+from ..domain.delivery import PLACE_KEY
 from ..domain.errors import ToolExecutionError
 from ..domain.tools import ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
@@ -320,6 +321,8 @@ async def _run_in_sandbox(
         task_kwargs["workspace_root"] = meta["workspace_root"]
     if meta.get("origin"):
         task_kwargs["origin"] = meta["origin"]
+    if meta.get(PLACE_KEY):
+        task_kwargs["place"] = meta[PLACE_KEY]
 
     handle = None
     try:

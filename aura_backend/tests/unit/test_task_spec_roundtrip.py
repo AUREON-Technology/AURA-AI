@@ -73,6 +73,7 @@ NON_DEFAULTS = {
     "desktop_task_isolation": True,
     "workspace_root": "/work/app",
     "chat_repo": "acme/app",
+    "place": "github",
     "origin": "phone",
     "caller_context": (CallerContext.of(id="c1", text="a document", source="upload"),),
     "preferred_language": "ar",

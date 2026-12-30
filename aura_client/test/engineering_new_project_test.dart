@@ -14,6 +14,7 @@ import 'package:aura_client/features/engineering/data/agent_task_repository.dart
 import 'package:aura_client/features/engineering/data/cloud_execution.dart';
 import 'package:aura_client/features/engineering/data/github_integration_repository.dart';
 import 'package:aura_client/features/engineering/presentation/new_project_page.dart';
+import 'package:aura_client/features/engineering/presentation/task_files.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

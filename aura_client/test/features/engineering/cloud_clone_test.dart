@@ -248,26 +248,44 @@ void main() {
       await tester.pump();
     }
 
+    /// "Copy repository" is in the menu: work starts without a copy, so nothing asks for one.
+    Future<void> menu(WidgetTester tester) async {
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> start(WidgetTester tester) async {
+      await menu(tester);
+      await tester.tap(find.byKey(const ValueKey('cloud-clone-start')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> noStartInMenu(WidgetTester tester) async {
+      await menu(tester);
+      expect(find.byKey(const ValueKey('cloud-clone-start')), findsNothing);
+      await tester.tapAt(const Offset(5, 500));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
     Future<void> close(WidgetTester tester) async {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(_poll * 3);
     }
 
-    testWidgets('no clone yet: says so and offers to copy; tapping starts it and follows it to ready', (tester) async {
+    testWidgets('no copy yet: no card; the menu starts one and follows it until it is ready', (tester) async {
       final sessions = _FakeSessions(record: record())
         ..startAnswers.add(_clone('queued'))
         ..statusAnswers.addAll([_clone('cloning', percent: 40), _clone('ready', percent: 100)]);
       await open(tester, sessions);
 
-      expect(find.text(_en.cloudCloneTitle), findsOneWidget);
-      expect(find.byKey(const ValueKey('cloud-clone-none')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cloud-clone-card')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('cloud-clone-start')));
-      await tester.pump();
-      await tester.pump();
+      await start(tester);
       expect(sessions.starts, ['s1']);
       expect(find.byKey(const ValueKey('cloud-clone-running')), findsOneWidget);
-      expect(find.byKey(const ValueKey('cloud-clone-start')), findsNothing, reason: 'no second start while one runs');
 
       await tester.pump(_poll);
       await tester.pump();
@@ -275,7 +293,7 @@ void main() {
 
       await tester.pump(_poll);
       await tester.pump();
-      expect(find.byKey(const ValueKey('cloud-clone-ready')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cloud-clone-card')), findsNothing, reason: 'a copy that is ready needs no words');
       final readsWhenReady = sessions.reads;
       await tester.pump(_poll * 5);
       expect(sessions.reads, readsWhenReady, reason: 'polling stops once it is ready');
@@ -287,23 +305,22 @@ void main() {
         ..statusAnswers.addAll([_clone('cloning', percent: 70), _clone('ready')]);
       await open(tester, sessions);
       expect(find.byKey(const ValueKey('cloud-clone-running')), findsOneWidget);
-      expect(find.byKey(const ValueKey('cloud-clone-start')), findsNothing);
 
       await tester.pump(_poll);
       await tester.pump();
       expect(find.text('70%'), findsOneWidget);
       await tester.pump(_poll);
       await tester.pump();
-      expect(find.byKey(const ValueKey('cloud-clone-ready')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cloud-clone-card')), findsNothing, reason: 'a copy that is ready needs no words');
       await close(tester);
     });
 
-    testWidgets('a copy that is ready is shown as ready, with no button and no polling', (tester) async {
+    testWidgets('a copy that is ready shows nothing, offers no second copy and is not polled', (tester) async {
       final sessions = _FakeSessions(record: record(clone: _clone('ready')))..statusAnswers.add(null);
       await open(tester, sessions);
       await tester.pump(_poll * 3);
-      expect(find.byKey(const ValueKey('cloud-clone-ready')), findsOneWidget);
-      expect(find.byKey(const ValueKey('cloud-clone-start')), findsNothing);
+      expect(find.byKey(const ValueKey('cloud-clone-card')), findsNothing, reason: 'a copy that is ready needs no words');
+      await noStartInMenu(tester);
       expect(sessions.reads, 0);
       await close(tester);
     });
@@ -335,10 +352,9 @@ void main() {
     testWidgets('the gate\'s refusal is said in its own words and the button stays', (tester) async {
       final sessions = _FakeSessions(record: record())..startAnswers.add(_error('github_not_connected', 409));
       await open(tester, sessions);
-      await tester.tap(find.byKey(const ValueKey('cloud-clone-start')));
-      await tester.pump();
-      await tester.pump();
+      await start(tester);
       expect(find.text(_en.engineerCloudReasonGithub), findsOneWidget);
+      await menu(tester);
       expect(find.byKey(const ValueKey('cloud-clone-start')), findsOneWidget);
       await close(tester);
     });
@@ -346,21 +362,18 @@ void main() {
     testWidgets('a server without cloning (404) says it is not available and offers no button', (tester) async {
       final sessions = _FakeSessions(record: record())..startAnswers.add(_error('not_found', 404));
       await open(tester, sessions);
-      await tester.tap(find.byKey(const ValueKey('cloud-clone-start')));
-      await tester.pump();
-      await tester.pump();
+      await start(tester);
       expect(find.byKey(const ValueKey('cloud-clone-unavailable')), findsOneWidget);
-      expect(find.byKey(const ValueKey('cloud-clone-start')), findsNothing);
+      await noStartInMenu(tester);
       await close(tester);
     });
 
     testWidgets('any other start failure is a plain sentence and the button stays', (tester) async {
       final sessions = _FakeSessions(record: record())..startAnswers.add(_error('internal', 500));
       await open(tester, sessions);
-      await tester.tap(find.byKey(const ValueKey('cloud-clone-start')));
-      await tester.pump();
-      await tester.pump();
+      await start(tester);
       expect(find.text(_en.cloudCloneStartFailed), findsOneWidget);
+      await menu(tester);
       expect(find.byKey(const ValueKey('cloud-clone-start')), findsOneWidget);
       await close(tester);
     });
@@ -380,7 +393,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('cloud-clone-recheck')));
       await tester.pump();
       await tester.pump();
-      expect(find.byKey(const ValueKey('cloud-clone-ready')), findsOneWidget);
+      expect(find.byKey(const ValueKey('cloud-clone-card')), findsNothing, reason: 'a copy that is ready needs no words');
       expect(find.byKey(const ValueKey('cloud-clone-lost')), findsNothing);
       await close(tester);
     });
@@ -406,11 +419,11 @@ void main() {
     });
 
     testWidgets('renders in Arabic', (tester) async {
-      final sessions = _FakeSessions(record: record());
+      final sessions = _FakeSessions(record: record(clone: _clone('failed', reason: 'clone_timeout')));
       await open(tester, sessions, locale: const Locale('ar'));
       final ar = lookupAppLocalizations(const Locale('ar'));
-      expect(find.text(ar.cloudCloneTitle), findsOneWidget);
-      expect(find.text(ar.cloudCloneStart), findsOneWidget);
+      expect(find.text(ar.cloudCloneFailedTimeout), findsOneWidget);
+      expect(find.text(ar.retry), findsOneWidget);
       await close(tester);
     });
   });

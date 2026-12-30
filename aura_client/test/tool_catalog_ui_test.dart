@@ -4,7 +4,6 @@
 // The fixture below is the shape `list_tools` in `aura_core/api/v3.py` returns (name, description,
 // category, side_effecting, requires_confirmation, a JSON-schema `parameters`), not an invented one.
 
-import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
 import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
@@ -13,8 +12,6 @@ import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart';
 import 'package:aura_client/features/chat/presentation/widgets/tool_call_chip.dart';
-import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
-import 'package:aura_client/features/engineering/presentation/engineer_activity_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -96,19 +93,6 @@ class _SeededPending extends PendingConfirmation {
   @override
   List<PendingToolCall> build() => _seed;
 }
-
-EngineerRun _run(String status, {String tool = 'run_command'}) => EngineerRun(
-      id: 'r-$status',
-      turnId: 't',
-      correlationId: 'c',
-      persona: 'engineer',
-      tool: tool,
-      callId: 'call',
-      status: status,
-      branch: 'feature/x',
-      createdAt: DateTime(2026, 11, 23, 10),
-      updatedAt: DateTime(2026, 11, 23, 10),
-    );
 
 void main() {
   group('ToolCatalog', () {
@@ -294,58 +278,6 @@ void main() {
       expect(find.text('docker_build'), findsOneWidget);
       expect(find.text('image_tag: myapp:dev'), findsOneWidget);
       expect(find.text('This action changes things outside the chat.'), findsNothing);
-    });
-  });
-
-  group('engineer activity: a failed run is red', () {
-    Future<AuraPalette> pumpPage(WidgetTester tester, List<EngineerRun> runs) async {
-      await tester.pumpWidget(_wrap(
-        const EngineerActivityPage(),
-        overrides: [
-          engineerRunsProvider.overrideWith((ref) async => runs),
-          engineerWorkspacesProvider.overrideWith((ref) async => EngineerWorkspaceList.empty),
-        ],
-      ));
-      await tester.pumpAndSettle();
-      return AuraPalette.of(tester.element(find.byType(EngineerActivityPage)));
-    }
-
-    testWidgets('the whole tile is tinted and outlined in the danger colour', (tester) async {
-      final palette = await pumpPage(tester, [_run('failed')]);
-      final box = tester.widget<Container>(find.byKey(const ValueKey('engineer-run-failed-card')));
-      final decoration = box.decoration! as BoxDecoration;
-      expect((decoration.border! as Border).top.color, palette.danger);
-      expect(decoration.color!.a, greaterThan(0));
-      expect(decoration.color!.toARGB32() & 0x00FFFFFF, palette.danger.toARGB32() & 0x00FFFFFF);
-    });
-
-    testWidgets('red is not the only signal: the tile says "failed" with an icon, and says it to a screen reader', (tester) async {
-      await pumpPage(tester, [_run('failed')]);
-      final label = tester.widget<Text>(find.byKey(const ValueKey('engineer-run-failed-label')));
-      expect(label.data, 'failed');
-      expect(find.byIcon(Icons.error_outline), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'Status: failed')), findsOneWidget);
-    });
-
-    testWidgets('a succeeded or pending run keeps the ordinary card', (tester) async {
-      await pumpPage(tester, [_run('succeeded'), _run('pending')]);
-      expect(find.byKey(const ValueKey('engineer-run-failed-card')), findsNothing);
-      expect(find.byKey(const ValueKey('engineer-run-failed-label')), findsNothing);
-      expect(find.byType(AuraCard), findsNWidgets(2));
-    });
-
-    testWidgets('only the failed one of a mixed list is red', (tester) async {
-      await pumpPage(tester, [_run('succeeded'), _run('failed'), _run('pending')]);
-      expect(find.byKey(const ValueKey('engineer-run-failed-card')), findsOneWidget);
-      expect(find.byType(AuraCard), findsNWidgets(2));
-    });
-
-    testWidgets('the detail sheet shows a failed status in red too', (tester) async {
-      final palette = await pumpPage(tester, [_run('failed')]);
-      await tester.tap(find.byKey(const ValueKey('engineer-run-failed-card')));
-      await tester.pumpAndSettle();
-      final status = tester.widget<Text>(find.text('Status: failed'));
-      expect(status.style!.color, palette.danger);
     });
   });
 }

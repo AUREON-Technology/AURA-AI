@@ -288,6 +288,7 @@ class SandboxRunner(Protocol):
         isolate: bool = False,
         workspace_root: str | None = None,
         host_device_id: str | None = None,
+        place: str | None = None,
     ) -> SandboxHandle:
         """``host_device_id`` names the paired computer the desktop app runs on (audit D1): a
         host-agent runner sends the task only to that computer, never to another one the person
@@ -301,6 +302,9 @@ class SandboxRunner(Protocol):
         and refuses otherwise; every other runner accepts and ignores it, because a path on the
         user's machine means nothing to a server-side checkout. Callers pass it only when they
         have one, so a runner written before this parameter existed keeps working unchanged.
+
+        ``place`` is where the person chose for the work to run (``domain/delivery.TARGETS``). Only a
+        runner that picks between a computer and the server acts on it; it is passed only when chosen.
 
         ``session_id``/``isolate`` are D8's per-task isolated-workspace request (Desktop IDE
         only): ``isolate=True`` asks the host-agent bridge's daemon to carve out a dedicated git

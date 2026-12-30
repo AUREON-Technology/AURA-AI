@@ -376,6 +376,8 @@ class AgentTaskRepository {
     String? priority,
     List<String> attachments = const [],
     Map<String, dynamic>? delivery,
+    String? workspaceRoot,
+    bool desktopTaskIsolation = false,
   }) async {
     final response = await _api.request(
       method: 'POST',
@@ -388,6 +390,9 @@ class AgentTaskRepository {
         'client_request_id': clientRequestId,
         if (attachments.isNotEmpty) 'attachments': attachments,
         'delivery': ?delivery,
+        // The folder on the person's computer the work goes to, in a worktree of its own.
+        'workspace_root': ?workspaceRoot,
+        if (desktopTaskIsolation) 'desktop_task_isolation': true,
       },
     );
     if (response.statusCode != 200 && response.statusCode != 202) {

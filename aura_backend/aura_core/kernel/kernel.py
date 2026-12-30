@@ -83,7 +83,7 @@ from ..domain.messages import Conversation, Message, Role
 from ..domain.text import fold_arabic, restates
 from ..domain.turn_runs import stopped_early_reason
 from ..domain.workspace_text import ScreenText, restore_markers
-from ..domain.delivery import chat_repo_note, delivery_note
+from ..domain.delivery import PLACE_KEY, SERVER_PLACES, TARGETS, chat_repo_note, delivery_note
 from ..domain.folder import FolderLook
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
@@ -347,6 +347,11 @@ class TurnRequest:
     #: The turn belongs to a cloud coding session, which the API layer looked up as the caller's own.
     #: Only there may a task be divided between agents for now (ADR-090).
     code_session: bool = False
+    #: Where the person chose for this turn to work: ``"github"`` (GitHub's own files, branches and
+    #: pull requests, nothing run), ``"cloud"`` (AURA's sandbox) or ``"desktop"`` (their computer).
+    #: The tools keep to it (:meth:`AuraKernel.place_of`). ``None``: not said, so a connected computer
+    #: comes first and the sandbox after it, as before.
+    place: str | None = None
     #: The paired computer the desktop app runs on (its daemon's device id, audit D1). Rides
     #: `ToolContext.metadata` to the sandbox runner, which sends the task to that computer only --
     #: never to another computer this person paired. `None` (phone, web, older apps): the most
@@ -3963,12 +3968,33 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
         owner = request.knowledge_owner
         return owner is not None and owner != request.user_id
 
-    async def hidden_tool_names(self, user_id: Any) -> frozenset[str]:
+    @staticmethod
+    def place_of(request: TurnRequest) -> str | None:
+        """Where this turn works, when that was chosen: the turn's own word, a cloud session (always
+        the cloud), or a build's delivery target. A connected computer used to win over all three, so
+        a build sent to the cloud, or a cloud session's turn, could run on the person's own machine."""
+        if request.place in TARGETS:
+            return request.place
+        if request.code_session:
+            return "cloud"
+        target = (request.delivery or {}).get("target")
+        return target if target in TARGETS else None
+
+    async def _works_on_desktop(self, request: TurnRequest) -> bool:
+        """What the model is told about the turn: its computer's tools, or the sandbox's."""
+        if self.place_of(request) in SERVER_PLACES:
+            return False
+        return await self._desktop_active(getattr(request, "user_id", None))
+
+    async def hidden_tool_names(self, user_id: Any, place: str | None = None) -> frozenset[str]:
         """Tools this deployment cannot run for ``user_id`` right now, which a turn never offers:
         sandbox-backed tools with no runner, desktop-only ones with no paired desktop (audit T-13).
         ``GET /tools`` asks the same question so it does not list what a turn would not offer
-        (audit AG-023)."""
-        if await self._desktop_active(user_id):
+        (audit AG-023). ``place`` is where the turn was asked to work ([place_of]): on GitHub alone
+        there is no checkout, so nothing that needs one is offered."""
+        if place == "github":
+            return self._REQUIRES_SANDBOX_OR_DESKTOP | self._DESKTOP_ONLY_UNAVAILABLE
+        if place not in SERVER_PLACES and await self._desktop_active(user_id):
             return self._DESKTOP_ONLY_UNAVAILABLE
         if self._deps.host_agent_registry is not None:
             return (
@@ -3997,7 +4023,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
             capabilities=request.capabilities,
             max_sensitivity=max_sensitivity if max_sensitivity is not None else ToolSensitivity.SYSTEM,
         )
-        unavailable = await self.hidden_tool_names(getattr(request, "user_id", None))
+        unavailable = await self.hidden_tool_names(getattr(request, "user_id", None), self.place_of(request))
         if unavailable:
             declarations = tuple(
                 d for d in declarations if d.get("name") not in unavailable
@@ -4439,6 +4465,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                 # ADR-063: which task this turn works for and where its code must go.
                 "task_id": request.task_id,
                 "delivery": dict(request.delivery) if request.delivery else None,
+                PLACE_KEY: self.place_of(request),
                 # Counts a delegated sub-turn's tokens against the same person's plan allowance.
                 "on_tokens": request.on_tokens,
                 "on_coding_tokens": request.on_coding_tokens,
@@ -4557,7 +4584,10 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
         """The held turn's origin, stored so its resume keeps it (a phone-started call approved at
         the desk still runs under the phone's rules). A store without the argument (an older
         double) is called as before."""
-        return {"origin": request.origin} if _accepts(self._confirmations.issue, "origin") else {}
+        held = {"origin": request.origin} if _accepts(self._confirmations.issue, "origin") else {}
+        if _accepts(self._confirmations.issue, "place"):
+            held["place"] = self.place_of(request)
+        return held
 
     def _hold_task(self, request: TurnRequest) -> dict[str, Any]:
         """The background task a hold belongs to, so its inbox row opens that task. A store without the
@@ -5198,6 +5228,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
             agent=resume.agent,
             workspace_root=resume.workspace_root,
             host_device_id=resume.host_device_id,
+            place=resume.place or request.place,
             # The held turn's own custom agent -- or none, when it ran as a built-in persona: the
             # resuming request does not get to add, drop or swap it (AG-022).
             custom_agent=resume.custom_agent,
@@ -5560,7 +5591,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
         # see that template's own two-branch body for why the distinction matters: a desktop
         # session and a Docker-only sandbox need different instructions for reading a file and
         # for whether `open_workspace` exists at all.
-        desktop_active = await self._desktop_active(getattr(request, "user_id", None))
+        desktop_active = await self._works_on_desktop(request)
         try:
             rendered = self._deps.prompts.render(
                 template_id,

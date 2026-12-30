@@ -22,8 +22,8 @@ import '../data/agent_task_repository.dart';
 import '../data/background_subtasks_repository.dart';
 import '../data/run_history_repository.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
-import 'background_subtasks_page.dart' show backgroundSubtaskStatusLabel, showBackgroundSubtask;
-import 'run_history_page.dart' show runStatusLabel, showRunTimeline;
+import 'background_subtask_sheet.dart' show backgroundSubtaskStatusLabel, showBackgroundSubtask;
+import 'run_timeline_sheet.dart' show runStatusLabel, showRunTimeline;
 
 /// The route of the page.
 const String kAgentActivityPath = '/engineer-agent-activity';

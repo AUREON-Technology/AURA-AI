@@ -2023,71 +2023,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineeringDesktopDaemonTooltip => 'الـ daemon بتاع الكمبيوتر';
 
   @override
-  String get engineeringNoRunsTitle => 'لسه المهندس ماعملش أي حاجة';
-
-  @override
-  String get engineeringNoRunsMessage =>
-      'اطلب من المهندس يفتح PR أو يشغّل أمر، وهيظهر هنا.';
-
-  @override
-  String get engineeringToolOpenedDraftPr => 'فتح PR مسودة';
-
-  @override
-  String get engineeringToolCommittedFiles => 'عمل Commit لملفات';
-
-  @override
-  String get engineeringToolCreatedBranch => 'عمل Branch جديد';
-
-  @override
-  String get engineeringToolWroteFile => 'كتب ملف';
-
-  @override
-  String get engineeringToolEditedFile => 'عدّل ملف';
-
-  @override
-  String get engineeringToolRanCommand => 'شغّل أمر';
-
-  @override
-  String get engineeringToolCommitted => 'عمل Commit';
-
-  @override
-  String get engineeringToolSwitchedBranch => 'غيّر الـ Branch';
-
-  @override
-  String get engineeringToolDiffedSandbox => 'عمل Diff للـ sandbox';
-
-  @override
-  String get engineeringRunStatusPending => 'مستني';
-
-  @override
-  String get engineeringRunStatusSucceeded => 'نجح';
-
-  @override
-  String get engineeringRunStatusFailed => 'فشل';
-
-  @override
-  String engineeringRunStatus(String status) {
-    return 'الحالة: $status';
-  }
-
-  @override
-  String engineeringRunBranch(String branch) {
-    return 'الـ Branch: $branch';
-  }
-
-  @override
-  String engineeringRunCommit(String sha) {
-    return 'الـ Commit: $sha';
-  }
-
-  @override
   String get engineeringCopyLink => 'انسخ اللينك';
 
   @override
   String get engineeringLinkCopied => 'اتنسخ اللينك';
-
-  @override
-  String get engineeringRunOutput => 'المخرجات';
 
   @override
   String get automationsTitle => 'أتمتة AURA';
@@ -4085,14 +4024,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerUnservableTitle =>
-      'المهندس لسه مش هيقدر يشتغل على السيرفر ده';
+      'AURA لسه مش هيقدر يشتغل على الكود على السيرفر ده';
 
   @override
-  String get engineerUnavailableTitle => 'المهندس مش متاح لحسابك';
+  String get engineerUnavailableTitle => 'الكود مش متاح لحسابك';
 
   @override
   String get engineerUnavailableMessage =>
-      'دورك أو خطة مساحة العمل بتاعتك مش شاملة المهندس. اسأل صاحب مساحة العمل أو المسؤول لو محتاجه.';
+      'دورك أو خطة مساحة العمل بتاعتك مش شاملة الشغل على الكود. اسأل صاحب مساحة العمل أو المسؤول لو محتاجه.';
 
   @override
   String get engineerUnavailableNotice =>
@@ -4967,7 +4906,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get gitInitBannerBody =>
-      'المهندس بيشتغل في نسخة لوحده من الفولدر علشان كل تغيير يتراجع ويتلغي لو حبيت، وده محتاج Git. ابدأ Git هنا علشان يقدر يشتغل.';
+      'AURA بيشتغل في نسخة لوحده من الفولدر علشان كل تغيير يتراجع ويتلغي لو حبيت، وده محتاج Git. ابدأ Git هنا علشان يقدر يشتغل.';
 
   @override
   String get gitInitButton => 'ابدأ Git هنا';
@@ -4996,7 +4935,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerDesktopNotGit =>
-      'الفولدر ده لسه مش ريبو Git — المهندس محتاج ده علشان يشتغل على نسخة لوحده.';
+      'الفولدر ده لسه مش ريبو Git. AURA محتاج ده علشان يشتغل على نسخة لوحده.';
 
   @override
   String get hostdCodeIsolationNeedsGit =>
@@ -5736,27 +5675,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskStatusCancelled => 'اتلغت';
 
   @override
-  String get runSearchTitle => 'سجل التشغيلات';
-
-  @override
-  String get runSearchHint => 'دوّر بالوكيل أو الحالة أو الأداة';
-
-  @override
-  String get runSearchButton => 'دوّر';
-
-  @override
-  String runSearchResults(int count) {
-    return '$count تشغيلة';
-  }
-
-  @override
-  String get runSearchEmpty => 'مفيش تشغيلات مطابقة';
-
-  @override
-  String get runSearchEmptyMessage =>
-      'جرّب كلمة تانية، أو امسح البحث عشان تشوف أحدث التشغيلات.';
-
-  @override
   String get runStatusFailed => 'فشلت';
 
   @override
@@ -5789,10 +5707,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String runTimelineIteration(int n) {
     return 'الدورة $n';
   }
-
-  @override
-  String get runRetentionNote =>
-      'تُحفظ سجلات المهام ٧ أيام، وسجل التشغيل ٩٠ يومًا.';
 
   @override
   String get runTimelineStepFailed => 'فشلت';
@@ -5862,13 +5776,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get webYouPaneMessage => 'اختار إعداد أو أداة من القايمة وهتتفتح هنا.';
 
   @override
-  String get webEngineerPaneTitle => 'اختار عملية';
-
-  @override
-  String get webEngineerPaneMessage =>
-      'اختار عملية من القايمة تشوف حالتها والفرع والمخرجات بتاعتها.';
-
-  @override
   String get chatConfirmDetails => 'التفاصيل';
 
   @override
@@ -5906,9 +5813,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatRiskLargeChange => 'تغيير كبير';
 
   @override
-  String get agentStopAllTitle => 'إيقاف كل نشاط الوكيل';
-
-  @override
   String get agentStopAllMessage =>
       'ده بيوقّف كل اللي الوكيل بتاعك بيعمله دلوقتي، على السيرفر وعلى جهازك المربوط. والمهام اللي في الطابور أو المجدولة أو المستنية موافقتك بتتلغي كمان. وأي حاجة خلصت قبل كده مش هتتلغي.';
 
@@ -5934,39 +5838,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentStopAllNothing => 'ماكانش في حاجة شغّالة.';
 
   @override
-  String get agentPauseTooltip => 'وقّف الوكيل مؤقتًا';
-
-  @override
-  String get agentResumeTooltip => 'كمّل الوكيل';
-
-  @override
-  String get agentRedirectTooltip => 'ابعت للوكيل تعليمات جديدة';
-
-  @override
-  String get agentRedirectTitle => 'قول للوكيل حاجة جديدة';
-
-  @override
-  String get agentRedirectHint =>
-      'مثلًا: سيب الـ migrations واصلّح الاختبار بس';
-
-  @override
-  String get agentRedirectSend => 'ابعت';
-
-  @override
-  String get agentPauseDone =>
-      'اتوقّف مؤقتًا. هيستنّى قبل الخطوة الجاية، ولو محدش كمّله هيكمّل لوحده بعد ١٥ دقيقة.';
-
-  @override
-  String get agentResumeDone => 'كمّل.';
-
-  @override
-  String get agentRedirectDone =>
-      'اتبعتت. الوكيل هيعيد الخطة بيها قبل خطوته الجاية.';
-
-  @override
-  String get agentControlNothing => 'مفيش حاجة شغّالة على السيرفر ده.';
-
-  @override
   String get agentStopAllSignalled =>
       'ماكانش في حاجة شغّالة على السيرفر اللي ردّ؛ وأتبعت الإيقاف لباقي السيرفرات كمان.';
 
@@ -5981,8 +5852,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notifRunFailedTitle => 'تشغيل وكيل ما خلصش';
 
   @override
-  String get notifRunFailedMessage =>
-      'افتح سجل تشغيلات المهندس عشان تشوف إيه اللي حصل.';
+  String get notifRunFailedMessage => 'افتح الكود عشان تشوف إيه اللي حصل.';
 
   @override
   String get notifPaymentReceivedTitle => 'تم استلام الدفع';
@@ -6610,7 +6480,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentTaskPlanNote =>
-      'الموافقة بتشغّل المهندس. كل push وcommit وpull request هيستأذنك الأول برضه.';
+      'الموافقة بتبدأ الشغل. كل push وcommit وpull request هيستأذنك الأول برضه.';
 
   @override
   String get agentTaskApprovePlan => 'وافق على الخطة';
@@ -6635,7 +6505,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'مش هيتبني حاجة. تقدر تبعت المهمة تاني بعدين.';
 
   @override
-  String get agentTaskPlanApprovedSnack => 'الخطة اتوافق عليها. المهندس بدأ.';
+  String get agentTaskPlanApprovedSnack => 'الخطة اتوافق عليها. AURA بدأ.';
 
   @override
   String get agentTaskPlanRevisingSnack => 'طلبت خطة معدّلة.';
@@ -6644,7 +6514,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskPlanRejectedSnack => 'الخطة اترفضت. مفيش حاجة اتبنت.';
 
   @override
-  String get agentTaskOpenEngineerTask => 'افتح مهمة المهندس';
+  String get agentTaskOpenEngineerTask => 'افتح الشغل اللي بدأ منها';
 
   @override
   String get agentTaskOpenRevisedPlan => 'افتح الخطة المعدّلة';
@@ -6675,28 +6545,28 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentTaskComplexityHigh =>
-      'التعقيد: عالي. المهندس هيستخدم أقوى موديل متاح.';
+      'التعقيد: عالي. AURA هيستخدم أقوى موديل متاح.';
 
   @override
   String get agentTaskComplexityMedium =>
-      'التعقيد: متوسط. المهندس هيستخدم موديل البرمجة العادي.';
+      'التعقيد: متوسط. AURA هيستخدم موديل البرمجة العادي.';
 
   @override
   String get agentTaskComplexityLow =>
-      'التعقيد: بسيط. المهندس هيستخدم موديل البرمجة العادي.';
+      'التعقيد: بسيط. AURA هيستخدم موديل البرمجة العادي.';
 
   @override
   String get agentTaskWaitingHeading => 'مستني موافقتك';
 
   @override
   String get agentTaskWaitingNote =>
-      'المهندس وقف قبل ما يعمل ده. مفيش حاجة هتحصل غير لما توافق.';
+      'AURA وقف قبل ما يعمل ده. مفيش حاجة هتحصل غير لما توافق.';
 
   @override
   String get agentTaskApproveCall => 'وافق';
 
   @override
-  String get agentTaskApprovedSnack => 'تمت الموافقة. المهندس مكمّل.';
+  String get agentTaskApprovedSnack => 'تمت الموافقة. AURA مكمّل.';
 
   @override
   String get agentTaskStopTask => 'وقّف المهمة';
@@ -6706,7 +6576,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentTaskStopConfirmBody =>
-      'المهندس هيقف، ومفيش حاجة مستنية موافقتك هتتنفذ.';
+      'AURA هيقف، ومفيش حاجة مستنية موافقتك هتتنفذ.';
 
   @override
   String get agentTaskStoppedSnack => 'المهمة وقفت.';
@@ -6731,15 +6601,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'البناء ده فيه رسالة أحدث. افتحها وكمّل من هناك.';
 
   @override
-  String get agentTaskErrNotFollowable =>
-      'تقدر تكلم المهندس تاني لما الدور ده يخلص.';
-
-  @override
-  String get agentTaskChatHeading => 'ابعت رسالة للمهندس';
-
-  @override
-  String get agentTaskChatNote =>
-      'المهندس بيكمّل في البناء ده باللي اتقال لحد دلوقتي. كل push وcommit وpull request هيستأذنك الأول برضه.';
+  String get agentTaskErrNotFollowable => 'تقدر تكتب تاني لما الدور ده يخلص.';
 
   @override
   String get agentTaskChatHint => 'اطلب تعديل أو إصلاح أو الخطوة الجاية';
@@ -6748,17 +6610,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get agentTaskChatSend => 'ابعت';
 
   @override
-  String get agentTaskChatSentSnack => 'اتبعتت. المهندس شغال عليها.';
+  String get agentTaskChatSentSnack => 'اتبعتت. AURA شغال عليها.';
 
   @override
-  String get agentTaskChatWaitNote =>
-      'تقدر تبعت رسالة للمهندس لما الدور ده يخلص.';
+  String get agentTaskChatWaitNote => 'تقدر تكتب لما الدور ده يخلص';
 
   @override
   String get agentTaskConversationHeading => 'قبل كده في البناء ده';
 
   @override
-  String get agentTaskEngineerSaid => 'المهندس';
+  String get agentTaskEngineerSaid => 'AURA';
 
   @override
   String get agentTaskOpenNextMessage => 'افتح الرسالة اللي بعدها في البناء ده';
@@ -6827,7 +6688,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agentTaskZipExpired =>
-      'التنزيل ده انتهت صلاحيته. اطلب من المهندس يعمل المشروع ZIP تاني.';
+      'التنزيل ده انتهت صلاحيته. اطلب من AURA يعمل المشروع ZIP تاني.';
 
   @override
   String get agentTaskFolderResult =>
@@ -6986,20 +6847,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notifPlanReadyTitle => 'في خطة جاهزة';
 
   @override
-  String get notifPlanReadyMessage => 'خطة المحلل مستنية مراجعتك.';
+  String get notifPlanReadyMessage => 'خطة AURA مستنية مراجعتك.';
 
   @override
   String get notifTaskFinishedTitle => 'البناء خلص';
 
   @override
   String get notifTaskFinishedMessage =>
-      'المهندس خلص. افتحه عشان تشوف اللي اتسلّم.';
+      'AURA خلص. افتحه عشان تشوف اللي اتسلّم.';
 
   @override
   String get notifTaskStoppedTitle => 'البناء وقف';
 
   @override
-  String get notifTaskStoppedMessage => 'المهندس مكمّلش. افتحه عشان تعرف ليه.';
+  String get notifTaskStoppedMessage => 'AURA مكمّلش. افتحه عشان تعرف ليه.';
 
   @override
   String get agentTaskTryAgain => 'حاول تاني';
@@ -7459,9 +7320,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get engineerActivityTitle => 'النشاط';
-
-  @override
   String get engineerCloudWorkspacesTitle => 'مساحات الشغل السحابية';
 
   @override
@@ -7472,12 +7330,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerSearchSessions => 'دوّر في الجلسات';
-
-  @override
-  String get engineerSectionActive => 'الشغالة';
-
-  @override
-  String get engineerSectionEarlier => 'قبل كده';
 
   @override
   String get engineerShowArchived => 'اعرض المؤرشف';
@@ -7505,13 +7357,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerUntitledSession => 'جلسة من غير اسم';
-
-  @override
-  String get engineerNoSessionsTitle => 'مفيش جلسات كود لسه';
-
-  @override
-  String get engineerNoSessionsMessage =>
-      'ابدأ جلسة واسأل المهندس عن الكود بتاعك.';
 
   @override
   String get engineerNoSessionsMatch => 'مفيش جلسات مطابقة';
@@ -7549,22 +7394,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerYesterday => 'امبارح';
 
   @override
-  String engineerOnComputer(String folder) {
-    return 'على الكمبيوتر · $folder';
-  }
-
-  @override
-  String get engineerSessionNoFolder => 'من غير فولدر';
-
-  @override
-  String engineerSessionWorkingIn(String folder) {
-    return 'شغال في $folder';
-  }
-
-  @override
-  String get engineerSessionChangeFolder => 'غيّر';
-
-  @override
   String get engineerSessionChooseFolder => 'اختار فولدر أو كمّل من غيره';
 
   @override
@@ -7584,22 +7413,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerDeny => 'ارفض';
 
   @override
-  String get engineerWhereLabel => 'فين';
-
-  @override
   String get engineerWhereComputer => 'الكمبيوتر';
-
-  @override
-  String get engineerWhereCloud => 'السحابة';
-
-  @override
-  String get engineerWhereNoCode => 'من غير كود';
-
-  @override
-  String get engineerFirstMessageHint => 'AURA يشتغل على إيه؟';
-
-  @override
-  String get engineerStartSession => 'ابدأ';
 
   @override
   String get engineerPaneTitle => 'اختار جلسة';
@@ -7997,7 +7811,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerChangesBasis =>
-      'متبني على اللي المهندس اتطلب منه يغيّره، مش على الملف اللي على كمبيوترك.';
+      'متبني على اللي AURA اتطلب منه يغيّره، مش على الملف اللي على كمبيوترك.';
 
   @override
   String get engineerChangesNone => 'مفيش تغيير متسجّل.';
@@ -8239,18 +8053,18 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineeringGithubReasonExpired =>
-      'GitHub مبقاش بيقبل تسجيل الدخول المحفوظ (انتهى أو اتلغى). اربط تاني عشان الـ Engineer يرجعله أدوات GitHub.';
+      'GitHub مبقاش بيقبل تسجيل الدخول المحفوظ (انتهى أو اتلغى). اربط تاني عشان AURA يرجعله أدوات GitHub.';
 
   @override
   String get engineeringGithubReasonGeneric =>
-      'الـ Engineer مش قادر يستخدم ربط GitHub ده دلوقتي. إعادة الربط بتحلها غالباً.';
+      'AURA مش قادر يستخدم ربط GitHub ده دلوقتي. إعادة الربط بتحلها غالباً.';
 
   @override
   String get engineeringGithubDisconnectTitle => 'تفصل GitHub؟';
 
   @override
   String get engineeringGithubDisconnectBody =>
-      'أدوات GitHub بتاعة الـ Engineer (المستودعات والفروع وطلبات الدمج) هتوقف لحد ما تربط تاني.';
+      'أدوات GitHub بتاعة AURA (المستودعات والفروع وطلبات الدمج) هتوقف لحد ما تربط تاني.';
 
   @override
   String get engineeringGithubTimedOut =>
@@ -8268,7 +8082,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerCloudReasonNotEntitled =>
-      'الـEngineer مش في باقتك — بييجي مع Pro وTeam';
+      'الشغل على الكود مش في باقتك. بييجي مع Pro وTeam';
 
   @override
   String get engineerCloudReasonUnavailable =>
@@ -8450,15 +8264,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'الكمبيوتر ده اتفصل بعد فترة من عدم النشاط. أعد الاتصال علشان تكمّل معاه.';
 
   @override
-  String get engineerTabSessions => 'الجلسات';
-
-  @override
   String get engineerTabProjects => 'المشاريع';
-
-  @override
-  String engineerComputersOnline(int online, int total) {
-    return '$online من $total كمبيوتر متصل';
-  }
 
   @override
   String get engineerComputerUnnamed => 'الكمبيوتر بتاعك';
@@ -8468,12 +8274,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerComputerPairOffer => 'اقرن كمبيوتر';
-
-  @override
-  String get engineerBadgeCloud => 'سحابة';
-
-  @override
-  String get engineerBadgeIde => 'بيئة التطوير';
 
   @override
   String get engineerFileTabChanges => 'التغييرات';
@@ -8572,9 +8372,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerFileStatePushed => 'اتعملها push';
-
-  @override
-  String get engineerFileOpen => 'افتح الملف';
 
   @override
   String get chatPanelTitle => 'المحادثة';
@@ -8880,27 +8677,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatFeedbackComment => 'تعليق (اختياري)';
 
   @override
-  String get engineerMenuBackgroundTasks => 'المهام في الخلفية';
-
-  @override
-  String get bgTasksIntro =>
-      'أعمال سلّمها المساعد إلى وكيل آخر لينجزها في الخلفية. تبقى المهام المنتهية هنا نحو ساعة.';
-
-  @override
-  String get bgTasksEmptyTitle => 'لا توجد مهام في الخلفية';
-
-  @override
-  String get bgTasksEmptyMessage =>
-      'عندما يسلّم المساعد عملًا إلى وكيل آخر لينفذه في الخلفية، سيظهر هنا.';
-
-  @override
-  String get bgTasksUnavailableTitle => 'المهام في الخلفية غير مفعّلة';
-
-  @override
-  String get bgTasksUnavailableMessage =>
-      'هذا الخادم لا يشغّل مهامًا في الخلفية، لذا لا يوجد ما يُعرض هنا.';
-
-  @override
   String get bgTaskStatusQueued => 'في الانتظار';
 
   @override
@@ -9099,27 +8875,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get runCancelUnavailable => 'لا يستطيع هذا الخادم إلغاء التشغيل.';
 
   @override
-  String get runViewList => 'التشغيلات';
-
-  @override
-  String get runViewByDay => 'حسب اليوم';
-
-  @override
-  String get runDaysEmpty => 'لا توجد تشغيلات في آخر ١٤ يومًا';
-
-  @override
-  String get runDaysNote => 'آخر ١٤ يومًا، مجمّعة حسب اليوم بتوقيت UTC.';
-
-  @override
-  String runDaySummary(int runs, int tools, int tokens) {
-    return '$runs تشغيل · $tools استدعاء أداة · $tokens رمز';
-  }
-
-  @override
   String get cloudCloneTitle => 'نسخة المستودع';
-
-  @override
-  String get cloudCloneNone => 'لم يُنسخ المستودع إلى مساحة العمل بعد.';
 
   @override
   String get cloudCloneStart => 'انسخ المستودع';
@@ -9131,9 +8887,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String cloudClonePercent(int percent) {
     return '$percent٪';
   }
-
-  @override
-  String get cloudCloneReady => 'المستودع موجود في مساحة العمل.';
 
   @override
   String get cloudCloneFailedTooLarge => 'المستودع أكبر من أن يُنسخ.';
@@ -10240,45 +9993,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get libraryTabAgents => 'الوكلاء';
 
   @override
-  String get codeNew => 'جديد';
-
-  @override
-  String get codeNewSheetTitle => 'ابدأ حاجة جديدة';
-
-  @override
-  String get codeNewSession => 'جلسة';
-
-  @override
-  String get codeNewSessionHint => 'على الكمبيوتر بتاعك أو على السحابة';
-
-  @override
-  String get codeNewBuild => 'بناء';
-
-  @override
-  String get codeNewBuildHint => 'سلّم الشغلانة كلها للوكيل';
-
-  @override
-  String get codeNewVoice => 'اوصفها بصوتك';
-
-  @override
-  String get codeNewVoiceHint => 'قول عايز تبني إيه';
-
-  @override
-  String get codeTabActivity => 'النشاط';
-
-  @override
-  String get codeActivityRunning => 'شغال';
-
-  @override
-  String get codeActivityBuilds => 'البناء';
-
-  @override
-  String get codeActivityChanges => 'التغييرات';
-
-  @override
-  String get codeActivityBackground => 'في الخلفية';
-
-  @override
   String get settingsGroupHelp => 'مساعدة';
 
   @override
@@ -10438,7 +10152,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatRepoSheetTitle => 'اختار ريبو';
 
   @override
-  String get chatRepoSheetNote => 'بيتستخدم لما أورا يحوّل الشغل للـ Engineer.';
+  String get chatRepoSheetNote => 'بيتستخدم لما AURA يشتغل على الكود.';
 
   @override
   String get chatRepoNone => 'من غير ريبو';
@@ -12791,4 +12505,95 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsSignInSubtitle => 'Google، الإيميل، التحقق بخطوتين';
+
+  @override
+  String get codeBoxHint => 'AURA يشتغل على إيه؟';
+
+  @override
+  String get codeFilterAll => 'الكل';
+
+  @override
+  String codeFilterNeedsYou(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'مستنيك $count',
+      zero: 'مستنيك',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeFilterRunning => 'شغّالة';
+
+  @override
+  String get codeFilterDone => 'خلصت';
+
+  @override
+  String get codeNoneNeedsYou => 'مفيش حاجة مستنياك.';
+
+  @override
+  String get codeNoneRunning => 'مفيش حاجة شغّالة.';
+
+  @override
+  String get codeNoneDone => 'لسه مفيش حاجة خلصت.';
+
+  @override
+  String get codeEmptyTitle => 'لسه مفيش حاجة هنا';
+
+  @override
+  String get codeEmptyMessage => 'اكتب AURA يشتغل على إيه، واختار فين.';
+
+  @override
+  String get codePlaceTitle => 'يشتغل فين؟';
+
+  @override
+  String get codePlaceChoose => 'اختار فين';
+
+  @override
+  String get codePlaceGithubHint => 'بيعمل Branch و Pull request مسودة';
+
+  @override
+  String get codePlaceAuraCloud => 'سحابة AURA';
+
+  @override
+  String get codePlaceCloudHint => 'بيشغّل الكود ويختبره على كمبيوترات AURA';
+
+  @override
+  String get codePlaceCloudSoon => 'قريب في Pro و Team';
+
+  @override
+  String get codePlaceSetUp => 'ظبّطه';
+
+  @override
+  String get codePlanFirst => 'وريني الخطة الأول';
+
+  @override
+  String get codePlanFirstHint => 'توافق عليها قبل أي تغيير';
+
+  @override
+  String get codePlanSent => 'اتبعت. AURA بيكتب الخطة.';
+
+  @override
+  String get codeStopEverything => 'وقّف كل حاجة';
+
+  @override
+  String get codeBoxPlanHint => 'AURA يخطط ويبني إيه؟';
+
+  @override
+  String get codeFilesNeedPlan =>
+      'الملفات دي بتتبعت مع خطة. شغّل «وريني الخطة الأول» أو شيلها.';
+
+  @override
+  String get codeCloudNoPhotos =>
+      'سحابة AURA لسه مش بتاخد صور. شيلها أو اختار مكان تاني.';
+
+  @override
+  String get codePullRequestReady => 'الـ Pull request جاهز';
+
+  @override
+  String get codeArchivedHeading => 'المؤرشف';
+
+  @override
+  String get codePlaceGithub => 'GitHub';
 }
