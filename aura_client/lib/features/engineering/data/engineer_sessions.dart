@@ -20,7 +20,7 @@ import 'package:aura_client/features/engineering/data/host_devices_repository.da
 import 'package:aura_client/features/engineering/data/remote_sessions_repository.dart';
 
 /// How a session stands, most urgent first.
-enum EngineerSessionStatus { needsApproval, running, done, stoppedEarly, failed, stopped }
+enum EngineerSessionStatus { needsApproval, running, needsAnswer, done, stoppedEarly, failed, stopped }
 
 /// Where a session runs: a chat this device holds (on the person's computer or with no code), a
 /// server-run cloud session, or a session the IDE publishes from a linked computer.
@@ -85,7 +85,8 @@ class EngineerSession {
 /// The session as its newest reply shows it. The status is the first that applies: running while a
 /// reply streams; needing approval while the server lists one, or this device still holds an
 /// unanswered call inside the server's window ([kHeldTurnTtl]); failed (no connection, or the
-/// turn was refused or withheld); stopped; else done.
+/// turn was refused or withheld); stopped; waiting for an answer when the reply ends with a question;
+/// else done.
 EngineerSession engineerSessionFrom({
   required String id,
   required Message latestAssistant,
@@ -108,6 +109,8 @@ EngineerSession engineerSessionFrom({
     status = EngineerSessionStatus.failed;
   } else if (meta.interrupted) {
     status = EngineerSessionStatus.stopped;
+  } else if (endsWithQuestion(latestAssistant.content)) {
+    status = EngineerSessionStatus.needsAnswer;
   } else {
     status = EngineerSessionStatus.done;
   }
@@ -121,6 +124,21 @@ EngineerSession engineerSessionFrom({
     archived: archived,
     heldUntil: heldHere ? latestAssistant.createdAt.add(kHeldTurnTtl) : null,
   );
+}
+
+final _listItem = RegExp(r'^\s*(?:[-*\u2022]|\d+[.)])\s');
+final _afterQuestionMark = RegExp(r'[\s*_`"\u201d\u00bb)\]]+$');
+
+/// Whether [reply] ends by asking the person something: its last line, or the line before the choices
+/// it lists, ends with a question mark (Latin or Arabic).
+bool endsWithQuestion(String reply) {
+  for (final line in const LineSplitter().convert(reply).reversed) {
+    final text = line.replaceFirst(_afterQuestionMark, '');
+    if (text.isEmpty) continue;
+    if (text.endsWith('?') || text.endsWith('\u061f')) return true;
+    if (!_listItem.hasMatch(line)) return false;
+  }
+  return false;
 }
 
 const _commandTool = 'run_command';

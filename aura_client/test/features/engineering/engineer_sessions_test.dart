@@ -83,6 +83,20 @@ void main() {
       expect(_from(reply).status, EngineerSessionStatus.needsApproval);
     });
 
+    test('a reply that ends by asking something waits for the answer', () {
+      for (final content in [
+        'This folder holds two websites. Which should I review first?',
+        '**Which one should I review?**\n',
+        'Which should I review first?\n\n1. The shop\n2. The admin pages',
+        'بأيهما أبدأ؟',
+      ]) {
+        expect(_from(_reply(content: content)).status, EngineerSessionStatus.needsAnswer, reason: content);
+      }
+      for (final content in ['Why? Because the list was cut. It is fixed.', 'Done:\n- read the pages\n- fixed the menu', '']) {
+        expect(_from(_reply(content: content)).status, EngineerSessionStatus.done, reason: content);
+      }
+    });
+
     test('a held call older than one hour is not needsApproval', () {
       final reply = _reply(
         content: '',

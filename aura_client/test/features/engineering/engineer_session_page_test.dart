@@ -508,6 +508,34 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a question at the end shows that the session waits for an answer', (tester) async {
+    build();
+    await seed(tester, meta: inFolder, reply: 'This folder holds two websites. Which should I review first?');
+    await open(tester);
+    expect(find.text(_en.engineerStatusNeedsAnswer), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('says that the work starts from the last commit', (tester) async {
+    build();
+    await seed(tester, meta: inFolder);
+    await open(tester);
+    expect(find.text(_en.engineerSessionWorkingInCommit('/home/me/api')), findsOneWidget);
+    expect(find.byKey(const Key('engineer-folder-untrusted')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a folder not trusted on the computer says that a yes is needed there too', (tester) async {
+    build(folders: const HostFolders(connected: true, remoteControl: true, roots: [
+      HostFolder(path: '/home/me/api', trusted: false, isGit: false),
+    ]));
+    await seed(tester, meta: inFolder);
+    await open(tester);
+    expect(find.text(_en.engineerSessionFolderUntrusted), findsOneWidget);
+    expect(find.text(_en.engineerSessionWorkingIn('/home/me/api')), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('computer offline: history shows, composer disabled, said in words', (tester) async {
     build(folders: _offline);
     await seed(tester, meta: inFolder);

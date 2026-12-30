@@ -587,6 +587,8 @@ class MessageBubble extends ConsumerWidget {
                         steps: turnMeta.steps,
                         live: isStreaming,
                         showCount: engineerLayout,
+                        awaitingApproval: isStreaming || awaitingHere,
+                        approved: turnMeta.continuedBelow,
                         mode: ref.watch(stepViewModeProvider),
                         onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
                       ),

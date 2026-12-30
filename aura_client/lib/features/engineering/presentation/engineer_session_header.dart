@@ -62,7 +62,9 @@ class EngineerSessionTitle extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Text(status!, key: statusKey, maxLines: 1, style: small),
+                Flexible(
+                  child: Text(status!, key: statusKey, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+                ),
               ],
               if (hasProject)
                 Flexible(

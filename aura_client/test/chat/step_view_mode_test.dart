@@ -90,6 +90,56 @@ void main() {
     expect(picked, StepViewMode.detailed);
   });
 
+  group('a step held for the person\'s OK', () {
+    const held = [
+      TurnStep(stepId: 'folder', kind: 'folder', status: 'succeeded', label: 'Looked in your folder'),
+      TurnStep(
+        stepId: 's1', kind: 'tool', status: 'blocked', label: 'List the files', tool: 'run_command',
+        outcome: 'awaiting_approval', detail: "run_command requires the user's explicit confirmation: remote_device"),
+    ];
+
+    Future<void> pump(WidgetTester tester, {bool awaiting = true, bool approved = false, Locale? locale}) =>
+        tester.pumpWidget(MaterialApp(
+          theme: AuraThemeV2.light,
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: StepLogPanel(steps: held, showCount: true, awaitingApproval: awaiting, approved: approved)),
+        ));
+
+    testWidgets('says that it waits, never that it is blocked or why the rule holds it', (tester) async {
+      await pump(tester);
+      expect(find.text('1 of 2 steps done · 1 waiting for your OK'), findsOneWidget);
+      expect(find.text('Waiting for your OK'), findsOneWidget);
+      expect(find.textContaining('Blocked'), findsNothing);
+      expect(find.textContaining('explicit confirmation'), findsNothing);
+    });
+
+    testWidgets('in Arabic', (tester) async {
+      await pump(tester, locale: const Locale('ar'));
+      expect(find.text('مستنية موافقتك'), findsOneWidget);
+      expect(find.textContaining('خطوة مستنية موافقتك'), findsOneWidget);
+    });
+
+    testWidgets('no longer waits once it was approved, or can no longer be', (tester) async {
+      await pump(tester, approved: true);
+      expect(find.text('Approved, made below'), findsOneWidget);
+      expect(find.textContaining('waiting for your OK'), findsNothing);
+      await pump(tester, awaiting: false);
+      expect(find.text('Not finished'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a command the computer refused says which switch to turn on', (tester) async {
+    await _pump(tester, StepViewMode.normal, steps: const [
+      TurnStep(
+        stepId: 's1', kind: 'tool', status: 'failed', label: 'Run the tests',
+        detail: 'remote_terminal_disabled: Terminal commands from the phone are off on this computer.'),
+    ]);
+    expect(find.textContaining('Allow terminal commands from phone'), findsOneWidget);
+    expect(find.textContaining('remote_terminal_disabled'), findsNothing);
+  });
+
   test('the choice is remembered on this device', () async {
     SharedPreferences.setMockInitialValues({});
     final first = ProviderContainer();

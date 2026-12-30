@@ -4969,7 +4969,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatApprovalAlreadyUsedNotice =>
-      'This was already approved and has run; its answer was cut off. Check the result before asking again.';
+      'You already approved this, and its answer was cut off. Check the result before asking again.';
 
   @override
   String get chatApprovalExpiredNotice => 'This approval expired. Ask again.';
@@ -11144,6 +11144,40 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get permModeSheetIntro =>
       'For this chat only. Settings holds the default for new chats.';
+
+  @override
+  String get engineerStatusNeedsAnswer => 'Waiting for your answer';
+
+  @override
+  String engineerSessionWorkingInCommit(String folder) {
+    return 'Working in $folder, from your last commit';
+  }
+
+  @override
+  String get engineerSessionFolderUntrusted =>
+      'This folder isn\'t trusted on your computer, so commands and changes also need a yes there.';
+
+  @override
+  String get permModeStillAsks => 'Asks on your computer';
+
+  @override
+  String get permModeComputerNote =>
+      'This session works on your computer. From the phone or the website, every command and file change there asks you first, in every mode.';
+
+  @override
+  String chatStepsWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count waiting for your OK',
+      one: '1 waiting for your OK',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatStepTerminalOff =>
+      'Not run: terminal commands from the phone are off on your computer. Turn on \"Allow terminal commands from phone\" in AURA there.';
 
   @override
   String get permModeProTeam => 'Pro and Team';
