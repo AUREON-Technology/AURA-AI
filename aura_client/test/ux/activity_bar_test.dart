@@ -33,10 +33,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _explorer = 'Explorer (Ctrl+B)';
+const _search = 'Search in files';
 const _sourceControl = 'Source Control';
 const _agent = 'Agent';
 const _settings = 'Settings and sign out';
-const _removed = ['Connectors', 'Test & Debug', 'Search', 'Remote Explorer', 'Extensions', 'Tasks'];
+const _removed = ['Connectors', 'Test & Debug', 'Remote Explorer', 'Extensions', 'Tasks'];
 
 /// A GitNotifier whose state is set directly: [changed] files in the folder [workspaceId].
 class _Git extends GitNotifier {
@@ -140,12 +141,13 @@ void main() {
 
     final tops = [
       tester.getTopLeft(find.byTooltip(_explorer)).dy,
+      tester.getTopLeft(find.byTooltip(_search)).dy,
       tester.getTopLeft(find.byTooltip(_sourceControl)).dy,
       tester.getTopLeft(find.byTooltip(_agent)).dy,
       tester.getTopLeft(find.byTooltip(_settings)).dy,
     ];
     expect(tops, [...tops]..sort(), reason: 'rail items out of order');
-    expect(tops.toSet(), hasLength(4));
+    expect(tops.toSet(), hasLength(5));
     // At the foot, not under the last item.
     final foot = tester.getBottomLeft(find.byType(ActivityBar)).dy;
     expect(tester.getBottomLeft(find.byTooltip(_settings)).dy, greaterThan(foot - 24));

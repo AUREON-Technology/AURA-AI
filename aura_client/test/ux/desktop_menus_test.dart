@@ -187,6 +187,8 @@ void main() {
         // Since the empty editor replaced the welcome page once a folder is open.
         'file.openRecent',
         'edit.find', 'edit.toggleLineComment', 'file.saveAll',
+        // Built on 2026-12-30: Search in files.
+        'view.search',
         'run.start', 'run.stop', 'run.restart', 'run.stepOver', 'run.stepInto', 'run.stepOut',
         'run.toggleBreakpoint',
       },
