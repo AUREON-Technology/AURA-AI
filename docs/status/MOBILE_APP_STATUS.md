@@ -8,7 +8,7 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 4; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 5; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
 
 ## Update 2026-12-30 (sessions on the computer keep going, branch `claude/folder-first-app`, draft PR)
 
@@ -26,6 +26,18 @@ English and Arabic, not tried on a device. No server change; phones need a new a
   the one step that is left, with "Check again".
 - A computer that is not ready no longer turns into "No code" by itself.
 - Cloud sessions are named from their first message.
+
+## Update 2026-12-30 (simpler app screens, step 5: Code in one list, branch `claude/simpler-app-5-code`, draft PR)
+
+Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
+English and Arabic, not tried on a device. Needs a new app build on phones and the server of the same change.
+
+- Code is one list with four filters over one box. The box names the repository and the place; "Show me the plan first"
+  takes the place of New build.
+- "Where should it work?" is GitHub, the computer by its name with the one step that is left, or AURA's cloud. A message
+  carries the place it was sent for (`place`).
+- A session here, in the cloud, in the desktop app and a build share one layout. Pausing, redirecting and the lists of
+  runs left the app; old addresses open Code.
 
 ## Update 2026-12-30 (simpler app screens, step 4: Settings in eight rows, branch `claude/simpler-app-4-settings`, draft PR)
 

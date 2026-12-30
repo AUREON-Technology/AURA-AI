@@ -197,88 +197,6 @@ enum RunCancelOutcome {
   unavailable,
 }
 
-/// One run in a [RunDay] (`items[]` of `GET /agents/runs/timeline`).
-class RunDayItem {
-  const RunDayItem({
-    required this.id,
-    required this.agent,
-    required this.status,
-    required this.createdAt,
-    required this.elapsedSeconds,
-    this.goalPreview,
-  });
-
-  factory RunDayItem.fromJson(Map<String, dynamic> json) {
-    final preview = json['goal_preview']?.toString();
-    return RunDayItem(
-      id: json['id']?.toString() ?? '',
-      agent: json['agent']?.toString() ?? '',
-      status: json['status']?.toString() ?? '',
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
-      elapsedSeconds: json['elapsed_s'] is num ? (json['elapsed_s'] as num).toDouble() : 0,
-      goalPreview: preview == null || preview.isEmpty ? null : preview,
-    );
-  }
-
-  final String id;
-  final String agent;
-  final String status;
-  final DateTime createdAt;
-  final double elapsedSeconds;
-  final String? goalPreview;
-}
-
-/// One UTC day of runs with its totals (`days[]` of `GET /agents/runs/timeline`).
-class RunDay {
-  const RunDay({
-    required this.date,
-    required this.runs,
-    required this.byStatus,
-    required this.toolCalls,
-    required this.tokensUsed,
-    required this.elapsedSeconds,
-    required this.items,
-  });
-
-  factory RunDay.fromJson(Map<String, dynamic> json) {
-    int asInt(Object? v) => v is num ? v.toInt() : 0;
-    final byStatus = _asMap(json['by_status']);
-    final items = json['items'];
-    return RunDay(
-      // `YYYY-MM-DD`, a UTC day.
-      date: DateTime.tryParse('${json['date']}T00:00:00Z') ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-      runs: asInt(json['runs']),
-      byStatus: {for (final e in byStatus.entries) e.key: asInt(e.value)},
-      toolCalls: asInt(json['tool_calls']),
-      tokensUsed: asInt(json['tokens_used']),
-      elapsedSeconds: json['elapsed_s'] is num ? (json['elapsed_s'] as num).toDouble() : 0,
-      items: [
-        if (items is List)
-          for (final i in items)
-            if (i is Map) RunDayItem.fromJson(_asMap(i)),
-      ],
-    );
-  }
-
-  /// Midnight UTC of the day.
-  final DateTime date;
-  final int runs;
-  final Map<String, int> byStatus;
-  final int toolCalls;
-  final int tokensUsed;
-  final double elapsedSeconds;
-  final List<RunDayItem> items;
-}
-
-/// `GET /agents/runs/timeline`: the person's runs grouped by UTC day, newest day first (the last 14
-/// days unless asked otherwise).
-class RunDayTimeline {
-  const RunDayTimeline({required this.days, required this.totalRuns});
-
-  final List<RunDay> days;
-  final int totalRuns;
-}
-
 class RunSearchResult {
   const RunSearchResult({
     required this.query,
@@ -347,14 +265,6 @@ class StopAllResult {
       : const {};
 }
 
-/// How many turns a pause / resume / redirect reached. The server counts only the turns of the process
-/// that answered; with a shared cache it also tells the other workers, which it reports as `flag: true`
-/// with a count of 0 here. That is still "reached something", so it reads as at least one.
-int _reached(Map<String, dynamic> decoded, String flag, String countKey) {
-  final count = decoded[countKey] is num ? (decoded[countKey] as num).toInt() : 0;
-  return count == 0 && decoded[flag] == true ? 1 : count;
-}
-
 class RunHistoryRepository {
   RunHistoryRepository(this._api);
 
@@ -366,26 +276,6 @@ class RunHistoryRepository {
   Future<StopAllResult> stopAll() async {
     final decoded = await _api.json(method: 'POST', path: '/api/v3/agents/stop-all', body: const {});
     return StopAllResult.fromJson(decoded);
-  }
-
-  /// `POST /agents/pause`: hold running turns at their next checkpoint (ADR-059). Returns how many.
-  Future<int> pause() async {
-    final decoded = await _api.json(method: 'POST', path: '/api/v3/agents/pause', body: const {});
-    return _reached(decoded, 'paused', 'turns_paused');
-  }
-
-  /// `POST /agents/resume`: let paused turns carry on. Returns how many.
-  Future<int> resume() async {
-    final decoded = await _api.json(method: 'POST', path: '/api/v3/agents/resume', body: const {});
-    return _reached(decoded, 'resumed', 'turns_resumed');
-  }
-
-  /// `POST /agents/redirect`: send [instruction] to running turns; they replan with it at the next
-  /// checkpoint. Returns how many turns it reached (0 when nothing is running here).
-  Future<int> redirect(String instruction) async {
-    final decoded = await _api.json(
-      method: 'POST', path: '/api/v3/agents/redirect', body: {'instruction': instruction});
-    return _reached(decoded, 'redirected', 'turns_redirected');
   }
 
   /// `GET /agents/runs/search?q=&status=&limit=`. An empty [query] lists the newest runs.
@@ -407,22 +297,6 @@ class RunHistoryRepository {
       runs: (rows is List ? rows : const []).whereType<Map>().map((r) => AgentRunSummary.fromJson(_asMap(r))).toList(),
       goalTextSearchable: scope['goal_text_searchable'] == true,
       scopeNote: scope['note']?.toString(),
-    );
-  }
-
-  /// `GET /agents/runs/timeline`: runs grouped by UTC day, newest day first. Empty (not an error) on a
-  /// deployment that records no runs.
-  Future<RunDayTimeline> daysTimeline() async {
-    final decoded = await _api.json(method: 'GET', path: '/api/v3/agents/runs/timeline');
-    final days = decoded['days'];
-    final totals = _asMap(decoded['totals']);
-    return RunDayTimeline(
-      days: [
-        if (days is List)
-          for (final d in days)
-            if (d is Map) RunDay.fromJson(_asMap(d)),
-      ],
-      totalRuns: totals['runs'] is num ? (totals['runs'] as num).toInt() : 0,
     );
   }
 

@@ -150,25 +150,6 @@ class EngineerRun {
   }
 }
 
-/// Engineer Task History: every engineer-agent tool outcome for the signed-in user, newest
-/// first. `autoDispose` so opening the history screen always sees fresh data rather than a stale
-/// cached list from a much earlier session.
-///
-/// Through [AuraApiClient] (INT-024): device headers, one retry on 401, a deadline, and a
-/// typed [AuraApiError] on failure rather than a bare `Exception`.
-final engineerRunsProvider = FutureProvider.autoDispose<List<EngineerRun>>((ref) async {
-  final decoded = await ref.read(auraApiClientProvider).json(
-        method: 'GET',
-        path: '/api/v3/engineering/runs',
-      );
-  final rows = decoded['runs'];
-  return (rows is List ? rows : const [])
-      .whereType<Map>()
-      .map((r) => EngineerRun.fromJson(r.map((k, v) => MapEntry(k.toString(), v))))
-      .toList();
-}, retry: (_, _) => null);
-
-
 /// One recorded file change as a small unified diff (`GET /engineering/runs/{id}/file`). It is built
 /// from what the Engineer was asked to change, not read from the file on the computer, so it works
 /// with the computer off ([basis] says so).

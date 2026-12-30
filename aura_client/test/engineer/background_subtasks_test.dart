@@ -13,7 +13,7 @@ import 'package:aura_client/core/auth/token_manager.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/features/engineering/data/background_subtasks_repository.dart';
-import 'package:aura_client/features/engineering/presentation/background_subtasks_page.dart';
+import 'package:aura_client/features/engineering/presentation/background_subtask_sheet.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,6 +83,17 @@ Widget _app(Widget home, http.Client client, {Locale locale = const Locale('en')
         supportedLocales: AppLocalizations.supportedLocales,
         locale: locale,
         home: home,
+      ),
+    );
+
+/// A row that opens [task], as the lists of the desktop app do.
+Widget _opens(Map<String, dynamic> task, Duration poll) => Scaffold(
+      body: Builder(
+        builder: (context) => TextButton(
+          key: ValueKey('bg-task-${task['agent_task_id']}'),
+          onPressed: () => showBackgroundSubtask(context, BackgroundSubtask.tryParse(task)!, pollEvery: poll),
+          child: const Text('open'),
+        ),
       ),
     );
 
@@ -163,94 +174,20 @@ void main() {
     });
   });
 
-  group('BackgroundSubtasksPage', () {
+  group('one background task, opened from the desktop app\'s lists', () {
     const poll = Duration(seconds: 1);
 
-    testWidgets('lists running and finished tasks, each with a status word', (tester) async {
-      final client = MockClient((_) async => http.Response(
-          jsonEncode({
-            'tasks': [
-              _task('t1', 'running', subtask: 'Write the migration plan'),
-              _task('t2', 'succeeded', subtask: 'Summarise the incident reports', result: 'ok', finishedAt: 1796000100.0),
-              _task('t3', 'interrupted', error: 'interrupted: the server restarted'),
-            ],
-          }),
-          200));
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-      expect(find.text('Write the migration plan'), findsOneWidget);
-      expect(find.text('Running'), findsOneWidget);
-      expect(find.text('Finished'), findsOneWidget);
-      expect(find.text('Interrupted'), findsOneWidget);
-      // Dispose before the poll timer (armed because t1 is running) fires.
-      await tester.pumpWidget(const SizedBox());
-    });
 
-    testWidgets('a server without the feature shows "not turned on", not an error', (tester) async {
-      final client = MockClient((_) async => http.Response(jsonEncode({'error': 'not_found'}), 404));
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('bg-tasks-unavailable')), findsOneWidget);
-      expect(find.text('Background tasks are not turned on'), findsOneWidget);
-    });
 
-    testWidgets('an empty list says so', (tester) async {
-      final client = MockClient((_) async => http.Response(jsonEncode({'tasks': <Object>[]}), 200));
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('bg-tasks-empty')), findsOneWidget);
-    });
 
-    testWidgets('polls only while something runs, and stops once nothing does', (tester) async {
-      var reads = 0;
-      final client = MockClient((_) async {
-        reads++;
-        // Running for the first two reads, finished on the third.
-        final status = reads < 3 ? 'running' : 'succeeded';
-        return http.Response(
-            jsonEncode({
-              'tasks': [_task('t1', status, result: status == 'succeeded' ? 'ok' : null)],
-            }),
-            200);
-      });
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(reads, 1);
-
-      await tester.pump(poll);
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(reads, 2);
-      await tester.pump(poll);
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(reads, 3);
-      expect(find.text('Finished'), findsOneWidget);
-
-      // Nothing runs any more: no further reads, however long the page stays open.
-      await tester.pump(const Duration(seconds: 30));
-      expect(reads, 3);
-    });
-
-    testWidgets('closing the page stops the polling', (tester) async {
-      var reads = 0;
-      final client = MockClient((_) async {
-        reads++;
-        return http.Response(jsonEncode({'tasks': [_task('t1', 'running')]}), 200);
-      });
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(reads, 1);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 30));
-      expect(reads, 1);
-    });
 
     testWidgets('opens a task, shows its answer, and offers no Cancel for a finished one', (tester) async {
       final done = _task('t2', 'succeeded', result: 'Three reports, two open.', finishedAt: 1796000100.0);
       final client = MockClient((request) async => request.url.path == '/api/v3/agents/subtasks'
           ? http.Response(jsonEncode({'tasks': [done]}), 200)
           : http.Response(jsonEncode(done), 200));
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
+      await tester.pumpWidget(_app(_opens(done, poll), client));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('bg-task-t2')));
       await tester.pumpAndSettle();
@@ -274,7 +211,7 @@ void main() {
         return http.Response(
             request.url.path == '/api/v3/agents/subtasks' ? jsonEncode({'tasks': [task]}) : jsonEncode(task), 200);
       });
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
+      await tester.pumpWidget(_app(_opens(_task('t1', 'running'), poll), client));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await tester.tap(find.byKey(const ValueKey('bg-task-t1')));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -302,7 +239,7 @@ void main() {
         return http.Response(
             request.url.path == '/api/v3/agents/subtasks' ? jsonEncode({'tasks': [task]}) : jsonEncode(task), 200);
       });
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
+      await tester.pumpWidget(_app(_opens(_task('t1', 'running'), poll), client));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
       await tester.tap(find.byKey(const ValueKey('bg-task-t1')));
       await tester.pumpAndSettle(const Duration(milliseconds: 100));
@@ -321,7 +258,7 @@ void main() {
       final client = MockClient((request) async => request.url.path == '/api/v3/agents/subtasks'
           ? http.Response(jsonEncode({'tasks': [_task('t1', 'succeeded', result: 'old answer')]}), 200)
           : http.Response(jsonEncode({'error': 'not_found'}), 404));
-      await tester.pumpWidget(_app(const BackgroundSubtasksPage(pollEvery: poll), client));
+      await tester.pumpWidget(_app(_opens(_task('t1', 'succeeded', result: 'old answer'), poll), client));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('bg-task-t1')));
       await tester.pumpAndSettle();
@@ -330,17 +267,5 @@ void main() {
       expect(find.text('old answer'), findsOneWidget);
     });
 
-    testWidgets('renders in Arabic and on the web layout without an overflow', (tester) async {
-      // The server sends UTF-8 JSON with a charset; the default `http.Response` would not carry one.
-      final client = MockClient((_) async => http.Response.bytes(
-          utf8.encode(jsonEncode({'tasks': [_task('t2', 'succeeded', subtask: 'لخّص تقارير الحوادث', result: 'تم')]})),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'}));
-      await tester.pumpWidget(
-          _app(const BackgroundSubtasksPage(isWeb: true, pollEvery: poll), client, locale: const Locale('ar')));
-      await tester.pumpAndSettle();
-      expect(find.text('لخّص تقارير الحوادث'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
   });
 }

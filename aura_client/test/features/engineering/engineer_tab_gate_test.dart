@@ -30,24 +30,20 @@ Widget _app(bool usable, {bool servable = true}) => ProviderScope(
     );
 
 void main() {
-  // Simpler app layout (2026-12-13): Code's overflow menu became its Sessions, Projects and
-  // Activity tabs and a New button, so those are what the gate shows or hides.
-  testWidgets('an account without the Engineer is told so, with no tabs and no New', (tester) async {
+  testWidgets('an account without the Engineer is told so, with no list and no box', (tester) async {
     await tester.pumpWidget(_app(false));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('engineer-unavailable')), findsOneWidget);
-    expect(find.byKey(const ValueKey('engineer-home-tabs')), findsNothing);
-    expect(find.byKey(const ValueKey('engineer-new-session')), findsNothing);
+    expect(find.byKey(const ValueKey('code-list')), findsNothing);
+    expect(find.byKey(const ValueKey('code-box')), findsNothing);
   });
 
-  testWidgets('an account with the Engineer sees the tab with its tabs and New', (tester) async {
+  testWidgets('an account with the Engineer sees the list and the box', (tester) async {
     await tester.pumpWidget(_app(true));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('engineer-unavailable')), findsNothing);
-    expect(find.byKey(const ValueKey('engineer-home-tabs')), findsOneWidget);
-    final newButton = find.byKey(const ValueKey('engineer-new-session'));
-    expect(newButton, findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(newButton).onPressed, isNotNull, reason: 'New is live');
+    expect(find.byKey(const ValueKey('code-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('code-box')), findsOneWidget);
   });
 
   // Audit E1: the account has the Engineer, but this server has no model allowed to run it.

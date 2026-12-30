@@ -216,7 +216,7 @@ void main() {
     await _tapKey(tester, 'agent-task-approve-apr.1');
     final sent = jsonDecode(gateway.posts('/approve').single.body) as Map<String, dynamic>;
     expect(sent['approval_ids'], ['apr.1'], reason: 'each call is confirmed on its own (D-7)');
-    expect(find.text('Approved. The Engineer continues.'), findsOneWidget);
+    expect(find.text('Approved. AURA continues.'), findsOneWidget);
   });
 
   testWidgets('a held call can be denied on its own, which refuses it on the server (AP-06)', (tester) async {
@@ -319,7 +319,7 @@ void main() {
     await tester.pumpAndSettle();
     await _tapKey(tester, 'agent-task-download');
     expect(spy.saved, isEmpty);
-    expect(find.text('This download has expired. Ask the Engineer to package the project again.'), findsOneWidget);
+    expect(find.text('This download has expired. Ask AURA to package the project again.'), findsOneWidget);
   });
 
   testWidgets('a desktop task with no repository says the files are in the folder', (tester) async {

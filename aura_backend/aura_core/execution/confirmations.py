@@ -176,6 +176,9 @@ class ResumedTurn:
     #: web, or a phone message the IDE relayed. Re-applied on resume, so approving a phone-started
     #: call at the desk still runs it under the phone's rules (the daemon's switches and approvals).
     origin: str | None = None
+    #: Where the held turn worked (``TurnRequest.place``), pinned like the workspace root: an approved
+    #: command runs in the place it was proposed for.
+    place: str | None = None
     #: That agent as the kernel reloaded it, owner-scoped, just before the claim; ``None`` for a
     #: built-in persona. Set by the kernel, never read from the stored record.
     custom_agent: Any = None
@@ -196,6 +199,7 @@ class HeldTurn:
     host_device_id: str | None = None
     custom_agent_id: str | None = None
     origin: str | None = None
+    place: str | None = None
 
 
 class PendingConfirmationStore:
@@ -241,6 +245,7 @@ class PendingConfirmationStore:
         custom_agent_id: str | None = None,
         origin: str | None = None,
         task_id: str | None = None,
+        place: str | None = None,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
 
@@ -277,6 +282,7 @@ class PendingConfirmationStore:
             "host_device_id": host_device_id,
             "custom_agent_id": custom_agent_id,
             "origin": origin,
+            "place": place,
             # How long this record lives, so its claim key can be made to outlive it (ENG-B09).
             "ttl_s": hold_ttl_s,
             "plan": _plan_to_dict(plan),
@@ -389,6 +395,7 @@ class PendingConfirmationStore:
             host_device_id=record.get("host_device_id") or None,
             custom_agent_id=record.get("custom_agent_id") or None,
             origin=record.get("origin") or None,
+            place=record.get("place") or None,
         )
 
     async def describe(
@@ -460,6 +467,7 @@ class PendingConfirmationStore:
             host_device_id=record.get("host_device_id") or None,
             custom_agent_id=record.get("custom_agent_id") or None,
             origin=record.get("origin") or None,
+            place=record.get("place") or None,
         )
 
     # -- reject --------------------------------------------------------------------------

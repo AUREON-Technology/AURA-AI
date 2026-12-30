@@ -52,7 +52,7 @@ from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch,
 from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
-from ..domain.delivery import REPO_PATTERN, build_workspace_zip
+from ..domain.delivery import PLACE_KEY, REPO_PATTERN, SERVER_PLACES, build_workspace_zip
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.tools import (
     NETWORK_TAG, WORKSPACE_OUTPUT_TAG, ParameterSpec, ToolCategory, ToolSensitivity, ToolSpec,
@@ -725,6 +725,9 @@ class _SandboxSessionCache:
                 device = (context.metadata or {}).get("host_device_id")
                 if device:
                     extra["host_device_id"] = device
+                # Where the person chose for the turn to work. Passed only when it was chosen.
+                if (place := chosen_place(context)) is not None:
+                    extra["place"] = place
                 handle = await self._runner.create_task(
                     user_id=context.user_id,
                     session_id=context.metadata.get("session_id"),
@@ -858,6 +861,11 @@ class _WorkspaceResolver:
         return (await self.open(context, repo)).handle
 
 
+def chosen_place(context: ToolContext) -> str | None:
+    """Where the turn was asked to work (``domain/delivery.TARGETS``), or ``None`` when nobody said."""
+    return (getattr(context, "metadata", None) or {}).get(PLACE_KEY) or None
+
+
 class _SessionAdapter:
     """Presents the per-turn cache and the durable resolver behind one call.
 
@@ -878,6 +886,10 @@ class _SessionAdapter:
         self._server_gate = server_gate
 
     async def _guard_server(self, context: ToolContext) -> None:
+        if chosen_place(context) == "github":
+            raise ToolExecutionError(
+                "this work was sent to GitHub: it reads and commits through GitHub, and nothing is run",
+                tool="workspace")
         if self._server_gate is not None:
             await self._server_gate(context)
 
@@ -894,9 +906,19 @@ class _SessionAdapter:
         into their durable GitHub-repo workspace instead of the real folder they opened on their
         own machine, whenever both happen to be configured on the same deployment.
         """
-        if self._host_agent_registry is None:
+        if self._host_agent_registry is None or chosen_place(context) in SERVER_PLACES:
             return False
-        return await self._host_agent_registry.resolve(context.user_id) is not None
+        if await self._host_agent_registry.resolve(context.user_id) is not None:
+            return True
+        if chosen_place(context) == "desktop":
+            # The person chose their computer. The sandbox is not a stand-in for it (ENG-B05): its
+            # writes would "succeed" while the files on the computer stay untouched.
+            raise ToolExecutionError(
+                "this work was sent to your computer, but AURA is not connected there -- open it on the "
+                "computer and try again; nothing was run",
+                tool="workspace",
+            )
+        return False
 
     async def handle(self, context: ToolContext, repo: str | None = None) -> Any:
         if self._resolver is not None and self._cache is not None and await self._desktop_active(context):

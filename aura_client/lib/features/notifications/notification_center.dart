@@ -116,11 +116,11 @@ class AppNotification {
       'approval_pending' when params['task_id'] != null || const {'ide', 'cloud'}.contains(params['session_kind']) =>
         alertRoute('approval_needed'),
       'plan_ready' || 'task_finished' || 'chat_reply' || 'session_finished' || 'session_failed' => alertRoute(n.kind),
-      'run_failed' => params['status'] == 'auto_paused' ? alertRoute('agent_paused') : '/engineer-runs',
+      'run_failed' => params['status'] == 'auto_paused' ? alertRoute('agent_paused') : '/engineer-history',
       // The page with what is left today and this month, not the cost of each model (`/usage`).
       'usage_limit_reached' => '/plan',
       'price_change' || 'payment_received' || 'renewal_due' || 'payment_past_due' => '/plan',
-      'membership_ended' => '/engineer-tasks',
+      'membership_ended' => (desktop ?? isDesktopIde) ? '/engineer-tasks' : '/engineer-history',
       _ => null,
     };
     return route != null && isReachableRoute(route, desktop: desktop ?? isDesktopIde) ? route : null;

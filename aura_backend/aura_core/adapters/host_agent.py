@@ -24,6 +24,7 @@ import re
 import uuid
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 
+from ..domain.delivery import SERVER_PLACES
 from ..domain.identifiers import UserId
 from ..observability.logging import get_logger
 from ..ports.coding import (
@@ -737,8 +738,12 @@ class CompositeSandboxRunner:
         workspace_root: str | None = None,
         origin: str | None = None,
         host_device_id: str | None = None,
+        place: str | None = None,
     ) -> SandboxHandle:
-        if user_id is not None and await self._host.has_session(user_id):
+        # ``place`` is where the person chose for the work to run (``domain/delivery.TARGETS``). Not
+        # chosen: a connected computer first, as before.
+        on_server = place in SERVER_PLACES
+        if not on_server and user_id is not None and await self._host.has_session(user_id):
             # `workspace_root` (FSA-006) is a path on the user's machine: meaningful to the paired
             # daemon, never to the server-side fallback below, which does not get it.
             extra: dict[str, Any] = {"workspace_root": workspace_root} if workspace_root else {}
@@ -753,13 +758,13 @@ class CompositeSandboxRunner:
             )
             self._handle_runner[handle.task_id] = self._host
             return handle
-        if workspace_root or host_device_id:
+        if not on_server and (workspace_root or host_device_id or place == "desktop"):
             # The turn names a folder on (or the id of) the person's computer, and no daemon of
             # theirs is connected. A server sandbox is not a stand-in for it (audit 2026-12-08,
             # ENG-B05), any more than another of their computers is (audit D1): it never sees that
             # folder, so its writes would "succeed" while the person's files stay untouched.
             raise SandboxError(
-                "this turn works on a folder on your computer, but AURA Desktop is not connected "
+                "this turn works on your computer, but AURA Desktop is not connected "
                 "-- open or reconnect the desktop app and try again; nothing was run"
             )
         if self._fallback is None:

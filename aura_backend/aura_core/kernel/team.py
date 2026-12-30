@@ -58,6 +58,8 @@ def helper_request(
         plan_mode=None,
         complexity=None,
         delivery=None,
+        # The build's place outlives its delivery, which stays with the lead.
+        place=parent.place or (parent.delivery or {}).get("target"),
         workspace_files=(),
         success_criteria=(),
         strategy=None,

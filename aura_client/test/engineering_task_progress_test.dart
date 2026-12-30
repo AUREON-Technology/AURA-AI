@@ -142,8 +142,8 @@ void main() {
       expect(stopped.route, '/engineer-tasks/e1');
     });
 
-    test('a failed run opens the list of runs, and an unknown kind still shows something', () {
-      expect(AppNotification.fromServerNotification(_note('run_failed', {'run_id': 'r'})).route, '/engineer-runs');
+    test('a failed run opens Code, and an unknown kind still shows something', () {
+      expect(AppNotification.fromServerNotification(_note('run_failed', {'run_id': 'r'})).route, '/engineer-history');
       final unknown = AppNotification.fromServerNotification(_note('something_new', const {}));
       expect(unknown.title, isNotEmpty);
     });

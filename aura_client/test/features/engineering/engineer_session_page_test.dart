@@ -22,6 +22,7 @@ import 'package:aura_client/features/chat/data/server_approvals.dart';
 import 'package:aura_client/features/chat/data/tool_catalog_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
+import 'package:aura_client/features/engineering/data/github_integration_repository.dart';
 import 'package:aura_client/features/engineering/data/host_devices_repository.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_page.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -172,6 +173,8 @@ void main() {
         visionCapabilitiesProvider.overrideWith((ref) async => VisionCapabilities.unavailable),
         parkedOutboxCountProvider.overrideWith((ref) => Stream.value(0)),
         engineerFolderAccountProvider.overrideWithValue('u1'),
+        githubRepositoriesProvider
+            .overrideWith((ref) async => const [GithubRepository(fullName: 'acme/shop', defaultBranch: 'main')]),
       ],
     );
     sse = container.read(sseAgentClientProvider) as ControlledSseClient;
@@ -259,7 +262,9 @@ void main() {
     expect(find.descendant(of: find.byType(AppBar), matching: find.text('Add pagination')), findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: find.text(_en.engineerStatusDone)), findsOneWidget);
     expect(find.textContaining('I will read the route handler.'), findsOneWidget);
-    expect(find.textContaining('/home/me/api'), findsOneWidget, reason: 'where it works');
+    expect(find.descendant(of: find.byType(AppBar), matching: find.textContaining('api')), findsOneWidget,
+        reason: 'where it works');
+    expect(find.descendant(of: find.byKey(const ValueKey('session-place')), matching: find.text('api')), findsOneWidget);
     await close(tester);
   });
 
@@ -487,7 +492,7 @@ void main() {
   });
 
   // The engine remembers each chat's last folder; choosing "No folder" here must undo that.
-  testWidgets('after a turn in a folder, choosing none sends none', (tester) async {
+  testWidgets('after a turn in a folder, picking GitHub instead sends the repository and no folder', (tester) async {
     build();
     await seed(tester, meta: inFolder);
     await open(tester);
@@ -496,9 +501,12 @@ void main() {
     sse.reply('eng').done({'turn_id': 't2'});
     await settle(tester);
 
-    await tester.tap(find.text(_en.engineerSessionChangeFolder));
+    await tester.tap(find.byKey(const ValueKey('session-place')));
     await settle(tester);
-    await tester.tap(find.text(_en.engineerSessionContinueWithout));
+    expect(find.byKey(const ValueKey('code-place-cloud')), findsNothing, reason: 'an open session cannot move there');
+    await tester.tap(find.byKey(const ValueKey('code-place-github')));
+    await settle(tester);
+    await tester.tap(find.text('acme/shop'));
     await settle(tester);
     await type(tester, 'Explain it instead');
 
@@ -532,7 +540,8 @@ void main() {
     await seed(tester, meta: inFolder);
     await open(tester);
     expect(find.text(_en.engineerSessionFolderUntrusted), findsOneWidget);
-    expect(find.text(_en.engineerSessionWorkingIn('/home/me/api')), findsOneWidget);
+    // It has no commit to start from, and the header already says which folder it is.
+    expect(find.text(_en.engineerSessionWorkingInCommit('/home/me/api')), findsNothing);
     await close(tester);
   });
 
