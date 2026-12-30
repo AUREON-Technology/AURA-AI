@@ -695,7 +695,7 @@ class _BackToIde extends StatelessWidget {
     final label = context.l10n.ideBackToIde;
     void back() => context.go('/ide');
     return Padding(
-      padding: const EdgeInsets.only(left: AuraSpacing.sm, right: AuraSpacing.sm, bottom: AuraSpacing.md),
+      padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.sm, 0, AuraSpacing.sm, AuraSpacing.md),
       child: extended
           ? TextButton.icon(
               key: const ValueKey('back-to-ide'),
