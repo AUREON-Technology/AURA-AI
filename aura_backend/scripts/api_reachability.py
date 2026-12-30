@@ -66,6 +66,8 @@ TRIAGE = (
     ("/api/v3/agents/runs/{run_id}/status$", "not needed by the app: GET /agents/runs/{id} already carries stop_reason and the budget fields, and /logs carries status and terminal, so a third read would only repeat them"),
     ("/api/v3/agents/tasks", "to wire: the agent task gateway (ADR-043, roadmap rows 84/87/91) is backend-only; the client submits, polls, approves and cancels in its next step, with a client-generated idempotency key per submission"),
     ("/api/v3/usage", "to wire: usage dashboard API (ADR-043, roadmap row 72); the app's page for it went with the simpler Settings (2026-12-30)"),
+    ("/api/v3/agents/pause", "not needed by the app: its Pause button went with the simpler Code (2026-12-30); a message sent to a running session steers it and Stop stops it"),
+    ("/api/v3/agents/resume", "not needed by the app: see /agents/pause"),
     ("/api/v3/agents/runs", "not needed by the app: its run history reads GET /agents/runs/search, which lists the newest runs when the query is empty; the cursor-paged, filtered GET /agents/runs is for API callers"),
     ("/api/v3/host/status", "not needed by the app: the phone and web read connected, remote_control and roots from GET /host/folders; this adds only device_id, protocol and reachable, which no screen shows (api/engineering_ops.py)"),
     ("/api/v3/agents/{agent_id}/config", "not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py)"),

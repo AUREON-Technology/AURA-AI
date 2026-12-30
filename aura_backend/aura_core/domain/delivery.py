@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 __all__ = [
-    "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "chat_repo_note",
+    "BRANCH_PATTERN", "PLACE_KEY", "REPO_PATTERN", "SERVER_PLACES", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "chat_repo_note",
     "delivery_note",
     "is_repo_name",
     "is_valid_branch",
@@ -39,8 +39,13 @@ def is_valid_branch(name: str) -> bool:
     return bool(_BRANCH_RE.fullmatch(name))
 
 
-#: Where the Engineer runs (D-3).
-TARGETS = ("cloud", "desktop")
+#: Where the Engineer works (D-3): AURA's sandbox, the person's own computer, or GitHub alone -- its
+#: files, branches and pull requests through the person's connection, with nothing run anywhere.
+TARGETS = ("cloud", "desktop", "github")
+#: The places that are never the person's computer, however many of theirs are connected.
+SERVER_PLACES = frozenset({"cloud", "github"})
+#: The key under which a turn's place rides ``ToolContext.metadata``.
+PLACE_KEY = "place"
 
 _TASK_ID_CHARS = 8
 _SHORT_NAME_CHARS = 40
@@ -72,6 +77,8 @@ class Delivery:
     def __post_init__(self) -> None:
         if self.target not in TARGETS:
             raise ValueError(f"target must be one of {TARGETS}")
+        if self.target == "github" and not self.repo:
+            raise ValueError("target github needs a repo")
 
     @property
     def mode(self) -> str:

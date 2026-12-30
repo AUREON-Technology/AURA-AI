@@ -256,6 +256,7 @@ Map<String, dynamic> chatStreamBody({
   bool confirmModelOverride = false,
   Map<String, dynamic> planFields = const {},
   Map<String, dynamic> repoFields = const {},
+  String? place,
   Map<String, dynamic> skillFields = const {},
   String? permissionMode,
   List<ApprovalRemember> remember = const [],
@@ -272,6 +273,8 @@ Map<String, dynamic> chatStreamBody({
     // The chat's own repository for engineering work (`repo`); empty when none is chosen, so such
     // a turn is exactly the body it was before the Repository button existed.
     ...repoFields,
+    // Where an Engineer turn works (`place`); omitted where the app does not say.
+    "place": ?place,
     // The chat's own plan choice (`plan_mode`, `success_criteria`); empty for Automatic, so such a
     // turn is exactly the body it was before the plan sheet existed.
     ...planFields,
@@ -577,6 +580,7 @@ class SseAgentClient {
         confirmModelOverride: confirmModelOverride,
         planFields: planChoice.toRequestFields(),
         repoFields: repoRequestFields(repoChoice),
+        place: turnPlace(agentId: agentId, workspaceRoot: workspaceRoot, repo: repoChoice, desktopApp: isDesktopApp),
         skillFields: skillRequestFields(skillChoice),
         permissionMode: permissionMode,
         remember: remember,

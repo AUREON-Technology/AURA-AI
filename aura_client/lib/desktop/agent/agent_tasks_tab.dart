@@ -23,9 +23,9 @@ import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
 import 'package:aura_client/features/engineering/data/background_subtasks_repository.dart';
 import 'package:aura_client/features/engineering/presentation/agent_activity_center_page.dart';
-import 'package:aura_client/features/engineering/presentation/background_subtasks_page.dart'
+import 'package:aura_client/features/engineering/presentation/background_subtask_sheet.dart'
     show backgroundSubtaskStatusLabel, showBackgroundSubtask;
-import 'package:aura_client/features/engineering/presentation/run_history_page.dart' show runStatusLabel, runTitle, showRunTimeline;
+import 'package:aura_client/features/engineering/presentation/run_timeline_sheet.dart' show runStatusLabel, runTitle, showRunTimeline;
 import 'package:aura_client/l10n/l10n.dart';
 
 /// How many finished items the tab keeps under "Done recently"; the rest are one click away in

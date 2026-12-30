@@ -197,7 +197,8 @@ def register_agent_task_ops(
 
         repo: str | None = Field(default=None, pattern=REPO_PATTERN)
         base: str | None = Field(default=None, max_length=200)
-        target: Literal["cloud", "desktop"] = "cloud"
+        #: Where the build works. ``github`` needs a ``repo`` and runs nothing.
+        target: Literal["cloud", "desktop", "github"] = "cloud"
 
         @field_validator("base")
         @classmethod

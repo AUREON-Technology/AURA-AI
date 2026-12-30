@@ -410,20 +410,17 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
           status: session == null ? null : _statusWord(session.status),
           statusColor: session == null ? null : _statusColor(palette, session.status),
           statusKey: const Key('remote-status'),
+          project: session == null ? null : (mine?.name ?? l10n.engineerComputerUnnamed),
         ),
         actions: [
-          IconButton(
-            key: const Key('remote-files'),
-            tooltip: l10n.engineerChangedFilesTitle,
-            icon: const Icon(Icons.difference_outlined),
-            onPressed: _showChangedFiles,
+          PopupMenuButton<String>(
+            key: const Key('remote-menu'),
+            tooltip: l10n.engineerMore,
+            onSelected: (_) => _showChangedFiles(),
+            itemBuilder: (_) => [
+              PopupMenuItem(key: const Key('remote-files'), value: 'files', child: Text(l10n.engineerChangedFilesTitle)),
+            ],
           ),
-          if (session?.status == RemoteSessionStatus.running)
-            TextButton(
-              key: const Key('remote-stop'),
-              onPressed: _sending ? null : () => _run(() => _repo.stop(widget.sessionId)),
-              child: Text(l10n.engineerRemoteStop),
-            ),
         ],
       ),
       body: _gone
@@ -502,8 +499,22 @@ class _EngineerRemoteSessionPageState extends ConsumerState<EngineerRemoteSessio
     );
   }
 
-  Widget _composer(AppLocalizations l10n, {bool readOnly = false}) => EngineerComposer(
+  /// While the session runs, the round button is Stop as in every other session; once something is
+  /// typed it is Send, which the computer takes as the next message.
+  Widget _composer(AppLocalizations l10n, {bool readOnly = false}) => ListenableBuilder(
+        listenable: _controller,
+        builder: (_, _) => _box(
+          l10n,
+          readOnly: readOnly,
+          stops: !readOnly && _session?.status == RemoteSessionStatus.running && _controller.text.trim().isEmpty,
+        ),
+      );
+
+  Widget _box(AppLocalizations l10n, {required bool readOnly, required bool stops}) => EngineerComposer(
         controller: _controller,
+        stopKey: const Key('remote-stop'),
+        stopTooltip: l10n.engineerRemoteStop,
+        onStop: stops && !_sending ? () => _run(() => _repo.stop(widget.sessionId)) : null,
         hintText: l10n.engineerRemoteMessageHint,
         fieldKey: const Key('remote-input'),
         sendKey: const Key('remote-send'),

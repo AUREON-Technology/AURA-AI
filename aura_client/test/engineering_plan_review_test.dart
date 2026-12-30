@@ -310,7 +310,7 @@ void main() {
       await tester.pumpWidget(_app(_Gateway().client()));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('agent-task-complexity')), findsOneWidget);
-      expect(find.text('Complexity: high. The Engineer will use the strongest model available.'), findsOneWidget);
+      expect(find.text('Complexity: high. AURA will use the strongest model available.'), findsOneWidget);
     });
 
     testWidgets('approve calls approvePlan once and opens the Engineer task', (tester) async {
@@ -320,7 +320,7 @@ void main() {
       await _tapKey(tester, 'agent-task-approve-plan');
       expect(gateway.posts('/plan/approve'), hasLength(1));
       expect(gateway.posts('/plan/approve').single.headers['Idempotency-Key'], startsWith('approve-p1-'));
-      expect(find.text('Plan approved. The Engineer has started.'), findsOneWidget);
+      expect(find.text('Plan approved. AURA has started.'), findsOneWidget);
       // Now on the Engineer task, which links back to its plan.
       expect(find.byKey(const ValueKey('agent-task-handoff-from')), findsOneWidget);
       expect(find.text('Running'), findsOneWidget);
@@ -426,7 +426,7 @@ void main() {
       await tester.pumpWidget(_app(_Gateway(status: 'plan_approved').client()));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('agent-task-approve-plan')), findsNothing);
-      expect(find.text('Open the Engineer task'), findsOneWidget);
+      expect(find.text('Open the work it became'), findsOneWidget);
     });
 
     testWidgets('a truncated plan cannot be approved but can still be revised', (tester) async {

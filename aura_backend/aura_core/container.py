@@ -49,6 +49,7 @@ from .config.settings import (
 )
 from .context.engine import ContextEngine
 from .context.tokenizer import get_tokenizer, tokenizer_for
+from .domain.delivery import PLACE_KEY, SERVER_PLACES
 from .domain.errors import ConfigurationError
 from .domain.identifiers import SessionId
 from .domain.tools import WORKSPACE_OUTPUT_TAG
@@ -2921,6 +2922,8 @@ class Container:
         stale yes costs at most a confirmation; a stale no would let a desktop that connected
         mid-turn take a side effect under the sandbox's looser rule, so it is never reused.
         """
+        if (context.metadata or {}).get(PLACE_KEY) in SERVER_PLACES:
+            return False  # The turn was sent elsewhere: its tools never reach the computer.
         lookups = current_turn_lookups()
         key = context.user_id.value if context.user_id is not None else None
         if lookups is not None and key is not None and lookups.desktop.get(key):

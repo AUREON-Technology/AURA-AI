@@ -209,3 +209,51 @@ Smaller choices taken here:
 
 An installed older version keeps working: the server only adds two fields. A new version on an older server lists every
 sign-in under "Also signed in" and leaves the cloud code line out of the comparison.
+
+## Step 5, built
+
+Code is one list and one box. App, and one field from the app to the server. **Merge step 4 (#682) first.**
+
+| Before | Now |
+|---|---|
+| Three tabs (Sessions, Projects, Activity), a computer line, a New button with a sheet of three kinds, then a second sheet | One list of cards with All, Needs you, Running and Done, over one box: "What should AURA work on?" |
+| "New session", "New build" and "Describe by voice", each with its own form | The box, with two pills: the repository and the place. "Show me the plan first" is a switch in the place sheet, off by default and remembered |
+| "Your computer", "Cloud", "No code" | "Where should it work?": GitHub, your computer by its name with the one step that is left, AURA's cloud. "No code" is an ordinary chat |
+| Four layouts for a session here, in the cloud, in the desktop app and for a build | One: the name, how it stands and where it works on top, and the same box below, with Stop as its round button |
+| "Engineer" and "analyst" in the words of the app | "AURA". The consent notice keeps its wording, because it is versioned |
+| The computers, GitHub, Projects and Cloud workspaces each a row or a tab | The ⋮ menu, with Search, archived sessions and Stop everything. Projects and Cloud workspaces show only to those who have them |
+
+Old addresses open the page that took over: `/engineer-activity`, `/engineer-runs`, `/engineer-subtasks`, and, except in the
+Windows and Linux app, `/engineer-tasks`, `/engineer-tasks/new` (with the plan switch on), `/engineer-tasks/describe` and
+`/engineer-agent-activity`. A failed run's alert and an agent's approval alert follow them.
+
+Server, additive and with no migration: a turn and a build carry their **place** (`github`, `desktop`, `cloud`). Before, the
+server guessed from whether a computer was on, so a session for a GitHub repository could run on the person's computer.
+`POST /api/v3/chat` takes `place` (`github` or `desktop`; a cloud session's turn is known by its session); `POST /api/v3/agents/tasks` takes `delivery.target = "github"`. Without them the server
+works it out as before, with one difference: a build sent as "cloud" stays in the cloud even while a computer is on.
+
+Smaller choices taken here:
+
+- Until a place is picked it is the computer when that is ready, and GitHub otherwise. A picked place stays picked when it
+  stops working: the pill shows a warning and Send opens the sheet with the missing step.
+- An open session can move between GitHub and the computer, not to the cloud.
+- A plan for the cloud may start with no repository; the result is a ZIP then. The base branch field is gone on the phone.
+- A repository is copied into a cloud session from its ⋮ menu; it does not start by itself.
+- Pausing, resuming and redirecting a run left the app. A message sent while AURA works still steers it, and Stop stops it.
+- The lists of runs by day and of tool calls left the app. A run's steps still open from the desktop app's lists, and the
+  server's routes stay.
+
+### Real phone checklist for step 5 (needs a new app build)
+
+1. Open Code. Your sessions and builds are one list; try the four filters.
+2. With AURA closed on the PC, open the place pill: it says what is missing. Start AURA there and press Check again.
+3. Pick a folder of the PC, write a small task and send it. The session says the folder and works in it.
+4. Pick GitHub and a repository while the PC is on, and ask what is in its README. It reads GitHub, not the PC.
+5. Turn on "Show me the plan first", add a file and send. The plan waits for you under Needs you; approve it.
+6. Pick AURA's cloud with a test account: the first message is sent by itself. With another account it says it is coming.
+7. While something runs, press the round Stop. Then try Stop everything in the ⋮ menu.
+8. Open an alert about a build and one about an approval.
+9. Repeat 2, 3 and 5 in Arabic, and with the largest text size.
+
+An installed older version keeps working, apart from the difference named above. A new version on an older server works too:
+the older server ignores `place` and guesses as it does today, and refuses only a plan sent to GitHub.

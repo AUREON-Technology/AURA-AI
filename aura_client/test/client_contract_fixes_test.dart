@@ -17,7 +17,6 @@ import 'package:aura_client/core/network/aura_api_client.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/features/automations/data/automation_repository.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
-import 'package:aura_client/features/engineering/data/engineer_run_repository.dart';
 import 'package:aura_client/features/engineering/data/github_integration_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -182,12 +181,6 @@ void main() {
       _expectAuthenticatedRetry(server.requests);
     });
 
-    test('engineer runs: attestation and 401 retry', () async {
-      final server = _FirstCallUnauthorized((_) => http.Response('{"runs":[]}', 200));
-      final container = _scope(server.client());
-      expect(await container.read(engineerRunsProvider.future), isEmpty);
-      _expectAuthenticatedRetry(server.requests);
-    });
 
     test('github status, connect and disconnect: attestation and 401 retry', () async {
       final status = _FirstCallUnauthorized((_) => http.Response('{"connected":true}', 200));
@@ -212,7 +205,7 @@ void main() {
     test('a server error surfaces as an AuraApiError, not a bare Exception', () async {
       final container = _scope(MockClient((_) async => http.Response('{"detail":"boom"}', 500)));
       // autoDispose: hold a listener so the provider is not torn down mid-request.
-      final runs = container.listen(engineerRunsProvider.future, (_, _) {});
+      final runs = container.listen(githubConnectionStatusProvider.future, (_, _) {});
       await expectLater(
         runs.read(),
         throwsA(isA<AuraApiError>().having((e) => e.statusCode, 'status', 500)),

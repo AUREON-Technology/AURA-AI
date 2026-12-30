@@ -15,6 +15,7 @@ class CodeSessionBar extends StatelessWidget {
     this.enabled = true,
     this.cloud = false,
     this.remoteComputer = false,
+    this.place,
     this.meter,
   });
 
@@ -27,6 +28,9 @@ class CodeSessionBar extends StatelessWidget {
 
   /// A session on the person's computer, opened from a phone or the web ([PermissionModeChip.remoteComputer]).
   final bool remoteComputer;
+
+  /// Where the session works, for one that can still be moved (`code_place_sheet.dart`).
+  final Widget? place;
 
   /// The context meter, at the end of the line.
   final Widget? meter;
@@ -45,6 +49,7 @@ class CodeSessionBar extends StatelessWidget {
               runSpacing: AuraSpacing.xs,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                ?place,
                 if (cloud)
                   Row(
                     key: const Key('code-place-cloud'),

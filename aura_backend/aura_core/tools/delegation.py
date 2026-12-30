@@ -42,6 +42,7 @@ from ..agents.tasks import AgentTaskLimitError, AgentTaskManager, TaskResult
 from ..domain.caller_context import CallerContext
 from ..domain.companies import is_company_capability
 from ..domain.connectors import CONNECTOR_TOKEN_PREFIX
+from ..domain.delivery import PLACE_KEY
 from ..llm.sensitivity import current_data_scope
 from ..domain.errors import ToolExecutionError
 from ..domain.identifiers import CorrelationId
@@ -266,6 +267,9 @@ def build_delegation_tools(
             workspace_root=(context.metadata or {}).get("workspace_root"),
             # The repository the parent chat chose, so a helper reads and writes the same one.
             chat_repo=(context.metadata or {}).get("chat_repo"),
+            # And the same place: a helper of a turn that works on GitHub or in the cloud does not
+            # reach for the person's computer.
+            place=(context.metadata or {}).get(PLACE_KEY),
             # The same person's clock: a delegated sub-turn writing a calendar event reads "14:30"
             # in the user's zone, not the server's.
             timezone=context.timezone,

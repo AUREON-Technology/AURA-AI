@@ -31,6 +31,17 @@ Map<String, dynamic> repoRequestFields(String? repo) {
   return value == null ? const {} : {'repo': value};
 }
 
+/// Where an Engineer turn works, for `/chat/stream`'s `place`: the person's computer when the session
+/// has a folder there, GitHub when it has a repository and no folder. Said, so that a session on
+/// GitHub stays there while the computer happens to be on. Null, which leaves the server to work it
+/// out as before, for every other agent, for a session with neither, and in the desktop app, whose
+/// chat works on the computer it runs on.
+String? turnPlace({required String agentId, String? workspaceRoot, String? repo, bool desktopApp = false}) {
+  if (desktopApp || agentId != 'engineer') return null;
+  if (workspaceRoot != null) return 'desktop';
+  return normaliseRepo(repo) == null ? null : 'github';
+}
+
 /// Reads and writes the per-conversation choice on this device.
 class ChatRepoChoiceStore {
   const ChatRepoChoiceStore();

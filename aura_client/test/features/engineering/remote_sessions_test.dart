@@ -285,6 +285,7 @@ void main() {
     testWidgets('sending posts a message command and clears the box; Stop posts a stop', (t) async {
       final repo = await pump(t);
       await t.enterText(find.byKey(const Key('remote-input')), 'use cursor paging');
+      await t.pump();
       await t.tap(find.byKey(const Key('remote-send')));
       await t.pump();
       expect(repo.sent, ['use cursor paging']);
@@ -315,6 +316,7 @@ void main() {
       final repo = _FakeRepo()..commandError = const RemoteCommandRefused(RemoteCommandRefusal.linkIdle);
       await pump(t, repo: repo);
       await t.enterText(find.byKey(const Key('remote-input')), 'hello');
+      await t.pump();
       await t.tap(find.byKey(const Key('remote-send')));
       await t.pump();
       expect(find.text(_en.engineerRemoteIdle), findsOneWidget);
@@ -329,6 +331,7 @@ void main() {
       final repo = _FakeRepo()..commandError = const RemoteCommandRefused(RemoteCommandRefusal.desktopOffline);
       await pump(t, repo: repo);
       await t.enterText(find.byKey(const Key('remote-input')), 'hi');
+      await t.pump();
       await t.tap(find.byKey(const Key('remote-send')));
       await t.pump();
       expect(find.text(_en.engineerRemoteOffline), findsOneWidget);
@@ -339,6 +342,7 @@ void main() {
       final repo = _FakeRepo()..commandError = const RemoteCommandRefused(RemoteCommandRefusal.remoteControlOff);
       await pump(t, repo: repo);
       await t.enterText(find.byKey(const Key('remote-input')), 'hi');
+      await t.pump();
       await t.tap(find.byKey(const Key('remote-send')));
       await t.pump();
       expect(find.text(_en.engineerRemoteControlOff), findsOneWidget);
@@ -407,6 +411,8 @@ void main() {
       ));
       await t.pump();
       await t.pump(const Duration(milliseconds: 30));
+      await t.tap(find.byKey(const Key('remote-menu')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('remote-files')));
       await t.pumpAndSettle();
       // Grouped by folder: `lib` is a row of its own and the file row shows its name.
@@ -421,6 +427,8 @@ void main() {
 
     testWidgets('a session with no reported files says so in the changed-files sheet', (t) async {
       await pump(t);
+      await t.tap(find.byKey(const Key('remote-menu')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('remote-files')));
       await t.pumpAndSettle();
       // `_Files` has no list route: the sheet shows the failure, never an empty guess.

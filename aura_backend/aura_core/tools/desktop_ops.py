@@ -24,6 +24,7 @@ import json
 import re
 from typing import Any
 
+from ..domain.delivery import PLACE_KEY, SERVER_PLACES
 from ..domain.errors import ToolExecutionError
 from ..domain.tools import NETWORK_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
@@ -130,6 +131,9 @@ def build_desktop_ops_tools(sandbox_runner: Any, sessions: Any, host_agent_regis
     """
 
     async def require_desktop(tool_name: str, context: ToolContext) -> None:
+        if (context.metadata or {}).get(PLACE_KEY) in SERVER_PLACES:
+            raise ToolExecutionError(
+                f"{tool_name} runs on your own machine, and this work was not sent there.", tool=tool_name)
         if await host_agent_registry.resolve(context.user_id) is None:
             raise ToolExecutionError(
                 f"{tool_name} runs on your own machine and needs the AURA Desktop app connected. "

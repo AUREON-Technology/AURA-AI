@@ -19,7 +19,6 @@ import '../network/backend_reachability_banner.dart';
 import '../../features/engineering/presentation/agent_task_detail_page.dart';
 import '../../features/engineering/presentation/agent_tasks_page.dart';
 import '../../features/engineering/presentation/new_project_page.dart';
-import '../../features/engineering/presentation/engineer_activity_page.dart';
 import '../../features/engineering/presentation/engineer_notifications_page.dart';
 import '../../features/engineering/presentation/engineer_projects_page.dart';
 import '../../features/engineering/presentation/computers_page.dart';
@@ -29,13 +28,11 @@ import '../../features/engineering/data/engineer_file_repository.dart' show Engi
 import '../../features/engineering/presentation/engineer_file_page.dart';
 import '../../features/engineering/presentation/engineer_session_page.dart';
 import '../../features/engineering/presentation/cloud_session_page.dart';
-import '../../features/engineering/presentation/new_session_sheet.dart';
+import '../../features/engineering/data/code_start.dart' show NewSessionRequest;
 import '../../features/engineering/presentation/engineer_workspaces_page.dart';
 import '../../features/engineering/presentation/engineer_preferences_page.dart';
 import '../../features/agents/presentation/custom_agents_page.dart';
 import '../../features/skills/presentation/skills_page.dart';
-import '../../features/engineering/presentation/run_history_page.dart';
-import '../../features/engineering/presentation/background_subtasks_page.dart';
 import '../../features/engineering/presentation/agent_activity_center_page.dart';
 import '../../features/engineering/presentation/describe_task_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
@@ -213,7 +210,6 @@ class ShellLayout extends ConsumerWidget {
   static bool drawsOwnSideMenuButton(String path) =>
       path.startsWith('/chat') ||
       path == '/engineer-history' ||
-      path == '/engineer-projects' ||
       path == InboxPage.path ||
       path == PlannerHubPage.path ||
       path == LibraryHubPage.path ||
@@ -432,7 +428,6 @@ class _WebContentFrameState extends State<_WebContentFrame> {
     if (!widget.isWeb ||
         path.startsWith('/chat') ||
         path.startsWith('/engineer-history') ||
-        path == '/engineer-activity' ||
         path == '/engineer-tasks') {
       return widget.child;
     }
@@ -897,9 +892,9 @@ String youRedirect(Uri uri) =>
 String? hubTabRedirect(String hub, String tab, {bool? desktop}) =>
     (desktop ?? isDesktopIde) ? null : Uri(path: hub, queryParameters: {'tab': tab}).toString();
 
-/// Where a page that is now part of Settings' own list goes, on every build but the desktop IDE,
-/// which keeps the page.
-String? settingsRedirect(String location, {bool? desktop}) => (desktop ?? isDesktopIde) ? null : location;
+/// Where a page that is now part of another one goes, on every build but the desktop IDE, which
+/// keeps the page.
+String? movedRedirect(String location, {bool? desktop}) => (desktop ?? isDesktopIde) ? null : location;
 
 /// Where `/engineer-daemon/browse` goes when it was opened without the folder it browses
 /// (typed URL, refresh): back to the daemon page, instead of a cast error. Null means proceed.
@@ -1036,7 +1031,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           // The desktop app keeps Profile as a page of its own; elsewhere it is part of Account.
           GoRoute(
             path: '/profile',
-            redirect: (context, state) => settingsRedirect(SettingsGroup.account.path),
+            redirect: (context, state) => movedRedirect(SettingsGroup.account.path),
             builder: (context, state) => const ProfilePage(),
           ),
           GoRoute(
@@ -1080,7 +1075,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Personalization.
           EngineerRoute(
             path: '/engineer-preferences',
-            redirect: (context, state) => settingsRedirect('/permissions'),
+            redirect: (context, state) => movedRedirect('/permissions'),
             page: (context, state) => const EngineerPreferencesPage(),
           ),
           GoRoute(
@@ -1098,10 +1093,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'files'),
             builder: (context, state) => const MyFilesPage(),
           ),
-          // Code's home: Sessions, Projects and Activity (`?tab=`).
+          // Code's home: one list, over the box that starts anything new. `?plan=first` opens it with
+          // "Show me the plan first" on. The Projects tab it had is a page of its own now.
           EngineerRoute(
             path: '/engineer-history',
-            page: (context, state) => EngineerHomePage(initialTab: state.uri.queryParameters['tab']),
+            redirect: (context, state) =>
+                state.uri.queryParameters['tab'] == 'projects' ? '/engineer-projects' : null,
+            page: (context, state) => EngineerHomePage(planFirst: state.uri.queryParameters['plan'] == 'first'),
           ),
           EngineerRoute(
             path: '/engineer-session/:id',
@@ -1139,10 +1137,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/engineer-remote-control',
             page: (context, state) => const ComputersPage(),
           ),
-          // Code's Projects tab now; one project keeps its own page below.
+          // The projects of the person's computers, from Code's menu.
           EngineerRoute(
             path: '/engineer-projects',
-            redirect: (context, state) => '/engineer-history?tab=projects',
             page: (context, state) => const EngineerProjectsPage(),
           ),
           EngineerRoute(
@@ -1168,25 +1165,30 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/engineer-notifications',
             page: (context, state) => const EngineerNotificationsPage(),
           ),
-          EngineerRoute(
-            path: '/engineer-activity',
-            page: (context, state) => const EngineerActivityPage(),
-          ),
+          // Everything AURA works on is in Code's one list. Alerts, saved links and older apps still
+          // name the lists it took the place of.
+          for (final path in ['/engineer-activity', '/engineer-runs', '/engineer-subtasks'])
+            GoRoute(path: path, redirect: (context, state) => '/engineer-history'),
           EngineerRoute(
             path: '/engineer-workspaces',
             page: (context, state) => const EngineerWorkspacesPage(),
           ),
+          // The desktop app keeps its lists of builds and of activity, and its New build page; elsewhere
+          // they are Code's list and its box.
           EngineerRoute(
             path: '/engineer-tasks',
+            redirect: (context, state) => movedRedirect('/engineer-history'),
             page: (context, state) => const AgentTasksPage(),
           ),
           // Before ':id', which would otherwise take "new" for a task id.
           EngineerRoute(
             path: '/engineer-tasks/new',
+            redirect: (context, state) => movedRedirect('/engineer-history?plan=first'),
             page: (context, state) => const NewProjectPage(),
           ),
           EngineerRoute(
             path: '/engineer-tasks/describe',
+            redirect: (context, state) => movedRedirect('/engineer-history'),
             page: (context, state) => const DescribeTaskPage(),
           ),
           EngineerRoute(
@@ -1194,15 +1196,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             page: (context, state) => AgentTaskDetailPage(taskId: state.pathParameters['id']!),
           ),
           EngineerRoute(
-            path: '/engineer-runs',
-            page: (context, state) => const RunHistoryPage(),
-          ),
-          EngineerRoute(
-            path: '/engineer-subtasks',
-            page: (context, state) => const BackgroundSubtasksPage(),
-          ),
-          EngineerRoute(
             path: kAgentActivityPath,
+            redirect: (context, state) => movedRedirect('/engineer-history'),
             page: (context, state) => const AgentActivityCenterPage(),
           ),
           EngineerRoute(

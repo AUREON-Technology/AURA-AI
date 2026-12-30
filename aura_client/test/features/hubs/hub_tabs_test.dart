@@ -159,6 +159,29 @@ void main() {
       });
     });
 
+    testWidgets('old addresses of Code pages open the page that took over', (tester) async {
+      await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+        for (final (from, to) in [
+          ('/engineer-history?tab=sessions', '/engineer-history?tab=sessions'),
+          ('/engineer-history?tab=projects', '/engineer-projects'),
+          ('/engineer-activity', '/engineer-history'),
+          ('/engineer-runs', '/engineer-history'),
+          ('/engineer-subtasks', '/engineer-history'),
+          ('/engineer-agent-activity', '/engineer-history'),
+          ('/engineer-tasks', '/engineer-history'),
+          ('/engineer-tasks/new', '/engineer-history?plan=first'),
+          ('/engineer-tasks/describe', '/engineer-history'),
+          // A build keeps its own page.
+          ('/engineer-tasks/t1', '/engineer-tasks/t1'),
+        ]) {
+          router.go(from);
+          await settle(tester);
+          expect(router.state.uri.toString(), to, reason: from);
+        }
+        tester.takeException();
+      });
+    });
+
     testWidgets('Tasks: each tab is the page it gathers', (tester) async {
       await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
         router.go(PlannerHubPage.path);

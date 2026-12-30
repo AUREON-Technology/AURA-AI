@@ -2030,71 +2030,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineeringDesktopDaemonTooltip => 'Desktop daemon';
 
   @override
-  String get engineeringNoRunsTitle => 'No engineer runs yet';
-
-  @override
-  String get engineeringNoRunsMessage =>
-      'Ask the Engineer agent to open a PR or run a command, and it will show up here.';
-
-  @override
-  String get engineeringToolOpenedDraftPr => 'Opened draft PR';
-
-  @override
-  String get engineeringToolCommittedFiles => 'Committed files';
-
-  @override
-  String get engineeringToolCreatedBranch => 'Created branch';
-
-  @override
-  String get engineeringToolWroteFile => 'Wrote file';
-
-  @override
-  String get engineeringToolEditedFile => 'Edited file';
-
-  @override
-  String get engineeringToolRanCommand => 'Ran command';
-
-  @override
-  String get engineeringToolCommitted => 'Committed';
-
-  @override
-  String get engineeringToolSwitchedBranch => 'Switched branch';
-
-  @override
-  String get engineeringToolDiffedSandbox => 'Diffed sandbox';
-
-  @override
-  String get engineeringRunStatusPending => 'pending';
-
-  @override
-  String get engineeringRunStatusSucceeded => 'succeeded';
-
-  @override
-  String get engineeringRunStatusFailed => 'failed';
-
-  @override
-  String engineeringRunStatus(String status) {
-    return 'Status: $status';
-  }
-
-  @override
-  String engineeringRunBranch(String branch) {
-    return 'Branch: $branch';
-  }
-
-  @override
-  String engineeringRunCommit(String sha) {
-    return 'Commit: $sha';
-  }
-
-  @override
   String get engineeringCopyLink => 'Copy link';
 
   @override
   String get engineeringLinkCopied => 'Link copied';
-
-  @override
-  String get engineeringRunOutput => 'Output';
 
   @override
   String get automationsTitle => 'AURA Automations';
@@ -4077,15 +4016,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerUnservableTitle =>
-      'The Engineer can\'t run on this server yet';
+      'AURA can\'t work on code on this server yet';
 
   @override
   String get engineerUnavailableTitle =>
-      'The Engineer isn\'t available to your account';
+      'Code isn\'t available to your account';
 
   @override
   String get engineerUnavailableMessage =>
-      'Your role or your workspace\'s plan doesn\'t include the Engineer. Ask your workspace owner or administrator if you need it.';
+      'Your role or your workspace\'s plan doesn\'t include working on code. Ask your workspace owner or administrator if you need it.';
 
   @override
   String get engineerUnavailableNotice =>
@@ -4968,7 +4907,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gitInitBannerBody =>
-      'The Engineer works in its own copy of the folder so every change can be reviewed and undone, and that needs git. Initialize git here to let it start.';
+      'AURA works in its own copy of the folder so every change can be reviewed and undone, and that needs git. Initialize git here to let it start.';
 
   @override
   String get gitInitButton => 'Initialize git here';
@@ -4997,7 +4936,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerDesktopNotGit =>
-      'This folder isn\'t a git repository yet — the Engineer needs one to work on its own copy.';
+      'This folder isn\'t a git repository yet. AURA needs one to work on its own copy.';
 
   @override
   String get hostdCodeIsolationNeedsGit =>
@@ -5750,27 +5689,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskStatusCancelled => 'Cancelled';
 
   @override
-  String get runSearchTitle => 'Run history';
-
-  @override
-  String get runSearchHint => 'Search by agent, status or tool';
-
-  @override
-  String get runSearchButton => 'Search';
-
-  @override
-  String runSearchResults(int count) {
-    return '$count runs';
-  }
-
-  @override
-  String get runSearchEmpty => 'No runs match';
-
-  @override
-  String get runSearchEmptyMessage =>
-      'Try a different word, or clear the search to see the newest runs.';
-
-  @override
   String get runStatusFailed => 'Failed';
 
   @override
@@ -5803,10 +5721,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String runTimelineIteration(int n) {
     return 'Pass $n';
   }
-
-  @override
-  String get runRetentionNote =>
-      'Task records are kept for 7 days, run history for 90 days.';
 
   @override
   String get runTimelineStepFailed => 'Failed';
@@ -5877,13 +5791,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pick a setting or tool from the list to open it here.';
 
   @override
-  String get webEngineerPaneTitle => 'Choose a run';
-
-  @override
-  String get webEngineerPaneMessage =>
-      'Pick a run from the list to see its status, branch and output.';
-
-  @override
   String get chatConfirmDetails => 'Details';
 
   @override
@@ -5921,9 +5828,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatRiskLargeChange => 'Large change';
 
   @override
-  String get agentStopAllTitle => 'Stop all agent activity';
-
-  @override
   String get agentStopAllMessage =>
       'This stops everything your agent is doing right now, on this server and on your paired computer. Queued, scheduled and waiting tasks are cancelled too, including ones waiting for your approval. Nothing already finished is undone.';
 
@@ -5949,39 +5853,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentStopAllNothing => 'Nothing was running.';
 
   @override
-  String get agentPauseTooltip => 'Pause the agent';
-
-  @override
-  String get agentResumeTooltip => 'Resume the agent';
-
-  @override
-  String get agentRedirectTooltip => 'Send the agent a new instruction';
-
-  @override
-  String get agentRedirectTitle => 'Tell the agent something new';
-
-  @override
-  String get agentRedirectHint =>
-      'e.g. leave the migrations alone and fix only the test';
-
-  @override
-  String get agentRedirectSend => 'Send';
-
-  @override
-  String get agentPauseDone =>
-      'Paused. It holds before its next step; it carries on by itself after 15 minutes.';
-
-  @override
-  String get agentResumeDone => 'Resumed.';
-
-  @override
-  String get agentRedirectDone =>
-      'Sent. The agent replans with it before its next step.';
-
-  @override
-  String get agentControlNothing => 'Nothing is running on this server.';
-
-  @override
   String get agentStopAllSignalled =>
       'Nothing was running on the server that answered; the stop was also sent to the other server workers.';
 
@@ -5996,8 +5867,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifRunFailedTitle => 'An agent run didn\'t finish';
 
   @override
-  String get notifRunFailedMessage =>
-      'Open Engineer\'s run history to see what happened.';
+  String get notifRunFailedMessage => 'Open Code to see what happened.';
 
   @override
   String get notifPaymentReceivedTitle => 'Payment received';
@@ -6632,7 +6502,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskPlanNote =>
-      'Approving starts the Engineer. Each push, commit and pull request will still ask you first.';
+      'Approving starts the work. Each push, commit and pull request will still ask you first.';
 
   @override
   String get agentTaskApprovePlan => 'Approve plan';
@@ -6657,8 +6527,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nothing will be built. You can submit the task again later.';
 
   @override
-  String get agentTaskPlanApprovedSnack =>
-      'Plan approved. The Engineer has started.';
+  String get agentTaskPlanApprovedSnack => 'Plan approved. AURA has started.';
 
   @override
   String get agentTaskPlanRevisingSnack => 'Asked for a revised plan.';
@@ -6667,7 +6536,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskPlanRejectedSnack => 'Plan rejected. Nothing was built.';
 
   @override
-  String get agentTaskOpenEngineerTask => 'Open the Engineer task';
+  String get agentTaskOpenEngineerTask => 'Open the work it became';
 
   @override
   String get agentTaskOpenRevisedPlan => 'Open the revised plan';
@@ -6698,28 +6567,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskComplexityHigh =>
-      'Complexity: high. The Engineer will use the strongest model available.';
+      'Complexity: high. AURA will use the strongest model available.';
 
   @override
   String get agentTaskComplexityMedium =>
-      'Complexity: medium. The Engineer will use the standard coding model.';
+      'Complexity: medium. AURA will use the standard coding model.';
 
   @override
   String get agentTaskComplexityLow =>
-      'Complexity: low. The Engineer will use the standard coding model.';
+      'Complexity: low. AURA will use the standard coding model.';
 
   @override
   String get agentTaskWaitingHeading => 'Waiting for you';
 
   @override
   String get agentTaskWaitingNote =>
-      'The Engineer stopped before doing this. Nothing happens until you approve it.';
+      'AURA stopped before doing this. Nothing happens until you approve it.';
 
   @override
   String get agentTaskApproveCall => 'Approve';
 
   @override
-  String get agentTaskApprovedSnack => 'Approved. The Engineer continues.';
+  String get agentTaskApprovedSnack => 'Approved. AURA continues.';
 
   @override
   String get agentTaskStopTask => 'Stop task';
@@ -6729,7 +6598,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskStopConfirmBody =>
-      'The Engineer stops, and nothing that is waiting for your approval runs.';
+      'AURA stops, and nothing that is waiting for your approval runs.';
 
   @override
   String get agentTaskStoppedSnack => 'Task stopped.';
@@ -6756,14 +6625,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskErrNotFollowable =>
-      'You can message the Engineer again once this turn has ended.';
-
-  @override
-  String get agentTaskChatHeading => 'Message the Engineer';
-
-  @override
-  String get agentTaskChatNote =>
-      'The Engineer carries on in this build with what was said so far. Each push, commit and pull request still asks you first.';
+      'You can write again once this turn has ended.';
 
   @override
   String get agentTaskChatHint => 'Ask for a change, a fix or the next step';
@@ -6772,17 +6634,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskChatSend => 'Send';
 
   @override
-  String get agentTaskChatSentSnack => 'Sent. The Engineer is on it.';
+  String get agentTaskChatSentSnack => 'Sent. AURA is on it.';
 
   @override
-  String get agentTaskChatWaitNote =>
-      'You can message the Engineer once this turn ends.';
+  String get agentTaskChatWaitNote => 'You can write when this turn ends';
 
   @override
   String get agentTaskConversationHeading => 'Earlier in this build';
 
   @override
-  String get agentTaskEngineerSaid => 'Engineer';
+  String get agentTaskEngineerSaid => 'AURA';
 
   @override
   String get agentTaskOpenNextMessage => 'Open the next message in this build';
@@ -6852,7 +6713,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskZipExpired =>
-      'This download has expired. Ask the Engineer to package the project again.';
+      'This download has expired. Ask AURA to package the project again.';
 
   @override
   String get agentTaskFolderResult =>
@@ -7014,21 +6875,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notifPlanReadyMessage =>
-      'The analyst\'s plan is waiting for your review.';
+      'AURA\'s plan is waiting for your review.';
 
   @override
   String get notifTaskFinishedTitle => 'Build finished';
 
   @override
   String get notifTaskFinishedMessage =>
-      'The Engineer has finished. Open it to see what was delivered.';
+      'AURA has finished. Open it to see what was delivered.';
 
   @override
   String get notifTaskStoppedTitle => 'Build stopped';
 
   @override
   String get notifTaskStoppedMessage =>
-      'The Engineer did not finish. Open it to see why.';
+      'AURA did not finish. Open it to see why.';
 
   @override
   String get agentTaskTryAgain => 'Try again';
@@ -7496,9 +7357,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get engineerActivityTitle => 'Activity';
-
-  @override
   String get engineerCloudWorkspacesTitle => 'Cloud workspaces';
 
   @override
@@ -7509,12 +7367,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerSearchSessions => 'Search sessions';
-
-  @override
-  String get engineerSectionActive => 'Active';
-
-  @override
-  String get engineerSectionEarlier => 'Earlier';
 
   @override
   String get engineerShowArchived => 'Show archived';
@@ -7542,13 +7394,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerUntitledSession => 'Untitled session';
-
-  @override
-  String get engineerNoSessionsTitle => 'No code sessions yet';
-
-  @override
-  String get engineerNoSessionsMessage =>
-      'Start one to ask the Engineer about your code.';
 
   @override
   String get engineerNoSessionsMatch => 'No sessions match';
@@ -7586,22 +7431,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerYesterday => 'Yesterday';
 
   @override
-  String engineerOnComputer(String folder) {
-    return 'On your computer · $folder';
-  }
-
-  @override
-  String get engineerSessionNoFolder => 'No folder';
-
-  @override
-  String engineerSessionWorkingIn(String folder) {
-    return 'Working in $folder';
-  }
-
-  @override
-  String get engineerSessionChangeFolder => 'Change';
-
-  @override
   String get engineerSessionChooseFolder =>
       'Choose a folder or continue without one';
 
@@ -7623,22 +7452,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get engineerDeny => 'Deny';
 
   @override
-  String get engineerWhereLabel => 'Where';
-
-  @override
   String get engineerWhereComputer => 'Computer';
-
-  @override
-  String get engineerWhereCloud => 'Cloud';
-
-  @override
-  String get engineerWhereNoCode => 'No code';
-
-  @override
-  String get engineerFirstMessageHint => 'What should AURA work on?';
-
-  @override
-  String get engineerStartSession => 'Start';
 
   @override
   String get engineerPaneTitle => 'Choose a session';
@@ -8046,7 +7860,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerChangesBasis =>
-      'Built from what the Engineer was asked to change, not from the file on your computer.';
+      'Built from what AURA was asked to change, not from the file on your computer.';
 
   @override
   String get engineerChangesNone => 'No change was recorded.';
@@ -8291,18 +8105,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineeringGithubReasonExpired =>
-      'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.';
+      'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give AURA its GitHub tools back.';
 
   @override
   String get engineeringGithubReasonGeneric =>
-      'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.';
+      'AURA can\'t use this GitHub connection right now. Reconnecting usually fixes it.';
 
   @override
   String get engineeringGithubDisconnectTitle => 'Disconnect GitHub?';
 
   @override
   String get engineeringGithubDisconnectBody =>
-      'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.';
+      'AURA\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.';
 
   @override
   String get engineeringGithubTimedOut =>
@@ -8321,7 +8135,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerCloudReasonNotEntitled =>
-      'The Engineer isn\'t part of your plan — it comes with Pro and Team';
+      'Working on code isn\'t part of your plan. It comes with Pro and Team';
 
   @override
   String get engineerCloudReasonUnavailable =>
@@ -8509,15 +8323,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This computer was disconnected after inactivity. Reconnect to keep working with it.';
 
   @override
-  String get engineerTabSessions => 'Sessions';
-
-  @override
   String get engineerTabProjects => 'Projects';
-
-  @override
-  String engineerComputersOnline(int online, int total) {
-    return '$online of $total computers online';
-  }
 
   @override
   String get engineerComputerUnnamed => 'Your computer';
@@ -8527,12 +8333,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerComputerPairOffer => 'Pair a computer';
-
-  @override
-  String get engineerBadgeCloud => 'Cloud';
-
-  @override
-  String get engineerBadgeIde => 'IDE';
 
   @override
   String get engineerFileTabChanges => 'Changes';
@@ -8633,9 +8433,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerFileStatePushed => 'Pushed';
-
-  @override
-  String get engineerFileOpen => 'Open file';
 
   @override
   String get chatPanelTitle => 'Chat';
@@ -8943,27 +8740,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatFeedbackComment => 'Optional comment';
 
   @override
-  String get engineerMenuBackgroundTasks => 'Background tasks';
-
-  @override
-  String get bgTasksIntro =>
-      'Work the assistant handed to another agent to finish in the background. Finished tasks stay here for about an hour.';
-
-  @override
-  String get bgTasksEmptyTitle => 'No background tasks';
-
-  @override
-  String get bgTasksEmptyMessage =>
-      'When the assistant hands work to another agent to do in the background, it shows up here.';
-
-  @override
-  String get bgTasksUnavailableTitle => 'Background tasks are not turned on';
-
-  @override
-  String get bgTasksUnavailableMessage =>
-      'This server does not run background tasks, so there is nothing to show here.';
-
-  @override
   String get bgTaskStatusQueued => 'Waiting';
 
   @override
@@ -9164,28 +8940,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get runCancelUnavailable => 'This server cannot cancel runs.';
 
   @override
-  String get runViewList => 'Runs';
-
-  @override
-  String get runViewByDay => 'By day';
-
-  @override
-  String get runDaysEmpty => 'No runs in the last 14 days';
-
-  @override
-  String get runDaysNote => 'The last 14 days, grouped by UTC day.';
-
-  @override
-  String runDaySummary(int runs, int tools, int tokens) {
-    return '$runs runs · $tools tool calls · $tokens tokens';
-  }
-
-  @override
   String get cloudCloneTitle => 'Repository checkout';
-
-  @override
-  String get cloudCloneNone =>
-      'The repository has not been copied into the workspace yet.';
 
   @override
   String get cloudCloneStart => 'Copy repository';
@@ -9197,9 +8952,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String cloudClonePercent(int percent) {
     return '$percent%';
   }
-
-  @override
-  String get cloudCloneReady => 'The repository is in the workspace.';
 
   @override
   String get cloudCloneFailedTooLarge => 'The repository is too large to copy.';
@@ -10305,45 +10057,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryTabAgents => 'Agents';
 
   @override
-  String get codeNew => 'New';
-
-  @override
-  String get codeNewSheetTitle => 'Start something new';
-
-  @override
-  String get codeNewSession => 'Session';
-
-  @override
-  String get codeNewSessionHint => 'On your computer or in the cloud';
-
-  @override
-  String get codeNewBuild => 'Build';
-
-  @override
-  String get codeNewBuildHint => 'Hand a whole job to the agent';
-
-  @override
-  String get codeNewVoice => 'Describe by voice';
-
-  @override
-  String get codeNewVoiceHint => 'Say what you want built';
-
-  @override
-  String get codeTabActivity => 'Activity';
-
-  @override
-  String get codeActivityRunning => 'Running';
-
-  @override
-  String get codeActivityBuilds => 'Builds';
-
-  @override
-  String get codeActivityChanges => 'Changes';
-
-  @override
-  String get codeActivityBackground => 'Background';
-
-  @override
   String get settingsGroupHelp => 'Help';
 
   @override
@@ -10519,7 +10232,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatRepoSheetTitle => 'Choose a repository';
 
   @override
-  String get chatRepoSheetNote => 'Used when AURA hands work to the Engineer.';
+  String get chatRepoSheetNote => 'Used when AURA works on code.';
 
   @override
   String get chatRepoNone => 'No repository';
@@ -12824,4 +12537,97 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSignInSubtitle => 'Google, email, two-step verification';
+
+  @override
+  String get codeBoxHint => 'What should AURA work on?';
+
+  @override
+  String get codeFilterAll => 'All';
+
+  @override
+  String codeFilterNeedsYou(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Needs you $count',
+      zero: 'Needs you',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeFilterRunning => 'Running';
+
+  @override
+  String get codeFilterDone => 'Done';
+
+  @override
+  String get codeNoneNeedsYou => 'Nothing is waiting for you.';
+
+  @override
+  String get codeNoneRunning => 'Nothing is running.';
+
+  @override
+  String get codeNoneDone => 'Nothing has finished yet.';
+
+  @override
+  String get codeEmptyTitle => 'Nothing here yet';
+
+  @override
+  String get codeEmptyMessage =>
+      'Say what AURA should work on, and pick where.';
+
+  @override
+  String get codePlaceTitle => 'Where should it work?';
+
+  @override
+  String get codePlaceChoose => 'Choose where';
+
+  @override
+  String get codePlaceGithubHint => 'Makes a branch and a draft pull request';
+
+  @override
+  String get codePlaceAuraCloud => 'AURA\'s cloud';
+
+  @override
+  String get codePlaceCloudHint =>
+      'Runs and tests your code on AURA\'s computers';
+
+  @override
+  String get codePlaceCloudSoon => 'Coming to Pro and Team';
+
+  @override
+  String get codePlaceSetUp => 'Set up';
+
+  @override
+  String get codePlanFirst => 'Show me the plan first';
+
+  @override
+  String get codePlanFirstHint => 'You approve it before anything changes';
+
+  @override
+  String get codePlanSent => 'Sent. AURA is writing the plan.';
+
+  @override
+  String get codeStopEverything => 'Stop everything';
+
+  @override
+  String get codeBoxPlanHint => 'What should AURA plan and build?';
+
+  @override
+  String get codeFilesNeedPlan =>
+      'These files go with a plan. Turn on “Show me the plan first”, or remove them.';
+
+  @override
+  String get codeCloudNoPhotos =>
+      'AURA\'s cloud can\'t take photos yet. Remove them or pick another place.';
+
+  @override
+  String get codePullRequestReady => 'Pull request ready';
+
+  @override
+  String get codeArchivedHeading => 'Archived';
+
+  @override
+  String get codePlaceGithub => 'GitHub';
 }

@@ -14,7 +14,7 @@ The owner's desktop test ([report](../reports/desktop-e2e-2026-12-30.md), #685) 
 | Fault | Cause | Fix |
 |---|---|---|
 | "Open the web app" opens the chat | A new tab passes through `/login`, which forgot the page | `PendingPage` holds it in memory until the first sign-in of that run (`core/routing/pending_page.dart`) |
-| Plan, Approvals, Team, Team chats and Run history show a spinner for 38 s before an error | Riverpod repeats a failed provider ten times, and is "loading" in between | `whenShown` shows the error at once with "Trying again by itself…"; `retryProviderAfter` does not repeat a refusal (4xx, except 401, 408 and 429). Everything else is repeated as before: agents and tools need it while the server wakes |
+| Plan, Approvals, Team, Team chats and a run's steps show a spinner for 38 s before an error | Riverpod repeats a failed provider ten times, and is "loading" in between | `whenShown` shows the error at once with "Trying again by itself…"; `retryProviderAfter` does not repeat a refusal (4xx, except 401, 408 and 429). Everything else is repeated as before: agents and tools need it while the server wakes |
 | Plan: the error had no Retry, and could take 76 s | `currentWorkspaceProvider` waited for the list's tries, then repeated itself | It follows the list, and the page shows the list's own error, with Retry |
 | `run_command` in Approvals, the bell, the Agent panel and Notifications | The tool's name was the title | `toolActionName`: words in both languages; an unknown tool is its name, title-cased |
 | "Approva…" in the Agent panel | Three equal shares | Each tab is as wide as its name; the count is a badge |

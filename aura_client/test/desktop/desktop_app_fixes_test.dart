@@ -16,7 +16,7 @@ import 'package:aura_client/features/engineering/data/background_subtasks_reposi
 import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
 import 'package:aura_client/features/engineering/data/run_history_repository.dart';
 import 'package:aura_client/features/engineering/presentation/agent_activity_center_page.dart';
-import 'package:aura_client/features/engineering/presentation/run_history_page.dart' show runTitle;
+import 'package:aura_client/features/engineering/presentation/run_timeline_sheet.dart' show runTitle;
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';

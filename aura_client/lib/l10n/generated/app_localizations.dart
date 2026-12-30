@@ -3638,108 +3638,6 @@ abstract class AppLocalizations {
   /// **'Desktop daemon'**
   String get engineeringDesktopDaemonTooltip;
 
-  /// Engineer history page: empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No engineer runs yet'**
-  String get engineeringNoRunsTitle;
-
-  /// Engineer history page: empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Ask the Engineer agent to open a PR or run a command, and it will show up here.'**
-  String get engineeringNoRunsMessage;
-
-  /// Engineer history: run label for opening a draft pull request
-  ///
-  /// In en, this message translates to:
-  /// **'Opened draft PR'**
-  String get engineeringToolOpenedDraftPr;
-
-  /// Engineer history: run label for committing files on GitHub
-  ///
-  /// In en, this message translates to:
-  /// **'Committed files'**
-  String get engineeringToolCommittedFiles;
-
-  /// Engineer history: run label for creating a branch
-  ///
-  /// In en, this message translates to:
-  /// **'Created branch'**
-  String get engineeringToolCreatedBranch;
-
-  /// Engineer history: run label for writing a file
-  ///
-  /// In en, this message translates to:
-  /// **'Wrote file'**
-  String get engineeringToolWroteFile;
-
-  /// Engineer history: run label for editing a file
-  ///
-  /// In en, this message translates to:
-  /// **'Edited file'**
-  String get engineeringToolEditedFile;
-
-  /// Engineer history: run label for running a command
-  ///
-  /// In en, this message translates to:
-  /// **'Ran command'**
-  String get engineeringToolRanCommand;
-
-  /// Engineer history: run label for a git commit
-  ///
-  /// In en, this message translates to:
-  /// **'Committed'**
-  String get engineeringToolCommitted;
-
-  /// Engineer history: run label for checking out a branch
-  ///
-  /// In en, this message translates to:
-  /// **'Switched branch'**
-  String get engineeringToolSwitchedBranch;
-
-  /// Engineer history: run label for diffing the sandbox
-  ///
-  /// In en, this message translates to:
-  /// **'Diffed sandbox'**
-  String get engineeringToolDiffedSandbox;
-
-  /// Engineer history: run status word (pending)
-  ///
-  /// In en, this message translates to:
-  /// **'pending'**
-  String get engineeringRunStatusPending;
-
-  /// Engineer history: run status word (succeeded)
-  ///
-  /// In en, this message translates to:
-  /// **'succeeded'**
-  String get engineeringRunStatusSucceeded;
-
-  /// Engineer history: run status word (failed)
-  ///
-  /// In en, this message translates to:
-  /// **'failed'**
-  String get engineeringRunStatusFailed;
-
-  /// Engineer history: run detail status line
-  ///
-  /// In en, this message translates to:
-  /// **'Status: {status}'**
-  String engineeringRunStatus(String status);
-
-  /// Engineer history: run detail branch line
-  ///
-  /// In en, this message translates to:
-  /// **'Branch: {branch}'**
-  String engineeringRunBranch(String branch);
-
-  /// Engineer history: run detail commit line
-  ///
-  /// In en, this message translates to:
-  /// **'Commit: {sha}'**
-  String engineeringRunCommit(String sha);
-
   /// Engineer history: tooltip to copy the PR link
   ///
   /// In en, this message translates to:
@@ -3751,12 +3649,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Link copied'**
   String get engineeringLinkCopied;
-
-  /// Engineer history: heading over a run transcript or diff
-  ///
-  /// In en, this message translates to:
-  /// **'Output'**
-  String get engineeringRunOutput;
 
   /// Automations page: title
   ///
@@ -6735,19 +6627,19 @@ abstract class AppLocalizations {
   /// Engineer tab: the server has no model allowed to receive Engineer turns
   ///
   /// In en, this message translates to:
-  /// **'The Engineer can\'t run on this server yet'**
+  /// **'AURA can\'t work on code on this server yet'**
   String get engineerUnservableTitle;
 
   /// Engineer tab: the server does not give this account the Engineer
   ///
   /// In en, this message translates to:
-  /// **'The Engineer isn\'t available to your account'**
+  /// **'Code isn\'t available to your account'**
   String get engineerUnavailableTitle;
 
   /// Engineer tab: why the Engineer is unavailable and what to do
   ///
   /// In en, this message translates to:
-  /// **'Your role or your workspace\'s plan doesn\'t include the Engineer. Ask your workspace owner or administrator if you need it.'**
+  /// **'Your role or your workspace\'s plan doesn\'t include working on code. Ask your workspace owner or administrator if you need it.'**
   String get engineerUnavailableMessage;
 
   /// Chat: an Engineer turn the server refused because no model may receive its (sensitive) content (capability_unavailable)
@@ -8133,7 +8025,7 @@ abstract class AppLocalizations {
   /// Engineer panel banner body: why isolation needs git (D-09, D-13)
   ///
   /// In en, this message translates to:
-  /// **'The Engineer works in its own copy of the folder so every change can be reviewed and undone, and that needs git. Initialize git here to let it start.'**
+  /// **'AURA works in its own copy of the folder so every change can be reviewed and undone, and that needs git. Initialize git here to let it start.'**
   String get gitInitBannerBody;
 
   /// Button that makes the folder a git repository (D-13)
@@ -8181,7 +8073,7 @@ abstract class AppLocalizations {
   /// Phone/web desktop bar: the chosen folder is not a git repository (D-13)
   ///
   /// In en, this message translates to:
-  /// **'This folder isn\'t a git repository yet — the Engineer needs one to work on its own copy.'**
+  /// **'This folder isn\'t a git repository yet. AURA needs one to work on its own copy.'**
   String get engineerDesktopNotGit;
 
   /// aura_hostd error code isolation_needs_git (hostd_error_codes.dart)
@@ -9474,42 +9366,6 @@ abstract class AppLocalizations {
   /// **'Cancelled'**
   String get agentTaskStatusCancelled;
 
-  /// Run search screen title
-  ///
-  /// In en, this message translates to:
-  /// **'Run history'**
-  String get runSearchTitle;
-
-  /// Run search: field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Search by agent, status or tool'**
-  String get runSearchHint;
-
-  /// Run search: button
-  ///
-  /// In en, this message translates to:
-  /// **'Search'**
-  String get runSearchButton;
-
-  /// Run search: result count
-  ///
-  /// In en, this message translates to:
-  /// **'{count} runs'**
-  String runSearchResults(int count);
-
-  /// Run search: empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No runs match'**
-  String get runSearchEmpty;
-
-  /// Run search: empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Try a different word, or clear the search to see the newest runs.'**
-  String get runSearchEmptyMessage;
-
   /// Agent run status
   ///
   /// In en, this message translates to:
@@ -9569,12 +9425,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pass {n}'**
   String runTimelineIteration(int n);
-
-  /// Run history page: how long records are kept
-  ///
-  /// In en, this message translates to:
-  /// **'Task records are kept for 7 days, run history for 90 days.'**
-  String get runRetentionNote;
 
   /// Run timeline: step failed
   ///
@@ -9684,18 +9534,6 @@ abstract class AppLocalizations {
   /// **'Pick a setting or tool from the list to open it here.'**
   String get webYouPaneMessage;
 
-  /// Web wide layout: empty detail pane beside the Engineer run list
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a run'**
-  String get webEngineerPaneTitle;
-
-  /// Web wide layout: what to do in the empty Engineer detail pane
-  ///
-  /// In en, this message translates to:
-  /// **'Pick a run from the list to see its status, branch and output.'**
-  String get webEngineerPaneMessage;
-
   /// Confirmation card: heading of the collapsed raw command/diff section
   ///
   /// In en, this message translates to:
@@ -9768,12 +9606,6 @@ abstract class AppLocalizations {
   /// **'Large change'**
   String get chatRiskLargeChange;
 
-  /// No description provided for @agentStopAllTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop all agent activity'**
-  String get agentStopAllTitle;
-
   /// No description provided for @agentStopAllMessage.
   ///
   /// In en, this message translates to:
@@ -9810,66 +9642,6 @@ abstract class AppLocalizations {
   /// **'Nothing was running.'**
   String get agentStopAllNothing;
 
-  /// No description provided for @agentPauseTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Pause the agent'**
-  String get agentPauseTooltip;
-
-  /// No description provided for @agentResumeTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Resume the agent'**
-  String get agentResumeTooltip;
-
-  /// No description provided for @agentRedirectTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Send the agent a new instruction'**
-  String get agentRedirectTooltip;
-
-  /// No description provided for @agentRedirectTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Tell the agent something new'**
-  String get agentRedirectTitle;
-
-  /// No description provided for @agentRedirectHint.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. leave the migrations alone and fix only the test'**
-  String get agentRedirectHint;
-
-  /// No description provided for @agentRedirectSend.
-  ///
-  /// In en, this message translates to:
-  /// **'Send'**
-  String get agentRedirectSend;
-
-  /// No description provided for @agentPauseDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Paused. It holds before its next step; it carries on by itself after 15 minutes.'**
-  String get agentPauseDone;
-
-  /// No description provided for @agentResumeDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Resumed.'**
-  String get agentResumeDone;
-
-  /// No description provided for @agentRedirectDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Sent. The agent replans with it before its next step.'**
-  String get agentRedirectDone;
-
-  /// No description provided for @agentControlNothing.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing is running on this server.'**
-  String get agentControlNothing;
-
   /// No description provided for @agentStopAllSignalled.
   ///
   /// In en, this message translates to:
@@ -9897,7 +9669,7 @@ abstract class AppLocalizations {
   /// Notifications: run failed, message
   ///
   /// In en, this message translates to:
-  /// **'Open Engineer\'s run history to see what happened.'**
+  /// **'Open Code to see what happened.'**
   String get notifRunFailedMessage;
 
   /// Notifications: subscription payment applied
@@ -10965,7 +10737,7 @@ abstract class AppLocalizations {
   /// Task detail: what approving a plan does and does not do
   ///
   /// In en, this message translates to:
-  /// **'Approving starts the Engineer. Each push, commit and pull request will still ask you first.'**
+  /// **'Approving starts the work. Each push, commit and pull request will still ask you first.'**
   String get agentTaskPlanNote;
 
   /// Task detail: approve the plan button
@@ -11013,7 +10785,7 @@ abstract class AppLocalizations {
   /// Snackbar after approving a plan
   ///
   /// In en, this message translates to:
-  /// **'Plan approved. The Engineer has started.'**
+  /// **'Plan approved. AURA has started.'**
   String get agentTaskPlanApprovedSnack;
 
   /// Snackbar after requesting changes
@@ -11031,7 +10803,7 @@ abstract class AppLocalizations {
   /// Task detail: link to the task an approved plan became
   ///
   /// In en, this message translates to:
-  /// **'Open the Engineer task'**
+  /// **'Open the work it became'**
   String get agentTaskOpenEngineerTask;
 
   /// Task detail: link to the revised plan's task
@@ -11085,19 +10857,19 @@ abstract class AppLocalizations {
   /// Task detail: a high-complexity plan and what it means
   ///
   /// In en, this message translates to:
-  /// **'Complexity: high. The Engineer will use the strongest model available.'**
+  /// **'Complexity: high. AURA will use the strongest model available.'**
   String get agentTaskComplexityHigh;
 
   /// Task detail: a medium-complexity plan and what it means
   ///
   /// In en, this message translates to:
-  /// **'Complexity: medium. The Engineer will use the standard coding model.'**
+  /// **'Complexity: medium. AURA will use the standard coding model.'**
   String get agentTaskComplexityMedium;
 
   /// Task detail: a low-complexity plan and what it means
   ///
   /// In en, this message translates to:
-  /// **'Complexity: low. The Engineer will use the standard coding model.'**
+  /// **'Complexity: low. AURA will use the standard coding model.'**
   String get agentTaskComplexityLow;
 
   /// Task detail: held tool calls section
@@ -11109,7 +10881,7 @@ abstract class AppLocalizations {
   /// Task detail: what a held call means
   ///
   /// In en, this message translates to:
-  /// **'The Engineer stopped before doing this. Nothing happens until you approve it.'**
+  /// **'AURA stopped before doing this. Nothing happens until you approve it.'**
   String get agentTaskWaitingNote;
 
   /// Task detail: approve one held call
@@ -11121,7 +10893,7 @@ abstract class AppLocalizations {
   /// Snackbar after approving a held call
   ///
   /// In en, this message translates to:
-  /// **'Approved. The Engineer continues.'**
+  /// **'Approved. AURA continues.'**
   String get agentTaskApprovedSnack;
 
   /// Task detail: cancel the task
@@ -11139,7 +10911,7 @@ abstract class AppLocalizations {
   /// Task detail: stop confirmation body
   ///
   /// In en, this message translates to:
-  /// **'The Engineer stops, and nothing that is waiting for your approval runs.'**
+  /// **'AURA stops, and nothing that is waiting for your approval runs.'**
   String get agentTaskStopConfirmBody;
 
   /// Snackbar after stopping a task
@@ -11181,20 +10953,8 @@ abstract class AppLocalizations {
   /// Shown when a follow-up is refused because the task is still running or is a plan
   ///
   /// In en, this message translates to:
-  /// **'You can message the Engineer again once this turn has ended.'**
+  /// **'You can write again once this turn has ended.'**
   String get agentTaskErrNotFollowable;
-
-  /// Task detail: heading over the box for the person's next message in a finished build
-  ///
-  /// In en, this message translates to:
-  /// **'Message the Engineer'**
-  String get agentTaskChatHeading;
-
-  /// Task detail: what sending a message in the build does
-  ///
-  /// In en, this message translates to:
-  /// **'The Engineer carries on in this build with what was said so far. Each push, commit and pull request still asks you first.'**
-  String get agentTaskChatNote;
 
   /// Task detail: hint in the message box under a finished Engineer turn
   ///
@@ -11211,13 +10971,13 @@ abstract class AppLocalizations {
   /// Snackbar after the person's message started the Engineer's next turn
   ///
   /// In en, this message translates to:
-  /// **'Sent. The Engineer is on it.'**
+  /// **'Sent. AURA is on it.'**
   String get agentTaskChatSentSnack;
 
   /// Task detail: shown instead of the message box while the Engineer's turn runs
   ///
   /// In en, this message translates to:
-  /// **'You can message the Engineer once this turn ends.'**
+  /// **'You can write when this turn ends'**
   String get agentTaskChatWaitNote;
 
   /// Task detail: heading over the earlier messages and replies of the build
@@ -11229,7 +10989,7 @@ abstract class AppLocalizations {
   /// Task detail: label over one of the Engineer's earlier replies
   ///
   /// In en, this message translates to:
-  /// **'Engineer'**
+  /// **'AURA'**
   String get agentTaskEngineerSaid;
 
   /// Task detail: link to the follow-up that continued this task
@@ -11343,7 +11103,7 @@ abstract class AppLocalizations {
   /// Task detail: the ZIP is gone
   ///
   /// In en, this message translates to:
-  /// **'This download has expired. Ask the Engineer to package the project again.'**
+  /// **'This download has expired. Ask AURA to package the project again.'**
   String get agentTaskZipExpired;
 
   /// Task detail: desktop delivery result
@@ -11607,7 +11367,7 @@ abstract class AppLocalizations {
   /// Notification body
   ///
   /// In en, this message translates to:
-  /// **'The analyst\'s plan is waiting for your review.'**
+  /// **'AURA\'s plan is waiting for your review.'**
   String get notifPlanReadyMessage;
 
   /// Notification: an Engineer task ended successfully
@@ -11619,7 +11379,7 @@ abstract class AppLocalizations {
   /// Notification body
   ///
   /// In en, this message translates to:
-  /// **'The Engineer has finished. Open it to see what was delivered.'**
+  /// **'AURA has finished. Open it to see what was delivered.'**
   String get notifTaskFinishedMessage;
 
   /// Notification: an Engineer task failed or was cancelled
@@ -11631,7 +11391,7 @@ abstract class AppLocalizations {
   /// Notification body
   ///
   /// In en, this message translates to:
-  /// **'The Engineer did not finish. Open it to see why.'**
+  /// **'AURA did not finish. Open it to see why.'**
   String get notifTaskStoppedMessage;
 
   /// Task detail: retry a retryable failure
@@ -12498,12 +12258,6 @@ abstract class AppLocalizations {
   /// **'Search commands ({shortcut})'**
   String ideTitleSearch(String shortcut);
 
-  /// Engineer: the page listing what the Engineer did
-  ///
-  /// In en, this message translates to:
-  /// **'Activity'**
-  String get engineerActivityTitle;
-
   /// Engineer: the page of the server-side workspaces
   ///
   /// In en, this message translates to:
@@ -12527,18 +12281,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search sessions'**
   String get engineerSearchSessions;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get engineerSectionActive;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Earlier'**
-  String get engineerSectionEarlier;
 
   /// Phone Engineer tab
   ///
@@ -12593,18 +12335,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Untitled session'**
   String get engineerUntitledSession;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'No code sessions yet'**
-  String get engineerNoSessionsTitle;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Start one to ask the Engineer about your code.'**
-  String get engineerNoSessionsMessage;
 
   /// Phone Engineer tab
   ///
@@ -12675,30 +12405,6 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'On your computer · {folder}'**
-  String engineerOnComputer(String folder);
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'No folder'**
-  String get engineerSessionNoFolder;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Working in {folder}'**
-  String engineerSessionWorkingIn(String folder);
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Change'**
-  String get engineerSessionChangeFolder;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
   /// **'Choose a folder or continue without one'**
   String get engineerSessionChooseFolder;
 
@@ -12735,38 +12441,8 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Where'**
-  String get engineerWhereLabel;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
   /// **'Computer'**
   String get engineerWhereComputer;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Cloud'**
-  String get engineerWhereCloud;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'No code'**
-  String get engineerWhereNoCode;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'What should AURA work on?'**
-  String get engineerFirstMessageHint;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Start'**
-  String get engineerStartSession;
 
   /// Phone Engineer tab
   ///
@@ -13435,7 +13111,7 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Built from what the Engineer was asked to change, not from the file on your computer.'**
+  /// **'Built from what AURA was asked to change, not from the file on your computer.'**
   String get engineerChangesBasis;
 
   /// Phone Engineer tab
@@ -13843,13 +13519,13 @@ abstract class AppLocalizations {
   /// GitHub connect: why the connection is unusable - token expired or revoked
   ///
   /// In en, this message translates to:
-  /// **'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give the Engineer its GitHub tools back.'**
+  /// **'GitHub no longer accepts the saved sign-in (it expired or was revoked). Reconnect to give AURA its GitHub tools back.'**
   String get engineeringGithubReasonExpired;
 
   /// GitHub connect: why the connection is unusable - any other reason
   ///
   /// In en, this message translates to:
-  /// **'The Engineer can\'t use this GitHub connection right now. Reconnecting usually fixes it.'**
+  /// **'AURA can\'t use this GitHub connection right now. Reconnecting usually fixes it.'**
   String get engineeringGithubReasonGeneric;
 
   /// GitHub connect: disconnect confirmation title
@@ -13861,7 +13537,7 @@ abstract class AppLocalizations {
   /// GitHub connect: disconnect confirmation text
   ///
   /// In en, this message translates to:
-  /// **'The Engineer\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.'**
+  /// **'AURA\'s GitHub tools (repositories, branches, pull requests) stop working until you connect again.'**
   String get engineeringGithubDisconnectBody;
 
   /// GitHub connect: shown after the five-minute wait ran out
@@ -13891,7 +13567,7 @@ abstract class AppLocalizations {
   /// Cloud sessions (ADR-072, WP-09)
   ///
   /// In en, this message translates to:
-  /// **'The Engineer isn\'t part of your plan — it comes with Pro and Team'**
+  /// **'Working on code isn\'t part of your plan. It comes with Pro and Team'**
   String get engineerCloudReasonNotEntitled;
 
   /// Cloud sessions (ADR-072, WP-09)
@@ -14203,20 +13879,8 @@ abstract class AppLocalizations {
   /// Phone Engineer tab (WP-06)
   ///
   /// In en, this message translates to:
-  /// **'Sessions'**
-  String get engineerTabSessions;
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
   /// **'Projects'**
   String get engineerTabProjects;
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
-  /// **'{online} of {total} computers online'**
-  String engineerComputersOnline(int online, int total);
 
   /// Phone Engineer tab (WP-06)
   ///
@@ -14235,18 +13899,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pair a computer'**
   String get engineerComputerPairOffer;
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
-  /// **'Cloud'**
-  String get engineerBadgeCloud;
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
-  /// **'IDE'**
-  String get engineerBadgeIde;
 
   /// Phone Engineer tab (WP-06)
   ///
@@ -14415,12 +14067,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pushed'**
   String get engineerFileStatePushed;
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
-  /// **'Open file'**
-  String get engineerFileOpen;
 
   /// IDE chat panel header (WP-05)
   ///
@@ -14962,42 +14608,6 @@ abstract class AppLocalizations {
   /// **'Optional comment'**
   String get chatFeedbackComment;
 
-  /// Engineer menu entry and title of the page listing work handed to other agents in the background
-  ///
-  /// In en, this message translates to:
-  /// **'Background tasks'**
-  String get engineerMenuBackgroundTasks;
-
-  /// Background tasks: explanation above the list
-  ///
-  /// In en, this message translates to:
-  /// **'Work the assistant handed to another agent to finish in the background. Finished tasks stay here for about an hour.'**
-  String get bgTasksIntro;
-
-  /// Background tasks: empty list title
-  ///
-  /// In en, this message translates to:
-  /// **'No background tasks'**
-  String get bgTasksEmptyTitle;
-
-  /// Background tasks: empty list message
-  ///
-  /// In en, this message translates to:
-  /// **'When the assistant hands work to another agent to do in the background, it shows up here.'**
-  String get bgTasksEmptyMessage;
-
-  /// Background tasks: shown when the server does not offer them
-  ///
-  /// In en, this message translates to:
-  /// **'Background tasks are not turned on'**
-  String get bgTasksUnavailableTitle;
-
-  /// Background tasks: message when the server does not offer them
-  ///
-  /// In en, this message translates to:
-  /// **'This server does not run background tasks, so there is nothing to show here.'**
-  String get bgTasksUnavailableMessage;
-
   /// Background task status
   ///
   /// In en, this message translates to:
@@ -15364,47 +14974,11 @@ abstract class AppLocalizations {
   /// **'This server cannot cancel runs.'**
   String get runCancelUnavailable;
 
-  /// Run history view switch: the searchable list
-  ///
-  /// In en, this message translates to:
-  /// **'Runs'**
-  String get runViewList;
-
-  /// Run history view switch: runs grouped by day
-  ///
-  /// In en, this message translates to:
-  /// **'By day'**
-  String get runViewByDay;
-
-  /// Run history by day: empty
-  ///
-  /// In en, this message translates to:
-  /// **'No runs in the last 14 days'**
-  String get runDaysEmpty;
-
-  /// Run history by day: what is shown
-  ///
-  /// In en, this message translates to:
-  /// **'The last 14 days, grouped by UTC day.'**
-  String get runDaysNote;
-
-  /// Run history by day: one day's totals
-  ///
-  /// In en, this message translates to:
-  /// **'{runs} runs · {tools} tool calls · {tokens} tokens'**
-  String runDaySummary(int runs, int tools, int tokens);
-
   /// Cloud session: the section about copying the repository into the workspace
   ///
   /// In en, this message translates to:
   /// **'Repository checkout'**
   String get cloudCloneTitle;
-
-  /// Cloud session: no clone started
-  ///
-  /// In en, this message translates to:
-  /// **'The repository has not been copied into the workspace yet.'**
-  String get cloudCloneNone;
 
   /// Cloud session: start cloning the repository
   ///
@@ -15423,12 +14997,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{percent}%'**
   String cloudClonePercent(int percent);
-
-  /// Cloud session: clone finished
-  ///
-  /// In en, this message translates to:
-  /// **'The repository is in the workspace.'**
-  String get cloudCloneReady;
 
   /// Cloud session clone failure: clone_repo_too_large
   ///
@@ -17272,84 +16840,6 @@ abstract class AppLocalizations {
   /// **'Agents'**
   String get libraryTabAgents;
 
-  /// Code: button that offers a new session, a new build or describing a task by voice
-  ///
-  /// In en, this message translates to:
-  /// **'New'**
-  String get codeNew;
-
-  /// Code: title of the sheet the New button opens
-  ///
-  /// In en, this message translates to:
-  /// **'Start something new'**
-  String get codeNewSheetTitle;
-
-  /// Code New sheet: start a code session
-  ///
-  /// In en, this message translates to:
-  /// **'Session'**
-  String get codeNewSession;
-
-  /// Code New sheet: where a session runs
-  ///
-  /// In en, this message translates to:
-  /// **'On your computer or in the cloud'**
-  String get codeNewSessionHint;
-
-  /// Code New sheet: hand a whole job to the agent
-  ///
-  /// In en, this message translates to:
-  /// **'Build'**
-  String get codeNewBuild;
-
-  /// Code New sheet: what a build is
-  ///
-  /// In en, this message translates to:
-  /// **'Hand a whole job to the agent'**
-  String get codeNewBuildHint;
-
-  /// Code New sheet: describe a task by voice
-  ///
-  /// In en, this message translates to:
-  /// **'Describe by voice'**
-  String get codeNewVoice;
-
-  /// Code New sheet: what describing by voice does
-  ///
-  /// In en, this message translates to:
-  /// **'Say what you want built'**
-  String get codeNewVoiceHint;
-
-  /// Code: tab with builds, agent runs, changes and background work
-  ///
-  /// In en, this message translates to:
-  /// **'Activity'**
-  String get codeTabActivity;
-
-  /// Code Activity filter: what is working or waiting on the person
-  ///
-  /// In en, this message translates to:
-  /// **'Running'**
-  String get codeActivityRunning;
-
-  /// Code Activity filter: builds (agent tasks)
-  ///
-  /// In en, this message translates to:
-  /// **'Builds'**
-  String get codeActivityBuilds;
-
-  /// Code Activity filter: pull requests, branches, commits and commands the Engineer made
-  ///
-  /// In en, this message translates to:
-  /// **'Changes'**
-  String get codeActivityChanges;
-
-  /// Code Activity filter: background subtasks
-  ///
-  /// In en, this message translates to:
-  /// **'Background'**
-  String get codeActivityBackground;
-
   /// Settings group: feedback, AURA status and the legal pages
   ///
   /// In en, this message translates to:
@@ -17611,7 +17101,7 @@ abstract class AppLocalizations {
   /// Chat: note under the title of the repository sheet
   ///
   /// In en, this message translates to:
-  /// **'Used when AURA hands work to the Engineer.'**
+  /// **'Used when AURA works on code.'**
   String get chatRepoSheetNote;
 
   /// Chat: the repository sheet's first option, and the Chat settings value when none is chosen
@@ -21093,6 +20583,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Google, email, two-step verification'**
   String get settingsSignInSubtitle;
+
+  /// Hint in the message box on the Code page: what is typed starts new work
+  ///
+  /// In en, this message translates to:
+  /// **'What should AURA work on?'**
+  String get codeBoxHint;
+
+  /// Filter on the Code page: everything
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get codeFilterAll;
+
+  /// Filter on the Code page: work that waits for the person, with how many
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Needs you} other{Needs you {count}}}'**
+  String codeFilterNeedsYou(int count);
+
+  /// Filter on the Code page
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get codeFilterRunning;
+
+  /// Filter on the Code page: work that has ended, however it ended
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get codeFilterDone;
+
+  /// The Code list with the Needs you filter on and nothing in it
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is waiting for you.'**
+  String get codeNoneNeedsYou;
+
+  /// The Code list with the Running filter on and nothing in it
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is running.'**
+  String get codeNoneRunning;
+
+  /// The Code list with the Done filter on and nothing in it
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has finished yet.'**
+  String get codeNoneDone;
+
+  /// The Code page before any work was started
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here yet'**
+  String get codeEmptyTitle;
+
+  /// The Code page before any work was started
+  ///
+  /// In en, this message translates to:
+  /// **'Say what AURA should work on, and pick where.'**
+  String get codeEmptyMessage;
+
+  /// Title of the sheet that picks where AURA works on code
+  ///
+  /// In en, this message translates to:
+  /// **'Where should it work?'**
+  String get codePlaceTitle;
+
+  /// The place control in a code session that has no place yet
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where'**
+  String get codePlaceChoose;
+
+  /// Under GitHub in the place sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Makes a branch and a draft pull request'**
+  String get codePlaceGithubHint;
+
+  /// A place in the place sheet: AURA's own computers
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s cloud'**
+  String get codePlaceAuraCloud;
+
+  /// Under AURA's cloud in the place sheet, when it can be used
+  ///
+  /// In en, this message translates to:
+  /// **'Runs and tests your code on AURA\'s computers'**
+  String get codePlaceCloudHint;
+
+  /// Under AURA's cloud in the place sheet while it is not open to this person
+  ///
+  /// In en, this message translates to:
+  /// **'Coming to Pro and Team'**
+  String get codePlaceCloudSoon;
+
+  /// Button in the place sheet beside a place that is not ready
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get codePlaceSetUp;
+
+  /// Switch in the place sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Show me the plan first'**
+  String get codePlanFirst;
+
+  /// Under the switch Show me the plan first
+  ///
+  /// In en, this message translates to:
+  /// **'You approve it before anything changes'**
+  String get codePlanFirstHint;
+
+  /// Shown after work was sent with Show me the plan first on
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. AURA is writing the plan.'**
+  String get codePlanSent;
+
+  /// In the menu of the Code page: stops all of AURA's work at once
+  ///
+  /// In en, this message translates to:
+  /// **'Stop everything'**
+  String get codeStopEverything;
+
+  /// Hint in the message box on the Code page while Show me the plan first is on
+  ///
+  /// In en, this message translates to:
+  /// **'What should AURA plan and build?'**
+  String get codeBoxPlanHint;
+
+  /// Shown when files were added for a plan and the switch was then turned off
+  ///
+  /// In en, this message translates to:
+  /// **'These files go with a plan. Turn on “Show me the plan first”, or remove them.'**
+  String get codeFilesNeedPlan;
+
+  /// Shown when photos were added and the work goes to AURA's cloud
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s cloud can\'t take photos yet. Remove them or pick another place.'**
+  String get codeCloudNoPhotos;
+
+  /// Status of finished work in the Code list that ended in a draft pull request
+  ///
+  /// In en, this message translates to:
+  /// **'Pull request ready'**
+  String get codePullRequestReady;
+
+  /// Heading over archived sessions in the Code list
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get codeArchivedHeading;
+
+  /// Code: the place a piece of work runs, when it works through GitHub
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get codePlaceGithub;
 }
 
 class _AppLocalizationsDelegate

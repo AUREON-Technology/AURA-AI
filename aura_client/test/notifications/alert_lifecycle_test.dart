@@ -109,7 +109,7 @@ void main() {
       'approval_needed_ide': '/engineer-remote-session/s-ide',
       'approval_needed_cloud': '/engineer-cloud-session/s-cloud',
       'approval_needed_task': '/engineer-tasks/task-1',
-      'approval_needed_agent_run': '/engineer-runs',
+      'approval_needed_agent_run': '/inbox',
       'plan_ready': '/engineer-tasks/task-1',
       'task_finished': '/engineer-tasks/task-1',
       'chat_reply': '/engineer-remote-session/s-ide',
@@ -292,11 +292,11 @@ void main() {
       expect(route('session_finished', {'session_id': 's', 'session_kind': 'cloud'}), '/engineer-cloud-session/s');
       expect(route('session_failed', {'session_id': 's', 'link_id': 'l'}), '/engineer-remote-session/s');
       expect(route('chat_reply', {'session_id': 's', 'link_id': 'l'}), '/engineer-remote-session/s');
-      expect(route('run_failed', {'run_id': 'r', 'status': 'failed'}), '/engineer-runs');
+      expect(route('run_failed', {'run_id': 'r', 'status': 'failed'}), '/engineer-history');
       expect(route('run_failed', {'agent_id': 'custom:a', 'status': 'auto_paused'}), '/custom-agents');
       // What is left today and this month, not the cost of each model.
       expect(route('usage_limit_reached'), '/plan');
-      expect(route('membership_ended'), '/engineer-tasks');
+      expect(route('membership_ended'), '/engineer-history');
       for (final kind in ['payment_received', 'renewal_due', 'payment_past_due', 'price_change']) {
         expect(route(kind), '/plan', reason: kind);
       }

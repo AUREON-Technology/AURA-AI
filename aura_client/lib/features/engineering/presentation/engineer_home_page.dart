@@ -6,59 +6,53 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
+import 'package:aura_client/core/ai/chat_repo_choice.dart' show chatRepoChoiceProvider, repoShortName;
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/design_system/components/aura_refresh_action.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/routing/side_menu_scope.dart';
-import 'package:aura_client/core/notifications/push_registrar.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/agent_task_repository.dart';
 import '../data/cloud_sessions_repository.dart';
-import '../data/computer_status.dart';
+import '../data/code_start.dart';
 import '../data/engineer_sessions.dart';
+import '../data/remote_sessions_repository.dart' show remoteProjectsProvider;
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
-import 'cloud_refusal.dart';
-import 'cloud_session_page.dart' show CloudSessionStart;
-import 'code_activity_view.dart';
-import 'code_new_sheet.dart';
-import 'engineer_projects_page.dart' show EngineerProjectsList;
+import 'code_box.dart';
+import 'code_place_sheet.dart' show folderName;
 import 'engineer_session_page.dart';
 import 'engineer_session_status.dart';
-import 'new_session_sheet.dart';
+import 'stop_everything.dart';
 
-/// Code (the Engineer tab): three tabs -- Sessions (the person's code sessions and the builds
-/// still in progress), Projects (the projects of their computers, and cloud workspaces) and
-/// Activity (builds, agent runs, changes and background work) -- and a New button for a session,
-/// a build or a task described by voice. Remote control, GitHub, usage, preferences, the computer
-/// daemon and notifications are in Settings.
+/// Which part of the list shows.
+enum CodeFilter { all, needsYou, running, done }
+
+/// Code: one list of everything AURA works on -- sessions here, on the person's computers and in the
+/// cloud, and work that began with a plan -- filtered by how it stands, over one box that starts
+/// anything new. Computers, GitHub and "Stop everything" are in the ⋮ menu.
 class EngineerHomePage extends ConsumerStatefulWidget {
-  const EngineerHomePage({super.key, @visibleForTesting this.isWeb = kIsWeb, this.initialTab});
+  const EngineerHomePage({super.key, @visibleForTesting this.isWeb = kIsWeb, this.planFirst = false});
 
   /// Whether to lay out as the web build does on a wide window: the list beside the open
   /// session. A parameter only so a test can ask the web's answer on the test host.
   final bool isWeb;
 
-  /// The tab the address names (`?tab=sessions|projects|activity`); Sessions when null or unknown.
-  final String? initialTab;
+  /// Opens with "Show me the plan first" on: the old New build address.
+  final bool planFirst;
 
   @override
   ConsumerState<EngineerHomePage> createState() => _EngineerHomePageState();
 }
 
-enum _HomeTab { sessions, projects, activity }
-
-_HomeTab _tabNamed(String? name) =>
-    _HomeTab.values.firstWhere((tab) => tab.name == name, orElse: () => _HomeTab.sessions);
-
 class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
   final _search = TextEditingController();
-  late _HomeTab _tab = _tabNamed(widget.initialTab);
+  CodeFilter _filter = CodeFilter.all;
+  bool _searching = false;
   bool _showArchived = false;
-  bool _sheetOpen = false;
 
   /// The session in the pane beside the list (wide web only).
   String? _selected;
@@ -66,13 +60,21 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
   bool _split = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.planFirst) _planFirst();
+  }
+
+  @override
   void didUpdateWidget(EngineerHomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A later address naming another tab (the menu, a redirect from an old page) switches to it.
-    if (oldWidget.initialTab != widget.initialTab && widget.initialTab != null) {
-      _tab = _tabNamed(widget.initialTab);
-    }
+    if (widget.planFirst && !oldWidget.planFirst) _planFirst();
   }
+
+  /// After the frame: a provider must not change while the page builds.
+  void _planFirst() => Future.microtask(() {
+        if (mounted) ref.read(codeStartProvider.notifier).setPlanFirst(true);
+      });
 
   @override
   void dispose() {
@@ -101,68 +103,22 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     }
   }
 
-  /// Opens (creating it if need be) the cloud session bound to [repo]. A repository has at most one
-  /// open session: when it already had one, that one opens with the new message in its box rather
-  /// than sent, and the person is told.
-  Future<void> _openCloud(String repo, String message) async {
-    final l10n = context.l10n;
-    final CloudSession session;
-    try {
-      session = await ref.read(cloudSessionsClientProvider).create(repo, title: cloudSessionTitleFrom(message));
-    } catch (e) {
-      if (!mounted) return;
-      AuraSnackbar.show(context,
-          message: cloudRefusalTextFor(l10n, e) ?? l10n.engineerCloudCreateFailed, kind: AuraSnackbarKind.error);
-      return;
-    }
-    if (!mounted) return;
-    if (!session.created) AuraSnackbar.show(context, message: l10n.engineerCloudExistingSession(session.repo));
-    unawaited(context.push('/engineer-cloud-session/${session.sessionId}',
-        extra: CloudSessionStart(message: message, send: session.created)));
-  }
-
-  Future<void> _newSession() async {
-    // A second tap while the sheet is opening must not stack another.
-    if (_sheetOpen) return;
-    _sheetOpen = true;
-    try {
-      await _startSession();
-    } finally {
-      _sheetOpen = false;
-    }
-  }
-
-  Future<void> _startSession() async {
-    final start = await showNewSessionSheet(context);
-    if (start == null || !mounted) return;
-    // The alerts prompt is asked here, when a first session is started, never at launch.
-    unawaited(ref.read(pushRegistrarProvider).enable());
-    final repo = start.cloudRepo;
-    if (repo != null) {
-      await _openCloud(repo, start.message);
-      return;
-    }
-    _open('session_${DateTime.now().millisecondsSinceEpoch}', start: start);
-  }
-
-  /// The New button: a session, a build or a task described by voice. One sheet at a time, the
-  /// session's own sheet included.
-  Future<void> _newSomething() async {
-    if (_sheetOpen) return;
-    _sheetOpen = true;
-    try {
-      final choice = await showCodeNewSheet(context);
-      if (choice == null || !mounted) return;
-      switch (choice) {
-        case CodeNewChoice.session:
-          await _startSession();
-        case CodeNewChoice.build:
-          unawaited(context.push('/engineer-tasks/new'));
-        case CodeNewChoice.voice:
-          unawaited(context.push('/engineer-tasks/describe'));
-      }
-    } finally {
-      _sheetOpen = false;
+  Future<void> _menu(String choice) async {
+    switch (choice) {
+      case 'computers':
+        unawaited(context.push('/engineer-remote-control'));
+      case 'github':
+        unawaited(context.push('/github-connect'));
+      case 'projects':
+        unawaited(context.push('/engineer-projects'));
+      case 'workspaces':
+        unawaited(context.push('/engineer-workspaces'));
+      case 'search':
+        setState(() => _searching = true);
+      case 'archived':
+        setState(() => _showArchived = !_showArchived);
+      case 'stop':
+        if (await stopEverything(context, ref) && mounted) await _refresh();
     }
   }
 
@@ -206,34 +162,51 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
       );
     }
 
-    final folders = ref.watch(hostFoldersProvider);
-    // With no way to reach the server, starting a session would only fail.
-    final canStart = !(folders.hasError && !folders.isLoading);
+    // What only some people have is in the menu only for them.
+    final hasProjects = ref.watch(remoteProjectsProvider).value?.isNotEmpty ?? false;
+    final hasCloud = ref.watch(cloudExecutionProvider).cloudAvailable;
+    final hasArchived = ref.watch(engineerHomeSessionsProvider).value?.any((s) => s.archived) ?? false;
+    PopupMenuItem<String> item(String value, String label, {Color? color}) => PopupMenuItem(
+          key: ValueKey('code-menu-$value'),
+          value: value,
+          child: Text(label, style: color == null ? null : TextStyle(color: color)),
+        );
 
-    // The bar with the title, the refresh button and New. Beside the open session the list owns it
-    // (over its own column), so the session's bar sits level with it instead of a second one
-    // stacking under a full-width one.
+    // Beside the open session the list owns the bar (over its own column), so the session's bar sits
+    // level with it instead of a second one stacking under a full-width one.
     PreferredSizeWidget bar() => AppBar(
           backgroundColor: palette.background,
           leading: sideMenuLeading(context),
           title: Text(l10n.sideMenuCode),
           actions: [
             AuraRefreshAction(isWeb: widget.isWeb, onRefresh: _refresh),
-            TextButton.icon(
-              key: const ValueKey('engineer-new-session'),
-              onPressed: canStart ? _newSomething : null,
-              icon: const Icon(Icons.add),
-              label: Text(l10n.codeNew),
+            PopupMenuButton<String>(
+              key: const ValueKey('code-menu'),
+              tooltip: l10n.engineerMore,
+              onSelected: (choice) => unawaited(_menu(choice)),
+              itemBuilder: (_) => [
+                item('computers', l10n.computersTitle),
+                item('github', l10n.engineerMenuGithub),
+                if (hasProjects) item('projects', l10n.engineerTabProjects),
+                if (hasCloud) item('workspaces', l10n.engineerCloudWorkspacesTitle),
+                item('search', l10n.engineerSearchSessions),
+                if (hasArchived) item('archived', _showArchived ? l10n.engineerHideArchived : l10n.engineerShowArchived),
+                const PopupMenuDivider(),
+                item('stop', l10n.codeStopEverything, color: palette.danger),
+              ],
             ),
-            const SizedBox(width: AuraSpacing.sm),
           ],
         );
 
     return LayoutBuilder(
       builder: (context, box) {
-        // Only Sessions opens a session beside the list.
-        _split = _tab == _HomeTab.sessions && masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
-        final list = _list(canStart: canStart);
+        _split = masterDetailSplits(box.maxWidth, isWeb: widget.isWeb);
+        final list = Column(
+          children: [
+            Expanded(child: _list()),
+            AuraReadableWidth(child: CodeBox(onOpen: (id, start) => _open(id, start: start))),
+          ],
+        );
         if (!_split) {
           return Scaffold(backgroundColor: palette.background, appBar: bar(), body: list);
         }
@@ -272,348 +245,181 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     refreshEngineerSessions(ref);
   }
 
-  Widget _list({required bool canStart}) {
+  Widget _list() {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    if (_tab == _HomeTab.activity) {
-      return CodeActivityView(
-        isWeb: widget.isWeb,
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _computerLine(),
-            const SizedBox(height: AuraSpacing.sm),
-            _tabs(),
-            const SizedBox(height: AuraSpacing.md),
-          ],
-        ),
-      );
-    }
     final sessionsAsync = ref.watch(engineerHomeSessionsProvider);
     final builds = groupProjects(ref.watch(agentTasksProvider).asData?.value ?? const <AgentTask>[]);
     final query = _search.text.trim().toLowerCase();
     bool matches(String text) => query.isEmpty || text.toLowerCase().contains(query);
 
     final all = sessionsAsync.value ?? const <EngineerSession>[];
-    final found = all.where((s) => matches(s.title ?? l10n.engineerUntitledSession)).toList();
-    final open = found.where((s) => !s.archived).toList();
-    final needsYou = open.where((s) => s.status == EngineerSessionStatus.needsApproval).toList();
-    final running = open.where((s) => s.status == EngineerSessionStatus.running).toList();
-    final earlier = open
-        .where((s) =>
-            s.status != EngineerSessionStatus.needsApproval && s.status != EngineerSessionStatus.running)
-        .toList();
-    final archived = found.where((s) => s.archived).toList();
-    final foundBuilds = builds.where((b) => matches(b.goal)).toList();
-    final shownBuilds = foundBuilds.where((b) => b.inProgress).toList();
-    // A finished build stays in the list, where its result is: it used to vanish when it was done.
-    final finishedBuilds = foundBuilds.where((b) => !b.inProgress).toList();
-    bool waits(AgentProject b) => const {'awaiting_approval', 'plan_ready'}.contains(b.latest.status);
-
-    // What needs the person comes first, then what is running.
-    final active = <Widget>[
-      for (final s in needsYou) _sessionCard(s),
-      for (final b in shownBuilds.where(waits)) _buildCard(b),
-      for (final s in running) _sessionCard(s),
-      for (final b in shownBuilds.where((b) => !waits(b))) _buildCard(b),
-    ];
-
-    // Sessions and finished builds together, newest first.
-    final earlierCards = <({DateTime at, Widget card})>[
-      for (final s in earlier) (at: s.updatedAt, card: _sessionCard(s)),
-      for (final b in finishedBuilds) (at: b.latest.createdAt, card: _buildCard(b)),
-    ]..sort((a, b) => b.at.compareTo(a.at));
-
-    final nothing = all.isEmpty && builds.isEmpty;
-    final noMatch = !nothing && active.isEmpty && earlierCards.isEmpty && (!_showArchived || archived.isEmpty);
+    final found = [for (final s in all) if (matches(s.title ?? l10n.engineerUntitledSession)) s];
+    final work = <({CodeFilter group, DateTime at, Widget card})>[
+      for (final s in found)
+        if (!s.archived) (group: _groupOf(s.status), at: s.updatedAt, card: _sessionCard(s)),
+      for (final b in builds)
+        if (matches(b.goal)) (group: _buildGroup(b), at: b.latest.createdAt, card: _buildCard(b)),
+    ]..sort((a, b) {
+        // What needs the person first, then what is running, then the rest; newest first in each.
+        final byGroup = a.group.index.compareTo(b.group.index);
+        return byGroup != 0 ? byGroup : b.at.compareTo(a.at);
+      });
+    final waiting = work.where((w) => w.group == CodeFilter.needsYou).length;
+    final shown = _filter == CodeFilter.all ? work : [for (final w in work) if (w.group == _filter) w];
+    final archived = [for (final s in found) if (s.archived) s];
+    final failed = sessionsAsync.hasError;
+    final loading = sessionsAsync.isLoading && !sessionsAsync.hasValue;
 
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
+        key: const ValueKey('code-list'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AuraSpacing.md),
         children: [
-          _computerLine(),
-          const SizedBox(height: AuraSpacing.sm),
-          _tabs(),
-          const SizedBox(height: AuraSpacing.md),
-          if (_tab == _HomeTab.projects) ...[
-            // Cloud workspaces were an entry of the old Code menu; they are projects too.
-            AuraListTile(
-              key: const ValueKey('engineer-cloud-workspaces'),
-              icon: Icons.cloud_outlined,
-              title: l10n.engineerCloudWorkspacesTitle,
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => unawaited(context.push('/engineer-workspaces')),
-            ),
-            const SizedBox(height: AuraSpacing.sm),
-            const EngineerProjectsList(),
-          ] else ...[
-          TextField(
-            key: const ValueKey('engineer-search'),
-            controller: _search,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: l10n.engineerSearchSessions,
-              isDense: true,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (filter, label) in [
+                  (CodeFilter.all, l10n.codeFilterAll),
+                  (CodeFilter.needsYou, l10n.codeFilterNeedsYou(waiting)),
+                  (CodeFilter.running, l10n.codeFilterRunning),
+                  (CodeFilter.done, l10n.codeFilterDone),
+                ])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: AuraSpacing.sm),
+                    child: ChoiceChip(
+                      key: ValueKey('code-filter-${filter.name}'),
+                      label: Text(label),
+                      showCheckmark: false,
+                      selected: _filter == filter,
+                      onSelected: (_) => setState(() => _filter = filter),
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: AuraSpacing.md),
-          if (sessionsAsync.hasError)
+          const SizedBox(height: AuraSpacing.sm),
+          if (_searching) ...[
+            TextField(
+              key: const ValueKey('engineer-search'),
+              controller: _search,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: l10n.close,
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() {
+                    _search.clear();
+                    _searching = false;
+                  }),
+                ),
+                hintText: l10n.engineerSearchSessions,
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: AuraSpacing.sm),
+          ],
+          // A list that failed is said above whatever the other list holds.
+          if (failed)
             AuraFailureView(failure: AuraFailure.from(sessionsAsync.error!), onRetry: () => unawaited(_refresh()))
-          else if (sessionsAsync.isLoading && !sessionsAsync.hasValue)
+          else if (loading)
             Padding(
               padding: const EdgeInsets.all(AuraSpacing.xl),
               child: Center(child: CircularProgressIndicator(color: palette.brand)),
             )
-          else if (nothing)
+          else if (work.isEmpty && query.isEmpty && _filter == CodeFilter.all)
             AuraEmptyState(
+              key: const ValueKey('code-empty'),
               icon: Icons.code_outlined,
-              title: l10n.engineerNoSessionsTitle,
-              message: l10n.engineerNoSessionsMessage,
-              actionLabel: canStart ? l10n.engineerNewSession : null,
-              onAction: canStart ? _newSession : null,
+              title: l10n.codeEmptyTitle,
+              message: l10n.codeEmptyMessage,
             )
-          else if (noMatch)
+          else if (shown.isEmpty)
             Padding(
+              key: const ValueKey('code-none'),
               padding: const EdgeInsets.all(AuraSpacing.xl),
-              child: Center(
-                child: Text(l10n.engineerNoSessionsMatch, style: TextStyle(color: palette.textSecondary)),
+              child: Text(
+                query.isNotEmpty
+                    ? l10n.engineerNoSessionsMatch
+                    : switch (_filter) {
+                        CodeFilter.needsYou => l10n.codeNoneNeedsYou,
+                        CodeFilter.running => l10n.codeNoneRunning,
+                        _ => l10n.codeNoneDone,
+                      },
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.textSecondary),
               ),
             ),
-          if (active.isNotEmpty) ...[AuraSectionHeader(title: l10n.engineerSectionActive, overline: true), ...active],
-          if (earlierCards.isNotEmpty) ...[
-            AuraSectionHeader(title: l10n.engineerSectionEarlier, overline: true),
-            for (final e in earlierCards) e.card,
-          ],
-          if (all.any((s) => s.archived)) ...[
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                onPressed: () => setState(() => _showArchived = !_showArchived),
-                child: Text(_showArchived ? l10n.engineerHideArchived : l10n.engineerShowArchived),
-              ),
-            ),
-            if (_showArchived)
-              for (final s in archived) _sessionCard(s),
-          ],
+          for (final w in shown) w.card,
+          if (_showArchived && archived.isNotEmpty) ...[
+            AuraSectionLabel(l10n.codeArchivedHeading),
+            for (final s in archived) _sessionCard(s),
           ],
         ],
       ),
     );
   }
 
-  Widget _tabs() => SegmentedButton<_HomeTab>(
-        key: const ValueKey('engineer-home-tabs'),
-        showSelectedIcon: false,
-        segments: [
-          // Three labels share a 320 px phone, so a long one (a large text size) shortens.
-          for (final (tab, label) in [
-            (_HomeTab.sessions, context.l10n.engineerTabSessions),
-            (_HomeTab.projects, context.l10n.engineerTabProjects),
-            (_HomeTab.activity, context.l10n.codeTabActivity),
-          ])
-            ButtonSegment(value: tab, label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        ],
-        selected: {_tab},
-        onSelectionChanged: (picked) => setState(() => _tab = picked.first),
-      );
+  static CodeFilter _groupOf(EngineerSessionStatus status) => switch (status) {
+        EngineerSessionStatus.needsApproval || EngineerSessionStatus.needsAnswer => CodeFilter.needsYou,
+        EngineerSessionStatus.running => CodeFilter.running,
+        _ => CodeFilter.done,
+      };
 
-  /// The computer line: its name (how many are online when there are several) and one status for
-  /// it, or an offer to pair when there is none; tapping it opens Remote Control. The step that is
-  /// left is in the New session sheet, where it is needed. Nothing until there is something to say.
-  Widget _computerLine() {
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    final check = watchComputer(ref);
-    final paired = check.paired;
-    final state = check.state;
-    if (state == null && !check.failed && (paired == null || paired.isEmpty)) return const SizedBox.shrink();
+  static CodeFilter _buildGroup(AgentProject build) => switch (build.latest.status) {
+        'awaiting_approval' || 'plan_ready' => CodeFilter.needsYou,
+        'queued' || 'running' => CodeFilter.running,
+        _ => CodeFilter.done,
+      };
 
-    final offerPairing = state == ComputerState.nonePaired;
-    final name = offerPairing
-        ? l10n.engineerComputerNonePaired
-        : paired != null && paired.length > 1
-            ? l10n.engineerComputersOnline(paired.where((c) => c.online).length, paired.length)
-            : check.name ?? l10n.engineerComputerUnnamed;
-    final (String? status, Color color) = check.failed
-        ? (l10n.engineerDesktopCheckFailed, palette.danger)
-        : switch (state) {
-            null || ComputerState.nonePaired => (null, palette.textSecondary),
-            ComputerState.ready => (computerStateLabel(l10n, ComputerState.ready), palette.success),
-            ComputerState.offline => (computerStateLabel(l10n, ComputerState.offline), palette.textSecondary),
-            final other => (computerStateLabel(l10n, other), palette.warning),
-          };
-    final text = Theme.of(context).textTheme;
-    return InkWell(
-      key: const ValueKey('engineer-computer-line'),
-      onTap: () => unawaited(context.push('/engineer-remote-control')),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AuraSpacing.xs),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.computer_outlined, size: 16, color: color),
-            const SizedBox(width: AuraSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, key: const ValueKey('engineer-computer-name'), style: text.bodySmall?.copyWith(color: palette.textPrimary)),
-                  if (status != null)
-                    Text(
-                      status,
-                      key: const ValueKey('engineer-computer-status'),
-                      style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600),
-                    ),
-                  if (offerPairing)
-                    Text(
-                      l10n.engineerComputerPairOffer,
-                      key: const ValueKey('engineer-computer-pair'),
-                      style: text.bodySmall?.copyWith(color: palette.brandOnSurfaceText, fontWeight: FontWeight.w600),
-                    ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, size: 18, color: palette.textSecondary),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _sessionCard(EngineerSession session) {
-    final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    final text = Theme.of(context).textTheme;
-    final folder = session.workspaceRoot;
-    final meta = [session.project, session.branch, session.computerName].whereType<String>().where((p) => p.isNotEmpty).join(' · ');
-    return Padding(
-      key: ValueKey('engineer-session-card-${session.id}'),
-      padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-      child: Semantics(
+  Widget _sessionCard(EngineerSession session) => _WorkCard(
+        key: ValueKey('engineer-session-card-${session.id}'),
+        title: session.title ?? context.l10n.engineerUntitledSession,
+        status: EngineerStatusLabel(session.status),
+        when: _when(session.updatedAt),
+        where: _SessionPlace(session),
         selected: _split && _selected == session.id,
-        child: AuraCard(
-          onTap: () => _openSession(session),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  EngineerStatusLabel(session.status),
-                  const SizedBox(width: AuraSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      _when(session.updatedAt),
-                      textAlign: TextAlign.end,
-                      style: text.labelSmall?.copyWith(color: palette.textSecondary),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AuraSpacing.xs),
-              Text(
-                session.title ?? l10n.engineerUntitledSession,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: text.titleMedium,
-              ),
-              // "project · branch" (and the computer, for an IDE session) under the title for
-              // every session that has them; the Cloud / IDE badge only where it is not a chat
-              // on this device.
-              if (session.origin != EngineerSessionOrigin.local || meta.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Row(children: [
-                    if (session.origin != EngineerSessionOrigin.local) ...[
-                      _OriginBadge(session.origin),
-                      if (meta.isNotEmpty) const SizedBox(width: AuraSpacing.sm),
-                    ],
-                    if (meta.isNotEmpty)
-                      Expanded(
-                        child: Text(
-                          meta,
-                          key: ValueKey('engineer-session-meta-${session.id}'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.bodyMedium?.copyWith(color: palette.textSecondary),
-                        ),
-                      ),
-                  ]),
-                ),
-              if (folder != null)
-                Text(
-                  l10n.engineerOnComputer(_folderName(folder)),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall?.copyWith(color: palette.textSecondary),
-                ),
-              if (session.lastCommand case final command?)
-                Padding(
-                  padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                  // A command, and the terminal mark before it, read left to right whatever
-                  // the app language.
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Row(
-                      children: [
-                        Icon(Icons.terminal, size: 14, color: palette.textSecondary),
-                        const SizedBox(width: AuraSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            command,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AuraTypography.code(palette, color: palette.textSecondary, fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+        onTap: () => _openSession(session),
+      );
 
   Widget _buildCard(AgentProject build) {
     final palette = AuraPalette.of(context);
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      key: ValueKey('engineer-build-card-${build.latest.id}'),
-      padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-      child: AuraCard(
-        onTap: () => unawaited(context.push('/engineer-tasks/${build.latest.id}')),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.construction_outlined, size: 13, color: palette.warning),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    agentTaskStatusLabel(context.l10n, build.latest.status),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelSmall?.copyWith(color: palette.warning, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
+    final l10n = context.l10n;
+    final latest = build.latest;
+    final repo = latest.delivery?['repo']?.toString();
+    final place = switch (latest.delivery?['target']) {
+      'github' => l10n.codePlaceGithub,
+      'desktop' => l10n.engineerComputerUnnamed,
+      'cloud' => l10n.codePlaceCloud,
+      _ => null,
+    };
+    final pullRequest = latest.status == 'succeeded' && latest.prUrl != null;
+    return _WorkCard(
+      key: ValueKey('engineer-build-card-${latest.id}'),
+      title: build.goal,
+      status: Text(
+        pullRequest ? l10n.codePullRequestReady : agentTaskStatusLabel(l10n, latest.status),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: switch (latest.status) {
+                'awaiting_approval' || 'plan_ready' => palette.warning,
+                'queued' || 'running' => palette.brandOnSurfaceText,
+                'succeeded' => palette.success,
+                'failed' => palette.danger,
+                _ => palette.textSecondary,
+              },
             ),
-            const SizedBox(height: AuraSpacing.xs),
-            Text(
-              build.goal,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
       ),
+      when: _when(latest.createdAt),
+      where: _PlaceLine([if (repo != null) repoShortName(repo), ?place]),
+      onTap: () => unawaited(context.push('/engineer-tasks/${latest.id}')),
     );
   }
 
@@ -631,39 +437,109 @@ class _EngineerHomePageState extends ConsumerState<EngineerHomePage> {
     if (days == 1) return l10n.engineerYesterday;
     return DateFormat.MMMd(locale).format(local);
   }
-
-  static String _folderName(String path) {
-    final parts = path.split(RegExp(r'[\\/]+')).where((p) => p.isNotEmpty).toList();
-    return parts.isEmpty ? path : parts.last;
-  }
 }
 
-/// "Cloud" or "IDE": where a session that is not a chat on this device runs. Words, not colour.
-class _OriginBadge extends StatelessWidget {
-  const _OriginBadge(this.origin);
+/// One piece of work: its name, how it stands in words, when it last moved, and where it works.
+class _WorkCard extends StatelessWidget {
+  const _WorkCard({
+    super.key,
+    required this.title,
+    required this.status,
+    required this.when,
+    required this.where,
+    required this.onTap,
+    this.selected = false,
+  });
 
-  final EngineerSessionOrigin origin;
+  final String title;
+  final Widget status;
+  final String when;
+  final Widget where;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
-    final l10n = context.l10n;
-    final (icon, label) = switch (origin) {
-      EngineerSessionOrigin.cloud => (Icons.cloud_outlined, l10n.engineerBadgeCloud),
-      _ => (Icons.desktop_windows_outlined, l10n.engineerBadgeIde),
-    };
-    return Container(
-      key: ValueKey('engineer-badge-${origin.name}'),
-      padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
-      decoration: BoxDecoration(
-        border: Border.all(color: palette.border),
-        borderRadius: BorderRadius.circular(AuraRadius.sm),
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+      child: Semantics(
+        selected: selected,
+        child: AuraCard(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: text.titleSmall),
+                  ),
+                  const SizedBox(width: AuraSpacing.sm),
+                  Text(when, style: text.labelSmall?.copyWith(color: palette.textSecondary)),
+                ],
+              ),
+              const SizedBox(height: AuraSpacing.xs),
+              Align(alignment: AlignmentDirectional.centerStart, child: status),
+              where,
+            ],
+          ),
+        ),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 12, color: palette.textSecondary),
-        const SizedBox(width: 4),
-        Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: palette.textSecondary)),
-      ]),
     );
+  }
+}
+
+/// `shop · GitHub`: the parts that are known, or no line at all.
+class _PlaceLine extends StatelessWidget {
+  const _PlaceLine(this.parts);
+
+  final List<String> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    if (parts.isEmpty) return const SizedBox.shrink();
+    final palette = AuraPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AuraSpacing.xs),
+      child: Text(
+        parts.join(' · '),
+        key: const ValueKey('code-card-place'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+      ),
+    );
+  }
+}
+
+/// Where a session works: the folder and the person's computer, the repository and GitHub or the
+/// cloud, or what the desktop app reports of its own.
+class _SessionPlace extends ConsumerWidget {
+  const _SessionPlace(this.session);
+
+  final EngineerSession session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _PlaceLine(sessionPlace(context.l10n, ref, session));
+}
+
+/// The parts of a session's place, in words, from what is known of it.
+List<String> sessionPlace(AppLocalizations l10n, WidgetRef ref, EngineerSession session) {
+  bool said(String? part) => part != null && part.isNotEmpty;
+  switch (session.origin) {
+    case EngineerSessionOrigin.cloud:
+      return [if (said(session.project)) repoShortName(session.project!), l10n.codePlaceCloud];
+    case EngineerSessionOrigin.ide:
+      return [
+        for (final part in [session.project, session.branch]) if (said(part)) part!,
+        said(session.computerName) ? session.computerName! : l10n.engineerComputerUnnamed,
+      ];
+    case EngineerSessionOrigin.local:
+      if (session.workspaceRoot case final root?) return [folderName(root), l10n.engineerComputerUnnamed];
+      final repo = ref.watch(chatRepoChoiceProvider(session.id));
+      return repo == null ? const [] : [repoShortName(repo), l10n.codePlaceGithub];
   }
 }

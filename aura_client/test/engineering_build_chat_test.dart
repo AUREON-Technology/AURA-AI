@@ -156,11 +156,8 @@ Widget _app(http.Client client, {String initial = '/engineer-tasks/e1', Locale l
   );
 }
 
-Future<void> _showKey(WidgetTester tester, String key) async {
-  final finder = find.byKey(ValueKey(key));
-  await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
-  await tester.pumpAndSettle();
-}
+TextField _field(WidgetTester tester) =>
+    tester.widget<TextField>(find.byKey(const ValueKey('agent-task-chat-field')).first);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -209,29 +206,28 @@ void main() {
       await tester.pumpWidget(_app(gateway.client()));
       await tester.pumpAndSettle();
 
-      await _showKey(tester, 'agent-task-chat-field');
-      expect(find.text('Message the Engineer'), findsOneWidget);
+      // The same box as in every other session, at the foot of the page.
+      expect(find.text('Ask for a change, a fix or the next step'), findsOneWidget);
       // Nothing to send yet.
-      expect(tester.widget<AuraButton>(find.byKey(const ValueKey('agent-task-chat-send'))).onPressed, isNull);
+      expect(tester.widget<IconButton>(find.byKey(const ValueKey('agent-task-chat-send'))).onPressed, isNull);
 
       await tester.enterText(find.byKey(const ValueKey('agent-task-chat-field')).first, 'Add tests for the routes');
       await tester.pumpAndSettle();
-      await _showKey(tester, 'agent-task-chat-send');
       await tester.tap(find.byKey(const ValueKey('agent-task-chat-send')));
       await tester.pumpAndSettle();
 
       final sent = gateway.followUps().single;
       expect(jsonDecode(sent.body)['message'], 'Add tests for the routes');
       expect(sent.headers['Idempotency-Key'], startsWith('follow-up-e1-'));
-      expect(find.text('Sent. The Engineer is on it.'), findsOneWidget);
+      expect(find.text('Sent. AURA is on it.'), findsOneWidget);
 
       // The next turn's page: the earlier exchange above it, and no box until the turn ends.
       expect(find.text('Add tests for the routes'), findsWidgets);
       expect(find.byKey(const ValueKey('agent-task-conversation')), findsOneWidget);
       expect(find.byKey(const ValueKey('agent-task-turn-said-e1')), findsOneWidget);
       expect(find.text('Built the models and the routes.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('agent-task-chat-field')), findsNothing);
-      await _showKey(tester, 'agent-task-chat-wait');
+      expect(_field(tester).enabled, isFalse);
+      expect(find.text('You can write when this turn ends'), findsOneWidget);
       expect(find.text('Open the turn this answers'), findsOneWidget);
     });
 
@@ -239,8 +235,9 @@ void main() {
       final running = _Gateway(status: 'running');
       await tester.pumpWidget(_app(running.client()));
       await tester.pumpAndSettle();
-      await _showKey(tester, 'agent-task-chat-wait');
-      expect(find.byKey(const ValueKey('agent-task-chat-field')), findsNothing);
+      expect(find.text('You can write when this turn ends'), findsOneWidget);
+      expect(_field(tester).enabled, isFalse);
+      expect(find.byKey(const ValueKey('agent-task-stop')), findsOneWidget, reason: 'the round button is Stop');
     });
 
     testWidgets('a continued turn links onward instead of taking a second message', (tester) async {
@@ -255,10 +252,8 @@ void main() {
       final gateway = _Gateway(refuse: 'follow_up_taken');
       await tester.pumpWidget(_app(gateway.client()));
       await tester.pumpAndSettle();
-      await _showKey(tester, 'agent-task-chat-field');
       await tester.enterText(find.byKey(const ValueKey('agent-task-chat-field')).first, 'One more change');
       await tester.pumpAndSettle();
-      await _showKey(tester, 'agent-task-chat-send');
       await tester.tap(find.byKey(const ValueKey('agent-task-chat-send')));
       await tester.pumpAndSettle();
       expect(find.text('This build already has a newer message. Open it to carry on from there.'), findsOneWidget);
@@ -292,8 +287,7 @@ void main() {
       final open = _Gateway();
       await tester.pumpWidget(_app(open.client(), locale: const Locale('ar')));
       await tester.pumpAndSettle();
-      await _showKey(tester, 'agent-task-chat-send');
-      expect(find.text('ابعت رسالة للمهندس'), findsOneWidget);
+      expect(find.text('اطلب تعديل أو إصلاح أو الخطوة الجاية'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

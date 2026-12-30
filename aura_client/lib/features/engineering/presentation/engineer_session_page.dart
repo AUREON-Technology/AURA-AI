@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:aura_client/core/ai/chat_repo_choice.dart' show chatRepoChoiceProvider, repoShortName;
 import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart';
 import 'package:aura_client/core/ai/engineer/host_folders_client.dart';
 import 'package:aura_client/core/ai/vision/chat_images.dart';
@@ -29,10 +30,12 @@ import 'package:aura_client/features/chat/presentation/widgets/server_approvals_
 import 'package:aura_client/features/workspaces/presentation/share_with_team_button.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
+import '../data/code_start.dart' show CodePlace;
 import '../data/engineer_session_notice.dart';
 import '../data/engineer_sessions.dart';
 import '../data/computer_status.dart';
 import '../data/host_devices_repository.dart';
+import 'code_place_sheet.dart';
 import 'engineer_consent_sheet.dart';
 import 'engineer_drafts.dart';
 import 'engineer_session_header.dart';
@@ -74,7 +77,6 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
   final _controller = TextEditingController();
   final _scroll = StickyBottomController();
 
-  bool _choosing = false;
   bool _openedSent = false;
 
   String get _id => widget.sessionId;
@@ -117,12 +119,32 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
       }
     }
     if (widget.initialWorkspaceRoot != null) return (known: true, path: widget.initialWorkspaceRoot);
-    return (known: messages.isEmpty || widget.initialMessage != null, path: null);
+    // A repository chosen for this chat on this device says where it works too.
+    return (known: messages.isEmpty || widget.initialMessage != null || _repo != null, path: null);
+  }
+
+  /// The repository this session works with on GitHub, when it has no folder.
+  String? get _repo => ref.read(chatRepoChoiceProvider(_id));
+
+  /// Moves the session: to another folder of the person's computer, or to a repository on GitHub.
+  Future<void> _changePlace(_Folder folder) async {
+    final repo = _repo;
+    final pick = await showCodePlaceSheet(
+      context,
+      place: folder.path != null ? CodePlace.computer : (repo == null ? null : CodePlace.github),
+      folder: folder.path,
+      cloud: false,
+    );
+    if (pick == null || !mounted) return;
+    if (pick.place == CodePlace.computer) return _pick(pick.folder);
+    final chosen = await showCodeRepoSheet(context, selected: repo);
+    if (chosen == null || !mounted) return;
+    await ref.read(chatRepoChoiceProvider(_id).notifier).choose(chosen);
+    if (mounted) _pick(null);
   }
 
   void _pick(String? path) => setState(() {
         ref.read(engineerSessionDraftProvider(_id).notifier).setFolder(path);
-        _choosing = false;
       });
 
   /// Why the computer cannot take a turn in [path] now, in words; null when it can.
@@ -298,8 +320,13 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
 
     final folder = messages == null ? null : _folderFor(messages);
     final path = folder?.path;
+    final repo = ref.watch(chatRepoChoiceProvider(_id));
+    final place = [
+      if (path != null) ...[folderName(path), l10n.engineerComputerUnnamed]
+      else if (repo != null) ...[repoShortName(repo), l10n.codePlaceGithub],
+    ];
     // Asked of the computer only when this session works on it, or is asking where to work.
-    final computer = path != null || folder?.known == false || _choosing ? ref.watch(hostFoldersProvider) : null;
+    final computer = path != null || folder?.known == false ? ref.watch(hostFoldersProvider) : null;
     final problem = path != null && computer != null ? _computerProblem(path) : null;
     final team = ref.watch(activeWorkspaceProvider)?.isTeam ?? false;
     final notice = messages == null ? null : _notice(messages, path: path, computer: computer?.value?.state);
@@ -326,7 +353,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             title: title,
             status: status == null ? null : EngineerStatusLabel.wordFor(l10n, status),
             statusColor: status == null ? null : EngineerStatusLabel.colorFor(palette, status),
-            project: listed?.project,
+            project: place.isEmpty ? null : place.join(' · '),
           ),
           actions: [
             PopupMenuButton<String>(
@@ -373,8 +400,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                   onAction: () => unawaited(_noticeAction(notice, messages!)),
                 ),
               ),
-            if (folder != null)
-              AuraReadableWidth(child: _folderBar(folder, computer: computer, problem: problem)),
+            if (folder != null) AuraReadableWidth(child: _folderBar(folder, computer: computer, problem: problem)),
             AuraReadableWidth(
               child: ChatComposer(
                 controller: _controller,
@@ -384,6 +410,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 onSend: () => unawaited(_send()),
                 conversationId: _id,
                 agentId: kEngineerAgentId,
+                place: folder == null || !folder.known ? null : _placePill(folder, repo),
                 // Read-only where this phone is not paired with the computer.
                 enabled: problem == null && notice != EngineerSessionNotice.notPaired,
               ),
@@ -391,6 +418,20 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
           ],
         ),
       )),
+    );
+  }
+
+  /// Where the session works, under the box; tapping it moves the session.
+  Widget _placePill(_Folder folder, String? repo) {
+    final l10n = context.l10n;
+    final path = folder.path;
+    return CodeChoicePill(
+      key: const ValueKey('session-place'),
+      icon: path != null ? Icons.computer_outlined : Icons.account_tree_outlined,
+      label: path != null ? folderName(path) : (repo == null ? l10n.codePlaceChoose : repoShortName(repo)),
+      latin: path != null || repo != null,
+      tooltip: path ?? repo ?? l10n.codePlaceTitle,
+      onPressed: () => unawaited(_changePlace(folder)),
     );
   }
 
@@ -442,15 +483,18 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     );
   }
 
-  /// Which folder a send works in, or the question when that is not known.
+  /// The question where to work when that is not known, and what stands in the way of the folder.
   Widget _folderBar(_Folder folder, {AsyncValue<HostFolders>? computer, String? problem}) {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
-    final asking = !folder.known || _choosing;
+    final asking = !folder.known;
     final shared = computer?.value?.state == HostFoldersState.available ? computer!.value!.roots : const <HostFolder>[];
     final root = shared.where((r) => r.path == folder.path).firstOrNull;
     final notGit = root?.isGit == false ? root : null;
     final small = TextStyle(fontSize: 12, color: palette.textSecondary);
+    // Where it works is said in the header and under the box; this bar is for what needs an answer or
+    // changes what the work starts from.
+    if (!asking && problem == null && root == null) return const SizedBox.shrink();
 
     return Container(
       width: double.infinity,
@@ -480,35 +524,10 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
             ),
             if (computer != null && shared.isEmpty && !computer.isLoading)
               Text(_computerProblem('') ?? '', style: small),
-          ] else
-            Row(
-              children: [
-                Icon(
-                  folder.path == null ? Icons.chat_bubble_outline : Icons.computer_outlined,
-                  size: 16,
-                  color: palette.textSecondary,
-                ),
-                const SizedBox(width: AuraSpacing.sm),
-                Expanded(
-                  child: Text(
-                    folder.path == null
-                        ? l10n.engineerSessionNoFolder
-                        // The session has its own copy, made from the last commit: a change that is not
-                        // committed yet is not in it.
-                        : root?.isGit == true
-                            ? l10n.engineerSessionWorkingInCommit(folder.path!)
-                            : l10n.engineerSessionWorkingIn(folder.path!),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: small,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _choosing = true),
-                  child: Text(l10n.engineerSessionChangeFolder),
-                ),
-              ],
-            ),
+          ] else if (root?.isGit == true)
+            // The session has its own copy, made from the last commit: a change that is not committed
+            // yet is not in it.
+            Text(l10n.engineerSessionWorkingInCommit(folder.path!), maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
           if (!asking && problem != null)
             Row(
               children: [

@@ -11,7 +11,7 @@ import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/engineering/data/agent_task_outbox.dart';
 import 'package:aura_client/features/engineering/presentation/agent_task_detail_page.dart';
 import 'package:aura_client/features/engineering/presentation/agent_tasks_page.dart';
-import 'package:aura_client/features/engineering/presentation/run_history_page.dart';
+import 'package:aura_client/features/engineering/presentation/run_timeline_sheet.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,32 +96,13 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  group('row 71: run search and timeline', () {
+  group('row 71: a run\'s timeline', () {
     late List<http.Request> requests;
 
-    MockClient gateway({bool previews = false}) {
+    MockClient gateway() {
       requests = [];
       return MockClient((request) async {
         requests.add(request);
-        if (request.url.path == '/api/v3/agents/runs/search') {
-          final q = request.url.queryParameters['q'] ?? '';
-          final runs = [
-            _run('run-ok', 'completed', preview: previews ? 'add a health check' : null),
-            _run('run-bad', 'failed', preview: previews ? 'migrate the schema' : null),
-          ].where((r) => q.isEmpty || (r['tools'] as List).contains(q) || r['status'] == q).toList();
-          return http.Response(
-            jsonEncode({
-              'query': q,
-              'total_matches': runs.length,
-              'runs': runs,
-              'search_scope': {
-                'goal_text_searchable': previews,
-                'note': 'Goal text is not stored, so it cannot be searched.',
-              },
-            }),
-            200,
-          );
-        }
         if (request.url.path == '/api/v3/agents/runs/run-bad') {
           return http.Response(
             jsonEncode({
@@ -138,66 +119,8 @@ void main() {
       });
     }
 
-    testWidgets('says how long task records and run history are kept, in both views and locales', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
-      await tester.pumpAndSettle();
-      const english = 'Task records are kept for 7 days, run history for 90 days.';
-      expect(find.text(english), findsOneWidget);
-
-      await tester.tap(find.byIcon(Icons.calendar_month_outlined));
-      await tester.pumpAndSettle();
-      expect(find.text(english), findsOneWidget);
-
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway(), locale: const Locale('ar')));
-      await tester.pumpAndSettle();
-      expect(find.text('تُحفظ سجلات المهام ٧ أيام، وسجل التشغيل ٩٠ يومًا.'), findsOneWidget);
-    });
-
-    testWidgets('lists the newest runs, then searches with the typed words', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
-      await tester.pumpAndSettle();
-
-      expect(requests.single.url.queryParameters.containsKey('q'), isFalse, reason: 'an empty box lists the newest');
-      expect(find.text('2 runs'), findsOneWidget);
-      expect(find.text('Goal text is not stored, so it cannot be searched.'), findsOneWidget,
-          reason: 'what is being searched is said in the server\'s words');
-
-      await tester.enterText(find.byType(TextField), 'read_file');
-      await tester.tap(find.byKey(const ValueKey('run-search-button')));
-      await tester.pumpAndSettle();
-
-      expect(requests.last.url.queryParameters['q'], 'read_file');
-      expect(requests.last.url.path, '/api/v3/agents/runs/search');
-    });
-
-    testWidgets('searching for something nothing matches shows an empty state', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'nonexistent');
-      await tester.tap(find.byKey(const ValueKey('run-search-button')));
-      await tester.pumpAndSettle();
-      expect(find.text('No runs match'), findsOneWidget);
-    });
-
-    testWidgets('a failed run is red AND says "Failed" with an icon; a completed one is the ordinary card', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
-      await tester.pumpAndSettle();
-      final palette = AuraPalette.of(tester.element(find.byType(RunHistoryPage)));
-
-      final card = tester.widget<Container>(find.byKey(const ValueKey('run-failed-card')));
-      expect(((card.decoration! as BoxDecoration).border! as Border).top.color, palette.danger);
-      expect(tester.widget<Text>(find.byKey(const ValueKey('run-failed-label'))).data, 'Failed');
-      expect(find.byIcon(Icons.error_outline), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'engineer, Failed')), findsOneWidget);
-      expect(find.text('Completed'), findsOneWidget);
-      expect(find.byKey(const ValueKey('run-failed-card')), findsOneWidget, reason: 'only the failed one');
-    });
-
-    testWidgets('tapping a run opens its timeline: steps in order, the failed step in red with its kind', (tester) async {
-      await tester.pumpWidget(_app(const RunHistoryPage(), gateway()));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('run-failed-card')));
+    testWidgets('its steps in order, the failed one in red with its kind', (tester) async {
+      await tester.pumpWidget(_app(const Scaffold(body: RunTimelineSheet(runId: 'run-bad')), gateway()));
       await tester.pumpAndSettle();
 
       expect(requests.last.url.path, '/api/v3/agents/runs/run-bad');
