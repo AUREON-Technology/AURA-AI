@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -20,6 +21,7 @@ from aura_core.adapters.postgres_notifications import PostgresNotificationSettin
 from aura_core.adapters.postgres_remote_control import PostgresRemoteControlStore
 from aura_core.adapters.postgres_store import PostgresPool
 from aura_core.domain.engineering import EngineerRun
+from aura_core.domain.errors import ConflictError
 from aura_core.domain.identifiers import EngineerRunId, UserId
 from aura_core.domain.notifications import NotificationSettings, QuietHours
 from aura_core.domain.remote import DeviceLink, FileChange, PairingKey, RemoteProject, RemoteSession
@@ -57,6 +59,30 @@ async def test_a_key_is_spent_once_across_workers(stores) -> None:
     won = next(r for r in results if r is not None)
     assert won.phone_name == "Pixel" and (await a.get_key("alice", "p1")).status == "linked"
     assert await b.link_with_key("bob", "A7K92XMNPQR3", _link("l3", "bob"), T0) is None
+
+
+async def test_pairing_again_reuses_the_link_and_the_limit_leaves_the_key_unspent(stores) -> None:
+    _, a, b, _ = stores
+    expires = T0 + timedelta(minutes=10)
+    await a.create_key(PairingKey("p1", "alice", "AAAAAAAAAAAA", T0, expires))
+    first = await a.link_with_key("alice", "AAAAAAAAAAAA", _link("l1"), T0, max_links=1)
+    await a.upsert_session(RemoteSession("alice", "l1", "s1", "p", "t", "running", T0, T0))
+    later = T0 + timedelta(minutes=5)
+    await a.create_key(PairingKey("p2", "alice", "BBBBBBBBBBBB", T0, expires))
+    again = await b.link_with_key(
+        "alice", "BBBBBBBBBBBB", replace(_link("l2"), desktop_seen_at=later, idle_timeout_minutes=None), later, max_links=1)
+    assert again.link_id == first.link_id == "l1" and again.created_at == T0
+    [stored] = await a.list_links("alice")
+    assert stored == again and stored.phone_seen_at == later and stored.idle_timeout_minutes == 30
+    assert (await a.get_key("alice", "p2")).link_id == "l1" and await a.get_session("alice", "s1") is not None
+    # A NULL platform matches a NULL platform, not "windows".
+    await a.create_key(PairingKey("p3", "alice", "CCCCCCCCCCCC", T0, expires))
+    with pytest.raises(ConflictError):
+        await a.link_with_key("alice", "CCCCCCCCCCCC", replace(_link("l3"), platform=None), T0, max_links=1)
+    assert (await b.get_key("alice", "p3")).status == "pending"
+    assert (await a.link_with_key("alice", "CCCCCCCCCCCC", replace(_link("l3"), platform=None), T0, max_links=2)).link_id == "l3"
+    await a.create_key(PairingKey("p4", "alice", "DDDDDDDDDDDD", T0, expires))
+    assert (await a.link_with_key("alice", "DDDDDDDDDDDD", replace(_link("l4"), platform=None), T0, max_links=2)).link_id == "l3"
 
 
 async def test_expiry_cancellation_and_counts(stores) -> None:
@@ -113,7 +139,6 @@ async def test_link_updates_and_file_upsert(stores) -> None:
     _, a, _, _ = stores
     await a.create_key(PairingKey("p1", "alice", "AAAAAAAAAAAA", T0, T0 + timedelta(minutes=10)))
     link = await a.link_with_key("alice", "AAAAAAAAAAAA", _link(), T0)
-    from dataclasses import replace
     await a.save_link(replace(link, idle_timeout_minutes=None, phone_seen_at=T0 + timedelta(minutes=1)))
     got = await a.get_link("alice", link.link_id)
     assert got.idle_timeout_minutes is None and got.phone_seen_at == T0 + timedelta(minutes=1)

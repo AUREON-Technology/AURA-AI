@@ -9,7 +9,7 @@ from typing import Any, Mapping, Sequence
 
 from ..domain.remote import (
     MAX_COMMANDS_PER_SESSION, MAX_EVENTS_PER_SESSION, DeviceLink, FileChange, PairingKey,
-    RemoteProject, RemoteSession, SessionCommand, SessionEvent,
+    RemoteProject, RemoteSession, SessionCommand, SessionEvent, too_many_links,
 )
 
 __all__ = ["InMemoryRemoteControlStore"]
@@ -71,12 +71,20 @@ class InMemoryRemoteControlStore:
     async def failed_accepts_since(self, owner_id: str, since: datetime) -> int:
         return sum(1 for o, at in self._failures if o == owner_id and at >= since)
 
-    async def link_with_key(self, owner_id: str, key: str, link: DeviceLink, now: datetime) -> DeviceLink | None:
+    async def link_with_key(
+        self, owner_id: str, key: str, link: DeviceLink, now: datetime, *, max_links: int | None = None,
+    ) -> DeviceLink | None:
         async with self._lock:
             for pid, found in self._keys.items():
                 if (found.owner_id == owner_id and found.key == key and found.status == "pending"
                         and now < found.expires_at):
                     linked = replace(link, phone_name=link.phone_name or found.phone_name, phone_seen_at=now)
+                    mine = [l for l in self._links.values() if l.owner_id == owner_id]
+                    known = [l for l in mine if l.same_pair(linked)]
+                    if known:
+                        linked = min(known, key=lambda l: (l.created_at, l.link_id)).paired_again(linked)
+                    elif max_links is not None and len(mine) >= max_links:
+                        raise too_many_links(max_links)
                     self._keys[pid] = replace(found, status="linked", link_id=linked.link_id)
                     self._links[linked.link_id] = linked
                     return linked

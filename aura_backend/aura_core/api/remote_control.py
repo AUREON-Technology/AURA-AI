@@ -289,17 +289,13 @@ def register_remote_ops(
     @router.post("/remote/pair/accept")
     async def accept_key(request: Request, payload: AcceptRequest, caller: Any = Depends(principal)) -> Any:
         """Redeem a phone's key. A wrong, expired, used or foreign key is one answer (400) that never
-        says which; five wrong ones in ten minutes is a 429."""
+        says which; five wrong ones in ten minutes is a 429. The same phone and computer pairing again
+        get the link they already have, so one computer is never listed twice."""
         await enforce_rate_limit(request, caller, "read")
         owner = owner_of(caller)
         at = now()
         if await store().failed_accepts_since(owner, at - FAILED_ACCEPT_WINDOW) >= FAILED_ACCEPTS:
             raise RateLimitedError("too many wrong keys; try again in a few minutes", retry_after=600)
-        if len(await store().list_links(owner)) >= MAX_LINKS_PER_USER:
-            raise ConflictError(
-                f"this account already has {MAX_LINKS_PER_USER} linked devices; remove one first",
-                details={"reason": "too_many_links"},
-            )
         normalized = normalize_key(payload.key)
         link = None
         if normalized is not None:
@@ -307,7 +303,7 @@ def register_remote_ops(
                 link_id=uuid.uuid4().hex, owner_id=owner, device_name=payload.device_name.strip() or "Desktop",
                 platform=payload.platform, created_at=at, daemon_device_id=payload.daemon_device_id,
                 desktop_seen_at=at, idle_timeout_minutes=payload.idle_timeout_minutes,
-            ), at)
+            ), at, max_links=MAX_LINKS_PER_USER)
         if link is None:
             await store().note_failed_accept(owner, at)
             raise HTTPException(status_code=400, detail="Key is invalid, expired, or already used.")

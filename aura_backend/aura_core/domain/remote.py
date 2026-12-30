@@ -23,11 +23,11 @@ from __future__ import annotations
 
 import re
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Mapping
 
-from .errors import ValidationError
+from .errors import ConflictError, ValidationError
 
 __all__ = [
     "KEY_ALPHABET", "KEY_LENGTH", "KEY_TTL_S", "HEARTBEAT_ONLINE_S", "MAX_EVENTS_PER_SESSION",
@@ -35,7 +35,7 @@ __all__ = [
     "SESSION_STATUSES", "EVENT_KINDS", "COMMAND_KINDS", "LINK_ACTIVE", "LINK_IDLE",
     "generate_key", "normalize_key", "format_key", "valid_client_id", "clip",
     "PairingKey", "DeviceLink", "RemoteProject", "RemoteSession", "SessionEvent", "SessionCommand",
-    "FileChange",
+    "FileChange", "too_many_links",
 ]
 
 #: No 0/O, 1/I/L: read off a phone screen and typed into a computer.
@@ -133,6 +133,24 @@ class DeviceLink:
     #: Minutes of phone silence after which the link goes idle; ``None`` = never.
     idle_timeout_minutes: int | None = None
 
+    def same_pair(self, other: DeviceLink) -> bool:
+        """The same phone on the same computer, as far as their names say (``None`` matches ``None``).
+
+        ``daemon_device_id`` is left out on purpose: the daemon gets a new one each time it signs in."""
+        return (self.owner_id, self.device_name, self.platform, self.phone_name) == (
+            other.owner_id, other.device_name, other.platform, other.phone_name)
+
+    def paired_again(self, new: DeviceLink) -> DeviceLink:
+        """This link after the same pair redeemed another key: its id, its age and everything under it
+        stay; what ``new`` knows better wins, and an idle timeout the person set earlier is kept."""
+        return replace(
+            self, daemon_device_id=new.daemon_device_id or self.daemon_device_id,
+            desktop_seen_at=new.desktop_seen_at or self.desktop_seen_at,
+            phone_seen_at=new.phone_seen_at or self.phone_seen_at,
+            idle_timeout_minutes=(
+                self.idle_timeout_minutes if new.idle_timeout_minutes is None else new.idle_timeout_minutes),
+        )
+
     def status(self, now: datetime) -> str:
         if self.idle_timeout_minutes is None:
             return LINK_ACTIVE
@@ -145,6 +163,11 @@ class DeviceLink:
     def last_active_at(self) -> datetime | None:
         seen = [t for t in (self.desktop_seen_at, self.phone_seen_at) if t is not None]
         return max(seen) if seen else None
+
+
+def too_many_links(limit: int) -> ConflictError:
+    return ConflictError(
+        f"this account already has {limit} linked devices; remove one first", details={"reason": "too_many_links"})
 
 
 @dataclass(frozen=True, slots=True)

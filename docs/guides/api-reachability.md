@@ -249,9 +249,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/tasks/{task_id}/plan/reject` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:461` | — | — | called |  |
 | POST | `/api/v3/agents/tasks/{task_id}/retry` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:505` | — | — | called |  |
 | GET | `/api/v3/agents/tasks/{task_id}/thread` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:452` | — | — | called |  |
-| DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:136`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+6) | — | — | called |  |
-| GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:89`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+8) | — | — | called |  |
-| PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+5) | — | — | called |  |
+| DELETE | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:136`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+7) | — | — | called |  |
+| GET | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:89`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+9) | — | — | called |  |
+| PATCH | `/api/v3/agents/{agent_id}` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:120`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:54` (+6) | — | — | called |  |
 | POST | `/api/v3/agents/{agent_id}/clone` | `aura_client/lib/features/agents/data/custom_agents_repository.dart:133`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:219` | — | — | called |  |
 | PUT | `/api/v3/agents/{agent_id}/config` | — | — | — | none | not needed by the app: it edits a custom agent through PATCH /agents/{id}; PUT /config replaces the instruction, tools and risk ceiling in one call, for API users (api/agents.py) |
 | GET | `/api/v3/agents/{agent_id}/schedules` | — | — | — | none | to wire: the agent page lists, creates, pauses and resumes recurring schedules (KAN-289). Nothing fires one yet; that is KAN-284 part 8c (api/agent_schedules.py) |
@@ -268,21 +268,21 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/approvals/{approval_id}` | `aura_client/lib/features/chat/data/chat_repository.dart:945`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:204` | `aura_admin/app/(console)/adaptation/blueprints/page.tsx:71` | — | called |  |
 | GET | `/api/v3/approvals/{approval_id}/preview` | `aura_client/lib/features/chat/data/server_approvals.dart:132` | — | — | called |  |
 | POST | `/api/v3/approvals/{approval_id}/reject` | `aura_client/lib/features/chat/data/chat_repository.dart:922`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:519` (+1) | — | — | called |  |
-| POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:114`, `aura_client/lib/core/auth/token_manager.dart:710` | — | — | called |  |
+| POST | `/api/v3/auth/consumer/token` | `aura_client/lib/core/auth/token_manager.dart:173`, `aura_client/lib/core/auth/token_manager.dart:777` | — | — | called |  |
 | GET | `/api/v3/auth/desktop/devices` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/devices/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/exchange` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:17`, `aura_client/lib/core/auth/desktop_oauth_client_io.dart:97` (+1) | — | — | called |  |
 | POST | `/api/v3/auth/desktop/firebase-exchange` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:79`, `aura_client/lib/core/auth/desktop_oauth_client_io.dart:188` (+3) | — | — | called |  |
 | POST | `/api/v3/auth/desktop/handoff` | `aura_client/lib/core/auth/desktop_handoff_client.dart:83`, `aura_client/lib/core/auth/desktop_handoff_client.dart:96` (+2) | — | — | called |  |
-| POST | `/api/v3/auth/desktop/login` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:73`, `aura_client/lib/core/auth/token_manager.dart:51` (+2) | — | — | called |  |
+| POST | `/api/v3/auth/desktop/login` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:73`, `aura_client/lib/core/auth/token_manager.dart:60` (+2) | — | — | called |  |
 | POST | `/api/v3/auth/desktop/pair/approve` | `aura_client/lib/features/engineering/presentation/hostd_pairing_flow.dart:78` | — | — | called |  |
 | POST | `/api/v3/auth/desktop/pair/poll` | — | — | `aura_hostd/lib/src/pairing_client.dart:131` | called |  |
 | POST | `/api/v3/auth/desktop/pair/start` | — | — | `aura_hostd/lib/src/pairing_client.dart:100` | called |  |
-| POST | `/api/v3/auth/nonce` | `aura_client/lib/core/security/device_validation_service.dart:167` | — | — | called |  |
-| POST | `/api/v3/auth/refresh` | `aura_client/lib/core/auth/token_manager.dart:127`, `aura_client/lib/core/auth/token_manager.dart:143` (+5) | `aura_admin/src/lib/refresh.ts:107` | — | called |  |
+| POST | `/api/v3/auth/nonce` | `aura_client/lib/core/security/device_validation_service.dart:135` | — | — | called |  |
+| POST | `/api/v3/auth/refresh` | `aura_client/lib/core/auth/token_manager.dart:186`, `aura_client/lib/core/auth/token_manager.dart:202` (+5) | `aura_admin/src/lib/refresh.ts:107` | — | called |  |
 | POST | `/api/v3/auth/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:41`, `aura_client/lib/core/auth/desktop_devices_client.dart:82` (+1) | `aura_admin/app/api/auth/login/route.ts:10`, `aura_admin/app/api/auth/logout/route.ts:25` | — | called |  |
-| POST | `/api/v3/auth/token` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:91`, `aura_client/lib/core/auth/platform_login_support.dart:19` (+12) | — | — | called |  |
-| POST | `/api/v3/auth/web/token` | `aura_client/lib/core/auth/token_manager.dart:760`, `aura_client/lib/core/auth/token_manager.dart:766` | `aura_admin/app/api/auth/login/route.ts:38` | — | called |  |
+| POST | `/api/v3/auth/token` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:91`, `aura_client/lib/core/auth/platform_login_support.dart:19` (+13) | — | — | called |  |
+| POST | `/api/v3/auth/web/token` | `aura_client/lib/core/auth/token_manager.dart:838`, `aura_client/lib/core/auth/token_manager.dart:844` | `aura_admin/app/api/auth/login/route.ts:38` | — | called |  |
 | POST | `/api/v3/automation/analyze-email` | `aura_client/lib/features/automations/data/automation_repository.dart:289` | — | — | called |  |
 | POST | `/api/v3/automation/analyze-issue` | `aura_client/lib/features/automations/data/automation_repository.dart:329` | — | — | called |  |
 | POST | `/api/v3/billing/apple/notify` | — | — | — | none | server-only: App Store Server Notifications V2 (SaaS P1-D2) |
@@ -364,8 +364,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/host/folders/git-init` | `aura_client/lib/core/ai/engineer/host_folders_client.dart:111` | — | — | called |  |
 | GET | `/api/v3/host/status` | `aura_client/lib/core/ai/engineer/host_status_client.dart:1`, `aura_client/lib/core/ai/engineer/host_status_client.dart:58` | — | — | called |  |
 | GET | `/api/v3/insights` | `aura_client/lib/core/insights/insights_client.dart:11`, `aura_client/lib/core/insights/insights_client.dart:48` | — | — | called |  |
-| POST | `/api/v3/insights/generate` | `aura_client/lib/core/insights/insights_client.dart:100`, `aura_client/lib/features/home/presentation/insights_refresh_button.dart:3` | — | — | called |  |
-| POST | `/api/v3/insights/{insight_id}/dismiss` | `aura_client/lib/core/insights/insights_client.dart:119` | — | — | called |  |
+| POST | `/api/v3/insights/generate` | `aura_client/lib/core/insights/insights_client.dart:99`, `aura_client/lib/features/home/presentation/insights_refresh_button.dart:3` | — | — | called |  |
+| POST | `/api/v3/insights/{insight_id}/dismiss` | `aura_client/lib/core/insights/insights_client.dart:118` | — | — | called |  |
 | GET | `/api/v3/integrations/github/callback` | — | — | — | none | server-only: OAuth redirect target, reached by the browser |
 | POST | `/api/v3/integrations/github/callback/confirm` | — | — | — | none | server-only: OAuth redirect target, reached by the browser |
 | GET | `/api/v3/integrations/github/connect` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:68`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:79` | — | — | called |  |
@@ -374,19 +374,19 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/integrations/github/repos/{owner}/{repo}/branches` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:150` | — | — | called |  |
 | GET | `/api/v3/integrations/github/status` | `aura_client/lib/features/engineering/data/github_integration_repository.dart:5`, `aura_client/lib/features/engineering/data/github_integration_repository.dart:63` (+1) | — | — | called |  |
 | GET | `/api/v3/keys/data` | `aura_client/lib/core/security/data_key_client.dart:12`, `aura_client/lib/core/security/data_key_client.dart:44` (+2) | — | — | called |  |
-| GET | `/api/v3/knowledge` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:63`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:14` | — | — | called |  |
-| GET | `/api/v3/knowledge/cag` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:486` | — | — | called |  |
+| GET | `/api/v3/knowledge` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:63`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:16` | — | — | called |  |
+| GET | `/api/v3/knowledge/cag` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:482` | — | — | called |  |
 | DELETE | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+2) | `aura_admin/src/components/platform/service-keys-panel.tsx:31` | — | called |  |
 | GET | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+3) | `aura_admin/src/components/platform/service-keys-panel.tsx:31` | — | called |  |
 | POST | `/api/v3/knowledge/documents` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:30`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:51` (+2) | `aura_admin/src/components/platform/service-keys-panel.tsx:31` | — | called |  |
-| POST | `/api/v3/knowledge/documents/upload` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:357`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:385` (+2) | — | — | called |  |
-| DELETE | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:458`, `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20` (+1) | — | — | called |  |
-| GET | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:12` | — | — | called |  |
-| DELETE | `/api/v3/knowledge/documents/{document_id}/cag-pin` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:475` | — | — | called |  |
-| POST | `/api/v3/knowledge/documents/{document_id}/cag-pin` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:475` | — | — | called |  |
+| POST | `/api/v3/knowledge/documents/upload` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:355`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:383` (+2) | — | — | called |  |
+| DELETE | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:454`, `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20` (+1) | — | — | called |  |
+| GET | `/api/v3/knowledge/documents/{document_id}` | `aura_client/lib/features/chat/presentation/widgets/chat_document_upload.dart:20`, `aura_client/lib/features/knowledge/presentation/knowledge_center_page.dart:14` | — | — | called |  |
+| DELETE | `/api/v3/knowledge/documents/{document_id}/cag-pin` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:471` | — | — | called |  |
+| POST | `/api/v3/knowledge/documents/{document_id}/cag-pin` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:471` | — | — | called |  |
 | GET | `/api/v3/knowledge/graph` | `aura_client/lib/core/ai/knowledge/knowledge_graph_client.dart:2`, `aura_client/lib/core/ai/knowledge/knowledge_graph_client.dart:94` (+2) | — | — | called |  |
 | GET | `/api/v3/knowledge/graph/entities/{entity_key}` | `aura_client/lib/core/ai/knowledge/knowledge_graph_client.dart:2` | — | — | called |  |
-| POST | `/api/v3/knowledge/search` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:227`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:329` | — | — | called |  |
+| POST | `/api/v3/knowledge/search` | `aura_client/lib/core/ai/knowledge/knowledge_center.dart:225`, `aura_client/lib/core/ai/knowledge/knowledge_center.dart:327` | — | — | called |  |
 | POST | `/api/v3/learning/build_dataset` | — | — | — | none | operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these |
 | GET | `/api/v3/learning/evaluate` | — | — | — | none | operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these |
 | GET | `/api/v3/learning/export` | — | — | — | none | operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these |
@@ -407,7 +407,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/memory/lessons` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:3`, `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:73` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/approve` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:82` | — | — | called |  |
 | POST | `/api/v3/memory/lessons/{memory_id}/reject` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:85` | — | — | called |  |
-| DELETE | `/api/v3/memory/{memory_id}` | `aura_client/lib/core/sync/remote_deletes.dart:95`, `aura_client/lib/features/chat/data/memory_repository.dart:230` (+1) | — | — | called |  |
+| DELETE | `/api/v3/memory/{memory_id}` | `aura_client/lib/core/sync/remote_deletes.dart:95`, `aura_client/lib/features/chat/data/memory_repository.dart:228` (+1) | — | — | called |  |
 | GET | `/api/v3/models` | `aura_client/lib/core/account/account_client.dart:2`, `aura_client/lib/core/account/account_client.dart:359` | — | — | called |  |
 | GET | `/api/v3/models/{model_id}` | `aura_client/lib/features/settings/presentation/settings_groups.dart:19` | — | — | called |  |
 | GET | `/api/v3/notifications` | `aura_client/lib/features/notifications/notifications_client.dart:1`, `aura_client/lib/features/notifications/notifications_client.dart:74` | — | — | called |  |
@@ -463,10 +463,10 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/turns/{turn_id}/usage` | — | — | — | none | to wire: usage by turn id (read it later); the app already gets the same numbers inline on /chat and the stream's done frame |
 | GET | `/api/v3/usage/summary` | `aura_client/lib/features/engineering/data/usage_repository.dart:9`, `aura_client/lib/features/engineering/data/usage_repository.dart:137` | — | — | called |  |
 | GET | `/api/v3/usage/turns` | `aura_client/lib/features/engineering/data/usage_repository.dart:155` | — | — | called |  |
-| WS | `/api/v3/voice/live` | `aura_client/lib/core/ai/voice/live/live_voice_protocol.dart:1`, `aura_client/lib/core/ai/voice/live/live_voice_socket.dart:30` (+2) | — | — | called |  |
+| WS | `/api/v3/voice/live` | `aura_client/lib/core/ai/voice/live/live_voice_protocol.dart:1`, `aura_client/lib/core/ai/voice/live/live_voice_socket.dart:31` (+2) | — | — | called |  |
 | POST | `/api/v3/voice/speak` | `aura_client/lib/core/ai/voice/speech_text.dart:1`, `aura_client/lib/core/ai/voice/voice_client.dart:17` (+1) | — | — | called |  |
-| POST | `/api/v3/voice/task` | `aura_client/lib/core/ai/voice/voice_client.dart:116`, `aura_client/lib/core/ai/voice/voice_task.dart:1` | — | — | called |  |
-| POST | `/api/v3/voice/transcribe` | `aura_client/lib/core/ai/voice/voice_client.dart:80`, `aura_client/lib/features/chat/presentation/widgets/voice_recorder_button.dart:18` | — | — | called |  |
+| POST | `/api/v3/voice/task` | `aura_client/lib/core/ai/voice/voice_client.dart:114`, `aura_client/lib/core/ai/voice/voice_task.dart:1` | — | — | called |  |
+| POST | `/api/v3/voice/transcribe` | `aura_client/lib/core/ai/voice/voice_client.dart:78`, `aura_client/lib/features/chat/presentation/widgets/voice_recorder_button.dart:18` | — | — | called |  |
 | GET | `/api/v3/workspaces` | `aura_client/lib/core/network/aura_api_client.dart:106`, `aura_client/lib/core/network/aura_api_client.dart:152` (+2) | — | — | called |  |
 | POST | `/api/v3/workspaces` | `aura_client/lib/core/network/aura_api_client.dart:106`, `aura_client/lib/core/network/aura_api_client.dart:152` (+2) | — | — | called |  |
 | POST | `/api/v3/workspaces/invites/accept` | `aura_client/lib/features/workspaces/data/workspaces_client.dart:74` | — | — | called |  |
