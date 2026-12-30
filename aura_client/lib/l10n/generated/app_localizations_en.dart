@@ -185,11 +185,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nothing is processed on this device. AURA works with more than one AI model, and other companies run them. To answer you, AURA sends them your message and what the answer needs, which can include your documents, memories and files. Once you agree in the app, the Engineer sends what it reads and runs to Claude, by Anthropic. The Privacy Policy says who receives what.';
 
   @override
-  String get onboardingTourTitle => 'Chats, Code, Tasks and Settings';
+  String get onboardingTourTitle => 'Everything in one menu';
 
   @override
   String get onboardingTourBody =>
-      'Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.';
+      'The menu holds your chats, with a search on top, and Code, Tasks and Library. The bell shows what needs you. Tap your name for your account and settings.';
 
   @override
   String get onboardingSkip => 'Skip';
@@ -560,9 +560,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatSend => 'Send';
 
   @override
-  String get chatOpenSessions => 'Chat sessions';
-
-  @override
   String get chatLiveVoice => 'Live voice';
 
   @override
@@ -875,9 +872,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatActivePersonaHeader => 'ACTIVE PERSONA';
-
-  @override
-  String get chatUseKnowledge => 'Use Knowledge (RAG)';
 
   @override
   String get chatRoutingHeader => 'AI ROUTING';
@@ -9483,7 +9477,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudCloneStartFailed => 'Couldn\'t start copying the repository.';
 
   @override
-  String get chatNeedsAttentionHeader => 'NEEDS ATTENTION';
+  String get chatNeedsAttentionHeader => 'NEEDS YOU';
 
   @override
   String get chatWorkingHeader => 'WORKING';
@@ -10323,13 +10317,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sideMenuNewChat => 'New chat';
 
   @override
-  String get sideMenuRecents => 'Recents';
-
-  @override
   String get sideMenuNoRecents => 'No chats yet';
-
-  @override
-  String get sideMenuRecentsUnavailable => 'Recent chats could not be loaded';
 
   @override
   String get sideMenuOpen => 'Open menu';
@@ -10526,19 +10514,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toolCategoryOther => 'Other';
 
   @override
-  String get sideMenuInbox => 'Inbox';
-
-  @override
-  String get sideMenuPlan => 'Plan';
-
-  @override
-  String get sideMenuPlanHint => 'Tasks · Goals';
+  String get sideMenuInbox => 'Notifications';
 
   @override
   String get sideMenuLibrary => 'Library';
-
-  @override
-  String get sideMenuLibraryHint => 'Memory · Skills';
 
   @override
   String inboxBadgeLabel(int count) {
@@ -12743,4 +12722,61 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get engineerCloudReadNotice => 'Read the cloud notice';
+
+  @override
+  String get sideMenuNews => 'New notifications';
+
+  @override
+  String sideMenuWaitingAll(int count) {
+    return 'See all $count';
+  }
+
+  @override
+  String get inboxKindSkill => 'Skill';
+
+  @override
+  String get inboxNeedsYouUnknown =>
+      'Couldn\'t check everything that may be waiting. Pull down to try again.';
+
+  @override
+  String get searchHint => 'Search';
+
+  @override
+  String get searchIntro => 'Search your chats, files and tasks.';
+
+  @override
+  String get searchAll => 'All';
+
+  @override
+  String get searchChats => 'Chats';
+
+  @override
+  String get searchFiles => 'Files';
+
+  @override
+  String get searchTasks => 'Tasks';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String searchNothing(String query) {
+    return 'Nothing found for “$query”';
+  }
+
+  @override
+  String get searchReading => 'Still looking through older messages…';
+
+  @override
+  String get searchFilesIncomplete =>
+      'Your files couldn\'t be searched right now.';
+
+  @override
+  String get searchFileMade => 'Made by AURA';
+
+  @override
+  String get searchFileAdded => 'Document you added';
+
+  @override
+  String get searchTaskDone => 'Done';
 }

@@ -143,7 +143,7 @@ Future<void> _pumpMobileChatHeader(
       child: MaterialApp(
         theme: AuraThemeV2.dark,
         home: Scaffold(
-          body: ChatHeader(isMobile: true, onOpenDrawer: () {}, settingsConversationId: conversationId),
+          body: ChatHeader(isMobile: true, settingsConversationId: conversationId),
         ),
       ),
     ),

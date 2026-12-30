@@ -238,11 +238,11 @@
   "@onboardingPrivacyBody": {
     "description": "Onboarding page 2 body. Must match the privacy policy (aura_web/site/us, #privacy), which names the companies; name none here except Anthropic for the Engineer, whose turns go to Claude only after the user's in-app consent (ADR-033 amendment, D-02/D-03)"
   },
-  "onboardingTourTitle": "Chats, Code, Tasks and Settings",
+  "onboardingTourTitle": "Everything in one menu",
   "@onboardingTourTitle": {
-    "description": "Onboarding page 3 title: the side menu's destinations (Chats, Code, Tasks) and Settings"
+    "description": "Onboarding page 3 title: the side menu holds the chats, the places and the settings"
   },
-  "onboardingTourBody": "Find your chats, Code projects and tasks in the side menu. Ask Copilot is a tap away on most screens, and your account, memory and documents are under Settings.",
+  "onboardingTourBody": "The menu holds your chats, with a search on top, and Code, Tasks and Library. The bell shows what needs you. Tap your name for your account and settings.",
   "@onboardingTourBody": {
     "description": "Onboarding page 3 body"
   },
@@ -728,10 +728,6 @@
   "@chatSend": {
     "description": "Composer Send button tooltip/label"
   },
-  "chatOpenSessions": "Chat sessions",
-  "@chatOpenSessions": {
-    "description": "Chat header menu button tooltip (opens the session drawer)"
-  },
   "chatLiveVoice": "Live voice",
   "@chatLiveVoice": {
     "description": "Chat header: opens live voice"
@@ -1146,10 +1142,6 @@
   "chatActivePersonaHeader": "ACTIVE PERSONA",
   "@chatActivePersonaHeader": {
     "description": "Chat sidebar section header"
-  },
-  "chatUseKnowledge": "Use Knowledge (RAG)",
-  "@chatUseKnowledge": {
-    "description": "Chat sidebar knowledge toggle"
   },
   "chatRoutingHeader": "AI ROUTING",
   "@chatRoutingHeader": {
@@ -10390,7 +10382,7 @@
   "@cloudCloneLost": {"description": "Cloud session: the clone status read failed"},
   "cloudCloneStartFailed": "Couldn't start copying the repository.",
   "@cloudCloneStartFailed": {"description": "Cloud session: starting the clone failed"},
-  "chatNeedsAttentionHeader": "NEEDS ATTENTION",
+  "chatNeedsAttentionHeader": "NEEDS YOU",
   "@chatNeedsAttentionHeader": {"description": "Chat list: header over chats waiting on the person's approval"},
   "chatWorkingHeader": "WORKING",
   "@chatWorkingHeader": {"description": "Chat list: header over chats with a reply in progress"},
@@ -10834,12 +10826,8 @@
   "@sideMenuSettings": {"description": "Side menu and wide-window rail: the Settings destination (was You)"},
   "sideMenuNewChat": "New chat",
   "@sideMenuNewChat": {"description": "Side menu: button that starts a new chat"},
-  "sideMenuRecents": "Recents",
-  "@sideMenuRecents": {"description": "Side menu: heading over the most recent conversations"},
   "sideMenuNoRecents": "No chats yet",
   "@sideMenuNoRecents": {"description": "Side menu: shown under Recents when there are no conversations"},
-  "sideMenuRecentsUnavailable": "Recent chats could not be loaded",
-  "@sideMenuRecentsUnavailable": {"description": "Side menu: shown under Recents when the conversation list failed to load"},
   "sideMenuOpen": "Open menu",
   "@sideMenuOpen": {"description": "Tooltip of the button that opens the phone side menu"},
   "sideMenuSearch": "Search",
@@ -10962,16 +10950,10 @@
   "@toolCategorySystem": {"description": "Tool category heading"},
   "toolCategoryOther": "Other",
   "@toolCategoryOther": {"description": "Tool category heading for a category this app version does not know"},
-  "sideMenuInbox": "Inbox",
-  "@sideMenuInbox": {"description": "Side menu and rail: everything waiting on the person (approvals and updates)"},
-  "sideMenuPlan": "Plan",
-  "@sideMenuPlan": {"description": "Side menu and rail: Tasks, Goals and Projects in one place (not the subscription plan)"},
-  "sideMenuPlanHint": "Tasks · Goals",
-  "@sideMenuPlanHint": {"description": "Side menu: quiet hint after Plan, naming what it holds"},
+  "sideMenuInbox": "Notifications",
+  "@sideMenuInbox": {"description": "Bell of the side menu, item of the rail and page title: what waits on the person, and updates"},
   "sideMenuLibrary": "Library",
   "@sideMenuLibrary": {"description": "Side menu and rail: Memory, Knowledge, Skills, Agents and Tools in one place"},
-  "sideMenuLibraryHint": "Memory · Skills",
-  "@sideMenuLibraryHint": {"description": "Side menu: quiet hint after Library, naming what it holds"},
   "inboxBadgeLabel": "{count} waiting on you",
   "@inboxBadgeLabel": {"description": "Screen reader label of the Inbox count in the side menu and rail", "placeholders": {"count": {"type": "int"}}},
   "inboxNeedsYou": "Needs you · {count}",
@@ -12083,5 +12065,39 @@
   "settingsVersionUnknown": "Built from source",
   "@settingsVersionUnknown": {"description": "Help: shown as the version of a build without a release number"},
   "engineerCloudReadNotice": "Read the cloud notice",
-  "@engineerCloudReadNotice": {"description": "New build: opens the notice to accept before a cloud build can run"}
+  "@engineerCloudReadNotice": {"description": "New build: opens the notice to accept before a cloud build can run"},
+  "sideMenuNews": "New notifications",
+  "@sideMenuNews": {"description": "Read out with the menu button while an update is unread"},
+  "sideMenuWaitingAll": "See all {count}",
+  "@sideMenuWaitingAll": {"description": "Button in the side menu under Needs you, when more things wait than it names", "placeholders": {"count": {"type": "int"}}},
+  "inboxKindSkill": "Skill",
+  "@inboxKindSkill": {"description": "Kind of a waiting item in Notifications: a skill found online that waits for an answer"},
+  "inboxNeedsYouUnknown": "Couldn't check everything that may be waiting. Pull down to try again.",
+  "@inboxNeedsYouUnknown": {"description": "Shown in Notifications in place of Nothing is waiting on you, when the server did not answer"},
+  "searchHint": "Search",
+  "@searchHint": {"description": "Hint in the search page's field"},
+  "searchIntro": "Search your chats, files and tasks.",
+  "@searchIntro": {"description": "The search page before anything is typed"},
+  "searchAll": "All",
+  "@searchAll": {"description": "Filter on the search page: every kind of result"},
+  "searchChats": "Chats",
+  "@searchChats": {"description": "Filter and heading on the search page"},
+  "searchFiles": "Files",
+  "@searchFiles": {"description": "Filter and heading on the search page"},
+  "searchTasks": "Tasks",
+  "@searchTasks": {"description": "Filter and heading on the search page"},
+  "searchClear": "Clear search",
+  "@searchClear": {"description": "Tooltip of the button that empties the search field"},
+  "searchNothing": "Nothing found for “{query}”",
+  "@searchNothing": {"description": "The search page when nothing matches", "placeholders": {"query": {"type": "String"}}},
+  "searchReading": "Still looking through older messages…",
+  "@searchReading": {"description": "Under the search results while older messages are being read"},
+  "searchFilesIncomplete": "Your files couldn't be searched right now.",
+  "@searchFilesIncomplete": {"description": "Under the search results when the server did not give the files"},
+  "searchFileMade": "Made by AURA",
+  "@searchFileMade": {"description": "Under a file in the search results"},
+  "searchFileAdded": "Document you added",
+  "@searchFileAdded": {"description": "Under a document in the search results"},
+  "searchTaskDone": "Done",
+  "@searchTaskDone": {"description": "Under a finished task in the search results"}
 }

@@ -473,3 +473,15 @@ class AuraFailure {
     return currentL10n.failureRateLimitedWaitMinutes(minutes);
   }
 }
+
+/// Whether [error] leaves a question open, so a list that got it may be missing something. False when
+/// the server did answer: this account or this server has none of it (404, not allowed, not on the
+/// plan, not switched on), which is an empty list and not a failure.
+bool leavesListUnknown(Object error) {
+  if (error is AuraApiError && error.statusCode == 404) return false;
+  return !const {
+    AuraFailureKind.forbidden,
+    AuraFailureKind.featureUnavailable,
+    AuraFailureKind.planLimit,
+  }.contains(AuraFailure.from(error).kind);
+}

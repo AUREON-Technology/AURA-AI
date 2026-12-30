@@ -7,7 +7,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import 'hub_tabs_page.dart';
 
-/// Plan (`/planner`; `/plan` is the subscription page): the person's tasks, goals and life
+/// Tasks (`/planner`; `/plan` is the subscription page): the person's tasks, with goals and life
 /// projects under one menu item. `/tasks`, `/goals` and `/projects` open its tabs.
 class PlannerHubPage extends StatelessWidget {
   const PlannerHubPage({super.key, this.initialTab});
@@ -23,7 +23,7 @@ class PlannerHubPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return HubTabsPage(
-      title: l10n.sideMenuPlan,
+      title: l10n.sideMenuTasks,
       initialTab: initialTab,
       tabs: [
         HubTab(id: 'tasks', label: l10n.sideMenuTasks, builder: (_) => const TasksPage()),

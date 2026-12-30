@@ -82,7 +82,6 @@ void main() {
             builder: (context, ref, _) => ChatSidebar(
               activeSessionId: ref.watch(activeConversationIdProvider),
               sessionsAsync: ref.watch(conversationsStreamProvider),
-              isMobile: false,
             ),
           ),
         ),

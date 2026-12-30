@@ -22,7 +22,6 @@ import 'package:aura_client/l10n/l10n.dart';
 
 class ChatHeader extends ConsumerWidget {
   final bool isMobile;
-  final VoidCallback onOpenDrawer;
 
   /// Whether the session details panel is open; only read when [onToggleInspector] is set.
   final bool inspectorOpen;
@@ -34,7 +33,6 @@ class ChatHeader extends ConsumerWidget {
   const ChatHeader({
     super.key,
     required this.isMobile,
-    required this.onOpenDrawer,
     this.inspectorOpen = false,
     this.onToggleInspector,
     this.settingsConversationId,
@@ -57,15 +55,8 @@ class ChatHeader extends ConsumerWidget {
       child: Row(
         children: [
           if (isMobile) ...[
-            // The app's side menu, on a phone (it renders nothing elsewhere); the conversation
-            // list, with search, pins and the archive, keeps its own button beside it.
+            // The app's side menu, which holds every chat (it renders nothing off a phone).
             const SideMenuButton(),
-            ChatHeaderActionButton(
-              icon: SideMenuScope.maybeOf(context) == null ? Icons.menu : Icons.forum_outlined,
-              color: palette.textPrimary,
-              tooltip: context.l10n.chatOpenSessions,
-              onPressed: onOpenDrawer,
-            ),
             const SizedBox(width: AuraSpacing.xs),
           ],
           _HeaderAvatar(palette: palette),

@@ -8,9 +8,12 @@ import 'package:aura_client/core/database/database.dart' show ChatConversation;
 import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/routing/side_menu.dart';
 import 'package:aura_client/core/routing/side_menu_scope.dart';
+import 'package:aura_client/core/undo/undoable_deletes.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/presentation/open_conversation.dart';
+import 'package:aura_client/features/chat/presentation/widgets/chats_list_view.dart';
 import 'package:aura_client/features/engineering/presentation/engineer_session_page.dart';
+import 'package:aura_client/features/inbox/data/inbox_items.dart';
 import 'package:aura_client/features/settings/presentation/settings_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +44,8 @@ final _recentsOverrides = [
 
 String _uri(GoRouter router) => router.routerDelegate.currentConfiguration.uri.toString();
 
+Finder _row(String session) => find.byKey(ValueKey('chat-row-$session'));
+
 Finder _item(String name) => find.byKey(ValueKey('side-menu-$name'));
 
 bool _selected(WidgetTester tester, String name) => tester.widget<SideMenuItem>(_item(name)).selected;
@@ -63,25 +68,23 @@ void main() {
 
       await _openMenu(tester);
       for (final label in [
+        _en.sideMenuSearch,
         _en.sideMenuNewChat,
-        _en.sideMenuInbox,
-        _en.sideMenuChats,
         _en.sideMenuCode,
-        _en.sideMenuPlan,
+        _en.sideMenuTasks,
         _en.sideMenuLibrary,
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);
       }
-      // What Plan and Library hold, in quiet text beside them.
-      expect(find.text(_en.sideMenuPlanHint), findsOneWidget);
-      expect(find.text(_en.sideMenuLibraryHint), findsOneWidget);
-      // Projects and Tasks are tabs of Code and Plan now (simpler app layout).
+      expect(_item('inbox'), findsOneWidget);
+      // Three places (simpler app, step 2): the chats are the menu's own list, the Inbox its bell.
+      expect(_item('chats'), findsNothing);
       expect(_item('projects'), findsNothing);
-      expect(_item('tasks'), findsNothing);
-      expect(find.text(_en.sideMenuRecents.toUpperCase()), findsOneWidget);
+      expect(find.text(_en.chatNeedsAttentionHeader), findsNothing, reason: 'nothing waits');
+      // The chat page's own drawer of chats is gone.
+      expect(find.byType(Drawer), findsOneWidget);
       // The profile row: the signed-in person's initial and name.
       expect(find.descendant(of: _item('profile'), matching: find.text('A')), findsWidgets);
-      expect(_selected(tester, 'chats'), isTrue);
       expect(tester.takeException(), isNull);
     });
   });
@@ -89,11 +92,9 @@ void main() {
   testWidgets('each item opens its page and marks itself; the profile row opens Settings', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
       for (final (name, path) in [
-        ('inbox', '/inbox'),
         ('code', '/engineer-history'),
         ('plan', '/planner'),
         ('library', '/library'),
-        ('chats', '/chat'),
       ]) {
         await _openMenu(tester);
         await tester.tap(_item(name));
@@ -103,7 +104,7 @@ void main() {
         expect(find.byKey(const ValueKey('side-menu')), findsNothing, reason: name);
         await _openMenu(tester);
         expect(_selected(tester, name), isTrue, reason: name);
-        for (final other in {'inbox', 'chats', 'code', 'plan', 'library'}.difference({name})) {
+        for (final other in {'code', 'plan', 'library'}.difference({name})) {
           expect(_selected(tester, other), isFalse, reason: '$name: $other');
         }
         Scaffold.of(tester.element(_item(name))).closeDrawer();
@@ -123,47 +124,127 @@ void main() {
     });
   });
 
-  testWidgets('Recents lists the newest unarchived chats, capped, and a tap opens one', (tester) async {
-    await app.withApp(tester, TargetPlatform.android, size: _phone, overrides: _recentsOverrides,
+  testWidgets('every chat is in the menu, the archive folded, and a tap opens one', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: const Size(400, 1600), overrides: _recentsOverrides,
         (router, container) async {
       await _openMenu(tester);
-      final shown = [
-        for (final s in _sessions)
-          if (find.byKey(ValueKey('side-menu-recent-$s')).evaluate().isNotEmpty) s,
-      ];
-      expect(shown.length, kSideMenuRecentsLimit);
-      expect(shown, isNot(contains('session_3')), reason: 'archived');
-      expect(shown.first, 'session_1');
-      // Home behind the menu names the last chat too, on its Continue card.
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('side-menu-recents')),
-          matching: find.text('Title of session_1'),
-        ),
-        findsOneWidget,
-      );
+      for (final s in _sessions) {
+        expect(_row(s), s == 'session_3' ? findsNothing : findsOneWidget, reason: s);
+      }
+      await tester.tap(find.byKey(const ValueKey('chat-archived-toggle')));
+      await settle(tester);
+      expect(_row('session_3'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('side-menu-recent-session_2')));
+      await tester.tap(_row('session_2'));
       await settle(tester);
       expect(location(router), '/chat');
       expect(container.read(activeConversationIdProvider), 'session_2');
+      expect(find.byKey(const ValueKey('side-menu')), findsNothing);
+
+      // The chat that is open is marked, here only while the chat page is.
+      await _openMenu(tester);
+      expect(tester.widget<ChatsListRow>(_row('session_2')).selected, isTrue);
+      expect(tester.widget<ChatsListRow>(_row('session_1')).selected, isFalse);
+      tester.takeException();
     });
   });
 
-  testWidgets('a Code session in Recents is marked and opens on its Code page, not as a chat', (tester) async {
+  testWidgets('a long press opens the chat\'s menu: rename, pin, export, archive and delete', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: _phone, overrides: _recentsOverrides,
+        (router, container) async {
+      await _openMenu(tester);
+      expect(find.byKey(const ValueKey('chat-actions-session_1')), findsNothing, reason: 'no button on a row');
+      await tester.longPress(_row('session_1'));
+      await settle(tester);
+      for (final name in ['rename', 'pin', 'export', 'archive', 'delete']) {
+        expect(find.byKey(ValueKey('chat-$name')), findsOneWidget, reason: name);
+      }
+      // A developer's tool; the phone app does not offer it.
+      expect(find.byKey(const ValueKey('chat-checkpoint')), findsNothing);
+
+      // The delete waits for Undo, which the menu must not cover.
+      await tester.tap(find.byKey(const ValueKey('chat-delete')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('side-menu')), findsNothing);
+      expect(container.read(undoableDeletesProvider), {chatSessionUndoKey('session_1')});
+      await tester.tap(find.text(_en.commonUndo));
+      await settle(tester);
+      expect(container.read(undoableDeletesProvider), isEmpty);
+      tester.takeException();
+    });
+  });
+
+  testWidgets('what waits comes first, each thing once, with a way to the rest', (tester) async {
+    await app.withApp(tester, TargetPlatform.android, size: const Size(400, 1600), overrides: [
+      ..._recentsOverrides,
+      needsYouItemsProvider.overrideWithValue([
+        const InboxItem(
+          kind: InboxItemKind.chat,
+          title: 'Title of session_4',
+          detail: 'send_email',
+          route: null,
+          conversationId: 'session_4',
+          chatId: 'session_4',
+        ),
+        for (var i = 1; i <= 3; i++)
+          InboxItem(kind: InboxItemKind.build, title: 'Build $i', detail: '', route: '/engineer-tasks/$i'),
+      ]),
+    ], (router, container) async {
+      await _openMenu(tester);
+      expect(find.text(_en.chatNeedsAttentionHeader), findsOneWidget);
+      expect(find.byKey(const ValueKey('side-menu-waiting-0')), findsOneWidget);
+      expect(_row('session_4'), findsNothing, reason: 'it is listed once, under Needs you');
+      expect(find.text('Build 3'), findsNothing);
+      expect(find.text(_en.sideMenuWaitingAll(4)), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text(_en.chatNeedsAttentionHeader)).dy,
+        lessThan(tester.getTopLeft(_row('session_1')).dy),
+      );
+      // The bell counts the same four.
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('side-menu-inbox-count')), matching: find.text('4')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('side-menu-waiting-0')));
+      await settle(tester);
+      expect(container.read(activeConversationIdProvider), 'session_4');
+
+      await _openMenu(tester);
+      await tester.tap(find.byKey(const ValueKey('side-menu-waiting-all')));
+      await settle(tester);
+      expect(location(router), '/inbox');
+      // Stacked over the chat, so Back returns to it.
+      expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(location(router), '/chat');
+      tester.takeException();
+    });
+  });
+
+  testWidgets('the menu button carries a dot while something waits', (tester) async {
+    for (final (waiting, shown) in [(0, false), (2, true)]) {
+      await app.withApp(tester, TargetPlatform.android, size: _phone, overrides: [
+        inboxBadgeCountProvider.overrideWithValue(waiting),
+      ], (router, container) async {
+        final dot = tester.widget<Badge>(find.byKey(const ValueKey('side-menu-button-dot')).first);
+        expect(dot.isLabelVisible, shown, reason: '$waiting');
+        tester.takeException();
+      });
+    }
+  });
+
+  testWidgets('a Code session among the chats is marked and opens on its Code page, not as a chat', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: _phone, overrides: [
       ..._recentsOverrides,
       codeConversationIdsProvider.overrideWithValue(const {'session_2'}),
     ], (router, container) async {
       final before = container.read(activeConversationIdProvider);
       await _openMenu(tester);
-      final row = find.byKey(const ValueKey('side-menu-recent-session_2'));
-      expect(find.descendant(of: row, matching: find.byIcon(Icons.code)), findsOneWidget);
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('side-menu-recent-session_1')), matching: find.byIcon(Icons.code)),
-        findsNothing,
-      );
-      await tester.tap(row);
+      expect(find.descendant(of: _row('session_2'), matching: find.byIcon(Icons.code)), findsOneWidget);
+      expect(find.descendant(of: _row('session_1'), matching: find.byIcon(Icons.code)), findsNothing);
+      await tester.tap(_row('session_2'));
       await settle(tester);
       expect(find.byType(EngineerSessionPage), findsOneWidget);
       expect(container.read(activeConversationIdProvider), before, reason: 'the open chat is not this one');
@@ -193,9 +274,8 @@ void main() {
       await settle(tester);
       expect(find.byKey(const ValueKey('side-menu-fallback-bar')), findsOneWidget);
       await _openMenu(tester);
-      expect(_selected(tester, 'chats'), isFalse);
 
-      Scaffold.of(tester.element(_item('chats'))).closeDrawer();
+      Scaffold.of(tester.element(_item('code'))).closeDrawer();
       await settle(tester);
       router.go('/settings');
       await settle(tester);
@@ -259,7 +339,6 @@ void main() {
         ('/skills', 'library', '/library?tab=skills'),
         ('/custom-agents', 'library', '/library?tab=agents'),
         ('/tools', 'library', '/library?tab=tools'),
-        ('/approvals', 'inbox', '/approvals'),
       ]) {
         router.go(address);
         await settle(tester);
@@ -281,13 +360,12 @@ void main() {
       final menu = tester.getRect(find.byKey(const ValueKey('side-menu')));
       expect(menu.right, _phone.width);
       expect(menu.left, greaterThan(0));
-      expect(Directionality.of(tester.element(_item('chats'))), TextDirection.rtl);
+      expect(Directionality.of(tester.element(_item('code'))), TextDirection.rtl);
       for (final label in [
+        _ar.sideMenuSearch,
         _ar.sideMenuNewChat,
-        _ar.sideMenuInbox,
-        _ar.sideMenuChats,
         _ar.sideMenuCode,
-        _ar.sideMenuPlan,
+        _ar.sideMenuTasks,
         _ar.sideMenuLibrary,
       ]) {
         expect(find.text(label), findsOneWidget, reason: label);

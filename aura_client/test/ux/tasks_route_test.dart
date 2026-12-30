@@ -58,13 +58,15 @@ void main() {
     });
   });
 
-  testWidgets('phone: the side menu opens Plan on Tasks, marks it, and the saved task is listed', (tester) async {
+  testWidgets('phone: the side menu opens Tasks, marks it, and the saved task is listed', (tester) async {
     await tester.runAsync(() => insertTask('t1', 'Call the bank'));
     await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
       await tester.tap(find.byKey(SideMenuButton.buttonKey).first);
       await settle(tester);
-      expect(find.text(_en.sideMenuPlan), findsOneWidget);
-      expect(find.byKey(const ValueKey('side-menu-tasks')), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('side-menu-plan')), matching: find.text(_en.sideMenuTasks)),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('side-menu-plan')));
       await settle(tester);
@@ -72,7 +74,7 @@ void main() {
       expect(find.byType(PlannerHubPage), findsOneWidget);
       expect(find.byType(TasksPage), findsOneWidget);
       expect(find.text('Call the bank'), findsOneWidget);
-      // Plan is a menu destination: its own bar carries the menu button, no fallback bar.
+      // Tasks is a menu destination: its own bar carries the menu button, no fallback bar.
       expect(find.byKey(const ValueKey('side-menu-fallback-bar')), findsNothing);
       // Tasks no longer greets the person or signs them out; Sign out is in Settings > Account.
       expect(find.byIcon(Icons.logout), findsNothing);
@@ -80,7 +82,7 @@ void main() {
       await tester.tap(find.byKey(SideMenuButton.buttonKey).first);
       await settle(tester);
       expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-plan'))).selected, isTrue);
-      expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-chats'))).selected, isFalse);
+      expect(tester.widget<SideMenuItem>(find.byKey(const ValueKey('side-menu-code'))).selected, isFalse);
       expect(tester.takeException(), isNull);
     });
   });
@@ -105,21 +107,19 @@ void main() {
     });
   });
 
-  testWidgets('wide window: the rail opens Plan and marks it; /tasks opens its Tasks tab', (tester) async {
+  testWidgets('wide window: the rail opens Tasks and marks it; /tasks opens its Tasks tab', (tester) async {
     await app.withApp(tester, TargetPlatform.android, size: const Size(1400, 1600), (router, container) async {
       router.go('/settings');
       await settle(tester);
       final rail = find.byType(NavigationRail);
-      final plan = find.descendant(of: rail, matching: find.text(_en.sideMenuPlan));
+      final plan = find.descendant(of: rail, matching: find.text(_en.sideMenuTasks));
       await tester.ensureVisible(plan);
       await settle(tester);
       await tester.tap(plan);
       await settle(tester);
       expect(location(router), PlannerHubPage.path);
       expect(find.byType(TasksPage), findsOneWidget);
-      expect(tester.widget<NavigationRail>(rail).selectedIndex, 3);
-      // The rail's old shortcuts under Settings are gone: Plan and Library are destinations.
-      expect(find.descendant(of: rail, matching: find.text(_en.sideMenuTasks)), findsNothing);
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, 2);
 
       router.go('/tasks');
       await settle(tester);

@@ -8,9 +8,18 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (simpler app screens, step 1; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (simpler app screens, steps 1 and 2; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
 
-## Update 2026-12-30 (simpler app screens, step 1: faults, branch `claude/simpler-app-1-faults`, draft PR)
+## Update 2026-12-30 (simpler app screens, step 2: one menu, branch `claude/simpler-app-2-menu`, draft PR)
+
+Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
+English and Arabic, not tried on a device. App and web only; needs a new app build on phones.
+
+- One menu holds every chat, with search, the bell, New chat, Code, Tasks and Library. The chat page's own drawer is gone.
+- Search (`/search`) finds chats by name and by what was said, files, documents and tasks.
+- The Inbox is Notifications. Approval history moved to Settings > Permissions.
+
+## Update 2026-12-30 (simpler app screens, step 1: faults, branch `claude/simpler-app-1-faults`, #676, merged)
 
 Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md). BUILT, TESTED locally in
 English and Arabic, not tried on a device. App and web only; needs a new app build on phones.

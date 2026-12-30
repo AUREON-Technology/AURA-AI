@@ -62,7 +62,7 @@ void main() {
     await db.close();
   });
 
-  Future<void> pump(WidgetTester tester, Locale locale, {bool isMobile = false}) async {
+  Future<void> pump(WidgetTester tester, Locale locale) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -85,7 +85,6 @@ void main() {
             builder: (context, ref, _) => ChatSidebar(
               activeSessionId: ref.watch(activeConversationIdProvider),
               sessionsAsync: ref.watch(conversationsStreamProvider),
-              isMobile: isMobile,
             ),
           ),
         ),
@@ -153,7 +152,7 @@ void main() {
   });
 
   testWidgets('in Arabic the list reads right to left without overflow', (tester) async {
-    await pump(tester, const Locale('ar'), isMobile: true);
+    await pump(tester, const Locale('ar'));
     expect(tester.takeException(), isNull);
     expect(find.text(ar.chatsListTitle), findsOneWidget);
     expect(find.text(ar.chatsListToday), findsOneWidget);

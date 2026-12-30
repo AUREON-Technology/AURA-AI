@@ -60,7 +60,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   /// Whether the session details panel is open beside the conversation (wide windows only).
   bool _inspectorOpen = false;
 
-  /// Phones keep the drawer and the conversation alone; wider windows get the list beside it, and
+  /// Phones show the conversation alone, with the chats in the side menu; wider windows get the list beside it, and
   /// at [AuraWorkspaceShell.minWidthForInspector] the session details when they are open.
   Widget _workspace({
     required bool isMobile,
@@ -201,21 +201,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       child: ChatModelPromptListener(child: Scaffold(
         key: _scaffoldKey,
         backgroundColor: palette.background,
-        drawer: isMobile
-            ? Drawer(
-                child: ChatSidebar(
-                  activeSessionId: activeSessionId,
-                  sessionsAsync: sessionsAsync,
-                  isMobile: true,
-                ),
-              )
-            : null,
         body: _workspace(
           isMobile: isMobile,
           sidebar: ChatSidebar(
             activeSessionId: activeSessionId,
             sessionsAsync: sessionsAsync,
-            isMobile: false,
           ),
           inspector: SessionInspector(conversationId: activeSessionId),
           center: Container(
@@ -230,7 +220,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   children: [
                     ChatHeader(
                       isMobile: isMobile,
-                      onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
                       inspectorOpen: _inspectorOpen,
                       onToggleInspector: isMobile || !AuraWorkspaceShell.fitsInspector(MediaQuery.sizeOf(context).width)
                           ? null

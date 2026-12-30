@@ -63,6 +63,7 @@ import '../../features/settings/presentation/appearance_page.dart';
 import '../../features/settings/presentation/desktop_devices_page.dart';
 import '../../features/settings/presentation/settings_group_page.dart';
 import '../../features/settings/presentation/settings_groups.dart';
+import '../../features/search/presentation/search_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
 import '../../features/settings/presentation/tools_page.dart';
 import '../../features/workspaces/presentation/invite_accept_page.dart';
@@ -97,9 +98,9 @@ class ShellLayout extends ConsumerWidget {
   const ShellLayout({super.key, required this.child, this.isWeb = kIsWeb});
 
   /// The shell's tabs. The Windows desktop app is the IDE and You; every other build is the one
-  /// AURA app's menu ([AppDestination]): Inbox, Chats, Code, Plan, Library and Settings (Chats, Code
-  /// and Settings were named Copilot, Engineer and You before the navy redesign). On a phone they
-  /// are the side menu's; on a wider window, the rail's.
+  /// AURA app's places ([AppDestination]): Chats, Code, Tasks, Library, Notifications and Settings
+  /// (Chats, Code and Settings were named Copilot, Engineer and You before the navy redesign). On a
+  /// phone they are in the side menu; on a wider window, the rail's.
   static List<({IconData icon, IconData selected, String label, String location})> _tabs(
     AppLocalizations? l10n,
   ) {
@@ -123,9 +124,9 @@ class ShellLayout extends ConsumerWidget {
       for (final destination in AppDestination.values)
         switch (destination) {
           AppDestination.inbox => (
-              icon: Icons.inbox_outlined,
-              selected: Icons.inbox,
-              label: l10n?.sideMenuInbox ?? 'Inbox',
+              icon: Icons.notifications_outlined,
+              selected: Icons.notifications,
+              label: l10n?.sideMenuInbox ?? 'Notifications',
               location: destination.location,
             ),
           AppDestination.chats => (
@@ -141,9 +142,9 @@ class ShellLayout extends ConsumerWidget {
               location: destination.location,
             ),
           AppDestination.plan => (
-              icon: Icons.event_note_outlined,
-              selected: Icons.event_note,
-              label: l10n?.sideMenuPlan ?? 'Plan',
+              icon: Icons.check_circle_outline,
+              selected: Icons.check_circle,
+              label: l10n?.sideMenuTasks ?? 'Tasks',
               location: destination.location,
             ),
           AppDestination.library => (
@@ -234,8 +235,6 @@ class ShellLayout extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedIndex = _calculateSelectedIndex(context);
-    // Held approvals across every chat, on the Inbox item. The desktop app has no Inbox.
-    final waiting = isDesktopIde ? 0 : ref.watch(inboxBadgeCountProvider);
     final width = MediaQuery.of(context).size.width;
     final isMobile = width < 768;
     final isWide = width >= 1100;
@@ -322,6 +321,8 @@ class ShellLayout extends ConsumerWidget {
       );
     }
 
+    // What waits, on the Notifications item. The desktop app has none.
+    final attention = isDesktopIde ? null : ref.watch(attentionProvider);
     return CallbackShortcuts(
       bindings: shortcuts,
       child: Focus(
@@ -347,11 +348,11 @@ class ShellLayout extends ConsumerWidget {
                     NavigationRailDestination(
                       icon: _RailIcon(
                         icon: tab.icon,
-                        count: tab.location == AppDestination.inbox.location ? waiting : 0,
+                        attention: tab.location == AppDestination.inbox.location ? attention : null,
                       ),
                       selectedIcon: _RailIcon(
                         icon: tab.selected,
-                        count: tab.location == AppDestination.inbox.location ? waiting : 0,
+                        attention: tab.location == AppDestination.inbox.location ? attention : null,
                       ),
                       label: Text(tab.label),
                     ),
@@ -685,21 +686,23 @@ class _RailBrand extends StatelessWidget {
   }
 }
 
-/// A rail destination's icon, with how many things wait there when [count] is above zero.
+/// A rail destination's icon, with how many things wait there, or a dot for unread news.
 class _RailIcon extends StatelessWidget {
-  const _RailIcon({required this.icon, required this.count});
+  const _RailIcon({required this.icon, required this.attention});
 
   final IconData icon;
-  final int count;
+  final Attention? attention;
 
   @override
   Widget build(BuildContext context) {
-    if (count <= 0) return Icon(icon);
+    final attention = this.attention;
+    if (attention == null || (attention.waiting <= 0 && !attention.news)) return Icon(icon);
+    final count = attention.waiting;
     return Semantics(
-      label: context.l10n.inboxBadgeLabel(count),
+      label: count > 0 ? context.l10n.inboxBadgeLabel(count) : context.l10n.sideMenuNews,
       child: Badge(
         key: const ValueKey('rail-inbox-count'),
-        label: Text(count > 99 ? '99+' : '$count'),
+        label: count > 0 ? Text(count > 99 ? '99+' : '$count') : null,
         child: Icon(icon),
       ),
     );
@@ -932,9 +935,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) =>
                 ChatPage(initialQuery: chatInitialQueryFromExtra(state.extra)),
           ),
-          // The menu's Inbox, Plan and Library (simpler app layout, 2026-12-13). Plan is
+          // Notifications, the menu's search, and Tasks and Library. Tasks' hub is
           // `/planner`: `/plan` is the subscription page.
           GoRoute(path: InboxPage.path, builder: (context, state) => const InboxPage()),
+          GoRoute(path: SearchPage.path, builder: (context, state) => const SearchPage()),
           GoRoute(
             path: PlannerHubPage.path,
             builder: (context, state) => PlannerHubPage(initialTab: state.uri.queryParameters['tab']),

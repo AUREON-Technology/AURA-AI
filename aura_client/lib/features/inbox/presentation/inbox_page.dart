@@ -4,14 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:aura_client/core/ai/engineer/engineer_consent_repository.dart' show kEngineerAgentId;
+import 'package:aura_client/core/ai/skills_client.dart' show skillProposalsProvider;
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
-import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/routing/side_menu_scope.dart';
-import 'package:aura_client/features/approvals/data/held_approvals.dart';
-import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/presentation/open_conversation.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
 import 'package:aura_client/features/inbox/data/inbox_items.dart';
@@ -19,37 +17,45 @@ import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/notifications/notifications_client.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// The Inbox (`/inbox`): everything that waits on the person in one place. "Needs you" lists the
-/// held approvals of every chat and Code session and the builds waiting on a decision; "Updates"
-/// is the notification list. Nothing here approves or refuses: each row opens the chat, session or
-/// build whose own card does that, so a decision is always made where it was asked.
+/// Opens the chat, session, build or skill [item] is about. Nothing outside its own card decides it.
+void openInboxItem(BuildContext context, WidgetRef ref, InboxItem item) {
+  final conversationId = item.conversationId;
+  if (conversationId != null) {
+    openConversation(context, ref, conversationId);
+    return;
+  }
+  final route = item.route;
+  if (route != null) unawaited(context.push(route));
+}
+
+/// The icon of [item], and the line under its name: what kind of thing it is and what it waits on.
+(IconData, String) inboxItemLook(AppLocalizations l10n, InboxItem item) {
+  final (icon, kind) = switch (item.kind) {
+    InboxItemKind.chat => (Icons.chat_bubble_outline, l10n.inboxKindChat),
+    InboxItemKind.code => (Icons.code, l10n.inboxKindCode),
+    InboxItemKind.build => (Icons.construction_outlined, l10n.inboxKindBuild),
+    InboxItemKind.skill => (Icons.school_outlined, l10n.inboxKindSkill),
+  };
+  return (icon, [kind, if (item.detail.isNotEmpty) item.detail].join(' · '));
+}
+
+/// Notifications (`/inbox`, the Inbox until step 2 of the simpler app, 2026-12-30): everything that
+/// waits on the person in one place. "Needs you" lists the held approvals of every chat and Code
+/// session, the builds waiting on a decision and the skills waiting for an answer; "Updates" is the
+/// notification list. Nothing here approves or refuses: each row opens the chat, session or build
+/// whose own card does that, so a decision is always made where it was asked.
 class InboxPage extends ConsumerWidget {
   const InboxPage({super.key});
 
   static const path = '/inbox';
 
-  void _openItem(BuildContext context, WidgetRef ref, InboxItem item) {
-    final conversationId = item.conversationId;
-    if (conversationId != null) {
-      ref.read(activeConversationIdProvider.notifier).setSession(conversationId);
-      if (!isDesktopIde) GoRouter.maybeOf(context)?.go('/chat');
-      return;
-    }
-    final route = item.route;
-    if (route != null) unawaited(context.push(route));
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
-    final items = inboxItemsFrom(
-      held: ref.watch(heldApprovalsProvider),
-      engineerConversations:
-          (ref.watch(agentConversationsStreamProvider(kEngineerAgentId)).value ?? const <String>[]).toSet(),
-      sessions: ref.watch(engineerHomeSessionsProvider).value ?? const <EngineerSession>[],
-      builds: groupProjects(ref.watch(agentTasksProvider).value ?? const <AgentTask>[]),
-    );
+    final items = ref.watch(needsYouItemsProvider);
+    final incomplete = ref.watch(needsYouIncompleteProvider);
+    ref.watch(codeConversationIdsProvider); // Read by openConversation when a row is tapped.
     final notifications = ref.watch(notificationsProvider);
     final serverUnreachable = ref.watch(serverInboxProvider).value?.unreachable ?? false;
     final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary);
@@ -70,7 +76,7 @@ class InboxPage extends ConsumerWidget {
           ),
           IconButton(
             key: const Key('inbox-notification-settings'),
-            icon: const Icon(Icons.tune),
+            icon: const Icon(Icons.settings_outlined),
             tooltip: l10n.inboxNotificationSettings,
             onPressed: () => unawaited(context.push('/engineer-notifications')),
           ),
@@ -85,7 +91,8 @@ class InboxPage extends ConsumerWidget {
             ref
               ..invalidate(serverInboxProvider)
               ..invalidate(notificationsProvider)
-              ..invalidate(agentTasksProvider);
+              ..invalidate(agentTasksProvider)
+              ..invalidate(skillProposalsProvider);
             refreshEngineerSessions(ref);
           },
           child: ListView(
@@ -98,7 +105,7 @@ class InboxPage extends ConsumerWidget {
                 Padding(
                   key: const Key('inbox-nothing-waits'),
                   padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.sm, 0, AuraSpacing.sm, AuraSpacing.sm),
-                  child: Text(l10n.inboxNothingNeedsYou, style: muted),
+                  child: Text(incomplete ? l10n.inboxNeedsYouUnknown : l10n.inboxNothingNeedsYou, style: muted),
                 )
               else ...[
                 Padding(
@@ -110,7 +117,7 @@ class InboxPage extends ConsumerWidget {
                     _NeedsYouTile(
                       key: Key('inbox-needs-you-$i'),
                       item: item,
-                      onOpen: () => _openItem(context, ref, item),
+                      onOpen: () => openInboxItem(context, ref, item),
                     ),
                 ]),
               ],
@@ -145,16 +152,6 @@ class InboxPage extends ConsumerWidget {
                   },
                 ),
               ),
-              const SizedBox(height: AuraSpacing.xl),
-              _Card(children: [
-                AuraListTile(
-                  key: const Key('inbox-approval-history'),
-                  icon: Icons.fact_check_outlined,
-                  title: l10n.inboxApprovalHistory,
-                  subtitle: l10n.inboxApprovalHistorySubtitle,
-                  onTap: () => unawaited(context.push('/approvals')),
-                ),
-              ]),
             ],
           ),
         ),
@@ -196,20 +193,15 @@ class _NeedsYouTile extends StatelessWidget {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
     final time = MaterialLocalizations.of(context);
-    final (icon, kind) = switch (item.kind) {
-      InboxItemKind.chat => (Icons.chat_bubble_outline, l10n.inboxKindChat),
-      InboxItemKind.code => (Icons.code, l10n.inboxKindCode),
-      InboxItemKind.build => (Icons.construction_outlined, l10n.inboxKindBuild),
-    };
-    final opens = item.conversationId != null || item.route != null;
+    final (icon, line) = inboxItemLook(l10n, item);
+    final opens = item.opens;
     final expiresAt = item.expiresAt;
     return AuraListTile(
       icon: icon,
       iconColor: palette.warning,
       title: item.title ?? l10n.approvalCenterUnknownChat,
       subtitle: [
-        kind,
-        if (item.detail.isNotEmpty) item.detail,
+        line,
         if (!item.onThisDevice) l10n.approvalCenterOtherDevice,
         if (expiresAt != null)
           l10n.approvalCenterUntil(time.formatTimeOfDay(TimeOfDay.fromDateTime(expiresAt.toLocal()))),

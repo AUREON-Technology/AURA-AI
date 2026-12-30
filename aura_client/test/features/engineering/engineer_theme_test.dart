@@ -7,6 +7,10 @@ import 'package:aura_client/core/routing/router.dart';
 import 'package:aura_client/core/routing/side_menu.dart';
 import 'package:aura_client/core/database/database.dart' show ChatConversation;
 import 'package:aura_client/features/chat/data/chat_repository.dart';
+import 'package:aura_client/features/chat/data/chat_session_status.dart';
+import 'package:aura_client/features/chat/data/chats_list_activity.dart';
+import 'package:aura_client/features/chat/presentation/open_conversation.dart';
+import 'package:aura_client/features/notifications/notifications_client.dart';
 import 'package:aura_client/core/sync/sync_client.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/l10n/generated/app_localizations.dart';
@@ -49,6 +53,11 @@ Widget _shell(String start) {
       conversationsStreamProvider.overrideWith((ref) => Stream.value(const <String>[])),
       conversationTitlesProvider.overrideWith((ref) => Stream.value(const <String, String?>{})),
       conversationSettingsProvider.overrideWith((ref) => Stream.value(const <String, ChatConversation>{})),
+      codeConversationIdsProvider.overrideWithValue(const {}),
+      chatsListActivityProvider.overrideWith((ref) => Stream.value(const <String, ChatActivity>{})),
+      chatSessionStatusesProvider.overrideWithValue(const {}),
+      needsYouItemsProvider.overrideWithValue(const []),
+      serverInboxProvider.overrideWith((ref) async => const ServerInbox(items: [], unread: 0)),
       authProvider.overrideWith(_SignedOut.new),
     ],
     child: MaterialApp.router(
