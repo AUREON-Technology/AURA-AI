@@ -11,6 +11,7 @@ import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart' show AgentInfo, agentsProvider;
 import 'package:aura_client/features/chat/data/approval_gate.dart';
@@ -379,6 +380,7 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 controller: _controller,
                 isMobile: true,
                 engineerStyle: true,
+                remoteComputer: path != null && !isDesktopApp,
                 onSend: () => unawaited(_send()),
                 conversationId: _id,
                 agentId: kEngineerAgentId,
@@ -446,7 +448,8 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
     final l10n = context.l10n;
     final asking = !folder.known || _choosing;
     final shared = computer?.value?.state == HostFoldersState.available ? computer!.value!.roots : const <HostFolder>[];
-    final notGit = shared.where((r) => r.path == folder.path && r.isGit == false).firstOrNull;
+    final root = shared.where((r) => r.path == folder.path).firstOrNull;
+    final notGit = root?.isGit == false ? root : null;
     final small = TextStyle(fontSize: 12, color: palette.textSecondary);
 
     return Container(
@@ -488,7 +491,13 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 const SizedBox(width: AuraSpacing.sm),
                 Expanded(
                   child: Text(
-                    folder.path == null ? l10n.engineerSessionNoFolder : l10n.engineerSessionWorkingIn(folder.path!),
+                    folder.path == null
+                        ? l10n.engineerSessionNoFolder
+                        // The session has its own copy, made from the last commit: a change that is not
+                        // committed yet is not in it.
+                        : root?.isGit == true
+                            ? l10n.engineerSessionWorkingInCommit(folder.path!)
+                            : l10n.engineerSessionWorkingIn(folder.path!),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: small,
@@ -514,6 +523,8 @@ class _EngineerSessionPageState extends ConsumerState<EngineerSessionPage> {
                 ),
               ],
             ),
+          if (!asking && root != null && !root.trusted && !isDesktopApp)
+            Text(l10n.engineerSessionFolderUntrusted, key: const Key('engineer-folder-untrusted'), style: small),
           // Isolating the work needs git; the same offer as in Copilot's Engineer chat.
           if (!asking && notGit != null)
             CompactGitInitRow(

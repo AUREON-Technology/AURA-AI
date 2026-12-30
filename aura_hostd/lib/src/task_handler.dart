@@ -50,6 +50,7 @@ import 'git_service.dart';
 import 'isolated_task_registry.dart';
 import 'process_env.dart';
 import 'process_tree.dart';
+import 'folder_search.dart';
 import 'regular_file.dart';
 import 'workspace_store.dart';
 
@@ -893,6 +894,28 @@ class TaskHandler {
       );
     }
     return {'content': file.readAsStringSync()};
+  }
+
+  /// `search`: the files under `path` (default: the whole folder), or, with `text`, the lines that hold
+  /// it, as `path:line:the line`. Paths are relative to the folder and use `/`. `more` says that the
+  /// answer was cut.
+  ///
+  /// It only looks and runs no program, so like `read_file` it needs no confirmation from a remote task
+  /// and stops once remote control is off. It never follows a link, and never prints a line of a file of
+  /// secrets.
+  Future<Map<String, Object?>> search(Map<String, dynamic> params) async {
+    _refresh();
+    _checkRemote(params);
+    final path = params['path'] is String ? params['path'] as String : '.';
+    final text = params['text'];
+    if (text != null && (text is! String || text.trim().isEmpty || text.contains('\n'))) {
+      throw RpcError('"text" must be part of one line');
+    }
+    final root = await _rootForFileOp(params['task_id'] as String?, path);
+    final start = _roots.requireContained(root, path);
+    if (!FileSystemEntity.isDirectorySync(start)) throw RpcError('$path is not a folder');
+    final found = await searchFolder(root.canonicalPath, start, text: text as String?);
+    return {'lines': found.lines, 'more': found.more};
   }
 
   Future<Map<String, Object?>> run(

@@ -53,8 +53,9 @@ class HostAgentClient {
 
   /// What this daemon enforces or understands, declared in its `hello` frame: `origin` (remote
   /// tasks are told apart), `confirmed` (a remote task's run/write needs the person's approval),
-  /// `unknown_task` (a task id it never created is refused), `renew` (device-token renewal).
-  static const capabilities = ['origin', 'confirmed', 'unknown_task', 'renew'];
+  /// `unknown_task` (a task id it never created is refused), `renew` (device-token renewal), `search`
+  /// (it finds files and lines itself, with no command).
+  static const capabilities = ['origin', 'confirmed', 'unknown_task', 'renew', 'search'];
 
   /// How close to its end the device token must be before the daemon asks for a successor.
   static const renewWithin = Duration(days: 7);
@@ -337,6 +338,8 @@ class HostAgentClient {
         return taskHandler.renameFile(params, callId: id?.toString());
       case 'read_file':
         return taskHandler.readFile(params, callId: id?.toString());
+      case 'search':
+        return taskHandler.search(params);
       case 'list_roots':
         return taskHandler.listRoots(params);
       case 'init_git':

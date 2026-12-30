@@ -1,6 +1,7 @@
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -19,9 +20,10 @@ import '../chat_repo_choice.dart';
 import '../chat_skill_choice.dart';
 import '../vision/chat_images.dart';
 import '../../../features/chat/data/turn_meta.dart';
+import '../../../features/engineering/data/cloud_sessions_repository.dart' show CloudRunPage, CloudRunsClient, cloudRunsClientProvider;
 import 'llm_timeouts.dart';
 
-enum SseEventKind { token, toolCalls, step, toolOutput, actions, citations, revision, loop, backup, done, error, unknown }
+enum SseEventKind { token, toolCalls, step, toolOutput, actions, citations, revision, loop, backup, run, done, error, unknown }
 
 /// The agent loop's own frames (ADR-039, `aura_core/execution/loop_events.py`): the run stopped
 /// because it was going in circles (`stuck`), the budget moved (`budget`), the context is filling
@@ -76,6 +78,10 @@ class SseChatEvent {
   final String? tool;
   final String? outputStream;
 
+  /// For a [SseEventKind.run] event, which this client makes itself: the server holds the turn
+  /// (ADR-072) under this id, and a lost connection does not end it.
+  final String? runId;
+
   const SseChatEvent._({
     required this.kind,
     this.text,
@@ -94,7 +100,13 @@ class SseChatEvent {
     this.loopData,
     this.tool,
     this.outputStream,
+    this.runId,
   });
+
+  const SseChatEvent.run(String runId) : this._(kind: SseEventKind.run, runId: runId);
+
+  /// Whether the server sends nothing after this event.
+  bool get endsTurn => kind == SseEventKind.done || kind == SseEventKind.error;
 
   factory SseChatEvent.fromWire(String eventType, Map<String, dynamic> data) {
     switch (eventType) {
@@ -165,6 +177,10 @@ class SseChatEvent {
 class SseFrameParser {
   final StringBuffer _buffer = StringBuffer();
 
+  /// The `id` of the last complete frame: a server-run turn numbers its frames, and asking for the
+  /// ones after this misses none and repeats none. Null for a stream without ids.
+  int? lastId;
+
   List<SseChatEvent> feed(String chunk) {
     _buffer.write(chunk);
     var text = _buffer.toString();
@@ -201,6 +217,7 @@ class SseFrameParser {
       var value = colon < 0 ? '' : line.substring(colon + 1);
       if (value.startsWith(' ')) value = value.substring(1);
       if (field == 'event') eventType = value.trim();
+      if (field == 'id') lastId = int.tryParse(value.trim()) ?? lastId;
       if (field == 'data') data.add(value);
     }
     if (eventType == null || data.isEmpty) return null;
@@ -303,6 +320,13 @@ class ChatStreamIdleTimeoutException extends TimeoutException {
       : super('No data from the chat stream for ${idle.inMilliseconds}ms', idle);
 }
 
+/// A turn the server holds: which run it is, and how this device left it.
+class _ServerRun {
+  String? id;
+  bool ended = false;
+  bool stopped = false;
+}
+
 class SseAgentClient {
   final Ref _ref;
   final _uuid = const Uuid();
@@ -310,12 +334,35 @@ class SseAgentClient {
   final http.Client? _httpClient;
   final Duration _idleTimeout;
 
+  /// Whether a turn in a folder on the person's computer is held by the server (ADR-072), so it goes
+  /// on when this device loses its connection. On a phone or in a browser only: the desktop app and
+  /// the computer it works on stop together.
+  final bool _serverRunsComputerTurns;
+
+  /// How long to wait before the [attempt]th try (from 1) to reach a run again.
+  final Duration Function(int attempt) _retryDelay;
+
   SseAgentClient(
     this._ref, {
     http.Client? httpClient,
     Duration idleTimeout = kChatStreamIdleTimeout,
+    bool? serverRunsComputerTurns,
+    Duration Function(int attempt) retryDelay = _backoff,
   })  : _httpClient = httpClient,
-        _idleTimeout = idleTimeout;
+        _idleTimeout = idleTimeout,
+        _serverRunsComputerTurns = serverRunsComputerTurns ?? !isDesktopApp,
+        _retryDelay = retryDelay;
+
+  static Duration _backoff(int attempt) => Duration(seconds: min(15, 1 << min(attempt - 1, 4)));
+
+  /// How many times an approval is sent before the send counts as failed. Only an approval: the
+  /// server spends it once, so a second copy of the same request can never run a command twice.
+  static const _approvalSends = 3;
+
+  /// How long an unreachable run is tried for. Longer than the server lets one run (30 minutes).
+  static const _giveUpAfter = Duration(minutes: 40);
+
+  CloudRunsClient get _runs => _ref.read(cloudRunsClientProvider);
 
   String get _url => '${_ref.read(backendUrlProvider)}/api/v3/chat/stream';
   String get _backendUrl => _ref.read(backendUrlProvider);
@@ -343,11 +390,16 @@ class SseAgentClient {
   }) {
     final ownsClient = _httpClient == null;
     final client = _httpClient ?? http.Client();
-    StreamSubscription<SseChatEvent>? inner;
-    late final StreamController<SseChatEvent> controller;
-    controller = StreamController<SseChatEvent>(
-      onListen: () {
-        inner = _events(
+    final run = _serverRunsComputerTurns && workspaceRoot != null ? _ServerRun() : null;
+    return _cancellable(
+      // A request already on its way may start a run the server would then hold: let it say which,
+      // so [_events] can stop it.
+      onCancel: () {
+        if (ownsClient && (run == null || run.id != null)) client.close();
+      },
+      run: run,
+      events: () => _events(
+          run: run,
           client: client,
           ownsClient: ownsClient,
           message: message,
@@ -363,7 +415,27 @@ class SseAgentClient {
           images: images,
           workspaceRoot: workspaceRoot,
           desktopTaskIsolation: desktopTaskIsolation,
-        ).listen(controller.add, onError: controller.addError, onDone: controller.close);
+        ),
+    );
+  }
+
+  /// The frames of a run the server already holds, from its first one: what a restarted app reads to
+  /// finish a reply it was following. Cancelling stops the run, as for a turn sent here.
+  Stream<SseChatEvent> followRun(String runId) {
+    final run = _ServerRun()..id = runId;
+    return _cancellable(run: run, events: () => _follow(run, after: 0));
+  }
+
+  Stream<SseChatEvent> _cancellable({
+    required Stream<SseChatEvent> Function() events,
+    required _ServerRun? run,
+    void Function()? onCancel,
+  }) {
+    StreamSubscription<SseChatEvent>? inner;
+    late final StreamController<SseChatEvent> controller;
+    controller = StreamController<SseChatEvent>(
+      onListen: () {
+        inner = events().listen(controller.add, onError: controller.addError, onDone: controller.close);
       },
       onPause: () => inner?.pause(),
       onResume: () => inner?.resume(),
@@ -371,7 +443,12 @@ class SseAgentClient {
         // A cancelled stream (the user pressed Stop) must drop the connection now. The generator
         // below would otherwise only notice at its next `yield`, i.e. whenever the server next
         // sends something -- possibly never, on exactly the stalled stream Stop exists for.
-        if (ownsClient) client.close();
+        onCancel?.call();
+        // The server holds this turn, so leaving does not end it: Stop has to say so.
+        if (run != null && !run.ended) {
+          run.stopped = true;
+          if (run.id != null) unawaited(_stop(run.id!));
+        }
         final sub = inner;
         inner = null;
         unawaited(sub?.cancel().catchError((_) {}));
@@ -380,7 +457,60 @@ class SseAgentClient {
     return controller.stream;
   }
 
+  /// Stops [runId], trying again while the server cannot be reached.
+  Future<void> _stop(String runId) async {
+    for (var attempt = 1; attempt <= 6; attempt++) {
+      try {
+        await _runs.stop(runId);
+        return;
+      } on AuraApiError catch (e) {
+        if (!_worthRetrying(e)) return; // gone, or not this person's any more
+      } catch (_) {}
+      await Future<void>.delayed(_retryDelay(attempt));
+    }
+  }
+
+  static bool _worthRetrying(AuraApiError e) {
+    final status = e.statusCode;
+    return status == null || status >= 500 || const {401, 408, 425, 429}.contains(status);
+  }
+
+  /// [run]'s frames after number [after], until it ends. A lost connection is only waited out: the
+  /// turn goes on without it.
+  Stream<SseChatEvent> _follow(_ServerRun run, {required int after}) async* {
+    var attempt = 0;
+    final unreachable = Stopwatch();
+    while (!run.stopped) {
+      final CloudRunPage page;
+      try {
+        page = await _runs.events(run.id!, after: after);
+        attempt = 0;
+        unreachable
+          ..stop()
+          ..reset();
+      } catch (e) {
+        if (e is AuraApiError && !_worthRetrying(e)) rethrow;
+        unreachable.start();
+        if (unreachable.elapsed > _giveUpAfter) rethrow;
+        await Future<void>.delayed(_retryDelay(++attempt));
+        continue;
+      }
+      for (final frame in page.frames) {
+        final event = SseChatEvent.fromWire(frame.type, frame.data);
+        if (event.endsTurn) run.ended = true;
+        yield event;
+        if (run.ended) return;
+      }
+      after = page.lastSeq;
+      if (page.done || (page.status != 'running' && page.frames.isEmpty)) {
+        run.ended = true;
+        return;
+      }
+    }
+  }
+
   Stream<SseChatEvent> _events({
+    required _ServerRun? run,
     required http.Client client,
     required bool ownsClient,
     required String message,
@@ -415,7 +545,6 @@ class SseAgentClient {
       // ADR-085: the chat's mode, and what an approval asked to remember (consumed by this send).
       final permissionMode = await permissionModeForRequest(_ref, sessionId);
       final remember = _ref.read(chatApprovalRemembersProvider.notifier).consume(sessionId);
-      final request = http.Request('POST', Uri.parse(_url));
       Future<void> applyAuth(http.Request req) async {
         req.headers['Content-Type'] = 'application/json';
         req.headers['X-Correlation-Id'] = cid;
@@ -428,8 +557,7 @@ class SseAgentClient {
         req.headers.addAll(await workspaceHeaders(_ref));
       }
 
-      await applyAuth(request);
-      request.body = jsonEncode(chatStreamBody(
+      final body = chatStreamBody(
         message: message,
         sessionId: sessionId,
         agentId: agentId,
@@ -452,45 +580,102 @@ class SseAgentClient {
         skillFields: skillRequestFields(skillChoice),
         permissionMode: permissionMode,
         remember: remember,
-      ));
+      );
 
-      var response = await client.send(request).timeout(kLlmConnectTimeout);
-      if (response.statusCode == 401) {
+      Future<http.StreamedResponse> post({required bool detach}) async {
+        Future<http.StreamedResponse> once() async {
+          final request = http.Request('POST', Uri.parse(_url));
+          await applyAuth(request);
+          request.body = jsonEncode(detach ? {...body, 'detach': true} : body);
+          return client.send(request).timeout(kLlmConnectTimeout);
+        }
+
+        final response = await once();
+        if (response.statusCode != 401) return response;
         _ref.read(tokenManagerProvider).invalidateAccessToken();
         await response.stream.drain<void>(); // free the refused answer before re-sending (audit C8)
-        final retry = http.Request('POST', Uri.parse(_url));
-        await applyAuth(retry);
-        retry.body = request.body;
-        response = await client.send(retry).timeout(kLlmConnectTimeout);
+        return once();
+      }
+
+      var detached = run != null;
+      http.StreamedResponse? response;
+      for (var attempt = 1; response == null; attempt++) {
+        try {
+          response = await post(detach: detached);
+        } catch (_) {
+          // Whether the server got it is unknown. An approval is asked again: a run it already
+          // started answers `turn_in_progress` with its id.
+          if (!detached || approvalIds.isEmpty || attempt >= _approvalSends || run.stopped) rethrow;
+          await Future<void>.delayed(_retryDelay(attempt));
+        }
       }
       if (response.statusCode != 200) {
-        final body = await response.stream.bytesToString();
-        // The turn carried the active team; a team we were removed from is dropped, so the next
-        // turn goes out in the personal scope instead of failing the same way (F5).
-        healActiveWorkspace(_ref, statusCode: response.statusCode, body: body);
-        throw AuraApiError.fromResponse(
-          statusCode: response.statusCode,
-          body: body,
-          retryAfterHeader: response.headers['retry-after'],
-          correlationId: response.headers['x-correlation-id'] ?? cid,
-        );
+        var text = await response.stream.bytesToString();
+        AuraApiError refusal() => AuraApiError.fromResponse(
+              statusCode: response!.statusCode,
+              body: text,
+              retryAfterHeader: response.headers['retry-after'],
+              correlationId: response.headers['x-correlation-id'] ?? cid,
+            );
+        var error = refusal();
+        if (detached && const {'server_run_disabled', 'server_run_unsupported'}.contains(error.error)) {
+          // A server that does not hold turns: refused before anything was counted or spent.
+          detached = false;
+          response = await post(detach: false);
+          if (response.statusCode != 200) {
+            text = await response.stream.bytesToString();
+            error = refusal();
+          }
+        } else if (detached && approvalIds.isNotEmpty) {
+          final busy = CloudRunsClient.withBusyRunId(error, text);
+          final runId = busy.error == 'turn_in_progress' ? busy.details['run_id']?.toString() : null;
+          if (runId != null) {
+            run.id = runId;
+            yield SseChatEvent.run(runId);
+            yield* _follow(run, after: 0);
+            return;
+          }
+        }
+        if (response.statusCode != 200) {
+          // The turn carried the active team; a team we were removed from is dropped, so the next
+          // turn goes out in the personal scope instead of failing the same way (F5).
+          healActiveWorkspace(_ref, statusCode: response.statusCode, body: text);
+          throw error;
+        }
       }
 
       final parser = SseFrameParser();
+      final runId = detached ? response.headers['x-run-id'] : null;
+      if (runId != null && runId.isNotEmpty) {
+        run!.id = runId;
+        if (run.stopped) {
+          // Stop was pressed before the server had said which run this is.
+          unawaited(_stop(runId));
+          return;
+        }
+        yield SseChatEvent.run(runId);
+      }
       // The connect timeout above only covers the headers. This one covers the body: a gap
       // between chunks longer than [_idleTimeout] ends the stream with an error instead of
       // leaving the chat locked on a connection that will never deliver again. Keepalive
       // comments count as chunks, so a slow-but-alive turn never trips it.
-      final body = response.stream.timeout(_idleTimeout, onTimeout: (sink) {
+      final chunks = response.stream.timeout(_idleTimeout, onTimeout: (sink) {
         sink
           ..addError(ChatStreamIdleTimeoutException(_idleTimeout))
           ..close();
       });
-      await for (final chunk in body.transform(utf8.decoder)) {
-        for (final event in parser.feed(chunk)) {
-          yield event;
+      try {
+        await for (final chunk in chunks.transform(utf8.decoder)) {
+          for (final event in parser.feed(chunk)) {
+            if (event.endsTurn) run?.ended = true;
+            yield event;
+          }
         }
+      } catch (_) {
+        if (run?.id == null) rethrow;
+        // The connection is gone; the turn is not, and one that has ended needs none.
       }
+      if (run?.id != null && !run!.ended) yield* _follow(run, after: parser.lastId ?? 0);
     } finally {
       if (ownsClient) client.close();
     }

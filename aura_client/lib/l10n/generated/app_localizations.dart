@@ -8187,7 +8187,7 @@ abstract class AppLocalizations {
   /// Chat: an approval resent after its first answer was lost; the action had already run
   ///
   /// In en, this message translates to:
-  /// **'This was already approved and has run; its answer was cut off. Check the result before asking again.'**
+  /// **'You already approved this, and its answer was cut off. Check the result before asking again.'**
   String get chatApprovalAlreadyUsedNotice;
 
   /// Transcript row when an approval came back confirmation_invalid (expired, used or unknown); no Retry
@@ -18549,6 +18549,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'For this chat only. Settings holds the default for new chats.'**
   String get permModeSheetIntro;
+
+  /// A code session whose last reply ended with a question
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your answer'**
+  String get engineerStatusNeedsAnswer;
+
+  /// Under a session on the computer: its work starts from the last commit, so changes not committed yet are not in it
+  ///
+  /// In en, this message translates to:
+  /// **'Working in {folder}, from your last commit'**
+  String engineerSessionWorkingInCommit(String folder);
+
+  /// Under a session on the computer, in a folder the person has not trusted there
+  ///
+  /// In en, this message translates to:
+  /// **'This folder isn\'t trusted on your computer, so commands and changes also need a yes there.'**
+  String get engineerSessionFolderUntrusted;
+
+  /// Composer chip of a session on the computer, seen from a phone or the web, in place of a mode that normally asks less
+  ///
+  /// In en, this message translates to:
+  /// **'Asks on your computer'**
+  String get permModeStillAsks;
+
+  /// Mode sheet, for a session on the computer opened from a phone or the web
+  ///
+  /// In en, this message translates to:
+  /// **'This session works on your computer. From the phone or the website, every command and file change there asks you first, in every mode.'**
+  String get permModeComputerNote;
+
+  /// Step list summary line: the steps held for an approval
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 waiting for your OK} other{{count} waiting for your OK}}'**
+  String chatStepsWaitingCount(int count);
+
+  /// A step whose command the computer refused because its terminal switch is off
+  ///
+  /// In en, this message translates to:
+  /// **'Not run: terminal commands from the phone are off on your computer. Turn on \"Allow terminal commands from phone\" in AURA there.'**
+  String get chatStepTerminalOff;
 
   /// Mode sheet / Settings: Auto mode and Always rules need a paid plan
   ///

@@ -6473,7 +6473,7 @@
   "@hostdCodeApprovalQueueFull": {
     "description": "aura_hostd error code approval_queue_full (hostd_error_codes.dart)"
   },
-  "chatApprovalAlreadyUsedNotice": "This was already approved and has run; its answer was cut off. Check the result before asking again.",
+  "chatApprovalAlreadyUsedNotice": "You already approved this, and its answer was cut off. Check the result before asking again.",
   "@chatApprovalAlreadyUsedNotice": {
     "description": "Chat: an approval resent after its first answer was lost; the action had already run"
   },
@@ -11005,6 +11005,20 @@
   "@permModeSheetTitle": {"description": "Mode sheet title, opened from the chip beside the message box"},
   "permModeSheetIntro": "For this chat only. Settings holds the default for new chats.",
   "@permModeSheetIntro": {"description": "Mode sheet: what the choice covers"},
+  "engineerStatusNeedsAnswer": "Waiting for your answer",
+  "@engineerStatusNeedsAnswer": {"description": "A code session whose last reply ended with a question"},
+  "engineerSessionWorkingInCommit": "Working in {folder}, from your last commit",
+  "@engineerSessionWorkingInCommit": {"description": "Under a session on the computer: its work starts from the last commit, so changes not committed yet are not in it", "placeholders": {"folder": {"type": "String"}}},
+  "engineerSessionFolderUntrusted": "This folder isn't trusted on your computer, so commands and changes also need a yes there.",
+  "@engineerSessionFolderUntrusted": {"description": "Under a session on the computer, in a folder the person has not trusted there"},
+  "permModeStillAsks": "Asks on your computer",
+  "@permModeStillAsks": {"description": "Composer chip of a session on the computer, seen from a phone or the web, in place of a mode that normally asks less"},
+  "permModeComputerNote": "This session works on your computer. From the phone or the website, every command and file change there asks you first, in every mode.",
+  "@permModeComputerNote": {"description": "Mode sheet, for a session on the computer opened from a phone or the web"},
+  "chatStepsWaitingCount": "{count, plural, =1{1 waiting for your OK} other{{count} waiting for your OK}}",
+  "@chatStepsWaitingCount": {"description": "Step list summary line: the steps held for an approval", "placeholders": {"count": {"type": "int"}}},
+  "chatStepTerminalOff": "Not run: terminal commands from the phone are off on your computer. Turn on \"Allow terminal commands from phone\" in AURA there.",
+  "@chatStepTerminalOff": {"description": "A step whose command the computer refused because its terminal switch is off"},
   "permModeProTeam": "Pro and Team",
   "@permModeProTeam": {"description": "Mode sheet / Settings: Auto mode and Always rules need a paid plan"},
   "permModeChipTooltip": "Permission mode: {mode}",

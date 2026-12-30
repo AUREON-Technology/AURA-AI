@@ -601,6 +601,7 @@ class ChatRepository {
                 desktopTaskIsolation: effectiveIsolation,
                 inProgress: true,
                 continuesAgent: continuesAgent,
+                approvalIds: approvalIds,
               ).encode(),
             ),
             createdAt: DateTime.now(),
@@ -732,6 +733,12 @@ class ChatRepository {
           assistantMsgId,
           await _alreadyApproved(approvalIds) ? kChatApprovalAlreadyUsedText : kChatApprovalExpiredText,
         );
+      } else if (approvalIds.isNotEmpty &&
+          sseOutcome.outcome == _SseSendOutcome.failed &&
+          await _alreadyApproved(approvalIds)) {
+        // The server took the approval and only its answer was lost. The card has to close: the same
+        // approval cannot be given twice.
+        await _updateMessageText(assistantMsgId, kChatApprovalAlreadyUsedText);
       } else if (sseOutcome.message != null || sseOutcome.outcome == _SseSendOutcome.failed) {
         answered = false;
         // A machine code, never exception or server prose (W-12): this row is synced to every
@@ -767,8 +774,9 @@ class ChatRepository {
   /// Returns false, changing nothing, while this conversation has a reply in flight or when the turn is no
   /// longer in the conversation. The failed rows are deleted only once the resend has been
   /// accepted, so a refused retry cannot lose the message. An approval resend that failed has
-  /// no user message of its own (it resumed a held turn): its retry asks again as a new turn,
-  /// without the approval, and leaves the held turn's message where it is.
+  /// no user message of its own (it resumed a held turn): its retry gives the same approval again.
+  /// It used to ask as a new turn without it, and the person got a second set of the same commands
+  /// to approve (Dec 30).
   Future<bool> retryLastFailedTurn({
     required String conversationId,
     required String errorMessageId,
@@ -784,6 +792,19 @@ class ChatRepository {
 
       final ownUser = turn.ownUserMessage;
       final meta = TurnMeta.decode(turn.assistant.turnMetaJson);
+      if (meta.approvalIds.isNotEmpty) {
+        return (await _sendApproval(
+          conversationId: conversationId,
+          approvalIds: meta.approvalIds,
+          userContent: turn.userContent,
+          agentId: turn.assistant.agentId,
+          workspaceRoot: meta.workspaceRoot,
+          desktopTaskIsolation: meta.desktopTaskIsolation,
+          continuesAgent: meta.continuesAgent,
+          replacing: [errorMessageId],
+        ))
+            .accepted;
+      }
       // The stored text carries the image marker, not the images (ADR-031): resend the text
       // alone, with the images themselves while this session still holds them.
       final images = ownUser == null
@@ -840,12 +861,10 @@ class ChatRepository {
     if (_isStreaming(conversationId)) return false;
 
     final heldMeta = TurnMeta.decode(held.assistant.turnMetaJson);
-    var accepted = false;
-    final answered = await sendChatMessage(
+    final sent = await _sendApproval(
       conversationId: conversationId,
       userContent: held.userContent,
       approvalIds: approvable.map((c) => c.approvalId!).toList(),
-      persistUserMessage: false,
       // G-14c: the held turn's persona, whatever is active now.
       agentId: held.assistant.agentId,
       // Where the held turn ran -- still known after a restart, unlike the in-memory maps.
@@ -857,21 +876,63 @@ class ChatRepository {
         for (final item in remember)
           if (approvable.any((c) => c.approvalId == item.approvalId && c.permissionLock == null)) item,
       ],
+    );
+    return sent.accepted;
+  }
+
+  /// Sends [approvalIds], held calls of one turn, and closes their card once the server has taken them.
+  Future<({bool accepted, bool answered})> _sendApproval({
+    required String conversationId,
+    required String userContent,
+    required List<String> approvalIds,
+    String? agentId,
+    String? workspaceRoot,
+    bool desktopTaskIsolation = false,
+    String? continuesAgent,
+    List<ApprovalRemember> remember = const [],
+    List<String> replacing = const [],
+  }) async {
+    var accepted = false;
+    final answered = await sendChatMessage(
+      conversationId: conversationId,
+      userContent: userContent,
+      approvalIds: approvalIds,
+      persistUserMessage: false,
+      agentId: agentId,
+      workspaceRoot: workspaceRoot,
+      desktopTaskIsolation: desktopTaskIsolation,
+      continuesAgent: continuesAgent,
+      remember: remember,
+      replacing: replacing,
       onAccepted: () async => accepted = true,
     );
-    if (!accepted) return false;
     // F-04: a resend that failed before the server answered left the approval unused, so the card
     // stays and the user can approve again (an id the server did spend comes back as "expired").
-    if (!answered) return true;
-    // The server consumed that whole held turn: the approved calls ran, and anything still
-    // needing approval came back under the new turn with fresh ids. The old entries are dead.
-    _ref.read(pendingConfirmationProvider.notifier).removeByTurnId(turnId);
+    if (accepted && answered) await _closeHeldTurn(conversationId, approvalIds);
+    return (accepted: accepted, answered: answered);
+  }
+
+  /// The server consumed the whole held turn [approvalIds] belong to: the approved calls ran, and
+  /// anything still needing approval came back under the new turn with fresh ids. Its card and its
+  /// saved calls are dead. Nothing to do for a turn this device never had.
+  Future<void> _closeHeldTurn(String conversationId, List<String> approvalIds) async {
+    final waiting = _ref.read(pendingConfirmationProvider.notifier);
+    // The cards on screen know their turn themselves; the saved reply may not name its calls.
+    final turnIds = {
+      for (final c in _ref.read(pendingConfirmationProvider))
+        if (approvalIds.contains(c.approvalId)) c.turnId,
+    };
+    turnIds.whereType<String>().forEach(waiting.removeByTurnId);
+    bool holds(TurnMeta meta) => meta.pendingToolCalls.any((c) => approvalIds.contains(c.approvalId));
+    final held = await _turnOf(conversationId, (m) => holds(TurnMeta.decode(m.turnMetaJson)));
+    if (held == null) return;
+    final meta = TurnMeta.decode(held.assistant.turnMetaJson);
+    waiting.removeByTurnId(meta.turnId ?? held.assistant.id);
     await _resolveHeldCalls(
       held.assistant,
-      heldMeta.pendingToolCalls.map((c) => c.approvalId),
+      meta.pendingToolCalls.map((c) => c.approvalId),
       continuedBelow: true,
     );
-    return true;
   }
 
   /// Approves held calls this device only knows from the server's list (audit E3): it has no
@@ -1203,6 +1264,9 @@ class ChatRepository {
     bool desktopTaskIsolation = false,
     String? continuesAgent,
     String? pickedModel,
+    // The server-run turn this reply was following when the app was closed: read again from its first
+    // frame instead of sending anything.
+    String? rejoin,
   }) async {
     final stopwatch = Stopwatch()..start();
     String displayText = "";
@@ -1215,6 +1279,8 @@ class ChatRepository {
       inProgress: true,
       continuesAgent: continuesAgent,
       pickedModel: pickedModel,
+      serverRunId: rejoin,
+      approvalIds: approvalIds,
     );
     final steps = <TurnStep>[];
     final loopNotes = <String>[];
@@ -1244,7 +1310,7 @@ class ChatRepository {
     void Function()? unhookPageHide;
     try {
       final client = _ref.read(sseAgentClientProvider);
-      final stream = client.streamAgentEvents(
+      final stream = rejoin != null ? client.followRun(rejoin) : client.streamAgentEvents(
         message: message,
         sessionId: sessionId,
         agentId: agentId,
@@ -1450,6 +1516,11 @@ class ChatRepository {
               await _updateMessageTurnMeta(assistantMsgId, meta);
             }
             break;
+          case SseEventKind.run:
+            // Kept from the start, so an app that is closed meanwhile finds the turn again.
+            meta = meta.copyWith(serverRunId: event.runId);
+            await _updateMessageTurnMeta(assistantMsgId, meta);
+            break;
           case SseEventKind.backup:
             meta = meta.copyWith(smallBackup: true);
             await _updateMessageTurnMeta(assistantMsgId, meta);
@@ -1625,6 +1696,11 @@ class ChatRepository {
       if (streaming.contains(row.id)) continue;
       final meta = TurnMeta.decode(row.turnMetaJson);
       if (!meta.inProgress) continue;
+      if (meta.serverRunId != null && !_isStreaming(row.conversationId)) {
+        // The server held this turn, so closing the app did not cut it off.
+        unawaited(_rejoinRun(row, meta).catchError((e) => debugPrint("[ChatRepository] rejoin failed: $e")));
+        continue;
+      }
       final hasText = row.content.trim().isNotEmpty;
       await _updateMessageTurnMeta(
         row.id,
@@ -1633,6 +1709,57 @@ class ChatRepository {
       recovered++;
     }
     return recovered;
+  }
+
+  /// Finishes the reply [row] from the run it was following when the app was closed: whatever the
+  /// server wrote meanwhile, and the rest live when the run is still going.
+  Future<void> _rejoinRun(Message row, TurnMeta meta) async {
+    final conversationId = row.conversationId;
+    _ref.read(streamingMessagesProvider.notifier).start(conversationId, row.id);
+    try {
+      final result = await _sendViaSse(
+        message: '',
+        sessionId: conversationId,
+        agentId: row.agentId ?? _ref.read(activeAgentIdProvider),
+        useRag: false,
+        useMemory: false,
+        useTools: false,
+        approvalIds: meta.approvalIds,
+        assistantMsgId: row.id,
+        workspaceRoot: meta.workspaceRoot,
+        desktopTaskIsolation: meta.desktopTaskIsolation,
+        continuesAgent: meta.continuesAgent,
+        pickedModel: meta.pickedModel,
+        rejoin: meta.serverRunId,
+      );
+      switch (result.outcome) {
+        case _SseSendOutcome.succeeded || _SseSendOutcome.interrupted:
+          break;
+        case _SseSendOutcome.withheld:
+          await _updateMessageText(row.id, kChatWithheldText);
+        case _SseSendOutcome.blocked:
+          await _updateMessageText(row.id, kChatBlockedText);
+        default:
+          // The run is no longer kept, or ended without an answer.
+          final hasText = row.content.trim().isNotEmpty;
+          if (hasText) {
+            final now = await messageById(row.id);
+            await _updateMessageTurnMeta(row.id, TurnMeta.decode(now?.turnMetaJson).copyWith(interrupted: true));
+          } else {
+            await _updateMessageText(
+              row.id,
+              await _alreadyApproved(meta.approvalIds)
+                  ? kChatApprovalAlreadyUsedText
+                  : chatConnectionErrorText(result.message, result.details),
+            );
+          }
+      }
+      if (meta.approvalIds.isNotEmpty) await _closeHeldTurn(conversationId, meta.approvalIds);
+    } finally {
+      await _settleTurn(row.id);
+      _stoppedMessageIds.remove(row.id);
+      _ref.read(streamingMessagesProvider.notifier).finish(conversationId, row.id);
+    }
   }
 
   Future<void> _updateMessageText(String messageId, String text, {bool enqueue = true}) async {

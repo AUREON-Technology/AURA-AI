@@ -96,6 +96,12 @@ class TurnMeta {
   // Client-side only: on the held turn's own reply, set once the person approved its calls and the
   // server carried the turn on in a new reply below. The plan was not left unfinished.
   final bool continuedBelow;
+  // Client-side only: the server-run turn this reply follows (ADR-072), until its `done` frame. A
+  // restart picks the run up again from it instead of calling the reply cut off.
+  final String? serverRunId;
+  // Client-side only: the approvals this reply was asked with, until its `done` frame, so a retry
+  // gives the same ones again and never asks for new ones.
+  final List<String> approvalIds;
   // Every file this turn made (`done.files`, ADR-084), in order: documents, sheets, charts,
   // images and videos. The bytes stay on the server; the reply draws a card for each. Empty from a
   // turn that made none, or from an older backend.
@@ -148,6 +154,8 @@ class TurnMeta {
     this.continuesAgent,
     this.pickedModel,
     this.continuedBelow = false,
+    this.serverRunId,
+    this.approvalIds = const [],
     this.files = const [],
     this.chatFiles = const [],
     this.sources = const [],
@@ -209,6 +217,7 @@ class TurnMeta {
     String? continuesAgent,
     String? pickedModel,
     bool? continuedBelow,
+    String? serverRunId,
     List<GeneratedFile>? files,
   }) {
     return TurnMeta(
@@ -249,6 +258,8 @@ class TurnMeta {
       continuesAgent: continuesAgent ?? this.continuesAgent,
       pickedModel: pickedModel ?? this.pickedModel,
       continuedBelow: continuedBelow ?? this.continuedBelow,
+      serverRunId: serverRunId ?? this.serverRunId,
+      approvalIds: approvalIds,
       files: files ?? this.files,
       chatFiles: chatFiles,
       sources: sources,
@@ -293,6 +304,8 @@ class TurnMeta {
         'continues_agent': ?continuesAgent,
         'picked_model': ?pickedModel,
         if (continuedBelow) 'continued_below': true,
+        'server_run_id': ?serverRunId,
+        if (approvalIds.isNotEmpty) 'approval_ids': approvalIds,
         if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
         if (sources.isNotEmpty) 'sources': [for (final s in sources) s.toJson()],
@@ -375,6 +388,10 @@ class TurnMeta {
       continuesAgent: json['continues_agent']?.toString(),
       pickedModel: json['picked_model']?.toString(),
       continuedBelow: json['continued_below'] == true,
+      serverRunId: json['server_run_id']?.toString(),
+      approvalIds: json['approval_ids'] is List
+          ? (json['approval_ids'] as List).whereType<String>().toList()
+          : const [],
       files: GeneratedFile.listFrom(json['files']),
       chatFiles: json['chat_files'] is List
           ? (json['chat_files'] as List)

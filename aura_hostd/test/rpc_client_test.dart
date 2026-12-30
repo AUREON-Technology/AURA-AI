@@ -255,7 +255,7 @@ void main() {
     expect(frames.first['type'], 'auth');
     expect(frames.last['type'], 'hello');
     expect(frames.last['protocol'], HostAgentClient.protocolVersion);
-    expect(frames.last['capabilities'], containsAll(['origin', 'confirmed', 'unknown_task', 'renew']));
+    expect(frames.last['capabilities'], containsAll(['origin', 'confirmed', 'unknown_task', 'renew', 'search']));
   });
 
   test('answers a create_task call with a result frame carrying the same id', () async {

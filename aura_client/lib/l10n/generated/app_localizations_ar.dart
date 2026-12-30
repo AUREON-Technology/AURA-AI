@@ -5016,7 +5016,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatApprovalAlreadyUsedNotice =>
-      'الموافقة دي اتاخدت قبل كده والإجراء اتنفّذ، بس الرد اتقطع. راجع النتيجة قبل ما تطلبه تاني.';
+      'إنت وافقت على ده قبل كده، بس الرد اتقطع. راجع النتيجة قبل ما تطلبه تاني.';
 
   @override
   String get chatApprovalExpiredNotice => 'الموافقة دي انتهت مدتها. اطلب تاني.';
@@ -11166,6 +11166,40 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get permModeSheetIntro =>
       'لهذه المحادثة فقط. الإعدادات تحفظ الوضع الافتراضي للمحادثات الجديدة.';
+
+  @override
+  String get engineerStatusNeedsAnswer => 'مستنية ردك';
+
+  @override
+  String engineerSessionWorkingInCommit(String folder) {
+    return 'شغال في $folder من آخر commit';
+  }
+
+  @override
+  String get engineerSessionFolderUntrusted =>
+      'الفولدر ده مش موثوق على الكمبيوتر بتاعك، فالأوامر والتعديلات محتاجة موافقة هناك كمان.';
+
+  @override
+  String get permModeStillAsks => 'بيسأل على الكمبيوتر';
+
+  @override
+  String get permModeComputerNote =>
+      'الجلسة دي شغالة على الكمبيوتر بتاعك. من الموبايل أو الموقع، كل أمر وكل تعديل في ملف هناك بيسألك الأول، في أي وضع.';
+
+  @override
+  String chatStepsWaitingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مستنية موافقتك',
+      one: 'خطوة مستنية موافقتك',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatStepTerminalOff =>
+      'ما اتنفذتش: أوامر الترمنال من الموبايل مقفولة على الكمبيوتر بتاعك. شغّل \"اسمح بأوامر الترمنال من الموبايل\" في AURA هناك.';
 
   @override
   String get permModeProTeam => 'متاح في Pro وTeam';

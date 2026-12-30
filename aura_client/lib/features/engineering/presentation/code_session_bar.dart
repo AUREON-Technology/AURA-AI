@@ -9,7 +9,14 @@ import 'package:aura_client/features/permissions/presentation/permission_mode_ch
 import 'package:aura_client/l10n/l10n.dart';
 
 class CodeSessionBar extends StatelessWidget {
-  const CodeSessionBar({super.key, required this.conversationId, this.enabled = true, this.cloud = false, this.meter});
+  const CodeSessionBar({
+    super.key,
+    required this.conversationId,
+    this.enabled = true,
+    this.cloud = false,
+    this.remoteComputer = false,
+    this.meter,
+  });
 
   final String conversationId;
   final bool enabled;
@@ -17,6 +24,9 @@ class CodeSessionBar extends StatelessWidget {
   /// A session whose turns run in AURA's cloud. It says so, and offers no Auto mode: automatic
   /// approval does not apply there (ADR-072).
   final bool cloud;
+
+  /// A session on the person's computer, opened from a phone or the web ([PermissionModeChip.remoteComputer]).
+  final bool remoteComputer;
 
   /// The context meter, at the end of the line.
   final Widget? meter;
@@ -48,7 +58,7 @@ class CodeSessionBar extends StatelessWidget {
                       ),
                     ],
                   ),
-                PermissionModeChip(conversationId: conversationId, enabled: enabled, cloud: cloud),
+                PermissionModeChip(conversationId: conversationId, enabled: enabled, cloud: cloud, remoteComputer: remoteComputer),
                 ChatModelChip(conversationId: conversationId, enabled: enabled, coding: true),
               ],
             ),

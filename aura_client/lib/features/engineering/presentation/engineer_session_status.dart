@@ -20,6 +20,7 @@ class EngineerStatusLabel extends StatelessWidget {
   static Color colorFor(AuraPalette palette, EngineerSessionStatus status) => switch (status) {
         EngineerSessionStatus.needsApproval => palette.warning,
         EngineerSessionStatus.running => palette.brandOnSurfaceText,
+        EngineerSessionStatus.needsAnswer => palette.warning,
         EngineerSessionStatus.done => palette.success,
         EngineerSessionStatus.stoppedEarly => palette.warning,
         EngineerSessionStatus.failed => palette.danger,
@@ -29,6 +30,7 @@ class EngineerStatusLabel extends StatelessWidget {
   static String wordFor(AppLocalizations l10n, EngineerSessionStatus status) => switch (status) {
         EngineerSessionStatus.needsApproval => l10n.engineerStatusNeedsApproval,
         EngineerSessionStatus.running => l10n.engineerStatusRunning,
+        EngineerSessionStatus.needsAnswer => l10n.engineerStatusNeedsAnswer,
         EngineerSessionStatus.done => l10n.engineerStatusDone,
         EngineerSessionStatus.stoppedEarly => l10n.engineerStatusStoppedEarly,
         EngineerSessionStatus.failed => l10n.engineerStatusFailed,

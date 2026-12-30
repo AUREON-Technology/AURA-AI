@@ -58,6 +58,7 @@ class ChatComposer extends ConsumerStatefulWidget {
     required this.agentId,
     this.enabled = true,
     this.engineerStyle = false,
+    this.remoteComputer = false,
     this.footer,
     this.pill = false,
     this.focusNode,
@@ -68,6 +69,10 @@ class ChatComposer extends ConsumerStatefulWidget {
   /// The Code screens' look (navy design): the field and its controls inside one pill with a
   /// round send button, drawn by [EngineerComposer]. Behaviour is the same either way.
   final bool engineerStyle;
+
+  /// The session works on the person's computer and this is a phone or a browser, so commands ask in
+  /// every permission mode.
+  final bool remoteComputer;
 
   /// A small line under the box, in the Code look only.
   final String? footer;
@@ -707,6 +712,7 @@ extension on _ChatComposerState {
       below: CodeSessionBar(
         conversationId: id,
         enabled: !locked,
+        remoteComputer: widget.remoteComputer,
         meter: ContextMeterButton(conversationId: id, newChat: false),
       ),
       safeArea: false,

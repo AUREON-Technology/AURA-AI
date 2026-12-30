@@ -28,7 +28,14 @@ List<String> allowedPermissionModes(WidgetRef ref) =>
     ref.watch(permissionsInfoProvider).asData?.value.modes ?? const [kDefaultPermissionMode];
 
 class PermissionModeChip extends ConsumerWidget {
-  const PermissionModeChip({super.key, required this.conversationId, this.enabled = true, this.compact = false, this.cloud = false});
+  const PermissionModeChip({
+    super.key,
+    required this.conversationId,
+    this.enabled = true,
+    this.compact = false,
+    this.cloud = false,
+    this.remoteComputer = false,
+  });
 
   final String conversationId;
   final bool enabled;
@@ -36,6 +43,10 @@ class PermissionModeChip extends ConsumerWidget {
   /// A cloud session: Auto is not offered, and one saved as Auto reads as Ask first
   /// ([cloudPermissionMode]).
   final bool cloud;
+
+  /// A session on the person's computer, opened from a phone or the web. There every command and change
+  /// asks whatever the mode (the server's `remote_device` lock), so a mode that says otherwise says so too.
+  final bool remoteComputer;
 
   /// Icon only, with the mode in its tooltip (the Code composer's row of small buttons).
   final bool compact;
@@ -47,9 +58,10 @@ class PermissionModeChip extends ConsumerWidget {
     final palette = AuraPalette.of(context);
     final chosen = ref.watch(chatPermissionModeProvider(conversationId));
     final mode = cloud ? cloudPermissionMode(chosen) : chosen;
-    final label = permissionModeLabel(l10n, mode);
+    final named = permissionModeLabel(l10n, mode);
+    final label = remoteComputer && (mode == kAutoPermissionMode || mode == 'edits') ? l10n.permModeStillAsks : named;
     final tooltip = l10n.permModeChipTooltip(label);
-    final onTap = enabled ? () => showPermissionModeSheet(context, conversationId, cloud: cloud) : null;
+    final onTap = enabled ? () => showPermissionModeSheet(context, conversationId, cloud: cloud, remoteComputer: remoteComputer) : null;
     if (compact) {
       return IconButton(
         key: const Key('permission-mode-chip'),
@@ -102,7 +114,12 @@ class PermissionModeChip extends ConsumerWidget {
 
 /// Opens the mode picker for [conversationId]: a bottom sheet on a phone, a dialog on a wide
 /// window or the desktop app.
-Future<void> showPermissionModeSheet(BuildContext context, String conversationId, {bool cloud = false}) {
+Future<void> showPermissionModeSheet(
+  BuildContext context,
+  String conversationId, {
+  bool cloud = false,
+  bool remoteComputer = false,
+}) {
   final wide = isDesktopApp || MediaQuery.sizeOf(context).width >= 720;
   if (wide) {
     return showDialog<void>(
@@ -112,7 +129,7 @@ Future<void> showPermissionModeSheet(BuildContext context, String conversationId
           constraints: const BoxConstraints(maxWidth: 460),
           child: Padding(
             padding: const EdgeInsets.only(top: AuraSpacing.lg),
-            child: PermissionModeSheet(conversationId: conversationId, cloud: cloud),
+            child: PermissionModeSheet(conversationId: conversationId, cloud: cloud, remoteComputer: remoteComputer),
           ),
         ),
       ),
@@ -122,19 +139,22 @@ Future<void> showPermissionModeSheet(BuildContext context, String conversationId
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => PermissionModeSheet(conversationId: conversationId, cloud: cloud),
+    builder: (_) => PermissionModeSheet(conversationId: conversationId, cloud: cloud, remoteComputer: remoteComputer),
   );
 }
 
 /// The four modes with one line each. Picking one sets this chat's mode and closes the sheet; a
 /// mode the plan does not include (Auto on Free) is shown, disabled, with "Pro and Team".
 class PermissionModeSheet extends ConsumerWidget {
-  const PermissionModeSheet({super.key, required this.conversationId, this.cloud = false});
+  const PermissionModeSheet({super.key, required this.conversationId, this.cloud = false, this.remoteComputer = false});
 
   final String conversationId;
 
   /// Leaves Auto out: automatic approval does not apply in a cloud session (ADR-072).
   final bool cloud;
+
+  /// Says that commands and changes ask in every mode ([PermissionModeChip.remoteComputer]).
+  final bool remoteComputer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -153,6 +173,18 @@ class PermissionModeSheet extends ConsumerWidget {
             Text(l10n.permModeSheetTitle, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AuraSpacing.xs),
             Text(l10n.permModeSheetIntro, style: Theme.of(context).textTheme.bodySmall),
+            if (remoteComputer) ...[
+              const SizedBox(height: AuraSpacing.sm),
+              Row(
+                key: const Key('permission-mode-computer-note'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.computer_outlined, size: 16, color: palette.textSecondary),
+                  const SizedBox(width: AuraSpacing.sm),
+                  Expanded(child: Text(l10n.permModeComputerNote, style: Theme.of(context).textTheme.bodySmall)),
+                ],
+              ),
+            ],
             const SizedBox(height: AuraSpacing.sm),
             for (final mode in kPermissionModes.where((m) => !cloud || m != kAutoPermissionMode))
               _ModeRow(

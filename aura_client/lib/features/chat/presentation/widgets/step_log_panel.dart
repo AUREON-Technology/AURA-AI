@@ -5,6 +5,7 @@ import 'package:aura_client/l10n/l10n.dart';
 
 import '../../data/step_view_mode.dart';
 import '../../data/turn_meta.dart';
+import 'step_messages.dart' show StepMessages;
 
 /// Live progress for a turn's plan/tool steps (`TurnMeta.steps`).
 ///
@@ -26,6 +27,8 @@ class StepLogPanel extends StatelessWidget {
     this.mode = StepViewMode.normal,
     this.onModeChanged,
     this.showCount = false,
+    this.awaitingApproval = true,
+    this.approved = false,
   });
 
   final List<TurnStep> steps;
@@ -37,6 +40,11 @@ class StepLogPanel extends StatelessWidget {
   /// Says how many steps are done over the rows in every view, not only in the summary (the Code
   /// sessions, where a turn has many).
   final bool showCount;
+
+  /// Whether the held steps can still be approved, and whether they were (the work then went on in the
+  /// next reply). Neither: the person said no, or the approval ran out.
+  final bool awaitingApproval;
+  final bool approved;
 
   /// Whether the turn is still streaming. Only then can a step be running: in a finished turn a
   /// step stored as `running` never got its final status, and spinning forever would claim
@@ -63,6 +71,10 @@ class StepLogPanel extends StatelessWidget {
           if (mode == StepViewMode.detailed || !_isIdleCheck(step)) step,
       ];
 
+  /// A step held for the person's OK. The server sends it as blocked; it did not fail and nothing is in
+  /// its way but the answer, so it never reads "Blocked".
+  static bool _isHeld(TurnStep s) => s.status == 'blocked' && StepMessages.isHeld(s);
+
   static bool _isDone(TurnStep s) => s.status == 'succeeded' || s.status == 'done' || s.status == 'degraded';
 
   /// The steps Summary still shows: anything that went wrong, and the step running now.
@@ -79,6 +91,12 @@ class StepLogPanel extends StatelessWidget {
     final counted = steps.where((s) => !_isIdleCheck(s)).toList();
     final done = counted.where(_isDone).length;
     final failed = steps.where((s) => s.status == 'failed').length;
+    final held = counted.where(_isHeld).length;
+    final heldWord = approved
+        ? l10n.chatStepApprovedBelow
+        : awaitingApproval
+            ? l10n.chatStepWaitingForOk
+            : l10n.chatStepStatusNotFinished;
     final note = TextStyle(fontSize: 12, color: palette.textSecondary);
 
     return AuraCard(
@@ -102,6 +120,7 @@ class StepLogPanel extends StatelessWidget {
                               done == counted.length
                                   ? l10n.chatStepsAllDone(done)
                                   : l10n.chatStepsDoneCount(done, counted.length),
+                            if (held > 0 && awaitingApproval && !approved) l10n.chatStepsWaitingCount(held),
                             if (failed > 0) l10n.chatStepsFailedCount(failed),
                           ].join(' · '),
                           key: const Key('step-log-summary'),
@@ -114,7 +133,7 @@ class StepLogPanel extends StatelessWidget {
             ),
           for (var i = 0; i < shown.length; i++) ...[
             if (i > 0 || mode == StepViewMode.summary || onModeChanged != null) const SizedBox(height: AuraSpacing.xs),
-            _StepRow(step: shown[i], palette: palette, live: live, detailed: mode == StepViewMode.detailed),
+            _StepRow(step: shown[i], palette: palette, live: live, detailed: mode == StepViewMode.detailed, heldWord: heldWord),
           ],
           if (mode == StepViewMode.detailed && steps.any((s) => s.elapsedMs != null)) ...[
             const SizedBox(height: AuraSpacing.xs),
@@ -152,16 +171,27 @@ class StepLogPanel extends StatelessWidget {
   }
 }
 
+/// Why a step ended as it did. The computer's own refusals carry a code the app has words for, in the
+/// person's language.
+String stepDetailText(AppLocalizations l10n, String detail) {
+  if (detail.contains('remote_terminal_disabled')) return l10n.chatStepTerminalOff;
+  if (detail.contains('remote_control_disabled')) return l10n.engineerComputerStepControl;
+  return detail;
+}
+
 /// Milliseconds as seconds with one decimal place, for the Detailed view.
 String _seconds(double ms) => (ms / 1000).toStringAsFixed(1);
 
 class _StepRow extends StatelessWidget {
-  const _StepRow({required this.step, required this.palette, required this.live, this.detailed = false});
+  const _StepRow({required this.step, required this.palette, required this.live, required this.heldWord, this.detailed = false});
 
   final TurnStep step;
   final AuraPalette palette;
   final bool live;
   final bool detailed;
+
+  /// What a held step says: waiting, approved, or not done.
+  final String heldWord;
 
   /// The status in words. A step stored as running in a finished turn never got its final status,
   /// so it reads "Not finished", never "Running" (G-14d).
@@ -173,7 +203,7 @@ class _StepRow extends StatelessWidget {
       'degraded' => l10n.chatStepStatusPartly,
       'failed' => l10n.chatStepStatusFailed,
       'skipped' => l10n.chatStepStatusSkipped,
-      'blocked' => l10n.chatStepStatusBlocked,
+      'blocked' => StepLogPanel._isHeld(step) ? heldWord : l10n.chatStepStatusBlocked,
       _ => l10n.chatStepStatusWaiting,
     };
   }
@@ -219,9 +249,11 @@ class _StepRow extends StatelessWidget {
                     // BLOCKED means a dependency failed, not that this step itself errored
                     // (Plan.mark_blocked_steps/StepStatus.BLOCKED, aura_core/domain/planning.py)
                     // -- worded and coloured distinctly so it never reads as "this step failed".
-                    step.status == 'blocked'
-                        ? context.l10n.chatStepBlocked(step.detail!)
-                        : step.detail!,
+                    StepLogPanel._isHeld(step)
+                        ? heldWord
+                        : step.status == 'blocked'
+                            ? context.l10n.chatStepBlocked(stepDetailText(context.l10n, step.detail!))
+                            : stepDetailText(context.l10n, step.detail!),
                     style: TextStyle(
                       fontSize: 12,
                       color: switch (step.status) {
@@ -266,6 +298,8 @@ class _StepRow extends StatelessWidget {
         return Icon(Icons.error, size: 16, color: palette.danger);
       case 'skipped':
         return Icon(Icons.arrow_forward, size: 16, color: palette.textSecondary);
+      case 'blocked' when StepLogPanel._isHeld(step):
+        return Icon(Icons.pending_actions_outlined, size: 16, color: palette.warning);
       case 'blocked':
         return Icon(Icons.block, size: 16, color: palette.warning);
       default:

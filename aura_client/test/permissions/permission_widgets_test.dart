@@ -404,4 +404,37 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('a session on the computer, from a phone', () {
+    Future<void> pump(WidgetTester tester, String mode, {bool remoteComputer = true, Locale locale = const Locale('en')}) async {
+      SharedPreferences.setMockInitialValues({'chat.permission_mode.c1': mode});
+      await tester.pumpWidget(_app(
+        PermissionModeChip(conversationId: 'c1', remoteComputer: remoteComputer),
+        [permissionsInfoProvider.overrideWith((ref) async => _paid)],
+        locale: locale,
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Auto says that it asks there, and the sheet says when', (tester) async {
+      await pump(tester, 'auto');
+      expect(find.text(AppLocalizationsEn().permModeStillAsks), findsOneWidget);
+      await tester.tap(find.byKey(const Key('permission-mode-chip')));
+      await tester.pumpAndSettle();
+      expect(find.text(AppLocalizationsEn().permModeComputerNote), findsOneWidget);
+    });
+
+    testWidgets('in Arabic', (tester) async {
+      await pump(tester, 'auto', locale: const Locale('ar'));
+      expect(find.text(AppLocalizationsAr().permModeStillAsks), findsOneWidget);
+    });
+
+    testWidgets('Ask first needs no note, and anywhere else Auto is Auto', (tester) async {
+      await pump(tester, 'ask');
+      expect(find.text(AppLocalizationsEn().permModeAsk), findsOneWidget);
+      await tester.pumpWidget(const SizedBox()); // a new scope, so the next mode is read again
+      await pump(tester, 'auto', remoteComputer: false);
+      expect(find.text(AppLocalizationsEn().permModeAuto), findsOneWidget);
+    });
+  });
 }

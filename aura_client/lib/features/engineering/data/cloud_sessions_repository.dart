@@ -528,7 +528,7 @@ class CloudRunsClient {
           retryAfterHeader: response.headers['retry-after'],
           correlationId: response.headers['x-correlation-id'],
         );
-        throw _withBusyRunId(error, text);
+        throw withBusyRunId(error, text);
       }
       final runId = response.headers['x-run-id'];
       if (runId == null || runId.isEmpty) {
@@ -549,7 +549,7 @@ class CloudRunsClient {
 
   /// The gateway answers 409 `turn_in_progress` with `run_id` at the top level of the body, where
   /// [AuraApiError] keeps nothing; a caller needs it in `details` to follow the run that is busy.
-  static AuraApiError _withBusyRunId(AuraApiError error, String body) {
+  static AuraApiError withBusyRunId(AuraApiError error, String body) {
     if (error.error != 'turn_in_progress' || error.details['run_id'] != null) return error;
     try {
       final decoded = jsonDecode(body);

@@ -437,7 +437,9 @@ class StepMessage extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
-              step.status == 'blocked' ? l10n.chatStepBlocked(detail) : detail,
+              step.status == 'blocked'
+                  ? l10n.chatStepBlocked(stepDetailText(l10n, detail))
+                  : stepDetailText(l10n, detail),
               style: TextStyle(fontSize: 12, color: step.status == 'failed' ? palette.danger : palette.warning),
             ),
           ),
