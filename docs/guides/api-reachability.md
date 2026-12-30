@@ -457,8 +457,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/skills/proposals/{proposal_id}/approve` | `aura_client/lib/core/ai/skills_client.dart:153` | — | — | called |  |
 | POST | `/api/v3/skills/proposals/{proposal_id}/dismiss` | `aura_client/lib/core/ai/skills_client.dart:161` | — | — | called |  |
 | DELETE | `/api/v3/skills/{skill_id}` | `aura_client/lib/core/ai/skills_client.dart:167`, `aura_client/lib/features/inbox/data/inbox_items.dart:89` (+2) | — | — | called |  |
-| GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
-| POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
+| GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:251`, `aura_client/lib/core/database/database.dart:278` (+3) | — | — | called |  |
+| POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:251`, `aura_client/lib/core/database/database.dart:278` (+3) | — | — | called |  |
 | GET | `/api/v3/tools` | `aura_client/lib/features/chat/data/tool_catalog_repository.dart:7`, `aura_client/lib/features/chat/data/tool_catalog_repository.dart:135` (+3) | — | — | called |  |
 | GET | `/api/v3/turns/{turn_id}/usage` | — | — | — | none | to wire: usage by turn id (read it later); the app already gets the same numbers inline on /chat and the stream's done frame |
 | GET | `/api/v3/usage/summary` | — | — | — | none | to wire: usage dashboard API (ADR-043, roadmap row 72); the app's page for it went with the simpler Settings (2026-12-30) |
