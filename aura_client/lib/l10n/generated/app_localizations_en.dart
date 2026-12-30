@@ -437,6 +437,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retry => 'Retry';
 
   @override
+  String get failureTryingAgain => 'Trying again by itself…';
+
+  @override
   String get moreOptions => 'More';
 
   @override
@@ -3132,7 +3135,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get workspaceNotNow => 'Not Now';
+  String get workspaceNotNow => 'Not now';
+
+  @override
+  String get brokenPartTitle => 'This part couldn\'t be shown';
+
+  @override
+  String get brokenPartMessage =>
+      'The rest of AURA still works. Go back and open it again.';
 
   @override
   String get workspaceNoRecent => 'No recent workspaces';
@@ -3983,6 +3993,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get approvalsUnknownTool => 'An action';
+
+  @override
+  String toolActionName(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'run_command': 'Run a command',
+      'start_background_command': 'Start a background command',
+      'stop_background_command': 'Stop a background command',
+      'write_file': 'Write a file',
+      'write_files': 'Write files',
+      'edit_file': 'Edit a file',
+      'rename_file': 'Rename a file',
+      'delete_file': 'Delete a file',
+      'undo_file_change': 'Undo a file change',
+      'git_commit': 'Commit changes',
+      'git_push': 'Push changes',
+      'git_checkout_branch': 'Switch branch',
+      'clone_repository': 'Clone a repository',
+      'github_commit_files': 'Commit files on GitHub',
+      'github_create_branch': 'Create a branch on GitHub',
+      'github_create_draft_pull_request': 'Open a draft pull request',
+      'deploy_release': 'Deploy a release',
+      'rollback_release': 'Roll back a release',
+      'open_workspace': 'Open a workspace',
+      'destroy_workspace': 'Delete a workspace',
+      'workspace_snapshot': 'Save a copy of the workspace',
+      'workspace_restore': 'Restore the workspace',
+      'delegate_to_agent': 'Hand work to another agent',
+      'cancel_agent_task': 'Cancel an agent’s task',
+      'remember_fact': 'Remember something about you',
+      'propose_task': 'Add a task',
+      'propose_event': 'Add an event',
+      'propose_expense': 'Add an expense',
+      'propose_income': 'Add income',
+      'propose_health_log': 'Add a health entry',
+      'create_image': 'Create an image',
+      'other': '$tool',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get approvalsStatusPending => 'Waiting for you';
@@ -5400,6 +5449,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountOnWebOpen => 'Open the web app';
+
+  @override
+  String get profileSignInMethods => 'Password and sign-in methods';
 
   @override
   String get signInMethodsTitle => 'Sign-in methods';
@@ -7059,6 +7111,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planTokensUnlimited => 'This plan sets no token limit.';
+
+  @override
+  String planTokensOwnLimit(String allowed) {
+    return 'Your own limit is $allowed.';
+  }
 
   @override
   String get planTokensExplainer =>
@@ -10333,7 +10390,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideAgentTasksEmpty => 'No tasks, runs or background work yet.';
 
   @override
-  String get ideAgentTasksNew => 'New task';
+  String get ideAgentTasksNew => 'New build';
+
+  @override
+  String get ideBackToIde => 'Back to IDE';
+
+  @override
+  String runTitleCode(String time) {
+    return 'Code run, $time';
+  }
+
+  @override
+  String runTitleOther(String time) {
+    return 'Run, $time';
+  }
+
+  @override
+  String runActions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count actions',
+      one: '1 action',
+      zero: 'No actions yet',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get ideAgentTaskBranches => 'Task branches';
@@ -11619,6 +11701,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updatesUpToDate => 'Up to date';
+
+  @override
+  String get updatesNonePublished =>
+      'No update has been published yet. AURA looks again by itself.';
 
   @override
   String updatesAvailable(int build) {

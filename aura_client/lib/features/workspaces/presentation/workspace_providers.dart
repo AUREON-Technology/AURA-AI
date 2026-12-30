@@ -35,7 +35,9 @@ final currentWorkspaceProvider = FutureProvider.autoDispose<WorkspaceSummary?>((
     if (!ws.isTeam) return ws;
   }
   return all.isEmpty ? null : all.first;
-});
+  // The list repeats its own request, and this follows it. Repeating here asked nothing again and
+  // only kept a final failure looking unfinished for another 38 seconds.
+}, retry: (_, _) => null);
 
 String roleLabel(BuildContext context, String role) => switch (role) {
       'owner' => context.l10n.workspaceRoleOwner,

@@ -257,7 +257,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Share this folder with AURA?'), findsOneWidget);
 
-    await tester.tap(find.text('Not Now'));
+    await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
     expect(find.text('Share this folder with AURA?'), findsNothing);
     expect(container.read(workspaceNotifierProvider).hostdRoots, isEmpty);

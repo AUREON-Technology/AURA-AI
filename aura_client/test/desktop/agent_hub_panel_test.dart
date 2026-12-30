@@ -247,8 +247,10 @@ void main() {
         container.read(layoutNotifierProvider.notifier).showAgentPanel(IdeAgentTab.approvals);
         await settle(tester);
 
-        // The tab names how many wait.
-        expect(find.text(l10n.ideAgentTabApprovalsCount(2)), findsOneWidget);
+        // The tab keeps its name and says beside it how many wait; a screen reader hears both.
+        expect(find.descendant(of: tab(IdeAgentTab.approvals), matching: find.text(l10n.ideAgentTabApprovals)), findsOneWidget);
+        expect(find.descendant(of: tab(IdeAgentTab.approvals), matching: find.text('2')), findsOneWidget);
+        expect(find.bySemanticsLabel(l10n.ideAgentTabApprovalsCount(2)), findsOneWidget);
         expect(find.byKey(const ValueKey('ide-agent-approvals-host')), findsOneWidget);
         expect(find.byKey(const ValueKey('ide-agent-approvals-chats')), findsOneWidget);
         expect(find.text('flutter pub get'), findsOneWidget);

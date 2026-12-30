@@ -234,7 +234,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/agents/stop-all` | `aura_client/lib/features/engineering/data/run_history_repository.dart:300`, `aura_client/lib/features/engineering/data/run_history_repository.dart:367` | — | — | called |  |
 | POST | `/api/v3/agents/stop-part` | `aura_client/lib/features/chat/data/session_steer.dart:40` | — | — | called |  |
 | GET | `/api/v3/agents/subtasks` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:112` | — | — | called |  |
-| GET | `/api/v3/agents/subtasks/{task_id}` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:128`, `aura_client/lib/features/engineering/presentation/agent_activity_center_page.dart:498` | — | — | called |  |
+| GET | `/api/v3/agents/subtasks/{task_id}` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:128`, `aura_client/lib/features/engineering/presentation/agent_activity_center_page.dart:503` | — | — | called |  |
 | POST | `/api/v3/agents/subtasks/{task_id}/cancel` | `aura_client/lib/features/engineering/data/background_subtasks_repository.dart:145` | — | — | called |  |
 | GET | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:54`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:360` (+1) | — | — | called |  |
 | POST | `/api/v3/agents/tasks` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:54`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:360` (+1) | — | — | called |  |
@@ -456,7 +456,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/skills/proposals` | `aura_client/lib/core/ai/skills_client.dart:145` | — | — | called |  |
 | POST | `/api/v3/skills/proposals/{proposal_id}/approve` | `aura_client/lib/core/ai/skills_client.dart:153` | — | — | called |  |
 | POST | `/api/v3/skills/proposals/{proposal_id}/dismiss` | `aura_client/lib/core/ai/skills_client.dart:161` | — | — | called |  |
-| DELETE | `/api/v3/skills/{skill_id}` | `aura_client/lib/core/ai/skills_client.dart:167`, `aura_client/lib/features/inbox/data/inbox_items.dart:85` (+2) | — | — | called |  |
+| DELETE | `/api/v3/skills/{skill_id}` | `aura_client/lib/core/ai/skills_client.dart:167`, `aura_client/lib/features/inbox/data/inbox_items.dart:89` (+2) | — | — | called |  |
 | GET | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
 | POST | `/api/v3/sync` | `aura_client/lib/core/database/database.dart:248`, `aura_client/lib/core/database/database.dart:275` (+3) | — | — | called |  |
 | GET | `/api/v3/tools` | `aura_client/lib/features/chat/data/tool_catalog_repository.dart:7`, `aura_client/lib/features/chat/data/tool_catalog_repository.dart:135` (+3) | — | — | called |  |

@@ -896,6 +896,12 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get retry;
 
+  /// Under an error while the app is still repeating the request by itself
+  ///
+  /// In en, this message translates to:
+  /// **'Trying again by itself…'**
+  String get failureTryingAgain;
+
   /// Overflow menu button tooltip
   ///
   /// In en, this message translates to:
@@ -5441,8 +5447,20 @@ abstract class AppLocalizations {
   /// Workspace pages: decline granting access
   ///
   /// In en, this message translates to:
-  /// **'Not Now'**
+  /// **'Not now'**
   String get workspaceNotNow;
+
+  /// In place of a part of a page that failed to draw
+  ///
+  /// In en, this message translates to:
+  /// **'This part couldn\'t be shown'**
+  String get brokenPartTitle;
+
+  /// Under brokenPartTitle
+  ///
+  /// In en, this message translates to:
+  /// **'The rest of AURA still works. Go back and open it again.'**
+  String get brokenPartMessage;
 
   /// Desktop IDE welcome page: empty recent list
   ///
@@ -6635,6 +6653,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'An action'**
   String get approvalsUnknownTool;
+
+  /// What an approval lets AURA do, by the tool the server names. An unknown tool comes back as sent and the app words it itself
+  ///
+  /// In en, this message translates to:
+  /// **'{tool, select, run_command{Run a command} start_background_command{Start a background command} stop_background_command{Stop a background command} write_file{Write a file} write_files{Write files} edit_file{Edit a file} rename_file{Rename a file} delete_file{Delete a file} undo_file_change{Undo a file change} git_commit{Commit changes} git_push{Push changes} git_checkout_branch{Switch branch} clone_repository{Clone a repository} github_commit_files{Commit files on GitHub} github_create_branch{Create a branch on GitHub} github_create_draft_pull_request{Open a draft pull request} deploy_release{Deploy a release} rollback_release{Roll back a release} open_workspace{Open a workspace} destroy_workspace{Delete a workspace} workspace_snapshot{Save a copy of the workspace} workspace_restore{Restore the workspace} delegate_to_agent{Hand work to another agent} cancel_agent_task{Cancel an agent’s task} remember_fact{Remember something about you} propose_task{Add a task} propose_event{Add an event} propose_expense{Add an expense} propose_income{Add income} propose_health_log{Add a health entry} create_image{Create an image} other{{tool}}}'**
+  String toolActionName(String tool);
 
   /// Approval status: waiting for a decision
   ///
@@ -8927,6 +8951,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the web app'**
   String get accountOnWebOpen;
+
+  /// Row on the desktop Profile page that opens the sign-in methods page
+  ///
+  /// In en, this message translates to:
+  /// **'Password and sign-in methods'**
+  String get profileSignInMethods;
 
   /// Linked accounts page title
   ///
@@ -11729,6 +11759,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This plan sets no token limit.'**
   String get planTokensUnlimited;
+
+  /// Under the plan's limit per member, when this person's own limit differs
+  ///
+  /// In en, this message translates to:
+  /// **'Your own limit is {allowed}.'**
+  String planTokensOwnLimit(String allowed);
 
   /// No description provided for @planTokensExplainer.
   ///
@@ -17389,8 +17425,32 @@ abstract class AppLocalizations {
   /// Desktop IDE Agent panel, Tasks tab: link that opens the New project page
   ///
   /// In en, this message translates to:
-  /// **'New task'**
+  /// **'New build'**
   String get ideAgentTasksNew;
+
+  /// The button on every full page of the desktop app that returns to the IDE
+  ///
+  /// In en, this message translates to:
+  /// **'Back to IDE'**
+  String get ideBackToIde;
+
+  /// Title of a coding run whose request the server does not keep
+  ///
+  /// In en, this message translates to:
+  /// **'Code run, {time}'**
+  String runTitleCode(String time);
+
+  /// Title of any other run whose request the server does not keep
+  ///
+  /// In en, this message translates to:
+  /// **'Run, {time}'**
+  String runTitleOther(String time);
+
+  /// How many tool calls a run made
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No actions yet} =1{1 action} other{{count} actions}}'**
+  String runActions(int count);
 
   /// Desktop IDE Agent panel, Tasks tab: heading of the daemon's isolated git worktrees, one per agent task (formerly Agent tasks in Source Control)
   ///
@@ -19359,6 +19419,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Up to date'**
   String get updatesUpToDate;
+
+  /// Settings > Updates when the release channel holds no release yet
+  ///
+  /// In en, this message translates to:
+  /// **'No update has been published yet. AURA looks again by itself.'**
+  String get updatesNonePublished;
 
   /// Settings › Updates: a newer build exists
   ///

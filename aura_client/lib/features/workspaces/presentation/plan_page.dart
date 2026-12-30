@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/account/account_client.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/network/aura_api_error.dart';
+import '../../../core/network/async_shown.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../core/network/aura_failure_view.dart';
 import '../../../core/workspaces/active_workspace.dart';
@@ -75,11 +76,22 @@ class PlanPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = ref.watch(currentWorkspaceProvider);
+    Widget failed(Object error, bool retrying) => AuraFailureView(
+          failure: AuraFailure.from(error),
+          retrying: retrying,
+          onRetry: () => ref.invalidate(workspacesListProvider),
+        );
     return Scaffold(
       appBar: AppBar(title: Text(context.l10n.planTitle)),
-      body: current.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => AuraFailureView(failure: AuraFailure.from(error)),
+      body: current.whenShown(
+        loading: () {
+          const spinner = Center(child: CircularProgressIndicator());
+          // An active team is at hand; anything else comes from the list. While that is asked for
+          // again this only waits, so the list's own state is what says that it failed.
+          if (ref.watch(activeWorkspaceProvider) != null) return spinner;
+          return ref.watch(workspacesListProvider).whenShown(loading: () => spinner, error: failed, data: (_) => spinner);
+        },
+        error: failed,
         data: (ws) => ws == null ? const SizedBox.shrink() : _PlanBody(workspace: ws),
       ),
     );
@@ -120,9 +132,10 @@ class _PlanBody extends ConsumerWidget {
         else if (mine != null)
           PlanUsageCard.own(mine)
         else
-          usage.when(
+          usage.whenShown(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true, onRetry: () {
+            error: (error, retrying) => AuraFailureView(
+                failure: AuraFailure.from(error), compact: true, retrying: retrying, onRetry: () {
               ref.invalidate(planUsageProvider(workspace.id));
               ref.invalidate(accountUsageProvider);
             }),
@@ -136,9 +149,14 @@ class _PlanBody extends ConsumerWidget {
         const SizedBox(height: AuraSpacing.xl),
         PlanComparison(nothingOnSale: workspace.isOwner && billing.hasValue && billing.value == null),
         const SizedBox(height: AuraSpacing.lg),
-        billing.when(
+        billing.whenShown(
           loading: () => const SizedBox.shrink(),
-          error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true),
+          error: (error, retrying) => AuraFailureView(
+            failure: AuraFailure.from(error),
+            compact: true,
+            retrying: retrying,
+            onRetry: () => ref.invalidate(billingStatusProvider(workspace.id)),
+          ),
           // Null for someone who may not see it, and while billing is off: nothing to buy, pay or
           // cancel then, which the line under the comparison says.
           data: (status) => status != null
@@ -514,11 +532,11 @@ class _UpgradeState extends ConsumerState<_Upgrade> {
         AuraButton(key: const Key('plan-cancel'), label: l10n.planCancel, variant: AuraButtonVariant.ghost, onPressed: _cancel),
       ],
     ];
-    return catalogue.when(
+    return catalogue.whenShown(
       loading: () => const Center(child: CircularProgressIndicator()),
       // No price, no checkout (FR-040): the price must be on screen before anyone pays.
-      error: (error, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        AuraFailureView(failure: AuraFailure.from(error), compact: true,
+      error: (error, retrying) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AuraFailureView(failure: AuraFailure.from(error), compact: true, retrying: retrying,
             onRetry: () => ref.invalidate(planCatalogueProvider)),
         ...cancel,
       ]),
@@ -739,6 +757,10 @@ class PlanTokensCard extends StatelessWidget {
     final palette = AuraPalette.of(context);
     final small = TextStyle(fontSize: 12, color: palette.textSecondary);
     final rows = [...tokens.members]..sort((a, b) => b.used.compareTo(a.used));
+    // A SuperAdmin may set one person's limit apart from the plan's. Said beside the plan's figure,
+    // or the two numbers on this card read as a mistake.
+    final mine = rows.where((m) => m.isYou).firstOrNull?.allowed;
+    final ownLimit = mine != null && mine > 0 && mine != tokens.perUserAllowed ? mine : null;
     return AuraCard(
       key: const Key('plan-tokens'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -748,6 +770,7 @@ class PlanTokensCard extends StatelessWidget {
           tokens.limited ? l10n.planTokensPerMember(_tokenCount(tokens.perUserAllowed)) : l10n.planTokensUnlimited,
           key: const Key('plan-tokens-allowance'),
         ),
+        if (ownLimit != null) Text(l10n.planTokensOwnLimit(_tokenCount(ownLimit)), key: const Key('plan-tokens-own-limit')),
         if (tokens.limited) Text(l10n.planTokensExplainer, style: small),
         const SizedBox(height: AuraSpacing.md),
         for (final member in rows) ..._memberLine(context, member, tokens, small),

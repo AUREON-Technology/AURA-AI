@@ -75,6 +75,39 @@ void main() {
     expect(find.text('Has used this month\'s tokens.'), findsOneWidget);
   });
 
+  testWidgets("your own limit is said beside the plan's, only when they differ", (tester) async {
+    Future<void> pumpWith(int? allowed) async {
+      await pumpPlan(tester, teamActive: true, role: 'member', setup: (f) => f.usage = withTokens(PlanTokens(
+            perUserAllowed: 500000,
+            allMembers: false,
+            members: [MemberTokens(userId: 'me', used: 50000, isYou: true, allowed: allowed)],
+          )));
+      await tester.ensureVisible(find.byKey(const Key('plan-tokens')));
+      await tester.pumpAndSettle();
+    }
+
+    await pumpWith(200000);
+    expect(find.text('Your own limit is 200,000.'), findsOneWidget);
+    expect(find.text('50,000 of 200,000'), findsOneWidget);
+    await pumpWith(500000);
+    expect(find.byKey(const Key('plan-tokens-own-limit')), findsNothing);
+    await pumpWith(null);
+    expect(find.byKey(const Key('plan-tokens-own-limit')), findsNothing);
+  });
+
+  testWidgets('a failure shows at once, says the app is trying again, and can be retried', (tester) async {
+    var refused = true;
+    await pumpPlan(tester, setup: (f) => f.listFailure = () => refused ? apiError(503, 'unavailable', 'down') : null);
+    // `pumpAndSettle` ends as soon as nothing moves: a spinner would have kept it going for all the
+    // tries, and the line below would be gone.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('Trying again by itself'), findsOneWidget);
+    refused = false;
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plan-usage')), findsOneWidget);
+  });
+
   testWidgets('a member sees only their own line', (tester) async {
     await pumpPlan(tester, teamActive: true, role: 'member', setup: (f) => f.usage = withTokens(const PlanTokens(
           perUserAllowed: 3000000,

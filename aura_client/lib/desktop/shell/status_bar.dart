@@ -223,7 +223,7 @@ class StatusBar extends ConsumerWidget {
                 ),
               // Audit D2: a failed check (unreachable channel, bad signature, a build without a
               // signing key) is said, not shown as "up to date". Tap to check again.
-              if (updateCheck.hasError)
+              if (updateCheckFailed(updateCheck))
                 _StatusItem(
                   key: const ValueKey('status-bar-update-failed'),
                   icon: Icons.sync_problem_outlined,

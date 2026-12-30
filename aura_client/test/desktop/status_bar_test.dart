@@ -560,7 +560,6 @@ void main() {
   for (final locale in const [Locale('en'), Locale('ar')]) {
     for (final size in const [Size(1280, 800), narrow, Size(600, 500), Size(360, 600)]) {
       testWidgets('a full bar fits ${size.width.toInt()} wide — ${locale.languageCode}', (tester) async {
-        final strings = lookupAppLocalizations(locale);
         await app.withApp(
           tester,
           TargetPlatform.windows,
@@ -610,7 +609,10 @@ void main() {
               await tap(tester, item('approvals'));
               expect(tester.takeException(), isNull);
               expect(container.read(layoutNotifierProvider).agentTab, IdeAgentTab.approvals);
-              expect(find.text(strings.ideAgentTabApprovalsCount(12)), findsOneWidget);
+              expect(
+                find.descendant(of: find.byKey(const ValueKey('ide-agent-tab-approvals')), matching: find.text('12')),
+                findsOneWidget,
+              );
             }
           },
         );

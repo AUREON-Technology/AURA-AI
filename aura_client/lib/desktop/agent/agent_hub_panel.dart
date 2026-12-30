@@ -50,22 +50,24 @@ class AgentHubPanel extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: AuraSpacing.xs),
-            child: Row(
+            // Each tab is as wide as its name. An equal share each cut "Approvals" short at the
+            // panel's narrowest; a row too narrow for all three continues on the next line.
+            child: Wrap(
               children: [
                 for (final t in IdeAgentTab.values)
-                  Flexible(
-                    child: _Tab(
-                      key: ValueKey('ide-agent-tab-${t.name}'),
-                      label: switch (t) {
-                        IdeAgentTab.chats => l10n.ideAgentTabChats,
-                        IdeAgentTab.tasks => l10n.ideAgentTabTasks,
-                        IdeAgentTab.approvals =>
-                          approvals > 0 ? l10n.ideAgentTabApprovalsCount(approvals) : l10n.ideAgentTabApprovals,
-                      },
-                      selected: t == tab,
-                      attention: t == IdeAgentTab.approvals && approvals > 0,
-                      onTap: () => ref.read(layoutNotifierProvider.notifier).selectAgentTab(t),
-                    ),
+                  _Tab(
+                    key: ValueKey('ide-agent-tab-${t.name}'),
+                    label: switch (t) {
+                      IdeAgentTab.chats => l10n.ideAgentTabChats,
+                      IdeAgentTab.tasks => l10n.ideAgentTabTasks,
+                      IdeAgentTab.approvals => l10n.ideAgentTabApprovals,
+                    },
+                    semanticLabel: t == IdeAgentTab.approvals && approvals > 0
+                        ? l10n.ideAgentTabApprovalsCount(approvals)
+                        : null,
+                    count: t == IdeAgentTab.approvals ? approvals : 0,
+                    selected: t == tab,
+                    onTap: () => ref.read(layoutNotifierProvider.notifier).selectAgentTab(t),
                   ),
               ],
             ),
@@ -84,30 +86,33 @@ class AgentHubPanel extends ConsumerWidget {
   }
 }
 
-/// One tab: its name, underlined in the brand colour while selected. [attention] tints the name
-/// of a tab that holds something waiting for the person; its count is in the name itself, so the
-/// colour is never the only signal.
+/// One tab: its name, underlined in the brand colour while selected. [count] things waiting for the
+/// person tint the name and are written beside it, so the colour is never the only signal; a screen
+/// reader hears both as [semanticLabel].
 class _Tab extends StatelessWidget {
   const _Tab({
     super.key,
     required this.label,
     required this.selected,
-    required this.attention,
     required this.onTap,
+    this.semanticLabel,
+    this.count = 0,
   });
 
   final String label;
+  final String? semanticLabel;
+  final int count;
   final bool selected;
-  final bool attention;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
-    final color = selected ? palette.textPrimary : (attention ? palette.warning : palette.textSecondary);
+    final color = selected ? palette.textPrimary : (count > 0 ? palette.warning : palette.textSecondary);
     return Semantics(
       button: true,
       selected: selected,
+      label: semanticLabel,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AuraRadius.sm),
@@ -118,14 +123,34 @@ class _Tab extends StatelessWidget {
               bottom: BorderSide(color: selected ? palette.brand : Colors.transparent, width: 2),
             ),
           ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: color,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          child: ExcludeSemantics(
+            excluding: semanticLabel != null,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Shortened only where the whole panel is narrower than this one name.
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: color,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                  ),
                 ),
+                if (count > 0) ...[
+                  const SizedBox(width: AuraSpacing.xs),
+                  Badge(
+                    key: const ValueKey('ide-agent-tab-count'),
+                    backgroundColor: palette.warning,
+                    textColor: palette.background,
+                    label: Text(count > 99 ? '99+' : '$count'),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

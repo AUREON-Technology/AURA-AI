@@ -560,6 +560,8 @@
   "@retry": {
     "description": "Generic retry action"
   },
+  "failureTryingAgain": "Trying again by itself…",
+  "@failureTryingAgain": {"description": "Under an error while the app is still repeating the request by itself"},
   "moreOptions": "More",
   "@moreOptions": {
     "description": "Overflow menu button tooltip"
@@ -4221,10 +4223,14 @@
       }
     }
   },
-  "workspaceNotNow": "Not Now",
+  "workspaceNotNow": "Not now",
   "@workspaceNotNow": {
     "description": "Workspace pages: decline granting access"
   },
+  "brokenPartTitle": "This part couldn't be shown",
+  "@brokenPartTitle": {"description": "In place of a part of a page that failed to draw"},
+  "brokenPartMessage": "The rest of AURA still works. Go back and open it again.",
+  "@brokenPartMessage": {"description": "Under brokenPartTitle"},
   "workspaceNoRecent": "No recent workspaces",
   "@workspaceNoRecent": {
     "description": "Desktop IDE welcome page: empty recent list"
@@ -5304,6 +5310,8 @@
   "@approvalsUnknownTool": {
     "description": "Approvals screen: row title when the server sent no tool name"
   },
+  "toolActionName": "{tool, select, run_command{Run a command} start_background_command{Start a background command} stop_background_command{Stop a background command} write_file{Write a file} write_files{Write files} edit_file{Edit a file} rename_file{Rename a file} delete_file{Delete a file} undo_file_change{Undo a file change} git_commit{Commit changes} git_push{Push changes} git_checkout_branch{Switch branch} clone_repository{Clone a repository} github_commit_files{Commit files on GitHub} github_create_branch{Create a branch on GitHub} github_create_draft_pull_request{Open a draft pull request} deploy_release{Deploy a release} rollback_release{Roll back a release} open_workspace{Open a workspace} destroy_workspace{Delete a workspace} workspace_snapshot{Save a copy of the workspace} workspace_restore{Restore the workspace} delegate_to_agent{Hand work to another agent} cancel_agent_task{Cancel an agent’s task} remember_fact{Remember something about you} propose_task{Add a task} propose_event{Add an event} propose_expense{Add an expense} propose_income{Add income} propose_health_log{Add a health entry} create_image{Create an image} other{{tool}}}",
+  "@toolActionName": {"description": "What an approval lets AURA do, by the tool the server names. An unknown tool comes back as sent and the app words it itself", "placeholders": {"tool": {"type": "String"}}},
   "approvalsStatusPending": "Waiting for you",
   "@approvalsStatusPending": {
     "description": "Approval status: waiting for a decision"
@@ -7067,6 +7075,8 @@
   "@accountOnWebOpen": {
     "description": "Desktop notice button"
   },
+  "profileSignInMethods": "Password and sign-in methods",
+  "@profileSignInMethods": {"description": "Row on the desktop Profile page that opens the sign-in methods page"},
   "signInMethodsTitle": "Sign-in methods",
   "@signInMethodsTitle": {
     "description": "Linked accounts page title"
@@ -8786,6 +8796,8 @@
   "planTokensPerMember": "Each member can use {allowed} tokens a month in this workspace.",
   "@planTokensPerMember": {"placeholders": {"allowed": {"type": "String"}}},
   "planTokensUnlimited": "This plan sets no token limit.",
+  "planTokensOwnLimit": "Your own limit is {allowed}.",
+  "@planTokensOwnLimit": {"description": "Under the plan's limit per member, when this person's own limit differs", "placeholders": {"allowed": {"type": "String"}}},
   "planTokensExplainer": "Tokens are what the model reads and writes for each message. A member who reaches the limit can send again when the month resets; teammates keep their own share.",
   "planTokensYou": "You",
   "planTokensUsedOf": "{used} of {allowed}",
@@ -10623,8 +10635,16 @@
   "@ideAgentTasksDone": {"description": "Desktop IDE Agent panel, Tasks tab: heading of the latest finished, failed or stopped work"},
   "ideAgentTasksEmpty": "No tasks, runs or background work yet.",
   "@ideAgentTasksEmpty": {"description": "Desktop IDE Agent panel, Tasks tab: shown when the server lists nothing"},
-  "ideAgentTasksNew": "New task",
+  "ideAgentTasksNew": "New build",
   "@ideAgentTasksNew": {"description": "Desktop IDE Agent panel, Tasks tab: link that opens the New project page"},
+  "ideBackToIde": "Back to IDE",
+  "@ideBackToIde": {"description": "The button on every full page of the desktop app that returns to the IDE"},
+  "runTitleCode": "Code run, {time}",
+  "@runTitleCode": {"description": "Title of a coding run whose request the server does not keep", "placeholders": {"time": {"type": "String"}}},
+  "runTitleOther": "Run, {time}",
+  "@runTitleOther": {"description": "Title of any other run whose request the server does not keep", "placeholders": {"time": {"type": "String"}}},
+  "runActions": "{count, plural, =0{No actions yet} =1{1 action} other{{count} actions}}",
+  "@runActions": {"description": "How many tool calls a run made", "placeholders": {"count": {"type": "int"}}},
   "ideAgentTaskBranches": "Task branches",
   "@ideAgentTaskBranches": {"description": "Desktop IDE Agent panel, Tasks tab: heading of the daemon's isolated git worktrees, one per agent task (formerly Agent tasks in Source Control)"},
   "ideApprovalsOnThisComputer": "On this computer",
@@ -11281,6 +11301,8 @@
   "@updatesSourceBuild": {"description": "Settings › Updates: a build without a release number"},
   "updatesUpToDate": "Up to date",
   "@updatesUpToDate": {"description": "Settings › Updates: no newer build"},
+  "updatesNonePublished": "No update has been published yet. AURA looks again by itself.",
+  "@updatesNonePublished": {"description": "Settings > Updates when the release channel holds no release yet"},
   "updatesAvailable": "Build {build} is available",
   "@updatesAvailable": {"description": "Settings › Updates: a newer build exists", "placeholders": {"build": {"type": "int"}}},
   "updatesReady": "Build {build} is downloaded and ready to install",

@@ -25,7 +25,7 @@ import 'package:aura_client/features/engineering/data/background_subtasks_reposi
 import 'package:aura_client/features/engineering/presentation/agent_activity_center_page.dart';
 import 'package:aura_client/features/engineering/presentation/background_subtasks_page.dart'
     show backgroundSubtaskStatusLabel, showBackgroundSubtask;
-import 'package:aura_client/features/engineering/presentation/run_history_page.dart' show runStatusLabel, showRunTimeline;
+import 'package:aura_client/features/engineering/presentation/run_history_page.dart' show runStatusLabel, runTitle, showRunTimeline;
 import 'package:aura_client/l10n/l10n.dart';
 
 /// How many finished items the tab keeps under "Done recently"; the rest are one click away in
@@ -294,7 +294,12 @@ class _WorkRow extends StatelessWidget {
     final l10n = context.l10n;
     final (String title, String agent, String status, String kind, IconData icon) = switch (item.kind) {
       ActivityKind.run => (
-          item.run!.goalPreview ?? item.run!.agent,
+          runTitle(
+            l10n,
+            goalPreview: item.run!.goalPreview,
+            agent: item.run!.agent,
+            createdAt: item.run!.createdAt,
+          ),
           item.run!.agent,
           runStatusLabel(l10n, item.run!.status),
           l10n.agentActivityKindRun,
@@ -321,7 +326,11 @@ class _WorkRow extends StatelessWidget {
       ActivityBucket.done => palette.success,
       ActivityBucket.failed => palette.danger,
     };
-    final meta = [kind, if (agent.isNotEmpty) agent].join(' · ');
+    final run = item.run;
+    // A run's title already says what kind it is, so its line says how much it did.
+    final meta = run != null
+        ? l10n.runActions(run.toolCalls)
+        : [kind, if (agent.isNotEmpty) agent].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(bottom: AuraSpacing.xs),
       child: AuraCard(

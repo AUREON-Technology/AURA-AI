@@ -7,6 +7,7 @@ import '../../../core/platform/aura_platform.dart';
 import '../../../l10n/l10n.dart';
 import '../../chat/data/chat_repository.dart';
 import '../data/held_approvals.dart';
+import '../data/tool_action_name.dart';
 
 /// The approval center: every held call that waits on the person, across chats, each with a way
 /// to the chat where its card is. Nothing here approves or refuses a call, and nothing says one
@@ -51,7 +52,7 @@ class HeldApprovalsSection extends ConsumerWidget {
               iconColor: palette.warning,
               title: group.title ?? l10n.approvalCenterUnknownChat,
               subtitle: [
-                group.calls.join(', '),
+                heldCallsLine(l10n, group.calls),
                 if (!group.onThisDevice) l10n.approvalCenterOtherDevice,
                 if (group.expiresAt != null)
                   l10n.approvalCenterUntil(time.formatTimeOfDay(TimeOfDay.fromDateTime(group.expiresAt!.toLocal()))),

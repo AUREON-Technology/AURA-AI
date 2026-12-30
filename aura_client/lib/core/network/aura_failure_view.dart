@@ -22,6 +22,7 @@ class AuraFailureView extends StatelessWidget {
     this.onSecondaryAction,
     this.showDetail = true,
     this.compact = false,
+    this.retrying = false,
   });
 
   /// Renders as a single row instead of a full-height state.
@@ -46,6 +47,9 @@ class AuraFailureView extends StatelessWidget {
   final bool showDetail;
 
   final bool compact;
+
+  /// The app is still repeating the request by itself, which the view then says.
+  final bool retrying;
 
   static IconData iconFor(AuraFailureKind kind) => switch (kind) {
         AuraFailureKind.unreachable => Icons.cloud_off,
@@ -93,13 +97,15 @@ class AuraFailureView extends StatelessWidget {
     final showRetry = failure.canRetry && onRetry != null;
     final detail = showDetail ? failure.detail : null;
 
-    if (compact) return _buildCompact(context, showRetry: showRetry);
+    final again = context.l10n.failureTryingAgain;
+
+    if (compact) return _buildCompact(context, showRetry: showRetry, again: retrying ? again : null);
 
     return AuraEmptyState(
       icon: iconFor(failure.kind),
       tone: toneFor(failure.kind),
       title: failure.title,
-      message: detail == null ? failure.message : '${failure.message}\n\n$detail',
+      message: [failure.message, ?detail, if (retrying) again].join('\n\n'),
       actionLabel: showRetry ? context.l10n.retry : null,
       onAction: showRetry ? onRetry : null,
       secondaryActionLabel: onSecondaryAction == null ? null : secondaryActionLabel,
@@ -107,7 +113,7 @@ class AuraFailureView extends StatelessWidget {
     );
   }
 
-  Widget _buildCompact(BuildContext context, {required bool showRetry}) {
+  Widget _buildCompact(BuildContext context, {required bool showRetry, String? again}) {
     final palette = AuraPalette.of(context);
     final tone = toneFor(failure.kind);
     final colour = switch (tone) {
@@ -121,7 +127,7 @@ class AuraFailureView extends StatelessWidget {
       liveRegion: true,
       // The compact form drops the explanation to fit; the announcement keeps
       // it, because a screen reader has no size constraint.
-      label: '${failure.title}. ${failure.message}',
+      label: ['${failure.title}. ${failure.message}', ?again].join(' '),
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
@@ -131,7 +137,7 @@ class AuraFailureView extends StatelessWidget {
             const SizedBox(width: AuraSpacing.sm),
             Expanded(
               child: Text(
-                failure.title,
+                [failure.title, ?again].join('. '),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colour),

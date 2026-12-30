@@ -60,8 +60,14 @@ class FakeWorkspaces extends WorkspacesClient {
     return value;
   }
 
+  /// What the list fails with right now, or null when it answers.
+  Object? Function()? listFailure;
   @override
-  Future<List<WorkspaceSummary>> list() async => workspaces;
+  Future<List<WorkspaceSummary>> list() async {
+    final error = listFailure?.call();
+    if (error != null) throw error;
+    return workspaces;
+  }
   @override
   Future<WorkspaceSummary> createTeam(String name) => _answer('create:$name', WorkspaceSummary(id: 'ws-new', kind: 'team', name: name, role: 'owner'));
   @override

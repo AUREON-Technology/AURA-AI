@@ -10,6 +10,10 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 4; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
 
+## Update 2026-12-30 (errors at once and plain names, branch `claude/desktop-app-fixes`, draft PR)
+
+BUILT, TESTED locally, not run on a phone. From the desktop test, in code the phone and web share: Plan, Approvals, Team, Team chats and Run history show an error at once, with "Trying again by itself…" while it is repeated, and a refusal is not asked again. Approvals and Notifications say what an action does ("Run a command") instead of the tool's name. A run without a kept request is named by when it ran. A web link opened while signed out opens its page after sign-in. Plan: [`desktop-app-fixes_plan.md`](../plans/desktop-app-fixes_plan.md).
+
 ## Update 2026-12-30 (sessions on the computer keep going, branch `claude/folder-first-app`, draft PR)
 
 Plan: `docs/plans/folder-first-sessions_plan.md`, second draft. BUILT, TESTED locally, not run on a phone; no migration,

@@ -23,7 +23,7 @@ import '../data/background_subtasks_repository.dart';
 import '../data/run_history_repository.dart';
 import 'agent_tasks_page.dart' show agentTaskStatusLabel;
 import 'background_subtasks_page.dart' show backgroundSubtaskStatusLabel, showBackgroundSubtask;
-import 'run_history_page.dart' show runStatusLabel, showRunTimeline;
+import 'run_history_page.dart' show runStatusLabel, runTitle, showRunTimeline;
 
 /// The route of the page.
 const String kAgentActivityPath = '/engineer-agent-activity';
@@ -408,7 +408,12 @@ class ActivityTile extends StatelessWidget {
           Icons.assignment_outlined,
         ),
       ActivityKind.run => (
-          item.run!.goalPreview ?? item.run!.agent,
+          runTitle(
+            l10n,
+            goalPreview: item.run!.goalPreview,
+            agent: item.run!.agent,
+            createdAt: item.run!.createdAt,
+          ),
           item.run!.agent,
           runStatusLabel(l10n, item.run!.status),
           l10n.agentActivityKindRun,

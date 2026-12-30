@@ -23,6 +23,7 @@ import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/tasks/tasks_panel.dart' show waitingTaskCountProvider;
 import 'package:aura_client/desktop/update/desktop_update_providers.dart';
 import 'package:aura_client/desktop/update/update_flow.dart';
+import 'package:aura_client/features/approvals/data/tool_action_name.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 const double _kInboxWidth = 320;
@@ -76,7 +77,7 @@ class _InboxButtonState extends ConsumerState<InboxButton> {
     final waitingTasks = ref.watch(waitingTaskCountProvider);
     final updateCheck = ref.watch(desktopUpdateProvider);
     final update = updateCheck.hasError ? null : updateCheck.value;
-    final checkFailed = updateCheck.hasError;
+    final checkFailed = updateCheckFailed(updateCheck);
     final approvals = hostApprovals.length + held.length;
     final empty = approvals == 0 && waitingTasks == 0 && update == null && !checkFailed;
     final tooltip = count > 0 ? l10n.ideInboxBadge(count) : l10n.ideInboxTitle;
@@ -108,7 +109,7 @@ class _InboxButtonState extends ConsumerState<InboxButton> {
               Builder(builder: (context) {
                 final title = group.calls.isEmpty
                     ? (group.title ?? l10n.approvalCenterUnknownChat)
-                    : group.calls.join(', ');
+                    : heldCallsLine(l10n, group.calls);
                 return Text(
                   title,
                   maxLines: 2,

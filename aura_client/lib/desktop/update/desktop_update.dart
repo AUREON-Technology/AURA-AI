@@ -55,6 +55,15 @@ String? currentPlatformKey() {
   return null;
 }
 
+/// The release channel holds no release yet: its manifest does not exist (404). Not a failure to
+/// look, so nothing is wrong and nothing is up to date either; Settings > Updates says which.
+class NoUpdatePublishedException implements Exception {
+  const NoUpdatePublishedException();
+
+  @override
+  String toString() => 'no release has been published on this channel yet';
+}
+
 class UpdateFormatException implements Exception {
   UpdateFormatException(this.message);
   final String message;
@@ -260,6 +269,7 @@ Future<UpdateManifest> fetchSignedManifest(
     throw UpdateSignatureException('no update signing key is configured in this build');
   }
   final response = await client.get(Uri.parse(manifestUrl));
+  if (response.statusCode == 404) throw const NoUpdatePublishedException();
   if (response.statusCode != 200) {
     throw http.ClientException('update manifest returned ${response.statusCode}');
   }
