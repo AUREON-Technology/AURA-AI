@@ -584,6 +584,7 @@ def _plan_to_dict(plan: Plan) -> dict[str, Any]:
             "deadline": _iso(goal.deadline),
             "metadata": dict(goal.metadata),
             "conversation": goal.conversation,
+            "folder": goal.folder,
         },
         "steps": [
             {
@@ -673,6 +674,7 @@ def _plan_from_dict(data: Mapping[str, Any]) -> Plan:
             deadline=_dt(goal.get("deadline")),
             metadata=dict(goal.get("metadata") or {}),
             conversation=str(goal.get("conversation") or ""),
+            folder=str(goal.get("folder") or ""),
         ),
         steps=steps,
         revisions=revisions,

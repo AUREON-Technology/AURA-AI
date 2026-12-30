@@ -84,9 +84,9 @@ from ..domain.text import fold_arabic, restates
 from ..domain.turn_runs import stopped_early_reason
 from ..domain.workspace_text import ScreenText, restore_markers
 from ..domain.delivery import chat_repo_note, delivery_note
+from ..domain.folder import FolderLook
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
-from ..domain.parts import PART_OWN_TOOLS
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.reasoning import ReasoningStrategy
 from ..domain.tools import (
@@ -164,6 +164,7 @@ from .claims import answer_abstains, claims_completed_action, unbacked_action_no
 from .research_handoff import lacking_steps
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
 from .divided_turns import DividedTurnsMixin
+from .folder_turns import FolderTurnsMixin, folder_step_frame
 from .workbench import _CONVERSATION_ROOM, WorkbenchMixin
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
@@ -257,6 +258,9 @@ class TurnRequest:
     #: What was said in this session before this message, for the Engineer's planner. Set by the kernel
     #: alone, once the history is loaded and redacted; never by ``to_turn``.
     planner_background: str = ""
+    #: What the first look at ``workspace_root`` brought back (``kernel/folder_turns.py``). Set by the
+    #: kernel alone, before planning; ``None`` for a turn that works in no folder.
+    folder_look: FolderLook | None = None
     #: ADR-085: what the person asked to remember with this approval -- ``{"approval_id", "scope",
     #: "pattern"}`` each -- saved as rules once the claim succeeds. Only with ``approval_ids``.
     remember: tuple[Mapping[str, Any], ...] = ()
@@ -918,7 +922,7 @@ class _ResearchPlan:
     helper: RouteHelper | None = None
 
 
-class AIKernel(WorkbenchMixin, DividedTurnsMixin):
+class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
     """Runs one turn through the pipeline."""
 
     def __init__(self, deps: KernelDependencies) -> None:
@@ -1191,6 +1195,12 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
             message, previous_reply, resume, self._previous_user(history)
         )
         request = self._with_planner_background(request, history, history_summary, resume)
+        if resume is None and plan_decision.plan and self._folder_of(request) is not None:
+            look = await self._look_in_folder(request, tainted)
+            request, caller_context, tainted = self._after_look(request, look, caller_context, tainted)
+            execution_notes.extend(self._folder_notes(look))
+        if request.folder_look is not None:  # what it found decides which reading tools are offered
+            tool_declarations = await self._tool_declarations(request)
         held: _ReviewHold | None = None
         outcome: Any = None
         if resume is not None or plan_decision.plan:
@@ -1467,6 +1477,8 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
         # see documents and the context ids it sent.
         user_citations = self._resolve_citations(assembled, retrieval, user_facing=True)
         sources = self._answer_sources(request, user_citations, retrieval, cag_prefix, answer)
+        if outcome is not None and not (empty_unanswered or needs_confirmation):
+            plan_summary, _ = self._answered_steps(outcome.plan, plan_summary)
         return TurnResult(
             text=rewrite_source_tags(answer, sources),
             telemetry=telemetry,
@@ -1746,6 +1758,16 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
                     message, previous_reply, resume, self._previous_user(history)
                 )
                 request = self._with_planner_background(request, history, history_summary, resume)
+                if resume is None and plan_decision.plan and self._folder_of(request) is not None:
+                    looking, language = time.perf_counter(), reply_language(message, request.preferred_language)
+                    yield folder_step_frame(None, language)
+                    look = await self._look_in_folder(request, tainted)
+                    yield folder_step_frame(look, language, (time.perf_counter() - looking) * 1000.0)
+                    request, caller_context, tainted = self._after_look(
+                        request, look, caller_context, tainted)
+                    execution_notes.extend(self._folder_notes(look))
+                if request.folder_look is not None:  # what it found decides which reading tools are offered
+                    tool_declarations = await self._tool_declarations(request)
                 held: _ReviewHold | None = None
                 if resume is not None or plan_decision.plan:
                     stage_start = time.perf_counter()
@@ -2003,6 +2025,10 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
                     yield {"type": "token", "text": answer}
 
                 timings["generation"] = (time.perf_counter() - stage_start) * 1000.0
+                if outcome is not None and not (empty_unanswered or needs_confirmation):
+                    plan_summary, written = self._answered_steps(outcome.plan, plan_summary)
+                    for frame in written:
+                        yield frame
                 # The critic's check of the answer against what the tools reported, and the
                 # loop's own escalation (ADR-039). Appended as more tokens, never as a rewrite.
                 acceptance = (
@@ -2413,6 +2439,8 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
         async def retrieve() -> RetrievalResult | None:
             if skip_private or not (request.use_knowledge and deps.knowledge is not None):
                 return None
+            if self._folder_of(request) is not None:
+                return None  # the folder comes first; the planner can still plan a document search
             if is_small_talk(message):
                 return None  # "thanks" has no answer in a library, only chance word matches
             try:
@@ -3952,9 +3980,11 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
 
     async def _tool_declarations(self, request: TurnRequest) -> tuple[Mapping[str, Any], ...]:
         """What this turn's agent is offered: its grant, less the tools only a helper on one part of a
-        divided task uses (ADR-090). The main agent has the workspace's own."""
+        divided task uses (ADR-090). The main agent has the workspace's own; in a folder on the person's
+        computer it reads files as a helper does, because there a command asks."""
+        kept_back = await self._folder_tools_kept_back(request)
         return tuple(
-            d for d in await self._granted_declarations(request) if d.get("name") not in PART_OWN_TOOLS
+            d for d in await self._granted_declarations(request) if d.get("name") not in kept_back
         )
 
     async def _granted_declarations(self, request: TurnRequest) -> tuple[Mapping[str, Any], ...]:
@@ -4185,8 +4215,10 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
         Everyone else plans from the message alone, as before: most of their messages need no plan, and
         the planning prompt is sent on every one that does. A resumed turn runs the plan it stored. The
         history was loaded redacted, and a tainted one already taints this turn (KAN-101)."""
+        if resume is not None:
+            return self._folder_of_held(request, resume)
         agent = self._resolve_agent(request)
-        if resume is not None or agent is None or agent.max_plan_iterations <= 1:
+        if agent is None or agent.max_plan_iterations <= 1:
             return request
         background = planner_conversation(
             history, summary, room=_CONVERSATION_ROOM if self._workbench() is not None else 1
@@ -4461,6 +4493,8 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
             goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         if request.planner_background:
             goal = replace(goal, conversation=request.planner_background)
+        if folder := self._folder_for_plan(request):
+            goal = replace(goal, folder=folder)
         workbench = self._workbench()
         if workbench is not None:
             goal = replace(goal, workbench=workbench)
@@ -5537,6 +5571,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin):
                     "current_time": now.isoformat(timespec="minutes"),
                     "capabilities": self._format_tool_capabilities(tools),
                     "desktop_paired": "true" if desktop_active else "",
+                    "folder_open": "true" if desktop_active and self._folder_of(request) is not None else "",
                     "sandbox_mode": "" if desktop_active else "true",
                     "arabic_reply": (
                         "true"

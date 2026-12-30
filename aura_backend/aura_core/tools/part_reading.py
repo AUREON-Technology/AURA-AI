@@ -1,18 +1,23 @@
-"""How a helper agent reads the project (ADR-090).
+"""How a helper agent, and a chat that works in a folder on the person's computer, reads the project.
 
-The Engineer reads files with ``run_command``. A helper may not run commands, so it gets these two instead:
-read a part of one file, and find files by name or by a line of their text. Both only look. They are built
-only where a task may be divided, and the kernel offers them to helpers alone, so every other turn has the
-tools it had.
+The Engineer reads files with ``run_command``. A helper may not run commands (ADR-090), and from a phone
+every command asks, so these two look without one: read a part of one file, and find files by name or by a
+line of their text. The kernel offers them to helpers and to folder turns (``kernel/folder_turns.py``);
+every other turn has the tools it had. ``look_in_folder`` is the kernel's own first look at such a folder and
+is offered to no model.
+
+None of them reads a file of passwords or keys: that needs a command, which the person approves.
 
 What they return is whatever the repository says, so it is tagged as ``run_command``'s output is.
 """
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from ..domain.errors import ToolExecutionError
+from ..domain.folder import NAMED_ONLY, PROJECT_FILES, found_line, is_secret_file
 from ..domain.parts import clean_path
 from ..domain.tools import WORKSPACE_OUTPUT_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
@@ -26,6 +31,12 @@ _DEFAULT_LINES = 400
 _MAX_LINES = 2_000
 _MAX_CHARS = 60_000
 _MAX_HITS = 200
+#: The first look at a folder: what one file and all of them may take of the planner's prompt, and how many
+#: files are asked for at once.
+_LOOK_FILE_CHARS = 2_500
+_LOOK_CHARS = 8_000
+_LOOKS_AT_ONCE = 6
+_LOOK_FILES, _LOOK_FILES_CHARS = 150, 5_000
 #: Generated or fetched trees nobody means when they search a project.
 _SKIPPED = (".git", "node_modules", ".venv", "venv", "__pycache__", ".dart_tool", "build", "dist", ".next")
 
@@ -42,6 +53,22 @@ def _inside(path: str | None, tool_name: str) -> str:
 
 
 def build_part_reading_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
+    async def searched(handle: Any, under: str, text: str | None) -> tuple[list[str], bool] | None:
+        """The workspace's own search where it has one, which runs no command; else ``None``."""
+        search = getattr(sandbox_runner, "search", None)
+        return None if search is None else await search(handle, under, text)
+
+    def listed(lines: list[str], cut: bool, text: str | None) -> str:
+        rows = [line.removeprefix("./")[:400] for line in lines]
+        # The name of a file of passwords may be shown, never a line of it.
+        rows = [row for row in rows if not is_secret_file(row.split(":", 1)[0])] if text else sorted(rows)
+        if not rows:
+            return "Nothing found."
+        shown, left = rows[:_MAX_HITS], len(rows) - _MAX_HITS
+        if left > 0 or cut:
+            shown.append(f"[{left if left > 0 and not cut else 'There are'} more; look under one folder or for longer text]")
+        return "\n".join(shown)
+
     @tool(
         "read_code",
         "Read one text file of the workspace. Takes `path` and, for a long file, `start_line` (from 1) and "
@@ -59,6 +86,10 @@ def build_part_reading_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
         cleaned = clean_path(path)
         if cleaned is None:
             raise ToolExecutionError(f"{path!r} is not a file path in the workspace", tool="read_code")
+        if is_secret_file(cleaned):
+            raise ToolExecutionError(
+                f"{cleaned} looks like a file of passwords or keys, so it is not read here. If the goal needs "
+                "it, use run_command, which the person approves", tool="read_code")
         handle = await sessions.handle(context)
         try:
             text = await sandbox_runner.read_file(handle, cleaned)
@@ -93,6 +124,9 @@ def build_part_reading_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
                 skipped += ["-o", "-name", name]
             argv = ["find", where, "-type", "d", "(", *skipped[1:], ")", "-prune", "-o", "-type", "f", "-print"]
         handle = await sessions.handle(context)
+        found = await searched(handle, where, text)
+        if found is not None:
+            return listed(*found, text)
         result = await sandbox_runner.run(handle, argv, timeout_s=25.0)
         # grep: 1 is "nothing found"; 2 with output is one unreadable file among many.
         if not result.stdout.strip():
@@ -100,9 +134,46 @@ def build_part_reading_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
                 return "Nothing found."
             raise ToolExecutionError(
                 f"the search did not work: {result.stderr.strip()[:200] or result.exit_code}", tool="search_code")
-        rows = [line.removeprefix("./")[:400] for line in result.stdout.splitlines()]
-        shown = rows[:_MAX_HITS] if text else sorted(rows)[:_MAX_HITS]
-        more = f"\n[{len(rows) - len(shown)} more; look under one folder or for longer text]" if len(rows) > len(shown) else ""
-        return "\n".join(shown) + more
+        return listed(result.stdout.splitlines(), False, text)
 
-    return [read_code, search_code]
+    @tool(
+        "look_in_folder",
+        "Look at the files that say what a project is (README, package.json and the like) at the top of the "
+        "workspace. Returns which are there, then the start of each.",
+        category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.PERSONAL,
+        required_capability=_CAPABILITY, timeout_s=45.0, max_result_chars=_LOOK_FILES_CHARS + _LOOK_CHARS + 2_000, tags=_TAGS,
+    )
+    async def look_in_folder(context: ToolContext) -> str:
+        # The one step that says whether the folder can be opened at all: its error is the answer.
+        handle = await sessions.handle(context)
+        slots = asyncio.Semaphore(_LOOKS_AT_ONCE)
+
+        async def text_of(path: str) -> str | None:
+            async with slots:
+                try:
+                    return await sandbox_runner.read_file(handle, path)
+                except Exception:  # noqa: BLE001 -- not there, or not text: the look goes on without it
+                    return None
+
+        names = (*PROJECT_FILES, *NAMED_ONLY)
+        texts = dict(zip(names, await asyncio.gather(*(text_of(n) for n in names))))
+        found = tuple(n for n in names if texts[n] is not None)
+        try:
+            files = await searched(handle, ".", None)
+        except Exception:  # noqa: BLE001 -- the look goes on without the list
+            files = None
+        rows, left = [found_line(found, can_search=files is not None)], _LOOK_CHARS
+        if files is not None and files[0]:
+            shown = sorted(files[0])[:_LOOK_FILES]
+            more = files[1] or len(files[0]) > len(shown)
+            rows.append(f"\nFiles{' (some of them)' if more else ''}:\n" + "\n".join(f[:200] for f in shown)[:_LOOK_FILES_CHARS])
+        for name in found:
+            body = "" if name in NAMED_ONLY else (texts[name] or "").strip()
+            if not body or left <= 0:
+                continue
+            part = body[:min(_LOOK_FILE_CHARS, left)]
+            left -= len(part)
+            rows.append(f"\n{name}{'' if len(part) == len(body) else ' (only its start)'}:\n{part}")
+        return "\n".join(rows)
+
+    return [read_code, search_code, look_in_folder]

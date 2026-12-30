@@ -21,6 +21,7 @@ import pytest
 from aura_core.agents.registry import build_default_agent_registry
 from aura_core.domain import ToolCall, ToolCallId, UserId
 from aura_core.domain.errors import ValidationError
+from aura_core.domain.folder import LOOK_TOOL
 from aura_core.domain.tools import (
     NESTED_DISPATCH_TAG,
     ParameterSpec,
@@ -582,6 +583,7 @@ def _all_tools() -> dict[str, ToolSpec]:
         engineer_runs=object(),  # ADR-045: registers project_status
         ops=_ops_settings(),  # ADR-049: platform health, telemetry, CI-workflow deploys (all operator-configured)
         graph_store=_graph_store(),  # ADR-054: read-only knowledge-graph questions
+        enable_part_reading_tools=True,  # ADR-090, and a session in a folder on the person's computer
     )
     agents = build_default_agent_registry()
     tools += build_delegation_tools(
@@ -633,6 +635,8 @@ _ORCHESTRATOR_ONLY_REGISTERED_TOOLS = frozenset({
     "extract_structured",
     "get_weather",
 })
+#: Run by the kernel itself before it plans, never offered to a model (kernel/folder_turns.py).
+_KERNEL_ONLY_TOOLS = frozenset({LOOK_TOOL})
 
 
 class TestPersonaGrantsAgainstTheRealToolSet:
@@ -650,7 +654,8 @@ class TestPersonaGrantsAgainstTheRealToolSet:
             if agent.allowed_tools is not None
         ))
         assert granted & _ORCHESTRATOR_ONLY_REGISTERED_TOOLS == frozenset()
-        assert set(specs) - granted == _ORCHESTRATOR_ONLY_REGISTERED_TOOLS
+        assert granted & _KERNEL_ONLY_TOOLS == frozenset()
+        assert set(specs) - granted == _ORCHESTRATOR_ONLY_REGISTERED_TOOLS | _KERNEL_ONLY_TOOLS
 
     def test_no_persona_but_the_orchestrator_can_delegate(self) -> None:
         for agent in build_default_agent_registry():

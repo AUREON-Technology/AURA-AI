@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
+from ..domain.delivery import is_repo_name
 from ..domain.parts import PART_OWN_TOOLS, PART_WRITE_TOOLS, Difficulty, PartModels
 from ..domain.planning import StepKind
 from ..domain.workbench import Workbench
@@ -124,6 +125,7 @@ class DividedTurnsMixin:
             bench_for=lambda names: self._helper_bench(request, names), bench=self._workbench(),
             reference=tuple((c.source or "context", c.content()) for c in caller_context if c.content()),
             tokens_left=request.coding_tokens_left, metrics=self._metrics,
+            repository=request.chat_repo if is_repo_name(request.chat_repo) else "",
         )
         lookups = current_turn_lookups()
         if lookups is not None:

@@ -387,6 +387,8 @@ def _render_tool_line(tool: Mapping[str, Any]) -> str:
 _TOOL_DESC_MAX_CHARS = 100
 #: Smallest tool block worth sending. Below this the plan could not name a useful tool.
 _MIN_TOOL_BLOCK_CHARS = 800
+#: What a turn in a folder on the person's computer works with (``domain/folder.py``).
+_FOLDER_TOOLS = "read_code search_code run_command"
 #: Chars the template adds around ``{{tools}}`` (section header and blank lines).
 _TOOL_BLOCK_FRAME_CHARS = 110
 #: The planning prompt's cap for a turn with a workbench (ADR-089): room for every tool, a long request
@@ -577,10 +579,10 @@ class PlanningEngine:
 
     def _render_prompt(
         self, goal_text: str, tools: Sequence[Mapping[str, Any]], limit: int, cap: int,
-        authoring: bool = False, conversation: str = "", parts: int = 0,
+        authoring: bool = False, conversation: str = "", parts: int = 0, folder: str = "",
     ) -> Any:
-        """Render ``task.plan_decomposition`` within ``cap`` characters (plus ``conversation``, which is
-        bounded on its own and never takes the tools' room).
+        """Render ``task.plan_decomposition`` within ``cap`` characters (plus ``conversation`` and
+        ``folder``, which are bounded on their own and never take the tools' room).
 
         The fixed template is measured first; the goal is clamped so the tool block keeps a
         usable floor, and the tool block gets what is left, filled with the tools most relevant
@@ -597,7 +599,11 @@ class PlanningEngine:
             goal_text = goal_text[:head] + "\n[...]\n" + goal_text[-(goal_max - head - 7):]
         tool_budget = max(0, cap - base - len(goal_text) - _TOOL_BLOCK_FRAME_CHARS)
         # "Do the same for /orders" names no tool; what "the same" was does.
-        lines = select_tool_lines(f"{goal_text}\n{conversation}", tools, tool_budget) if tools else []
+        # An open folder ranks its own tools first, by name: a README's words say nothing about a tool.
+        ranked = f"{goal_text}\n{conversation}" + (f"\n{_FOLDER_TOOLS}" if folder else "")
+        lines = select_tool_lines(ranked, tools, tool_budget) if tools else []
+        if folder:
+            goal_text = f"{goal_text}\n\n{folder}"
         if conversation:
             goal_text = (
                 f"{goal_text}\n\n(Background: this session so far, oldest first. Use it only to understand "
@@ -664,7 +670,7 @@ class PlanningEngine:
             cap = max(cap, _WORKBENCH_PROMPT_CHARS)
         rendered = self._render_prompt(
             _goal_text(goal), available_tools, limit, cap, authoring, goal.conversation,
-            parts_left if dividing else 0,
+            parts_left if dividing else 0, goal.folder,
         )
         job = Message.user(rendered.text)
 
@@ -1031,6 +1037,7 @@ class PlanningEngine:
             constraints=plan.goal.constraints,
             priority=plan.goal.priority,
             conversation=plan.goal.conversation,
+            folder=plan.goal.folder,
             workbench=plan.goal.workbench,
         )
         if plan.goal.workbench is not None:

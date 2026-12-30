@@ -574,6 +574,26 @@ class HostAgentSandboxRunner:
         content = result.get("content") if isinstance(result, Mapping) else None
         return "" if content is None else str(content)
 
+    async def search(self, handle: SandboxHandle, under: str, text: str | None) -> tuple[list[str], bool] | None:
+        """The files under ``under``, or the lines that hold ``text`` (``path:line:the line``), and whether
+        there were more. The daemon reads them itself and runs nothing, so nothing asks.
+
+        ``None`` from a daemon older than the call. It is asked rather than read off its ``hello``: the
+        socket may be another worker's (``host_agent_relay.py``), and only the answer crosses over."""
+        session = await self._session_for(handle)
+        params: dict[str, Any] = {"task_id": handle.task_id, "path": under}
+        if text:
+            params["text"] = text
+        try:
+            result = await session.call("search", params, timeout_s=self._call_timeout_s)
+        except SandboxError as exc:
+            if "unknown method" in str(exc):
+                return None
+            raise
+        payload = result if isinstance(result, Mapping) else {}
+        lines = payload.get("lines")
+        return [str(line) for line in lines or () if isinstance(line, str)], payload.get("more") is True
+
     async def write_files(self, handle: SandboxHandle, operations: Sequence[FileWriteOp]) -> None:
         """D6: a single `write_files` RPC to the daemon (`aura_hostd/lib/src/task_handler.dart`),
         which does the pre-validate-all-then-write-all pass itself -- see the port's own docstring
@@ -818,6 +838,11 @@ class CompositeSandboxRunner:
         if reader is None:
             raise SandboxError("this sandbox cannot return a file's raw bytes")
         return await reader(handle, path)
+
+    async def search(self, handle: SandboxHandle, under: str, text: str | None) -> tuple[list[str], bool] | None:
+        """The runner's own search, or ``None`` when it has none and a caller must run a command."""
+        search = getattr(self._runner_for(handle), "search", None)
+        return None if search is None else await search(handle, under, text)
 
     async def workspace_path(self, handle: SandboxHandle) -> str:
         return await self._runner_for(handle).workspace_path(handle)
