@@ -202,10 +202,6 @@
   "@knowledgeTitle": {
     "description": "Knowledge library title"
   },
-  "memoryTitle": "Memory",
-  "@memoryTitle": {
-    "description": "Memory screen title"
-  },
   "feedbackTitle": "Feedback",
   "@feedbackTitle": {
     "description": "Feedback screen title"
@@ -283,10 +279,6 @@
   "@settingsSectionEngineer": {
     "description": "You screen section label: the Engineer agent's history and its GitHub connection"
   },
-  "settingsSectionSystem": "System",
-  "@settingsSectionSystem": {
-    "description": "You screen section label: AI engine status and on-device usage"
-  },
   "settingsSectionAbout": "About",
   "@settingsSectionAbout": {
     "description": "You screen section label"
@@ -311,50 +303,6 @@
   "@settingsServerEnvironmentSubtitle": {
     "description": "You screen row subtitle"
   },
-  "settingsDevicesSubtitle": "Desktop sign-ins and paired Engineer daemons",
-  "@settingsDevicesSubtitle": {
-    "description": "You screen row subtitle for the desktop devices page"
-  },
-  "devicesTitle": "Desktop devices",
-  "@devicesTitle": {
-    "description": "Desktop devices screen title and You row title"
-  },
-  "devicesIntro": "Every desktop app signed in to your account and every paired Engineer daemon. Revoke one to sign it out at once.",
-  "@devicesIntro": {
-    "description": "Desktop devices screen introduction"
-  },
-  "devicesEmpty": "No desktop devices",
-  "@devicesEmpty": {
-    "description": "Desktop devices empty state title"
-  },
-  "devicesEmptyMessage": "Sign in on the desktop app or pair an Engineer daemon and it will appear here.",
-  "@devicesEmptyMessage": {
-    "description": "Desktop devices empty state message"
-  },
-  "devicesLoadFailed": "Couldn't load your devices",
-  "@devicesLoadFailed": {
-    "description": "Desktop devices load error title"
-  },
-  "devicesRetry": "Try again",
-  "@devicesRetry": {
-    "description": "Desktop devices retry button"
-  },
-  "devicesUnnamed": "Unnamed device",
-  "@devicesUnnamed": {
-    "description": "Fallback device title when the device reported no name"
-  },
-  "devicesKindApp": "Desktop app",
-  "@devicesKindApp": {
-    "description": "Device kind label"
-  },
-  "devicesKindDaemon": "Engineer daemon",
-  "@devicesKindDaemon": {
-    "description": "Device kind label"
-  },
-  "devicesKindUnknown": "Device",
-  "@devicesKindUnknown": {
-    "description": "Device kind label for a device registered before kinds were recorded"
-  },
   "devicesPairedOn": "since {date}",
   "@devicesPairedOn": {
     "description": "When the device was signed in or paired",
@@ -364,58 +312,9 @@
       }
     }
   },
-  "devicesThisDevice": "this device",
-  "@devicesThisDevice": {
-    "description": "Marks the device the current session belongs to"
-  },
-  "devicesRevoke": "Revoke",
-  "@devicesRevoke": {
-    "description": "Revoke device button"
-  },
-  "devicesKeep": "Keep",
-  "@devicesKeep": {
-    "description": "Cancel button in the revoke confirmation"
-  },
-  "devicesRevokeConfirmTitle": "Revoke this device?",
-  "@devicesRevokeConfirmTitle": {
-    "description": "Revoke confirmation dialog title"
-  },
-  "devicesRevokeConfirmMessage": "{name} will be signed out immediately and will have to sign in or pair again.",
-  "@devicesRevokeConfirmMessage": {
-    "description": "Revoke confirmation dialog message",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "devicesRevoked": "Device revoked.",
-  "@devicesRevoked": {
-    "description": "Snackbar after a successful revoke"
-  },
-  "devicesRevokeFailed": "Couldn't revoke that device. Try again.",
-  "@devicesRevokeFailed": {
-    "description": "Snackbar after a failed revoke"
-  },
-  "settingsKnowledgeSubtitle": "Documents Copilot can search",
-  "@settingsKnowledgeSubtitle": {
-    "description": "You screen row subtitle"
-  },
-  "settingsMemorySubtitle": "Typed facts AURA remembers",
-  "@settingsMemorySubtitle": {
-    "description": "You screen row subtitle"
-  },
-  "settingsFeedbackSubtitle": "Corrections you’ve sent",
-  "@settingsFeedbackSubtitle": {
-    "description": "You screen row subtitle"
-  },
   "settingsEngineerTitle": "Engineer",
   "@settingsEngineerTitle": {
     "description": "You screen row title"
-  },
-  "settingsEngineerSubtitle": "Workspaces, PRs, and sandbox runs",
-  "@settingsEngineerSubtitle": {
-    "description": "You screen row subtitle"
   },
   "settingsGithubTitle": "GitHub Connection",
   "@settingsGithubTitle": {
@@ -425,24 +324,12 @@
   "@settingsGithubSubtitle": {
     "description": "You screen row subtitle"
   },
-  "settingsEngineStatusSubtitle": "Whether AURA’s server is reachable",
-  "@settingsEngineStatusSubtitle": {
-    "description": "You screen row subtitle"
-  },
   "settingsAutomationsTitle": "Automations",
   "@settingsAutomationsTitle": {
     "description": "You screen row title"
   },
   "settingsAutomationsSubtitle": "Gmail, GitHub, and Drive helpers",
   "@settingsAutomationsSubtitle": {
-    "description": "You screen row subtitle"
-  },
-  "settingsUsageTitle": "Usage on this device",
-  "@settingsUsageTitle": {
-    "description": "You screen row title"
-  },
-  "settingsUsageSubtitle": "Local latency and request counts",
-  "@settingsUsageSubtitle": {
     "description": "You screen row subtitle"
   },
   "settingsDesktopIdeTitle": "Desktop IDE",
@@ -5546,18 +5433,6 @@
       }
     }
   },
-  "memoryFilterAll": "All",
-  "@memoryFilterAll": {
-    "description": "Memory page: filter chip showing every kind of memory"
-  },
-  "memoryEmptyTitle": "No memories yet",
-  "@memoryEmptyTitle": {
-    "description": "Memory page: empty state title"
-  },
-  "memoryEmptyMessage": "Save a fact with a kind so Copilot can use it later.",
-  "@memoryEmptyMessage": {
-    "description": "Memory page: empty state message"
-  },
   "memoryForgotten": "Memory forgotten",
   "@memoryForgotten": {
     "description": "Memory page: snackbar after a memory is deleted on the server"
@@ -5578,42 +5453,6 @@
   "memoryAddTitle": "Remember this",
   "@memoryAddTitle": {
     "description": "Memory page: title of the add-memory dialog"
-  },
-  "memoryFactLabel": "Fact",
-  "@memoryFactLabel": {
-    "description": "Memory page: label of the fact field in the add-memory dialog"
-  },
-  "memorySubjectLabel": "Subject (optional)",
-  "@memorySubjectLabel": {
-    "description": "Memory page: label of the subject field in the add-memory dialog"
-  },
-  "memoryKindField": "Kind",
-  "@memoryKindField": {
-    "description": "Memory page: label of the memory-kind dropdown"
-  },
-  "memoryKindWorking": "working",
-  "@memoryKindWorking": {
-    "description": "Memory kind name (backend 'working' memory)"
-  },
-  "memoryKindEpisodic": "episodic",
-  "@memoryKindEpisodic": {
-    "description": "Memory kind name (backend 'episodic' memory)"
-  },
-  "memoryKindSemantic": "semantic",
-  "@memoryKindSemantic": {
-    "description": "Memory kind name (backend 'semantic' memory)"
-  },
-  "memoryKindEntity": "entity",
-  "@memoryKindEntity": {
-    "description": "Memory kind name (backend 'entity' memory)"
-  },
-  "memoryKindProcedural": "procedural",
-  "@memoryKindProcedural": {
-    "description": "Memory kind name (backend 'procedural' memory)"
-  },
-  "memoryKindReflection": "reflection",
-  "@memoryKindReflection": {
-    "description": "Memory kind name (backend 'reflection' memory)"
   },
   "projectsWelcomeBack": "Welcome back,",
   "@projectsWelcomeBack": {
@@ -5700,80 +5539,6 @@
   "projectsStatusOnHold": "on hold",
   "@projectsStatusOnHold": {
     "description": "Project status name ('on_hold')"
-  },
-  "analyticsTitle": "System Analytics Dashboard",
-  "@analyticsTitle": {
-    "description": "Analytics page: title"
-  },
-  "analyticsEmptyTitle": "No telemetry metrics collected yet",
-  "@analyticsEmptyTitle": {
-    "description": "Analytics page: empty state title"
-  },
-  "analyticsEmptyMessage": "Metrics will appear once you stream prompts.",
-  "@analyticsEmptyMessage": {
-    "description": "Analytics page: empty state message"
-  },
-  "analyticsTotalRequests": "Total Requests",
-  "@analyticsTotalRequests": {
-    "description": "Analytics page: KPI card title"
-  },
-  "analyticsAvgLatency": "Avg Latency",
-  "@analyticsAvgLatency": {
-    "description": "Analytics page: KPI card title"
-  },
-  "analyticsFailovers": "Failovers",
-  "@analyticsFailovers": {
-    "description": "Analytics page: KPI card title (requests that fell back to another path)"
-  },
-  "analyticsErrorsLogged": "Errors Logged",
-  "@analyticsErrorsLogged": {
-    "description": "Analytics page: KPI card title"
-  },
-  "analyticsLatencyHistory": "Latency History (Last 10 Request Streams)",
-  "@analyticsLatencyHistory": {
-    "description": "Analytics page: latency chart title"
-  },
-  "analyticsInsufficientData": "Insufficient data",
-  "@analyticsInsufficientData": {
-    "description": "Analytics page: shown in a chart with no data points"
-  },
-  "analyticsInferencePaths": "Inference Path Distribution",
-  "@analyticsInferencePaths": {
-    "description": "Analytics page: inference path pie chart title"
-  },
-  "analyticsNoInferenceData": "No inference data",
-  "@analyticsNoInferenceData": {
-    "description": "Analytics page: shown when the inference pie chart is empty"
-  },
-  "analyticsFailoverStats": "API Failover Statistics",
-  "@analyticsFailoverStats": {
-    "description": "Analytics page: failover pie chart title"
-  },
-  "analyticsNoFailoverEvents": "No failover events",
-  "@analyticsNoFailoverEvents": {
-    "description": "Analytics page: shown when the failover chart is empty"
-  },
-  "analyticsSuccessCount": "Success ({count})",
-  "@analyticsSuccessCount": {
-    "description": "Analytics page: pie chart slice label",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "analyticsFailoversCount": "Failovers ({count})",
-  "@analyticsFailoversCount": {
-    "description": "Analytics page: pie chart slice label",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "analyticsLatestLogs": "Latest Telemetry Logs",
-  "@analyticsLatestLogs": {
-    "description": "Analytics page: recent telemetry list title"
   },
   "lifeHubFilterAll": "All",
   "@lifeHubFilterAll": {
@@ -6352,7 +6117,7 @@
   "@engineerConsentBodyIncludes": {
     "description": "Engineer consent notice, version 2026-11-17 (kEngineerConsentNoticeVersion). Owner-reviewed wording: change it only together with that constant and the backend's CURRENT_NOTICE_VERSION. Paragraph 2. The Arabic text of this notice (app_ar.arb) is a draft that awaits the owner's review (O-03) before it is relied on as the notice an Arabic-speaking user agreed to."
   },
-  "engineerConsentBodyChoice": "Nothing is sent until you agree. You can withdraw in Settings → Engineer at any time; the Engineer then stops until you agree again. Other AURA features are not affected.",
+  "engineerConsentBodyChoice": "Nothing is sent until you agree. You can withdraw in Settings → Permissions at any time; the Engineer then stops until you agree again. Other AURA features are not affected.",
   "@engineerConsentBodyChoice": {
     "description": "Engineer consent notice, version 2026-11-17 (kEngineerConsentNoticeVersion). Owner-reviewed wording: change it only together with that constant and the backend's CURRENT_NOTICE_VERSION. Paragraph 3. The Arabic text of this notice (app_ar.arb) is a draft that awaits the owner's review (O-03) before it is relied on as the notice an Arabic-speaking user agreed to."
   },
@@ -6989,15 +6754,6 @@
   "@planTitle": {
     "description": "Plan page title"
   },
-  "planCurrent": "Plan: {plan}",
-  "@planCurrent": {
-    "description": "Current plan line",
-    "placeholders": {
-      "plan": {
-        "type": "String"
-      }
-    }
-  },
   "planMessages": "Messages this month: {used} of {allowed}",
   "@planMessages": {
     "description": "Usage line",
@@ -7018,26 +6774,6 @@
         "type": "String"
       }
     }
-  },
-  "planStorage": "Knowledge storage: {used} of {allowed}",
-  "@planStorage": {
-    "description": "Storage usage",
-    "placeholders": {
-      "used": {
-        "type": "String"
-      },
-      "allowed": {
-        "type": "String"
-      }
-    }
-  },
-  "planEngineerIncluded": "Engineer agent included",
-  "@planEngineerIncluded": {
-    "description": "Plan feature"
-  },
-  "planEngineerNotIncluded": "Engineer agent: Pro and Team plans",
-  "@planEngineerNotIncluded": {
-    "description": "Plan feature not included"
   },
   "planSeats": "Seats: {seats}",
   "@planSeats": {
@@ -7179,10 +6915,6 @@
   "planOwnerOnly": "Only the workspace owner can change the plan.",
   "@planOwnerOnly": {
     "description": "Shown to non-owners"
-  },
-  "planBillingOff": "Upgrades are not available yet.",
-  "@planBillingOff": {
-    "description": "Billing is off on this server"
   },
   "planCancel": "Cancel subscription",
   "@planCancel": {
@@ -7817,59 +7549,6 @@
       }
     }
   },
-  "usageTitle": "Usage and cost",
-  "@usageTitle": {
-    "description": "Usage screen title"
-  },
-  "usagePeriodDay": "24 hours",
-  "@usagePeriodDay": {
-    "description": "Usage period switch"
-  },
-  "usagePeriodWeek": "7 days",
-  "@usagePeriodWeek": {
-    "description": "Usage period switch"
-  },
-  "usagePeriodMonth": "30 days",
-  "@usagePeriodMonth": {
-    "description": "Usage period switch"
-  },
-  "usageGroupDay": "By day",
-  "@usageGroupDay": {
-    "description": "Usage group-by switch"
-  },
-  "usageGroupAgent": "By agent",
-  "@usageGroupAgent": {
-    "description": "Usage group-by switch"
-  },
-  "usageGroupTask": "By task",
-  "@usageGroupTask": {
-    "description": "Usage group-by switch"
-  },
-  "usageTotalTurns": "Turns",
-  "@usageTotalTurns": {
-    "description": "Usage total label"
-  },
-  "usageTotalTokensIn": "Tokens in",
-  "@usageTotalTokensIn": {
-    "description": "Usage total label"
-  },
-  "usageTotalTokensOut": "Tokens out",
-  "@usageTotalTokensOut": {
-    "description": "Usage total label"
-  },
-  "usageTotalCost": "Cost",
-  "@usageTotalCost": {
-    "description": "Usage total label"
-  },
-  "usageFailedTurns": "{count} failed",
-  "@usageFailedTurns": {
-    "description": "Usage: failed turns in a row",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "usageCostValue": "{amount} USD",
   "@usageCostValue": {
     "description": "Usage: a cost in US dollars",
@@ -7878,50 +7557,6 @@
         "type": "String"
       }
     }
-  },
-  "usageTruncated": "Totals may be incomplete: the server keeps only the most recent turns.",
-  "@usageTruncated": {
-    "description": "Usage: truncated window note"
-  },
-  "usageDisabled": "Usage is not recorded on this server.",
-  "@usageDisabled": {
-    "description": "Usage: recording is off"
-  },
-  "usageNoData": "Nothing recorded in this period",
-  "@usageNoData": {
-    "description": "Usage: empty"
-  },
-  "usageNoTask": "No task",
-  "@usageNoTask": {
-    "description": "Usage: group label for turns outside a task"
-  },
-  "usageBreakdown": "Breakdown",
-  "@usageBreakdown": {
-    "description": "Usage: bars section header"
-  },
-  "usageRecentTurns": "Recent turns",
-  "@usageRecentTurns": {
-    "description": "Usage: recent turns header"
-  },
-  "usageTurnLine": "{tokens} tokens, {seconds} s",
-  "@usageTurnLine": {
-    "description": "Usage: one turn line",
-    "placeholders": {
-      "tokens": {
-        "type": "int"
-      },
-      "seconds": {
-        "type": "String"
-      }
-    }
-  },
-  "usageTurnFailed": "Failed",
-  "@usageTurnFailed": {
-    "description": "Usage: turn failed label"
-  },
-  "usageTurnCached": "Cached",
-  "@usageTurnCached": {
-    "description": "Usage: turn answered from cache"
   },
   "hostdCodeProtectedGitInternals": "Writing inside .git (HEAD, the index, refs, objects) is never allowed: it can corrupt the repository. Use Git commands instead.",
   "@hostdCodeProtectedGitInternals": {
@@ -8353,13 +7988,7 @@
     }
   },
   "accountDetailsTitle": "Your details",
-  "accountRoleLabel": "Role: {role}",
-  "@accountRoleLabel": {"placeholders": {"role": {"type": "String"}}},
   "accountDisplayNameLabel": "Display name",
-  "accountLanguageLabel": "Language",
-  "accountTimezoneLabel": "Time zone",
-  "accountTimezoneHint": "For example Africa/Cairo",
-  "accountInvalidTimezone": "That is not a time zone name. Use one like Africa/Cairo.",
   "accountSave": "Save",
   "accountSaved": "Your details are saved.",
   "accountChangePassword": "Change password",
@@ -8395,19 +8024,7 @@
   "modelThirdParty": "Hosted by a third party",
   "modelUnavailable": "Not answering right now",
   "modelTrainsOnPrompts": "May train on prompts",
-  "usageServerTitle": "Your plan this month",
   "usageNotMetered": "Your account has no usage limits.",
-  "usagePlan": "Plan: {plan}",
-  "@usagePlan": {"placeholders": {"plan": {"type": "String"}}},
-  "usageMessages": "Messages: {used} of {allowed}",
-  "@usageMessages": {"placeholders": {"used": {"type": "int"}, "allowed": {"type": "int"}}},
-  "usageStorage": "Storage: {used} of {allowed}",
-  "@usageStorage": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
-  "usageTokens": "{tokens} tokens over {turns} replies this month",
-  "@usageTokens": {"placeholders": {"tokens": {"type": "int"}, "turns": {"type": "int"}}},
-  "usageResets": "Resets on {date}",
-  "@usageResets": {"placeholders": {"date": {"type": "String"}}},
-  "usageHistoryTitle": "Messages by month",
   "accountDataTitle": "Your data",
   "accountDataExplainer": "Download what this server keeps about you: your custom agents, settings, notifications, approvals, memories and the titles of your documents. Chat history is encrypted on your devices and is not in the file.",
   "accountDataDownload": "Download my data",
@@ -8439,7 +8056,6 @@
   "lessonExpires": "Discarded on {date} unless you approve it.",
   "@lessonExpires": {"placeholders": {"date": {"type": "String"}}},
   "customAgentsTitle": "Custom agents",
-  "settingsCustomAgentsSubtitle": "Your own versions of the assistants",
   "customAgentsExplainer": "Your own versions of AURA's assistants: a name, an extra instruction, and how far they may go. Each one runs on a built-in assistant and can only narrow it. Pick one in chat like any other assistant.",
   "customAgentsEmpty": "You have no custom agents yet.",
   "customAgentNew": "New agent",
@@ -9167,8 +8783,6 @@
   "planTokensYouReached": "You have used your tokens for this month.",
   "planTokensMemberReached": "Has used this month's tokens.",
   "planTokensOnlyYours": "Owners and admins see every member's usage.",
-  "usagePlanTokens": "Tokens: {used} of {allowed}",
-  "@usagePlanTokens": {"placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
   "engineeringGithubWaiting": "Finish connecting in your browser. This page updates when you come back.",
   "engineeringGithubCheckNow": "Check now",
   "ideSettingsTitle": "Settings",
@@ -9569,7 +9183,7 @@
   "@chatFormulaWaiting": {"description": "Chat, screen reader only: the block that stands for a formula whose end has not arrived yet"},
   "ideRemotePairTile": "Pair a phone",
   "@ideRemotePairTile": {"description": "Settings > Remote Control: opens the pairing key dialog"},
-  "ideRemoteIntro": "Control this computer from your phone. On the phone open Code, tap the computer line at the top, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.",
+  "ideRemoteIntro": "Control this computer from your phone. On the phone open Settings, then Computers, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.",
   "@ideRemoteIntro": {"description": "Remote Control dialog: how to pair"},
   "ideRemoteTerminalTitle": "Allow terminal commands from phone",
   "@ideRemoteTerminalTitle": {"description": "Settings > Remote Control: switch, off by default"},
@@ -9641,14 +9255,6 @@
   "@engineerNotifUnsupported": {"description": "Phone Engineer tab"},
   "engineerNotifSaveFailed": "Could not save your settings. Try again.",
   "@engineerNotifSaveFailed": {"description": "Phone Engineer tab"},
-  "engineerRcTitle": "Remote Control",
-  "@engineerRcTitle": {"description": "Phone Engineer tab"},
-  "engineerRcDesktops": "Connected desktops",
-  "@engineerRcDesktops": {"description": "Phone Engineer tab"},
-  "engineerRcNone": "No desktop is paired",
-  "@engineerRcNone": {"description": "Phone Engineer tab"},
-  "engineerRcNoneMessage": "Open AURA AI IDE on your computer and sign in with this account. It shows up here once it is paired.",
-  "@engineerRcNoneMessage": {"description": "Phone Engineer tab"},
   "engineerRcOnline": "Online",
   "@engineerRcOnline": {"description": "Phone Engineer tab"},
   "engineerRcOffline": "Offline",
@@ -9657,20 +9263,10 @@
   "@engineerRcLastSeen": {"description": "Phone Engineer tab", "placeholders": {"when": {"type": "String"}}},
   "engineerRcNeverSeen": "Not seen yet",
   "@engineerRcNeverSeen": {"description": "Phone Engineer tab"},
-  "engineerRcRemoteOn": "Remote Control is on",
-  "@engineerRcRemoteOn": {"description": "Phone Engineer tab"},
   "engineerRcRemoteOff": "Remote Control is off at the computer",
   "@engineerRcRemoteOff": {"description": "Phone Engineer tab"},
   "engineerRcSilent": "A computer is connected but is not answering right now.",
   "@engineerRcSilent": {"description": "Phone Engineer tab: the daemon holds a connection but did not answer the server's status call (GET /host/status reachable=false)"},
-  "engineerRcDisconnect": "Disconnect",
-  "@engineerRcDisconnect": {"description": "Phone Engineer tab"},
-  "engineerRcDisconnectTitle": "Disconnect {name}?",
-  "@engineerRcDisconnectTitle": {"description": "Phone Engineer tab", "placeholders": {"name": {"type": "String"}}},
-  "engineerRcDisconnectBody": "The computer has to be paired again before the Engineer can use it.",
-  "@engineerRcDisconnectBody": {"description": "Phone Engineer tab"},
-  "engineerRcDisconnected": "Disconnected",
-  "@engineerRcDisconnected": {"description": "Phone Engineer tab"},
   "engineerRcOldServer": "This server cannot list your computers yet.",
   "@engineerRcOldServer": {"description": "Phone Engineer tab"},
   "engineerRcUnnamed": "Unnamed computer",
@@ -9701,17 +9297,17 @@
   "@ideRemoteIdleNote": {"description": "Remote Control: what idle disconnect means"},
   "engineerRcPair": "Pair a desktop",
   "@engineerRcPair": {"description": "Phone Engineer tab"},
-  "engineerRcKeyHelp": "At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.",
+  "engineerRcKeyHelp": "At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type the code.",
   "@engineerRcKeyHelp": {"description": "Phone Engineer tab"},
   "engineerRcKeyExpires": "Works once, for 10 minutes.",
   "@engineerRcKeyExpires": {"description": "Phone Engineer tab"},
   "engineerRcKeyLinked": "{name} is connected",
   "@engineerRcKeyLinked": {"description": "Phone Engineer tab", "placeholders": {"name": {"type": "String"}}},
-  "engineerRcKeyExpired": "The key expired. Make a new one.",
+  "engineerRcKeyExpired": "The code expired. Make a new one.",
   "@engineerRcKeyExpired": {"description": "Phone Engineer tab"},
-  "engineerRcKeyFailed": "Could not make a key. Try again.",
+  "engineerRcKeyFailed": "Could not make a code. Try again.",
   "@engineerRcKeyFailed": {"description": "Phone Engineer tab"},
-  "engineerRcKeyNew": "New key",
+  "engineerRcKeyNew": "New code",
   "@engineerRcKeyNew": {"description": "Phone Engineer tab"},
   "engineerRcIdle": "Disconnected after inactivity",
   "@engineerRcIdle": {"description": "Phone Engineer tab"},
@@ -10729,7 +10325,6 @@
   "skillProposalDismiss": "Dismiss",
   "skillApprovedForNextTime": "Approved. AURA will use it the next time a request fits.",
   "skillsTitle": "Skills",
-  "settingsSkillsSubtitle": "How AURA handles each kind of request",
   "skillsExplainer": "AURA matches each request to a skill and shows the one it used as a step. AURA's own skills are always there. A skill found online is added only after you approve it.",
   "skillsOnlineSearchOn": "When no skill fits, AURA looks in the sources your server's owner listed.",
   "skillsMatchingOff": "Skill matching is turned off on this server.",
@@ -10772,8 +10367,6 @@
   "@codeProjectUpdated": {"description": "Phone Code screens (navy redesign)", "placeholders": {"when": {"type": "String"}}},
   "codeSearchProjects": "Search projects",
   "@codeSearchProjects": {"description": "Phone Code screens (navy redesign)"},
-  "codePairNewDesktop": "Pair a new desktop",
-  "@codePairNewDesktop": {"description": "Phone Code screens (navy redesign)"},
   "codePairRefused": "The server did not accept this pairing code. Start pairing again to get a new one.",
   "@codePairRefused": {"description": "Phone Code screens (navy redesign)"},
   "codeNotifSessionsSection": "Code sessions",
@@ -10836,8 +10429,6 @@
   "@sideMenuTasks": {"description": "Side menu, the wide-window rail's shortcuts, Settings and the command palette: the Tasks page (tasks Copilot saved, owner decision F-8)"},
   "tasksViewTasks": "View tasks",
   "@tasksViewTasks": {"description": "Snackbar action after a task was saved (a Copilot suggestion or a GitHub import): opens the Tasks page"},
-  "settingsTasksSubtitle": "Your to-dos, including the ones Copilot saves",
-  "@settingsTasksSubtitle": {"description": "Settings: subtitle of the Tasks row"},
   "settingsSectionLegal": "Legal",
   "@settingsSectionLegal": {"description": "Settings section heading for the terms of service, privacy policy and refund policy links"},
   "legalLinkOpenFailed": "The page could not be opened. Check your browser and try again.",
@@ -10858,8 +10449,6 @@
       }
     }
   },
-  "memoryAddTooltip": "Add a memory",
-  "@memoryAddTooltip": {"description": "Memory page: tooltip and screen-reader name of the add (+) button"},
   "voiceLiveMicDenied": "Live voice needs the microphone. Allow it for AURA in your phone's settings, then tap Retry.",
   "@voiceLiveMicDenied": {"description": "Live voice: the session ended because the microphone permission was refused (MOB-8)"},
   "voiceLiveStartFailed": "Live voice couldn't start. Check your connection and try again.",
@@ -10966,10 +10555,6 @@
   "@inboxDecideWhereAsked": {"description": "Inbox: approvals are decided on their own card in the chat or session, not here"},
   "inboxOpen": "Open",
   "@inboxOpen": {"description": "Inbox: button that opens the chat, session or build an item is about"},
-  "inboxApprovalHistory": "Approval history",
-  "@inboxApprovalHistory": {"description": "Inbox: row that opens the record of past approvals"},
-  "inboxApprovalHistorySubtitle": "What AURA asked to do and what was decided",
-  "@inboxApprovalHistorySubtitle": {"description": "Inbox: subtitle of the approval history row"},
   "inboxMarkAllRead": "Mark all as read",
   "@inboxMarkAllRead": {"description": "Inbox: app bar action that marks every update read"},
   "inboxNotificationSettings": "Notification settings",
@@ -11002,28 +10587,10 @@
   "@codeActivityChanges": {"description": "Code Activity filter: pull requests, branches, commits and commands the Engineer made"},
   "codeActivityBackground": "Background",
   "@codeActivityBackground": {"description": "Code Activity filter: background subtasks"},
-  "settingsAccountSubtitle": "Profile, sign-in, permissions, delete account",
-  "@settingsAccountSubtitle": {"description": "Settings: what the Account group holds"},
-  "settingsGroupWorkspace": "Workspace and plan",
-  "@settingsGroupWorkspace": {"description": "Settings group: workspace, team, plan and usage"},
-  "settingsGroupWorkspaceSubtitle": "Team, team chats, plan, usage",
-  "@settingsGroupWorkspaceSubtitle": {"description": "Settings: what the Workspace and plan group holds"},
-  "settingsGroupConnections": "Connections",
-  "@settingsGroupConnections": {"description": "Settings group: computers, GitHub, automations and the server"},
-  "settingsGroupConnectionsSubtitle": "Computers, GitHub, Gmail, Drive, server",
-  "@settingsGroupConnectionsSubtitle": {"description": "Settings: what the Connections group holds"},
-  "settingsGroupCodeSubtitle": "Engineer preferences, notification hours",
-  "@settingsGroupCodeSubtitle": {"description": "Settings: what the Code group holds"},
-  "settingsGroupAppearanceSubtitle": "Theme and language",
-  "@settingsGroupAppearanceSubtitle": {"description": "Settings: what Appearance holds"},
-  "settingsGroupHelp": "Help and legal",
+  "settingsGroupHelp": "Help",
   "@settingsGroupHelp": {"description": "Settings group: feedback, AURA status and the legal pages"},
-  "settingsGroupHelpSubtitle": "Feedback, AURA status, version, terms, privacy",
+  "settingsGroupHelpSubtitle": "Contact us, updates, privacy",
   "@settingsGroupHelpSubtitle": {"description": "Settings: what the Help and legal group holds"},
-  "settingsCodeNotifications": "Notifications and quiet hours",
-  "@settingsCodeNotifications": {"description": "Settings Code group: the Code alerts and their quiet hours"},
-  "settingsCodeUsageTitle": "Code usage",
-  "@settingsCodeUsageTitle": {"description": "Settings Workspace and plan group: what Code used this period"},
   "ideActivityAgent": "Agent",
   "@ideActivityAgent": {"description": "Desktop IDE activity bar: the Agent item, which opens the Agent panel (chats, tasks and approvals)"},
   "ideActivityAgentBadge": "Agent, {count, plural, =1{1 needs you} other{{count} need you}}",
@@ -11354,16 +10921,6 @@
   "@chatContextWarningBody": {"description": "Context warning above the message box: what being full means"},
   "chatContextDraftAdds": "Your draft adds about {tokens} tokens.",
   "@chatContextDraftAdds": {"description": "Context warning: a rough count of what the typed message adds; tokens is a short count like 1.2k", "placeholders": {"tokens": {"type": "String"}}},
-  "usageWindowHour": "This hour",
-  "@usageWindowHour": {"description": "Account usage: the current clock hour's allowance"},
-  "usageWindowDay": "Today",
-  "@usageWindowDay": {"description": "Account usage: today's allowance"},
-  "usageWindowMonth": "This month",
-  "@usageWindowMonth": {"description": "Account usage: this month's allowance"},
-  "usageWindowRefills": "Refills at {time}",
-  "@usageWindowRefills": {"description": "Account usage: when an hour's or a day's allowance comes back; time is a local clock time", "placeholders": {"time": {"type": "String"}}},
-  "usageHourShareNote": "One hour can use up to {hour} of today's {day} messages. What an hour leaves unused stays in today's total.",
-  "@usageHourShareNote": {"description": "Account usage: how the hourly limit relates to the day", "placeholders": {"hour": {"type": "int"}, "day": {"type": "int"}}},
   "failurePlanLimitAtTime": "at {time}",
   "@failurePlanLimitAtTime": {"description": "When used messages/tokens come back within the day: 'They come back at 3:00 PM.'", "placeholders": {"time": {"type": "String"}}},
   "failureMessagesHourTitle": "You've used this hour's messages",
@@ -11428,21 +10985,21 @@
   "@chatAboutActionsTitle": {"description": "About this answer sheet: title of the untrusted content line"},
   "chatAboutReducedShort": "Reduced mode",
   "@chatAboutReducedShort": {"description": "About this answer row and sheet: the turn ran in a reduced mode for a reason with no line of its own"},
-  "permModeAsk": "Ask first",
+  "permModeAsk": "Asks first",
   "@permModeAsk": {"description": "Permission mode name: today's behaviour, asks before anything held"},
-  "permModePlan": "Approve the plan",
+  "permModePlan": "Shows a plan",
   "@permModePlan": {"description": "Permission mode name: approve the plan once, its steps run"},
-  "permModeEdits": "Accept edits",
+  "permModeEdits": "Edits files freely",
   "@permModeEdits": {"description": "Permission mode name: file edits in the workspace run without asking"},
-  "permModeAuto": "Auto",
+  "permModeAuto": "Works on its own",
   "@permModeAuto": {"description": "Permission mode name: everything runs except deny/ask rules and the always-asks list"},
-  "permModeAskDesc": "Asks before anything that needs your OK",
+  "permModeAskDesc": "Before anything that needs your OK",
   "@permModeAskDesc": {"description": "Mode sheet: one-line description of Ask first"},
-  "permModePlanDesc": "You approve the plan once, the steps run",
+  "permModePlanDesc": "You approve it once, then it works",
   "@permModePlanDesc": {"description": "Mode sheet: one-line description of Approve the plan"},
-  "permModeEditsDesc": "File edits in this workspace run without asking",
+  "permModeEditsDesc": "Still asks for everything else",
   "@permModeEditsDesc": {"description": "Mode sheet: one-line description of Accept edits"},
-  "permModeAutoDesc": "Runs everything except what always asks",
+  "permModeAutoDesc": "Except for what always asks",
   "@permModeAutoDesc": {"description": "Mode sheet: one-line description of Auto"},
   "permModeSheetTitle": "Permission mode",
   "@permModeSheetTitle": {"description": "Mode sheet title, opened from the chip beside the message box"},
@@ -11510,21 +11067,15 @@
   "@permTitle": {"description": "Settings page title"},
   "permTileSubtitle": "Modes, saved rules and what ran",
   "@permTileSubtitle": {"description": "Settings row subtitle"},
-  "permDefaultMode": "Default mode",
-  "@permDefaultMode": {"description": "Settings: default mode heading"},
-  "permDefaultModeIntro": "New chats start in this mode. Each chat can change it from the chip beside the message box.",
-  "@permDefaultModeIntro": {"description": "Settings: default mode explanation"},
   "permDefaultModeSaved": "Default mode saved",
   "@permDefaultModeSaved": {"description": "Snackbar"},
-  "permRulesTitle": "Rules",
-  "@permRulesTitle": {"description": "Settings: rules heading"},
-  "permAllowHeader": "Allow",
+  "permAllowHeader": "You always allow",
   "@permAllowHeader": {"description": "Settings: allow rules group"},
-  "permAskHeader": "Ask",
+  "permAskHeader": "Asks every time",
   "@permAskHeader": {"description": "Settings: ask rules group"},
-  "permDenyHeader": "Deny",
+  "permDenyHeader": "Never allowed",
   "@permDenyHeader": {"description": "Settings: deny rules group"},
-  "permNoRules": "No rules yet. Answer an approval with Allow for this chat, or add one here.",
+  "permNoRules": "Nothing yet. When AURA asks, you can choose Always allow.",
   "@permNoRules": {"description": "Settings: no rules"},
   "permScopeChat": "This chat",
   "@permScopeChat": {"description": "Rule scope badge"},
@@ -11532,13 +11083,13 @@
   "@permScopeAlways": {"description": "Rule scope badge"},
   "permScopeScheduled": "Scheduled runs",
   "@permScopeScheduled": {"description": "Rule scope badge: ADR-077 pre-approval"},
-  "permRevoke": "Revoke",
+  "permRevoke": "Remove",
   "@permRevoke": {"description": "Settings: revoke a rule"},
-  "permRevokeTitle": "Revoke this rule?",
+  "permRevokeTitle": "Remove this rule?",
   "@permRevokeTitle": {"description": "Revoke confirm dialog title"},
   "permRevokeBody": "AURA will ask again for {rule} from the next call.",
   "@permRevokeBody": {"description": "Revoke confirm dialog body", "placeholders": {"rule": {"type": "String"}}},
-  "permRevoked": "Rule revoked",
+  "permRevoked": "Rule removed",
   "@permRevoked": {"description": "Snackbar"},
   "permAddRule": "Add rule",
   "@permAddRule": {"description": "Settings: add a rule"},
@@ -11869,8 +11420,6 @@
   "@planNoticeTokensMonth": {"description": "As planNoticeTokensHour, for the month", "placeholders": {"percent": {"type": "int"}}},
   "planNoticeBack": "More come back {when}.",
   "@planNoticeBack": {"description": "Under the near-limit line; {when} is failurePlanLimitAtTime or failurePlanLimitOnDate", "placeholders": {"when": {"type": "String"}}},
-  "usageCodingTokens": "Coding tokens: {used} of {allowed}",
-  "@usageCodingTokens": {"description": "Account usage: this month's Engineer tokens where the plan counts them apart from chat", "placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
   "codeSteerNow": "Send now",
   "@codeSteerNow": {"description": "Button while AURA works: hands the typed message to the running turn"},
   "codeSteerAfter": "After this turn",
@@ -12119,5 +11668,151 @@
   "chatMoreContext": "Context: {percent}% full",
   "@chatMoreContext": {"description": "The three dots of a chat: opens what fills its context", "placeholders": {"percent": {"type": "int"}}},
   "chatMoreFiles": "Files in this chat ({count})",
-  "@chatMoreFiles": {"description": "The three dots of a chat: opens the files it holds", "placeholders": {"count": {"type": "int"}}}
+  "@chatMoreFiles": {"description": "The three dots of a chat: opens the files it holds", "placeholders": {"count": {"type": "int"}}},
+  "settingsPersonalizationTitle": "Personalization",
+  "@settingsPersonalizationTitle": {"description": "Settings row and page: memory and skills"},
+  "settingsPersonalizationSubtitle": "Memory, skills",
+  "@settingsPersonalizationSubtitle": {"description": "Under the Personalization row in Settings"},
+  "settingsAppearanceLanguageTitle": "Appearance and language",
+  "@settingsAppearanceLanguageTitle": {"description": "Settings row and page: theme and language"},
+  "settingsPermissionsSubtitle": "When AURA asks first",
+  "@settingsPermissionsSubtitle": {"description": "Under the Permissions row in Settings"},
+  "settingsAppsTitle": "Connected apps",
+  "@settingsAppsTitle": {"description": "Settings row and page: computers and GitHub"},
+  "settingsAppsSubtitle": "Computers, GitHub",
+  "@settingsAppsSubtitle": {"description": "Under the Connected apps row in Settings"},
+  "settingsContactUs": "Contact us",
+  "@settingsContactUs": {"description": "Help row: opens the page that says how to reach the people behind AURA"},
+  "settingsTeamTitle": "Team",
+  "@settingsTeamTitle": {"description": "Settings row: the workspace the app is in, shown to people who have a team"},
+  "personalizationUseMemory": "Use my memory",
+  "@personalizationUseMemory": {"description": "Personalization: the lasting memory switch"},
+  "personalizationUseMemoryHint": "In every chat, unless you turn it off there",
+  "@personalizationUseMemoryHint": {"description": "Under the lasting memory switch"},
+  "personalizationRemembers": "What AURA remembers",
+  "@personalizationRemembers": {"description": "Personalization: heading of the memory list"},
+  "personalizationEmpty": "Nothing yet. AURA keeps what matters as you chat, or you can add it.",
+  "@personalizationEmpty": {"description": "Personalization: the memory list is empty"},
+  "personalizationAdd": "Add something",
+  "@personalizationAdd": {"description": "Personalization: adds a memory"},
+  "personalizationAddHint": "For example: I prefer short answers",
+  "@personalizationAddHint": {"description": "Personalization: hint in the field for a new memory"},
+  "personalizationEdit": "Edit",
+  "@personalizationEdit": {"description": "Personalization: menu of one memory"},
+  "personalizationRemove": "Remove",
+  "@personalizationRemove": {"description": "Personalization: menu of one memory"},
+  "personalizationMore": "Edit or remove",
+  "@personalizationMore": {"description": "Personalization: name of a memory's menu button"},
+  "personalizationEditTitle": "Edit what AURA remembers",
+  "@personalizationEditTitle": {"description": "Personalization: title of the edit dialog"},
+  "personalizationSkills": "Skills AURA can use",
+  "@personalizationSkills": {"description": "Personalization: opens the skills page"},
+  "personalizationSkillsWaiting": "{count, plural, =1{1 waits for your OK} other{{count} wait for your OK}}",
+  "@personalizationSkillsWaiting": {"description": "Personalization: skills found online that the person has not answered", "placeholders": {"count": {"type": "int"}}},
+  "personalizationClear": "Clear all memory",
+  "@personalizationClear": {"description": "Personalization: forgets every memory"},
+  "personalizationClearTitle": "Clear all memory?",
+  "@personalizationClearTitle": {"description": "Title of the confirmation"},
+  "personalizationClearBody": "AURA forgets everything it remembers about you, in every chat. This can't be undone.",
+  "@personalizationClearBody": {"description": "Body of the confirmation"},
+  "personalizationCleared": "AURA forgot everything.",
+  "@personalizationCleared": {"description": "After clearing all memory"},
+  "personalizationClearedLater": "Cleared here. AURA's server finishes the next time it can be reached.",
+  "@personalizationClearedLater": {"description": "After clearing all memory while the server did not confirm every delete"},
+  "permInNewChats": "In new chats, AURA",
+  "@permInNewChats": {"description": "Permissions: heading of the four modes; each mode finishes the sentence"},
+  "permHistory": "What you allowed and refused",
+  "@permHistory": {"description": "Permissions: opens the list of approvals"},
+  "permAdvanced": "Advanced",
+  "@permAdvanced": {"description": "Permissions: folded section with rule patterns"},
+  "permAdvancedHint": "Add a rule, what always asks, and what ran",
+  "@permAdvancedHint": {"description": "Under the folded Advanced section"},
+  "permSharing": "Sharing your code",
+  "@permSharing": {"description": "Permissions: heading of the agreements about code"},
+  "permUntil": "Until {date}",
+  "@permUntil": {"description": "Permissions: when an always-allow rule ends", "placeholders": {"date": {"type": "String"}}},
+  "computersTitle": "Computers",
+  "@computersTitle": {"description": "The page that lists the person's computers"},
+  "computersSubtitle": "Phone control and sign-ins",
+  "@computersSubtitle": {"description": "Under the Computers row in Connected apps"},
+  "computersControlled": "You can start and steer code sessions there.",
+  "@computersControlled": {"description": "A computer the phone may control"},
+  "computersStop": "Stop phone control",
+  "@computersStop": {"description": "Ends remote control of a computer"},
+  "computersStopTitle": "Stop controlling {name}?",
+  "@computersStopTitle": {"description": "Title of the confirmation", "placeholders": {"name": {"type": "String"}}},
+  "computersStopBody": "Your phone and the web can't start or steer code sessions there until you add it again. It stays signed in.",
+  "@computersStopBody": {"description": "Body of the confirmation"},
+  "computersStopped": "Phone control stopped.",
+  "@computersStopped": {"description": "After ending remote control of a computer"},
+  "computersSignOut": "Sign it out",
+  "@computersSignOut": {"description": "Signs a computer out of AURA"},
+  "computersSignOutTitle": "Sign {name} out?",
+  "@computersSignOutTitle": {"description": "Title of the confirmation", "placeholders": {"name": {"type": "String"}}},
+  "computersSignOutBody": "AURA is signed out on that computer at once, and phone control stops. Use it for a computer you lost or no longer have.",
+  "@computersSignOutBody": {"description": "Body of the confirmation"},
+  "computersSignedOut": "{name} is signed out.",
+  "@computersSignedOut": {"description": "After signing a computer out", "placeholders": {"name": {"type": "String"}}},
+  "computersSignOutFailed": "Couldn't sign it out. Try again.",
+  "@computersSignOutFailed": {"description": "Signing a computer out failed"},
+  "computersOther": "Also signed in",
+  "@computersOther": {"description": "Heading of sign-ins that no computer above is known to hold"},
+  "computersOtherHint": "A computer moves up to the list when AURA is opened on it.",
+  "@computersOtherHint": {"description": "Under that heading"},
+  "computersKindApp": "AURA for Windows",
+  "@computersKindApp": {"description": "A sign-in of the desktop app"},
+  "computersKindHelper": "AURA's helper for files and commands",
+  "@computersKindHelper": {"description": "A sign-in of the background program"},
+  "computersSignInsFailed": "Couldn't load where you are signed in. Pull down to try again.",
+  "@computersSignInsFailed": {"description": "The computers loaded and the sign-ins did not"},
+  "computersNone": "No computer yet",
+  "@computersNone": {"description": "The list is empty"},
+  "computersNoneHint": "Add one below to run code sessions on it from here.",
+  "@computersNoneHint": {"description": "Under the empty list"},
+  "computersAdd": "Add a computer",
+  "@computersAdd": {"description": "Heading of the steps"},
+  "computersStepInstall": "1. Install AURA for Windows",
+  "@computersStepInstall": {"description": "Step 1"},
+  "computersStepInstallHint": "Copy the link, open it there and sign in",
+  "@computersStepInstallHint": {"description": "Under step 1"},
+  "computersCopyLink": "Copy the link",
+  "@computersCopyLink": {"description": "Name of the copy button in step 1"},
+  "computersStepPair": "2. Pair it with a code",
+  "@computersStepPair": {"description": "Step 2"},
+  "computersStepAllow": "3. Allow phone control and share a folder",
+  "@computersStepAllow": {"description": "Step 3"},
+  "computersStepAllowHint": "On the computer: Settings, then Remote Control",
+  "@computersStepAllowHint": {"description": "Under step 3"},
+  "planUsageHour": "Messages this hour: {used} of {allowed}",
+  "@planUsageHour": {"description": "Plan and usage", "placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "planUsageDay": "Messages today: {used} of {allowed}",
+  "@planUsageDay": {"description": "Plan and usage", "placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "planUsageStorage": "Storage: {used} of {allowed}",
+  "@planUsageStorage": {"description": "Plan and usage", "placeholders": {"used": {"type": "String"}, "allowed": {"type": "String"}}},
+  "planUsageTextHour": "Text read and written this hour: {percent}% used",
+  "@planUsageTextHour": {"description": "Plan and usage: the token limit of this hour, in plain words", "placeholders": {"percent": {"type": "int"}}},
+  "planUsageTextDay": "Text read and written today: {percent}% used",
+  "@planUsageTextDay": {"description": "Plan and usage: the token limit of today, in plain words", "placeholders": {"percent": {"type": "int"}}},
+  "planUsageTextMonth": "Text read and written this month: {percent}% used",
+  "@planUsageTextMonth": {"description": "Plan and usage: the token limit of the month, in plain words", "placeholders": {"percent": {"type": "int"}}},
+  "planUsageCodeMonth": "Code this month: {percent}% used",
+  "@planUsageCodeMonth": {"description": "Plan and usage: the coding token limit of the month, in plain words", "placeholders": {"percent": {"type": "int"}}},
+  "planUsageMoreAt": "More messages at {time}",
+  "@planUsageMoreAt": {"description": "Plan and usage: when the next messages come", "placeholders": {"time": {"type": "String"}}},
+  "planCompare": "Compare plans",
+  "@planCompare": {"description": "Plan and usage: heading of the comparison"},
+  "planCompareDay": "Messages a day",
+  "@planCompareDay": {"description": "Row of the comparison"},
+  "planCompareCloud": "Cloud code",
+  "@planCompareCloud": {"description": "Row of the comparison: code sessions on AURA's computers"},
+  "planCompareShared": "Shared chats",
+  "@planCompareShared": {"description": "Row of the comparison"},
+  "planCompareNoLimit": "No limit",
+  "@planCompareNoLimit": {"description": "A plan with no limit of that kind"},
+  "planNotOnSale": "Pro and Team are not on sale in the app yet.",
+  "@planNotOnSale": {"description": "Under the comparison while nothing can be bought"},
+  "personalizationShowAll": "Show all {count}",
+  "@personalizationShowAll": {"description": "Personalization: shows the whole memory list", "placeholders": {"count": {"type": "int"}}},
+  "settingsSignInSubtitle": "Google, email, two-step verification",
+  "@settingsSignInSubtitle": {"description": "Under Sign-in methods in Account"}
 }

@@ -426,9 +426,11 @@ def create_app():
     container.approvals.use_other_approver_check(other_approver_exists)
     # ADR-041: the kill switch's "revoke paired devices" step. The device registry is a legacy
     # service module, so it is attached here for the same reason.
-    from services.device_kill import revoke_paired_devices
+    from services.device_kill import note_paired_device, revoke_paired_devices
 
     container.device_revoker = revoke_paired_devices
+    # Settings shows a computer once: its sign-in is told which remote-control link is its own.
+    container.device_link_noter = note_paired_device
     # Audit D3: a paired daemon renews its 30-day device token over its live socket. Minting is
     # a legacy service (jwt_auth), attached here like the revoker above.
     from services.jwt_auth import renew_device_token

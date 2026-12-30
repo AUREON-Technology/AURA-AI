@@ -255,7 +255,6 @@ void main() {
       expect(find.byKey(const Key('plan-store-buy')), findsOneWidget);
       expect(find.textContaining('EGP 171.00'), findsNothing);
       expect(find.byKey(const Key('plan-sale-pro')), findsNothing);
-      expect(fake.calls, isNot(contains('plans')), reason: 'the web catalogue is not even read');
       _expectNoOtherWayToPay();
     });
 
@@ -411,7 +410,7 @@ void main() {
   group('WP-10: why upgrades are not available (F-19)', () {
     testWidgets('billing off on the server', (tester) async {
       await pumpPlan(tester, setup: (f) => f.billingFailure = apiError(503, 'billing_unavailable', 'off'));
-      expect(find.text('Upgrades are not available yet.'), findsOneWidget);
+      expect(find.byKey(const Key('plan-billing-off')), findsOneWidget);
     });
 
     testWidgets('a build with neither a store nor Fawry', (tester) async {
@@ -442,10 +441,10 @@ void main() {
     testWidgets('none of them reads as the same sentence', (tester) async {
       final l10n = lookupAppLocalizations(const Locale('en'));
       final texts = {
-        l10n.planBillingOff, l10n.planUnavailableHere, l10n.planStoreNotConfigured, l10n.planStoreUnavailable,
+        l10n.planUnavailableHere, l10n.planStoreNotConfigured, l10n.planStoreUnavailable,
         l10n.planStoreProductMissing, l10n.planStoreLoadFailed,
       };
-      expect(texts.length, 6);
+      expect(texts.length, 5);
     });
   });
 

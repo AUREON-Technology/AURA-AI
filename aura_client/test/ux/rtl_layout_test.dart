@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/features/generated_files/data/generated_file.dart';
 import 'package:aura_client/features/generated_files/data/generated_files_repository.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
@@ -21,6 +22,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'source_scan.dart';
+
+import '../support/no_identity.dart';
 
 // RTL readiness (audit F-36 / R4.6), now with the Egyptian Arabic UI (arabic-language_plan.md):
 //
@@ -184,25 +187,28 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text(_ar.settingsGroupWorkspace), findsOneWidget);
+      expect(find.text(_ar.planTitle), findsOneWidget);
       // List tiles mirror: the leading icon is now on the right of its title.
-      final iconX = tester.getCenter(find.byIcon(Icons.workspace_premium_outlined)).dx;
-      final titleX = tester.getCenter(find.text(_ar.settingsGroupWorkspace)).dx;
+      final iconX = tester.getCenter(find.byIcon(Icons.bar_chart_outlined)).dx;
+      final titleX = tester.getCenter(find.text(_ar.planTitle)).dx;
       expect(iconX, greaterThan(titleX));
     });
 
     testWidgets('a Settings group page renders without overflow, mirrored', (tester) async {
       await _setPhoneSize(tester);
       await tester.pumpWidget(ProviderScope(
-        overrides: [unreadNotificationCountProvider.overrideWithValue(0)],
+        overrides: [
+          unreadNotificationCountProvider.overrideWithValue(0),
+          identityServiceProvider.overrideWithValue(NoIdentity()),
+        ],
         child: _rtlApp(const SettingsGroupPage(group: SettingsGroup.account)),
       ));
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text(_ar.settingsProfileTitle), findsOneWidget);
-      final iconX = tester.getCenter(find.byIcon(Icons.person_outline)).dx;
-      final titleX = tester.getCenter(find.text(_ar.settingsProfileTitle)).dx;
+      expect(find.text(_ar.signInMethodsTitle), findsOneWidget);
+      final iconX = tester.getCenter(find.byIcon(Icons.key_outlined)).dx;
+      final titleX = tester.getCenter(find.text(_ar.signInMethodsTitle)).dx;
       expect(iconX, greaterThan(titleX));
     });
 

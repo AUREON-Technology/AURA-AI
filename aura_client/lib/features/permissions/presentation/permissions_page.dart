@@ -1,6 +1,8 @@
-// Settings > Permissions (ADR-085): the default mode for new chats, the saved rules grouped Allow /
-// Ask / Deny with where each applies, revoking (a swipe or the button, both confirmed), adding a
-// rule, the always-asks list (read-only) and what ran because of a rule, the mode or a plan.
+// Settings > Permissions (ADR-085; simpler app, step 4): the mode new chats start in, the saved
+// rules by what they do with where each applies and removing one (a swipe or the button, both
+// confirmed), what was allowed and refused, and the agreements about sharing code. Folded under
+// Advanced: adding a rule, the always-asks list (read-only), how much a build asks, and what ran
+// because of a rule, the mode or a plan.
 //
 // Rules and patterns are code-like text (`Command(npm test *)`), shown left to right in an Arabic
 // page too.
@@ -18,6 +20,9 @@ import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/platform/aura_platform.dart';
+import 'package:aura_client/features/engineering/presentation/cloud_consent_tile.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_consent_tile.dart';
+import 'package:aura_client/features/engineering/presentation/engineer_preferences_page.dart' show ReviewProfileCard;
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/permissions_repository.dart';
@@ -45,7 +50,10 @@ class PermissionsPage extends ConsumerWidget {
           onRetry: () => ref.invalidate(permissionsInfoProvider),
         ),
         data: (info) => info.supported
-            ? _PermissionsBody(info: info, sessionId: sessionId)
+            // The rows look as they do on every other page of Settings; the IDE keeps its own look.
+            ? isDesktopIde
+                ? _PermissionsBody(info: info, sessionId: sessionId)
+                : AuraListTileStyle(child: _PermissionsBody(info: info, sessionId: sessionId))
             : Center(
                 child: AuraEmptyState(
                   key: const Key('permissions-unsupported'),
@@ -93,18 +101,68 @@ class _PermissionsBody extends ConsumerWidget {
       ('ask', l10n.permAskHeader),
       ('deny', l10n.permDenyHeader),
     ];
-    final anyRule = info.rules.isNotEmpty || info.scheduled.isNotEmpty;
     final canAdd = info.canAlwaysAllow || sessionId != null;
+    final muted = theme.textTheme.bodySmall?.copyWith(color: palette.textSecondary);
+    // Patterns, limits and the log: for the few who write their own rules. Folded on a phone and on
+    // the web, open in the desktop IDE, whose people came for exactly this.
+    final advanced = [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          key: const Key('permissions-add-rule'),
+          onPressed: canAdd ? () => _showAddRule(context, ref, info, sessionId) : null,
+          icon: const Icon(Icons.add),
+          label: Text(l10n.permAddRule),
+        ),
+      ),
+      if (!canAdd)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+          child: Text(l10n.permAddRuleNeedsChat, style: theme.textTheme.bodySmall),
+        ),
+      if (limits.chatRuleHours != null && limits.alwaysRuleDays != null)
+        Text(l10n.permLimits(limits.chatRuleHours!, limits.alwaysRuleDays!), style: muted),
+      if (limits.runActions != null && limits.runMinutes != null)
+        Padding(
+          padding: const EdgeInsets.only(top: AuraSpacing.xs),
+          child: Text(l10n.permRunLimit(limits.runActions!, limits.runMinutes!), style: muted),
+        ),
+      const SizedBox(height: AuraSpacing.lg),
+
+      // Always asks: read-only.
+      AuraSectionLabel(l10n.permAlwaysAsksTitle),
+      Padding(
+        padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+        child: Text([l10n.permAlwaysAsksIntro, l10n.permLockNote].join(' '), style: theme.textTheme.bodySmall),
+      ),
+      _ListCard(
+        child: Column(
+          children: [
+            for (final key in info.alwaysAsks)
+              ListTile(
+                key: Key('permissions-always-$key'),
+                leading: Icon(permissionLockIcon(key)),
+                title: Text(permissionLockLabel(l10n, key)),
+                trailing: Icon(Icons.lock_outline, size: 18, color: palette.textSecondary),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: AuraSpacing.lg),
+
+      // How much a build asks (audit C7): the desktop IDE has a page of its own for it.
+      if (!isDesktopIde) ...[const ReviewProfileCard(), const SizedBox(height: AuraSpacing.lg)],
+
+      // Activity.
+      AuraSectionLabel(l10n.permActivityTitle),
+      const _ActivityList(),
+    ];
     return ListView(
       key: const Key('permissions-list'),
       padding: const EdgeInsets.all(AuraSpacing.lg),
       children: [
-        // Default mode.
-        AuraSectionLabel(l10n.permDefaultMode),
-        Padding(
-          padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-          child: Text(l10n.permDefaultModeIntro, style: theme.textTheme.bodySmall),
-        ),
+        // The mode new chats start in.
+        AuraSectionLabel(l10n.permInNewChats),
         _ListCard(
           child: Column(
             children: [
@@ -113,13 +171,13 @@ class _PermissionsBody extends ConsumerWidget {
                   key: Key('permissions-default-$mode'),
                   enabled: info.modes.contains(mode),
                   selected: info.defaultMode == mode,
-                  leading: Icon(info.defaultMode == mode ? Icons.radio_button_checked : Icons.radio_button_unchecked),
                   title: Text(permissionModeLabel(l10n, mode)),
                   subtitle: Text(
                     info.modes.contains(mode)
                         ? permissionModeDescription(l10n, mode)
                         : '${permissionModeDescription(l10n, mode)} · ${l10n.permModeProTeam}',
                   ),
+                  trailing: info.defaultMode == mode ? Icon(Icons.check, color: palette.brandOnSurfaceText) : null,
                   onTap: info.modes.contains(mode) && info.defaultMode != mode
                       ? () => _setDefault(context, ref, mode)
                       : null,
@@ -129,35 +187,16 @@ class _PermissionsBody extends ConsumerWidget {
         ),
         const SizedBox(height: AuraSpacing.lg),
 
-        // Rules.
-        Row(
-          children: [
-            Expanded(child: AuraSectionLabel(l10n.permRulesTitle)),
-            TextButton.icon(
-              key: const Key('permissions-add-rule'),
-              onPressed: canAdd ? () => _showAddRule(context, ref, info, sessionId) : null,
-              icon: const Icon(Icons.add),
-              label: Text(l10n.permAddRule),
-            ),
-          ],
-        ),
-        if (!canAdd)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-            child: Text(l10n.permAddRuleNeedsChat, style: theme.textTheme.bodySmall),
-          ),
-        if (!anyRule)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
-            child: Text(l10n.permNoRules, key: const Key('permissions-no-rules'), style: theme.textTheme.bodyMedium),
-          )
-        else
-          for (final (effect, title) in groups)
-            if (info.withEffect(effect).isNotEmpty) ...[
+        // Saved answers: what always runs, what is asked every time, and what never runs.
+        for (final (effect, title) in groups)
+          if (effect == 'allow' || info.withEffect(effect).isNotEmpty) ...[
+            AuraSectionLabel(title, key: Key('permissions-group-$effect')),
+            if (info.withEffect(effect).isEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: AuraSpacing.sm, bottom: AuraSpacing.xs),
-                child: Text(title, key: Key('permissions-group-$effect'), style: theme.textTheme.titleSmall),
-              ),
+                padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
+                child: Text(l10n.permNoRules, key: const Key('permissions-no-rules'), style: theme.textTheme.bodyMedium),
+              )
+            else
               _ListCard(
                 child: Column(
                   children: [
@@ -165,62 +204,48 @@ class _PermissionsBody extends ConsumerWidget {
                   ],
                 ),
               ),
-            ],
-        if (limits.chatRuleHours != null && limits.alwaysRuleDays != null)
-          Padding(
-            padding: const EdgeInsets.only(top: AuraSpacing.sm),
-            child: Text(
-              l10n.permLimits(limits.chatRuleHours!, limits.alwaysRuleDays!),
-              style: theme.textTheme.bodySmall?.copyWith(color: palette.textSecondary),
-            ),
-          ),
-        if (limits.runActions != null && limits.runMinutes != null)
-          Padding(
-            padding: const EdgeInsets.only(top: AuraSpacing.xs),
-            child: Text(
-              l10n.permRunLimit(limits.runActions!, limits.runMinutes!),
-              style: theme.textTheme.bodySmall?.copyWith(color: palette.textSecondary),
-            ),
-          ),
-        const SizedBox(height: AuraSpacing.lg),
+            const SizedBox(height: AuraSpacing.lg),
+          ],
 
-        // Always asks: read-only.
-        AuraSectionLabel(l10n.permAlwaysAsksTitle),
-        Padding(
-          padding: const EdgeInsets.only(bottom: AuraSpacing.sm),
-          child: Text([l10n.permAlwaysAsksIntro, l10n.permLockNote].join(' '), style: theme.textTheme.bodySmall),
-        ),
-        _ListCard(
-          child: Column(
-            children: [
-              for (final key in info.alwaysAsks)
-                ListTile(
-                  key: Key('permissions-always-$key'),
-                  leading: Icon(permissionLockIcon(key)),
-                  title: Text(permissionLockLabel(l10n, key)),
-                  trailing: Icon(Icons.lock_outline, size: 18, color: palette.textSecondary),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AuraSpacing.lg),
-
-        // Activity.
-        AuraSectionLabel(l10n.permActivityTitle),
-        const _ActivityList(),
         // Every call AURA asked about and the answer. The desktop IDE lists it beside this page.
         if (!isDesktopIde) ...[
-          const SizedBox(height: AuraSpacing.lg),
           _ListCard(
             child: AuraListTile(
               key: const Key('permissions-approval-history'),
-              icon: Icons.fact_check_outlined,
-              title: l10n.inboxApprovalHistory,
-              subtitle: l10n.inboxApprovalHistorySubtitle,
+              icon: Icons.history,
+              title: l10n.permHistory,
               onTap: () => unawaited(context.push('/approvals')),
             ),
           ),
+          const SizedBox(height: AuraSpacing.lg),
         ],
+
+        // Whether builds may send code to Anthropic, and the cloud notice, each with its way out.
+        AuraSectionLabel(l10n.permSharing),
+        _ListCard(
+          child: Column(
+            children: [
+              const EngineerConsentTile(),
+              if (ref.watch(cloudConsentGivenProvider)) ...[const Divider(height: 1), const CloudConsentTile()],
+            ],
+          ),
+        ),
+        const SizedBox(height: AuraSpacing.lg),
+
+        if (isDesktopIde)
+          ...advanced
+        else
+          _ListCard(
+            child: ExpansionTile(
+              key: const Key('permissions-advanced'),
+              title: Text(l10n.permAdvanced),
+              subtitle: Text(l10n.permAdvancedHint),
+              shape: const Border(),
+              childrenPadding: const EdgeInsets.fromLTRB(AuraSpacing.lg, 0, AuraSpacing.lg, AuraSpacing.lg),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              children: advanced,
+            ),
+          ),
       ],
     );
   }
@@ -276,9 +301,18 @@ class _RuleRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final palette = AuraPalette.of(context);
-    final scope = rule.isScheduled
-        ? l10n.permScopeScheduled
-        : (rule.scope == 'chat' ? l10n.permScopeChat : l10n.permScopeAlways);
+    final ends = rule.expiresAt;
+    // Where it applies, and when it ends: an "always" rule says only the day it ends.
+    final scope = [
+      if (rule.isScheduled)
+        l10n.permScopeScheduled
+      else if (rule.scope == 'chat')
+        l10n.permScopeChat
+      else if (ends == null)
+        l10n.permScopeAlways,
+      if (ends != null && rule.scope != 'chat')
+        l10n.permUntil(MaterialLocalizations.of(context).formatShortMonthDay(ends.toLocal())),
+    ].join(' · ');
     final row = ListTile(
       key: Key('permissions-rule-${rule.id}'),
       title: LtrContent(
@@ -289,25 +323,17 @@ class _RuleRow extends ConsumerWidget {
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: AuraSpacing.xs),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Container(
-            key: Key('permissions-rule-${rule.id}-scope'),
-            padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: 2),
-            decoration: BoxDecoration(
-              color: palette.surfaceVariant,
-              borderRadius: BorderRadius.circular(AuraRadius.pill),
-              border: Border.all(color: palette.border),
-            ),
-            child: Text(scope, style: Theme.of(context).textTheme.labelSmall),
-          ),
+        child: Text(
+          scope,
+          key: Key('permissions-rule-${rule.id}-scope'),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
         ),
       ),
-      trailing: IconButton(
+      trailing: TextButton(
         key: Key('permissions-revoke-${rule.id}'),
-        tooltip: l10n.permRevoke,
-        icon: const Icon(Icons.remove_circle_outline),
+        style: TextButton.styleFrom(foregroundColor: palette.danger),
         onPressed: () => _confirmAndRevoke(context, ref),
+        child: Text(l10n.permRevoke),
       ),
     );
     return Dismissible(

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:aura_client/core/account/account_client.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_api_error.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
@@ -98,9 +99,10 @@ class FakeWorkspaces extends WorkspacesClient {
   }
   /// `GET /plans`: Pro for a personal workspace, Team per seat for a team, VAT included.
   List<PlanOffer> planOffers = const [
-    PlanOffer(id: 'free', pricePiastres: null, workspaceKinds: ['personal']),
-    PlanOffer(id: 'pro', pricePiastres: 17100, workspaceKinds: ['personal']),
-    PlanOffer(id: 'team', pricePiastres: 11400, pricePerSeat: true, minSeats: 2, workspaceKinds: ['team']),
+    PlanOffer(id: 'free', pricePiastres: null, workspaceKinds: ['personal'], messagesPerDay: 25, cloudSessions: false),
+    PlanOffer(id: 'pro', pricePiastres: 17100, workspaceKinds: ['personal'], messagesPerDay: 150, cloudSessions: true),
+    PlanOffer(id: 'team', pricePiastres: 11400, pricePerSeat: true, minSeats: 2, workspaceKinds: ['team'],
+        messagesPerDay: 0, cloudSessions: true),
   ];
   Object? plansFailure;
   @override
@@ -201,6 +203,8 @@ Future<void> pumpScreen(WidgetTester tester, Widget child, {String uid = 'own', 
         return fake;
       }),
       authProvider.overrideWith(() => FakeAuth(uid)),
+      // The page then shows what the workspace's own route says; a test can give the person's numbers.
+      accountUsageProvider.overrideWith((ref) async => throw StateError('not in this test')),
       // Tests run as Android by default: no real store unless a test passes one.
       storeGatewayProvider.overrideWithValue(store),
       if (active != null) activeWorkspaceProvider.overrideWith(() => _FixedActive(active)),

@@ -2,6 +2,7 @@
 // a plan), the composer's mode chip and its sheet, and Settings > Permissions.
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/features/engineering/data/engineer_preferences_repository.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
 import 'package:aura_client/features/chat/presentation/chat_view_model.dart';
 import 'package:aura_client/features/chat/presentation/widgets/engineer_confirmation_card.dart';
@@ -325,6 +326,11 @@ void main() {
       'limits': {'chat_rule_hours': 24, 'always_rule_days': 90, 'run_actions': 100, 'run_minutes': 30},
     });
 
+    Future<void> openAdvanced(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('permissions-advanced')));
+      await tester.pumpAndSettle();
+    }
+
     Future<void> pumpPage(WidgetTester tester, PermissionsInfo info, {Locale locale = const Locale('en')}) async {
       tester.view.physicalSize = const Size(390, 2400);
       tester.view.devicePixelRatio = 1;
@@ -332,6 +338,7 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           permissionsInfoProvider.overrideWith((ref) async => info),
+          reviewProfileProvider.overrideWith((ref) async => throw StateError('not in this test')),
           permissionActivityProvider.overrideWith((ref) async => [
                 PermissionActivity(action: 'tool.run_command.permitted', tool: 'run_command',
                     at: DateTime.utc(2026, 12, 21, 8), reason: 'rule'),
@@ -364,6 +371,9 @@ void main() {
       expect(find.text(en.permScopeChat), findsOneWidget);
       expect(find.text(en.permScopeAlways), findsOneWidget);
       expect(find.text(en.permScopeScheduled), findsOneWidget);
+      // The rest is folded away until asked for.
+      expect(find.text(en.permLockMoney).hitTestable(), findsNothing);
+      await openAdvanced(tester);
       expect(find.text(en.permLockMoney), findsOneWidget);
       expect(find.text(en.permLockOutside), findsOneWidget);
       expect(find.text(en.permActivityRan('run_command')), findsOneWidget);

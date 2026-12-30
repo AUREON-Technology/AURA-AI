@@ -844,6 +844,9 @@ class Container:
         #: attached by ``aura_service`` because the device registry lives outside aura_core
         #: (ADR-002). ``None`` where it is not attached; ``stop-all`` then reports it unavailable.
         self.device_revoker = None
+        # ``(uid, device_id, link_id) -> None``: which remote-control link a desktop sign-in belongs
+        # to. Attached by ``aura_service`` like the revoker; ``None`` records nothing.
+        self.device_link_noter = None
         #: ``async () -> {"auth": {...}, "cache": {...}}``: the eviction policy and count of the auth
         #: and cache Redis instances, attached by ``aura_service`` (the clients are in the legacy
         #: ``infrastructure`` package, ADR-002). ``None`` where not attached. KAN-232.

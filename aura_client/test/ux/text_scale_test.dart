@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/features/notifications/notification_center.dart' show unreadNotificationCountProvider;
 import 'package:aura_client/core/database/database.dart';
 import 'package:aura_client/core/database/database_provider.dart';
@@ -25,6 +26,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/no_identity.dart';
 
 class _SignedOut extends AuthNotifier {
   @override
@@ -98,7 +101,10 @@ void main() {
         _narrow(tester);
         for (final group in SettingsGroup.values) {
           await tester.pumpWidget(ProviderScope(
-            overrides: [unreadNotificationCountProvider.overrideWithValue(0)],
+            overrides: [
+              unreadNotificationCountProvider.overrideWithValue(0),
+              identityServiceProvider.overrideWithValue(NoIdentity()),
+            ],
             child: _app(locale, SettingsGroupPage(group: group)),
           ));
           await tester.pump();

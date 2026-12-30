@@ -36,14 +36,12 @@ List<_Destination> _destinations(AppLocalizations l10n) => [
   // The desktop app keeps the name You for it, as on its own tab.
   _Destination(canRunDesktopIde ? l10n.navYou : l10n.sideMenuSettings, Icons.settings_outlined, '/settings'),
   _Destination(l10n.knowledgeTitle, Icons.folder_shared_outlined, '/knowledge'),
-  _Destination(l10n.memoryTitle, Icons.psychology_outlined, '/memory'),
-  _Destination(l10n.feedbackTitle, Icons.rate_review_outlined, '/feedback'),
-  _Destination(l10n.appearanceTitle, Icons.palette_outlined, '/appearance'),
-  _Destination(l10n.engineStatusTitle, Icons.cloud_outlined, '/models'),
+  _Destination(l10n.settingsPersonalizationTitle, Icons.psychology_outlined, '/settings/personalization'),
+  _Destination(l10n.settingsAppearanceLanguageTitle, Icons.palette_outlined, '/appearance'),
   _Destination(l10n.settingsAutomationsTitle, Icons.bolt_outlined, '/automations'),
-  _Destination(l10n.settingsUsageTitle, Icons.phone_iphone_outlined, '/analytics'),
-  _Destination(l10n.settingsProfileTitle, Icons.person_outline, '/profile'),
-  _Destination(l10n.engineerPrefsTitle, Icons.rule_outlined, '/engineer-preferences'),
+  _Destination(l10n.planTitle, Icons.bar_chart_outlined, '/plan'),
+  _Destination(l10n.settingsSectionAccount, Icons.person_outline, '/settings/account'),
+  _Destination(l10n.permTitle, Icons.verified_user_outlined, '/permissions'),
   _Destination(l10n.customAgentsTitle, Icons.tune, '/custom-agents'),
 ];
 

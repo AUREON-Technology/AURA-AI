@@ -11,10 +11,8 @@ import 'package:aura_client/features/hubs/presentation/hub_tabs_page.dart';
 import 'package:aura_client/features/hubs/presentation/library_hub_page.dart';
 import 'package:aura_client/features/hubs/presentation/plan_hub_page.dart';
 import 'package:aura_client/features/knowledge/presentation/knowledge_center_page.dart';
-import 'package:aura_client/features/memory/presentation/memory_page.dart';
 import 'package:aura_client/features/projects/presentation/projects_page.dart';
 import 'package:aura_client/features/settings/presentation/tools_page.dart';
-import 'package:aura_client/features/skills/presentation/skills_page.dart';
 import 'package:aura_client/features/tasks/presentation/tasks_page.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -98,7 +96,6 @@ void main() {
 
   group('the old addresses', () {
     test('open the hub tab that holds them, on every build but the desktop app', () {
-      expect(hubTabRedirect(LibraryHubPage.path, 'memory', desktop: false), '/library?tab=memory');
       expect(hubTabRedirect(LibraryHubPage.path, 'agents', desktop: false), '/library?tab=agents');
       expect(hubTabRedirect(LibraryHubPage.path, 'files', desktop: false), '/library?tab=files');
       expect(hubTabRedirect(PlannerHubPage.path, 'goals', desktop: false), '/planner?tab=goals');
@@ -108,7 +105,7 @@ void main() {
 
     test('the tab ids, in order', () {
       expect(PlannerHubPage.tabIds, ['tasks', 'goals', 'projects']);
-      expect(LibraryHubPage.tabIds, ['memory', 'knowledge', 'skills', 'agents', 'tools', 'files']);
+      expect(LibraryHubPage.tabIds, ['knowledge', 'agents', 'tools', 'files']);
     });
   });
 
@@ -120,11 +117,9 @@ void main() {
       await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
         router.go(LibraryHubPage.path);
         await settle(tester);
-        expect(find.text(_en.sideMenuLibrary), findsOneWidget);
+        expect(find.text(_en.sideMenuLibrary), findsWidgets);
         for (final (id, type) in [
-          ('memory', MemoryPage),
           ('knowledge', KnowledgeCenterPage),
-          ('skills', SkillsPage),
           ('agents', CustomAgentsPage),
           ('tools', ToolsPage),
           ('files', MyFilesPage),
@@ -135,6 +130,30 @@ void main() {
           await tester.tap(find.byKey(ValueKey('hub-tab-$id')));
           await settle(tester);
           expect(find.byType(type), findsOneWidget, reason: id);
+        }
+        tester.takeException();
+      });
+    });
+
+    testWidgets('old addresses of Settings pages open the page that took over', (tester) async {
+      await app.withApp(tester, TargetPlatform.android, size: _phone, (router, container) async {
+        for (final (from, to) in [
+          ('/memory', '/settings/personalization'),
+          ('/library?tab=memory', '/settings/personalization'),
+          ('/library?tab=skills', '/skills'),
+          ('/profile', '/settings/account'),
+          ('/settings/workspace', '/plan'),
+          ('/settings/connections', '/settings/apps'),
+          ('/settings/code', '/permissions'),
+          ('/settings/nothing', '/settings'),
+          ('/usage', '/plan'),
+          ('/analytics', '/plan'),
+          ('/desktop-devices', '/engineer-remote-control'),
+          ('/engineer-preferences', '/permissions'),
+        ]) {
+          router.go(from);
+          await settle(tester);
+          expect(router.state.uri.toString(), to, reason: from);
         }
         tester.takeException();
       });

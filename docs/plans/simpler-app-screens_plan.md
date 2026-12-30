@@ -1,9 +1,9 @@
 # Plan: simpler app screens
 
 Status: **approved on 2026-12-30** (the owner said "Build with your picks" to the design page "Simpler AURA app").
-Step 1 is merged (#676). Step 2 is built and tested locally in English and Arabic. The checks on a real phone below are
-still open. The other steps follow, each in its own draft pull request. Scope: the phone app and the web app, which share these pages.
-The Windows and Linux app keeps its own pages, and the operator console is not touched.
+Steps 1 to 3 are merged (#676, #678, #680). Step 4 is built and tested locally in English and Arabic. The checks on a real
+phone below are still open. The other steps follow, each in its own draft pull request. Scope: the phone app and the web
+app, which share these pages. The Windows and Linux app keeps its own pages, and the operator console is not touched.
 
 ## Goal
 
@@ -29,7 +29,7 @@ what works. Pages that repeat another, or that cannot be used, go.
 | 1 | Fix what is broken | App only |
 | 2 | One menu with every chat, search and what needs you | App only |
 | 3 | One box: +, model, dictation and voice inside; switches saved per chat | App, one server field, a camera package |
-| 4 | Settings in eight rows | App, one server field |
+| 4 | Settings in eight rows | App, two server fields |
 | 5 | Code in one list; the server respects the place chosen for a build | App and server |
 | 6 | Library, Tasks and the removals | App only |
 | 7 | Real reminders | Server, database and app |
@@ -153,3 +153,59 @@ Smaller choices taken here:
 
 An installed older version keeps working: the server only adds `voice` to its answer. A new version on an older server
 shows the microphone and no live voice button.
+
+## Step 4, built
+
+Settings is the person's name and eight rows: Plan and usage, Personalization, Appearance and language, Notifications,
+Permissions, Connected apps, Help, and Sign out. App, and two fields from the server.
+
+| Before | Now |
+|---|---|
+| Six groups, and Account under the name with a Profile page behind it | The name opens Account: name, email, password, sign-in methods, the launch check, the data download and the deletion. Sign out is the last row of Settings |
+| Role, language and time zone typed by hand in the profile | Gone. Appearance sets the language and the phone reports its own time zone |
+| Plan, Code usage and Usage, three pages | Plan and usage: messages this hour, today and this month, storage, and how much of the text allowance is used. A comparison of Free, Pro and Team |
+| Memory in Library, with kinds, a filter and an extract form | Personalization: one switch for every new chat, what AURA remembers as plain sentences to edit or remove, Clear everything, and Skills |
+| Permissions, Code preferences and the cloud notice in three places | Permissions: how new chats ask, the rules by what they do, what was allowed and refused, sharing code, and the rest folded under Advanced |
+| Remote Control and Signed-in computers, the same computer in both | Computers: each computer once, with Stop phone control and Sign out, and three steps to add one |
+| Feedback and Engine status rows | Help: Contact us, the policies, the version and updates. Both pages stay until step 6 but no row opens them |
+
+Two switches that nobody could move are gone with the old Remote Control page ("Remote control is on" was a state drawn as
+a switch).
+
+Old addresses open the page that took over: `/profile`, `/memory`, `/usage`, `/analytics`, `/desktop-devices`,
+`/engineer-preferences`, `/settings/workspace`, `/settings/connections`, `/settings/code` and the Library tabs `memory` and
+`skills`. The Windows and Linux app keeps `/profile` and `/engineer-preferences`.
+
+Server, additive and with no migration:
+
+- `GET /api/v3/auth/desktop/devices` rows gain `link_id`: which paired computer a sign-in belongs to, noted when the
+  desktop app pairs or reports that it is on. Null until then.
+- `GET /api/v3/plans` rows gain `cloud_sessions`.
+
+Smaller choices taken here:
+
+- Someone with a team has a ninth row, Team. Anyone else finds "Create a team" in Account.
+- Automations sits under Connected apps until step 6 removes it.
+- Memory and Skills left Library in this step, because both now have one home.
+- The server has no edit for a memory, so an edit forgets the old words and saves the new ones. If the new ones are
+  refused, the old ones are saved again.
+- Signing a computer out also stops its phone control. A sign-in the server cannot place yet is listed under "Also signed
+  in" until AURA is opened on that computer; the same name is not taken as proof.
+- The comparison shows no prices, so it reads the same in a store build. Prices stay with the buy buttons.
+- Tokens are shown as a share, never as a number. A team keeps its list of members.
+
+### Real phone checklist for step 4 (needs a new app build)
+
+1. Open Settings. Eight rows under your name; the plan row says what is left today.
+2. Open Plan and usage. Compare the numbers with the ones in the console.
+3. Open Personalization. Add "I prefer short answers", edit it, remove it and press Undo. Turn Use my memory off, open a
+   new chat: + shows My memory off. Turn it on again.
+4. Open Connected apps, Computers. Your PC shows once. Open AURA on the PC first if it shows twice.
+5. Press Stop phone control on the PC, then pair it again. Press Sign out: the PC asks to sign in.
+6. Open Permissions. Pick another way of asking, then open a new chat and check the chip above the box.
+7. Open Help, Contact us: the website opens at its contact part.
+8. Sign out from the last row, and sign in again.
+9. Repeat 1, 3 and 4 in Arabic, and with the largest text size.
+
+An installed older version keeps working: the server only adds two fields. A new version on an older server lists every
+sign-in under "Also signed in" and leaves the cloud code line out of the comparison.

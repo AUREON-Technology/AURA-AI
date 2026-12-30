@@ -156,9 +156,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get knowledgeTitle => 'المعرفة';
 
   @override
-  String get memoryTitle => 'الذاكرة';
-
-  @override
   String get feedbackTitle => 'الملاحظات';
 
   @override
@@ -218,9 +215,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsSectionEngineer => 'المهندس';
 
   @override
-  String get settingsSectionSystem => 'النظام';
-
-  @override
   String get settingsSectionAbout => 'عن التطبيق';
 
   @override
@@ -239,85 +233,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsServerEnvironmentSubtitle => 'سيرفر الإنتاج أو التطوير';
 
   @override
-  String get settingsDevicesSubtitle =>
-      'تسجيلات الدخول من الديسكتوب والـ Daemons المربوطة بالمهندس';
-
-  @override
-  String get devicesTitle => 'أجهزة الديسكتوب';
-
-  @override
-  String get devicesIntro =>
-      'كل تطبيق ديسكتوب مسجّل دخول على حسابك وكل Daemon للمهندس مربوط بيه. الغي أي واحد عشان يتسجّل خروجه على طول.';
-
-  @override
-  String get devicesEmpty => 'مفيش أجهزة ديسكتوب';
-
-  @override
-  String get devicesEmptyMessage =>
-      'سجّل دخول من تطبيق الديسكتوب أو اربط Daemon للمهندس وهيظهر هنا.';
-
-  @override
-  String get devicesLoadFailed => 'مقدرناش نحمّل أجهزتك';
-
-  @override
-  String get devicesRetry => 'جرّب تاني';
-
-  @override
-  String get devicesUnnamed => 'جهاز من غير اسم';
-
-  @override
-  String get devicesKindApp => 'تطبيق ديسكتوب';
-
-  @override
-  String get devicesKindDaemon => 'Daemon المهندس';
-
-  @override
-  String get devicesKindUnknown => 'جهاز';
-
-  @override
   String devicesPairedOn(String date) {
     return 'من $date';
   }
 
   @override
-  String get devicesThisDevice => 'الجهاز ده';
-
-  @override
-  String get devicesRevoke => 'إلغاء الوصول';
-
-  @override
-  String get devicesKeep => 'سيبه';
-
-  @override
-  String get devicesRevokeConfirmTitle => 'عايز تلغي وصول الجهاز ده؟';
-
-  @override
-  String devicesRevokeConfirmMessage(String name) {
-    return '$name هيتسجّل خروجه فورًا، ولازم يسجّل دخول أو يتربط تاني.';
-  }
-
-  @override
-  String get devicesRevoked => 'اتلغى وصول الجهاز.';
-
-  @override
-  String get devicesRevokeFailed => 'مقدرناش نلغي وصول الجهاز ده. جرّب تاني.';
-
-  @override
-  String get settingsKnowledgeSubtitle =>
-      'المستندات اللي Copilot يقدر يدوّر فيها';
-
-  @override
-  String get settingsMemorySubtitle => 'معلومات متصنّفة AURA فاكرها';
-
-  @override
-  String get settingsFeedbackSubtitle => 'التصحيحات اللي بعتّها';
-
-  @override
   String get settingsEngineerTitle => 'المهندس';
-
-  @override
-  String get settingsEngineerSubtitle =>
-      'مساحات الشغل، والـ PRs، وتشغيلات الـ Sandbox';
 
   @override
   String get settingsGithubTitle => 'ربط GitHub';
@@ -326,19 +247,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsGithubSubtitle => 'اربط حساب GitHub بتاعك';
 
   @override
-  String get settingsEngineStatusSubtitle => 'هل سيرفر AURA متاح ولا لأ';
-
-  @override
   String get settingsAutomationsTitle => 'الأتمتة';
 
   @override
   String get settingsAutomationsSubtitle => 'مساعدين Gmail و GitHub و Drive';
-
-  @override
-  String get settingsUsageTitle => 'الاستخدام على الجهاز ده';
-
-  @override
-  String get settingsUsageSubtitle => 'زمن الاستجابة المحلي وعدد الطلبات';
 
   @override
   String get settingsDesktopIdeTitle => 'IDE الديسكتوب';
@@ -4224,16 +4136,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get memoryFilterAll => 'الكل';
-
-  @override
-  String get memoryEmptyTitle => 'مفيش ذكريات لسه';
-
-  @override
-  String get memoryEmptyMessage =>
-      'احفظ معلومة ومعاها نوعها علشان Copilot يقدر يستخدمها بعدين.';
-
-  @override
   String get memoryForgotten => 'الذكرى اتمسحت';
 
   @override
@@ -4247,33 +4149,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get memoryAddTitle => 'افتكر ده';
-
-  @override
-  String get memoryFactLabel => 'المعلومة';
-
-  @override
-  String get memorySubjectLabel => 'الموضوع (اختياري)';
-
-  @override
-  String get memoryKindField => 'النوع';
-
-  @override
-  String get memoryKindWorking => 'مؤقتة';
-
-  @override
-  String get memoryKindEpisodic => 'أحداث';
-
-  @override
-  String get memoryKindSemantic => 'معلومات';
-
-  @override
-  String get memoryKindEntity => 'كيانات';
-
-  @override
-  String get memoryKindProcedural => 'طرق وخطوات';
-
-  @override
-  String get memoryKindReflection => 'تأملات';
 
   @override
   String get projectsWelcomeBack => 'أهلاً بيك تاني،';
@@ -4335,58 +4210,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get projectsStatusOnHold => 'متوقف مؤقتاً';
-
-  @override
-  String get analyticsTitle => 'لوحة تحليلات النظام';
-
-  @override
-  String get analyticsEmptyTitle => 'لسه مفيش قياسات اتجمعت';
-
-  @override
-  String get analyticsEmptyMessage => 'القياسات هتظهر أول ما تبعت رسايل.';
-
-  @override
-  String get analyticsTotalRequests => 'إجمالي الطلبات';
-
-  @override
-  String get analyticsAvgLatency => 'متوسط زمن الاستجابة';
-
-  @override
-  String get analyticsFailovers => 'التحويلات الاحتياطية';
-
-  @override
-  String get analyticsErrorsLogged => 'المشاكل المسجّلة';
-
-  @override
-  String get analyticsLatencyHistory => 'سجل زمن الاستجابة (آخر 10 طلبات)';
-
-  @override
-  String get analyticsInsufficientData => 'البيانات مش كفاية';
-
-  @override
-  String get analyticsInferencePaths => 'توزيع مسارات الاستدلال';
-
-  @override
-  String get analyticsNoInferenceData => 'مفيش بيانات استدلال';
-
-  @override
-  String get analyticsFailoverStats => 'إحصائيات التحويل الاحتياطي للـ API';
-
-  @override
-  String get analyticsNoFailoverEvents => 'مفيش تحويلات احتياطية';
-
-  @override
-  String analyticsSuccessCount(int count) {
-    return 'نجاح ($count)';
-  }
-
-  @override
-  String analyticsFailoversCount(int count) {
-    return 'تحويلات احتياطية ($count)';
-  }
-
-  @override
-  String get analyticsLatestLogs => 'أحدث سجلات القياس';
 
   @override
   String get lifeHubFilterAll => 'الكل';
@@ -4841,7 +4664,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerConsentBodyChoice =>
-      'مفيش حاجة بتتبعت غير لما توافق. تقدر تسحب موافقتك من الإعدادات ← المهندس في أي وقت؛ وساعتها المهندس بيقف لحد ما توافق تاني. باقي مميزات AURA مش بتتأثر.';
+      'مفيش حاجة بتتبعت غير لما توافق. تقدر تسحب موافقتك من الإعدادات ← الأذونات في أي وقت؛ وساعتها المهندس بيقف لحد ما توافق تاني. باقي مميزات AURA مش بتتأثر.';
 
   @override
   String get engineerConsentAgree => 'موافق، كمّل';
@@ -5406,11 +5229,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get planTitle => 'الباقة والاستخدام';
 
   @override
-  String planCurrent(String plan) {
-    return 'الباقة: $plan';
-  }
-
-  @override
   String planMessages(String used, String allowed) {
     return 'رسايل الشهر ده: $used من $allowed';
   }
@@ -5419,17 +5237,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String planResets(String date) {
     return 'بيتصفّر يوم $date';
   }
-
-  @override
-  String planStorage(String used, String allowed) {
-    return 'مساحة المعرفة: $used من $allowed';
-  }
-
-  @override
-  String get planEngineerIncluded => 'وكيل الـ Engineer موجود';
-
-  @override
-  String get planEngineerNotIncluded => 'وكيل الـ Engineer: في باقات Pro وTeam';
 
   @override
   String planSeats(String seats) {
@@ -5529,9 +5336,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get planOwnerOnly => 'مالك مساحة الشغل بس يقدر يغيّر الباقة.';
-
-  @override
-  String get planBillingOff => 'الترقية لسه مش متاحة.';
 
   @override
   String get planCancel => 'الغي الاشتراك';
@@ -6016,77 +5820,9 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get usageTitle => 'الاستهلاك والتكلفة';
-
-  @override
-  String get usagePeriodDay => '24 ساعة';
-
-  @override
-  String get usagePeriodWeek => '7 أيام';
-
-  @override
-  String get usagePeriodMonth => '30 يوم';
-
-  @override
-  String get usageGroupDay => 'باليوم';
-
-  @override
-  String get usageGroupAgent => 'بالوكيل';
-
-  @override
-  String get usageGroupTask => 'بالمهمة';
-
-  @override
-  String get usageTotalTurns => 'الردود';
-
-  @override
-  String get usageTotalTokensIn => 'توكنز داخلة';
-
-  @override
-  String get usageTotalTokensOut => 'توكنز خارجة';
-
-  @override
-  String get usageTotalCost => 'التكلفة';
-
-  @override
-  String usageFailedTurns(int count) {
-    return '$count فشلت';
-  }
-
-  @override
   String usageCostValue(String amount) {
     return '$amount دولار';
   }
-
-  @override
-  String get usageTruncated =>
-      'الأرقام ممكن تكون ناقصة: السيرفر بيحتفظ بآخر الردود بس.';
-
-  @override
-  String get usageDisabled => 'الاستهلاك مش متسجل على السيرفر ده.';
-
-  @override
-  String get usageNoData => 'مفيش حاجة متسجلة في الفترة دي';
-
-  @override
-  String get usageNoTask => 'من غير مهمة';
-
-  @override
-  String get usageBreakdown => 'التفصيل';
-
-  @override
-  String get usageRecentTurns => 'آخر الردود';
-
-  @override
-  String usageTurnLine(int tokens, String seconds) {
-    return '$tokens توكن، $seconds ث';
-  }
-
-  @override
-  String get usageTurnFailed => 'فشل';
-
-  @override
-  String get usageTurnCached => 'من الكاش';
 
   @override
   String get hostdCodeProtectedGitInternals =>
@@ -6505,25 +6241,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get accountDetailsTitle => 'بياناتك';
 
   @override
-  String accountRoleLabel(String role) {
-    return 'الدور: $role';
-  }
-
-  @override
   String get accountDisplayNameLabel => 'الاسم المعروض';
-
-  @override
-  String get accountLanguageLabel => 'اللغة';
-
-  @override
-  String get accountTimezoneLabel => 'المنطقة الزمنية';
-
-  @override
-  String get accountTimezoneHint => 'مثل Africa/Cairo';
-
-  @override
-  String get accountInvalidTimezone =>
-      'هذا ليس اسم منطقة زمنية. استخدم اسمًا مثل Africa/Cairo.';
 
   @override
   String get accountSave => 'حفظ';
@@ -6640,38 +6358,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelTrainsOnPrompts => 'قد يتدرب على المطالبات';
 
   @override
-  String get usageServerTitle => 'خطتك هذا الشهر';
-
-  @override
   String get usageNotMetered => 'لا توجد حدود استخدام على حسابك.';
-
-  @override
-  String usagePlan(String plan) {
-    return 'الخطة: $plan';
-  }
-
-  @override
-  String usageMessages(int used, int allowed) {
-    return 'الرسائل: $used من $allowed';
-  }
-
-  @override
-  String usageStorage(String used, String allowed) {
-    return 'التخزين: $used من $allowed';
-  }
-
-  @override
-  String usageTokens(int tokens, int turns) {
-    return '$tokens رمزًا عبر $turns ردًا هذا الشهر';
-  }
-
-  @override
-  String usageResets(String date) {
-    return 'يُعاد التعيين في $date';
-  }
-
-  @override
-  String get usageHistoryTitle => 'الرسائل حسب الشهر';
 
   @override
   String get accountDataTitle => 'نسخة من بياناتك';
@@ -6770,9 +6457,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get customAgentsTitle => 'الوكلاء المخصصون';
-
-  @override
-  String get settingsCustomAgentsSubtitle => 'نسخك الخاصة من المساعدين';
 
   @override
   String get customAgentsExplainer =>
@@ -7414,11 +7098,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get planTokensOnlyYours =>
       'يرى المالكون والمشرفون استخدام كل الأعضاء.';
-
-  @override
-  String usagePlanTokens(String used, String allowed) {
-    return 'الرموز: $used من $allowed';
-  }
 
   @override
   String get engineeringGithubWaiting =>
@@ -8144,7 +7823,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideRemoteIntro =>
-      'اتحكم في الكمبيوتر ده من موبايلك. على الموبايل افتح الكود، ودوس على سطر الكمبيوتر فوق، وبعدها «احصل على رمز ربط». اكتب الرمز هنا خلال 10 دقايق؛ شكله XXXX-XXXX-XXXX.';
+      'اتحكم في الكمبيوتر ده من موبايلك. على الموبايل افتح الإعدادات، وبعدها الكمبيوترات، وبعدها «هات كود الربط». اكتب الكود هنا خلال 10 دقايق؛ شكله XXXX-XXXX-XXXX.';
 
   @override
   String get ideRemoteTerminalTitle => 'اسمح بأوامر الترمنال من الموبايل';
@@ -8269,19 +7948,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerNotifSaveFailed => 'معرفناش نحفظ إعداداتك. جرّب تاني.';
 
   @override
-  String get engineerRcTitle => 'التحكم عن بُعد';
-
-  @override
-  String get engineerRcDesktops => 'أجهزة الكمبيوتر المتصلة';
-
-  @override
-  String get engineerRcNone => 'مفيش كمبيوتر مربوط';
-
-  @override
-  String get engineerRcNoneMessage =>
-      'افتح AURA AI IDE على الكمبيوتر وسجّل دخول بنفس الحساب. هيظهر هنا أول ما يتربط.';
-
-  @override
   String get engineerRcOnline => 'متصل';
 
   @override
@@ -8296,28 +7962,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerRcNeverSeen => 'لسه ما ظهرش';
 
   @override
-  String get engineerRcRemoteOn => 'التحكم عن بُعد شغال';
-
-  @override
   String get engineerRcRemoteOff => 'التحكم عن بُعد مقفول على الكمبيوتر';
 
   @override
   String get engineerRcSilent => 'هناك حاسوب متصل لكنه لا يستجيب الآن.';
-
-  @override
-  String get engineerRcDisconnect => 'افصل';
-
-  @override
-  String engineerRcDisconnectTitle(String name) {
-    return 'تفصل $name؟';
-  }
-
-  @override
-  String get engineerRcDisconnectBody =>
-      'لازم الكمبيوتر يتربط تاني قبل ما المهندس يقدر يستخدمه.';
-
-  @override
-  String get engineerRcDisconnected => 'اتفصل';
 
   @override
   String get engineerRcOldServer => 'السيرفر ده لسه مبيعرضش أجهزتك.';
@@ -8374,7 +8022,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get engineerRcKeyHelp =>
-      'على الكمبيوتر افتح AURA AI IDE، وادخل على الإعدادات ثم التحكم عن بُعد، واكتب المفتاح ده.';
+      'على الكمبيوتر افتح AURA AI IDE، وادخل على الإعدادات ثم التحكم عن بُعد، واكتب الكود.';
 
   @override
   String get engineerRcKeyExpires => 'بيشتغل مرة واحدة، لمدة ١٠ دقايق.';
@@ -8385,13 +8033,13 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get engineerRcKeyExpired => 'المفتاح خلص. اعمل واحد جديد.';
+  String get engineerRcKeyExpired => 'الكود انتهى. اعمل واحد جديد.';
 
   @override
-  String get engineerRcKeyFailed => 'معرفناش نعمل مفتاح. جرّب تاني.';
+  String get engineerRcKeyFailed => 'مقدرناش نعمل كود. جرّب تاني.';
 
   @override
-  String get engineerRcKeyNew => 'مفتاح جديد';
+  String get engineerRcKeyNew => 'كود جديد';
 
   @override
   String get engineerRcIdle => 'اتفصل بسبب عدم النشاط';
@@ -10179,9 +9827,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get skillsTitle => 'المهارات';
 
   @override
-  String get settingsSkillsSubtitle => 'إزاي AURA بتتعامل مع كل نوع طلب';
-
-  @override
   String get skillsExplainer =>
       'AURA بتطابق كل طلب مع مهارة وبتوريك المهارة اللي استخدمتها كخطوة. مهارات AURA نفسها موجودة دايمًا. أي مهارة تتلاقى أونلاين مش بتتضاف غير بعد ما توافق عليها.';
 
@@ -10275,9 +9920,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeSearchProjects => 'دوّر في المشاريع';
 
   @override
-  String get codePairNewDesktop => 'اربط كمبيوتر جديد';
-
-  @override
   String get codePairRefused =>
       'السيرفر مقبلش كود الربط ده. ابدأ الربط من الأول علشان تاخد كود جديد.';
 
@@ -10302,7 +9944,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeCopyPairCode => 'انسخ الرمز';
 
   @override
-  String get codeGetPairCode => 'احصل على رمز ربط';
+  String get codeGetPairCode => 'هات كود الربط';
 
   @override
   String get codeProjectUpdatedJustNow => 'تم التحديث الآن';
@@ -10374,10 +10016,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get tasksViewTasks => 'اعرض المهام';
 
   @override
-  String get settingsTasksSubtitle =>
-      'الحاجات اللي عليك تعملها، ومعاها اللي Copilot بيحفظه';
-
-  @override
   String get settingsSectionLegal => 'الشروط والسياسات';
 
   @override
@@ -10395,9 +10033,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String onboardingPageOf(int current, int total) {
     return 'صفحة $current من $total';
   }
-
-  @override
-  String get memoryAddTooltip => 'ضيف ذكرى';
 
   @override
   String get voiceLiveMicDenied =>
@@ -10586,13 +10221,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get inboxOpen => 'افتح';
 
   @override
-  String get inboxApprovalHistory => 'سجل الموافقات';
-
-  @override
-  String get inboxApprovalHistorySubtitle =>
-      'اللي AURA طلبت تعمله واللي اتقرر فيه';
-
-  @override
   String get inboxMarkAllRead => 'علّم الكل كمقروء';
 
   @override
@@ -10641,41 +10269,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get codeActivityBackground => 'في الخلفية';
 
   @override
-  String get settingsAccountSubtitle =>
-      'الملف الشخصي، تسجيل الدخول، الأذونات، حذف الحساب';
+  String get settingsGroupHelp => 'مساعدة';
 
   @override
-  String get settingsGroupWorkspace => 'مساحة العمل والباقة';
-
-  @override
-  String get settingsGroupWorkspaceSubtitle =>
-      'الفريق، محادثات الفريق، الباقة، الاستهلاك';
-
-  @override
-  String get settingsGroupConnections => 'الاتصالات';
-
-  @override
-  String get settingsGroupConnectionsSubtitle =>
-      'الكمبيوترات، GitHub، Gmail، Drive، السيرفر';
-
-  @override
-  String get settingsGroupCodeSubtitle => 'إعدادات المهندس، مواعيد الإشعارات';
-
-  @override
-  String get settingsGroupAppearanceSubtitle => 'الألوان واللغة';
-
-  @override
-  String get settingsGroupHelp => 'المساعدة والشروط';
-
-  @override
-  String get settingsGroupHelpSubtitle =>
-      'رأيك، حالة AURA، الإصدار، الشروط، الخصوصية';
-
-  @override
-  String get settingsCodeNotifications => 'الإشعارات وساعات الهدوء';
-
-  @override
-  String get settingsCodeUsageTitle => 'استهلاك الكود';
+  String get settingsGroupHelpSubtitle => 'كلّمنا، التحديثات، الخصوصية';
 
   @override
   String get ideActivityAgent => 'الوكيل';
@@ -11387,25 +10984,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get usageWindowHour => 'هذه الساعة';
-
-  @override
-  String get usageWindowDay => 'اليوم';
-
-  @override
-  String get usageWindowMonth => 'هذا الشهر';
-
-  @override
-  String usageWindowRefills(String time) {
-    return 'يتجدد الساعة $time';
-  }
-
-  @override
-  String usageHourShareNote(int hour, int day) {
-    return 'يمكن لساعة واحدة استخدام حتى $hour من رسائل اليوم البالغة $day. ما لا يُستخدم في الساعة يبقى ضمن رصيد اليوم.';
-  }
-
-  @override
   String failurePlanLimitAtTime(String time) {
     return 'الساعة $time';
   }
@@ -11559,29 +11137,28 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatAboutReducedShort => 'وضع محدود';
 
   @override
-  String get permModeAsk => 'اسأل أولًا';
+  String get permModeAsk => 'يسأل الأول';
 
   @override
-  String get permModePlan => 'وافق على الخطة';
+  String get permModePlan => 'يوريك خطة';
 
   @override
-  String get permModeEdits => 'اقبل التعديلات';
+  String get permModeEdits => 'يعدّل الملفات بحريته';
 
   @override
-  String get permModeAuto => 'تلقائي';
+  String get permModeAuto => 'يشتغل لوحده';
 
   @override
-  String get permModeAskDesc => 'تسأل قبل أي شيء يحتاج موافقتك';
+  String get permModeAskDesc => 'قبل أي حاجة محتاجة موافقتك';
 
   @override
-  String get permModePlanDesc => 'توافق على الخطة مرة واحدة وتُنفَّذ خطواتها';
+  String get permModePlanDesc => 'توافق مرة، وبعدها يشتغل';
 
   @override
-  String get permModeEditsDesc =>
-      'تعديل الملفات في مساحة العمل يُنفَّذ دون سؤال';
+  String get permModeEditsDesc => 'ولسه يسأل على أي حاجة تانية';
 
   @override
-  String get permModeAutoDesc => 'تنفّذ كل شيء عدا ما يُسأل عنه دائمًا';
+  String get permModeAutoDesc => 'ما عدا اللي بيتسأل عنه دايمًا';
 
   @override
   String get permModeSheetTitle => 'وضع الأذونات';
@@ -11693,30 +11270,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get permTileSubtitle => 'الأوضاع والقواعد المحفوظة وما نُفِّذ';
 
   @override
-  String get permDefaultMode => 'الوضع الافتراضي';
-
-  @override
-  String get permDefaultModeIntro =>
-      'المحادثات الجديدة تبدأ بهذا الوضع، ويمكن تغييره لكل محادثة من الزر بجوار مربع الرسالة.';
-
-  @override
   String get permDefaultModeSaved => 'حُفظ الوضع الافتراضي';
 
   @override
-  String get permRulesTitle => 'القواعد';
+  String get permAllowHeader => 'مسموح دايمًا';
 
   @override
-  String get permAllowHeader => 'مسموح';
+  String get permAskHeader => 'بيسأل كل مرة';
 
   @override
-  String get permAskHeader => 'اسأل';
-
-  @override
-  String get permDenyHeader => 'مرفوض';
+  String get permDenyHeader => 'مش مسموح';
 
   @override
   String get permNoRules =>
-      'لا توجد قواعد بعد. اختر «اسمح في هذه المحادثة» في بطاقة الموافقة أو أضف قاعدة هنا.';
+      'مفيش حاجة لسه. لما AURA يسألك، تقدر تختار «اسمح دايمًا».';
 
   @override
   String get permScopeChat => 'هذه المحادثة';
@@ -11728,18 +11295,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get permScopeScheduled => 'التشغيلات المجدولة';
 
   @override
-  String get permRevoke => 'إلغاء القاعدة';
+  String get permRevoke => 'شيل';
 
   @override
-  String get permRevokeTitle => 'إلغاء هذه القاعدة؟';
+  String get permRevokeTitle => 'تشيل القاعدة دي؟';
 
   @override
   String permRevokeBody(String rule) {
-    return 'ستسألك AURA مجددًا عن $rule بدءًا من الطلب التالي.';
+    return 'AURA هيسألك تاني عن $rule من الطلب الجاي.';
   }
 
   @override
-  String get permRevoked => 'أُلغيت القاعدة';
+  String get permRevoked => 'القاعدة اتشالت';
 
   @override
   String get permAddRule => 'أضف قاعدة';
@@ -12480,11 +12047,6 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String usageCodingTokens(String used, String allowed) {
-    return 'رموز البرمجة: $used من $allowed';
-  }
-
-  @override
   String get codeSteerNow => 'ابعتها دلوقتي';
 
   @override
@@ -12920,4 +12482,269 @@ class AppLocalizationsAr extends AppLocalizations {
   String chatMoreFiles(int count) {
     return 'ملفات المحادثة ($count)';
   }
+
+  @override
+  String get settingsPersonalizationTitle => 'التخصيص';
+
+  @override
+  String get settingsPersonalizationSubtitle => 'الذاكرة، المهارات';
+
+  @override
+  String get settingsAppearanceLanguageTitle => 'المظهر واللغة';
+
+  @override
+  String get settingsPermissionsSubtitle => 'AURA يسألك إمتى';
+
+  @override
+  String get settingsAppsTitle => 'التطبيقات المربوطة';
+
+  @override
+  String get settingsAppsSubtitle => 'الكمبيوترات، GitHub';
+
+  @override
+  String get settingsContactUs => 'كلّمنا';
+
+  @override
+  String get settingsTeamTitle => 'التيم';
+
+  @override
+  String get personalizationUseMemory => 'استخدم ذاكرتي';
+
+  @override
+  String get personalizationUseMemoryHint =>
+      'في كل المحادثات، إلا لو قفلتها هناك';
+
+  @override
+  String get personalizationRemembers => 'AURA فاكر إيه';
+
+  @override
+  String get personalizationEmpty =>
+      'مفيش حاجة لسه. AURA بيحتفظ بالمهم وانت بتتكلم معاه، أو ضيفه بنفسك.';
+
+  @override
+  String get personalizationAdd => 'ضيف حاجة';
+
+  @override
+  String get personalizationAddHint => 'مثلًا: بحب الردود القصيرة';
+
+  @override
+  String get personalizationEdit => 'عدّل';
+
+  @override
+  String get personalizationRemove => 'شيل';
+
+  @override
+  String get personalizationMore => 'عدّل أو شيل';
+
+  @override
+  String get personalizationEditTitle => 'عدّل اللي AURA فاكره';
+
+  @override
+  String get personalizationSkills => 'مهارات AURA يقدر يستخدمها';
+
+  @override
+  String personalizationSkillsWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مستنيين موافقتك',
+      two: 'اتنين مستنيين موافقتك',
+      one: 'واحدة مستنية موافقتك',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get personalizationClear => 'امسح الذاكرة كلها';
+
+  @override
+  String get personalizationClearTitle => 'تمسح الذاكرة كلها؟';
+
+  @override
+  String get personalizationClearBody =>
+      'AURA هينسى كل اللي فاكره عنك، في كل المحادثات. مش هينفع ترجّعه.';
+
+  @override
+  String get personalizationCleared => 'AURA نسي كل حاجة.';
+
+  @override
+  String get personalizationClearedLater =>
+      'اتمسحت هنا. سيرفر AURA هيكمّل أول ما نقدر نوصله.';
+
+  @override
+  String get permInNewChats => 'في المحادثات الجديدة، AURA';
+
+  @override
+  String get permHistory => 'اللي وافقت عليه ورفضته';
+
+  @override
+  String get permAdvanced => 'خيارات متقدمة';
+
+  @override
+  String get permAdvancedHint =>
+      'ضيف قاعدة، اللي بيتسأل عنه دايمًا، واللي اتنفّذ';
+
+  @override
+  String get permSharing => 'مشاركة الكود بتاعك';
+
+  @override
+  String permUntil(String date) {
+    return 'لحد $date';
+  }
+
+  @override
+  String get computersTitle => 'الكمبيوترات';
+
+  @override
+  String get computersSubtitle => 'التحكم من الموبايل وتسجيل الدخول';
+
+  @override
+  String get computersControlled => 'تقدر تبدأ جلسات كود عليه وتوجّهها.';
+
+  @override
+  String get computersStop => 'اقفل التحكم';
+
+  @override
+  String computersStopTitle(String name) {
+    return 'تقفل التحكم في $name؟';
+  }
+
+  @override
+  String get computersStopBody =>
+      'الموبايل والويب مش هيقدروا يبدأوا جلسات كود عليه لحد ما تضيفه تاني. وهيفضل مسجّل دخول.';
+
+  @override
+  String get computersStopped => 'التحكم اتقفل.';
+
+  @override
+  String get computersSignOut => 'خرّجه';
+
+  @override
+  String computersSignOutTitle(String name) {
+    return 'تخرّج $name؟';
+  }
+
+  @override
+  String get computersSignOutBody =>
+      'AURA هيتسجّل خروجه على الكمبيوتر ده على طول، والتحكم من الموبايل هيقف. استخدمها لكمبيوتر ضاع أو مبقاش معاك.';
+
+  @override
+  String computersSignedOut(String name) {
+    return '$name اتسجّل خروجه.';
+  }
+
+  @override
+  String get computersSignOutFailed => 'معرفناش نسجّل خروجه. جرّب تاني.';
+
+  @override
+  String get computersOther => 'مسجّل دخول كمان';
+
+  @override
+  String get computersOtherHint =>
+      'الكمبيوتر بيطلع في القايمة فوق أول ما تفتح AURA عليه.';
+
+  @override
+  String get computersKindApp => 'AURA للويندوز';
+
+  @override
+  String get computersKindHelper => 'مساعد AURA للملفات والأوامر';
+
+  @override
+  String get computersSignInsFailed =>
+      'معرفناش نجيب الأماكن اللي مسجّل دخول فيها. اسحب لتحت وجرّب تاني.';
+
+  @override
+  String get computersNone => 'مفيش كمبيوتر لسه';
+
+  @override
+  String get computersNoneHint =>
+      'ضيف واحد من تحت عشان تشغّل جلسات كود عليه من هنا.';
+
+  @override
+  String get computersAdd => 'ضيف كمبيوتر';
+
+  @override
+  String get computersStepInstall => '1. نزّل AURA للويندوز';
+
+  @override
+  String get computersStepInstallHint => 'انسخ اللينك، افتحه هناك وسجّل دخول';
+
+  @override
+  String get computersCopyLink => 'انسخ اللينك';
+
+  @override
+  String get computersStepPair => '2. اربطه بكود';
+
+  @override
+  String get computersStepAllow => '3. اسمح بالتحكم من الموبايل وشارك فولدر';
+
+  @override
+  String get computersStepAllowHint =>
+      'على الكمبيوتر: الإعدادات، بعدها التحكم عن بُعد';
+
+  @override
+  String planUsageHour(String used, String allowed) {
+    return 'رسايل الساعة دي: $used من $allowed';
+  }
+
+  @override
+  String planUsageDay(String used, String allowed) {
+    return 'رسايل النهارده: $used من $allowed';
+  }
+
+  @override
+  String planUsageStorage(String used, String allowed) {
+    return 'التخزين: $used من $allowed';
+  }
+
+  @override
+  String planUsageTextHour(int percent) {
+    return 'النص المقري والمكتوب الساعة دي: $percent% مستخدم';
+  }
+
+  @override
+  String planUsageTextDay(int percent) {
+    return 'النص المقري والمكتوب النهارده: $percent% مستخدم';
+  }
+
+  @override
+  String planUsageTextMonth(int percent) {
+    return 'النص المقري والمكتوب الشهر ده: $percent% مستخدم';
+  }
+
+  @override
+  String planUsageCodeMonth(int percent) {
+    return 'الكود الشهر ده: $percent% مستخدم';
+  }
+
+  @override
+  String planUsageMoreAt(String time) {
+    return 'رسايل جديدة الساعة $time';
+  }
+
+  @override
+  String get planCompare => 'قارن الباقات';
+
+  @override
+  String get planCompareDay => 'رسايل في اليوم';
+
+  @override
+  String get planCompareCloud => 'كود سحابي';
+
+  @override
+  String get planCompareShared => 'محادثات الفريق';
+
+  @override
+  String get planCompareNoLimit => 'من غير حد';
+
+  @override
+  String get planNotOnSale => 'Pro و Team لسه مش للبيع في التطبيق.';
+
+  @override
+  String personalizationShowAll(int count) {
+    return 'اعرض الكل ($count)';
+  }
+
+  @override
+  String get settingsSignInSubtitle => 'Google، الإيميل، التحقق بخطوتين';
 }

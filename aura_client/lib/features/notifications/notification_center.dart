@@ -118,7 +118,7 @@ class AppNotification {
       'plan_ready' || 'task_finished' || 'chat_reply' || 'session_finished' || 'session_failed' => alertRoute(n.kind),
       'run_failed' => params['status'] == 'auto_paused' ? alertRoute('agent_paused') : '/engineer-runs',
       // The page with what is left today and this month, not the cost of each model (`/usage`).
-      'usage_limit_reached' => '/analytics',
+      'usage_limit_reached' => '/plan',
       'price_change' || 'payment_received' || 'renewal_due' || 'payment_past_due' => '/plan',
       'membership_ended' => '/engineer-tasks',
       _ => null,

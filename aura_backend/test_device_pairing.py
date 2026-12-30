@@ -354,6 +354,58 @@ class TestPairingCarriesTheDeviceName(unittest.TestCase):
         self.assertEqual(device["kind"], "unknown")
         self.assertIsNone(device["name"])
 
+    def _sign_in(self, device_id, name, *, uid="u1", daemon=False):
+        issue_device_token(
+            {"uid": uid, "email": "a@b.com", "role": "User"}, device_id=device_id, device_name=name,
+            scope=jwt_auth.HOST_AGENT_SCOPE if daemon else None,
+        )
+
+    def _links(self, uid="u1"):
+        return {d["device_id"]: d["link_id"] for d in jwt_auth.list_devices_for_uid(uid)}
+
+    def test_a_sign_in_and_its_daemon_carry_the_computers_link(self):
+        self._sign_in("app", "ANAS-PC")
+        self._sign_in("daemon", "ANAS-PC", daemon=True)
+        self._sign_in("other", "LAPTOP", daemon=True)
+        self.assertEqual(self._links(), {"app": None, "daemon": None, "other": None})
+        self.assertTrue(jwt_auth.note_device_link("u1", "app", "link-1"))
+        self.assertFalse(jwt_auth.note_device_link("u1", "app", "link-1"))  # already known: no write
+        self.assertEqual(self._links(), {"app": "link-1", "daemon": "link-1", "other": None})
+
+    def test_two_computers_with_one_name_are_not_joined(self):
+        self._sign_in("a", "DESKTOP")
+        self._sign_in("b", "DESKTOP")
+        self._sign_in("daemon", "DESKTOP", daemon=True)
+        jwt_auth.note_device_link("u1", "a", "link-1")
+        self.assertIsNone(self._links()["daemon"])
+        jwt_auth.note_device_link("u1", "b", "link-2")
+        self.assertEqual(self._links(), {"a": "link-1", "b": "link-2", "daemon": None})
+
+    def test_only_the_owner_of_a_known_device_can_note_a_link(self):
+        self._sign_in("app", "ANAS-PC")
+        self.assertFalse(jwt_auth.note_device_link("u2", "app", "link-9"))
+        self.assertFalse(jwt_auth.note_device_link("u1", "missing", "link-9"))
+        jwt_auth._register_device_owner("legacy", "u1")
+        self.assertFalse(jwt_auth.note_device_link("u1", "legacy", "link-9"))
+        self.assertEqual(self._links(), {"app": None, "legacy": None})
+
+    def test_noting_a_link_keeps_the_records_lifetime(self):
+        class Redis:
+            def __init__(self):
+                self.calls = []
+
+            def get(self, key):
+                return "u1" if key.startswith(jwt_auth._DEVICE_OWNER_PREFIX) else '{"name": "PC", "kind": "app"}'
+
+            def set(self, key, value, **kw):
+                self.calls.append((key, value, kw))
+
+        redis = Redis()
+        with patch("services.jwt_auth.get_redis_client", return_value=redis):
+            self.assertTrue(jwt_auth.note_device_link("u1", "app", "link-1"))
+        ((key, value, kw),) = redis.calls
+        self.assertTrue(key.endswith("app") and '"link_id": "link-1"' in value and kw == {"keepttl": True})
+
     def test_revoked_devices_drop_out_of_the_list(self):
         issue_device_token({"uid": "u1", "email": "a@b.com", "role": "User"}, device_id="d1")
         self.assertTrue(jwt_auth.revoke_device("d1", requesting_uid="u1"))

@@ -109,6 +109,25 @@ void main() {
       expect(ChatSourcesChoice.fromStored('not json'), ChatSourcesChoice.all);
     });
 
+    test('a chat nobody touched follows the lasting memory switch; one that chose keeps its choice', () async {
+      const store = ChatSourcesChoiceStore();
+      await store.save('off', const ChatSourcesChoice(memory: false));
+      expect((await store.load('new')).memory, isTrue);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await container.read(useMemoryProvider.notifier).set(false);
+      expect((await store.load('new')).memory, isFalse);
+      // Turned on in one chat, then lasting off is no longer what that chat does.
+      await store.save('on', ChatSourcesChoice.all);
+      expect((await store.load('on')).memory, isTrue);
+      expect((await store.load('new')).memory, isFalse);
+
+      await container.read(useMemoryProvider.notifier).set(true);
+      expect((await store.load('new')).memory, isTrue);
+      expect((await store.load('off')).memory, isFalse);
+    });
+
     test('a switch turned at once keeps what was stored for the others', () async {
       SharedPreferences.setMockInitialValues({'chat.sources_choice.c1': '{"documents":false}'});
       final container = ProviderContainer();

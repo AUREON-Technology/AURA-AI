@@ -108,7 +108,7 @@ void main() {
     expect(find.byKey(const Key('inbox-no-updates')), findsOneWidget);
     expect(find.byKey(const Key('inbox-server-unreachable')), findsNothing);
     // What was approved and refused is a page of Settings > Permissions now.
-    expect(find.text(_en.inboxApprovalHistory), findsNothing);
+    expect(find.text(_en.approvalsTitle), findsNothing);
   });
 
   testWidgets('a held chat call, a held Code call and a waiting build are listed, each with its kind',
@@ -168,7 +168,7 @@ void main() {
     expect(find.text(_en.inboxKindSkill), findsOneWidget);
     await tester.tap(find.byKey(const Key('inbox-needs-you-0')));
     await tester.pumpAndSettle();
-    expect(router.state.uri.toString(), '/library?tab=skills');
+    expect(router.state.uri.toString(), '/skills');
   });
 
   testWidgets('no answer about the builds is not "nothing is waiting"; a refusal is an answer', (tester) async {

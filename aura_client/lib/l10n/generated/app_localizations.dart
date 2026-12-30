@@ -374,12 +374,6 @@ abstract class AppLocalizations {
   /// **'Knowledge'**
   String get knowledgeTitle;
 
-  /// Memory screen title
-  ///
-  /// In en, this message translates to:
-  /// **'Memory'**
-  String get memoryTitle;
-
   /// Feedback screen title
   ///
   /// In en, this message translates to:
@@ -488,12 +482,6 @@ abstract class AppLocalizations {
   /// **'Engineer'**
   String get settingsSectionEngineer;
 
-  /// You screen section label: AI engine status and on-device usage
-  ///
-  /// In en, this message translates to:
-  /// **'System'**
-  String get settingsSectionSystem;
-
   /// You screen section label
   ///
   /// In en, this message translates to:
@@ -530,149 +518,17 @@ abstract class AppLocalizations {
   /// **'Production or development backend'**
   String get settingsServerEnvironmentSubtitle;
 
-  /// You screen row subtitle for the desktop devices page
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop sign-ins and paired Engineer daemons'**
-  String get settingsDevicesSubtitle;
-
-  /// Desktop devices screen title and You row title
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop devices'**
-  String get devicesTitle;
-
-  /// Desktop devices screen introduction
-  ///
-  /// In en, this message translates to:
-  /// **'Every desktop app signed in to your account and every paired Engineer daemon. Revoke one to sign it out at once.'**
-  String get devicesIntro;
-
-  /// Desktop devices empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No desktop devices'**
-  String get devicesEmpty;
-
-  /// Desktop devices empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in on the desktop app or pair an Engineer daemon and it will appear here.'**
-  String get devicesEmptyMessage;
-
-  /// Desktop devices load error title
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t load your devices'**
-  String get devicesLoadFailed;
-
-  /// Desktop devices retry button
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get devicesRetry;
-
-  /// Fallback device title when the device reported no name
-  ///
-  /// In en, this message translates to:
-  /// **'Unnamed device'**
-  String get devicesUnnamed;
-
-  /// Device kind label
-  ///
-  /// In en, this message translates to:
-  /// **'Desktop app'**
-  String get devicesKindApp;
-
-  /// Device kind label
-  ///
-  /// In en, this message translates to:
-  /// **'Engineer daemon'**
-  String get devicesKindDaemon;
-
-  /// Device kind label for a device registered before kinds were recorded
-  ///
-  /// In en, this message translates to:
-  /// **'Device'**
-  String get devicesKindUnknown;
-
   /// When the device was signed in or paired
   ///
   /// In en, this message translates to:
   /// **'since {date}'**
   String devicesPairedOn(String date);
 
-  /// Marks the device the current session belongs to
-  ///
-  /// In en, this message translates to:
-  /// **'this device'**
-  String get devicesThisDevice;
-
-  /// Revoke device button
-  ///
-  /// In en, this message translates to:
-  /// **'Revoke'**
-  String get devicesRevoke;
-
-  /// Cancel button in the revoke confirmation
-  ///
-  /// In en, this message translates to:
-  /// **'Keep'**
-  String get devicesKeep;
-
-  /// Revoke confirmation dialog title
-  ///
-  /// In en, this message translates to:
-  /// **'Revoke this device?'**
-  String get devicesRevokeConfirmTitle;
-
-  /// Revoke confirmation dialog message
-  ///
-  /// In en, this message translates to:
-  /// **'{name} will be signed out immediately and will have to sign in or pair again.'**
-  String devicesRevokeConfirmMessage(String name);
-
-  /// Snackbar after a successful revoke
-  ///
-  /// In en, this message translates to:
-  /// **'Device revoked.'**
-  String get devicesRevoked;
-
-  /// Snackbar after a failed revoke
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t revoke that device. Try again.'**
-  String get devicesRevokeFailed;
-
-  /// You screen row subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Documents Copilot can search'**
-  String get settingsKnowledgeSubtitle;
-
-  /// You screen row subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Typed facts AURA remembers'**
-  String get settingsMemorySubtitle;
-
-  /// You screen row subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Corrections you’ve sent'**
-  String get settingsFeedbackSubtitle;
-
   /// You screen row title
   ///
   /// In en, this message translates to:
   /// **'Engineer'**
   String get settingsEngineerTitle;
-
-  /// You screen row subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Workspaces, PRs, and sandbox runs'**
-  String get settingsEngineerSubtitle;
 
   /// You screen row title
   ///
@@ -686,12 +542,6 @@ abstract class AppLocalizations {
   /// **'Connect your own GitHub account'**
   String get settingsGithubSubtitle;
 
-  /// You screen row subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Whether AURA’s server is reachable'**
-  String get settingsEngineStatusSubtitle;
-
   /// You screen row title
   ///
   /// In en, this message translates to:
@@ -703,18 +553,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Gmail, GitHub, and Drive helpers'**
   String get settingsAutomationsSubtitle;
-
-  /// You screen row title
-  ///
-  /// In en, this message translates to:
-  /// **'Usage on this device'**
-  String get settingsUsageTitle;
-
-  /// You screen row subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Local latency and request counts'**
-  String get settingsUsageSubtitle;
 
   /// Desktop IDE toggle title
   ///
@@ -6960,24 +6798,6 @@ abstract class AppLocalizations {
   /// **'Active • {model} ({status}) • {latency}ms'**
   String chatHeaderStatus(String model, String status, String latency);
 
-  /// Memory page: filter chip showing every kind of memory
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get memoryFilterAll;
-
-  /// Memory page: empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No memories yet'**
-  String get memoryEmptyTitle;
-
-  /// Memory page: empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Save a fact with a kind so Copilot can use it later.'**
-  String get memoryEmptyMessage;
-
   /// Memory page: snackbar after a memory is deleted on the server
   ///
   /// In en, this message translates to:
@@ -7001,60 +6821,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remember this'**
   String get memoryAddTitle;
-
-  /// Memory page: label of the fact field in the add-memory dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Fact'**
-  String get memoryFactLabel;
-
-  /// Memory page: label of the subject field in the add-memory dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Subject (optional)'**
-  String get memorySubjectLabel;
-
-  /// Memory page: label of the memory-kind dropdown
-  ///
-  /// In en, this message translates to:
-  /// **'Kind'**
-  String get memoryKindField;
-
-  /// Memory kind name (backend 'working' memory)
-  ///
-  /// In en, this message translates to:
-  /// **'working'**
-  String get memoryKindWorking;
-
-  /// Memory kind name (backend 'episodic' memory)
-  ///
-  /// In en, this message translates to:
-  /// **'episodic'**
-  String get memoryKindEpisodic;
-
-  /// Memory kind name (backend 'semantic' memory)
-  ///
-  /// In en, this message translates to:
-  /// **'semantic'**
-  String get memoryKindSemantic;
-
-  /// Memory kind name (backend 'entity' memory)
-  ///
-  /// In en, this message translates to:
-  /// **'entity'**
-  String get memoryKindEntity;
-
-  /// Memory kind name (backend 'procedural' memory)
-  ///
-  /// In en, this message translates to:
-  /// **'procedural'**
-  String get memoryKindProcedural;
-
-  /// Memory kind name (backend 'reflection' memory)
-  ///
-  /// In en, this message translates to:
-  /// **'reflection'**
-  String get memoryKindReflection;
 
   /// Projects page: greeting above the user's name
   ///
@@ -7169,102 +6935,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'on hold'**
   String get projectsStatusOnHold;
-
-  /// Analytics page: title
-  ///
-  /// In en, this message translates to:
-  /// **'System Analytics Dashboard'**
-  String get analyticsTitle;
-
-  /// Analytics page: empty state title
-  ///
-  /// In en, this message translates to:
-  /// **'No telemetry metrics collected yet'**
-  String get analyticsEmptyTitle;
-
-  /// Analytics page: empty state message
-  ///
-  /// In en, this message translates to:
-  /// **'Metrics will appear once you stream prompts.'**
-  String get analyticsEmptyMessage;
-
-  /// Analytics page: KPI card title
-  ///
-  /// In en, this message translates to:
-  /// **'Total Requests'**
-  String get analyticsTotalRequests;
-
-  /// Analytics page: KPI card title
-  ///
-  /// In en, this message translates to:
-  /// **'Avg Latency'**
-  String get analyticsAvgLatency;
-
-  /// Analytics page: KPI card title (requests that fell back to another path)
-  ///
-  /// In en, this message translates to:
-  /// **'Failovers'**
-  String get analyticsFailovers;
-
-  /// Analytics page: KPI card title
-  ///
-  /// In en, this message translates to:
-  /// **'Errors Logged'**
-  String get analyticsErrorsLogged;
-
-  /// Analytics page: latency chart title
-  ///
-  /// In en, this message translates to:
-  /// **'Latency History (Last 10 Request Streams)'**
-  String get analyticsLatencyHistory;
-
-  /// Analytics page: shown in a chart with no data points
-  ///
-  /// In en, this message translates to:
-  /// **'Insufficient data'**
-  String get analyticsInsufficientData;
-
-  /// Analytics page: inference path pie chart title
-  ///
-  /// In en, this message translates to:
-  /// **'Inference Path Distribution'**
-  String get analyticsInferencePaths;
-
-  /// Analytics page: shown when the inference pie chart is empty
-  ///
-  /// In en, this message translates to:
-  /// **'No inference data'**
-  String get analyticsNoInferenceData;
-
-  /// Analytics page: failover pie chart title
-  ///
-  /// In en, this message translates to:
-  /// **'API Failover Statistics'**
-  String get analyticsFailoverStats;
-
-  /// Analytics page: shown when the failover chart is empty
-  ///
-  /// In en, this message translates to:
-  /// **'No failover events'**
-  String get analyticsNoFailoverEvents;
-
-  /// Analytics page: pie chart slice label
-  ///
-  /// In en, this message translates to:
-  /// **'Success ({count})'**
-  String analyticsSuccessCount(int count);
-
-  /// Analytics page: pie chart slice label
-  ///
-  /// In en, this message translates to:
-  /// **'Failovers ({count})'**
-  String analyticsFailoversCount(int count);
-
-  /// Analytics page: recent telemetry list title
-  ///
-  /// In en, this message translates to:
-  /// **'Latest Telemetry Logs'**
-  String get analyticsLatestLogs;
 
   /// Life Hub: filter chip for every item type
   ///
@@ -7947,7 +7617,7 @@ abstract class AppLocalizations {
   /// Engineer consent notice, version 2026-11-17 (kEngineerConsentNoticeVersion). Owner-reviewed wording: change it only together with that constant and the backend's CURRENT_NOTICE_VERSION. Paragraph 3. The Arabic text of this notice (app_ar.arb) is a draft that awaits the owner's review (O-03) before it is relied on as the notice an Arabic-speaking user agreed to.
   ///
   /// In en, this message translates to:
-  /// **'Nothing is sent until you agree. You can withdraw in Settings → Engineer at any time; the Engineer then stops until you agree again. Other AURA features are not affected.'**
+  /// **'Nothing is sent until you agree. You can withdraw in Settings → Permissions at any time; the Engineer then stops until you agree again. Other AURA features are not affected.'**
   String get engineerConsentBodyChoice;
 
   /// Consent sheet: accept the notice and send
@@ -8898,12 +8568,6 @@ abstract class AppLocalizations {
   /// **'Plan and usage'**
   String get planTitle;
 
-  /// Current plan line
-  ///
-  /// In en, this message translates to:
-  /// **'Plan: {plan}'**
-  String planCurrent(String plan);
-
   /// Usage line
   ///
   /// In en, this message translates to:
@@ -8915,24 +8579,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Resets on {date}'**
   String planResets(String date);
-
-  /// Storage usage
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge storage: {used} of {allowed}'**
-  String planStorage(String used, String allowed);
-
-  /// Plan feature
-  ///
-  /// In en, this message translates to:
-  /// **'Engineer agent included'**
-  String get planEngineerIncluded;
-
-  /// Plan feature not included
-  ///
-  /// In en, this message translates to:
-  /// **'Engineer agent: Pro and Team plans'**
-  String get planEngineerNotIncluded;
 
   /// Team seats
   ///
@@ -9107,12 +8753,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only the workspace owner can change the plan.'**
   String get planOwnerOnly;
-
-  /// Billing is off on this server
-  ///
-  /// In en, this message translates to:
-  /// **'Upgrades are not available yet.'**
-  String get planBillingOff;
 
   /// Cancels at period end
   ///
@@ -9942,137 +9582,11 @@ abstract class AppLocalizations {
   /// **'{seconds} s'**
   String runSeconds(String seconds);
 
-  /// Usage screen title
-  ///
-  /// In en, this message translates to:
-  /// **'Usage and cost'**
-  String get usageTitle;
-
-  /// Usage period switch
-  ///
-  /// In en, this message translates to:
-  /// **'24 hours'**
-  String get usagePeriodDay;
-
-  /// Usage period switch
-  ///
-  /// In en, this message translates to:
-  /// **'7 days'**
-  String get usagePeriodWeek;
-
-  /// Usage period switch
-  ///
-  /// In en, this message translates to:
-  /// **'30 days'**
-  String get usagePeriodMonth;
-
-  /// Usage group-by switch
-  ///
-  /// In en, this message translates to:
-  /// **'By day'**
-  String get usageGroupDay;
-
-  /// Usage group-by switch
-  ///
-  /// In en, this message translates to:
-  /// **'By agent'**
-  String get usageGroupAgent;
-
-  /// Usage group-by switch
-  ///
-  /// In en, this message translates to:
-  /// **'By task'**
-  String get usageGroupTask;
-
-  /// Usage total label
-  ///
-  /// In en, this message translates to:
-  /// **'Turns'**
-  String get usageTotalTurns;
-
-  /// Usage total label
-  ///
-  /// In en, this message translates to:
-  /// **'Tokens in'**
-  String get usageTotalTokensIn;
-
-  /// Usage total label
-  ///
-  /// In en, this message translates to:
-  /// **'Tokens out'**
-  String get usageTotalTokensOut;
-
-  /// Usage total label
-  ///
-  /// In en, this message translates to:
-  /// **'Cost'**
-  String get usageTotalCost;
-
-  /// Usage: failed turns in a row
-  ///
-  /// In en, this message translates to:
-  /// **'{count} failed'**
-  String usageFailedTurns(int count);
-
   /// Usage: a cost in US dollars
   ///
   /// In en, this message translates to:
   /// **'{amount} USD'**
   String usageCostValue(String amount);
-
-  /// Usage: truncated window note
-  ///
-  /// In en, this message translates to:
-  /// **'Totals may be incomplete: the server keeps only the most recent turns.'**
-  String get usageTruncated;
-
-  /// Usage: recording is off
-  ///
-  /// In en, this message translates to:
-  /// **'Usage is not recorded on this server.'**
-  String get usageDisabled;
-
-  /// Usage: empty
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing recorded in this period'**
-  String get usageNoData;
-
-  /// Usage: group label for turns outside a task
-  ///
-  /// In en, this message translates to:
-  /// **'No task'**
-  String get usageNoTask;
-
-  /// Usage: bars section header
-  ///
-  /// In en, this message translates to:
-  /// **'Breakdown'**
-  String get usageBreakdown;
-
-  /// Usage: recent turns header
-  ///
-  /// In en, this message translates to:
-  /// **'Recent turns'**
-  String get usageRecentTurns;
-
-  /// Usage: one turn line
-  ///
-  /// In en, this message translates to:
-  /// **'{tokens} tokens, {seconds} s'**
-  String usageTurnLine(int tokens, String seconds);
-
-  /// Usage: turn failed label
-  ///
-  /// In en, this message translates to:
-  /// **'Failed'**
-  String get usageTurnFailed;
-
-  /// Usage: turn answered from cache
-  ///
-  /// In en, this message translates to:
-  /// **'Cached'**
-  String get usageTurnCached;
 
   /// aura_hostd error code protected_git_internals (hostd_error_codes.dart)
   ///
@@ -10770,41 +10284,11 @@ abstract class AppLocalizations {
   /// **'Your details'**
   String get accountDetailsTitle;
 
-  /// No description provided for @accountRoleLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Role: {role}'**
-  String accountRoleLabel(String role);
-
   /// No description provided for @accountDisplayNameLabel.
   ///
   /// In en, this message translates to:
   /// **'Display name'**
   String get accountDisplayNameLabel;
-
-  /// No description provided for @accountLanguageLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Language'**
-  String get accountLanguageLabel;
-
-  /// No description provided for @accountTimezoneLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Time zone'**
-  String get accountTimezoneLabel;
-
-  /// No description provided for @accountTimezoneHint.
-  ///
-  /// In en, this message translates to:
-  /// **'For example Africa/Cairo'**
-  String get accountTimezoneHint;
-
-  /// No description provided for @accountInvalidTimezone.
-  ///
-  /// In en, this message translates to:
-  /// **'That is not a time zone name. Use one like Africa/Cairo.'**
-  String get accountInvalidTimezone;
 
   /// No description provided for @accountSave.
   ///
@@ -11010,53 +10494,11 @@ abstract class AppLocalizations {
   /// **'May train on prompts'**
   String get modelTrainsOnPrompts;
 
-  /// No description provided for @usageServerTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your plan this month'**
-  String get usageServerTitle;
-
   /// No description provided for @usageNotMetered.
   ///
   /// In en, this message translates to:
   /// **'Your account has no usage limits.'**
   String get usageNotMetered;
-
-  /// No description provided for @usagePlan.
-  ///
-  /// In en, this message translates to:
-  /// **'Plan: {plan}'**
-  String usagePlan(String plan);
-
-  /// No description provided for @usageMessages.
-  ///
-  /// In en, this message translates to:
-  /// **'Messages: {used} of {allowed}'**
-  String usageMessages(int used, int allowed);
-
-  /// No description provided for @usageStorage.
-  ///
-  /// In en, this message translates to:
-  /// **'Storage: {used} of {allowed}'**
-  String usageStorage(String used, String allowed);
-
-  /// No description provided for @usageTokens.
-  ///
-  /// In en, this message translates to:
-  /// **'{tokens} tokens over {turns} replies this month'**
-  String usageTokens(int tokens, int turns);
-
-  /// No description provided for @usageResets.
-  ///
-  /// In en, this message translates to:
-  /// **'Resets on {date}'**
-  String usageResets(String date);
-
-  /// No description provided for @usageHistoryTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Messages by month'**
-  String get usageHistoryTitle;
 
   /// No description provided for @accountDataTitle.
   ///
@@ -11225,12 +10667,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Custom agents'**
   String get customAgentsTitle;
-
-  /// No description provided for @settingsCustomAgentsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your own versions of the assistants'**
-  String get settingsCustomAgentsSubtitle;
 
   /// No description provided for @customAgentsExplainer.
   ///
@@ -12317,12 +11753,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Owners and admins see every member\'s usage.'**
   String get planTokensOnlyYours;
-
-  /// No description provided for @usagePlanTokens.
-  ///
-  /// In en, this message translates to:
-  /// **'Tokens: {used} of {allowed}'**
-  String usagePlanTokens(String used, String allowed);
 
   /// No description provided for @engineeringGithubWaiting.
   ///
@@ -13663,7 +13093,7 @@ abstract class AppLocalizations {
   /// Remote Control dialog: how to pair
   ///
   /// In en, this message translates to:
-  /// **'Control this computer from your phone. On the phone open Code, tap the computer line at the top, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.'**
+  /// **'Control this computer from your phone. On the phone open Settings, then Computers, then Get a pairing code. Type the code here within 10 minutes; it looks like XXXX-XXXX-XXXX.'**
   String get ideRemoteIntro;
 
   /// Settings > Remote Control: switch, off by default
@@ -13879,30 +13309,6 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Remote Control'**
-  String get engineerRcTitle;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Connected desktops'**
-  String get engineerRcDesktops;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'No desktop is paired'**
-  String get engineerRcNone;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Open AURA AI IDE on your computer and sign in with this account. It shows up here once it is paired.'**
-  String get engineerRcNoneMessage;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
   /// **'Online'**
   String get engineerRcOnline;
 
@@ -13927,12 +13333,6 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Remote Control is on'**
-  String get engineerRcRemoteOn;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
   /// **'Remote Control is off at the computer'**
   String get engineerRcRemoteOff;
 
@@ -13941,30 +13341,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A computer is connected but is not answering right now.'**
   String get engineerRcSilent;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect'**
-  String get engineerRcDisconnect;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect {name}?'**
-  String engineerRcDisconnectTitle(String name);
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'The computer has to be paired again before the Engineer can use it.'**
-  String get engineerRcDisconnectBody;
-
-  /// Phone Engineer tab
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnected'**
-  String get engineerRcDisconnected;
 
   /// Phone Engineer tab
   ///
@@ -14059,7 +13435,7 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type this key.'**
+  /// **'At your computer, open AURA AI IDE, go to Settings, then Remote Control, and type the code.'**
   String get engineerRcKeyHelp;
 
   /// Phone Engineer tab
@@ -14077,19 +13453,19 @@ abstract class AppLocalizations {
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'The key expired. Make a new one.'**
+  /// **'The code expired. Make a new one.'**
   String get engineerRcKeyExpired;
 
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'Could not make a key. Try again.'**
+  /// **'Could not make a code. Try again.'**
   String get engineerRcKeyFailed;
 
   /// Phone Engineer tab
   ///
   /// In en, this message translates to:
-  /// **'New key'**
+  /// **'New code'**
   String get engineerRcKeyNew;
 
   /// Phone Engineer tab
@@ -17134,12 +16510,6 @@ abstract class AppLocalizations {
   /// **'Skills'**
   String get skillsTitle;
 
-  /// No description provided for @settingsSkillsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'How AURA handles each kind of request'**
-  String get settingsSkillsSubtitle;
-
   /// No description provided for @skillsExplainer.
   ///
   /// In en, this message translates to:
@@ -17295,12 +16665,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search projects'**
   String get codeSearchProjects;
-
-  /// Phone Code screens (navy redesign)
-  ///
-  /// In en, this message translates to:
-  /// **'Pair a new desktop'**
-  String get codePairNewDesktop;
 
   /// Phone Code screens (navy redesign)
   ///
@@ -17488,12 +16852,6 @@ abstract class AppLocalizations {
   /// **'View tasks'**
   String get tasksViewTasks;
 
-  /// Settings: subtitle of the Tasks row
-  ///
-  /// In en, this message translates to:
-  /// **'Your to-dos, including the ones Copilot saves'**
-  String get settingsTasksSubtitle;
-
   /// Settings section heading for the terms of service, privacy policy and refund policy links
   ///
   /// In en, this message translates to:
@@ -17523,12 +16881,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Page {current} of {total}'**
   String onboardingPageOf(int current, int total);
-
-  /// Memory page: tooltip and screen-reader name of the add (+) button
-  ///
-  /// In en, this message translates to:
-  /// **'Add a memory'**
-  String get memoryAddTooltip;
 
   /// Live voice: the session ended because the microphone permission was refused (MOB-8)
   ///
@@ -17848,18 +17200,6 @@ abstract class AppLocalizations {
   /// **'Open'**
   String get inboxOpen;
 
-  /// Inbox: row that opens the record of past approvals
-  ///
-  /// In en, this message translates to:
-  /// **'Approval history'**
-  String get inboxApprovalHistory;
-
-  /// Inbox: subtitle of the approval history row
-  ///
-  /// In en, this message translates to:
-  /// **'What AURA asked to do and what was decided'**
-  String get inboxApprovalHistorySubtitle;
-
   /// Inbox: app bar action that marks every update read
   ///
   /// In en, this message translates to:
@@ -17956,71 +17296,17 @@ abstract class AppLocalizations {
   /// **'Background'**
   String get codeActivityBackground;
 
-  /// Settings: what the Account group holds
-  ///
-  /// In en, this message translates to:
-  /// **'Profile, sign-in, permissions, delete account'**
-  String get settingsAccountSubtitle;
-
-  /// Settings group: workspace, team, plan and usage
-  ///
-  /// In en, this message translates to:
-  /// **'Workspace and plan'**
-  String get settingsGroupWorkspace;
-
-  /// Settings: what the Workspace and plan group holds
-  ///
-  /// In en, this message translates to:
-  /// **'Team, team chats, plan, usage'**
-  String get settingsGroupWorkspaceSubtitle;
-
-  /// Settings group: computers, GitHub, automations and the server
-  ///
-  /// In en, this message translates to:
-  /// **'Connections'**
-  String get settingsGroupConnections;
-
-  /// Settings: what the Connections group holds
-  ///
-  /// In en, this message translates to:
-  /// **'Computers, GitHub, Gmail, Drive, server'**
-  String get settingsGroupConnectionsSubtitle;
-
-  /// Settings: what the Code group holds
-  ///
-  /// In en, this message translates to:
-  /// **'Engineer preferences, notification hours'**
-  String get settingsGroupCodeSubtitle;
-
-  /// Settings: what Appearance holds
-  ///
-  /// In en, this message translates to:
-  /// **'Theme and language'**
-  String get settingsGroupAppearanceSubtitle;
-
   /// Settings group: feedback, AURA status and the legal pages
   ///
   /// In en, this message translates to:
-  /// **'Help and legal'**
+  /// **'Help'**
   String get settingsGroupHelp;
 
   /// Settings: what the Help and legal group holds
   ///
   /// In en, this message translates to:
-  /// **'Feedback, AURA status, version, terms, privacy'**
+  /// **'Contact us, updates, privacy'**
   String get settingsGroupHelpSubtitle;
-
-  /// Settings Code group: the Code alerts and their quiet hours
-  ///
-  /// In en, this message translates to:
-  /// **'Notifications and quiet hours'**
-  String get settingsCodeNotifications;
-
-  /// Settings Workspace and plan group: what Code used this period
-  ///
-  /// In en, this message translates to:
-  /// **'Code usage'**
-  String get settingsCodeUsageTitle;
 
   /// Desktop IDE activity bar: the Agent item, which opens the Agent panel (chats, tasks and approvals)
   ///
@@ -19012,36 +18298,6 @@ abstract class AppLocalizations {
   /// **'Your draft adds about {tokens} tokens.'**
   String chatContextDraftAdds(String tokens);
 
-  /// Account usage: the current clock hour's allowance
-  ///
-  /// In en, this message translates to:
-  /// **'This hour'**
-  String get usageWindowHour;
-
-  /// Account usage: today's allowance
-  ///
-  /// In en, this message translates to:
-  /// **'Today'**
-  String get usageWindowDay;
-
-  /// Account usage: this month's allowance
-  ///
-  /// In en, this message translates to:
-  /// **'This month'**
-  String get usageWindowMonth;
-
-  /// Account usage: when an hour's or a day's allowance comes back; time is a local clock time
-  ///
-  /// In en, this message translates to:
-  /// **'Refills at {time}'**
-  String usageWindowRefills(String time);
-
-  /// Account usage: how the hourly limit relates to the day
-  ///
-  /// In en, this message translates to:
-  /// **'One hour can use up to {hour} of today\'s {day} messages. What an hour leaves unused stays in today\'s total.'**
-  String usageHourShareNote(int hour, int day);
-
   /// When used messages/tokens come back within the day: 'They come back at 3:00 PM.'
   ///
   /// In en, this message translates to:
@@ -19237,49 +18493,49 @@ abstract class AppLocalizations {
   /// Permission mode name: today's behaviour, asks before anything held
   ///
   /// In en, this message translates to:
-  /// **'Ask first'**
+  /// **'Asks first'**
   String get permModeAsk;
 
   /// Permission mode name: approve the plan once, its steps run
   ///
   /// In en, this message translates to:
-  /// **'Approve the plan'**
+  /// **'Shows a plan'**
   String get permModePlan;
 
   /// Permission mode name: file edits in the workspace run without asking
   ///
   /// In en, this message translates to:
-  /// **'Accept edits'**
+  /// **'Edits files freely'**
   String get permModeEdits;
 
   /// Permission mode name: everything runs except deny/ask rules and the always-asks list
   ///
   /// In en, this message translates to:
-  /// **'Auto'**
+  /// **'Works on its own'**
   String get permModeAuto;
 
   /// Mode sheet: one-line description of Ask first
   ///
   /// In en, this message translates to:
-  /// **'Asks before anything that needs your OK'**
+  /// **'Before anything that needs your OK'**
   String get permModeAskDesc;
 
   /// Mode sheet: one-line description of Approve the plan
   ///
   /// In en, this message translates to:
-  /// **'You approve the plan once, the steps run'**
+  /// **'You approve it once, then it works'**
   String get permModePlanDesc;
 
   /// Mode sheet: one-line description of Accept edits
   ///
   /// In en, this message translates to:
-  /// **'File edits in this workspace run without asking'**
+  /// **'Still asks for everything else'**
   String get permModeEditsDesc;
 
   /// Mode sheet: one-line description of Auto
   ///
   /// In en, this message translates to:
-  /// **'Runs everything except what always asks'**
+  /// **'Except for what always asks'**
   String get permModeAutoDesc;
 
   /// Mode sheet title, opened from the chip beside the message box
@@ -19480,52 +18736,34 @@ abstract class AppLocalizations {
   /// **'Modes, saved rules and what ran'**
   String get permTileSubtitle;
 
-  /// Settings: default mode heading
-  ///
-  /// In en, this message translates to:
-  /// **'Default mode'**
-  String get permDefaultMode;
-
-  /// Settings: default mode explanation
-  ///
-  /// In en, this message translates to:
-  /// **'New chats start in this mode. Each chat can change it from the chip beside the message box.'**
-  String get permDefaultModeIntro;
-
   /// Snackbar
   ///
   /// In en, this message translates to:
   /// **'Default mode saved'**
   String get permDefaultModeSaved;
 
-  /// Settings: rules heading
-  ///
-  /// In en, this message translates to:
-  /// **'Rules'**
-  String get permRulesTitle;
-
   /// Settings: allow rules group
   ///
   /// In en, this message translates to:
-  /// **'Allow'**
+  /// **'You always allow'**
   String get permAllowHeader;
 
   /// Settings: ask rules group
   ///
   /// In en, this message translates to:
-  /// **'Ask'**
+  /// **'Asks every time'**
   String get permAskHeader;
 
   /// Settings: deny rules group
   ///
   /// In en, this message translates to:
-  /// **'Deny'**
+  /// **'Never allowed'**
   String get permDenyHeader;
 
   /// Settings: no rules
   ///
   /// In en, this message translates to:
-  /// **'No rules yet. Answer an approval with Allow for this chat, or add one here.'**
+  /// **'Nothing yet. When AURA asks, you can choose Always allow.'**
   String get permNoRules;
 
   /// Rule scope badge
@@ -19549,13 +18787,13 @@ abstract class AppLocalizations {
   /// Settings: revoke a rule
   ///
   /// In en, this message translates to:
-  /// **'Revoke'**
+  /// **'Remove'**
   String get permRevoke;
 
   /// Revoke confirm dialog title
   ///
   /// In en, this message translates to:
-  /// **'Revoke this rule?'**
+  /// **'Remove this rule?'**
   String get permRevokeTitle;
 
   /// Revoke confirm dialog body
@@ -19567,7 +18805,7 @@ abstract class AppLocalizations {
   /// Snackbar
   ///
   /// In en, this message translates to:
-  /// **'Rule revoked'**
+  /// **'Rule removed'**
   String get permRevoked;
 
   /// Settings: add a rule
@@ -20608,12 +19846,6 @@ abstract class AppLocalizations {
   /// **'More come back {when}.'**
   String planNoticeBack(String when);
 
-  /// Account usage: this month's Engineer tokens where the plan counts them apart from chat
-  ///
-  /// In en, this message translates to:
-  /// **'Coding tokens: {used} of {allowed}'**
-  String usageCodingTokens(String used, String allowed);
-
   /// Button while AURA works: hands the typed message to the running turn
   ///
   /// In en, this message translates to:
@@ -21297,6 +20529,444 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Files in this chat ({count})'**
   String chatMoreFiles(int count);
+
+  /// Settings row and page: memory and skills
+  ///
+  /// In en, this message translates to:
+  /// **'Personalization'**
+  String get settingsPersonalizationTitle;
+
+  /// Under the Personalization row in Settings
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, skills'**
+  String get settingsPersonalizationSubtitle;
+
+  /// Settings row and page: theme and language
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance and language'**
+  String get settingsAppearanceLanguageTitle;
+
+  /// Under the Permissions row in Settings
+  ///
+  /// In en, this message translates to:
+  /// **'When AURA asks first'**
+  String get settingsPermissionsSubtitle;
+
+  /// Settings row and page: computers and GitHub
+  ///
+  /// In en, this message translates to:
+  /// **'Connected apps'**
+  String get settingsAppsTitle;
+
+  /// Under the Connected apps row in Settings
+  ///
+  /// In en, this message translates to:
+  /// **'Computers, GitHub'**
+  String get settingsAppsSubtitle;
+
+  /// Help row: opens the page that says how to reach the people behind AURA
+  ///
+  /// In en, this message translates to:
+  /// **'Contact us'**
+  String get settingsContactUs;
+
+  /// Settings row: the workspace the app is in, shown to people who have a team
+  ///
+  /// In en, this message translates to:
+  /// **'Team'**
+  String get settingsTeamTitle;
+
+  /// Personalization: the lasting memory switch
+  ///
+  /// In en, this message translates to:
+  /// **'Use my memory'**
+  String get personalizationUseMemory;
+
+  /// Under the lasting memory switch
+  ///
+  /// In en, this message translates to:
+  /// **'In every chat, unless you turn it off there'**
+  String get personalizationUseMemoryHint;
+
+  /// Personalization: heading of the memory list
+  ///
+  /// In en, this message translates to:
+  /// **'What AURA remembers'**
+  String get personalizationRemembers;
+
+  /// Personalization: the memory list is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet. AURA keeps what matters as you chat, or you can add it.'**
+  String get personalizationEmpty;
+
+  /// Personalization: adds a memory
+  ///
+  /// In en, this message translates to:
+  /// **'Add something'**
+  String get personalizationAdd;
+
+  /// Personalization: hint in the field for a new memory
+  ///
+  /// In en, this message translates to:
+  /// **'For example: I prefer short answers'**
+  String get personalizationAddHint;
+
+  /// Personalization: menu of one memory
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get personalizationEdit;
+
+  /// Personalization: menu of one memory
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get personalizationRemove;
+
+  /// Personalization: name of a memory's menu button
+  ///
+  /// In en, this message translates to:
+  /// **'Edit or remove'**
+  String get personalizationMore;
+
+  /// Personalization: title of the edit dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Edit what AURA remembers'**
+  String get personalizationEditTitle;
+
+  /// Personalization: opens the skills page
+  ///
+  /// In en, this message translates to:
+  /// **'Skills AURA can use'**
+  String get personalizationSkills;
+
+  /// Personalization: skills found online that the person has not answered
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 waits for your OK} other{{count} wait for your OK}}'**
+  String personalizationSkillsWaiting(int count);
+
+  /// Personalization: forgets every memory
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all memory'**
+  String get personalizationClear;
+
+  /// Title of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all memory?'**
+  String get personalizationClearTitle;
+
+  /// Body of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'AURA forgets everything it remembers about you, in every chat. This can\'t be undone.'**
+  String get personalizationClearBody;
+
+  /// After clearing all memory
+  ///
+  /// In en, this message translates to:
+  /// **'AURA forgot everything.'**
+  String get personalizationCleared;
+
+  /// After clearing all memory while the server did not confirm every delete
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared here. AURA\'s server finishes the next time it can be reached.'**
+  String get personalizationClearedLater;
+
+  /// Permissions: heading of the four modes; each mode finishes the sentence
+  ///
+  /// In en, this message translates to:
+  /// **'In new chats, AURA'**
+  String get permInNewChats;
+
+  /// Permissions: opens the list of approvals
+  ///
+  /// In en, this message translates to:
+  /// **'What you allowed and refused'**
+  String get permHistory;
+
+  /// Permissions: folded section with rule patterns
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get permAdvanced;
+
+  /// Under the folded Advanced section
+  ///
+  /// In en, this message translates to:
+  /// **'Add a rule, what always asks, and what ran'**
+  String get permAdvancedHint;
+
+  /// Permissions: heading of the agreements about code
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing your code'**
+  String get permSharing;
+
+  /// Permissions: when an always-allow rule ends
+  ///
+  /// In en, this message translates to:
+  /// **'Until {date}'**
+  String permUntil(String date);
+
+  /// The page that lists the person's computers
+  ///
+  /// In en, this message translates to:
+  /// **'Computers'**
+  String get computersTitle;
+
+  /// Under the Computers row in Connected apps
+  ///
+  /// In en, this message translates to:
+  /// **'Phone control and sign-ins'**
+  String get computersSubtitle;
+
+  /// A computer the phone may control
+  ///
+  /// In en, this message translates to:
+  /// **'You can start and steer code sessions there.'**
+  String get computersControlled;
+
+  /// Ends remote control of a computer
+  ///
+  /// In en, this message translates to:
+  /// **'Stop phone control'**
+  String get computersStop;
+
+  /// Title of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Stop controlling {name}?'**
+  String computersStopTitle(String name);
+
+  /// Body of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone and the web can\'t start or steer code sessions there until you add it again. It stays signed in.'**
+  String get computersStopBody;
+
+  /// After ending remote control of a computer
+  ///
+  /// In en, this message translates to:
+  /// **'Phone control stopped.'**
+  String get computersStopped;
+
+  /// Signs a computer out of AURA
+  ///
+  /// In en, this message translates to:
+  /// **'Sign it out'**
+  String get computersSignOut;
+
+  /// Title of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Sign {name} out?'**
+  String computersSignOutTitle(String name);
+
+  /// Body of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'AURA is signed out on that computer at once, and phone control stops. Use it for a computer you lost or no longer have.'**
+  String get computersSignOutBody;
+
+  /// After signing a computer out
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is signed out.'**
+  String computersSignedOut(String name);
+
+  /// Signing a computer out failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t sign it out. Try again.'**
+  String get computersSignOutFailed;
+
+  /// Heading of sign-ins that no computer above is known to hold
+  ///
+  /// In en, this message translates to:
+  /// **'Also signed in'**
+  String get computersOther;
+
+  /// Under that heading
+  ///
+  /// In en, this message translates to:
+  /// **'A computer moves up to the list when AURA is opened on it.'**
+  String get computersOtherHint;
+
+  /// A sign-in of the desktop app
+  ///
+  /// In en, this message translates to:
+  /// **'AURA for Windows'**
+  String get computersKindApp;
+
+  /// A sign-in of the background program
+  ///
+  /// In en, this message translates to:
+  /// **'AURA\'s helper for files and commands'**
+  String get computersKindHelper;
+
+  /// The computers loaded and the sign-ins did not
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load where you are signed in. Pull down to try again.'**
+  String get computersSignInsFailed;
+
+  /// The list is empty
+  ///
+  /// In en, this message translates to:
+  /// **'No computer yet'**
+  String get computersNone;
+
+  /// Under the empty list
+  ///
+  /// In en, this message translates to:
+  /// **'Add one below to run code sessions on it from here.'**
+  String get computersNoneHint;
+
+  /// Heading of the steps
+  ///
+  /// In en, this message translates to:
+  /// **'Add a computer'**
+  String get computersAdd;
+
+  /// Step 1
+  ///
+  /// In en, this message translates to:
+  /// **'1. Install AURA for Windows'**
+  String get computersStepInstall;
+
+  /// Under step 1
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the link, open it there and sign in'**
+  String get computersStepInstallHint;
+
+  /// Name of the copy button in step 1
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the link'**
+  String get computersCopyLink;
+
+  /// Step 2
+  ///
+  /// In en, this message translates to:
+  /// **'2. Pair it with a code'**
+  String get computersStepPair;
+
+  /// Step 3
+  ///
+  /// In en, this message translates to:
+  /// **'3. Allow phone control and share a folder'**
+  String get computersStepAllow;
+
+  /// Under step 3
+  ///
+  /// In en, this message translates to:
+  /// **'On the computer: Settings, then Remote Control'**
+  String get computersStepAllowHint;
+
+  /// Plan and usage
+  ///
+  /// In en, this message translates to:
+  /// **'Messages this hour: {used} of {allowed}'**
+  String planUsageHour(String used, String allowed);
+
+  /// Plan and usage
+  ///
+  /// In en, this message translates to:
+  /// **'Messages today: {used} of {allowed}'**
+  String planUsageDay(String used, String allowed);
+
+  /// Plan and usage
+  ///
+  /// In en, this message translates to:
+  /// **'Storage: {used} of {allowed}'**
+  String planUsageStorage(String used, String allowed);
+
+  /// Plan and usage: the token limit of this hour, in plain words
+  ///
+  /// In en, this message translates to:
+  /// **'Text read and written this hour: {percent}% used'**
+  String planUsageTextHour(int percent);
+
+  /// Plan and usage: the token limit of today, in plain words
+  ///
+  /// In en, this message translates to:
+  /// **'Text read and written today: {percent}% used'**
+  String planUsageTextDay(int percent);
+
+  /// Plan and usage: the token limit of the month, in plain words
+  ///
+  /// In en, this message translates to:
+  /// **'Text read and written this month: {percent}% used'**
+  String planUsageTextMonth(int percent);
+
+  /// Plan and usage: the coding token limit of the month, in plain words
+  ///
+  /// In en, this message translates to:
+  /// **'Code this month: {percent}% used'**
+  String planUsageCodeMonth(int percent);
+
+  /// Plan and usage: when the next messages come
+  ///
+  /// In en, this message translates to:
+  /// **'More messages at {time}'**
+  String planUsageMoreAt(String time);
+
+  /// Plan and usage: heading of the comparison
+  ///
+  /// In en, this message translates to:
+  /// **'Compare plans'**
+  String get planCompare;
+
+  /// Row of the comparison
+  ///
+  /// In en, this message translates to:
+  /// **'Messages a day'**
+  String get planCompareDay;
+
+  /// Row of the comparison: code sessions on AURA's computers
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud code'**
+  String get planCompareCloud;
+
+  /// Row of the comparison
+  ///
+  /// In en, this message translates to:
+  /// **'Shared chats'**
+  String get planCompareShared;
+
+  /// A plan with no limit of that kind
+  ///
+  /// In en, this message translates to:
+  /// **'No limit'**
+  String get planCompareNoLimit;
+
+  /// Under the comparison while nothing can be bought
+  ///
+  /// In en, this message translates to:
+  /// **'Pro and Team are not on sale in the app yet.'**
+  String get planNotOnSale;
+
+  /// Personalization: shows the whole memory list
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {count}'**
+  String personalizationShowAll(int count);
+
+  /// Under Sign-in methods in Account
+  ///
+  /// In en, this message translates to:
+  /// **'Google, email, two-step verification'**
+  String get settingsSignInSubtitle;
 }
 
 class _AppLocalizationsDelegate

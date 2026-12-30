@@ -333,15 +333,11 @@ class AccountClient {
   Future<AccountProfile> profile() async =>
       AccountProfile.fromJson(await _api.json(method: 'GET', path: '/api/v3/me'));
 
-  /// `PATCH /me` with only the fields that changed.
-  Future<AccountProfile> updateProfile({String? displayName, String? language, String? timezone}) async {
-    final body = <String, dynamic>{
-      'display_name': ?displayName,
-      'language': ?language,
-      'timezone': ?timezone,
-    };
-    return AccountProfile.fromJson(await _api.json(method: 'PATCH', path: '/api/v3/me', body: body));
-  }
+  /// `PATCH /me`: the name. The language is Appearance's and the time zone the phone's own, so
+  /// neither is asked for.
+  Future<AccountProfile> updateProfile({required String displayName}) async => AccountProfile.fromJson(
+        await _api.json(method: 'PATCH', path: '/api/v3/me', body: {'display_name': displayName}),
+      );
 
   /// `POST /me/password`. [freshIdToken] proves the current password (a sign-in made just now).
   Future<PasswordChangeResult> changePassword({required String newPassword, required String freshIdToken}) async {

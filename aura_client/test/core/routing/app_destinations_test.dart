@@ -41,15 +41,16 @@ void main() {
       '/goals': AppDestination.plan,
       '/projects': AppDestination.plan,
       '/library': AppDestination.library,
-      '/memory': AppDestination.library,
       '/knowledge': AppDestination.library,
       '/knowledge/graph': AppDestination.library,
-      '/skills': AppDestination.library,
       '/custom-agents': AppDestination.library,
       '/tools': AppDestination.library,
       '/files': AppDestination.library,
       '/settings': AppDestination.settings,
-      '/settings/connections': AppDestination.settings,
+      '/settings/apps': AppDestination.settings,
+      // Settings > Personalization holds both.
+      '/memory': AppDestination.settings,
+      '/skills': AppDestination.settings,
       '/profile': AppDestination.settings,
       '/appearance': AppDestination.settings,
       // `/plan` is the subscription page, under Settings; Plan is `/planner`.
@@ -68,10 +69,12 @@ void main() {
   });
 
   test('Notifications, Tasks and Library are pages of their own on the web, not beside Settings', () {
-    for (final path in ['/inbox', '/search', '/planner', '/tasks', '/library', '/memory', '/knowledge/graph']) {
+    for (final path in ['/inbox', '/search', '/planner', '/tasks', '/library', '/knowledge/graph']) {
       expect(isMenuHubPath(path), isTrue, reason: path);
     }
-    for (final path in ['/settings', '/approvals', '/profile', '/plan', '/chat', '/engineer-history', '/settings/help']) {
+    for (final path in [
+      '/settings', '/approvals', '/skills', '/profile', '/plan', '/chat', '/engineer-history', '/settings/help',
+    ]) {
       expect(isMenuHubPath(path), isFalse, reason: path);
     }
   });

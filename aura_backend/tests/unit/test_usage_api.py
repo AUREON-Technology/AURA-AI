@@ -327,7 +327,8 @@ class TestPlans:
         assert {"free", "pro", "team"} <= set(by_id)
         for plan in by_id.values():
             # WP-17 added the price before checkout (null while billing is off) and any running sale.
-            assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
+            assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer",
+                                 "cloud_sessions", "storage_bytes",
                                  "tokens_per_user_per_month", "messages_per_day", "tokens_per_user_per_day",
                                  "coding_tokens_per_user_per_month",
                                  "hour_share_percent", "tool_daily_calls", "min_seats", "max_seats", "workspace_kinds",
@@ -337,6 +338,8 @@ class TestPlans:
         assert by_id["free"]["engineer"] is True and by_id["pro"]["messages_per_month"] > by_id["free"]["messages_per_month"]
         assert by_id["team"]["workspace_kinds"] == ["team"] and by_id["team"]["messages_pooled_per_seat"] is True
         assert "personal" in by_id["free"]["workspace_kinds"]
+        # Cloud sessions are Pro's and Team's; the comparison in Settings shows it.
+        assert [by_id[p]["cloud_sessions"] for p in ("free", "pro", "team")] == [False, True, True]
         # Per member, never pooled; the upgrade screen shows it next to the message limit.
         assert by_id["pro"]["tokens_per_user_per_month"] > by_id["free"]["tokens_per_user_per_month"] > 0
 
@@ -390,7 +393,8 @@ class TestPublicPlans:
             body = client.get("/api/v3/public/plans").json()
         assert set(body) == {"plans"}
         for plan in body["plans"]:
-            assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer", "storage_bytes",
+            assert set(plan) == {"id", "messages_per_month", "messages_pooled_per_seat", "engineer",
+                                 "cloud_sessions", "storage_bytes",
                                  "tokens_per_user_per_month", "messages_per_day", "tokens_per_user_per_day",
                                  "coding_tokens_per_user_per_month",
                                  "hour_share_percent", "tool_daily_calls", "min_seats", "max_seats", "workspace_kinds",

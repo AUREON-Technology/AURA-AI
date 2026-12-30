@@ -601,6 +601,25 @@ def _register_device_meta(device_id: str, *, name: Optional[str], kind: str) -> 
     _local_device_meta[device_id] = meta
 
 
+def note_device_link(uid: str, device_id: str, link_id: str) -> bool:
+    """Remember that the desktop app signed in as ``device_id`` is the computer a phone reaches
+    through remote-control link ``link_id``, so Settings can show one computer once instead of its
+    sign-in and its phone control as two rows. Only for a device ``uid`` owns that has a record;
+    nothing is created, and the record's lifetime stays as it was. True when it was written."""
+    if _device_owner(device_id) != uid:
+        return False
+    meta = _device_meta(device_id)
+    if meta is None or meta.get("link_id") == link_id:
+        return False
+    meta = {**meta, "link_id": link_id}
+    redis_client = get_redis_client()
+    if redis_client is not None:
+        redis_client.set(f"{_DEVICE_META_PREFIX}{device_id}", json.dumps(meta), keepttl=True)
+    else:
+        _local_device_meta[device_id] = meta
+    return True
+
+
 def _device_meta(device_id: str) -> Optional[Dict[str, Any]]:
     redis_client = get_redis_client()
     if redis_client is not None:
@@ -633,10 +652,15 @@ def _owned_device_ids(uid: str) -> list:
 
 def list_devices_for_uid(uid: str) -> list:
     """Every unrevoked desktop device (app sign-in or paired daemon) ``uid`` owns, as
-    ``{"device_id", "name", "kind", "created_at"}`` -- what Settings shows beside a Revoke
+    ``{"device_id", "name", "kind", "created_at", "link_id"}`` -- what Settings shows beside a Revoke
     button (FSA-004). Devices registered before metadata existed appear with ``name`` None and
     ``kind`` "unknown" rather than being hidden: an unnamed entry the owner cannot place is
-    exactly the one they should be able to revoke."""
+    exactly the one they should be able to revoke.
+
+    ``link_id`` is the remote-control link of the computer the device is on, or None when that is
+    not known (:func:`note_device_link`). A daemon never says which link is its own; it gets the
+    link of the app sign-in with the same computer name, and only when that name has one link:
+    two computers that share a name stay apart rather than be signed out together."""
     devices = []
     for device_id in _owned_device_ids(uid):
         if is_device_revoked(device_id):
@@ -647,7 +671,16 @@ def list_devices_for_uid(uid: str) -> list:
             "name": meta.get("name"),
             "kind": meta.get("kind") or "unknown",
             "created_at": meta.get("created_at"),
+            "link_id": meta.get("link_id"),
         })
+    links_by_name: Dict[str, set] = {}
+    for d in devices:
+        if d["kind"] == "app" and d["name"]:
+            links_by_name.setdefault(d["name"], set()).add(d["link_id"])
+    for d in devices:
+        links = links_by_name.get(d["name"] or "", set())
+        if d["kind"] == "daemon" and d["link_id"] is None and len(links) == 1:
+            d["link_id"] = next(iter(links))
     devices.sort(key=lambda d: d.get("created_at") or "", reverse=True)
     return devices
 

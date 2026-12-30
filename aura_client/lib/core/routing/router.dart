@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../features/analytics/presentation/analytics_page.dart';
 import '../../features/auth/presentation/auth_provider.dart';
 import '../../features/auth/presentation/desktop_sign_in_page.dart';
 import '../../features/auth/presentation/linked_accounts_page.dart';
@@ -23,7 +22,7 @@ import '../../features/engineering/presentation/new_project_page.dart';
 import '../../features/engineering/presentation/engineer_activity_page.dart';
 import '../../features/engineering/presentation/engineer_notifications_page.dart';
 import '../../features/engineering/presentation/engineer_projects_page.dart';
-import '../../features/engineering/presentation/engineer_remote_control_page.dart';
+import '../../features/engineering/presentation/computers_page.dart';
 import '../../features/engineering/presentation/engineer_remote_session_page.dart';
 import '../../features/engineering/presentation/engineer_home_page.dart';
 import '../../features/engineering/data/engineer_file_repository.dart' show EngineerFileTarget;
@@ -39,14 +38,12 @@ import '../../features/engineering/presentation/run_history_page.dart';
 import '../../features/engineering/presentation/background_subtasks_page.dart';
 import '../../features/engineering/presentation/agent_activity_center_page.dart';
 import '../../features/engineering/presentation/describe_task_page.dart';
-import '../../features/engineering/presentation/usage_page.dart';
 import '../../features/engineering/presentation/github_connection_page.dart';
 import '../../features/engineering/presentation/host_daemon_page.dart';
 import '../../features/engineering/presentation/host_file_browser_page.dart';
 import '../../features/feedback/presentation/feedback_page.dart';
 import '../../features/knowledge/presentation/knowledge_center_page.dart';
 import '../../features/knowledge/presentation/knowledge_graph_page.dart';
-import '../../features/memory/presentation/memory_page.dart';
 import '../../features/models/presentation/model_manager_page.dart';
 import '../../features/onboarding/presentation/onboarding_gate.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
@@ -60,7 +57,6 @@ import '../../features/inbox/presentation/inbox_page.dart';
 import '../../features/tasks/presentation/tasks_page.dart';
 import '../../features/settings/presentation/backend_environment_page.dart';
 import '../../features/settings/presentation/appearance_page.dart';
-import '../../features/settings/presentation/desktop_devices_page.dart';
 import '../../features/settings/presentation/settings_group_page.dart';
 import '../../features/settings/presentation/settings_groups.dart';
 import '../../features/search/presentation/search_page.dart';
@@ -187,7 +183,6 @@ class ShellLayout extends ConsumerWidget {
       path.startsWith('/engineer-runs') ||
       path.startsWith('/engineer-subtasks') ||
       path.startsWith(kAgentActivityPath) ||
-      path.startsWith('/usage') ||
       path.startsWith('/github-connect') ||
       path.startsWith('/engineer-daemon');
 
@@ -862,6 +857,10 @@ String youRedirect(Uri uri) =>
 String? hubTabRedirect(String hub, String tab, {bool? desktop}) =>
     (desktop ?? isDesktopIde) ? null : Uri(path: hub, queryParameters: {'tab': tab}).toString();
 
+/// Where a page that is now part of Settings' own list goes, on every build but the desktop IDE,
+/// which keeps the page.
+String? settingsRedirect(String location, {bool? desktop}) => (desktop ?? isDesktopIde) ? null : location;
+
 /// Where `/engineer-daemon/browse` goes when it was opened without the folder it browses
 /// (typed URL, refresh): back to the daemon page, instead of a cast error. Null means proceed.
 String? engineerDaemonBrowseRedirect(Object? extra) => extra is String ? null : '/engineer-daemon';
@@ -945,18 +944,26 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: LibraryHubPage.path,
+            // Two tabs moved to Settings > Personalization.
+            redirect: (context, state) => switch (state.uri.queryParameters['tab']) {
+              'memory' => SettingsGroup.personalization.path,
+              'skills' => '/skills',
+              _ => null,
+            },
             builder: (context, state) => LibraryHubPage(initialTab: state.uri.queryParameters['tab']),
           ),
           GoRoute(
             path: '/settings',
             builder: (context, state) => const SettingsPage(),
           ),
-          // Settings' groups (Account, Workspace and plan, Connections, Code, Help and legal). A
-          // name no group has lands on Settings itself.
+          // Settings' pages of rows (Account, Personalization, Connected apps, Help). A group of the
+          // old five opens the page that took over; any other name lands on Settings itself.
           GoRoute(
             path: '/settings/:group',
-            redirect: (context, state) =>
-                SettingsGroup.named(state.pathParameters['group']) == null ? '/settings' : null,
+            redirect: (context, state) {
+              final name = state.pathParameters['group'];
+              return SettingsGroup.named(name) != null ? null : SettingsGroup.movedTo(name) ?? '/settings';
+            },
             builder: (context, state) =>
                 SettingsGroupPage(group: SettingsGroup.named(state.pathParameters['group'])!),
           ),
@@ -980,8 +987,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/workspaces/:id',
             builder: (context, state) => TeamSettingsPage(workspaceId: state.pathParameters['id']!),
           ),
+          // The desktop app keeps Profile as a page of its own; elsewhere it is part of Account.
           GoRoute(
             path: '/profile',
+            redirect: (context, state) => settingsRedirect(SettingsGroup.account.path),
             builder: (context, state) => const ProfilePage(),
           ),
           GoRoute(
@@ -993,11 +1002,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/knowledge/graph',
             builder: (context, state) => const KnowledgeGraphPage(),
           ),
-          GoRoute(
-            path: '/memory',
-            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'memory'),
-            builder: (context, state) => const MemoryPage(),
-          ),
+          // What AURA remembers is part of Personalization.
+          GoRoute(path: '/memory', redirect: (context, state) => SettingsGroup.personalization.path),
           GoRoute(
             path: '/feedback',
             builder: (context, state) => const FeedbackPage(),
@@ -1016,20 +1022,19 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/server-environment',
             builder: (context, state) => const BackendEnvironmentPage(),
           ),
-          GoRoute(
-            path: '/desktop-devices',
-            builder: (context, state) => const DesktopDevicesPage(),
-          ),
-          GoRoute(
-            path: '/analytics',
-            builder: (context, state) => const AnalyticsPage(),
-          ),
+          // Old addresses of what is now on the Computers and the Plan and usage pages.
+          GoRoute(path: '/desktop-devices', redirect: (context, state) => '/engineer-remote-control'),
+          GoRoute(path: '/analytics', redirect: (context, state) => '/plan'),
+          GoRoute(path: '/usage', redirect: (context, state) => '/plan'),
           GoRoute(
             path: '/models',
             builder: (context, state) => const ModelManagerPage(),
           ),
+          // The desktop app's own page. Elsewhere asking is under Permissions, and lessons under
+          // Personalization.
           EngineerRoute(
             path: '/engineer-preferences',
+            redirect: (context, state) => settingsRedirect('/permissions'),
             page: (context, state) => const EngineerPreferencesPage(),
           ),
           GoRoute(
@@ -1039,7 +1044,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/skills',
-            redirect: (context, state) => hubTabRedirect(LibraryHubPage.path, 'skills'),
             builder: (context, state) => const SkillsPage(),
           ),
           // The files AURA made (ADR-084): Library's My files tab; a page of its own on the desktop app.
@@ -1087,7 +1091,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           EngineerRoute(
             path: '/engineer-remote-control',
-            page: (context, state) => const EngineerRemoteControlPage(),
+            page: (context, state) => const ComputersPage(),
           ),
           // Code's Projects tab now; one project keeps its own page below.
           EngineerRoute(
@@ -1154,10 +1158,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           EngineerRoute(
             path: kAgentActivityPath,
             page: (context, state) => const AgentActivityCenterPage(),
-          ),
-          EngineerRoute(
-            path: '/usage',
-            page: (context, state) => const UsagePage(),
           ),
           EngineerRoute(
             path: '/github-connect',

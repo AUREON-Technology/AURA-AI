@@ -21,9 +21,11 @@ import 'package:aura_client/features/chat/data/active_agent.dart';
 import 'package:aura_client/features/chat/data/agents_repository.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/features/chat/data/memory_repository.dart';
+import 'package:aura_client/core/ai/skills_client.dart';
+import 'package:aura_client/features/engineering/data/engineer_preferences_repository.dart';
+import 'package:aura_client/features/settings/presentation/personalization_page.dart';
 import 'package:aura_client/features/chat/presentation/chat_page.dart';
 import 'package:aura_client/features/knowledge/presentation/knowledge_center_page.dart';
-import 'package:aura_client/features/memory/presentation/memory_page.dart';
 import 'package:aura_client/features/notifications/notification_center.dart';
 import 'package:aura_client/features/notifications/notifications_client.dart';
 import 'package:aura_client/features/onboarding/presentation/onboarding_gate.dart';
@@ -297,17 +299,19 @@ void main() {
             memoryRepositoryProvider.overrideWith(
               (ref) => repo = _FakeMemory(db, ref, script),
             ),
+            skillProposalsProvider.overrideWith((ref) async => const []),
+            pendingLessonsProvider.overrideWith((ref) async => const []),
           ],
-          child: _app(const MemoryPage()),
+          child: _app(const PersonalizationPage()),
         ),
       );
     }
 
-    testWidgets('loading shows a spinner', (tester) async {
+    testWidgets('loading shows placeholder rows', (tester) async {
       final hold = Completer<List<MemoryItem>>();
       await pump(tester, script: [hold.future]);
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(const Key('memory-loading')), findsOneWidget);
       hold.complete(const []);
       await tester.pumpAndSettle();
     });
@@ -315,7 +319,7 @@ void main() {
     testWidgets('empty says so', (tester) async {
       await pump(tester, script: [const <MemoryItem>[]]);
       await tester.pumpAndSettle();
-      expect(find.text(AppLocalizationsEn().memoryEmptyTitle), findsOneWidget);
+      expect(find.text(AppLocalizationsEn().personalizationEmpty), findsOneWidget);
     });
 
     testWidgets(
@@ -330,23 +334,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(repo.syncs, 2);
         expect(
-          find.text(AppLocalizationsEn().memoryEmptyTitle),
+          find.text(AppLocalizationsEn().personalizationEmpty),
           findsOneWidget,
         );
       },
     );
-
-    testWidgets('the add button has a name for screen readers and a tooltip (MOB-3)', (tester) async {
-      final semantics = tester.ensureSemantics();
-      await pump(tester, script: [const <MemoryItem>[]]);
-      await tester.pumpAndSettle();
-      final label = AppLocalizationsEn().memoryAddTooltip;
-      expect(find.byTooltip(label), findsOneWidget);
-      final node = tester.getSemantics(find.byTooltip(label)).getSemanticsData();
-      expect(node.tooltip, label);
-      expect(node.flagsCollection.isButton, isTrue);
-      semantics.dispose();
-    });
   });
 
   group('Copilot chat', () {

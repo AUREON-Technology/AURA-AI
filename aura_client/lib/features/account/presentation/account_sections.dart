@@ -1,13 +1,12 @@
-// The person's own account on this server, as three sections the existing pages embed (audit C7):
+// The person's own account on this server, as sections the existing pages embed (audit C7):
 //
-//   AccountDetailsCard      Profile page   GET/PATCH /me, POST /me/password
+//   AccountDetailsCard      Account        GET/PATCH /me, POST /me/password
+//   AccountDataCard         Account        GET /me/export
 //   ModelPreferencesSection Engine status  GET/PUT/DELETE /me/model-settings, GET /models
-//   AccountUsageCard        Usage page     GET /me/usage, GET /me/usage/history
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:aura_client/core/account/account_client.dart';
@@ -29,9 +28,6 @@ import 'package:aura_client/l10n/l10n.dart';
 final accountHasPasswordProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(identityServiceProvider).linkedProviders().contains('password'),
 );
-
-/// Each language in its own name, whatever the app's language (as the Appearance picker does).
-const _nativeNames = {'en': 'English', 'ar': 'العربية'};
 
 /// In place of the details while the server cannot verify this phone (the notice at the top of the
 /// app has "Try again").
@@ -66,16 +62,12 @@ class AccountDetailsCard extends ConsumerStatefulWidget {
 
 class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
   final _name = TextEditingController();
-  final _zone = TextEditingController();
-  String _language = 'en';
   AccountProfile? _loaded;
   bool _saving = false;
-  String? _zoneError;
 
   @override
   void dispose() {
     _name.dispose();
-    _zone.dispose();
     super.dispose();
   }
 
@@ -83,37 +75,19 @@ class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
     if (identical(_loaded, profile)) return;
     _loaded = profile;
     _name.text = profile.displayName;
-    _zone.text = profile.timezone ?? '';
-    _language = profile.language == 'ar' ? 'ar' : 'en';
   }
 
   Future<void> _save(AccountProfile current) async {
     final l10n = context.l10n;
-    final name = _name.text.trim();
-    final zone = _zone.text.trim();
-    setState(() {
-      _saving = true;
-      _zoneError = null;
-    });
+    setState(() => _saving = true);
     try {
-      final updated = await ref.read(accountClientProvider).updateProfile(
-            displayName: name != current.displayName ? name : null,
-            language: _language != current.language ? _language : null,
-            timezone: zone.isNotEmpty && zone != current.timezone ? zone : null,
-          );
+      final updated = await ref.read(accountClientProvider).updateProfile(displayName: _name.text.trim());
       if (!mounted) return;
       _loaded = updated;
       ref.invalidate(accountProfileProvider);
       AuraSnackbar.show(context, message: l10n.accountSaved, kind: AuraSnackbarKind.success);
-    } on AuraApiError catch (e) {
-      if (!mounted) return;
-      // The server names the field in `field`, which the error envelope does not keep; the one
-      // free-text field this form sends that the server can refuse is the time zone.
-      if (e.error == 'invalid_field' && zone.isNotEmpty && zone != current.timezone) {
-        setState(() => _zoneError = l10n.accountInvalidTimezone);
-      } else {
-        AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
-      }
+    } catch (e) {
+      if (mounted) AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -122,7 +96,6 @@ class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final palette = AuraPalette.of(context);
     final profile = ref.watch(accountProfileProvider);
     final hasPassword = ref.watch(accountHasPasswordProvider);
     return AuraCard(
@@ -141,15 +114,11 @@ class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
         },
         data: (p) {
           _fill(p);
-          final unchanged = _name.text.trim() == p.displayName &&
-              _language == p.language &&
-              (_zone.text.trim().isEmpty || _zone.text.trim() == p.timezone);
+          final unchanged = _name.text.trim() == p.displayName;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(l10n.accountDetailsTitle, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: AuraSpacing.xs),
-              Text(l10n.accountRoleLabel(p.role), style: TextStyle(fontSize: 12, color: palette.textSecondary)),
               const SizedBox(height: AuraSpacing.md),
               AuraTextField(
                 key: const Key('account-display-name'),
@@ -157,26 +126,6 @@ class _AccountDetailsCardState extends ConsumerState<AccountDetailsCard> {
                 label: l10n.accountDisplayNameLabel,
                 maxLength: 200,
                 onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: AuraSpacing.sm),
-              DropdownButtonFormField<String>(
-                key: const Key('account-language'),
-                initialValue: _language,
-                decoration: InputDecoration(labelText: l10n.accountLanguageLabel),
-                items: [
-                  DropdownMenuItem(value: 'en', child: Text(_nativeNames['en']!)),
-                  DropdownMenuItem(value: 'ar', child: Text(_nativeNames['ar']!)),
-                ],
-                onChanged: (v) => setState(() => _language = v ?? _language),
-              ),
-              const SizedBox(height: AuraSpacing.sm),
-              AuraTextField(
-                key: const Key('account-timezone'),
-                controller: _zone,
-                label: l10n.accountTimezoneLabel,
-                hintText: l10n.accountTimezoneHint,
-                errorText: _zoneError,
-                onChanged: (_) => setState(() => _zoneError = null),
               ),
               const SizedBox(height: AuraSpacing.md),
               Wrap(
@@ -636,195 +585,6 @@ class _ModelPreferencesSectionState extends ConsumerState<ModelPreferencesSectio
           ],
         );
       },
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Usage
-
-String _tokens(int value) => NumberFormat.decimalPattern().format(value);
-
-/// One window of the plan's allowance (this hour or today): its messages and the person's tokens,
-/// each with a bar, and when it refills.
-class _UsageWindowBlock extends StatelessWidget {
-  const _UsageWindowBlock({required this.window});
-
-  final UsageWindow window;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final palette = AuraPalette.of(context);
-    final style = Theme.of(context).textTheme.bodyMedium;
-    final w = window;
-    Widget meter(int used, int allowed) => Padding(
-          padding: const EdgeInsets.only(top: AuraSpacing.xs),
-          child: LinearProgressIndicator(
-            value: (used / allowed).clamp(0.0, 1.0),
-            color: used >= allowed ? palette.danger : (used * 100 >= allowed * 80 ? palette.warning : null),
-          ),
-        );
-    return Padding(
-      key: Key('usage-window-${w.name}'),
-      padding: const EdgeInsets.only(top: AuraSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  w.name == 'hour' ? l10n.usageWindowHour : l10n.usageWindowDay,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              if (w.resetsAt != null)
-                Text(
-                  l10n.usageWindowRefills(TimeOfDay.fromDateTime(w.resetsAt!.toLocal()).format(context)),
-                  style: TextStyle(fontSize: 12, color: palette.textSecondary),
-                ),
-            ],
-          ),
-          if (w.messagesAllowed > 0) ...[
-            const SizedBox(height: AuraSpacing.xs),
-            Text(l10n.usageMessages(w.messagesUsed, w.messagesAllowed), style: style),
-            meter(w.messagesUsed, w.messagesAllowed),
-          ],
-          if ((w.tokensAllowed ?? 0) > 0 && w.tokensUsed != null) ...[
-            const SizedBox(height: AuraSpacing.sm),
-            Text(l10n.usagePlanTokens(_tokens(w.tokensUsed!), _tokens(w.tokensAllowed!)), style: style),
-            meter(w.tokensUsed!, w.tokensAllowed!),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-String _bytes(int b) {
-  if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(1)} GB';
-  if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
-  if (b >= 1 << 10) return '${(b / (1 << 10)).toStringAsFixed(0)} KB';
-  return '$b B';
-}
-
-class AccountUsageCard extends ConsumerWidget {
-  const AccountUsageCard({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final palette = AuraPalette.of(context);
-    final usage = ref.watch(accountUsageProvider);
-    return AuraCard(
-      key: const Key('account-usage'),
-      child: usage.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => AuraFailureView(
-          failure: AuraFailure.from(e),
-          compact: true,
-          onRetry: () => ref.invalidate(accountUsageProvider),
-        ),
-        data: (u) {
-          final style = Theme.of(context).textTheme.bodyMedium;
-          final small = TextStyle(fontSize: 12, color: palette.textSecondary);
-          final used = u.messagesUsed;
-          final allowed = u.messagesAllowed;
-          final hour = u.windows.where((w) => w.name == 'hour').firstOrNull;
-          final day = u.windows.where((w) => w.name == 'day').firstOrNull;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(l10n.usageServerTitle, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: AuraSpacing.sm),
-              if (!u.metered) Text(l10n.usageNotMetered, style: style),
-              if (u.metered && u.planId != null) Text(l10n.usagePlan(u.planId!), style: style),
-              // 2026-12-20: this hour and today, each with its refill time. The month follows below.
-              for (final w in u.windows)
-                if (w.name != 'month' && (w.messagesAllowed > 0 || (w.tokensAllowed ?? 0) > 0))
-                  _UsageWindowBlock(window: w),
-              if ((hour?.messagesAllowed ?? 0) > 0 && (day?.messagesAllowed ?? 0) > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: AuraSpacing.sm),
-                  child: Text(
-                    l10n.usageHourShareNote(hour!.messagesAllowed, day!.messagesAllowed),
-                    key: const Key('usage-hour-share-note'),
-                    style: small,
-                  ),
-                ),
-              if (u.windows.isNotEmpty) ...[
-                const SizedBox(height: AuraSpacing.md),
-                Text(l10n.usageWindowMonth, style: Theme.of(context).textTheme.titleSmall),
-              ],
-              if (used != null && allowed != null && allowed > 0) ...[
-                const SizedBox(height: AuraSpacing.xs),
-                Text(l10n.usageMessages(used, allowed), style: style),
-                const SizedBox(height: AuraSpacing.xs),
-                LinearProgressIndicator(
-                  value: (used / allowed).clamp(0.0, 1.0),
-                  color: used >= allowed ? palette.danger : null,
-                ),
-              ],
-              if (u.storageUsedBytes != null && u.storageAllowedBytes != null) ...[
-                const SizedBox(height: AuraSpacing.sm),
-                Text(l10n.usageStorage(_bytes(u.storageUsedBytes!), _bytes(u.storageAllowedBytes!)), style: style),
-              ],
-              if ((u.planTokensAllowed ?? 0) > 0 && u.planTokensUsed != null) ...[
-                const SizedBox(height: AuraSpacing.sm),
-                Text(
-                  l10n.usagePlanTokens(_tokens(u.planTokensUsed!), _tokens(u.planTokensAllowed!)),
-                  key: const Key('usage-plan-tokens'),
-                  style: style,
-                ),
-                const SizedBox(height: AuraSpacing.xs),
-                LinearProgressIndicator(
-                  value: (u.planTokensUsed! / u.planTokensAllowed!).clamp(0.0, 1.0),
-                  color: u.planTokensUsed! >= u.planTokensAllowed! ? palette.danger : null,
-                ),
-              ],
-              if ((u.codingTokensAllowed ?? 0) > 0 && u.codingTokensUsed != null) ...[
-                const SizedBox(height: AuraSpacing.sm),
-                Text(
-                  l10n.usageCodingTokens(_tokens(u.codingTokensUsed!), _tokens(u.codingTokensAllowed!)),
-                  key: const Key('usage-coding-tokens'),
-                  style: style,
-                ),
-                const SizedBox(height: AuraSpacing.xs),
-                LinearProgressIndicator(
-                  value: (u.codingTokensUsed! / u.codingTokensAllowed!).clamp(0.0, 1.0),
-                  color: u.codingTokensUsed! >= u.codingTokensAllowed! ? palette.danger : null,
-                ),
-              ],
-              if (u.tokensAvailable && u.totalTokens != null) ...[
-                const SizedBox(height: AuraSpacing.sm),
-                Text(l10n.usageTokens(u.totalTokens!, u.turns ?? 0), style: style),
-              ],
-              if (u.metered && u.resetsAt != null) ...[
-                const SizedBox(height: AuraSpacing.xs),
-                Text(
-                  l10n.usageResets(MaterialLocalizations.of(context).formatMediumDate(u.resetsAt!.toLocal())),
-                  style: small,
-                ),
-              ],
-              if (u.history.length > 1) ...[
-                const SizedBox(height: AuraSpacing.md),
-                Text(l10n.usageHistoryTitle, style: Theme.of(context).textTheme.titleSmall),
-                for (final month in u.history)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AuraSpacing.xs),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(month.period, style: small)),
-                        Text(month.messagesUsed.toString(), style: small),
-                      ],
-                    ),
-                  ),
-              ],
-            ],
-          );
-        },
-      ),
     );
   }
 }

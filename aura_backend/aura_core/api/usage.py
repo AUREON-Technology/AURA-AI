@@ -210,6 +210,7 @@ def register_usage_ops(
                 "messages_per_month": p.messages_per_month,
                 "messages_pooled_per_seat": p.messages_pooled_per_seat,
                 "engineer": p.engineer,
+                "cloud_sessions": p.cloud_sessions,
                 "storage_bytes": p.storage_bytes,
                 "tokens_per_user_per_month": p.tokens_per_user_per_month,
                 "messages_per_day": p.messages_per_day,

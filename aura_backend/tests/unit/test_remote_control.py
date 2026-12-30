@@ -250,7 +250,10 @@ def env(container):
         header = request.headers.get("authorization", "")
         if header[7:] not in ("alice", "bob"):
             raise AuthenticationError("unknown principal")
-        return Principal(user_id=UserId(header[7:]), role="Developer", capabilities=CAPS)
+        # As the real authenticator does for a desktop-app token: both signed claims, or neither.
+        device_id = request.headers.get("x-test-device")
+        return Principal(user_id=UserId(header[7:]), role="Developer", capabilities=CAPS, device_id=device_id,
+                         client_platform="desktop" if device_id else None)
 
     async def run(request):
         return authenticator(request)
@@ -435,6 +438,35 @@ class TestAuth:
         from aura_core.api import remote_control
 
         assert remote_control.normalize_key("a7k9 2xmn pqr3") == "A7K92XMNPQR3" and set(remote_control.KEY_ALPHABET) >= set("A7K92X")
+
+
+class TestWhichSignInIsTheComputer:
+    """Settings shows a computer once: the desktop app's own sign-in is told its link."""
+
+    def test_pairing_and_heartbeats_from_the_desktop_app_note_its_sign_in(self, env) -> None:
+        client, container, _ = env
+        noted: list = []
+        container.device_link_noter = lambda *row: noted.append(row)
+        _, link = _pair(client, headers={**A, "x-test-device": "app-1"})
+        beat = f"/api/v3/remote/links/{link}/heartbeat"
+        client.post(beat, headers={**A, "x-test-device": "app-2"}, json={"side": "desktop"})
+        assert noted == [("alice", "app-1", link), ("alice", "app-2", link)]
+        # A phone, a browser, and another person's desktop note nothing.
+        client.post(beat, headers=A, json={"side": "desktop"})
+        client.post(beat, headers=A, json={"side": "phone"})
+        assert client.post(beat, headers={**B, "x-test-device": "bob-1"}, json={"side": "desktop"}).status_code == 404
+        assert len(noted) == 2
+
+    def test_a_registry_that_fails_does_not_fail_the_pairing(self, env) -> None:
+        client, container, _ = env
+
+        def broken(*_row):
+            raise ConnectionError("redis is away")
+
+        container.device_link_noter = broken
+        _, link = _pair(client, headers={**A, "x-test-device": "app-1"})
+        r = client.post(f"/api/v3/remote/links/{link}/heartbeat", headers={**A, "x-test-device": "app-1"}, json={"side": "desktop"})
+        assert r.status_code == 200 and r.json()["status"] == "active"
 
 
 class TestDesktops:

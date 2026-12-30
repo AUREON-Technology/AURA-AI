@@ -824,7 +824,7 @@ class ContextOptionsButton extends ConsumerWidget {
     final sources = ref.watch(chatSourcesChoiceProvider(id));
     final set = ref.read(chatSourcesChoiceProvider(id).notifier).set;
     final planChanged = !ref.watch(chatPlanChoiceProvider(id)).isAutomatic;
-    final anyOff = !sources.isDefault;
+    final anyOff = sources != ChatSourcesChoice.all;
 
     return MenuAnchor(
       menuChildren: [
