@@ -15,6 +15,8 @@ param(
   # Only the journeys whose name contains this.
   [string]$Name = "",
   [int]$BackendPort = 47653,
+  # One file per run: on Windows a second test file cannot start the app in the same run.
+  [string]$TestFile = "desktop_ide_e2e_test.dart",
   # A daemon already built, such as the one inside an installer. Default: build this checkout's.
   [string]$HostdExe = ""
 )
@@ -61,7 +63,7 @@ if (-not $HostdExe) {
 $testArgs = @(
   # The sandbox's empty APPDATA hides any analytics opt-out you have set.
   "--suppress-analytics",
-  "test","integration_test/desktop_ide_e2e_test.dart", "-d", "windows",
+  "test","integration_test/$TestFile", "-d", "windows",
   "--reporter", "expanded",
   "--dart-define=E2E_SANDBOX=$Sandbox",
   "--dart-define=E2E_HOSTD_EXE=$HostdExe",

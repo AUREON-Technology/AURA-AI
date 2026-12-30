@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aura_client/core/hostd/hostd_control_client_io.dart';
+import 'package:aura_client/core/hostd/hostd_operator_secret.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
@@ -19,6 +20,10 @@ const hostdExecutable = String.fromEnvironment('E2E_HOSTD_EXE');
 const backendPort = int.fromEnvironment('E2E_BACKEND_PORT', defaultValue: 47653);
 
 String get artifactsDir => p.join(sandboxRoot, 'artifacts');
+
+/// The running daemon's operator secret. Ending an app (`IdeRobot.shutDown`) clears the app's
+/// copy, so each launch takes it from here again.
+String? e2eOperatorSecret;
 
 /// The daemon's config dir, and so the app's, comes from `APPDATA`.
 void requireSandbox() {
@@ -61,7 +66,10 @@ class Hostd {
 
   File get _controlFile => File(p.join(Platform.environment['APPDATA']!, 'aura_hostd', 'control.json'));
 
-  HostdControlClient client() => HostdControlClient();
+  HostdControlClient client() {
+    HostdOperatorSecret.set(e2eOperatorSecret);
+    return HostdControlClient();
+  }
 
   Future<void> start() async {
     final auth = await Process.run(
@@ -75,10 +83,17 @@ class Hostd {
     _process = process;
     Directory(artifactsDir).createSync(recursive: true);
     final log = File(p.join(artifactsDir, 'hostd.log'));
+    // OD-5: grants and approvals need the secret the daemon prints once, to whoever started it.
+    // The harness starts it, so the harness hands it to the app, as HostdSupervisor would.
     for (final stream in [process.stdout, process.stderr]) {
-      stream.transform(const Utf8Decoder(allowMalformed: true)).listen(
-            (text) => log.writeAsStringSync(text, mode: FileMode.append),
-          );
+      stream.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen((line) {
+        if (line.startsWith(hostdOperatorSecretLinePrefix)) {
+          e2eOperatorSecret = line.substring(hostdOperatorSecretLinePrefix.length).trim();
+          HostdOperatorSecret.set(e2eOperatorSecret);
+          return;
+        }
+        log.writeAsStringSync('$line\n', mode: FileMode.append);
+      });
     }
 
     final deadline = DateTime.now().add(const Duration(seconds: 20));
