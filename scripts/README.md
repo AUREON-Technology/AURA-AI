@@ -27,7 +27,7 @@ network `aura_edge`; Ollama stays on prod to save RAM.
 | `deploy/docker-compose.dev.yml` | Dev stack — isolated Postgres/Qdrant/Redis, shared Ollama |
 | `deploy/.env.development.example` | Template for `deploy/.env.development` |
 | `deploy/scripts/seed-dev.sh` | Seed Loop B console data on `aura-dev` only (refuses prod) |
-| `aura_backend/scripts/seed_dev_console.py` | Wipes Loop B tables, inserts feedback, runs fine-tune pipeline |
+| `aura_backend/scripts/seed_dev_console.py` | Wipes Loop B tables, inserts ratings, runs the fine-tune pipeline on its own written examples |
 
 Typical dev bring-up (on the VPS, after prod is running):
 

@@ -10,7 +10,7 @@ at `https://$AURA_DOMAIN/console/` on a VPS stack.
 Two operator roles:
 
 - **Admin** — status, rebuild/rollback, prompt pin, circuit reset, source list/enable, approvals,
-  model promote/rollback, learning export/build, audit read. Access is read-only.
+  model promote/rollback, audit read. Access is read-only.
 - **SuperAdmin** — everything Admin can do, plus role assignment, session revoke, GDPR forget,
   source register/delete, and allowlisted Ollama pull/delete. `ADMIN_EMAILS` mints Admin only;
   SuperAdmin is assigned via `SUPERADMIN_EMAILS` or the Access page.

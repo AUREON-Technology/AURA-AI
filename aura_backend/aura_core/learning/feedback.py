@@ -1,22 +1,42 @@
 """Feedback persistence port (ADR-008 Loop B).
 
-``/api/v3/feedback`` used to increment a metric and drop the row. The curator
-never saw it. This port is the store those rows go into; the in-memory adapter
-is the test substrate, and Postgres is selected when the document or memory
-backend is postgres.
+``/api/v3/feedback`` used to increment a metric and drop the row. This port is
+the store those rows go into; the in-memory adapter is the test substrate, and
+Postgres is selected when the document or memory backend is postgres.
+
+A person's rated chat is theirs: they can list it, and account erasure strips it.
+Across people the store answers counts only (:class:`RatingCounts`). It offers no
+feed of prompts and answers, because those are people's content and AURA does not
+train on it (``docs/plans/own-egyptian-model_plan.md``).
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol, Sequence, runtime_checkable
 
 from ..domain.identifiers import UserId
 from .curation import FeedbackRecord
 
-__all__ = ["ERASED_OWNER", "FeedbackStore", "InMemoryFeedbackStore"]
+__all__ = ["ERASED_OWNER", "FeedbackStore", "InMemoryFeedbackStore", "RatingCounts"]
+
+#: Stars out of five: 4 and 5 are a good rating, 1 and 2 a bad one, 3 is neither.
+GOOD_FROM = 4
+BAD_UP_TO = 2
+
+
+@dataclass(frozen=True, slots=True)
+class RatingCounts:
+    """How answers were rated, everyone together. Numbers only: no text, no owner."""
+
+    good: int = 0
+    bad: int = 0
+    total: int = 0
+
+    def as_dict(self) -> dict[str, int]:
+        return {"good": self.good, "bad": self.bad, "total": self.total}
 
 
 @runtime_checkable
@@ -28,17 +48,11 @@ class FeedbackStore(Protocol):
     async def list_for_owner(
         self, owner_id: UserId, *, limit: int = 200
     ) -> Sequence[FeedbackRecord]:
-        """Return this owner's rows only. There is no unscoped list."""
+        """Return this owner's rows only. There is no unscoped list: across people, only counts."""
         ...
 
-    async def list_for_curation(
-        self, *, since: datetime | None = None, limit: int = 10_000
-    ) -> Sequence[FeedbackRecord]:
-        """Cross-tenant feed for Loop B curation.
-
-        ``user_ref`` is already pseudonymous. Call only from admin/curator
-        paths — never from a user-facing endpoint.
-        """
+    async def rating_counts(self, *, since: datetime) -> RatingCounts:
+        """How many answers were rated good and bad since ``since``. Reads no chat text."""
         ...
 
     async def deidentify_owner(self, owner_id: UserId) -> int:
@@ -85,11 +99,13 @@ class InMemoryFeedbackStore:
                 )
         return len(keys)
 
-    async def list_for_curation(
-        self, *, since: datetime | None = None, limit: int = 10_000
-    ) -> list[FeedbackRecord]:
-        matches = list(self._records.values())
-        if since is not None:
-            matches = [r for r in matches if r.created_at >= since]
-        matches.sort(key=lambda r: r.created_at, reverse=True)
-        return matches[:limit]
+    async def rating_counts(self, *, since: datetime) -> RatingCounts:
+        ratings = [
+            r.rating for r in self._records.values()
+            if r.rating is not None and r.created_at >= since
+        ]
+        return RatingCounts(
+            good=sum(r >= GOOD_FROM for r in ratings),
+            bad=sum(r <= BAD_UP_TO for r in ratings),
+            total=len(ratings),
+        )

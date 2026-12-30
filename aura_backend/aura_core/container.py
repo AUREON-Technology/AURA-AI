@@ -781,13 +781,13 @@ class Container:
         self.experiments = ExperimentTracker(store=experiment_store, metrics=self.metrics)
 
         base_model = self._primary_model() or ""
+        # Deliberately not given the feedback store: people's chats are never training data.
         self.finetune = FineTuneService(
-            feedback=self.feedback,
             datasets=self.datasets,
             approvals=self.approvals,
             curator=DatasetCurator(
                 min_examples=settings.learning.finetune_min_examples,
-                min_distinct_users=settings.learning.finetune_min_distinct_users,
+                min_distinct_authors=settings.learning.finetune_min_distinct_authors,
             ),
             base_model=base_model,
             estimated_train_hours_cpu=settings.learning.finetune_estimated_cpu_hours,
@@ -3873,6 +3873,21 @@ class Container:
 
     # -- lifecycle ---------------------------------------------------------------------
 
+    def _remove_rated_chat_files(self) -> None:
+        """Delete training files an earlier version made from people's rated chats, if this host
+        still has any (``FileDatasetStore.remove_rated_chat_files``). The log line is a count; a disk
+        that refuses must not keep the gateway from serving, and the files are never read either way."""
+        remove = getattr(self.datasets, "remove_rated_chat_files", None)
+        if remove is None:
+            return
+        try:
+            removed = remove()
+        except OSError:
+            logger.exception("training files made from rated chats could not be deleted")
+            return
+        if removed:
+            logger.warning("deleted training files made from rated chats", extra={"files": removed})
+
     async def startup(self, *, eager_lexical_index: bool = True) -> None:
         """Prepare runtime state that needs I/O.
 
@@ -3890,6 +3905,7 @@ class Container:
         # Re-arms shutdown(): a container started again after one (a test client re-entering
         # its lifespan, an evaluation run) reconnects lazily, and those clients must close too.
         self._shut_down = False
+        self._remove_rated_chat_files()
         if self.task_queue is not None:
             await self.task_queue.start()
         await self.index_manager.ensure_ready()

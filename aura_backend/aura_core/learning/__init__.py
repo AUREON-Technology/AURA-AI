@@ -18,6 +18,7 @@ from .curation import (
     DatasetStatistics,
     FeedbackRecord,
     FineTuneRecommendation,
+    TeamExample,
     dataset_digest,
 )
 from .datasets import (
@@ -26,7 +27,7 @@ from .datasets import (
     InMemoryDatasetStore,
     StoredDataset,
 )
-from .feedback import FeedbackStore, InMemoryFeedbackStore
+from .feedback import FeedbackStore, InMemoryFeedbackStore, RatingCounts
 from .finetune import (
     FineTuneJob,
     FineTuneJobEngine,
@@ -65,8 +66,10 @@ __all__ = [
     "run_outbox_drain",
     "DatasetCurator",
     "FeedbackRecord",
+    "TeamExample",
     "FeedbackStore",
     "InMemoryFeedbackStore",
+    "RatingCounts",
     "CuratedExample",
     "DatasetStatistics",
     "FineTuneRecommendation",

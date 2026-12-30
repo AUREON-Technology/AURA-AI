@@ -85,6 +85,7 @@ TRIAGE = (
     ("/api/v3/admin/blueprint/{company}/adaptation/jobs$", "to wire: the console follows the job it started and has no list of past jobs"),
     ("/api/v3/admin/companies/{slug}$", "not needed by the console: the Companies page reads the list, which carries the same fields"),
     ("/api/v3/blueprint/", "to wire: the company chat, agents and tools (ADR-086) are for the company's own system to call; no AURA app has a company screen yet (docs/plans/blueprint-companies_plan.md, out of scope)"),
+    ("/api/v3/admin/learning/jobs", "to wire: the Models page starts a job and no page lists them; the Learning page's list went with its training file (docs/plans/own-egyptian-model_plan.md)"),
     ("/api/v3/admin/", "to wire: admin console page missing for this route"),
     ("/api/v3/learning/", "operator-only by design: Admin/Developer routes (api/learning.py) -- /log was locked down because an open one is a training-data poisoning inlet; the console drives learning through /admin/learning/* instead, so no app client should call these"),
     ("/api/v3/admin/jobs/", "not needed by the console: a legacy Celery AsyncResult poll, and no console action returns a Celery task id; the console's runInBackground polls /admin/operations/{id}"),

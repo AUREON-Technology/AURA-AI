@@ -1,5 +1,8 @@
 """Fine-tune Loop B service: curate, recommend, approve, launch (ADR-008).
 
+The examples are the team's own, handed in by the caller. Nothing here can read a person's chat or
+rating (``docs/plans/own-egyptian-model_plan.md``).
+
 The system may prepare datasets and recommend jobs. Launching a trainer and
 promoting a model both require a recorded human approval bound to an artefact
 digest. Auto-launch is refused at settings validation.
@@ -11,7 +14,7 @@ import enum
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..mlops.experiments import ExperimentTracker, RunStatus
@@ -24,10 +27,10 @@ from .curation import (
     DatasetCurator,
     DatasetStatistics,
     FineTuneRecommendation,
+    TeamExample,
     dataset_digest,
 )
 from .datasets import DatasetStore, StoredDataset
-from .feedback import FeedbackStore
 
 __all__ = [
     "FineTuneService",
@@ -222,47 +225,35 @@ def _spec_hyperparameters(parameters: Mapping[str, Any]) -> dict[str, Any]:
 
 
 class FineTuneService:
-    """Curate feedback, recommend, persist datasets, request FINETUNE approval."""
+    """Curate the team's examples, recommend, persist datasets, request FINETUNE approval."""
 
     def __init__(
         self,
         *,
-        feedback: FeedbackStore,
         datasets: DatasetStore,
         approvals: ApprovalService,
         curator: DatasetCurator | None = None,
         base_model: str = "",
         estimated_train_hours_cpu: float | None = None,
     ) -> None:
-        self._feedback = feedback
         self._datasets = datasets
         self._approvals = approvals
         self._curator = curator or DatasetCurator()
         self._base_model = base_model
         self._cpu_hours = estimated_train_hours_cpu
 
-    async def curate(
-        self, *, since: datetime | None = None, limit: int = 10_000
-    ) -> tuple[list[CuratedExample], DatasetStatistics]:
-        records = await self._feedback.list_for_curation(since=since, limit=limit)
-        return self._curator.curate(records)
-
     async def recommend(
         self,
+        team_examples: Iterable[TeamExample],
         *,
-        since: datetime | None = None,
-        limit: int = 10_000,
         base_model: str | None = None,
         persist: bool = True,
     ) -> tuple[FineTuneRecommendation, StoredDataset | None]:
-        examples, statistics = await self.curate(since=since, limit=limit)
+        examples, statistics = self._curator.curate(team_examples)
         model = base_model or self._base_model
         recommendation = self._curator.recommend(
             examples, statistics, base_model=model, method="lora"
         )
-        payload = recommendation.as_dict()
-        if self._cpu_hours is not None:
-            payload["estimated_train_hours_cpu"] = self._cpu_hours
 
         stored: StoredDataset | None = None
         if persist and examples:
@@ -292,22 +283,13 @@ class FineTuneService:
         return recommendation, stored
 
     async def request_approval(
-        self,
-        *,
-        digest: str | None = None,
-        since: datetime | None = None,
-        base_model: str | None = None,
+        self, team_examples: Iterable[TeamExample], *, base_model: str | None = None
     ) -> tuple[ApprovalRequest, FineTuneRecommendation]:
         recommendation, stored = await self.recommend(
-            since=since, base_model=base_model, persist=True
+            team_examples, base_model=base_model, persist=True
         )
-        artefact = digest or recommendation.dataset_digest
-        if not artefact:
+        if stored is None:
             raise ValidationError("no curated examples to approve")
-        if stored is None:
-            stored = await self._datasets.get(artefact)
-        if stored is None:
-            raise NotFoundError(f"dataset {artefact!r} was not persisted")
 
         payload = recommendation.as_dict()
         if self._cpu_hours is not None:
@@ -320,7 +302,7 @@ class FineTuneService:
         approval = await self._approvals.request(
             kind=ApprovalKind.FINETUNE,
             summary=summary,
-            artefact_digest=artefact,
+            artefact_digest=stored.digest,
             payload=payload,
         )
         return approval, recommendation

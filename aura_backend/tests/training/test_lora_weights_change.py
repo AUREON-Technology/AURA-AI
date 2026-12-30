@@ -1,6 +1,6 @@
 """Opt-in proof that Loop B's ``local`` trainer changes model weights (GAP-017).
 
-Drives the real pipeline end to end -- feedback -> curation -> FINETUNE approval -> job engine ->
+Drives the real pipeline end to end -- the team's examples -> curation -> FINETUNE approval -> job engine ->
 ``LocalLoraTrainer`` -> model registry -- against a real (tiny) causal LM, then checks the saved
 adapter independently of anything the trainer reported:
 
@@ -31,23 +31,20 @@ import hashlib
 import importlib.util
 import json
 import os
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from aura_core.domain.identifiers import UserId
 from aura_core.learning import (
     ApprovalService,
     DatasetCurator,
-    FeedbackRecord,
     FineTuneJobEngine,
     FineTuneJobStatus,
     FineTuneService,
     InMemoryApprovalStore,
     InMemoryDatasetStore,
-    InMemoryFeedbackStore,
     InMemoryJobStore,
+    TeamExample,
 )
 from aura_core.mlops import InMemoryModelStore, ModelRegistry, ModelStage
 from aura_core.mlops.experiments import ExperimentTracker, InMemoryExperimentStore
@@ -92,24 +89,18 @@ async def test_local_lora_job_changes_adapter_weights(base_model_dir: str, tmp_p
 
     from aura_core.adapters.local_lora_trainer import LocalLoraTrainer
 
-    feedback = InMemoryFeedbackStore()
     datasets = InMemoryDatasetStore()
     approvals = ApprovalService(store=InMemoryApprovalStore())
     models = ModelRegistry(store=InMemoryModelStore(), approvals=approvals)
     experiments = ExperimentTracker(store=InMemoryExperimentStore())
     service = FineTuneService(
-        feedback=feedback, datasets=datasets, approvals=approvals,
-        curator=DatasetCurator(min_examples=2, min_distinct_users=2), base_model=base_model_dir,
+        datasets=datasets, approvals=approvals,
+        curator=DatasetCurator(min_examples=2, min_distinct_authors=2), base_model=base_model_dir,
     )
-    for i, (owner, prompt, correction) in enumerate(_ROWS):
-        await feedback.put(
-            FeedbackRecord(
-                id=str(i), prompt=prompt, response="I am not sure.", rating=5,
-                correction=correction, user_ref=owner, created_at=datetime.now(timezone.utc),
-                metadata={"turn_id": f"t-{i}"},
-            ),
-            owner_id=UserId(owner),
-        )
+    examples = [
+        TeamExample(id=str(i), prompt=prompt, completion=answer, author=author, licence="team")
+        for i, (author, prompt, answer) in enumerate(_ROWS)
+    ]
 
     engine = FineTuneJobEngine(
         approvals=approvals, datasets=datasets, models=models,
@@ -122,7 +113,7 @@ async def test_local_lora_job_changes_adapter_weights(base_model_dir: str, tmp_p
             "epochs": 8, "batch_size": 2, "seed": 0, "max_seq_len": 128,
         },
     )
-    approval, recommendation = await service.request_approval()
+    approval, recommendation = await service.request_approval(examples)
     await approvals.decide(approval.id, approved=True, by="admin@example.com")
     job = await engine.enqueue(approval_id=approval.id)
     done = await engine.run(job.id)

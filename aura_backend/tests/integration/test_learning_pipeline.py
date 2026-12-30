@@ -707,41 +707,25 @@ class TestCuration:
     def test_credentials_are_rejected_not_redacted(self) -> None:
         """A training corpus is copied, shared, and retained; a redaction bug in one example is
         unrecoverable."""
-        from aura_core.learning import DatasetCurator, FeedbackRecord
+        from aura_core.learning import DatasetCurator, TeamExample
 
         curator = DatasetCurator()
         _, statistics = curator.curate([
-            FeedbackRecord(
+            TeamExample(
                 id="1", prompt="Where is the deploy key?",
-                response="Use ghp_" + "a" * 36 + " to authenticate.",
-                rating=5, user_ref="u1",
+                completion="Use ghp_" + "a" * 36 + " to authenticate.",
+                author="u1", licence="team",
             )
         ])
         assert statistics.rejected_pii == 1
         assert statistics.accepted == 0
 
-    def test_human_corrections_bypass_the_rating_threshold(self) -> None:
-        """A correction is a human saying "this is the right answer" -- stronger than a rating."""
-        from aura_core.learning import DatasetCurator, FeedbackRecord
-
-        examples, _ = DatasetCurator().curate([
-            FeedbackRecord(
-                id="1", prompt="What is the sick leave policy?",
-                response="I am not sure about that.", rating=1,
-                correction="Sick leave is uncapped; a certificate is needed after three days.",
-                user_ref="u1",
-            )
-        ])
-        assert len(examples) == 1
-        assert examples[0].was_corrected
-        assert examples[0].weight > 1.0
-
     def test_degenerate_responses_are_dropped(self) -> None:
-        from aura_core.learning import DatasetCurator, FeedbackRecord
+        from aura_core.learning import DatasetCurator, TeamExample
 
         _, statistics = DatasetCurator().curate([
-            FeedbackRecord(id="1", prompt="What is the leave policy exactly?",
-                           response="[Error: service unavailable]", rating=5, user_ref="u1")
+            TeamExample(id="1", prompt="What is the leave policy exactly?",
+                           completion="[Error: service unavailable]", author="u1", licence="team")
         ])
         assert statistics.rejected_degenerate == 1
 
@@ -758,16 +742,16 @@ class TestCuration:
         second = DatasetCurator.split(examples, validation_fraction=0.2)
         assert [e.source_id for e in first[1]] == [e.source_id for e in second[1]]
 
-    def test_a_single_user_corpus_is_not_recommended(self) -> None:
-        from aura_core.learning import DatasetCurator, FeedbackRecord
+    def test_a_single_author_set_is_not_recommended(self) -> None:
+        from aura_core.learning import DatasetCurator, TeamExample
 
-        curator = DatasetCurator(min_examples=1, min_distinct_users=3)
+        curator = DatasetCurator(min_examples=1, min_distinct_authors=3)
         examples, statistics = curator.curate([
-            FeedbackRecord(id=str(i), prompt=f"Question number {i} about the policy?",
-                           response=f"A detailed answer number {i} for the policy question.",
-                           rating=5, user_ref="only-one-user")
+            TeamExample(id=str(i), prompt=f"Question number {i} about the policy?",
+                           completion=f"A detailed answer number {i} for the policy question.",
+                           author="only-one-author", licence="team")
             for i in range(10)
         ])
         recommendation = curator.recommend(examples, statistics)
         assert not recommendation.recommended
-        assert any("distinct user" in reason for reason in recommendation.reasons)
+        assert any("author(s)" in reason for reason in recommendation.reasons)

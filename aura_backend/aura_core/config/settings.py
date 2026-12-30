@@ -2157,7 +2157,9 @@ class LearningSettings:
     model_monitor_window_hours: int = 24
     model_monitor_min_turns: int = 20
     finetune_min_examples: int = 500
-    finetune_min_distinct_users: int = 5
+    #: How many people must have written the examples. Read from ``LEARNING_FINETUNE_MIN_USERS``, named
+    #: when the examples were people's rated chats; they no longer are.
+    finetune_min_distinct_authors: int = 2
     finetune_auto_launch: bool = False  # never true; see validate()
     #: Where digest-addressed ChatML datasets are written (volume in production).
     dataset_dir: str = "/var/lib/aura/datasets"
@@ -2220,7 +2222,7 @@ class LearningSettings:
             model_monitor_window_hours=_int("MODEL_MONITOR_WINDOW_HOURS", 24, minimum=1, maximum=24 * 14),
             model_monitor_min_turns=_int("MODEL_MONITOR_MIN_TURNS", 20, minimum=1),
             finetune_min_examples=_int("LEARNING_FINETUNE_MIN_EXAMPLES", 500, minimum=1),
-            finetune_min_distinct_users=_int("LEARNING_FINETUNE_MIN_USERS", 5, minimum=1),
+            finetune_min_distinct_authors=_int("LEARNING_FINETUNE_MIN_USERS", 2, minimum=1),
             finetune_auto_launch=_bool("LEARNING_FINETUNE_AUTO_LAUNCH", False),
             dataset_dir=_env("LEARNING_DATASET_DIR", "/var/lib/aura/datasets")
             or "/var/lib/aura/datasets",

@@ -6,7 +6,7 @@ marked with ``require_super_admin``.
 """
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Literal, Sequence
 
 from ..domain.errors import (
@@ -276,6 +276,12 @@ def register_admin_ops(
         articles: list[HeldArticle]
         allowed: list[HeldArticle]
 
+    class LearningRatings(BaseModel):
+        days: int
+        good: int
+        bad: int
+        total: int
+
     class HeldArticleAllowReply(BaseModel):
         document_id: str
         allowed: bool
@@ -310,9 +316,6 @@ def register_admin_ops(
 
     class LocalModelPullRequest(BaseModel):
         name: str = Field(min_length=1, max_length=200)
-
-    class LearningApprovalRequest(BaseModel):
-        base_model: str = ""
 
     class FineTuneJobRequest(BaseModel):
         approval_id: str = Field(min_length=1, max_length=128)
@@ -973,7 +976,6 @@ def register_admin_ops(
         """
         require_admin(caller)
         import json
-        from datetime import datetime, timedelta, timezone
         from pathlib import Path
 
         since = datetime.now(timezone.utc) - timedelta(hours=hours)
@@ -1119,47 +1121,18 @@ def register_admin_ops(
         await audit_admin(request, caller, "admin.model.rollback", restored.key, "ok")
         return JSONResponse(content={"model": restored.as_dict()})
 
-    @router.get("/admin/learning/recommendation")
-    async def learning_recommendation(caller=Depends(principal)) -> JSONResponse:
+    @router.get("/admin/learning/ratings", response_model=LearningRatings)
+    async def learning_ratings(
+        caller=Depends(principal), days: int = Query(default=30, ge=1, le=365)
+    ) -> LearningRatings:
+        """How many answers were rated good and bad. Counts only: the routes that read rated chats,
+        made a training file of them and exported it were removed (people's chats are never training
+        data, ``docs/plans/own-egyptian-model_plan.md``)."""
         require_admin(caller)
-        recommendation, stored = await container.finetune.recommend(persist=True)
-        payload = recommendation.as_dict()
-        if stored is not None:
-            payload["dataset"] = stored.as_dict()
-        return JSONResponse(content={"recommendation": payload})
-
-    @router.post("/admin/learning/request-approval", dependencies=list(idempotent))
-    async def learning_request_approval(
-        request: Request,
-        payload: LearningApprovalRequest,
-        caller=Depends(principal),
-    ) -> JSONResponse:
-        require_admin(caller)
-        approval, recommendation = await container.finetune.request_approval(
-            base_model=payload.base_model or None,
+        counts = await container.feedback.rating_counts(
+            since=datetime.now(timezone.utc) - timedelta(days=days)
         )
-        await audit_admin(
-            request, caller, "admin.learning.request_approval", approval.id, "ok",
-            detail={"digest": approval.artefact_digest},
-        )
-        return JSONResponse(
-            content={
-                "approval": approval.as_dict(),
-                "recommendation": recommendation.as_dict(),
-            }
-        )
-
-    @router.get("/admin/learning/datasets/{digest}")
-    async def learning_export_dataset(
-        digest: str,
-        caller=Depends(principal),
-        format: str = Query(default="chatml"),
-    ) -> JSONResponse:
-        require_admin(caller)
-        text = await container.datasets.export(digest, fmt=format)
-        return JSONResponse(
-            content={"digest": digest, "format": format, "jsonl": text}
-        )
+        return LearningRatings(days=days, **counts.as_dict())
 
     @router.post("/admin/learning/jobs", dependencies=list(idempotent))
     async def launch_finetune_job(

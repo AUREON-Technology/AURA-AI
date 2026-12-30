@@ -25,9 +25,9 @@ test("light theme at 390 px: pills use the AA text tokens and nothing scrolls si
     expect(overflow.scroll, `${path} scrolls sideways at 390 px`).toBeLessThanOrEqual(overflow.client);
   }
 
-  // Learning's "recommended" badge is the ok tone: emerald-800 in light, not #047857.
-  await page.goto("/ai/learning");
-  const badge = page.getByText("recommended", { exact: true });
+  // A chat model's "Shown" badge is the ok tone: emerald-800 in light, not #047857.
+  await page.goto("/ai/chat-models");
+  const badge = page.getByTestId("chat-model-sonnet").getByText("Shown", { exact: true });
   await expect(badge).toBeVisible();
   expect(await badge.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(6, 95, 70)");
 });

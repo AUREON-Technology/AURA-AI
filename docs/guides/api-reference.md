@@ -118,7 +118,7 @@ Routes that honour the header:
 | `POST /api/v3/memory`, `DELETE /api/v3/memory/{id}` | A retried delete otherwise answers 404 |
 | `POST /api/v3/feedback` | Each call otherwise records a separate rating |
 | `DELETE /api/v3/engineering/workspaces/{id}` | |
-| `POST /api/v3/admin/index/rebuild`, `POST /api/v3/admin/sources`, `POST /api/v3/admin/approvals/{id}/decide`, `POST /api/v3/admin/learning/request-approval`, `POST /api/v3/admin/learning/jobs`, `POST /api/v3/admin/models/import`, `POST /api/v3/admin/models/{id}/request-promotion` | Expensive or once-only operator actions |
+| `POST /api/v3/admin/index/rebuild`, `POST /api/v3/admin/sources`, `POST /api/v3/admin/approvals/{id}/decide`, `POST /api/v3/admin/learning/jobs`, `POST /api/v3/admin/models/import`, `POST /api/v3/admin/models/{id}/request-promotion` | Expensive or once-only operator actions |
 
 **Not covered, deliberately:** `POST /api/v3/chat/stream` and the WebSocket routes
 (`/voice/live`, `/host/agent`) ignore the header. A stream is delivered incrementally to a caller
