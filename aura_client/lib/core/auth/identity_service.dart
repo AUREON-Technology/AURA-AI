@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -237,8 +238,12 @@ class FirebaseIdentityService implements IdentityService {
 
   FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
+  /// The Windows and Linux apps sign in through the browser and never start Firebase, so there is
+  /// no user to read; touching [FirebaseAuth.instance] there throws and greys out the page.
+  bool get _withoutFirebase => _authOverride == null && Firebase.apps.isEmpty;
+
   @override
-  IdentityUser? get current => _toUser(_auth.currentUser);
+  IdentityUser? get current => _withoutFirebase ? null : _toUser(_auth.currentUser);
 
   @override
   Future<void> initialize() async {
@@ -388,8 +393,10 @@ class FirebaseIdentityService implements IdentityService {
   }
 
   @override
-  List<String> linkedProviders() =>
-      _auth.currentUser?.providerData.map((p) => p.providerId).toList() ?? const [];
+  List<String> linkedProviders() {
+    if (_withoutFirebase) return const [];
+    return _auth.currentUser?.providerData.map((p) => p.providerId).toList() ?? const [];
+  }
 
   @override
   Future<void> linkGoogle() => _guard(() async {

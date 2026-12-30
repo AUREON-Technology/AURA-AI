@@ -9,11 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/auth/identity_service.dart';
+import '../../../core/auth/platform_login_support.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../l10n/l10n.dart';
 import '../../workspaces/presentation/workspace_providers.dart' show confirm;
 import 'login_page.dart' show identityErrorText;
+import 'account_on_web_notice.dart';
 
 class TwoStepPage extends ConsumerStatefulWidget {
   const TwoStepPage({super.key, bool? isWeb}) : _isWeb = isWeb;
@@ -41,7 +43,7 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (supportsNativeGoogleSignIn()) _load();
   }
 
   @override
@@ -144,6 +146,9 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (!supportsNativeGoogleSignIn()) {
+      return AccountOnWebNotice(title: l10n.twoStepTitle, path: '/two-step');
+    }
     final verified = ref.watch(identityServiceProvider).current?.emailVerified ?? false;
     final factors = _factors;
     final children = <Widget>[Text(l10n.twoStepIntro), const SizedBox(height: AuraSpacing.lg)];

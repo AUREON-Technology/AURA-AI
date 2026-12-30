@@ -7055,6 +7055,18 @@
   "@teamChatsTooMany": {
     "description": "Share limit reached"
   },
+  "accountOnWebTitle": "Managed in the web app",
+  "@accountOnWebTitle": {
+    "description": "Desktop notice title for sign-in methods and two-step verification"
+  },
+  "accountOnWebMessage": "This app signs in through your browser. Manage sign-in methods and two-step verification in the web app or on your phone.",
+  "@accountOnWebMessage": {
+    "description": "Desktop notice body"
+  },
+  "accountOnWebOpen": "Open the web app",
+  "@accountOnWebOpen": {
+    "description": "Desktop notice button"
+  },
   "signInMethodsTitle": "Sign-in methods",
   "@signInMethodsTitle": {
     "description": "Linked accounts page title"

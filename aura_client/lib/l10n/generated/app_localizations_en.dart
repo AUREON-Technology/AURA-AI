@@ -5392,6 +5392,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'You\'ve shared the most chats allowed. Unshare one first.';
 
   @override
+  String get accountOnWebTitle => 'Managed in the web app';
+
+  @override
+  String get accountOnWebMessage =>
+      'This app signs in through your browser. Manage sign-in methods and two-step verification in the web app or on your phone.';
+
+  @override
+  String get accountOnWebOpen => 'Open the web app';
+
+  @override
   String get signInMethodsTitle => 'Sign-in methods';
 
   @override

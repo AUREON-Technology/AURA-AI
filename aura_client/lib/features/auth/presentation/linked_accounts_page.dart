@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/identity_service.dart';
+import '../../../core/auth/platform_login_support.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../l10n/l10n.dart';
+import 'account_on_web_notice.dart';
 import 'login_page.dart' show identityErrorText;
 
 /// Sign-in methods on this account (SaaS P1-F2, spec §5.1). Firebase keeps one account per email
@@ -52,6 +54,9 @@ class _LinkedAccountsPageState extends ConsumerState<LinkedAccountsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (!supportsNativeGoogleSignIn()) {
+      return AccountOnWebNotice(title: l10n.signInMethodsTitle, path: '/sign-in-methods');
+    }
     final identity = ref.watch(identityServiceProvider);
     final linked = identity.linkedProviders();
     Widget row(String provider, IconData icon, String title, VoidCallback onLink) {

@@ -5436,6 +5436,16 @@ class AppLocalizationsAr extends AppLocalizations {
       'شاركت أقصى عدد محادثات مسموح. الغي مشاركة واحدة الأول.';
 
   @override
+  String get accountOnWebTitle => 'بتتظبط من تطبيق الويب';
+
+  @override
+  String get accountOnWebMessage =>
+      'التطبيق ده بيسجّل دخولك عن طريق المتصفح. ظبّط طرق الدخول والتحقق بخطوتين من تطبيق الويب أو من الموبايل.';
+
+  @override
+  String get accountOnWebOpen => 'افتح تطبيق الويب';
+
+  @override
   String get signInMethodsTitle => 'طرق الدخول';
 
   @override
