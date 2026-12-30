@@ -18,7 +18,7 @@ what a person can use, with nothing covering it.
 | 2 | Google is asked for a check at sign-in (`/token`) only. Every other call sends platform, language and time zone. |
 | 3 | After a refusal the app waits 1, 2, 5, then 15 minutes before checking by itself. "Try again" does not wait, except for 15 seconds between two checks. |
 | 4 | A 401 while the phone is unverified never says "sign in again": it cannot help, and signing out loses unsynced changes. |
-| 5 | Ask Copilot shows on Inbox, Plan and the Settings menu only, each with free space under its last row. |
+| 5 | Ask Copilot shows on Inbox, Plan and the Settings menu only, each with free space under its last row. (Superseded 2026-12-30: the button is gone, see [`simpler-app-screens_plan.md`](simpler-app-screens_plan.md).) |
 | 6 | The notice sits below the status bar, names what is off, and has "Try again" in place of "Dismiss". |
 | 7 | The device attestation card is gone from the profile page. |
 | 8 | The profile page's margin is inside its scroll view. |
@@ -50,6 +50,6 @@ App versions already installed keep working with the changed server, and this ve
 2. If the phone is refused: the notice is fully below the status bar and the camera cut-out.
 3. Press Try again: it reads "Checking…", then the notice stays or goes.
 4. Open Profile and security in English and in Arabic. Sign out is whole, at the bottom, with nothing over it.
-5. Scroll Inbox, Plan and Settings to the end: the last row clears the Ask Copilot button.
+5. Scroll Inbox, Plan and Settings to the end: the last row clears the Ask Copilot button. (The button is gone since 2026-12-30.)
 6. "Download my data" has the same typeface as the text around it.
 7. After a refused phone passes, send a test alert from the Notifications page.
