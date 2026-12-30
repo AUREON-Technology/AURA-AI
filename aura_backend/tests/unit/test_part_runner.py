@@ -136,6 +136,14 @@ async def test_the_helper_is_told_its_part_and_its_limits(world: World) -> None:
     prompt = next(p for _, p in world.prompts if PLAN_MARKER in p)
     assert "only these files: a.py" in prompt and "Add an orders export" in prompt
     assert "run_command" not in prompt and "github_push" not in prompt
+    assert "GitHub repository" not in prompt
+
+
+async def test_the_helper_is_told_which_repository_the_project_is(world: World) -> None:
+    world.plans = {"job-a": [write_step("s1", "a.py", "A = 1\n")]}
+    await world.run(world.runner(repository="owner/shop"), part("job-a", "a.py"))
+    prompt = next(p for _, p in world.prompts if PLAN_MARKER in p)
+    assert "mean the GitHub repository owner/shop" in prompt
 
 
 async def test_a_file_that_is_not_its_own_is_never_written(world: World) -> None:

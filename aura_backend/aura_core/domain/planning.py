@@ -101,6 +101,9 @@ class Goal:
     #: the same for /orders"): bounded text, already redacted, background and never the request itself.
     #: Empty leaves planning exactly as it was.
     conversation: str = ""
+    #: The folder the person opened on their computer, and what its files say (``domain/folder.py``'s
+    #: ``folder_block``): bounded, and never cut with the goal. Empty leaves planning exactly as it was.
+    folder: str = ""
     #: The session's :class:`~aura_core.domain.workbench.Workbench`, for a coding turn whose planner reads
     #: the files and output themselves (ADR-089). Runtime only: never stored with a held plan.
     workbench: Any = field(default=None, compare=False, repr=False)

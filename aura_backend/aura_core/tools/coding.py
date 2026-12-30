@@ -1066,8 +1066,9 @@ def build_sandbox_tools(
     are built here, not by ``default_tools``, because they share this function's ``sessions``
     adapter -- the workspace the agent's own file and command tools just used.
 
-    ``part_reading`` additionally registers how a helper agent reads the project (ADR-090,
-    ``tools/part_reading.py``), built here because it reads the same workspace.
+    ``part_reading`` additionally registers how a helper agent (ADR-090) and a turn in a folder on the
+    person's computer read the project (``tools/part_reading.py``), built here because it reads the same
+    workspace.
 
     ``code_host_resolver`` -- the same ``(UserId) -> Awaitable[CodeHostClient | None]`` callable
     :func:`build_github_tools` takes -- additionally wires ``clone_repository``. It is built here,

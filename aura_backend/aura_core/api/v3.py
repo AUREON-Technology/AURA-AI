@@ -51,6 +51,7 @@ from ..domain.cloud_sandbox import (
 )
 from ..domain.delivery import REPO_PATTERN
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
+from ..domain.folder import LOOK_TOOL
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.llm import RoutingPolicy, WorkloadClass
 from ..domain.model_settings import SERVER_DEFAULTS, ModelSettings, answer_room
@@ -2181,7 +2182,7 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "available": s.name not in hidden,
                         "parameters": s.json_schema(),
                     }
-                    for s in specs
+                    for s in specs if s.name != LOOK_TOOL  # the kernel's own first look, no one's to use
                 ]
             }
         )

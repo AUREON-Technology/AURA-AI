@@ -51,6 +51,9 @@ _OUTPUT_TOOLS = COMMAND_TOOLS | DIFF_TOOLS | {"git_diff"}
 
 _NO_HANDLER = object()
 
+#: What a held step tells the person. The approval card under it says what is asked.
+WAITS_FOR_APPROVAL = "It waits for your approval."
+
 # Returned as the 4th `_run_step` slot when a `${step_id.output}` reference in the step's
 # arguments could not be resolved against an actually-succeeded step -- the dispatch never
 # happened, so this is not a tool report either. See `_resolve_output_tokens`.
@@ -478,6 +481,9 @@ class ExecutionEngine:
                 # Configuration gap: skip, do not fail or retry, and do not count as a
                 # tool report. SKIPPED is terminal and treated as success for the plan.
                 updated.append(step.skipped(text))
+                if step.kind is StepKind.RESPOND:
+                    # The answer is still to come: whoever writes it says this step is done.
+                    return updated
                 await self._emit(
                     on_event,
                     StepEvent(
@@ -514,7 +520,9 @@ class ExecutionEngine:
                     on_event,
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="blocked",
-                        description=step.description, detail=text[:200], elapsed_ms=elapsed,
+                        # The registry's own words are for the model. They name the tool and the rule,
+                        # and the person read them on the screen (Dec 30).
+                        description=step.description, detail=WAITS_FOR_APPROVAL, elapsed_ms=elapsed,
                         **_tool_frame(step, report),
                     ),
                 )

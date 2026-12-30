@@ -22,6 +22,7 @@ from typing import Any, Mapping, Sequence
 __all__ = [
     "BRANCH_PATTERN", "REPO_PATTERN", "TARGETS", "Delivery", "agent_branch_name", "build_workspace_zip", "chat_repo_note",
     "delivery_note",
+    "is_repo_name",
     "is_valid_branch",
 ]
 
@@ -112,16 +113,22 @@ def build_workspace_zip(files: Sequence[tuple[str, str]]) -> bytes:
     return buffer.getvalue()
 
 
+def is_repo_name(repo: str | None) -> bool:
+    """Whether ``repo`` is a plain ``owner/name``, so nothing a request smuggles in reaches a prompt."""
+    return bool(repo) and re.fullmatch(REPO_PATTERN, repo or "") is not None
+
+
 def chat_repo_note(repo: str | None) -> str:
     """The server's own line to the Engineer's planner naming the repository the person chose for
     this chat (the chat screen's Repository button). Empty for no repo or one that is not a plain
     ``owner/name``, so nothing a request smuggles in reaches the plan as text."""
-    if not repo or not re.fullmatch(REPO_PATTERN, repo):
+    if not is_repo_name(repo):
         return ""
     return (
         f"Repository: the person chose the GitHub repository {repo} for this chat. Use it for "
         "repository work unless the person names another one; the GitHub tools use it when a "
-        "call names no repo."
+        "call names no repo. \"The website\", \"the app\", \"the project\" and words like them mean this "
+        "repository, so look there first and do not ask which they mean."
     )
 
 

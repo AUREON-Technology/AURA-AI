@@ -91,8 +91,9 @@ def test_a_client_request_has_no_field_that_marks_a_turn() -> None:
 
 
 def test_unattended_runs_reach_tools_only_through_the_execution_engine() -> None:
-    """A run's tools go through ExecutionEngine. The two other callers of ``tools.execute`` are a route and
-    the adaptation gate: neither is part of a run, and neither may mark a context unattended (above)."""
+    """A run's tools go through ExecutionEngine. Two other callers of ``tools.execute``, a route and the
+    adaptation gate, are no part of a run and may not mark a context unattended (above). The third is the
+    kernel's first look at the open folder: one read-only tool, which the next test holds it to."""
     callers = {
         path.relative_to(CORE).as_posix()
         for path in CORE.rglob("*.py")
@@ -100,5 +101,16 @@ def test_unattended_runs_reach_tools_only_through_the_execution_engine() -> None
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute"
         and isinstance(node.func.value, ast.Attribute) and node.func.value.attr in ("tools", "_tools")
     }
-    assert callers == {"execution/engine.py", "api/engineering_jobs.py", "adaptation/gate.py"}
+    assert callers == {
+        "execution/engine.py", "api/engineering_jobs.py", "adaptation/gate.py", "kernel/folder_turns.py"}
     assert not {"api/engineering_jobs.py", "adaptation/gate.py"} & UNATTENDED_PRODUCERS
+
+
+def test_the_look_at_a_folder_can_run_nothing_but_the_look() -> None:
+    from aura_core.tools.part_reading import build_part_reading_tools
+
+    source = (CORE / "kernel" / "folder_turns.py").read_text(encoding="utf-8")
+    assert source.count("tools.execute(") == 1 and 'name=_LOOK' in source and '_LOOK = LOOK_TOOL' in source
+    assert "context.allowed_tools, context.allowed_tool_prefixes = frozenset({_LOOK}), frozenset()" in source
+    look = next(t for t in build_part_reading_tools(None, None) if t.spec.name == "look_in_folder")
+    assert look.spec.side_effecting is False and look.spec.requires_confirmation is False

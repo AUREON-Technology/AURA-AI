@@ -42,7 +42,8 @@ NEEDS_MORE_THAN_A_FLAG = {
 }
 # Registered with every flag on, yet granted to no restricted persona: reachable only by the
 # unrestricted orchestrator-style grant. Listed so a new one is noticed, not because it is wrong.
-KNOWN_UNGRANTED = {"delegate_to_agent", "get_weather"}
+# ``look_in_folder`` is the kernel's own (``kernel/folder_turns.py``) and is offered to nobody.
+KNOWN_UNGRANTED = {"delegate_to_agent", "get_weather", "look_in_folder"}
 
 
 def test_every_persona_grant_names_a_real_tool_when_everything_is_switched_on(monkeypatch, tmp_path):

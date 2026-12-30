@@ -189,6 +189,8 @@ class PartRunner:
     #: What the person's plan still allows, asked once when the task is first divided.
     tokens_left: Callable[[], Awaitable[int | None]] | None = None
     metrics: Any = None
+    #: The GitHub repository the person chose for the session (`owner/name`), or "".
+    repository: str = ""
     seconds: float = PART_SECONDS
     agents_at_once: int = MAX_PARTS_AT_ONCE
     _allowance: int | None = None
@@ -492,6 +494,9 @@ class PartRunner:
             "You cannot run commands. Whoever gave you this part runs the tests afterwards.",
             f"\nYour part:\n{spec.job}",
         ]
+        if self.repository:
+            lines.insert(1, f'"The project", "the website" and words like them mean the GitHub repository '
+                            f"{self.repository}, whose files are what your file tools read.")
         nonce = secrets.token_hex(8)
         done = {s.id.value: s for s in plan.steps if s.status is StepStatus.SUCCEEDED and s.result}
         given = [done[n] for n in dict.fromkeys((*(d.value for d in step.depends_on), *shown.named)) if n in done]

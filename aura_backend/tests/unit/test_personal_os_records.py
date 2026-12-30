@@ -396,6 +396,8 @@ class TestKernelWiring:
             # ADR-085: the IDE's background commands, engineer-gated like the sandbox tools above.
             "start_background_command", "read_background_output", "list_background_commands",
             "stop_background_command",
+            # ADR-090: engineer-gated too; the Engineer has them in a session in a folder.
+            "read_code", "search_code",
             # ADR-045: need AURA_TOOLS_FILES_ROOT (file tools) or a run store (project_status).
             "index_repository", "search_repository", "check_file_staleness", "load_project_conventions",
             "load_project_skills", "read_notebook", "inspect_binary_file", "verify_backup",

@@ -89,6 +89,8 @@ REBUILT_FIELDS: dict[str, str] = {
              "(ADR-076); a stored task matches again rather than keep an old choice",
     "planner_background": "set by the kernel alone, from the session's history once it is loaded and "
                           "redacted; a stored task reads the history again when its turn runs",
+    "folder_look": "set by the kernel alone, from the first look at the folder when the task's turn runs; "
+                   "a stored task looks again, because the files change",
     "research_query": "set by the kernel alone, from the evidence assessment it makes when the task's "
                       "turn runs; a stored task assesses again (the facts it needs may have changed "
                       "since it was queued) rather than keep an old decision, and a caller can never "

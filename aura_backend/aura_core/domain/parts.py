@@ -39,7 +39,8 @@ _MAX_WHY_CHARS = 200
 #: The only tools that change something a helper may ever hold. Each names every path it writes in its
 #: arguments, which is what makes "only its own files" something a check can enforce.
 PART_WRITE_TOOLS = frozenset({"write_file", "edit_file", "write_files"})
-#: How a helper reads the project, since it runs no commands. Offered to helpers alone.
+#: How a helper reads the project, since it runs no commands. The main agent is offered them only in a
+#: folder on the person's computer (``kernel/folder_turns.py``), where a command asks.
 PART_OWN_TOOLS = frozenset({"read_code", "search_code"})
 #: What else it may look at, where the main agent may. Named one by one: nothing about the person's own
 #: records, nothing that starts another agent, nothing that asks.
