@@ -442,7 +442,7 @@ class HostState {
 /// `ExplorerPanel` there unconditionally, since Explorer was the only panel that had ever
 /// existed. [agent] is the one Agent panel (chats, tasks and approvals, 2026-12-13); layouts saved
 /// before it was named so call it `tasks`.
-enum PrimarySidebarPanel { explorer, sourceControl, agent }
+enum PrimarySidebarPanel { explorer, search, sourceControl, agent }
 
 /// The tabs of the Agent panel ([PrimarySidebarPanel.agent]).
 enum IdeAgentTab { chats, tasks, approvals }
@@ -476,6 +476,7 @@ class LayoutState {
     this.showSettings = false,
     this.settingsCategory = IdeSettingsCategory.commonlyUsed,
     this.agentTab = IdeAgentTab.chats,
+    this.searchFocusRequests = 0,
     this.workspaceId,
   });
 
@@ -496,6 +497,10 @@ class LayoutState {
 
   /// The tab the Agent panel shows. Not part of the saved layout.
   final IdeAgentTab agentTab;
+
+  /// Goes up each time Search is asked for, so the panel takes the cursor even when it is showing
+  /// already. Not part of the saved layout.
+  final int searchFocusRequests;
   final String? workspaceId;
 
   LayoutState copyWith({
@@ -509,6 +514,7 @@ class LayoutState {
     bool? showSettings,
     IdeSettingsCategory? settingsCategory,
     IdeAgentTab? agentTab,
+    int? searchFocusRequests,
     String? workspaceId,
   }) {
     return LayoutState(
@@ -522,6 +528,7 @@ class LayoutState {
       showSettings: showSettings ?? this.showSettings,
       settingsCategory: settingsCategory ?? this.settingsCategory,
       agentTab: agentTab ?? this.agentTab,
+      searchFocusRequests: searchFocusRequests ?? this.searchFocusRequests,
       workspaceId: workspaceId ?? this.workspaceId,
     );
   }

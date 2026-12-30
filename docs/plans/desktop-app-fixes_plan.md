@@ -30,9 +30,13 @@ Moved to draft 2: opening a folder inside a shared one. The app would only have 
 
 ## Draft 2: the daemon and the app (`aura_hostd`, `aura_client`)
 
-- A folder inside a shared one opens without a question, and Source Control, the file tree and the terminal work there, with the trust of the folder it is in.
-- Search in files (Ctrl+Shift+F), over the folder search of #684.
-- Unused copies of a chat's folder are removed after a day. Git itself refuses one that holds a change or a commit.
+| Part | How |
+|---|---|
+| A folder inside a shared one opens without a question | `POST /roots {action: open}`: the daemon makes it a shared folder of its own that remembers the one it is `within` (`WorkspaceRoots.openWithin`). Source Control, the file tree, the terminal and the agent then take it as any other. It starts with that folder's trust, and stopping or trusting that folder does the same to it. Outside every shared folder the answer is `covered: false`, and the app asks as before. Like a grant, it needs the app that started the daemon |
+| Search in files, Ctrl+Shift+F | `GET /search`, over the reader of #684: no program is run, no link is followed, generated folders are skipped, and no line of a file of passwords or keys is shown. The panel shows results by file, a tap opens the line, capital and small letters can be told apart, and there are words for "nothing", "more", "not shared" and an older daemon. It looks on Enter, not while typing |
+| Unused copies of a chat's folder | `IsolatedTaskRegistry.removeUnused`, every hour, not while the agent runs a command. A copy goes when no turn used it for a day and it holds no change, no new file, no ignored file and no commit of its own; `git worktree remove` without `--force` and `git branch -d` refuse the rest. The chat gets a new copy when it comes back |
+
+Stricter than first planned: a copy with an ignored file (a `.env`, installed packages) is kept too, because Git would not say so.
 
 ## Verification
 
@@ -45,6 +49,7 @@ Moved to draft 2: opening a folder inside a shared one. The app would only have 
 3. Open Approvals and the bell with something waiting. Both use plain words, and the tab's name is whole at the panel's narrowest.
 4. Share a folder, then open a folder inside it. There is no question, and Source Control works there. A folder outside it still asks. (Draft 2)
 5. Press New build, then Back to IDE. You are back where you were, with your files open.
-6. Repeat steps 1 and 3 in Arabic. The pages read from right to left and nothing is cut.
+6. Press Ctrl+Shift+F, type a word of the project and press Enter. The lines are listed by file; click one, and its file opens at that line. (Draft 2)
+7. Repeat steps 1, 3 and 6 in Arabic. The pages read from right to left and nothing is cut.
 
 An older app keeps working: nothing in the API changes.

@@ -225,6 +225,15 @@ List<AuraCommandItem> buildDesktopCommands(
       onInvoke: layoutNotifier.showExplorerPanel,
     ),
     AuraCommandItem(
+      id: 'view.search',
+      group: groupView,
+      title: l10n.ideSearchTitle,
+      icon: Icons.search,
+      trailing: '$mod+Shift+F',
+      disabledReason: hasWorkspace ? null : noWorkspace,
+      onInvoke: hasWorkspace ? layoutNotifier.showSearchPanel : null,
+    ),
+    AuraCommandItem(
       id: 'view.sourceControl',
       group: groupView,
       title: l10n.ideCmdShowSourceControl,

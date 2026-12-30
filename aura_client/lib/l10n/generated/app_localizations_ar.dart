@@ -1561,6 +1561,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get ideActivitySourceControl => 'التحكم في الإصدارات';
 
   @override
+  String get ideActivitySearch => 'البحث';
+
+  @override
   String get ideActivitySettings => 'الإعدادات وتسجيل الخروج';
 
   @override
@@ -1568,9 +1571,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideActivityTestAndDebug => 'الاختبار والـ Debug';
-
-  @override
-  String get ideActivitySearch => 'البحث';
 
   @override
   String get ideActivityRemoteExplorer => 'المستكشف البعيد';
@@ -1691,6 +1691,67 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ideCmdGoToFile => 'روح لملف...';
+
+  @override
+  String get ideSearchTitle => 'البحث في الملفات';
+
+  @override
+  String get ideSearchHint => 'اكتب واضغط Enter';
+
+  @override
+  String get ideSearchMatchCase => 'طابق الحروف الكبيرة والصغيرة';
+
+  @override
+  String ideSearchResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count نتيجة',
+      few: '$count نتايج',
+      two: 'نتيجتين',
+      one: 'نتيجة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ideSearchFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملف',
+      few: '$count ملفات',
+      two: 'ملفين',
+      one: 'ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ideSearchFound(String results, String files) {
+    return '$results في $files.';
+  }
+
+  @override
+  String get ideSearchMore => 'فيه أكتر. اكتب جزء أطول من النص عشان تحدّد.';
+
+  @override
+  String get ideSearchNone => 'مفيش نتايج.';
+
+  @override
+  String get ideSearchStopped =>
+      'مفيش نتايج قبل ما البحث يقف: الفولدر ده كبير جدًا. افتح فولدر أصغر وابحث فيه.';
+
+  @override
+  String get ideSearchSecretsNote =>
+      'ملفات الباسوردات والمفاتيح، والفولدرات اللي بتتولّد لوحدها، مش بتظهر هنا.';
+
+  @override
+  String get ideSearchGrant => 'شارك الفولدر ده مع AURA عشان تبحث فيه.';
+
+  @override
+  String get ideSearchOldDaemon =>
+      'الوصول للملفات على الكمبيوتر ده من إصدار أقدم. شغّله من جديد أو حدّث AURA عشان تبحث.';
 
   @override
   String get ideCmdSaveFile => 'حفظ الملف';

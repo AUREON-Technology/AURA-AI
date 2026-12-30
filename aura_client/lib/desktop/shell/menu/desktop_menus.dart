@@ -75,6 +75,7 @@ List<DesktopMenu> buildDesktopMenus(AppLocalizations l10n, {required String mod}
       const MenuCommand('edit.selectAll'),
       sep,
       MenuCommand('edit.find', label: l10n.ideMenuFind),
+      MenuCommand('view.search', label: l10n.ideSearchTitle),
       MenuCommand('edit.toggleLineComment', label: l10n.ideMenuToggleLineComment),
     ]),
     DesktopMenu(l10n.ideMenuView, [

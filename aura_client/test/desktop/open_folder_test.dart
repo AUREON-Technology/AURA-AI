@@ -1,4 +1,5 @@
 // Open Folder as one function, shared by the welcome page and (later) the File menu.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:aura_client/core/database/database.dart';
@@ -34,9 +35,15 @@ class _FakePicker extends FilePicker {
       path;
 }
 
-/// A daemon that is running and paired, so Open Folder offers to share the folder with it.
+/// A daemon that is running and paired, so Open Folder offers to share the folder with it, unless it is
+/// [shared] already.
 class _PairedHostd extends HostdControlClient {
-  _PairedHostd() : super(discoverEndpoint: () async => null);
+  _PairedHostd({this.shared}) : super(discoverEndpoint: () async => null);
+
+  final ({bool trusted})? shared;
+
+  @override
+  Future<({bool trusted})?> openSharedFolder(String path) async => shared;
 
   /// Answers after a moment, as a real daemon does: by then the welcome page that asked is gone.
   @override
@@ -262,6 +269,33 @@ void main() {
     expect(find.text('Share this folder with AURA?'), findsNothing);
     expect(container.read(workspaceNotifierProvider).hostdRoots, isEmpty);
     expect(tester.takeException(), isNull);
+  });
+
+  // Opening a folder inside a shared one used to ask to share it again (desktop test, 2026-12-30).
+  testWidgets('a folder that is shared already opens without a question, with the trust it has', (tester) async {
+    late BuildContext context;
+    late WidgetRef ref;
+    final container = await pumpHome(
+      tester,
+      Consumer(
+        builder: (c, r, _) {
+          context = c;
+          ref = r;
+          return const SizedBox.shrink();
+        },
+      ),
+      hostd: _PairedHostd(shared: (trusted: true)),
+    );
+
+    unawaited(openFolderFlow(context, ref, pickDirectory: () async => folder.path));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+
+    expectOpened(container);
+    expect(find.text('Share this folder with AURA?'), findsNothing);
+    final root = container.read(workspaceNotifierProvider).hostdRoots.single;
+    expect((root.path, root.trusted), (folder.path, true));
   });
 
   test('granting a folder that is already granted does not list it twice', () {

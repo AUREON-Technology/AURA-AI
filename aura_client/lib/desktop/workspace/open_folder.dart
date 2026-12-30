@@ -6,15 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/hostd/hostd_control_client.dart' show HostdControlUnavailable;
 import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
-/// Asks for a folder, makes it the active workspace and, when the host daemon is paired, offers to
-/// grant it. Picking the folder already open keeps it as it is (only the offer is made again); a
-/// folder already in the recent list is reopened as that workspace, with its tabs and unsaved
-/// text, never added a second time. [pickDirectory] defaults to the system folder picker; `null`
+/// Asks for a folder, makes it the active workspace and, when the host daemon is paired and the folder
+/// is not shared yet, offers to grant it. Picking the folder already open keeps it as it is (only that
+/// offer is made again); a folder already in the recent list is reopened as that workspace, with its
+/// tabs and unsaved text, never added a second time. [pickDirectory] defaults to the system folder picker; `null`
 /// from it means the person cancelled, and nothing changes.
 ///
 /// [context] is only used before the picker is shown, and [ref] not at all. Opening the folder can
@@ -63,6 +64,8 @@ Future<void> openFolderFlow(
       .status()
       .catchError((_) => <String, dynamic>{});
   if (hostStatus['authenticated'] == true) {
+    // Shared already, itself or with a folder around it: nothing new to agree to.
+    if (await openIfShared(container, path)) return;
     if (!dialogContext.mounted) return;
     final shouldGrant = await _showGrantDialog(dialogContext, path);
     if (shouldGrant == true) {
@@ -85,11 +88,26 @@ Future<void> openFolderFlow(
   }
 }
 
-/// [roots] with [path] added as a granted, untrusted root, unless it is already one of them
+/// Opens [path] in the host daemon without a question when it is shared already, itself or with a
+/// folder around it. False when the person has to be asked, or the daemon could not say.
+Future<bool> openIfShared(ProviderContainer container, String path) async {
+  try {
+    final shared = await container.read(hostdControlClientProvider).openSharedFolder(path);
+    if (shared == null) return false;
+    await container.read(workspaceNotifierProvider.notifier).updateHostdRoots(
+      withGrantedRoot(container.read(workspaceNotifierProvider).hostdRoots, path, trusted: shared.trusted),
+    );
+    return true;
+  } on HostdControlUnavailable {
+    return false;
+  }
+}
+
+/// [roots] with [path] added as a granted root, untrusted unless [trusted], unless it is already one of them
 /// (granting the open folder again must not list it twice).
-List<HostdRoot> withGrantedRoot(List<HostdRoot> roots, String path) {
+List<HostdRoot> withGrantedRoot(List<HostdRoot> roots, String path, {bool trusted = false}) {
   if (roots.any((root) => p.equals(root.path, path))) return roots;
-  return [...roots, HostdRoot(path: path, trusted: false)];
+  return [...roots, HostdRoot(path: path, trusted: trusted)];
 }
 
 Future<bool?> _showGrantDialog(BuildContext context, String path) {

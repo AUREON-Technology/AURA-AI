@@ -108,6 +108,13 @@ the phone or web through `init_git` `{path, confirmed: true}`, which also needs 
 Either returns `{"ok": true, "commit": <sha>}`; a folder that already has a commit is refused with
 `already_a_git_repo`.
 
+A worktree no turn has used for a day is removed, with its branch, when it holds no change, no new or
+ignored file and no commit of its own. Anything else stays until the person merges or discards it.
+
+**For the desktop app only (control server).** `POST /roots` `{"action": "open", "path"}` opens a folder
+inside a granted one as a root of its own, with that root's trust, and answers `{"covered": false}` for
+any other. `GET /search?root=&text=&match_case=` answers the lines of a granted folder that hold a text.
+
 At most 100 approvals wait on this computer at once (G-21); beyond that a request is refused with
 `approval_queue_full`. A decided approval is no longer kept in memory.
 

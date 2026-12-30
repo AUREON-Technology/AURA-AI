@@ -60,6 +60,9 @@ class DesktopShortcuts extends ConsumerWidget {
           const _CommandPaletteIntent(),
       const SingleActivator(LogicalKeyboardKey.keyP, meta: true, shift: true):
           const _CommandPaletteIntent(),
+      // Search in files
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true, shift: true): const _SearchFilesIntent(),
+      const SingleActivator(LogicalKeyboardKey.keyF, meta: true, shift: true): const _SearchFilesIntent(),
       // Focus terminal
       const SingleActivator(LogicalKeyboardKey.backquote, control: true): const _FocusTerminalIntent(),
       const SingleActivator(LogicalKeyboardKey.backquote, meta: true): const _FocusTerminalIntent(),
@@ -101,6 +104,9 @@ class DesktopShortcuts extends ConsumerWidget {
         _CommandPaletteIntent: CallbackAction<_CommandPaletteIntent>(
           onInvoke: (_) =>
               ref.read(ideEventBusProvider).publish(const ShowCommandPaletteRequested()),
+        ),
+        _SearchFilesIntent: CallbackAction<_SearchFilesIntent>(
+          onInvoke: (_) => ref.read(layoutNotifierProvider.notifier).showSearchPanel(),
         ),
         _FocusTerminalIntent: CallbackAction<_FocusTerminalIntent>(onInvoke: (_) => _handleFocusTerminal(ref)),
         _ToggleSidebarIntent: CallbackAction<_ToggleSidebarIntent>(onInvoke: (_) => _handleToggleSidebar(ref)),
@@ -153,6 +159,7 @@ class _PreviousTabIntent extends Intent { const _PreviousTabIntent(); }
 class _QuickOpenIntent extends Intent { const _QuickOpenIntent(); }
 class _OpenSettingsIntent extends Intent { const _OpenSettingsIntent(); }
 class _CommandPaletteIntent extends Intent { const _CommandPaletteIntent(); }
+class _SearchFilesIntent extends Intent { const _SearchFilesIntent(); }
 class _FocusTerminalIntent extends Intent { const _FocusTerminalIntent(); }
 class _ToggleSidebarIntent extends Intent { const _ToggleSidebarIntent(); }
 class _ToggleSecondarySidebarIntent extends Intent { const _ToggleSecondarySidebarIntent(); }

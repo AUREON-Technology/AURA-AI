@@ -14,6 +14,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/hostd/hostd_providers.dart' hide HostdRoot;
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
+import 'package:aura_client/desktop/workspace/open_folder.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 /// Confirms with the human, grants [root] to hostd, records it locally, then calls [onGranted] so
@@ -24,6 +25,12 @@ Future<void> grantWorkspaceAccess(
   String root, {
   VoidCallback? onGranted,
 }) async {
+  // A folder inside a shared one, opened from Recents: nothing new to agree to.
+  if (await openIfShared(ProviderScope.containerOf(context, listen: false), root)) {
+    onGranted?.call();
+    return;
+  }
+  if (!context.mounted) return;
   final confirmed = await AuraDialog.show<bool>(
     context: context,
     title: context.l10n.explorerGrantTitle,

@@ -31,6 +31,7 @@ import 'package:aura_client/desktop/events/ide_event.dart';
 import 'package:aura_client/desktop/events/ide_event_bus.dart';
 import 'package:aura_client/desktop/settings/ide_settings_view.dart';
 import 'package:aura_client/desktop/state/desktop_application_state.dart';
+import 'package:aura_client/desktop/search/search_panel.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import '../../core/network/backend_reachability_banner.dart';
@@ -273,6 +274,7 @@ class _ShellBody extends ConsumerWidget {
         elevation: elevation,
         child: switch (panel) {
           PrimarySidebarPanel.explorer => const ExplorerPanel(),
+          PrimarySidebarPanel.search => const SearchPanel(),
           PrimarySidebarPanel.sourceControl => const GitPanel(),
           PrimarySidebarPanel.agent => const AgentHubPanel(),
         },

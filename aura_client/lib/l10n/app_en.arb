@@ -2092,6 +2092,8 @@
   "@ideActivitySourceControl": {
     "description": "Desktop IDE activity bar: Source Control (Git) item label and tooltip"
   },
+  "ideActivitySearch": "Search",
+  "@ideActivitySearch": {"description": "The rail item that opens Search in files"},
   "ideActivitySettings": "Settings and sign out",
   "@ideActivitySettings": {
     "description": "Desktop IDE activity bar: opens the IDE's Settings view"
@@ -2240,6 +2242,30 @@
   "@ideCmdGoToFile": {
     "description": "Desktop IDE command palette: Quick Open command"
   },
+  "ideSearchTitle": "Search in files",
+  "@ideSearchTitle": {"description": "The IDE panel, its menu entry and its command"},
+  "ideSearchHint": "Type and press Enter",
+  "@ideSearchHint": {"description": "Hint of the field in Search in files"},
+  "ideSearchMatchCase": "Match capital and small letters",
+  "@ideSearchMatchCase": {"description": "Toggle in Search in files"},
+  "ideSearchResults": "{count, plural, =1{1 result} other{{count} results}}",
+  "@ideSearchResults": {"description": "First half of ideSearchFound", "placeholders": {"count": {"type": "int"}}},
+  "ideSearchFiles": "{count, plural, =1{1 file} other{{count} files}}",
+  "@ideSearchFiles": {"description": "Second half of ideSearchFound", "placeholders": {"count": {"type": "int"}}},
+  "ideSearchFound": "{results} in {files}.",
+  "@ideSearchFound": {"description": "3 results in 2 files", "placeholders": {"results": {"type": "String"}, "files": {"type": "String"}}},
+  "ideSearchMore": "There are more. Type more of the text to narrow it down.",
+  "@ideSearchMore": {"description": "After ideSearchFound when the answer was cut"},
+  "ideSearchNone": "Nothing found.",
+  "@ideSearchNone": {"description": "Search in files found nothing"},
+  "ideSearchStopped": "Nothing found before the search stopped: this folder is very large. Open a smaller one and search there.",
+  "@ideSearchStopped": {"description": "Search in files gave up before it had seen every file"},
+  "ideSearchSecretsNote": "Files of passwords and keys, and generated folders, are left out.",
+  "@ideSearchSecretsNote": {"description": "Search in files before the first search"},
+  "ideSearchGrant": "Share this folder with AURA to search in it.",
+  "@ideSearchGrant": {"description": "Search in files when the open folder is not shared"},
+  "ideSearchOldDaemon": "File access on this computer is from an older version. Restart it, or update AURA, to search.",
+  "@ideSearchOldDaemon": {"description": "Search in files with a daemon that has no search"},
   "ideCmdSaveFile": "Save File",
   "@ideCmdSaveFile": {
     "description": "Desktop IDE command palette: save command"

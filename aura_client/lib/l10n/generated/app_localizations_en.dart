@@ -1562,6 +1562,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ideActivitySourceControl => 'Source Control';
 
   @override
+  String get ideActivitySearch => 'Search';
+
+  @override
   String get ideActivitySettings => 'Settings and sign out';
 
   @override
@@ -1569,9 +1572,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideActivityTestAndDebug => 'Test & Debug';
-
-  @override
-  String get ideActivitySearch => 'Search';
 
   @override
   String get ideActivityRemoteExplorer => 'Remote Explorer';
@@ -1682,6 +1682,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ideCmdGoToFile => 'Go to File...';
+
+  @override
+  String get ideSearchTitle => 'Search in files';
+
+  @override
+  String get ideSearchHint => 'Type and press Enter';
+
+  @override
+  String get ideSearchMatchCase => 'Match capital and small letters';
+
+  @override
+  String ideSearchResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results',
+      one: '1 result',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ideSearchFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ideSearchFound(String results, String files) {
+    return '$results in $files.';
+  }
+
+  @override
+  String get ideSearchMore =>
+      'There are more. Type more of the text to narrow it down.';
+
+  @override
+  String get ideSearchNone => 'Nothing found.';
+
+  @override
+  String get ideSearchStopped =>
+      'Nothing found before the search stopped: this folder is very large. Open a smaller one and search there.';
+
+  @override
+  String get ideSearchSecretsNote =>
+      'Files of passwords and keys, and generated folders, are left out.';
+
+  @override
+  String get ideSearchGrant => 'Share this folder with AURA to search in it.';
+
+  @override
+  String get ideSearchOldDaemon =>
+      'File access on this computer is from an older version. Restart it, or update AURA, to search.';
 
   @override
   String get ideCmdSaveFile => 'Save File';
