@@ -22,7 +22,7 @@ Open, and only the owner's: who writes and scores the test, whether Fireworks ma
 
 ## Draft 1: people's chats stay out of training
 
-The live privacy page says "we do not use your content to train AI models". Opening the console's Learning page read every person's rated chats and wrote them to a training file, and a button exported it. No model was trained from one. Whether the live server holds such a file was not checked.
+The live privacy page says "we do not use your content to train AI models". Opening the console's Learning page read every person's rated chats and wrote them to a training file, and a button exported it. No model was trained from one. The live server has no volume (read on Railway, 2026-12-31), so each deploy already empties the folder and a file could only date from the current deploy; a server that keeps its disk would keep them all.
 
 | What | Where |
 |---|---|
@@ -33,7 +33,7 @@ The live privacy page says "we do not use your content to train AI models". Open
 | `GET /admin/learning/ratings` replaces the recommendation, approval request and dataset export routes | `api/admin.py` |
 | The Learning page shows good and bad ratings of the last 30 days, and nothing else | `aura_admin/app/(console)/ai/learning/page.tsx` |
 
-**What is deleted, and when.** Each time the server starts, in `AURA_LEARNING_DATASET_DIR` only: regular files named with 32 hex characters and `.jsonl` or `.meta.json`, whose metadata does not say `"source": "team"`. Files with any other name, other folders and links stay. The ratings and the chats in the database stay. A deletion cannot be undone; the log says how many files went, never what was in them.
+**What is deleted, and when.** Each time the server starts, in `AURA_LEARNING_DATASET_DIR` only: regular files named with 32 hex characters and `.jsonl` or `.meta.json`, whose metadata does not say `"source": "team"`. Files with any other name, other folders and links stay. The ratings and the chats in the database stay. A deletion cannot be undone; the log says how many files went, never what was in them. A copy that someone exported to their own computer is out of reach: delete those by hand.
 
 **Not changed.** The older admin-only routes under `/api/v3/learning/` (`api/learning.py`) take records an administrator types in and can build a file from those. No screen calls them and AURA does not send chats to them, but they do not check for an author or a licence.
 
