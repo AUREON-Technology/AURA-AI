@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_links.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/network/async_shown.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../core/network/aura_failure_view.dart';
 import '../../../core/workspaces/active_workspace.dart';
@@ -26,10 +27,11 @@ class TeamSettingsPage extends ConsumerWidget {
     final listed = ref.watch(workspacesListProvider);
     return Scaffold(
       appBar: AppBar(title: Text(context.l10n.workspaceTeamSettings)),
-      body: listed.when(
+      body: listed.whenShown(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => AuraFailureView(
+        error: (error, retrying) => AuraFailureView(
           failure: AuraFailure.from(error),
+          retrying: retrying,
           onRetry: () => ref.invalidate(workspacesListProvider),
         ),
         data: (all) {
@@ -104,9 +106,14 @@ class _TeamBody extends ConsumerWidget {
           onAction: workspace.canManage ? () => _invite(context, ref) : null,
         ),
         if (!workspace.canManage) Text(l10n.teamReadOnlyNote, key: const Key('team-read-only')),
-        members.when(
+        members.whenShown(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true),
+          error: (error, retrying) => AuraFailureView(
+            failure: AuraFailure.from(error),
+            compact: true,
+            retrying: retrying,
+            onRetry: () => ref.invalidate(membersProvider(id)),
+          ),
           data: (list) => AuraCard(
             padding: EdgeInsets.zero,
             child: Column(children: [
@@ -124,9 +131,14 @@ class _TeamBody extends ConsumerWidget {
         if (invites != null) ...[
           const SizedBox(height: AuraSpacing.lg),
           AuraSectionHeader(title: l10n.teamInvitesSection),
-          invites.when(
+          invites.whenShown(
             loading: () => const SizedBox.shrink(),
-            error: (error, _) => AuraFailureView(failure: AuraFailure.from(error), compact: true),
+            error: (error, retrying) => AuraFailureView(
+              failure: AuraFailure.from(error),
+              compact: true,
+              retrying: retrying,
+              onRetry: () => ref.invalidate(invitesProvider(id)),
+            ),
             data: (list) => Column(children: [
               for (final i in list)
                 AuraListTile(

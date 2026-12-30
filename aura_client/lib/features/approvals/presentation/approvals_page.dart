@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design_system/design_system.dart';
+import '../../../core/network/async_shown.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../core/network/aura_failure_view.dart';
 import '../../../core/platform/aura_platform.dart';
 import '../../../l10n/l10n.dart';
 import '../data/approvals_history.dart';
+import '../data/tool_action_name.dart';
 import 'held_approvals_section.dart';
 
 /// The first page for a filter (`null` is every status). Further pages are fetched by the page.
@@ -102,10 +104,11 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
             ),
           ),
           Expanded(
-            child: first.when(
+            child: first.whenShown(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => AuraFailureView(
+              error: (error, retrying) => AuraFailureView(
                 failure: AuraFailure.from(error),
+                retrying: retrying,
                 onRetry: () => ref.invalidate(approvalsFirstPageProvider(filter)),
               ),
               data: (page) {
@@ -188,7 +191,7 @@ class _ApprovalRow extends StatelessWidget {
       key: Key('approval-${record.approvalId}'),
       icon: icon.$1,
       iconColor: icon.$2,
-      title: record.tool.isEmpty ? l10n.approvalsUnknownTool : record.tool,
+      title: record.tool.isEmpty ? l10n.approvalsUnknownTool : toolActionName(l10n, record.tool),
       subtitle: [approvalStateLabel(l10n, record.state), ?date].join(' · '),
     );
   }

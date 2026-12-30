@@ -24,7 +24,8 @@ class InboxItem {
   const InboxItem({
     required this.kind,
     required this.title,
-    required this.detail,
+    this.detail = '',
+    this.calls = const [],
     required this.route,
     this.conversationId,
     this.chatId,
@@ -37,8 +38,11 @@ class InboxItem {
   /// The chat's, session's or build's own name; null when nothing names it.
   final String? title;
 
-  /// What it waits on: the held calls, or the build's goal.
+  /// Where a Code session runs: its project or computer. Empty when there is nothing to add.
   final String detail;
+
+  /// The held calls it waits on, as the server names them; the page words them.
+  final List<String> calls;
 
   /// Where it opens. Null for a chat, which opens through [conversationId], and for a held call
   /// the server names no chat for.
@@ -81,7 +85,7 @@ List<InboxItem> inboxItemsFrom({
     items.add(InboxItem(
       kind: isCode ? InboxItemKind.code : InboxItemKind.chat,
       title: group.title,
-      detail: group.calls.join(', '),
+      calls: group.calls,
       route: isCode ? '/engineer-session/${Uri.encodeComponent(id)}' : null,
       conversationId: isCode ? null : id,
       chatId: id,
@@ -104,7 +108,6 @@ List<InboxItem> inboxItemsFrom({
     items.add(InboxItem(
       kind: InboxItemKind.build,
       title: build.goal,
-      detail: '',
       route: '/engineer-tasks/${Uri.encodeComponent(build.latest.id)}',
     ));
   }
@@ -112,7 +115,6 @@ List<InboxItem> inboxItemsFrom({
     items.add(InboxItem(
       kind: InboxItemKind.skill,
       title: skill.name,
-      detail: '',
       route: '/skills',
     ));
   }

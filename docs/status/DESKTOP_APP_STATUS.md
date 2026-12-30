@@ -3,11 +3,13 @@
 **As of 2026-10-28 (evening), `main` at `2337577`.** Covers the Flutter client `aura_client/` on
 Windows, Linux and macOS, plus `aura_hostd/` (the local daemon that lets the Engineer agent work
 on the user's real files and terminal, ADR-011). Evidence scale and refresh steps:
-[README.md](README.md). **Last updated 2026-12-30** (file access that starts with AURA; updates that install themselves; maths formulas; a new chat on every start).
+[README.md](README.md). **Last updated 2026-12-30** (faults of the desktop test; file access that starts with AURA; updates that install themselves; maths formulas; a new chat on every start).
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
 ## Summary
+
+**Update 2026-12-30, faults of the desktop test, first draft (branch `claude/desktop-app-fixes`, draft PR; plan [`desktop-app-fixes_plan.md`](../plans/desktop-app-fixes_plan.md); BUILT, TESTED locally on Linux, not run on Windows).** Pages show an error at once instead of after 38 seconds, and a refusal is not asked again. "Back to IDE" is on every full page. Approvals, the bell and the Agent panel say what an action does instead of the tool's name; runs are named by when they ran. A channel with no release yet is no longer an alert. "Open the web app" opens the page it names. A part that fails to draw says so in words.
 
 **Update 2026-12-30, the computer finds files itself (branch `claude/folder-first-app`, draft PR; plan `docs/plans/folder-first-sessions_plan.md`, second draft; BUILT, TESTED locally on Linux, not run on Windows).** `aura_hostd` answers a read-only `search` call: the files of a shared folder, or the lines that hold a text. It runs no program, follows no link, never leaves the folder, shows no line of a file of passwords or keys, and stops once remote control is off. A server that does not know it works as before, and so does an older daemon with a newer server.
 

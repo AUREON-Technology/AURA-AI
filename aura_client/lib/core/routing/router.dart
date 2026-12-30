@@ -77,6 +77,7 @@ import '../../desktop/shell/desktop_shell.dart';
 import '../../desktop/workspace/workspace_welcome_page.dart';
 import '../../desktop/workspace/workspace_manager_page.dart';
 import 'app_destinations.dart';
+import 'pending_page.dart';
 import 'side_menu.dart';
 import 'side_menu_scope.dart';
 
@@ -331,7 +332,12 @@ class ShellLayout extends ConsumerWidget {
                 labelType: isWide
                     ? NavigationRailLabelType.none
                     : NavigationRailLabelType.all,
-                leading: _RailBrand(extended: isWide),
+                leading: isDesktopIde
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [_RailBrand(extended: isWide), _BackToIde(extended: isWide)],
+                      )
+                    : _RailBrand(extended: isWide),
                 // A short window must not clip the destinations.
                 scrollable: true,
                 destinations: [
@@ -676,6 +682,37 @@ class _RailBrand extends StatelessWidget {
   }
 }
 
+/// The way back to the IDE from every full page of the desktop app. These pages open in this shell's
+/// own navigator, which has nothing to go back to, so their app bars draw no arrow (desktop test,
+/// 2026-12-30). The IDE keeps its folder, tabs and panels while a page is open.
+class _BackToIde extends StatelessWidget {
+  const _BackToIde({required this.extended});
+
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.l10n.ideBackToIde;
+    void back() => context.go('/ide');
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(AuraSpacing.sm, 0, AuraSpacing.sm, AuraSpacing.md),
+      child: extended
+          ? TextButton.icon(
+              key: const ValueKey('back-to-ide'),
+              onPressed: back,
+              icon: const BackButtonIcon(),
+              label: Text(label),
+            )
+          : IconButton(
+              key: const ValueKey('back-to-ide'),
+              tooltip: label,
+              onPressed: back,
+              icon: const BackButtonIcon(),
+            ),
+    );
+  }
+}
+
 /// A rail destination's icon, with how many things wait there, or a dot for unread news.
 class _RailIcon extends StatelessWidget {
   const _RailIcon({required this.icon, required this.attention});
@@ -721,16 +758,19 @@ class RouterTransitionNotifier extends ChangeNotifier {
 /// The landing screen is the platform's home: Copilot on mobile, the IDE on
 /// Windows. It is where AURA lands after sign-in or onboarding. A screen the
 /// build does not show (Today, Life Hub, or the IDE on mobile) is sent there
-/// too, see [isReachableRoute].
+/// too, see [isReachableRoute]. [pendingPage] is the page a link asked for while signed out
+/// ([PendingPage]); it opens in the landing screen's place.
 Future<String?> resolveAppRedirect({
   required bool isLoggedIn,
   required bool? onboarded,
   required String location,
   bool? desktop,
   bool hasPendingInvite = false,
+  String? pendingPage,
 }) async {
   final isDesktop = desktop ?? isDesktopIde;
-  final landing = landingRouteFor(desktop: isDesktop);
+  final home = landingRouteFor(desktop: isDesktop);
+  final landing = pendingPage ?? home;
   final isLoggingIn = location == '/login';
   final isOnboarding = location == '/onboarding';
 
@@ -751,7 +791,7 @@ Future<String?> resolveAppRedirect({
     return hasPendingInvite ? '/invite' : landing;
   }
   if (isLoggedIn && !isReachableRoute(location, desktop: isDesktop)) {
-    return landing;
+    return home;
   }
   return null;
 }
@@ -873,12 +913,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         // Held in memory only, never in the URL we redirect to or on disk.
         ref.read(pendingInviteProvider.notifier).hold(inviteToken);
       }
-      return resolveAppRedirect(
+      final pendingPage = ref.read(pendingPageProvider);
+      if (!isLoggedIn) pendingPage.asked(state.uri, state.matchedLocation);
+      final onboarded = ref.read(onboardingGateProvider);
+      final target = await resolveAppRedirect(
         isLoggedIn: isLoggedIn,
-        onboarded: ref.read(onboardingGateProvider),
+        onboarded: onboarded,
         location: state.matchedLocation,
         hasPendingInvite: ref.read(pendingInviteProvider) != null,
+        pendingPage: pendingPage.page,
       );
+      if (isLoggedIn && onboarded == true) pendingPage.settle();
+      return target;
     },
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),

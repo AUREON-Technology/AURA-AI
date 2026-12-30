@@ -435,6 +435,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get retry => 'جرّب تاني';
 
   @override
+  String get failureTryingAgain => 'بيجرّب تاني لوحده…';
+
+  @override
   String get moreOptions => 'المزيد';
 
   @override
@@ -3098,6 +3101,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get workspaceNotNow => 'مش دلوقتي';
 
   @override
+  String get brokenPartTitle => 'الجزء ده معرفناش نعرضه';
+
+  @override
+  String get brokenPartMessage => 'باقي AURA شغال. ارجع وافتحه تاني.';
+
+  @override
   String get workspaceNoRecent => 'مفيش مساحات شغل اتفتحت قريب';
 
   @override
@@ -3981,6 +3990,45 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get approvalsUnknownTool => 'إجراء';
+
+  @override
+  String toolActionName(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'run_command': 'تشغيل أمر',
+      'start_background_command': 'تشغيل أمر في الخلفية',
+      'stop_background_command': 'إيقاف أمر في الخلفية',
+      'write_file': 'كتابة ملف',
+      'write_files': 'كتابة ملفات',
+      'edit_file': 'تعديل ملف',
+      'rename_file': 'تغيير اسم ملف',
+      'delete_file': 'حذف ملف',
+      'undo_file_change': 'الرجوع عن تعديل ملف',
+      'git_commit': 'حفظ التغييرات (Commit)',
+      'git_push': 'رفع التغييرات (Push)',
+      'git_checkout_branch': 'الانتقال لفرع تاني',
+      'clone_repository': 'نسخ Repository',
+      'github_commit_files': 'حفظ ملفات على GitHub (Commit)',
+      'github_create_branch': 'إنشاء فرع على GitHub',
+      'github_create_draft_pull_request': 'فتح Draft Pull Request',
+      'deploy_release': 'نشر إصدار',
+      'rollback_release': 'الرجوع لإصدار سابق',
+      'open_workspace': 'فتح مساحة عمل',
+      'destroy_workspace': 'حذف مساحة عمل',
+      'workspace_snapshot': 'حفظ نسخة من مساحة العمل',
+      'workspace_restore': 'استرجاع مساحة العمل',
+      'delegate_to_agent': 'تسليم شغل لوكيل تاني',
+      'cancel_agent_task': 'إلغاء مهمة وكيل',
+      'remember_fact': 'حفظ معلومة عنك',
+      'propose_task': 'إضافة مهمة',
+      'propose_event': 'إضافة موعد',
+      'propose_expense': 'إضافة مصروف',
+      'propose_income': 'إضافة دخل',
+      'propose_health_log': 'إضافة سجل صحي',
+      'create_image': 'إنشاء صورة',
+      'other': '$tool',
+    });
+    return '$_temp0';
+  }
 
   @override
   String get approvalsStatusPending => 'مستني قرارك';
@@ -5383,6 +5431,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get accountOnWebOpen => 'افتح تطبيق الويب';
+
+  @override
+  String get profileSignInMethods => 'الباسورد وطرق الدخول';
 
   @override
   String get signInMethodsTitle => 'طرق الدخول';
@@ -6942,6 +6993,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get planTokensUnlimited => 'لا تضع هذه الخطة حدًا للرموز.';
+
+  @override
+  String planTokensOwnLimit(String allowed) {
+    return 'الحد بتاعك إنت $allowed.';
+  }
 
   @override
   String get planTokensExplainer =>
@@ -10043,7 +10099,34 @@ class AppLocalizationsAr extends AppLocalizations {
       'لسه مفيش مهام ولا تشغيلات ولا شغل في الخلفية.';
 
   @override
-  String get ideAgentTasksNew => 'مهمة جديدة';
+  String get ideAgentTasksNew => 'بناء جديد';
+
+  @override
+  String get ideBackToIde => 'ارجع للـ IDE';
+
+  @override
+  String runTitleCode(String time) {
+    return 'تشغيلة كود، $time';
+  }
+
+  @override
+  String runTitleOther(String time) {
+    return 'تشغيلة، $time';
+  }
+
+  @override
+  String runActions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count خطوة',
+      few: '$count خطوات',
+      two: 'خطوتين',
+      one: 'خطوة واحدة',
+      zero: 'لسه من غير خطوات',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get ideAgentTaskBranches => 'فروع المهام';
@@ -11362,6 +11445,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get updatesUpToDate => 'محدّث';
+
+  @override
+  String get updatesNonePublished =>
+      'لسه مفيش تحديث منشور. AURA بيبص تاني لوحده.';
 
   @override
   String updatesAvailable(int build) {

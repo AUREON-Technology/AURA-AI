@@ -9,6 +9,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/core/routing/side_menu_scope.dart';
+import 'package:aura_client/features/approvals/data/tool_action_name.dart';
 import 'package:aura_client/features/chat/presentation/open_conversation.dart';
 import 'package:aura_client/features/engineering/data/agent_task_repository.dart';
 import 'package:aura_client/features/engineering/data/engineer_sessions.dart';
@@ -36,7 +37,8 @@ void openInboxItem(BuildContext context, WidgetRef ref, InboxItem item) {
     InboxItemKind.build => (Icons.construction_outlined, l10n.inboxKindBuild),
     InboxItemKind.skill => (Icons.school_outlined, l10n.inboxKindSkill),
   };
-  return (icon, [kind, if (item.detail.isNotEmpty) item.detail].join(' · '));
+  final detail = item.calls.isEmpty ? item.detail : heldCallsLine(l10n, item.calls);
+  return (icon, [kind, if (detail.isNotEmpty) detail].join(' · '));
 }
 
 /// Notifications (`/inbox`, the Inbox until step 2 of the simpler app, 2026-12-30): everything that

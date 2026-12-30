@@ -64,6 +64,19 @@ void main() {
   // F18: the SHA-256 that guards the installer comes from the same release as the installer, so a
   // compromised release could swap both. The manifest is now signed with a key the app pins, and
   // nothing in it is trusted until that signature verifies.
+  test('a channel without a manifest has published nothing; any other answer is a failure', () async {
+    Future<AvailableUpdate?> check(int status) => DesktopUpdater(
+          appVersion: '3.0.1',
+          manifestUrl: 'https://github.com/o/r/releases/latest/download/desktop-update.json',
+          platformKey: 'windows-x64',
+          signingPublicKey: base64.encode(List.filled(32, 1)),
+          client: MockClient((_) async => http.Response('', status)),
+        ).check();
+    await expectLater(check(404), throwsA(isA<NoUpdatePublishedException>()));
+    await expectLater(check(500), throwsA(isA<http.ClientException>()));
+    await expectLater(check(403), throwsA(isA<http.ClientException>()));
+  });
+
   group('the signed manifest', () {
     late _TestSigner signer;
     late List<int> manifest;

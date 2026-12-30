@@ -53,6 +53,8 @@ class AppUpdatesCard extends ConsumerWidget {
       status = l10n.updatesSourceBuild;
     } else if (check.isLoading) {
       status = l10n.updatesChecking;
+    } else if (check.error is NoUpdatePublishedException) {
+      status = l10n.updatesNonePublished;
     } else if (check.hasError) {
       status = l10n.updatesCheckFailed('${check.error}');
       statusColor = palette.danger;

@@ -19,6 +19,7 @@ import 'package:aura_client/desktop/approvals/host_approval_tile.dart';
 import 'package:aura_client/desktop/inbox/ide_inbox.dart';
 import 'package:aura_client/desktop/state/state_notifiers.dart';
 import 'package:aura_client/features/approvals/data/held_approvals.dart';
+import 'package:aura_client/features/approvals/data/tool_action_name.dart';
 import 'package:aura_client/features/chat/data/chat_repository.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
@@ -36,7 +37,7 @@ String heldApprovalSubtitle(BuildContext context, HeldApprovalGroup group, {bool
   final l10n = context.l10n;
   final time = MaterialLocalizations.of(context);
   return [
-    if (withCalls) group.calls.join(', '),
+    if (withCalls) heldCallsLine(l10n, group.calls),
     if (!group.onThisDevice) l10n.approvalCenterOtherDevice,
     if (group.expiresAt != null)
       l10n.approvalCenterUntil(time.formatTimeOfDay(TimeOfDay.fromDateTime(group.expiresAt!.toLocal()))),

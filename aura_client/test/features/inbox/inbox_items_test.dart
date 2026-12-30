@@ -53,7 +53,7 @@ void main() {
 
     expect(items[0].kind, InboxItemKind.chat);
     expect(items[0].title, 'Trip plans');
-    expect(items[0].detail, 'send_email, create_event');
+    expect(items[0].calls, ['send_email', 'create_event']);
     expect(items[0].conversationId, 'chat-1');
     expect(items[0].route, isNull);
 

@@ -73,8 +73,8 @@ void main() {
         row('a3', 'rejected', decidedAt: '2026-12-02T09:30:00+00:00'),
       ]);
     await pump(tester, fake);
-    expect(find.text('delete_task'), findsNWidgets(2));
-    expect(find.text('write_file'), findsOneWidget);
+    expect(find.text('Delete Task'), findsNWidgets(2));
+    expect(find.text('Write a file'), findsOneWidget);
     // The filter chips use the same words, so look inside each row.
     Finder inRow(String id, String text) =>
         find.descendant(of: find.byKey(Key('approval-$id')), matching: find.textContaining(text));
@@ -103,11 +103,11 @@ void main() {
       ..pages[null] = pageOf([row('a1', 'pending')], next: 'c2')
       ..pages['c2'] = pageOf([row('a2', 'expired', tool: 'send_email')]);
     await pump(tester, fake);
-    expect(find.text('send_email'), findsNothing);
+    expect(find.text('Send Email'), findsNothing);
     await tester.tap(find.byKey(const Key('approvals-load-more')));
     await tester.pumpAndSettle();
-    expect(find.text('send_email'), findsOneWidget);
-    expect(find.text('delete_task'), findsOneWidget, reason: 'the first page stays');
+    expect(find.text('Send Email'), findsOneWidget);
+    expect(find.text('Delete Task'), findsOneWidget, reason: 'the first page stays');
     expect(find.byKey(const Key('approvals-load-more')), findsNothing, reason: 'no cursor left');
     expect(fake.calls.last, (null, 'c2'));
   });

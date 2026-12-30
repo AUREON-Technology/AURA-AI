@@ -52,6 +52,11 @@ final desktopUpdateProvider = FutureProvider<AvailableUpdate?>((ref) async {
   }
 }, retry: (_, _) => null);
 
+/// Whether the last check went wrong. A channel with no release on it yet answered: that is said in
+/// Settings > Updates, and is no alert on the status bar or in the bell.
+bool updateCheckFailed(AsyncValue<AvailableUpdate?> check) =>
+    check.hasError && check.error is! NoUpdatePublishedException;
+
 /// Where an available update stands on this machine.
 sealed class DesktopUpdateDownload {
   const DesktopUpdateDownload();

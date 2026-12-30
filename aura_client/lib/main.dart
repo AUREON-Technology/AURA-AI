@@ -10,7 +10,9 @@ import 'core/config/config.dart';
 import 'core/config/firebase_startup.dart';
 import 'core/config/firebase_web_options.dart';
 import 'core/design_system/design_system.dart';
+import 'core/errors/broken_part.dart';
 import 'core/locale/app_language.dart';
+import 'core/network/async_shown.dart' show retryProviderAfter;
 import 'core/notifications/foreground_alerts.dart';
 import 'core/platform/aura_platform.dart';
 import 'core/platform/document_language.dart';
@@ -32,6 +34,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (kReleaseMode) {
     silenceDebugLogging();
+    showBrokenPartsInWords();
     BackendUrlPolicy.assertSafeForRelease(AppConfig.backendUrl);
   }
   _warnIfAndroidDebugUsesLoopback();
@@ -73,7 +76,7 @@ void main() async {
   );
   // The desktop app may go back to a chat it kept (chat_opening.dart); reading it never throws.
   final startChat = isDesktopIde ? await const DesktopChatOpening().load() : null;
-  container = ProviderContainer(overrides: [
+  container = ProviderContainer(retry: retryProviderAfter, overrides: [
     if (isDesktopIde) chatToReopenProvider.overrideWithValue(ChatToReopen(startChat)),
     windowChromeProvider.overrideWithValue(windowChrome),
     firebaseStartupProvider.overrideWithValue(firebaseStartup),

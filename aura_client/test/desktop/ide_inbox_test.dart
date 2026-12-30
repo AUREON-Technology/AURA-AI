@@ -132,7 +132,7 @@ void main() {
         await tap(tester, bell);
         expect(inInbox(find.byKey(const ValueKey('ide-inbox-host-a0'))), findsOneWidget);
         expect(inInbox(find.byKey(const ValueKey('ide-inbox-held-c1-server'))), findsOneWidget);
-        expect(inInbox(find.text('send_email')), findsOneWidget);
+        expect(inInbox(find.text('Send Email')), findsOneWidget);
         expect(inInbox(find.text(l10n.ideInboxTasksWaiting(2))), findsOneWidget);
         expect(inInbox(find.byKey(const ValueKey('ide-inbox-update'))), findsOneWidget);
         expect(inInbox(find.byKey(const ValueKey('ide-inbox-empty'))), findsNothing);

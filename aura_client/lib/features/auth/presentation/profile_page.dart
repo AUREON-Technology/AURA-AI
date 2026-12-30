@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import 'package:aura_client/core/design_system/aura_palette.dart';
+import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
+import 'package:aura_client/core/platform/aura_platform.dart';
 import 'package:aura_client/core/routing/side_menu.dart';
 import 'package:aura_client/features/account/presentation/account_sections.dart';
 import 'package:aura_client/features/settings/presentation/settings_rows.dart';
@@ -48,6 +50,22 @@ class ProfilePage extends ConsumerWidget {
                 const VerifyEmailBanner(),
                 // Audit C7: the details and password this server keeps (`/api/v3/me`).
                 const AccountDetailsCard(),
+                // These apps sign in through the browser, so there is no password to change here:
+                // the row leads to the page that says so and opens the web app.
+                if (isDesktopIde) ...[
+                  const SizedBox(height: 24),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: AuraListTile(
+                      key: const Key('profile-sign-in-methods'),
+                      icon: Icons.key_outlined,
+                      title: context.l10n.profileSignInMethods,
+                      subtitle: context.l10n.accountOnWebTitle,
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/sign-in-methods'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 const AccountDataCard(),
                 const SizedBox(height: 24),

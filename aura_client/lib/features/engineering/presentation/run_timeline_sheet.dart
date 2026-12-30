@@ -5,11 +5,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/core/network/async_shown.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
 import 'package:aura_client/core/network/aura_failure_view.dart';
 import 'package:aura_client/l10n/l10n.dart';
 
 import '../data/run_history_repository.dart';
+
+/// A run's title: what was asked, when the server keeps it (an operator's choice, off by default for
+/// privacy), else when it ran. The agent's own name ("engineer") said nothing, on every row alike.
+String runTitle(
+  AppLocalizations l10n, {
+  required String? goalPreview,
+  required String agent,
+  required DateTime createdAt,
+  DateTime? now,
+}) {
+  if (goalPreview != null) return goalPreview;
+  final at = createdAt.toLocal();
+  final today = now ?? DateTime.now();
+  final sameDay = at.year == today.year && at.month == today.month && at.day == today.day;
+  final time = (sameDay ? DateFormat.jm() : DateFormat.MMMd().add_jm()).format(at);
+  return agent == 'engineer' ? l10n.runTitleCode(time) : l10n.runTitleOther(time);
+}
 
 String runStatusLabel(AppLocalizations l10n, String status) => switch (status) {
       'failed' => l10n.runStatusFailed,
@@ -71,7 +89,7 @@ class RunTimelineSheet extends ConsumerWidget {
                 children: [
                   Text(l10n.runTimelineTitle, style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: AuraSpacing.sm),
-                  timeline.when(
+                  timeline.whenShown(
                     skipLoadingOnReload: true,
                     data: (t) => _TimelineBody(
                       key: ValueKey('run-timeline-body-$runId'),
@@ -82,8 +100,9 @@ class RunTimelineSheet extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: AuraSpacing.xl),
                       child: Center(child: CircularProgressIndicator()),
                     ),
-                    error: (err, _) => AuraFailureView(
+                    error: (err, retrying) => AuraFailureView(
                       failure: AuraFailure.from(err),
+                      retrying: retrying,
                       onRetry: () => ref.invalidate(agentRunTimelineProvider(runId)),
                     ),
                   ),
@@ -295,7 +314,12 @@ class _TimelineBodyState extends ConsumerState<_TimelineBody> {
         children: [
           Icon(failed ? Icons.error_outline : Icons.smart_toy_outlined, size: 18, color: failed ? palette.danger : palette.brand),
           const SizedBox(width: 6),
-          Expanded(child: Text(run.goalPreview ?? run.agent, style: const TextStyle(fontWeight: FontWeight.w600))),
+          Expanded(
+            child: Text(
+              runTitle(l10n, goalPreview: run.goalPreview, agent: run.agent, createdAt: run.createdAt),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
           Text(
             word,
             key: const ValueKey('run-timeline-status'),

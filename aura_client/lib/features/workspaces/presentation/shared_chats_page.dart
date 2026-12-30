@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/design_system/design_system.dart';
 import '../../../core/locale/text_direction.dart';
+import '../../../core/network/async_shown.dart';
 import '../../../core/network/aura_failure.dart';
 import '../../../core/network/aura_failure_view.dart';
 import '../../../core/workspaces/active_workspace.dart';
@@ -34,9 +35,9 @@ class SharedChatsPage extends ConsumerWidget {
       appBar: AppBar(title: Text(l10n.teamChatsTitle)),
       body: active == null || !active.isTeam
           ? Center(child: Text(l10n.teamChatsEmpty))
-          : ref.watch(sharedChatsProvider(active.id)).when(
+          : ref.watch(sharedChatsProvider(active.id)).whenShown(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, _) => AuraFailureView(failure: AuraFailure.from(error),
+                error: (error, retrying) => AuraFailureView(failure: AuraFailure.from(error), retrying: retrying,
                     onRetry: () => ref.invalidate(sharedChatsProvider(active.id))),
                 data: (chats) => chats.isEmpty
                     ? Center(child: Text(l10n.teamChatsEmpty, key: const Key('team-chats-empty')))
@@ -88,9 +89,13 @@ class SharedChatView extends ConsumerWidget {
             ),
         ],
       ),
-      body: chat.when(
+      body: chat.whenShown(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => AuraFailureView(failure: AuraFailure.from(error)),
+        error: (error, retrying) => AuraFailureView(
+          failure: AuraFailure.from(error),
+          retrying: retrying,
+          onRetry: () => ref.invalidate(sharedChatProvider((active.id, sharedId))),
+        ),
         data: (c) => ListView(padding: const EdgeInsets.all(AuraSpacing.lg), children: [
           for (final m in c.messages)
             Align(
