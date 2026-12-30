@@ -11768,10 +11768,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get folderCommitButtonOnly => 'Commit بس';
 
   @override
-  String get folderCommitButtonCommit => 'Commit';
+  String get folderCommitButtonCommit => 'اعمل commit';
 
   @override
-  String get folderCommitButtonPush => 'Push';
+  String get folderCommitButtonPush => 'اعمل push';
 
   @override
   String get folderCommitNotNow => 'مش دلوقتي';
