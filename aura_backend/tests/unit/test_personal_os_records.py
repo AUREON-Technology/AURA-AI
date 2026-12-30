@@ -398,6 +398,8 @@ class TestKernelWiring:
             "stop_background_command",
             # ADR-090: engineer-gated too; the Engineer has them in a session in a folder.
             "read_code", "search_code",
+            # ADR-092: engineer-gated, and offered only to a chat in a folder on a connected computer.
+            "commit_folder_changes",
             # ADR-045: need AURA_TOOLS_FILES_ROOT (file tools) or a run store (project_status).
             "index_repository", "search_repository", "check_file_staleness", "load_project_conventions",
             "load_project_skills", "read_notebook", "inspect_binary_file", "verify_backup",
@@ -419,7 +421,7 @@ class TestKernelWiring:
             # write_file is, so it belongs in both sets here. git_push (audit T-14) registers
             # whenever host_agent_registry is wired, so a paired desktop can push without Docker.
             "write_file", "write_files", "edit_file", "delete_file", "rename_file", "run_command",
-            "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push",
+            "git_diff", "git_commit", "git_checkout_branch", "git_status", "git_push", "commit_folder_changes",
         }
         registered_for_engineer = {
             s.name for s in container.tools.available(capabilities=("engineer_agent",))

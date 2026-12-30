@@ -74,6 +74,7 @@ from .kernel.kernel import AIKernel, KernelDependencies
 from .kernel.turn_scope import current_turn_lookups
 from .llm.backups import ChatBackups
 from .llm.choices import ModelChoices
+from .llm.commit_message import CommitMessageWriter
 from .llm.cache import InMemoryCache, LLMCache, semantic_tier_useful
 from .llm.embeddings import HashEmbeddingProvider
 from .llm.quota import QuotaTracker
@@ -3045,6 +3046,7 @@ class Container:
             # How a helper (ADR-090) and a turn in a folder on the person's computer read files; the
             # kernel offers them to nobody else.
             enable_part_reading_tools=True,
+            commit_message_writer=CommitMessageWriter(self.router),
             enable_open_pure_tools=self.settings.open_tools.pure_enabled,  # ADR-044
             episodic_memory=self.episodic,
             # ADR-045 project_status: the owner-scoped run stores (None when not configured).

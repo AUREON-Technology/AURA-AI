@@ -232,6 +232,18 @@ class ToolSpec:
     since that path is exempted from confirmation entirely (see `workspace_local` above).
     """
 
+    prepare: Any = None
+    """An optional ``async (arguments, context) -> Mapping`` for a tool that always asks first and whose
+    question depends on what is there now (``commit_folder_changes``: which files, which branch). It runs
+    before the person is asked and returns the whole call, the ``server_filled`` ones included. That call
+    is what the person sees, what their approval is bound to and what runs. When it raises
+    ``ToolExecutionError`` nobody is asked and the step fails with its message. Typed ``Any`` for the same
+    layering reason as ``preview``."""
+
+    server_filled: tuple[str, ...] = ()
+    """The optional parameters ``prepare`` fills in. A model never writes them: they are left out of the
+    schema it is given."""
+
     output_schema: Mapping[str, Any] | None = None
     """ADR-025: what a successful result looks like, in the subset of JSON Schema that
     ``domain/output_schema.py`` accepts (top level ``object`` or ``array``). ``None`` -- every
@@ -267,6 +279,10 @@ class ToolSpec:
             raise ValueError(
                 f"tool {self.name!r}: audit_target names {unknown} that are not parameters"
             )
+        if bool(self.server_filled) != (self.prepare is not None):
+            raise ValueError(f"tool {self.name!r}: server_filled parameters and prepare go together")
+        if set(self.server_filled) - {p.name for p in self.parameters if not p.required}:
+            raise ValueError(f"tool {self.name!r}: server_filled must name optional parameters")
         if self.output_schema is not None:
             check_output_schema(self.output_schema)
             if self.output_schema.get("type") not in ("object", "array"):
@@ -286,16 +302,22 @@ class ToolSpec:
             and not self.workspace_local
         ):
             object.__setattr__(self, "requires_confirmation", True)
+        if self.prepare is not None and not self.requires_confirmation:
+            raise ValueError(f"tool {self.name!r}: prepare is for a tool that always asks first")
 
     @property
     def required_parameters(self) -> tuple[str, ...]:
         return tuple(p.name for p in self.parameters if p.required)
 
+    def is_prepared(self, arguments: Mapping[str, Any]) -> bool:
+        """Whether ``arguments`` hold everything the server fills in (true for any other tool)."""
+        return all(arguments.get(name) is not None for name in self.server_filled)
+
     def json_schema(self) -> dict[str, Any]:
         """JSON Schema for the arguments object, used for validation and for provider payloads."""
         return {
             "type": "object",
-            "properties": {p.name: p.json_schema() for p in self.parameters},
+            "properties": {p.name: p.json_schema() for p in self.parameters if p.name not in self.server_filled},
             "required": list(self.required_parameters),
             "additionalProperties": False,
         }

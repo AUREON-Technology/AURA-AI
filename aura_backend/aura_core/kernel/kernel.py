@@ -265,6 +265,9 @@ class TurnRequest:
     #: ADR-085: what the person asked to remember with this approval -- ``{"approval_id", "scope",
     #: "pattern"}`` each -- saved as rules once the claim succeeds. Only with ``approval_ids``.
     remember: tuple[Mapping[str, Any], ...] = ()
+    #: What the person changed on a held call's card before approving it -- ``{"approval_id", "message",
+    #: "push"}`` each, for a call that allows it (``domain/folder_commit.py``). Only with ``approval_ids``.
+    approval_edits: tuple[Mapping[str, Any], ...] = ()
     #: ADR-085 (owner pick 6): whether the person's plan allows ``always`` rules and ``auto`` (Pro and Team).
     permission_paid: bool = True
     #: A project task's complexity (`low`/`medium`/`high`) from the plan the person approved
@@ -1801,6 +1804,8 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                                     elif isinstance(item, LoopEvent):
                                         # ADR-039: `budget`, `context_pressure`, `critic`, `stuck`.
                                         yield item.as_frame()
+                                    elif isinstance(item, Mapping) and item.get("type") == "step":
+                                        yield dict(item)  # a tool's own: a chat's copy being made
                                     elif isinstance(item, ExecutionOutcome):
                                         outcome = item
                     except Exception as exc:
@@ -4451,6 +4456,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                 "session_id": str(request.session_id) if request.session_id else None,
                 "desktop_task_isolation": request.desktop_task_isolation,
                 "workspace_root": request.workspace_root,
+                "language": reply_language(request.message, request.preferred_language),
                 "chat_repo": request.chat_repo,
                 "host_device_id": request.host_device_id,
                 "origin": request.origin,
@@ -5179,6 +5185,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
             request.approval_ids,
             user_id=request.user_id.value,
             session_id=session_id,
+            **({"edits": request.approval_edits} if request.approval_edits else {}),
         )
         if holds is not None:
             await holds.resumed(request.approval_ids, user_id=request.user_id.value, session_id=session_id)

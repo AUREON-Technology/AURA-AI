@@ -70,6 +70,10 @@ HOST_APPROVAL_WINDOW_S = 330.0
 #: a hook that cannot finish in this long degrades to "no diff" like one that raised.
 PREVIEW_TIMEOUT_S = 15.0
 
+#: The most a tool's ``prepare`` hook may take, also before the person is asked. Unlike a preview it has
+#: to finish: the call it returns is the one the person approves.
+PREPARE_TIMEOUT_S = 75.0
+
 __all__ = ["ToolRegistry", "ToolExecutionReport"]
 
 logger = get_logger("tools")
@@ -504,6 +508,10 @@ class ToolRegistry:
                 policy_reason="invalid_arguments",
             )
 
+        # An approval covers a prepared call only when the person saw all of it. A plan approved before the
+        # server filled its call in (``review``, "approve the plan") is asked about once more, complete.
+        confirmed = confirmed and spec.is_prepared(arguments)
+
         # 3. Policy
         # Where the call runs and what policy is told are two questions (tool audit T-02).
         # ``on_desktop`` is routing: it sizes the timeout and keeps the call off the sandbox
@@ -583,6 +591,24 @@ class ToolRegistry:
                     "taint_source": list(context.taint_sources) or ["context"],
                 })
         if decision.requires_confirmation and not confirmed:
+            if spec.prepare is not None:
+                try:
+                    arguments = validate_arguments(spec, await asyncio.wait_for(
+                        spec.prepare(arguments, context), timeout=PREPARE_TIMEOUT_S))
+                    problem = None if spec.is_prepared(arguments) else "it could not be prepared"
+                except asyncio.TimeoutError:
+                    problem = "it took too long to look at what is there now"
+                except (ToolExecutionError, ValidationError) as exc:
+                    problem = await self._guard_failure_text(name, exc.message, context)
+                except Exception as exc:  # noqa: BLE001 -- nothing to ask about, so nothing is asked
+                    logger.exception("tool prepare hook failed", extra={"tool": name})
+                    problem = type(exc).__name__
+                if problem is not None:
+                    self._observe(name, outcome="error")
+                    await self._audit_call(name, context, "denied", arguments_digest, "prepare_failed",
+                                           decision=decision)
+                    return finish(ok=False, content=f"The '{name}' tool failed: {problem}",
+                                  error_kind="tool_execution_error", policy_reason="prepare_failed")
             self._observe(name, outcome="needs_confirmation")
             # A held call is an attempt like a refused one: "a tainted turn tried to write and was
             # stopped for confirmation" is the event a reviewer looks for, and until now it left

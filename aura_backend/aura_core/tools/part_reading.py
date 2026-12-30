@@ -17,7 +17,7 @@ import asyncio
 from typing import Any
 
 from ..domain.errors import ToolExecutionError
-from ..domain.folder import NAMED_ONLY, PROJECT_FILES, found_line, is_secret_file
+from ..domain.folder import LOOK_TIMEOUT_S, NAMED_ONLY, PROJECT_FILES, found_line, is_secret_file
 from ..domain.parts import clean_path
 from ..domain.tools import WORKSPACE_OUTPUT_TAG, ToolCategory, ToolSensitivity
 from ..ports.runtime import Tool, ToolContext
@@ -90,7 +90,7 @@ def build_part_reading_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
             raise ToolExecutionError(
                 f"{cleaned} looks like a file of passwords or keys, so it is not read here. If the goal needs "
                 "it, use run_command, which the person approves", tool="read_code")
-        handle = await sessions.handle(context)
+        handle = await sessions.read_handle(context, sandbox_runner)
         try:
             text = await sandbox_runner.read_file(handle, cleaned)
         except UnicodeDecodeError as exc:
@@ -123,7 +123,7 @@ def build_part_reading_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
             for name in _SKIPPED:
                 skipped += ["-o", "-name", name]
             argv = ["find", where, "-type", "d", "(", *skipped[1:], ")", "-prune", "-o", "-type", "f", "-print"]
-        handle = await sessions.handle(context)
+        handle = await sessions.read_handle(context, sandbox_runner)
         found = await searched(handle, where, text)
         if found is not None:
             return listed(*found, text)
@@ -141,11 +141,11 @@ def build_part_reading_tools(sandbox_runner: Any, sessions: Any) -> list[Tool]:
         "Look at the files that say what a project is (README, package.json and the like) at the top of the "
         "workspace. Returns which are there, then the start of each.",
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.PERSONAL,
-        required_capability=_CAPABILITY, timeout_s=45.0, max_result_chars=_LOOK_FILES_CHARS + _LOOK_CHARS + 2_000, tags=_TAGS,
+        required_capability=_CAPABILITY, timeout_s=LOOK_TIMEOUT_S, max_result_chars=_LOOK_FILES_CHARS + _LOOK_CHARS + 2_000, tags=_TAGS,
     )
     async def look_in_folder(context: ToolContext) -> str:
         # The one step that says whether the folder can be opened at all: its error is the answer.
-        handle = await sessions.handle(context)
+        handle = await sessions.read_handle(context, sandbox_runner)
         slots = asyncio.Semaphore(_LOOKS_AT_ONCE)
 
         async def text_of(path: str) -> str | None:

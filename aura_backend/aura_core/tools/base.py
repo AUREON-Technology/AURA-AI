@@ -155,6 +155,8 @@ def tool(
     preview: Callable[[Mapping[str, Any], ToolContext], Awaitable[str | None]] | None = None,
     audit_target: tuple[str, ...] = (),
     max_concurrency: int | None = None,
+    prepare: Callable[[Mapping[str, Any], ToolContext], Awaitable[Mapping[str, Any]]] | None = None,
+    server_filled: tuple[str, ...] = (),
 ) -> Callable[[Handler], FunctionTool]:
     """Decorator form.
 
@@ -191,6 +193,8 @@ def tool(
             tags=tags,
             workspace_local=workspace_local,
             preview=preview,
+            prepare=prepare,
+            server_filled=server_filled,
             audit_target=audit_target,
             # None keeps ToolSpec's own default, so every existing tool is unchanged.
             **({} if max_concurrency is None else {"max_concurrency": max_concurrency}),
