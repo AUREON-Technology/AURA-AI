@@ -94,9 +94,16 @@ Config and granted roots persist under the platform's usual per-user config dire
 ## RPC methods and remote control
 
 The backend calls `create_task`, `run`, `write_file`, `write_files`, `delete_file`, `rename_file`,
-`read_file`, `search`, `list_roots` and `init_git` over the WebSocket (`lib/src/task_handler.dart` has the details).
+`read_file`, `search`, `folder_changes`, `commit_changes`, `list_roots` and `init_git` over the WebSocket (`lib/src/task_handler.dart` has the details).
 `search` lists a folder's files, or the lines holding a text, itself: no program runs, so nothing asks. `list_roots` needs
 no task and returns `{"roots": [{"path", "trusted", "is_git"}], "remote_control": <bool>}`.
+
+**The person's own changes (ADR-092).** `folder_changes` and `commit_changes` work on the folder itself, never on a
+chat's copy. The first says what git says and asks nothing. The second commits, and with `push` pushes, exactly the
+files, branch and repository it is sent, after one consent: `confirmed: true` for a remote task, and a question on this
+computer for a push or a folder that is not trusted. If the folder is not as sent, before the question or after it, the
+answer is `folder_changed` and nothing is done. The folder's git hooks run only where it is trusted and, for a remote
+task, where `remote_terminal` is on; `skipped_checks` names those that did not.
 
 **Isolation needs git (WP4, D-13).** An isolated task (`isolate: true` with a `task_key`) works on
 its own git worktree of the folder. In a folder that is not a git repository with at least one

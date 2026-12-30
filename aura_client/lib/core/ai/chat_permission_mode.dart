@@ -164,3 +164,33 @@ class ChatApprovalRemembers extends Notifier<Map<String, List<ApprovalRemember>>
 
 final chatApprovalRemembersProvider =
     NotifierProvider<ChatApprovalRemembers, Map<String, List<ApprovalRemember>>>(ChatApprovalRemembers.new);
+
+/// What the person changed on the card of a held call before approving it (ADR-092): their own commit
+/// message, or no push after all. The server takes less of the call, never more.
+class ApprovalEdit {
+  const ApprovalEdit({required this.approvalId, this.message, this.push});
+
+  final String approvalId;
+  final String? message;
+  final bool? push;
+
+  Map<String, dynamic> toWire() => {'approval_id': approvalId, 'message': ?message, 'push': ?push};
+}
+
+/// The [ApprovalEdit]s of a conversation's next send, set and consumed like [ChatApprovalRemembers].
+class ChatApprovalEdits extends Notifier<Map<String, List<ApprovalEdit>>> {
+  @override
+  Map<String, List<ApprovalEdit>> build() => const {};
+
+  void set(String conversationId, List<ApprovalEdit> edits) => state = {...state, conversationId: edits};
+
+  List<ApprovalEdit> consume(String conversationId) {
+    final found = state[conversationId];
+    if (found == null) return const [];
+    state = {...state}..remove(conversationId);
+    return found;
+  }
+}
+
+final chatApprovalEditsProvider =
+    NotifierProvider<ChatApprovalEdits, Map<String, List<ApprovalEdit>>>(ChatApprovalEdits.new);

@@ -601,6 +601,37 @@ class HostAgentSandboxRunner:
         lines = payload.get("lines")
         return [str(line) for line in lines or () if isinstance(line, str)], payload.get("more") is True
 
+    async def folder_changes(self, handle: SandboxHandle, diff_of: Sequence[str] = ()) -> dict[str, str] | None:
+        """What git says about the person's own folder (ADR-092): ``status``, ``remotes``, ``earlier`` and, for
+        the tracked files in ``diff_of``, their ``diff``. The daemon reads it itself, so nothing asks.
+        ``None`` from a daemon older than the call, asked the same way as :meth:`search`."""
+        session = await self._session_for(handle)
+        params: dict[str, Any] = {"task_id": handle.task_id}
+        if diff_of:
+            params["diff"] = list(diff_of)
+        try:
+            result = await session.call("folder_changes", params, timeout_s=self._call_timeout_s)
+        except SandboxError as exc:
+            if "unknown method" in str(exc):
+                return None
+            raise
+        payload = result if isinstance(result, Mapping) else {}
+        return {key: str(payload.get(key) or "") for key in ("status", "remotes", "earlier", "diff")}
+
+    async def commit_changes(self, handle: SandboxHandle, commit: Mapping[str, Any], *, timeout_s: float) -> dict[str, Any]:
+        """Commit, and with ``push`` push, exactly what the person approved; the daemon checks once more that
+        the folder is as they were shown it. ``{"commit", "pushed", "problem", "skipped_checks"}``. The person may first be
+        asked on that computer, so ``timeout_s`` has to leave room for a person."""
+        session = await self._session_for(handle)
+        result = await session.call(
+            "commit_changes", _with_confirmation({**commit, "task_id": handle.task_id}), timeout_s=timeout_s)
+        payload = result if isinstance(result, Mapping) else {}
+        checks = payload.get("skipped_checks")
+        return {
+            "commit": payload.get("commit"), "pushed": payload.get("pushed") is True, "problem": payload.get("problem"),
+            "skipped_checks": [str(name) for name in checks] if isinstance(checks, list) else [],
+        }
+
     async def write_files(self, handle: SandboxHandle, operations: Sequence[FileWriteOp]) -> None:
         """D6: a single `write_files` RPC to the daemon (`aura_hostd/lib/src/task_handler.dart`),
         which does the pre-validate-all-then-write-all pass itself -- see the port's own docstring
@@ -854,6 +885,14 @@ class CompositeSandboxRunner:
         """The runner's own search, or ``None`` when it has none and a caller must run a command."""
         search = getattr(self._runner_for(handle), "search", None)
         return None if search is None else await search(handle, under, text)
+
+    async def folder_changes(self, handle: SandboxHandle, diff_of: Sequence[str] = ()) -> dict[str, str] | None:
+        """The runner's own reading of the folder, or ``None`` when it has none and a caller must run git."""
+        read = getattr(self._runner_for(handle), "folder_changes", None)
+        return None if read is None else await read(handle, diff_of)
+
+    async def commit_changes(self, handle: SandboxHandle, commit: Mapping[str, Any], *, timeout_s: float) -> dict[str, Any]:
+        return await self._runner_for(handle).commit_changes(handle, commit, timeout_s=timeout_s)
 
     async def workspace_path(self, handle: SandboxHandle) -> str:
         return await self._runner_for(handle).workspace_path(handle)

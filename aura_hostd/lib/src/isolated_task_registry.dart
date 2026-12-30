@@ -82,8 +82,12 @@ class TaskNotFoundError implements Exception {
 }
 
 class IsolatedTaskRegistry {
-  IsolatedTaskRegistry(this._roots, [GitService? gitService, DateTime Function()? clock])
-      : _git = gitService ?? GitService(),
+  IsolatedTaskRegistry(
+    this._roots, [
+    GitService? gitService,
+    DateTime Function()? clock,
+    this._unfinishedWait = const Duration(seconds: 20),
+  ])  : _git = gitService ?? GitService(),
         _clock = clock ?? DateTime.now;
 
   /// How long a chat's copy may lie unused before [removeUnused] looks at it (owner's decision,
@@ -106,6 +110,15 @@ class IsolatedTaskRegistry {
 
   /// Copies being looked at and removed right now, by task_key. A turn that needs one waits.
   final Map<String, Future<void>> _removals = {};
+
+  /// Copies being made right now, by task_key. A big project takes minutes, and the folder is there from
+  /// the first second: a second turn that took it for finished was given a copy in which every file that
+  /// had not arrived yet looked deleted (Dec 30). It waits for the first one's instead.
+  final Map<String, Future<String>> _making = {};
+
+  /// How often a copy that some other process is still making is looked at, and for how long.
+  static const _unfinishedPoll = Duration(milliseconds: 500);
+  final Duration _unfinishedWait;
 
   final Map<String, TaskIsolationConfig> _taskConfigs = {};
   final Map<String, WorkspaceRoot> _taskRoots = {};
@@ -219,27 +232,12 @@ class IsolatedTaskRegistry {
     }
     final worktreePath = p.join(workspacesDir, taskKey);
     final branch = 'aura/task-$taskKey';
-    String canonicalWorktreePath;
-    if (Directory(worktreePath).existsSync()) {
-      // Recovered across a daemon restart: the worktree/branch already exist on disk from an
-      // earlier run (the in-memory maps above don't survive a restart, but the worktree itself
-      // does) -- re-register rather than trying, and failing, to recreate it. This is what makes
-      // this daemon's own restart-durability story work without a separate `reopen_task` RPC or
-      // backend-side store: the filesystem is the durable source of truth, these maps are just a
-      // warm cache of it.
-      canonicalWorktreePath = Directory(worktreePath).resolveSymbolicLinksSync();
-    } else {
-      // WP4 (D-13): checked cheaply, before anything is created -- `worktree add` in a folder
-      // that is not a repository, or has nothing to branch from, would only fail later and
-      // messier. A timed-out probe throws rather than guessing.
-      final state = await _git.isolationState(parentRoot.canonicalPath);
-      if (state != GitIsolationState.ready) throw IsolationNeedsGitError(parentRoot.canonicalPath);
-      final created = await _git.createWorktree(
-        parentRoot.canonicalPath,
-        taskId: taskKey,
-        baseBranch: config.baseBranch,
-      );
-      canonicalWorktreePath = File(created['worktree_path'] as String).resolveSymbolicLinksSync();
+    final making = _making[taskKey] ??= _copyAt(parentRoot.canonicalPath, worktreePath, taskKey, config.baseBranch);
+    final String canonicalWorktreePath;
+    try {
+      canonicalWorktreePath = await making;
+    } finally {
+      if (identical(_making[taskKey], making)) _making.remove(taskKey);
     }
     // G-04: fail closed unless the resolved worktree is still inside this folder's
     // `.aura-workspaces/`. A recovered directory is whatever is on disk -- a symlink planted there
@@ -264,6 +262,42 @@ class IsolatedTaskRegistry {
     _taskRoots[taskId] = ephemeralRoot;
     _touch(taskKey, canonicalWorktreePath);
     return ephemeralRoot;
+  }
+
+  /// The finished copy at [worktreePath]: the one on disk, or a new one. Answers its canonical path.
+  Future<String> _copyAt(String parentRoot, String worktreePath, String taskKey, String? baseBranch) async {
+    if (Directory(worktreePath).existsSync()) {
+      if (!await _finishedInTime(worktreePath)) {
+        // Stopped halfway: AURA closed, or the computer went off, while git was making it.
+        await _git.removeUnfinishedWorktree(parentRoot, worktreePath, branch: 'aura/task-$taskKey');
+      } else {
+        // Recovered across a daemon restart: the worktree/branch already exist on disk from an
+        // earlier run (the in-memory maps above don't survive a restart, but the worktree itself
+        // does) -- re-register rather than trying, and failing, to recreate it. This is what makes
+        // this daemon's own restart-durability story work without a separate `reopen_task` RPC or
+        // backend-side store: the filesystem is the durable source of truth, these maps are just a
+        // warm cache of it.
+        return Directory(worktreePath).resolveSymbolicLinksSync();
+      }
+    }
+    // WP4 (D-13): checked cheaply, before anything is created -- `worktree add` in a folder
+    // that is not a repository, or has nothing to branch from, would only fail later and
+    // messier. A timed-out probe throws rather than guessing.
+    final state = await _git.isolationState(parentRoot);
+    if (state != GitIsolationState.ready) throw IsolationNeedsGitError(parentRoot);
+    final created = await _git.createWorktree(parentRoot, taskId: taskKey, baseBranch: baseBranch);
+    return File(created['worktree_path'] as String).resolveSymbolicLinksSync();
+  }
+
+  /// Whether the copy is finished, giving a git that an earlier run started, and that may still be at it,
+  /// some time.
+  Future<bool> _finishedInTime(String worktreePath) async {
+    final waited = Stopwatch()..start();
+    while (!_git.worktreeIsFinished(worktreePath)) {
+      if (waited.elapsed >= _unfinishedWait) return false;
+      await Future<void>.delayed(_unfinishedPoll);
+    }
+    return true;
   }
 
   /// D9's "Agent Review" panel data source -- every isolated task this daemon currently knows

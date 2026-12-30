@@ -1,6 +1,6 @@
 /// Implements the RPC methods the backend's `HostAgentSandboxRunner`
 /// (`aura_backend/aura_core/adapters/host_agent.py`) calls: `create_task`, `run`, `write_file`,
-/// `write_files`, `read_file`, `list_roots` and `init_git` (plus the `cancel` frame,
+/// `write_files`, `read_file`, `folder_changes`, `commit_changes`, `list_roots` and `init_git` (plus the `cancel` frame,
 /// `rpc_client.dart`). Every
 /// filesystem/command operation goes through [WorkspaceRoots] for containment
 /// before touching disk -- this class has no path-handling logic of its own that bypasses it.
@@ -45,6 +45,7 @@ import 'command_policy.dart';
 import 'containment.dart';
 import 'diff_util.dart';
 import 'error_codes.dart';
+import 'folder_commit.dart';
 import 'git_init.dart';
 import 'git_service.dart';
 import 'isolated_task_registry.dart';
@@ -918,6 +919,101 @@ class TaskHandler {
     return {'lines': found.lines, 'more': found.more};
   }
 
+  /// The folder a chat's person opened, itself, for the two calls below. A task bound to its own copy is
+  /// refused: what the person changed is not there.
+  WorkspaceRoot _liveRootFor(Map<String, dynamic> params) {
+    final taskId = params['task_id'];
+    if (taskId is! String || !_boundRoots.containsKey(taskId)) {
+      throw RpcError('this call is for the folder itself, and the task was not opened on one');
+    }
+    return _boundRootFor(taskId)!;
+  }
+
+  /// `folder_changes` (ADR-092): what git says about the folder's own uncommitted files, the branch and
+  /// the remotes, and with `diff` (a list of tracked files) their changes. Reads only and runs no command
+  /// of anyone's, so like `read_file` it asks nothing.
+  Future<Map<String, Object?>> folderChanges(Map<String, dynamic> params) async {
+    _refresh();
+    _checkRemote(params);
+    final root = _liveRootFor(params);
+    final diffOf = params['diff'] is List ? (params['diff'] as List).whereType<String>().toList() : const <String>[];
+    final path = root.canonicalPath;
+    try {
+      final found = await _git.folderChanges(path, trusted: root.trusted);
+      // Only files that have changed in this folder, which can be a part of the repository. The backend
+      // leaves files of passwords out too; what they hold must not leave this computer by a slip there.
+      final changed = FolderStatus.parse(found.status).changed;
+      final readable = [for (final f in diffOf) if (changed.contains(f) && !isSecretFile(f)) f];
+      final diff = await _git.diffExactly(path, readable, trusted: root.trusted);
+      return {'status': found.status, 'remotes': found.remotes, 'earlier': found.earlier, 'diff': diff};
+    } on Exception catch (error) {
+      if (error is RpcError) rethrow;
+      throw RpcError('$error');
+    }
+  }
+
+  /// `commit_changes` (ADR-092): commits, and with `push` pushes, exactly what the person was shown.
+  ///
+  /// One consent covers all of it. From the phone or the web that is `confirmed: true`, and in a folder that
+  /// is not trusted (or with `remote_local_approval` on) an answer on this computer as well. At the desk it
+  /// is this computer's own question whenever a push is part of it (D-07) or the folder is not trusted; the
+  /// app answers it for the person when it is the very commit they have just approved on its card.
+  ///
+  /// The repository's own checks (its git hooks) run as they do in the person's own git, in a folder they
+  /// trust. A hook is a program, though, and one a chat could have written: from the phone they run only
+  /// where "Allow terminal commands from phone" is on. `skipped_checks` names those that did not run.
+  Future<Map<String, Object?>> commitChanges(Map<String, dynamic> params, {String? callId}) async {
+    _refresh();
+    final remote = _checkRemote(params);
+    final root = _liveRootFor(params);
+    final CommitRequest request;
+    try {
+      request = CommitRequest.from(params);
+    } on FormatException catch (error) {
+      throw RpcError(error.message);
+    }
+    if (remote) _requireRemoteConfirmation(params, 'commit_changes');
+    try {
+      await checkUnchanged(_git, root.canonicalPath, request, trusted: root.trusted);
+      if (remote ? _localApprovalFor(root) : (request.push || !root.trusted)) {
+        await _awaitApproval(
+          request.summary, cwd: root.canonicalPath, root: root, callId: callId, commit: request.toJson(),
+        );
+      }
+      // Asked again after the answer, which can take minutes.
+      final current = _currentGrantFor(root) ?? (throw RpcError('workspace root is no longer granted'));
+      final path = current.canonicalPath;
+      final trusted = current.trusted && (!remote || _remoteTerminalEnabled());
+      final status = await checkUnchanged(_git, path, request, trusted: trusted);
+      final skipped = trusted ? const <String>[] : await _git.commitChecks(path, push: request.push);
+      final said = <String, Object?>{if (skipped.isNotEmpty) 'skipped_checks': skipped};
+      String? commit;
+      if (request.files.isNotEmpty) {
+        commit = await _git.commitExactly(
+          path,
+          files: request.files,
+          untracked: [for (final f in request.files) if (status.untracked.contains(f)) f],
+          message: request.message,
+          trusted: trusted,
+        );
+      }
+      if (!request.push) return {'commit': commit, 'pushed': false, ...said};
+      String? problem;
+      try {
+        problem = await _git.pushExactly(path, request.branch, setUpstream: !status.hasUpstream, trusted: trusted);
+      } on GitCommandError catch (error) {
+        problem = error.message; // the commit is made: say so, with what stopped the push
+      }
+      return {'commit': commit, 'pushed': problem == null, if (problem != null) 'problem': problem, ...said};
+    } on FolderChangedError catch (error) {
+      throw RpcError('$error', code: error.code);
+    } on GitNotARepositoryError catch (error) {
+      throw RpcError('$error');
+    } on GitCommandError catch (error) {
+      throw RpcError('nothing was committed. ${error.message}');
+    }
+  }
+
   Future<Map<String, Object?>> run(
     Map<String, dynamic> params, {
     OutputChunkCallback? onChunk,
@@ -1246,12 +1342,15 @@ class TaskHandler {
     required WorkspaceRoot root,
     String? callId,
     String? reason,
+    Map<String, Object?>? commit,
   }) async {
     final waited = Stopwatch()..start();
     final why = reason == null || reason.isEmpty ? '' : ' (held for approval because: $reason)';
     final PendingApproval approval;
     try {
-      approval = _approvals.createForCommand(canonicalCommand: command, cwd: cwd, rootPath: root.canonicalPath);
+      approval = _approvals.createForCommand(
+        canonicalCommand: command, cwd: cwd, rootPath: root.canonicalPath, commit: commit,
+      );
     } on ApprovalQueueFullError catch (error) {
       throw RpcError(error.message, code: error.code); // G-21
     }

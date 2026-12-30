@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
+import 'package:aura_client/core/ai/commit_consent.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/features/chat/data/approval_gate.dart';
@@ -18,6 +19,7 @@ import 'package:aura_client/features/permissions/presentation/permission_labels.
 import 'package:aura_client/l10n/l10n.dart';
 
 import 'code_preview.dart';
+import 'folder_commit_card.dart';
 import 'github_branch_summary.dart';
 import 'sandbox_diff_view.dart';
 import 'sandbox_file_view.dart';
@@ -168,10 +170,14 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
   }
 
   /// Approves [calls], asking the server to remember [remember] with them (ADR-085).
-  void _approve(List<PendingToolCall> calls, {List<ApprovalRemember> remember = const []}) {
+  void _approve(
+    List<PendingToolCall> calls, {
+    List<ApprovalRemember> remember = const [],
+    List<ApprovalEdit> edits = const [],
+  }) {
     unawaited(ref
         .read(chatViewModelProvider.notifier)
-        .confirmTools(calls, conversationId: widget.conversationId, remember: remember));
+        .confirmTools(calls, conversationId: widget.conversationId, remember: remember, edits: edits));
   }
 
   /// "Allow for this chat" / "Always allow" on a single call: approve it and save its rule.
@@ -288,6 +294,45 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
 
     final palette = AuraPalette.of(context);
     final codeLook = widget.approveDeny;
+    // ADR-092: a commit of the person's own changes has a card of its own, with what they may change on it.
+    final commit = !ownsConfirm && !planReview && single != null && single.tool == kFolderCommitTool && single.canConfirm
+        ? FolderCommit.tryParse(single.arguments)
+        : null;
+    if (commit != null) {
+      final small = Theme.of(context).textTheme.bodySmall;
+      return _frame(
+        palette,
+        FolderCommitForm(
+          commit: commit,
+          toDefaultBranch: single!.riskFlags.any((f) => f.code == 'default_branch'),
+          warnings: [
+            for (final flag in single.riskFlags)
+              if (!const {'default_branch', 'earlier_commits', 'remote_write'}.contains(flag.code)) _RiskChip(flag: flag),
+          ],
+          notes: [
+            if (expiresAt != null && !expired)
+              Text(
+                context.l10n.engineerApprovalExpires(_expiryWords(context, expiresAt)),
+                key: const Key('approval-expiry'),
+                style: small?.copyWith(color: palette.textSecondary),
+              ),
+            if (reason != null)
+              Text(reason, key: const Key('approval-blocked'), style: small?.copyWith(color: palette.warning)),
+          ],
+          showButtons: !hideApprove,
+          onCommit: canPress
+              ? ({String? message, required bool push}) => _approve(
+                    [single],
+                    edits: [
+                      if (message != null || push != commit.push)
+                        ApprovalEdit(approvalId: single.approvalId!, message: message, push: push == commit.push ? null : push),
+                    ],
+                  )
+              : null,
+          onNotNow: _sending ? null : () => _reject(pending),
+        ),
+      );
+    }
     // Only a short one-line command goes in the sentence; a long or multi-line one keeps its own
     // wrapping block below, so it is always shown whole.
     final rawCommand = pending.length == 1 && pending.single.tool == 'run_command'
@@ -614,9 +659,12 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
           ],
         );
 
-    return Padding(
+    return _frame(palette, body);
+  }
+
+  Widget _frame(AuraPalette palette, Widget body) => Padding(
       padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
-      child: codeLook
+      child: widget.approveDeny
           ? Container(
               key: const Key('approval-card'),
               padding: const EdgeInsets.all(AuraSpacing.lg),
@@ -629,7 +677,6 @@ class _EngineerConfirmationCardState extends ConsumerState<EngineerConfirmationC
             )
           : AuraCard(child: body),
     );
-  }
 }
 
 /// "Aura wants to run `npm install zod` on your desktop.", with the command in an inline code chip

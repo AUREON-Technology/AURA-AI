@@ -32,5 +32,13 @@ chat. `git_commit` and `git_push` also refuse the default branch, which is where
 
 - Reads before the copy exists show the person's uncommitted text, which the copy does not have. An edit that
   relies on such text fails with "read the file again", and the next read is of the copy.
-- The computer keeps its own consent: a push asks there too, and in a folder that is not trusted so does each
-  command. One question for the whole act needs the newer program on the computer (draft 2 of the plan).
+- The computer keeps its own consent (D-07, OD-4). An older program there is asked about each command; the one
+  that has `commit_changes` asks once for the whole act, checks the folder again after the answer, and does all
+  of it itself. From the phone or the web that call needs `confirmed: true`, as every remote action does.
+- **One press at the desk.** The IDE answers the computer's question for the person when it is, in every part
+  (folder, files, message, branch, repository, earlier commits), the commit they approved on the chat's card in
+  that same app in the last two minutes, and only once. Any difference is shown to them. The server cannot give
+  that answer: it lives in the app's memory and is set only by a press on the card.
+- **The project's own checks** (git hooks) run as in the person's own git, in a folder they trust. A hook is a
+  program a chat could have written, so from the phone it runs only where "Allow terminal commands from phone"
+  is on. Checks that did not run are named in the answer.

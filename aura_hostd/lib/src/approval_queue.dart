@@ -73,6 +73,7 @@ class PendingApproval {
     this.displayCommand,
     this.writeOperations,
     this.diffPreview,
+    this.commit,
     required this.cwd,
     required this.rootPath,
     required this.requestedAt,
@@ -90,10 +91,12 @@ class PendingApproval {
     required String rootPath,
     required DateTime requestedAt,
     Duration timeout = approvalTimeout,
+    Map<String, Object?>? commit,
   }) =>
       PendingApproval._(
         id: id,
         kind: OperationKind.command,
+        commit: commit,
         canonicalCommand: canonicalCommand,
         displayCommand: displayCommand,
         cwd: cwd,
@@ -143,6 +146,10 @@ class PendingApproval {
   /// Only set when [kind] is [OperationKind.write].
   final String? diffPreview;
 
+  /// For a commit of the person's own changes (ADR-092): the files, message, branch and repository, as
+  /// they are. The app compares them with the card its person just pressed, so that one press is enough.
+  final Map<String, Object?>? commit;
+
   final String cwd;
   final String rootPath;
   final DateTime requestedAt;
@@ -170,6 +177,7 @@ class PendingApproval {
         'command': kind == OperationKind.command ? displayCommand : null,
         'diff_preview': kind == OperationKind.write ? diffPreview : null,
         'paths': kind == OperationKind.write ? writeOperations!.map((o) => o.path).toList() : null,
+        if (commit != null) 'commit': commit,
         'cwd': cwd,
         'root': rootPath,
         'requested_at': requestedAt.toIso8601String(),
@@ -297,12 +305,14 @@ class ApprovalQueue {
     required String canonicalCommand,
     required String cwd,
     required String rootPath,
+    Map<String, Object?>? commit,
   }) {
     _requireRoom();
     final approval = PendingApproval.command(
       id: _nextId(),
       canonicalCommand: canonicalCommand,
       displayCommand: redactForDisplay(canonicalCommand),
+      commit: commit,
       cwd: cwd,
       rootPath: rootPath,
       requestedAt: DateTime.now(),

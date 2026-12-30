@@ -272,7 +272,12 @@ class PendingApprovalSnapshot {
     required this.cwd,
     required this.root,
     required this.requestedAt,
+    this.commit,
   });
+
+  /// For a commit of the person's own changes (ADR-092): what exactly. The app compares it with the card
+  /// they may have just pressed.
+  final Object? commit;
 
   final String id;
   final PendingApprovalKind kind;
@@ -292,6 +297,7 @@ class PendingApprovalSnapshot {
         cwd: json['cwd'] as String,
         root: json['root'] as String,
         requestedAt: DateTime.parse(json['requested_at'] as String),
+        commit: json['commit'],
       );
 }
 

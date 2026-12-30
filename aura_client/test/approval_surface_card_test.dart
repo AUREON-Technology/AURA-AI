@@ -77,6 +77,7 @@ class _SlowRevision extends ChatViewModel {
     List<PendingToolCall> calls, {
     String? conversationId,
     List<ApprovalRemember> remember = const [],
+    List<ApprovalEdit> edits = const [],
   }) async =>
       true;
 }

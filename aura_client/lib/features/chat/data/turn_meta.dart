@@ -630,6 +630,9 @@ class TurnStep {
   final String? outcome;
   final String? errorKind;
 
+  /// Why the first look in the chat's folder failed (`offline`, `no_answer`), on the `folder` step.
+  final String? reason;
+
   /// What a successful Engineer tool step says about its work: the file, the command (never its
   /// output) and the line counts.
   final String? path;
@@ -665,6 +668,7 @@ class TurnStep {
     this.tool,
     this.outcome,
     this.errorKind,
+    this.reason,
     this.path,
     this.command,
     this.added,
@@ -687,6 +691,7 @@ class TurnStep {
         tool: tool,
         outcome: outcome,
         errorKind: errorKind,
+        reason: reason,
         path: path,
         command: command,
         added: added,
@@ -710,6 +715,7 @@ class TurnStep {
         tool: tool ?? earlier.tool,
         outcome: outcome ?? earlier.outcome,
         errorKind: errorKind,
+        reason: reason,
         path: path ?? earlier.path,
         command: command ?? earlier.command,
         added: added ?? earlier.added,
@@ -731,6 +737,7 @@ class TurnStep {
         'tool': ?tool,
         'outcome': ?outcome,
         'error_kind': ?errorKind,
+        'reason': ?reason,
         'path': ?path,
         'command': ?command,
         'added': ?added,
@@ -823,6 +830,7 @@ class TurnStep {
       tool: json['tool']?.toString(),
       outcome: json['outcome']?.toString(),
       errorKind: json['error_kind']?.toString(),
+      reason: json['reason']?.toString(),
       path: json['path']?.toString(),
       command: _commandOf(json),
       added: (json['added'] as num?)?.toInt(),

@@ -28,6 +28,7 @@ class _RecordingViewModel extends ChatViewModel {
     List<PendingToolCall> calls, {
     String? conversationId,
     List<ApprovalRemember> remember = const [],
+    List<ApprovalEdit> edits = const [],
   }) async {
     confirmed.add((ids: [for (final c in calls) c.approvalId], remember: remember));
     return true;

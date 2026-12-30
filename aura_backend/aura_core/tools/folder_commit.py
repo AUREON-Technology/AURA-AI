@@ -65,19 +65,31 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
     async def folder(context: ToolContext) -> Any:
         return await sessions.live_handle(context)
 
-    async def changes_in(handle: Any, context: ToolContext) -> FolderChanges:
+    async def own_reading(handle: Any, diff_of: Sequence[str] = ()) -> Mapping[str, str] | None:
+        """The computer's own reading of the folder, which asks nobody; ``None`` from an AURA there that is
+        older than it, where each git command is run instead, and may be asked about one by one."""
+        read = getattr(sandbox_runner, "folder_changes", None)
+        return None if read is None else await read(handle, diff_of)
+
+    async def changes_in(handle: Any, context: ToolContext) -> tuple[FolderChanges, str | None]:
+        """What has changed, and where the remotes point when the computer read the folder itself."""
+        own = await own_reading(handle)
+        if own is not None:
+            status = own["status"]
+        else:
+            try:
+                result = await git(handle, _STATUS)
+            except Exception as exc:
+                if (context.metadata or {}).get("origin") == "remote":
+                    raise _error(
+                        "committing from the phone or the web needs a newer AURA on the computer. On the computer, "
+                        "the person can ask in AURA there or use its Source Control panel") from exc
+                raise
+            if result.exit_code != 0:
+                raise _error(f"git could not read the folder: {said(result)}")
+            status = result.stdout
         try:
-            result = await git(handle, _STATUS)
-        except Exception as exc:
-            if (context.metadata or {}).get("origin") == "remote":
-                raise _error(
-                    "committing from the phone or the web needs a newer AURA on the computer. On the computer, "
-                    "the person can ask in AURA there or use its Source Control panel") from exc
-            raise
-        if result.exit_code != 0:
-            raise _error(f"git could not read the folder: {said(result)}")
-        try:
-            found = parse_changes(result.stdout)
+            found = parse_changes(status)
         except (IndexError, StopIteration, ValueError, RuntimeError) as exc:  # the computer cut a very long list
             raise _error("git's list of changed files could not be read; the person can commit in the Source "
                          "Control panel") from exc
@@ -85,12 +97,13 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
             raise _error("the folder is not on a branch; switch to one first")
         if found.conflicts:
             raise _error(f"{_count(found.conflicts)} still have merge conflicts to solve first")
-        return found
+        return found, None if own is None else own["remotes"]
 
-    async def pushes_to(handle: Any, changes: FolderChanges) -> str:
+    async def pushes_to(handle: Any, changes: FolderChanges, remotes: str | None) -> str:
         """The GitHub repository a push of this branch really goes to, or an error that says why not."""
-        listed = await git(handle, ["git", "remote", "-v"])
-        urls = [line.split("\t", 1)[1].removesuffix(" (push)") for line in listed.stdout.splitlines()
+        if remotes is None:
+            remotes = (await git(handle, ["git", "remote", "-v"])).stdout
+        urls = [line.split("\t", 1)[1].removesuffix(" (push)") for line in remotes.splitlines()
                 if line.startswith("origin\t") and line.endswith(" (push)")]
         if not urls:
             raise _error("the folder has no 'origin' to push to, so it can only be committed (push: false)")
@@ -111,11 +124,16 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
         if write_message is not None:
             try:
                 shown = [f for f in files if f not in new and not is_secret_file(f)]
-                diff = await git(handle, ["git", "diff", "HEAD", "--unified=1", "--", *_pathspecs(shown)]) if shown else None
-                earlier = await git(handle, ["git", "log", "-5", "--format=%s"])
+                own = await own_reading(handle, shown)
+                if own is not None:
+                    diff, earlier = own["diff"], own["earlier"]
+                else:
+                    ran = await git(handle, ["git", "diff", "HEAD", "--unified=1", "--", *_pathspecs(shown)]) if shown else None
+                    diff = ran.stdout if ran is not None and ran.exit_code == 0 else ""
+                    log = await git(handle, ["git", "log", "-5", "--format=%s"])
+                    earlier = log.stdout if log.exit_code == 0 else ""
                 wrote = await asyncio.wait_for(write_message(
-                    context, (diff.stdout if diff is not None and diff.exit_code == 0 else "")[:_DIFF_CHARS], files,
-                    earlier.stdout.splitlines() if earlier.exit_code == 0 else []), timeout=_MESSAGE_TIMEOUT_S)
+                    context, diff[:_DIFF_CHARS], files, earlier.splitlines()), timeout=_MESSAGE_TIMEOUT_S)
                 if wrote:
                     return str(wrote)
             except Exception:  # noqa: BLE001
@@ -124,7 +142,7 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
 
     async def prepare(arguments: Mapping[str, Any], context: ToolContext) -> Mapping[str, Any]:
         handle = await folder(context)
-        changes = await changes_in(handle, context)
+        changes, remotes = await changes_in(handle, context)
         push = bool(arguments.get("push"))
         wanted = [str(p).strip().replace("\\", "/").removeprefix("./").rstrip("/") for p in arguments.get("paths") or ()]
         files = [f for f in changes.files if not wanted or any(f == w or f.startswith(f"{w}/") for w in wanted)]
@@ -135,7 +153,7 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
         if len(files) > MAX_COMMIT_FILES or sum(map(len, files)) > _MAX_NAMES_CHARS:
             raise _error(f"{len(files)} files have changed, too many to show on one card. The person can commit "
                          "them in the Source Control panel, or name some of them")
-        repo = await pushes_to(handle, changes) if push else ""
+        repo = await pushes_to(handle, changes, remotes) if push else ""
         message = str(arguments.get("message") or "").strip()
         if files and not message:
             message = await message_for(handle, context, files, changes.new)
@@ -172,13 +190,31 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
         if files is None or not branch or (files and not message.strip()) or (push and not repo):
             raise _error("the call was not prepared, so nothing was committed")
         handle = await folder(context)
-        now = await changes_in(handle, context)
+        now, remotes = await changes_in(handle, context)
         gone = [f for f in files if f not in now.files]
         if now.branch != branch or gone or (push and (
-                now.ahead != earlier_commits or (await pushes_to(handle, now)).lower() != repo.lower())):
+                now.ahead != earlier_commits or (await pushes_to(handle, now, remotes)).lower() != repo.lower())):
             raise _error("the folder has changed since the person was asked, so nothing was committed or pushed. "
                          "Ask them again")
+        committed_as = f"Committed {_count(files)} to {branch} in the person's folder"
+        about = f": {message.strip().splitlines()[0]}" if files else ""
+        pushed_as = f"Pushed {branch} to {repo}" + (
+            f", with {earlier_commits} earlier commit{'' if earlier_commits == 1 else 's'}" if earlier_commits else "")
         done: list[str] = []
+        if remotes is not None:
+            # The computer does it all itself: asked about once there, checked once more, then done.
+            result = await sandbox_runner.commit_changes(handle, {
+                "files": files, "message": message, "branch": branch, "push": push, "repo": repo,
+                "earlier_commits": earlier_commits, "remotes": remotes}, timeout_s=_TIMEOUT_S - 30)
+            if files:
+                done.append(committed_as + (f" ({result['commit']})" if result["commit"] else "") + about)
+            if result["skipped_checks"]:
+                done.append("The project's own git checks did not run, because this folder is not trusted there or "
+                            f"commands from the phone are off: {', '.join(result['skipped_checks'])}")
+            if push and not result["pushed"]:
+                raise _error(". ".join([*done, f"The push to {repo} did not go through: "
+                                        + without_credentials(str(result["problem"] or "git said no"))[:300]]))
+            return ". ".join([*done, *([pushed_as] if push else [])]) + "."
         if files:
             new = [f for f in files if f in now.new]
             if new:
@@ -191,9 +227,8 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
             if committed.exit_code != 0:
                 raise _error(f"nothing was committed. git commit failed: {said(committed)}")
             last = await git(handle, ["git", "log", "-1", "--format=%h"])
-            done.append(f"Committed {_count(files)} to {branch} in the person's folder"
-                        + (f" ({last.stdout.strip()})" if last.exit_code == 0 and last.stdout.strip() else "")
-                        + f": {message.strip().splitlines()[0]}")
+            done.append(committed_as + (
+                f" ({last.stdout.strip()})" if last.exit_code == 0 and last.stdout.strip() else "") + about)
         if push:
             ref = f"refs/heads/{branch}"
             try:
@@ -205,8 +240,7 @@ def build_folder_commit_tools(sandbox_runner: Any, sessions: Any, *, write_messa
                 problem = str(getattr(exc, "message", None) or exc)[:300]
             if problem is not None:
                 raise _error(". ".join([*done, f"The push to {repo} did not go through: {problem}"]))
-            done.append(f"Pushed {branch} to {repo}"
-                        + (f", with {earlier_commits} earlier commit{'' if earlier_commits == 1 else 's'}" if earlier_commits else ""))
+            done.append(pushed_as)
         return ". ".join(done) + "."
 
     return [commit_folder_changes]

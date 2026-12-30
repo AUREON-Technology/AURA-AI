@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:aura_client/core/ai/chat_permission_mode.dart';
+import 'package:aura_client/core/ai/commit_consent.dart';
 import 'package:aura_client/core/ai/chat_previous_agent.dart';
 import 'package:aura_client/core/ai/chat_remote_relay.dart';
 import 'package:aura_client/core/database/database.dart';
@@ -525,6 +526,7 @@ class ChatRepository {
     // ADR-085: with [approvalIds] only, the answers that save a rule ("Allow for this chat",
     // "Always allow"). One send only, like [remoteLinkId].
     List<ApprovalRemember> remember = const [],
+    List<ApprovalEdit> edits = const [],
     Future<void> Function()? onAccepted,
     List<String> replacing = const [],
   }) async {
@@ -641,6 +643,9 @@ class ChatRepository {
       if (approvalIds.isNotEmpty && remember.isNotEmpty) {
         _ref.read(chatApprovalRemembersProvider.notifier).set(conversationId, remember);
       }
+      if (approvalIds.isNotEmpty && edits.isNotEmpty) {
+        _ref.read(chatApprovalEditsProvider.notifier).set(conversationId, edits);
+      }
       // ADR-079: an automatic turn tells the server which agent answered last, so a short
       // follow-up stays with it. Best effort: without it the server simply routes afresh.
       if (activeAgentId == kAutoAgentId) {
@@ -751,6 +756,7 @@ class ChatRepository {
       _ref.read(chatModelConfirmationsProvider.notifier).consume(conversationId);
       _ref.read(chatRemoteRelaysProvider.notifier).consume(conversationId);
       _ref.read(chatApprovalRemembersProvider.notifier).consume(conversationId);
+      _ref.read(chatApprovalEditsProvider.notifier).consume(conversationId);
       _stoppedMessageIds.remove(assistantMsgId);
       _ref.read(streamingMessagesProvider.notifier).finish(conversationId, assistantMsgId);
     }
@@ -843,10 +849,14 @@ class ChatRepository {
   ///
   /// [remember] (ADR-085) asks the server to save a chat or always rule for some of [calls]; an
   /// entry for a call that is not approved here, or that the server locked, is dropped.
+  ///
+  /// [edits] (ADR-092): what the person changed on the card of a commit of their own files. That commit
+  /// is also noted in this app, so that the computer's own question about it is not put to them again.
   Future<bool> confirmPendingCalls({
     required String conversationId,
     required List<PendingToolCall> calls,
     List<ApprovalRemember> remember = const [],
+    List<ApprovalEdit> edits = const [],
   }) async {
     if (_isStreaming(conversationId)) return false;
     final approvable = calls.where((c) => c.canConfirm && c.turnId != null).toList();
@@ -861,6 +871,14 @@ class ChatRepository {
     if (_isStreaming(conversationId)) return false;
 
     final heldMeta = TurnMeta.decode(held.assistant.turnMetaJson);
+    final folder = heldMeta.workspaceRoot;
+    if (folder != null) {
+      for (final call in approvable.where((c) => c.tool == kFolderCommitTool)) {
+        final edit = edits.where((e) => e.approvalId == call.approvalId).firstOrNull;
+        final commit = FolderCommit.tryParse(call.arguments)?.edited(message: edit?.message, push: edit?.push ?? true);
+        if (commit != null) _ref.read(commitConsentProvider.notifier).give(commit, folder);
+      }
+    }
     final sent = await _sendApproval(
       conversationId: conversationId,
       userContent: held.userContent,
@@ -876,6 +894,7 @@ class ChatRepository {
         for (final item in remember)
           if (approvable.any((c) => c.approvalId == item.approvalId && c.permissionLock == null)) item,
       ],
+      edits: edits,
     );
     return sent.accepted;
   }
@@ -890,6 +909,7 @@ class ChatRepository {
     bool desktopTaskIsolation = false,
     String? continuesAgent,
     List<ApprovalRemember> remember = const [],
+    List<ApprovalEdit> edits = const [],
     List<String> replacing = const [],
   }) async {
     var accepted = false;
@@ -903,6 +923,7 @@ class ChatRepository {
       desktopTaskIsolation: desktopTaskIsolation,
       continuesAgent: continuesAgent,
       remember: remember,
+      edits: edits,
       replacing: replacing,
       onAccepted: () async => accepted = true,
     );

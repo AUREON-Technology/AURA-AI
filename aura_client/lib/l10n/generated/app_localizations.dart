@@ -5145,7 +5145,7 @@ abstract class AppLocalizations {
   /// What an approval lets AURA do, by the tool the server names. An unknown tool comes back as sent and the app words it itself
   ///
   /// In en, this message translates to:
-  /// **'{tool, select, run_command{Run a command} start_background_command{Start a background command} stop_background_command{Stop a background command} write_file{Write a file} write_files{Write files} edit_file{Edit a file} rename_file{Rename a file} delete_file{Delete a file} undo_file_change{Undo a file change} git_commit{Commit changes} git_push{Push changes} git_checkout_branch{Switch branch} clone_repository{Clone a repository} github_commit_files{Commit files on GitHub} github_create_branch{Create a branch on GitHub} github_create_draft_pull_request{Open a draft pull request} deploy_release{Deploy a release} rollback_release{Roll back a release} open_workspace{Open a workspace} destroy_workspace{Delete a workspace} workspace_snapshot{Save a copy of the workspace} workspace_restore{Restore the workspace} delegate_to_agent{Hand work to another agent} cancel_agent_task{Cancel an agent’s task} remember_fact{Remember something about you} propose_task{Add a task} propose_event{Add an event} propose_expense{Add an expense} propose_income{Add income} propose_health_log{Add a health entry} create_image{Create an image} other{{tool}}}'**
+  /// **'{tool, select, run_command{Run a command} start_background_command{Start a background command} stop_background_command{Stop a background command} write_file{Write a file} write_files{Write files} edit_file{Edit a file} rename_file{Rename a file} delete_file{Delete a file} undo_file_change{Undo a file change} git_commit{Commit changes} commit_folder_changes{Commit your changes} git_push{Push changes} git_checkout_branch{Switch branch} clone_repository{Clone a repository} github_commit_files{Commit files on GitHub} github_create_branch{Create a branch on GitHub} github_create_draft_pull_request{Open a draft pull request} deploy_release{Deploy a release} rollback_release{Roll back a release} open_workspace{Open a workspace} destroy_workspace{Delete a workspace} workspace_snapshot{Save a copy of the workspace} workspace_restore{Restore the workspace} delegate_to_agent{Hand work to another agent} cancel_agent_task{Cancel an agent’s task} remember_fact{Remember something about you} propose_task{Add a task} propose_event{Add an event} propose_expense{Add an expense} propose_income{Add income} propose_health_log{Add a health entry} create_image{Create an image} other{{tool}}}'**
   String toolActionName(String tool);
 
   /// Approval status: waiting for a decision
@@ -18981,6 +18981,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved to Tasks, but alerts are off for AURA in this phone\'s settings, so no reminder can arrive.'**
   String get pendingActionsAlertsOff;
+
+  /// Card for a commit of the person's own changes: title
+  ///
+  /// In en, this message translates to:
+  /// **'Commit and push?'**
+  String get folderCommitTitle;
+
+  /// The same card when nothing is pushed: title
+  ///
+  /// In en, this message translates to:
+  /// **'Commit?'**
+  String get folderCommitTitleCommit;
+
+  /// The same card with only commits made before to push: title
+  ///
+  /// In en, this message translates to:
+  /// **'Push?'**
+  String get folderCommitTitlePush;
+
+  /// Commit card: heading of the list of files
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file} other{{count} files}}'**
+  String folderCommitFiles(int count);
+
+  /// Commit card: label of the commit message, which can be edited
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get folderCommitMessage;
+
+  /// Commit card: label of the git branch
+  ///
+  /// In en, this message translates to:
+  /// **'Branch'**
+  String get folderCommitBranch;
+
+  /// Commit card: label of the GitHub repository a push goes to
+  ///
+  /// In en, this message translates to:
+  /// **'Goes to GitHub'**
+  String get folderCommitGoesTo;
+
+  /// Commit card: earlier commits the push sends too
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Also pushes 1 commit you made before.} other{Also pushes {count} commits you made before.}}'**
+  String folderCommitEarlier(int count);
+
+  /// Commit card without files: the commits the push sends
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Pushes 1 commit you made before.} other{Pushes {count} commits you made before.}}'**
+  String folderCommitOnlyEarlier(int count);
+
+  /// Commit card: warning before a push to the main branch
+  ///
+  /// In en, this message translates to:
+  /// **'This puts the change on {branch} straight away.'**
+  String folderCommitDefaultBranch(String branch);
+
+  /// Commit card: button
+  ///
+  /// In en, this message translates to:
+  /// **'Commit and push'**
+  String get folderCommitButton;
+
+  /// Commit card: button that commits and does not push
+  ///
+  /// In en, this message translates to:
+  /// **'Commit only'**
+  String get folderCommitButtonOnly;
+
+  /// Commit card: button when nothing is pushed
+  ///
+  /// In en, this message translates to:
+  /// **'Commit'**
+  String get folderCommitButtonCommit;
+
+  /// Commit card: button when there are only earlier commits to push
+  ///
+  /// In en, this message translates to:
+  /// **'Push'**
+  String get folderCommitButtonPush;
+
+  /// Commit card: button that does nothing
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get folderCommitNotNow;
+
+  /// Card after a chat could not open its folder: title
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer didn’t answer'**
+  String get folderNoAnswerTitle;
+
+  /// The same card when the computer is not connected: title
+  ///
+  /// In en, this message translates to:
+  /// **'Your computer isn’t connected'**
+  String get folderOfflineTitle;
+
+  /// The same card, on the computer itself
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed. Check that AURA’s file access is on, then try again.'**
+  String get folderNoAnswerHere;
+
+  /// The same card, on a phone or the web
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed. Check that AURA is open on your computer with file access on, then try again.'**
+  String get folderNoAnswerThere;
+
+  /// The same card: button that sends the request again
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get folderTryAgain;
+
+  /// The same card: button that opens the file access settings
+  ///
+  /// In en, this message translates to:
+  /// **'Open file access'**
+  String get folderOpenFileAccess;
+
+  /// aura_hostd error code folder_changed (hostd_error_codes.dart)
+  ///
+  /// In en, this message translates to:
+  /// **'The folder has changed since you were asked, so nothing was committed or pushed.'**
+  String get hostdCodeFolderChanged;
 }
 
 class _AppLocalizationsDelegate

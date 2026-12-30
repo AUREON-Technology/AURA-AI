@@ -143,17 +143,19 @@ class ChatViewModel extends Notifier<ChatUiState> {
   /// false, changing nothing, while that conversation still has a reply streaming.
   ///
   /// [remember] (ADR-085): the card's "Allow for this chat" / "Always allow" answers, sent with the
-  /// approval so the server saves the rule.
+  /// approval so the server saves the rule. [edits] (ADR-092): what they changed on the card.
   Future<bool> confirmTools(
     List<PendingToolCall> calls, {
     String? conversationId,
     List<ApprovalRemember> remember = const [],
+    List<ApprovalEdit> edits = const [],
   }) {
     final String sessionId = conversationId ?? ref.read(activeConversationIdProvider);
     return ref.read(chatRepositoryProvider).confirmPendingCalls(
           conversationId: sessionId,
           calls: calls,
           remember: remember,
+          edits: edits,
         );
   }
 
