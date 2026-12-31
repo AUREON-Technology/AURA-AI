@@ -128,7 +128,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/control/space/variables/validate` | — | `aura_admin/app/(console)/platform/space/page.tsx:356` | — | called |  |
 | POST | `/api/v3/admin/control/step-up` | — | `aura_admin/src/lib/control.ts:167` | — | called |  |
 | POST | `/api/v3/admin/control/step-up/challenge` | — | `aura_admin/src/lib/control.ts:160` | — | called |  |
-| POST | `/api/v3/admin/control/step-up/revoke` | — | `aura_admin/app/api/auth/logout/route.ts:19` | — | called |  |
+| POST | `/api/v3/admin/control/step-up/revoke` | — | `aura_admin/app/api/auth/logout/route.ts:19`, `aura_admin/src/lib/moved-console.ts:48` | — | called |  |
 | GET | `/api/v3/admin/control/vector` | — | `aura_admin/app/(console)/platform/vector/page.tsx:120` | — | called |  |
 | POST | `/api/v3/admin/control/vector/collections/{collection}/restore` | — | `aura_admin/app/(console)/platform/vector/page.tsx:90` | — | called |  |
 | GET | `/api/v3/admin/control/vector/collections/{collection}/snapshots` | — | `aura_admin/app/(console)/platform/vector/page.tsx:33` | — | called |  |
@@ -278,7 +278,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/auth/desktop/pair/start` | — | — | `aura_hostd/lib/src/pairing_client.dart:100` | called |  |
 | POST | `/api/v3/auth/nonce` | `aura_client/lib/core/security/device_validation_service.dart:135` | — | — | called |  |
 | POST | `/api/v3/auth/refresh` | `aura_client/lib/core/auth/token_manager.dart:186`, `aura_client/lib/core/auth/token_manager.dart:202` (+5) | `aura_admin/src/lib/refresh.ts:107` | — | called |  |
-| POST | `/api/v3/auth/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:47`, `aura_client/lib/core/auth/desktop_devices_client.dart:88` (+1) | `aura_admin/app/api/auth/login/route.ts:10`, `aura_admin/app/api/auth/logout/route.ts:25` | — | called |  |
+| POST | `/api/v3/auth/revoke` | `aura_client/lib/core/auth/desktop_devices_client.dart:47`, `aura_client/lib/core/auth/desktop_devices_client.dart:88` (+1) | `aura_admin/app/api/auth/login/route.ts:10`, `aura_admin/app/api/auth/logout/route.ts:25` (+1) | — | called |  |
 | POST | `/api/v3/auth/token` | `aura_client/lib/core/auth/desktop_oauth_client_io.dart:91`, `aura_client/lib/core/auth/platform_login_support.dart:19` (+13) | — | — | called |  |
 | POST | `/api/v3/auth/web/token` | `aura_client/lib/core/auth/token_manager.dart:838`, `aura_client/lib/core/auth/token_manager.dart:844` | `aura_admin/app/api/auth/login/route.ts:38` | — | called |  |
 | POST | `/api/v3/automation/analyze-email` | — | — | — | none | not needed by the app: the Automations page went with the simpler Library (2026-12-30) |
