@@ -1,0 +1,6 @@
+# The questions are also the locked exam for any training round, and this repository is public:
+# neither they, nor the answers, nor the scores are committed.
+*.csv
+!questions.example.csv
+work/
+scores-*.json

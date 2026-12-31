@@ -1,0 +1,46 @@
+{
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "providers": {
+    "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "BLIND_TEST_GROQ_KEY"},
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1", "key_env": "BLIND_TEST_OPENROUTER_KEY"}
+  },
+  "models": [
+    {
+      "id": "today",
+      "name": "GPT-OSS 120B on Groq, AURA's model today",
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "usd_per_million": {"input": 0.33, "output": 0.71},
+      "extra": {"reasoning_effort": "low"},
+      "today": true
+    },
+    {
+      "id": "gemma",
+      "name": "Gemma 4 31B",
+      "provider": "openrouter",
+      "model": "google/gemma-4-31b-it",
+      "usd_per_million": {"input": 0.20, "output": 0.60},
+      "extra": {"reasoning": {"effort": "low"}},
+      "trained_version_can_be_served": false
+    },
+    {
+      "id": "muse",
+      "name": "Muse Glimmer 30B",
+      "provider": "openrouter",
+      "model": "meta/muse-glimmer-30b",
+      "usd_per_million": {"input": 0.44, "output": 1.90},
+      "extra": {"reasoning": {"effort": "low"}},
+      "trained_version_can_be_served": true
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen 3.8 27B",
+      "provider": "openrouter",
+      "model": "qwen/qwen3.8-27b",
+      "usd_per_million": {"input": 0.30, "output": 1.60},
+      "extra": {"reasoning": {"effort": "low"}},
+      "trained_version_can_be_served": true
+    }
+  ]
+}

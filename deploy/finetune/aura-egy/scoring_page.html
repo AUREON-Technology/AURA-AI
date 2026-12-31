@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page talks to nobody: every address is refused, so an answer cannot load anything either. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>تقييم الإجابات</title>
+<style>
+:root { --bg:#f6f7fa; --card:#fff; --text:#16202e; --muted:#566277; --line:#cfd6e2; --brand:#1c4fa1; --on:#fff; --soft:#e8effb; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0e141d; --card:#172130; --text:#e8edf5; --muted:#a3afc2; --line:#354256; --brand:#8db4f5; --on:#0e141d; --soft:#20304a; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.75 "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif; }
+main { max-width:1080px; margin:0 auto; padding:16px 16px 40px; }
+header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; }
+h1 { font-size:20px; margin:0; } h2 { font-size:16px; margin:0 0 8px; color:var(--muted); }
+progress { width:100%; height:8px; margin:10px 0 16px; accent-color:var(--brand); }
+.question { font-size:20px; font-weight:600; margin:0 0 16px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.answers { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; }
+.text { flex:1; overflow-wrap:anywhere; overflow-x:auto; }
+.text p { margin:0 0 10px; } .text ul, .text ol { margin:0 0 10px; padding-inline-start:24px; }
+.text pre { direction:ltr; text-align:left; overflow-x:auto; background:var(--soft); padding:10px; border-radius:8px; }
+.flags { border-top:1px solid var(--line); margin-top:10px; padding-top:8px; display:flex; flex-wrap:wrap; gap:4px 18px; }
+.flags label { display:flex; gap:8px; align-items:center; min-height:44px; cursor:pointer; }
+input[type=checkbox] { width:20px; height:20px; accent-color:var(--brand); }
+.picks { display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); margin:18px 0; }
+button { font:inherit; min-height:48px; padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+button[aria-pressed=true] { background:var(--brand); border-color:var(--brand); color:var(--on); font-weight:600; }
+button:disabled { opacity:.5; cursor:default; }
+button:focus-visible, input:focus-visible, summary:focus-visible, .file:focus-within { outline:3px solid var(--brand); outline-offset:2px; }
+.row { display:flex; flex-wrap:wrap; gap:10px; }
+.muted { color:var(--muted); font-size:14px; }
+.file { display:inline-flex; align-items:center; min-height:48px; padding:8px 14px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+.file input { position:absolute; opacity:0; width:1px; height:1px; }
+details { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 16px; margin:14px 0; }
+summary { cursor:pointer; min-height:28px; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="count"></h1><span class="muted" id="saved" role="status"></span></header>
+  <progress id="bar" aria-label="اللي خلصته"></progress>
+
+  <details id="help">
+    <summary>إزاي تقيّم</summary>
+    <ol>
+      <li>اقرا السؤال والإجابتين للآخر.</li>
+      <li>علّم تحت كل إجابة لو فيها معلومة غلط، أو لو الكلام مش مصري طبيعي.</li>
+      <li>اختار الإجابة اللي كنت تحب توصلك. لو مش فارقة معاك، اختار «زي بعض».</li>
+    </ol>
+    <p>قيّم لوحدك، وماتسألش حد عن رأيه. الترتيب عشوائي، ومش هنقولك مين كتب إيه غير لما الكل يخلّص. تقدر توقف وتكمّل في أي وقت.</p>
+  </details>
+
+  <section id="item">
+    <p class="question" id="q" dir="auto" tabindex="-1"></p>
+    <div class="answers">
+      <article class="card" aria-labelledby="ha"><h2 id="ha">الإجابة أ</h2><div class="text" id="a" dir="auto"></div>
+        <div class="flags"><label><input type="checkbox" data-side="a" value="wrong"> فيها معلومة غلط</label>
+        <label><input type="checkbox" data-side="a" value="unnatural"> مش مصري طبيعي</label></div></article>
+      <article class="card" aria-labelledby="hb"><h2 id="hb">الإجابة ب</h2><div class="text" id="b" dir="auto"></div>
+        <div class="flags"><label><input type="checkbox" data-side="b" value="wrong"> فيها معلومة غلط</label>
+        <label><input type="checkbox" data-side="b" value="unnatural"> مش مصري طبيعي</label></div></article>
+    </div>
+    <div class="picks" role="group" aria-label="اختيارك">
+      <button type="button" data-pick="a">أ أحسن</button>
+      <button type="button" data-pick="b">ب أحسن</button>
+      <button type="button" data-pick="same">زي بعض</button>
+      <button type="button" data-pick="bad">الاتنين وحشين</button>
+    </div>
+    <div class="row">
+      <button type="button" id="next">اللي بعده</button>
+      <button type="button" id="back">اللي قبله</button>
+      <button type="button" id="skip">أول واحد ماتقيّمش</button>
+    </div>
+  </section>
+
+  <p id="done" hidden>خلّصت كل المقارنات. شكرًا ليك. نزّل الملف وابعته للي بعتلك الصفحة.</p>
+
+  <details open>
+    <summary>شغلك</summary>
+    <p class="muted">الاختيارات بتتحفظ في المتصفح ده بس. نزّل نسخة كل ما توقف، وابعت آخر نسخة لما تخلّص.</p>
+    <div class="row">
+      <button type="button" id="download">نزّل ملف التقييم</button>
+      <label class="file"><input type="file" id="load" accept=".json,application/json">افتح ملف نزّلته قبل كده</label>
+    </div>
+  </details>
+</main>
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const PICKS = ["a", "b", "same", "bad"], FLAGS = ["wrong", "unnatural"];
+const slot = "blind-test-" + DATA.page;
+let choices = {}, at = 0;
+
+/** Only what the page itself could have made: a file from anywhere else cannot break it. */
+function clean(raw) {
+  const kept = {};
+  for (const item of DATA.items) {
+    const c = raw && Object.hasOwn(raw, item.n) ? raw[item.n] : null;
+    if (!c) continue;
+    const flags = (side) => FLAGS.filter((f) => Array.isArray(c[side]) && c[side].includes(f));
+    kept[item.n] = { a: flags("a"), b: flags("b") };
+    if (PICKS.includes(c.pick)) kept[item.n].pick = c.pick;
+  }
+  return kept;
+}
+const scored = (item) => Boolean(choices[item.n] && choices[item.n].pick);
+const firstLeft = () => DATA.items.findIndex((item) => !scored(item));
+const number = (n) => n.toLocaleString("ar-EG");
+
+function save() {
+  try { localStorage.setItem(slot, JSON.stringify(choices)); $("saved").textContent = "اتحفظ"; }
+  catch { $("saved").textContent = "المتصفح ده مش بيحفظ. نزّل الملف قبل ما تقفل."; }
+}
+
+/** The few marks models write (bold, lists, headings, code), made of text nodes only. */
+function show(target, text) {
+  target.replaceChildren();
+  const inline = (parent, line) => {
+    for (const part of line.split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+      if (!part) continue;
+      const mark = part.startsWith("**") && part.length > 4 ? "strong" : part.startsWith("`") && part.length > 2 ? "code" : null;
+      if (!mark) { parent.append(part); continue; }
+      const node = document.createElement(mark);
+      node.textContent = mark === "strong" ? part.slice(2, -2) : part.slice(1, -1);
+      parent.append(node);
+    }
+  };
+  let list = null, code = null;
+  for (const line of text.split("\n")) {
+    if (line.trim().startsWith("```")) {
+      if (code) code = null;
+      else { code = document.createElement("pre"); target.append(code); list = null; }
+      continue;
+    }
+    if (code) { code.append(line + "\n"); continue; }
+    const bullet = line.match(/^\s*(?:[-*•]|(\d+|[٠-٩]+)[.)])\s+(.*)$/);
+    if (bullet) {
+      const kind = bullet[1] ? "OL" : "UL";
+      if (!list || list.tagName !== kind) { list = document.createElement(kind); target.append(list); }
+      const li = document.createElement("li");
+      if (bullet[1]) li.value = Number(bullet[1].replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+      inline(li, bullet[2]); list.append(li);
+      continue;
+    }
+    if (!line.trim()) { continue; }
+    list = null;
+    const p = document.createElement("p"), title = line.match(/^#{1,6}\s+(.*)$/);
+    inline(title ? p.appendChild(document.createElement("strong")) : p, title ? title[1] : line);
+    target.append(p);
+  }
+}
+
+function draw(focus) {
+  const item = DATA.items[at], choice = choices[item.n] || {}, done = DATA.items.filter(scored).length;
+  $("count").textContent = `مقارنة ${number(at + 1)} من ${number(DATA.items.length)}`;
+  $("bar").max = DATA.items.length; $("bar").value = done;
+  $("q").textContent = item.q;
+  show($("a"), item.a); show($("b"), item.b);
+  for (const box of document.querySelectorAll("[data-side]")) box.checked = (choice[box.dataset.side] || []).includes(box.value);
+  for (const button of document.querySelectorAll("[data-pick]")) button.setAttribute("aria-pressed", String(choice.pick === button.dataset.pick));
+  $("back").disabled = at === 0;
+  $("next").disabled = at === DATA.items.length - 1 || !scored(item);
+  $("skip").hidden = firstLeft() < 0 || firstLeft() === at;
+  $("done").hidden = firstLeft() >= 0;
+  if (focus) { $("q").focus({ preventScroll: true }); scrollTo(0, 0); }
+}
+function change(edit) {
+  const n = DATA.items[at].n;
+  choices[n] = choices[n] || { a: [], b: [] };
+  edit(choices[n]); save(); draw(false);
+}
+function go(to) { at = Math.max(0, Math.min(DATA.items.length - 1, to)); draw(true); }
+
+for (const button of document.querySelectorAll("[data-pick]")) button.onclick = () => change((c) => { c.pick = button.dataset.pick; });
+for (const box of document.querySelectorAll("[data-side]")) box.onchange = () => change((c) => {
+  c[box.dataset.side] = FLAGS.filter((f) => f === box.value ? box.checked : c[box.dataset.side].includes(f));
+});
+$("next").onclick = () => go(at + 1);
+$("back").onclick = () => go(at - 1);
+$("skip").onclick = () => go(firstLeft());
+$("download").onclick = () => {
+  const finished = Object.fromEntries(Object.entries(choices).filter(([, c]) => c.pick));
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ scorer: DATA.scorer, page: DATA.page, choices: finished })], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url; link.download = `scores-${DATA.scorer}.json`;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$("load").onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    const raw = JSON.parse(await file.text());
+    if (raw.page !== DATA.page) throw new Error("another page");
+    // The file fills in what this browser does not have; a choice made here is never replaced.
+    const fromFile = clean(raw.choices);
+    for (const [n, c] of Object.entries(fromFile)) if (!choices[n] || !choices[n].pick) choices[n] = c;
+    save(); go(firstLeft() < 0 ? 0 : firstLeft());
+    $("saved").textContent = "اتفتح الملف";
+  } catch { $("saved").textContent = "الملف ده مش بتاع الصفحة دي."; }
+};
+
+try { choices = clean(JSON.parse(localStorage.getItem(slot) || "{}")); } catch { choices = {}; }
+$("help").open = Object.keys(choices).length === 0;
+at = Math.max(0, firstLeft());
+draw(false);
+</script>
+</body>
+</html>
