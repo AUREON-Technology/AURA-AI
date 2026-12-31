@@ -109,7 +109,7 @@ class TestAsking:
 
     def test_the_command_sends_nothing_without_a_limit(self, tmp_path) -> None:
         done = subprocess.run(
-            [sys.executable, str(KIT / "blind_test.py"), "--work", str(tmp_path / "w"), "ask",
+            [sys.executable, str(KIT / "blind.py"), "--work", str(tmp_path / "w"), "ask",
              str(KIT / "questions.example.csv"), "--count", "10"], capture_output=True, text=True, encoding="utf-8")
         assert done.returncode == 0, done.stderr
         assert "Nothing was sent" in done.stdout and not (tmp_path / "w").exists()
@@ -389,21 +389,21 @@ class TestTheResult:
 
 
 def test_the_whole_way_from_the_command_line(tmp_path, monkeypatch, capsys) -> None:
-    import blind_test
+    import blind
 
     monkeypatch.setattr(ask, "_post", None)
     real = ask.ask_all
     monkeypatch.setattr(ask, "ask_all", lambda *a, **kw: real(*a, **kw, environ=KEYS, post=lambda *_: _reply()))
     work = ["--work", str(tmp_path)]
-    assert blind_test.main([*work, "ask", str(KIT / "questions.example.csv"), "--count", "10", "--max-usd", "1"]) == 0
-    assert blind_test.main([*work, "page", "mona", "omar"]) == 0
+    assert blind.main([*work, "ask", str(KIT / "questions.example.csv"), "--count", "10", "--max-usd", "1"]) == 0
+    assert blind.main([*work, "page", "mona", "omar"]) == 0
     keys = json.loads((tmp_path / "key.json").read_text(encoding="utf-8"))
     for name in ("mona", "omar"):
         scores = json.dumps(_score(keys[name], lambda *_: ("today", [])))
         (tmp_path / f"scores-{name}.json").write_text(scores, encoding="utf-8")
-    assert blind_test.main([*work, "result", *(str(tmp_path / f"scores-{n}.json") for n in ("mona", "omar"))]) == 0
+    assert blind.main([*work, "result", *(str(tmp_path / f"scores-{n}.json") for n in ("mona", "omar"))]) == 0
     assert "Stop here" in capsys.readouterr().out
-    assert blind_test.main([*work, "result", str(tmp_path / "missing.json")]) == 2
+    assert blind.main([*work, "result", str(tmp_path / "missing.json")]) == 2
 
 
 def test_the_questions_answers_and_scores_stay_out_of_the_repository() -> None:

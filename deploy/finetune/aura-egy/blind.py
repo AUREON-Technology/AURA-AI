@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The blind test, one step at a time. README.md says who does what.
 
-    python blind_test.py check  questions.csv
-    python blind_test.py ask    questions.csv            # says what it can cost; sends nothing
-    python blind_test.py ask    questions.csv --max-usd 5
-    python blind_test.py page   mona omar
-    python blind_test.py result scores-mona.json scores-omar.json
+    python blind.py check  questions.csv
+    python blind.py ask    questions.csv            # says what it can cost; sends nothing
+    python blind.py ask    questions.csv --max-usd 5
+    python blind.py page   mona omar
+    python blind.py result scores-mona.json scores-omar.json
 
 Python 3.10 or newer and nothing else. Everything it makes goes to the folder work/ (--work changes it).
 """

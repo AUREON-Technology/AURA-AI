@@ -28,7 +28,7 @@ Copy `questions.example.csv` to `questions.csv` and fill it in Excel or Google S
 - Keep the file private. The same questions are the locked exam for any training later, and this repository is public. Git ignores every `.csv` in this folder except the example.
 
 ```bash
-python blind_test.py check questions.csv
+python blind.py check questions.csv
 ```
 
 It lists everything to fix: a wrong kind, a near copy, a phone number, too few authors.
@@ -38,7 +38,7 @@ It lists everything to fix: a wrong kind, a near copy, a phone number, too few a
 This says the most it can cost and sends nothing:
 
 ```bash
-python blind_test.py ask questions.csv
+python blind.py ask questions.csv
 ```
 
 To send, use your own keys and a limit in dollars. It refuses to start when the worst case is over the limit, and stops when the limit is reached. At the prices of 2026-12-30 the worst case for 300 questions is under $5, and about $1.20 is likely.
@@ -46,7 +46,7 @@ To send, use your own keys and a limit in dollars. It refuses to start when the 
 ```bash
 export BLIND_TEST_GROQ_KEY=...
 export BLIND_TEST_OPENROUTER_KEY=...
-python blind_test.py ask questions.csv --max-usd 5
+python blind.py ask questions.csv --max-usd 5
 ```
 
 - Try it first with a file of 10 questions, `--count 10`, `--work trial` and `--max-usd 0.20`.
@@ -59,7 +59,7 @@ All four get the same words AURA itself sends for an Arabic reply (`system_promp
 ## 3. Score
 
 ```bash
-python blind_test.py page mona omar
+python blind.py page mona omar
 ```
 
 One page for each person, `work/scoring-mona.html`. It opens in any browser, works without internet and is in Arabic. Each person scores alone, 900 comparisons, stopping whenever they like. The last button downloads `scores-mona.json`, which they send back.
@@ -69,7 +69,7 @@ Keep `work/key.json` and `work/answers.jsonl` away from the scorers: they say wh
 ## 4. The result
 
 ```bash
-python blind_test.py result scores-mona.json scores-omar.json
+python blind.py result scores-mona.json scores-omar.json
 ```
 
 It writes `work/result.md`, by rules set before the test:
