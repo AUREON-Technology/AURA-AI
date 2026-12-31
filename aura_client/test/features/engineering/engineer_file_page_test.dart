@@ -492,6 +492,83 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pumpList(tester, const ChangedFiles(files: [], workspaceState: 'asleep'));
       expect(find.byKey(const Key('changed-files-asleep')), findsOneWidget);
+      expect(find.byKey(const Key('changed-files-wake')), findsNothing, reason: 'an older server names no workspace');
+      await tester.pumpWidget(const SizedBox());
+      await pumpList(tester, const ChangedFiles(files: [], workspaceState: 'no_workspace'));
+      expect(find.byKey(const Key('changed-files-none')), findsOneWidget);
+    });
+
+    for (final code in ['en', 'ar']) {
+      testWidgets('the list kept from the last message shows while the workspace sleeps, in $code', (tester) async {
+        final at = DateTime.now().subtract(const Duration(minutes: 1));
+        final opened = await pumpList(
+          tester,
+          ChangedFiles(
+            files: const [ChangedFile(path: 'src/a.js', state: 'uncommitted', added: 3, removed: 1)],
+            workspaceState: 'asleep',
+            workspaceId: 'w1',
+            savedAt: at,
+            keptUntil: at.add(const Duration(days: 3)),
+          ),
+          locale: code,
+          width: 320,
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('changed-files-asleep')), findsNothing);
+        expect(find.byKey(const Key('changed-files-saved')), findsOneWidget);
+        expect(find.text(_l(code).engineerChangedFilesKept(3)), findsOneWidget);
+        expect(find.byKey(const Key('changed-files-draft')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('changed-file-src/a.js')));
+        await tester.pumpAndSettle();
+        expect(opened, hasLength(1));
+      });
+    }
+
+    testWidgets('a kept list that is all pushed has nothing to lose, and an empty one says so', (tester) async {
+      final at = DateTime.now();
+      await pumpList(tester, ChangedFiles(
+        files: const [ChangedFile(path: 'src/a.js', state: 'pushed', added: 3, removed: 1)],
+        workspaceState: 'asleep', savedAt: at, keptUntil: at.add(const Duration(days: 3)),
+      ));
+      expect(find.byKey(const Key('changed-files-kept')), findsNothing);
+      expect(find.byKey(const Key('changed-files-draft')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await pumpList(tester, ChangedFiles(files: const [], workspaceState: 'asleep', savedAt: at));
+      expect(find.byKey(const Key('changed-files-none')), findsOneWidget);
+    });
+
+    testWidgets('with nothing kept, one press wakes the workspace and shows the files', (tester) async {
+      final asked = <String>[];
+      final client = MockClient((request) async {
+        asked.add('${request.method} ${request.url.path}');
+        if (request.url.path.endsWith('/start')) {
+          return http.Response(jsonEncode({'workspace': {
+              'id': 'w1', 'repo': 'acme/api', 'status': 'hot', 'created_at': '2026-12-30T10:00:00Z',
+              'last_active_at': '2026-12-31T10:00:00Z', 'expires_at': '2027-01-03T10:00:00Z',
+            }, 'changed': true}), 200);
+        }
+        final awake = asked.any((a) => a.endsWith('/start'));
+        return http.Response(jsonEncode({
+          'workspace': {'state': awake ? 'ready' : 'asleep', 'id': 'w1'},
+          'files': [if (awake) {'path': 'src/a.js', 'state': 'uncommitted', 'added': 3, 'removed': 1}],
+        }), 200);
+      });
+      await tester.pumpWidget(ProviderScope(
+        retry: (_, _) => null,
+        overrides: [auraApiClientProvider.overrideWith((ref) => _DirectApi(ref, client))],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: EngineerChangedFilesPage(sessionId: 's1'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(_l('en').engineerChangedFilesAsleepText), findsOneWidget);
+      expect(asked.where((a) => a.startsWith('POST')), isEmpty, reason: 'sandbox time is the person\'s to spend');
+      await tester.tap(find.byKey(const Key('changed-files-wake')));
+      await tester.pumpAndSettle();
+      expect(asked, contains('POST /api/v3/engineering/workspaces/w1/start'));
+      expect(find.byKey(const Key('changed-file-src/a.js')), findsOneWidget);
     });
 
     for (final code in ['en', 'ar']) {

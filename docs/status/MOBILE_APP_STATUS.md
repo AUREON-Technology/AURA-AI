@@ -8,7 +8,22 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-30** (the commit card; sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-31** (Changed files while the workspace sleeps, and clearer steps in a Code session; the commit card; sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2026-12-31 (Changed files and clearer steps in a Code session, branch `claude/changed-files-saved`, draft PR)
+
+Plan [`cloud-edits-and-changed-files_plan.md`](../plans/cloud-edits-and-changed-files_plan.md), draft 2. BUILT, TESTED locally with widget tests in English and Arabic, not run on a phone. It needs the server
+part of the same branch; against an older server every screen works as before, apart from the Wake button, which needs the
+workspace's id.
+
+- **Changed files** shows the list kept from the last message when the workspace sleeps, with its time, how long it is
+  kept and a "Draft pull request" button. A session with nothing kept gets "Wake it and show the files"; nothing wakes by itself.
+- **Steps:** "Approved" once the work went on, "Not started" for a step whose earlier one failed, and one plain sentence
+  for a failed step with the tool's own words behind "Details".
+- **Header:** "Waking the workspace…" and "Has a question".
+- **The change isn't done** is its own card, with "Try again", when a turn gave up and changed no file.
+
+Tests: `test/features/engineering/engineer_file_page_test.dart`, `cloud_session_conversation_test.dart`.
 
 ## Update 2026-12-30 (simpler app screens, step 7: real reminders, branch `claude/simpler-app-7-reminders`, draft PR)
 

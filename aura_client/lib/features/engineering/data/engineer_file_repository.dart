@@ -66,7 +66,11 @@ class EngineerFile {
     this.undoable = false,
     this.state,
     this.workspaceState,
+    this.saved = false,
   });
+
+  /// Kept from the session's last message, not read just now: the change is there, the whole file is not.
+  final bool saved;
 
   final String path;
   final String diff;
@@ -117,12 +121,27 @@ class ChangedFile {
 }
 
 class ChangedFiles {
-  const ChangedFiles({required this.files, this.workspaceState = 'ready', this.truncated = false});
+  const ChangedFiles({
+    required this.files,
+    this.workspaceState = 'ready',
+    this.workspaceId,
+    this.truncated = false,
+    this.savedAt,
+    this.keptUntil,
+  });
 
   final List<ChangedFile> files;
 
-  /// `ready`, `asleep` or `no_workspace`; the last two list nothing.
+  /// `ready`, `asleep` or `no_workspace`. An asleep one lists what was kept from the last message, and
+  /// nothing for a session from before that was kept.
   final String workspaceState;
+
+  /// The workspace to wake, when there is one.
+  final String? workspaceId;
+
+  /// When the list was kept and until when, when it was not read just now.
+  final DateTime? savedAt;
+  final DateTime? keptUntil;
   final bool truncated;
 }
 
@@ -177,6 +196,7 @@ class EngineerFileRepository {
           undoable: file['undoable'] == true,
           state: file['state']?.toString(),
           workspaceState: workspaceState,
+          saved: json['saved'] is Map,
         );
       case EngineerFileSource.ide:
         final json = await _api.json(
@@ -196,13 +216,22 @@ class EngineerFileRepository {
 
   /// The files a cloud session changed (`GET /cloud/sessions/{id}/files`).
   Future<ChangedFiles> cloudChangedFiles(String sessionId) async {
-    final json = await _api.json(method: 'GET', path: '/api/v3/cloud/sessions/${_e(sessionId)}/files');
+    final json = await _api.json(
+      method: 'GET',
+      path: '/api/v3/cloud/sessions/${_e(sessionId)}/files',
+      // A workspace that was just woken takes about half a minute to answer.
+      timeout: const Duration(seconds: 90),
+    );
     final rows = json['files'];
     final workspace = json['workspace'];
+    final saved = json['saved'];
     return ChangedFiles(
       files: [if (rows is List) for (final r in rows) ?ChangedFile.tryParse(r)],
       workspaceState: workspace is Map ? workspace['state']?.toString() ?? 'ready' : 'ready',
+      workspaceId: workspace is Map ? workspace['id']?.toString() : null,
       truncated: json['truncated'] == true,
+      savedAt: saved is Map ? DateTime.tryParse(saved['at']?.toString() ?? '') : null,
+      keptUntil: saved is Map ? DateTime.tryParse(saved['kept_until']?.toString() ?? '') : null,
     );
   }
 

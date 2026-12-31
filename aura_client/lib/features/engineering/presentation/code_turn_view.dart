@@ -109,9 +109,15 @@ class CodeReplyView extends ConsumerWidget {
     this.onReview,
     this.onDraftPullRequest,
     this.onStopPart,
+    this.awaitingApproval = true,
+    this.approved = false,
   });
 
   final String text;
+
+  /// Whether the steps held for the person's OK can still get it, and whether they did.
+  final bool awaitingApproval;
+  final bool approved;
 
   /// The turn's own steps, and the parts of it that other agents do ([AgentsCard]).
   final List<TurnStep> steps;
@@ -155,6 +161,9 @@ class CodeReplyView extends ConsumerWidget {
               steps: own,
               live: live,
               showCount: true,
+              plain: true,
+              awaitingApproval: awaitingApproval,
+              approved: approved,
               mode: mode,
               onModeChanged: ref.read(stepViewModeProvider.notifier).choose,
             ),

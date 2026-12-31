@@ -746,13 +746,24 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
 
   /// The session's status for its header: `done` (or `failed`, for want of allowance), but `stopped_early` while the last reply left work
   /// undone. The server's word stays as it is everywhere else.
-  static String? _headerStatus(String? status, List<_Line> shown) =>
-      (status == 'done' || status == 'failed') && shown.where((l) => !l.mine).lastOrNull?.stoppedEarly != null ? 'stopped_early' : status;
+  static String? _headerStatus(String? status, List<_Line> shown) {
+    final last = shown.lastOrNull;
+    if (last == null || last.mine) return status;
+    if (status == 'running' && last.steps.any((s) => s.stepId == 'waking' && s.status == 'running')) return 'waking';
+    if ((status == 'done' || status == 'failed') && last.stoppedEarly != null) return 'stopped_early';
+    if (status == 'done' && !last.withheld && _question.hasMatch(last.text.trimRight())) return 'question';
+    return status;
+  }
+
+  /// A reply whose last words ask something, also inside bold or quotes.
+  static final _question = RegExp(r'[?؟][*_"”)\s]*$');
 
   String _statusText(String status) {
     final l10n = context.l10n;
     return switch (status) {
       'stopped_early' => l10n.engineerStatusStoppedEarly,
+      'waking' => l10n.codeStatusWaking,
+      'question' => l10n.codeStatusQuestion,
       'running' => l10n.engineerCloudStatusRunning,
       'waiting_approval' => l10n.engineerCloudStatusWaitingApproval,
       'done' => l10n.engineerCloudStatusDone,
@@ -766,7 +777,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
   /// clean end red. The word beside it carries the meaning.
   static Color _statusColor(AuraPalette palette, String status) => switch (status) {
         'done' => palette.success,
-        'running' => palette.brandOnSurfaceText,
+        'running' || 'waking' || 'question' => palette.brandOnSurfaceText,
         'waiting_approval' || 'stopped_early' => palette.warning,
         'stopped' || 'expired' => palette.textSecondary,
         _ => palette.danger,
@@ -885,7 +896,7 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
                           padding: const EdgeInsets.only(bottom: AuraSpacing.md),
                           child: line.mine
                               ? CodeMessageBubble(text: line.text)
-                              : _reply(line, last: identical(line, shown.last), waiting: status == 'waiting_approval'),
+                              : _reply(line, approved: _wentOn(line, shown), last: identical(line, shown.last), waiting: status == 'waiting_approval'),
                         ),
                       if (_rejoined && _running)
                         Padding(
@@ -966,7 +977,15 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
     );
   }
 
-  Widget _reply(_Line line, {required bool last, required bool waiting}) {
+  /// Whether the person approved what [line] was held for: the work then went on in a reply of its own, with
+  /// no message of theirs before it.
+  static bool _wentOn(_Line line, List<_Line> shown) {
+    if (line.status != 'waiting_approval') return false;
+    final next = shown.indexOf(line) + 1;
+    return next < shown.length && !shown[next].mine;
+  }
+
+  Widget _reply(_Line line, {required bool last, required bool waiting, required bool approved}) {
     final l10n = context.l10n;
     final live = _running && line.runId == _runId;
     // The card under such a reply says it in the person's words, and when to come back.
@@ -990,6 +1009,8 @@ class _CloudSessionPageState extends ConsumerState<CloudSessionPage> with Widget
                   final other => text.isEmpty ? _statusText(other!) : null,
                 },
           steered: line.steered,
+          awaitingApproval: live || (last && waiting),
+          approved: approved,
           onReview: () =>
               unawaited(context.push('/engineer-cloud-files/${Uri.encodeComponent(widget.sessionId)}')),
           onDraftPullRequest: last && !_running && !_starting && !waiting

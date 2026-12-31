@@ -192,7 +192,7 @@ def copy_step_frame(status: str, language: str | None, elapsed_ms: float = 0.0) 
 _WAKING_WORDS = {
     "en": ("Waking the workspace", "The workspace is awake", "Could not wake the workspace",
            "It takes about half a minute."),
-    "ar": ("بيصحّي مساحة العمل", "مساحة العمل صحيت", "مقدرش يصحّي مساحة العمل", "بتاخد حوالي نص دقيقة."),
+    "ar": ("بنصحّي مساحة العمل", "مساحة العمل صحيت", "مقدرناش نصحّي مساحة العمل", "بتاخد حوالي نص دقيقة."),
 }
 
 

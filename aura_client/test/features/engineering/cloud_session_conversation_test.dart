@@ -574,6 +574,111 @@ void main() {
     });
   });
 
+  group('what a step and the header say', () {
+    const held = {
+      'step_id': 's3', 'tool': 'run_command', 'status': 'blocked', 'title': 'Running git push',
+      'outcome': 'awaiting_approval', 'command': 'git push',
+      'detail': "This action requires the user's explicit confirmation.",
+    };
+    Map<String, dynamic> failed(String detail, {String? kind, String tool = 'edit_file'}) =>
+        {'step_id': 'f1', 'tool': tool, 'status': 'failed', 'title': 'Editing a.cs', 'detail': detail, 'error_kind': ?kind};
+    Map<String, dynamic> reply(String run, String text, Map<String, dynamic> more) =>
+        {'id': '$run:reply', 'kind': 'reply', 'run_id': run, 'text': text, 'status': 'done', 'steps': <Object>[], ...more};
+
+    for (final (code, l) in [('en', _en), ('ar', _ar)]) {
+      testWidgets('a step says Approved once the work went on, and waits only while it does, in $code', (tester) async {
+        final first = _turn('r1', 'Push it', 'I need your OK.', more: {'status': 'waiting_approval', 'steps': [held]});
+        await open(tester, session(status: 'waiting_approval', events: first), locale: code);
+        expect(find.text(l.codeStepApproved), findsNothing);
+        expect(find.text(l.chatStepWaitingForOk), findsWidgets);
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, session(events: [...first, reply('r2', 'Pushed.', {})]), locale: code);
+        expect(find.text(l.codeStepApproved), findsOneWidget);
+        expect(find.text(l.chatStepWaitingForOk), findsNothing);
+        // Asked for something else instead: neither approved nor waiting.
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, session(events: [...first, ..._turn('r2', 'Leave it', 'Fine.')]), locale: code);
+        expect(find.text(l.codeStepApproved), findsNothing);
+        expect(find.text(l.chatStepWaitingForOk), findsNothing);
+      });
+
+      testWidgets('a failed edit is one plain sentence, with the tool\'s words behind Details, in $code', (tester) async {
+        const raw = "expected exactly one occurrence of 'old_text', found 0";
+        await open(tester, session(events: _turn('r1', 'Fix it', 'Not done.', more: {
+          'steps': [failed(raw), {'step_id': 'f2', 'tool': 'run_command', 'status': 'blocked', 'title': 'Running tests', 'detail': 'upstream_failed: f1'}],
+          'stopped_early': 'unfinished',
+        })), locale: code, size: const Size(320, 900));
+        expect(tester.takeException(), isNull);
+        expect(find.text(l.codeStepFailedTextMissing), findsOneWidget);
+        expect(find.text(l.codeStepNotStarted), findsOneWidget);
+        expect(find.textContaining('old_text'), findsNothing);
+        expect(find.textContaining('upstream_failed'), findsNothing);
+        await tester.ensureVisible(find.byKey(const Key('step-problem-details')));
+        await tester.tap(find.byKey(const Key('step-problem-details')));
+        await tester.pumpAndSettle();
+        expect(find.text(raw), findsOneWidget);
+        // Nothing changed: said as such, and asked for again with one press.
+        expect(find.text(l.codeStoppedEarlyNotDone), findsOneWidget);
+        expect(find.text(l.codeStoppedEarlyNothingChanged(1)), findsOneWidget);
+        await tester.ensureVisible(find.text(l.codeTryAgain));
+        await tester.tap(find.text(l.codeTryAgain));
+        await settle(tester);
+        expect(runs.started, [l.codeTryAgainMessage]);
+        runs.send([], status: 'done');
+        await settle(tester);
+      });
+
+      testWidgets('the header says a reply asks something, in $code', (tester) async {
+        await open(tester, session(events: _turn('r1', 'Fix it', 'Which file do you mean**?**')), locale: code);
+        expect(find.text(l.codeStatusQuestion), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, session(events: _turn('r1', 'صلّحها', 'تقصد أنهي ملف؟')), locale: code);
+        expect(find.text(l.codeStatusQuestion), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, session(events: _turn('r1', 'Fix it', 'Why? A typo. Fixed.')), locale: code);
+        expect(find.text(l.codeStatusQuestion), findsNothing);
+      });
+
+      testWidgets('the header says the workspace is waking, until it is, in $code', (tester) async {
+        await open(tester, session(events: _turn('r1', 'x', 'y'), running: 'r2'), locale: code);
+        runs.send([('step', {'step_id': 'waking', 'kind': 'workspace', 'status': 'running', 'title': 'Waking the workspace'})]);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text(l.codeStatusWaking), findsOneWidget);
+        runs.send([('step', {'step_id': 'waking', 'kind': 'workspace', 'status': 'succeeded', 'title': 'The workspace is awake'})]);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(find.text(l.codeStatusWaking), findsNothing);
+        runs.send([], status: 'done');
+        await settle(tester);
+      });
+    }
+
+    testWidgets('each reason a step fails for has its own sentence', (tester) async {
+      for (final (step, words) in [
+        (failed('expected exactly one occurrence of the text, found 3'), _en.codeStepFailedTextTwice),
+        (failed('no single file', kind: 'unresolved_argument'), _en.codeStepFailedNoSingleFile),
+        (failed('stopped', kind: 'timeout'), _en.codeStepFailedTime),
+        (failed('No such file: a.cs', kind: 'tool_error'), _en.codeStepFailedNoFile),
+        (failed('boom', kind: 'tool_error'), _en.codeStepFailedOther),
+      ]) {
+        await open(tester, session(events: _turn('r1', 'x', 'y', more: {'steps': [step]})));
+        expect(find.text(words), findsOneWidget, reason: step.toString());
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('work left behind by a turn that did change files keeps its own card', (tester) async {
+      await open(tester, session(events: _turn('r1', 'x', 'y', more: {
+        'steps': [_editStep, failed('boom')], 'stopped_early': 'unfinished',
+      })));
+      expect(find.text(_en.codeStoppedEarlyNotDone), findsNothing);
+      expect(find.text(_en.codeStoppedEarlyUnfinished), findsOneWidget);
+    });
+  });
+
   testWidgets('reads right to left in Arabic on a narrow phone, with paths left to right', (tester) async {
     await open(tester, session(events: _turn('r1', 'ضيف تقسيم', 'خلصت.', more: {'steps': [_editStep, _testStep]}), running: 'r2'),
         locale: 'ar', size: const Size(360, 740));

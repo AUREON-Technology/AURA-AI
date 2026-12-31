@@ -7304,10 +7304,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This session hasn\'t changed any files.';
 
   @override
-  String get engineerChangedFilesAsleep =>
-      'The workspace is asleep, so its files can\'t be listed now.';
-
-  @override
   String get engineerFileStateUncommitted => 'Not committed';
 
   @override
@@ -11731,4 +11727,97 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get hostdCodeFolderChanged =>
       'The folder has changed since you were asked, so nothing was committed or pushed.';
+
+  @override
+  String get codeStatusWaking => 'Waking the workspace…';
+
+  @override
+  String get codeStatusQuestion => 'Has a question';
+
+  @override
+  String get codeStepApproved => 'Approved';
+
+  @override
+  String get codeStepNotStarted => 'Not started';
+
+  @override
+  String get codeStepDetails => 'Details';
+
+  @override
+  String get codeStepHideDetails => 'Hide details';
+
+  @override
+  String get codeStepFailedTextMissing =>
+      'The text to replace isn\'t in this file.';
+
+  @override
+  String get codeStepFailedTextTwice =>
+      'The text to replace is in this file more than once.';
+
+  @override
+  String get codeStepFailedNoFile => 'There is no file with this name.';
+
+  @override
+  String get codeStepFailedNoSingleFile =>
+      'The step before it didn\'t find one file to use.';
+
+  @override
+  String get codeStepFailedTime => 'It ran out of time.';
+
+  @override
+  String get codeStepFailedCommand => 'The command ended with an error.';
+
+  @override
+  String get codeStepFailedOther => 'This step didn\'t work.';
+
+  @override
+  String get codeStoppedEarlyNotDone => 'The change isn\'t done';
+
+  @override
+  String codeStoppedEarlyNothingChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count steps failed, and no code was changed.',
+      one: 'One step failed, and no code was changed.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeTryAgain => 'Try again';
+
+  @override
+  String get codeTryAgainMessage =>
+      'Try the change again. Read the files first, and ask me if something is unclear.';
+
+  @override
+  String engineerChangedFilesSaved(String time) {
+    return 'Saved when your last message ended, at $time';
+  }
+
+  @override
+  String engineerChangedFilesKept(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Kept for $days days. Open a pull request to keep it for good.',
+      one: 'Kept for 1 day. Open a pull request to keep it for good.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesAsleepTitle => 'The workspace is asleep';
+
+  @override
+  String get engineerChangedFilesAsleepText =>
+      'Your changes are saved. Waking it takes about half a minute and uses sandbox time.';
+
+  @override
+  String get engineerChangedFilesWake => 'Wake it and show the files';
+
+  @override
+  String get engineerFileFullSaved =>
+      'Only the changes are kept while the workspace is asleep. Ask AURA to open the file to see all of it.';
 }

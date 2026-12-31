@@ -786,3 +786,14 @@ def test_a_stored_list_this_code_cannot_read_is_no_list() -> None:
     from aura_core.domain.saved_changes import SavedChanges
 
     assert SavedChanges.from_mapping({"files": []}) is None and SavedChanges.from_mapping({}) is None
+
+
+def test_waking_is_a_step_in_the_language_of_the_turn() -> None:
+    from aura_core.domain.folder import waking_step_frame
+
+    running = waking_step_frame("running", "ar")
+    assert (running["step_id"], running["kind"], running["status"]) == ("waking", "workspace", "running")
+    assert running["description"] == "بنصحّي مساحة العمل" and running["detail"]
+    awake = waking_step_frame("succeeded", None, 31_000.4)
+    assert awake["description"] == "The workspace is awake" and awake["detail"] == "" and awake["elapsed_ms"] == 31_000.4
+    assert waking_step_frame("failed", "en")["description"] == "Could not wake the workspace"
