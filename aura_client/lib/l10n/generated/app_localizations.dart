@@ -12055,12 +12055,6 @@ abstract class AppLocalizations {
   /// Phone Engineer tab (WP-06)
   ///
   /// In en, this message translates to:
-  /// **'The workspace is asleep, so its files can\'t be listed now.'**
-  String get engineerChangedFilesAsleep;
-
-  /// Phone Engineer tab (WP-06)
-  ///
-  /// In en, this message translates to:
   /// **'Not committed'**
   String get engineerFileStateUncommitted;
 
@@ -19113,6 +19107,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The folder has changed since you were asked, so nothing was committed or pushed.'**
   String get hostdCodeFolderChanged;
+
+  /// Cloud session header: the workspace is starting
+  ///
+  /// In en, this message translates to:
+  /// **'Waking the workspace…'**
+  String get codeStatusWaking;
+
+  /// Cloud session header: the last reply ended by asking the person something
+  ///
+  /// In en, this message translates to:
+  /// **'Has a question'**
+  String get codeStatusQuestion;
+
+  /// A step in a Code session the person said OK to; the work went on in the next reply
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get codeStepApproved;
+
+  /// A step that did not run because one before it failed
+  ///
+  /// In en, this message translates to:
+  /// **'Not started'**
+  String get codeStepNotStarted;
+
+  /// Under a failed step: opens what the tool itself said
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get codeStepDetails;
+
+  /// Under a failed step: closes what the tool itself said
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details'**
+  String get codeStepHideDetails;
+
+  /// Why an edit did not work
+  ///
+  /// In en, this message translates to:
+  /// **'The text to replace isn\'t in this file.'**
+  String get codeStepFailedTextMissing;
+
+  /// Why an edit did not work
+  ///
+  /// In en, this message translates to:
+  /// **'The text to replace is in this file more than once.'**
+  String get codeStepFailedTextTwice;
+
+  /// Why a file step did not work
+  ///
+  /// In en, this message translates to:
+  /// **'There is no file with this name.'**
+  String get codeStepFailedNoFile;
+
+  /// Why a step that needed an earlier step's file did not run
+  ///
+  /// In en, this message translates to:
+  /// **'The step before it didn\'t find one file to use.'**
+  String get codeStepFailedNoSingleFile;
+
+  /// Why a step did not work
+  ///
+  /// In en, this message translates to:
+  /// **'It ran out of time.'**
+  String get codeStepFailedTime;
+
+  /// Why a command step did not work
+  ///
+  /// In en, this message translates to:
+  /// **'The command ended with an error.'**
+  String get codeStepFailedCommand;
+
+  /// Why a step did not work, when there is no closer reason
+  ///
+  /// In en, this message translates to:
+  /// **'This step didn\'t work.'**
+  String get codeStepFailedOther;
+
+  /// Title of the card under a turn that changed no file and gave up
+  ///
+  /// In en, this message translates to:
+  /// **'The change isn\'t done'**
+  String get codeStoppedEarlyNotDone;
+
+  /// The same card: what happened
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One step failed, and no code was changed.} other{{count} steps failed, and no code was changed.}}'**
+  String codeStoppedEarlyNothingChanged(int count);
+
+  /// The same card: button that asks for the change again
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get codeTryAgain;
+
+  /// The message the Try again button sends
+  ///
+  /// In en, this message translates to:
+  /// **'Try the change again. Read the files first, and ask me if something is unclear.'**
+  String get codeTryAgainMessage;
+
+  /// Changed files: the list is the one kept from the last message
+  ///
+  /// In en, this message translates to:
+  /// **'Saved when your last message ended, at {time}'**
+  String engineerChangedFilesSaved(String time);
+
+  /// Changed files: how long the server keeps an unpushed change
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{Kept for 1 day. Open a pull request to keep it for good.} other{Kept for {days} days. Open a pull request to keep it for good.}}'**
+  String engineerChangedFilesKept(int days);
+
+  /// Changed files of a session from before the list was kept
+  ///
+  /// In en, this message translates to:
+  /// **'The workspace is asleep'**
+  String get engineerChangedFilesAsleepTitle;
+
+  /// The same card
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes are saved. Waking it takes about half a minute and uses sandbox time.'**
+  String get engineerChangedFilesAsleepText;
+
+  /// The same card: button that starts the workspace
+  ///
+  /// In en, this message translates to:
+  /// **'Wake it and show the files'**
+  String get engineerChangedFilesWake;
+
+  /// Full file tab: the workspace sleeps and only the diff was kept
+  ///
+  /// In en, this message translates to:
+  /// **'Only the changes are kept while the workspace is asleep. Ask AURA to open the file to see all of it.'**
+  String get engineerFileFullSaved;
 }
 
 class _AppLocalizationsDelegate

@@ -45,6 +45,7 @@ from ..domain.workspace_changes import (
 
 __all__ = [
     "ChangeSet", "FileView", "locate_checkout", "list_changes", "view_file", "undo_file", "UndoRefused",
+    "read_diffs",
 ]
 
 _TIMEOUT_S = 30.0
@@ -425,6 +426,51 @@ async def view_file(runner: Any, handle: Any, changes: ChangeSet, path: str) -> 
         content=None if kind == "missing" else new_text, truncated=diff_cut,
         withheld="deleted" if kind == "missing" else None,
     )
+
+
+#: Many files' diffs in one round trip: ``path\0diff\0`` each. git prints no NUL in a diff: a file that
+#: holds one is "binary" to it.
+_DIFFS = _G + r"""
+cd "$1" || exit 2
+base=$2; cap=$3
+shift 3
+for f in "$@"; do
+  printf '%s\0' "$f"
+  if g ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || g cat-file -e "$base:$f" 2>/dev/null; then
+    g diff --no-color --no-ext-diff --no-textconv --no-renames "$base" -- "$f" | head -c "$cap"
+  elif [ -f "$f" ] && [ ! -L "$f" ]; then
+    git --no-pager diff --no-color --no-ext-diff --no-textconv --no-index -- /dev/null "$f" | head -c "$cap"
+  fi
+  printf '\0'
+done
+"""
+
+
+async def read_diffs(
+    runner: Any, handle: Any, changes: ChangeSet, *, max_chars: int,
+) -> dict[str, tuple[str | None, str | None]]:
+    """``path -> (diff, withheld)`` for every listed file that may be shown. Never asks for a secret file."""
+    wanted = [f for f in changes.files if not f.secret and not f.symlink and not f.binary]
+    out: dict[str, tuple[str | None, str | None]] = {
+        f.path: (None, "symlink" if f.symlink else "binary") for f in changes.files if f.symlink or f.binary}
+    for i in range(0, len(wanted), 40):
+        part = [f.path for f in wanted[i:i + 40]]
+        got = await _sh(runner, handle, _DIFFS, changes.checkout, changes.base, str(max_chars * 4 + 1), *part)
+        tokens = got.stdout.split("\0")
+        if _RUNNER_CUT in (got.stderr or ""):
+            continue  # which part was cut is not known: the files stay listed without a diff
+        for path, text in zip(tokens[0::2], tokens[1::2]):
+            path = path.lstrip("\n")
+            if path not in part:
+                continue
+            start = 0 if text.startswith("--- ") else text.find("\n--- ") + 1
+            if len(text) > max_chars:
+                out[path] = (None, "too_large")
+            elif start or text.startswith("--- "):
+                out[path] = (text[start:], None)
+            else:
+                out[path] = ("", "binary" if "Binary files" in text else None)
+    return out
 
 
 # -- undo ------------------------------------------------------------------------------------

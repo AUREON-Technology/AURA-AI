@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:aura_client/core/ai/engineer/engineer_workspaces.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/locale/text_direction.dart';
 import 'package:aura_client/core/network/aura_failure.dart';
@@ -283,7 +284,10 @@ class EngineerFilePage extends ConsumerWidget {
             ],
           );
         }
-        if (file.workspaceState != null && file.workspaceState != 'ready') {
+        if (file.saved && file.withheld == null) {
+          return words(l10n.engineerFileFullSaved, const Key('full-saved'));
+        }
+        if (file.workspaceState != null && file.workspaceState != 'ready' && !file.saved) {
           return words(l10n.engineerFileFullAsleep, const Key('full-asleep'));
         }
         final reason = switch (file.withheld) {
@@ -414,8 +418,12 @@ class EngineerChangedFilesPage extends ConsumerWidget {
           onRetry: () => ref.invalidate(cloudChangedFilesProvider(sessionId)),
         ),
         data: (list) {
-          if (list.workspaceState != 'ready') {
-            return Center(child: Padding(padding: const EdgeInsets.all(AuraSpacing.xl), child: Text(l10n.engineerChangedFilesAsleep, key: const Key('changed-files-asleep'))));
+          final saved = list.savedAt;
+          if (list.workspaceState != 'ready' && saved == null) {
+            // A session with no workspace has changed nothing.
+            return list.workspaceState == 'asleep'
+                ? _AsleepCard(sessionId: sessionId, workspaceId: list.workspaceId)
+                : Center(child: Padding(padding: const EdgeInsets.all(AuraSpacing.xl), child: Text(l10n.engineerChangedFilesNone, key: const Key('changed-files-none'))));
           }
           if (list.files.isEmpty) {
             return Center(child: Padding(padding: const EdgeInsets.all(AuraSpacing.xl), child: Text(l10n.engineerChangedFilesNone, key: const Key('changed-files-none'))));
@@ -424,6 +432,15 @@ class EngineerChangedFilesPage extends ConsumerWidget {
             key: const Key('changed-files'),
             padding: const EdgeInsets.all(AuraSpacing.md),
             children: [
+              if (saved != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AuraSpacing.md),
+                  child: Text(
+                    l10n.engineerChangedFilesSaved(_moment(context, saved)),
+                    key: const Key('changed-files-saved'),
+                    style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                  ),
+                ),
               ChangedFileTree(
                 files: list.files,
                 truncated: list.truncated,
@@ -439,10 +456,120 @@ class EngineerChangedFilesPage extends ConsumerWidget {
                   extra: EngineerFileTarget.cloud(sessionId, path: f.path, added: f.added, removed: f.removed),
                 )),
               ),
+              // A pushed change is in the repository for good; one that is not lasts as long as the workspace.
+              if (saved != null && list.files.any((f) => f.state != 'pushed')) ...[
+                const SizedBox(height: AuraSpacing.md),
+                AuraButton(
+                  key: const Key('changed-files-draft'),
+                  label: l10n.codeDraftPullRequest,
+                  variant: AuraButtonVariant.secondary,
+                  onPressed: () => unawaited(context.push(
+                    '/engineer-cloud-session/${Uri.encodeComponent(sessionId)}',
+                    extra: CloudSessionStart(message: l10n.codeDraftPullRequestMessage, send: true),
+                  )),
+                ),
+                if (_daysLeft(list.keptUntil) case final days?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AuraSpacing.md),
+                    child: Text(
+                      l10n.engineerChangedFilesKept(days),
+                      key: const Key('changed-files-kept'),
+                      style: TextStyle(fontSize: 13, color: palette.textSecondary),
+                    ),
+                  ),
+              ],
             ],
           );
         },
       ),
+    );
+  }
+}
+
+/// Whole days until [until], the one it is now in counted; null when it is past or not known.
+int? _daysLeft(DateTime? until) {
+  if (until == null) return null;
+  final left = until.difference(DateTime.now());
+  return left.isNegative ? null : (left.inMinutes / Duration.minutesPerDay).ceil().clamp(1, 365);
+}
+
+/// The time, with the day in front when it was not today.
+String _moment(BuildContext context, DateTime at) {
+  final local = at.toLocal();
+  final time = TimeOfDay.fromDateTime(local).format(context);
+  return DateUtils.isSameDay(local, DateTime.now())
+      ? time
+      : '$time$_separator${MaterialLocalizations.of(context).formatMediumDate(local)}';
+}
+
+/// A session whose list was not kept (its last message ended before AURA kept it): the workspace has to be
+/// awake to read it, which takes sandbox time, so the person decides.
+class _AsleepCard extends ConsumerStatefulWidget {
+  const _AsleepCard({required this.sessionId, required this.workspaceId});
+
+  final String sessionId;
+
+  /// Null from a server that does not name it; then there is nothing to press.
+  final String? workspaceId;
+
+  @override
+  ConsumerState<_AsleepCard> createState() => _AsleepCardState();
+}
+
+class _AsleepCardState extends ConsumerState<_AsleepCard> {
+  bool _waking = false;
+
+  Future<void> _wake(String workspaceId) async {
+    setState(() => _waking = true);
+    try {
+      await ref.read(engineerWorkspacesClientProvider).lifecycle(workspaceId, 'start');
+      if (!mounted) return;
+      ref.invalidate(cloudChangedFilesProvider(widget.sessionId));
+      await ref.read(cloudChangedFilesProvider(widget.sessionId).future);
+    } on WorkspaceCapacityRefused catch (e) {
+      if (mounted) AuraSnackbar.show(context, message: e.message, kind: AuraSnackbarKind.error);
+    } catch (e) {
+      if (mounted) {
+        AuraSnackbar.show(context, message: AuraFailure.from(e).message, kind: AuraSnackbarKind.error);
+      }
+    } finally {
+      if (mounted) setState(() => _waking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = AuraPalette.of(context);
+    return ListView(
+      key: const Key('changed-files-asleep'),
+      padding: const EdgeInsets.all(AuraSpacing.lg),
+      children: [
+        AuraCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _waking ? l10n.codeStatusWaking : l10n.engineerChangedFilesAsleepTitle,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(color: palette.textPrimary),
+              ),
+              const SizedBox(height: AuraSpacing.sm),
+              Text(l10n.engineerChangedFilesAsleepText, style: TextStyle(color: palette.textSecondary)),
+              if (_waking) ...const [
+                SizedBox(height: AuraSpacing.lg),
+                LinearProgressIndicator(),
+              ] else if (widget.workspaceId case final workspaceId?) ...[
+                const SizedBox(height: AuraSpacing.lg),
+                AuraButton(
+                  key: const Key('changed-files-wake'),
+                  label: l10n.engineerChangedFilesWake,
+                  onPressed: () => unawaited(_wake(workspaceId)),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

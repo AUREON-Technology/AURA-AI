@@ -325,9 +325,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/cloud/sessions/{session_id}/archive` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:222` | — | — | called |  |
 | GET | `/api/v3/cloud/sessions/{session_id}/clone` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:241` | — | — | called |  |
 | POST | `/api/v3/cloud/sessions/{session_id}/clone` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:234` | — | — | called |  |
-| GET | `/api/v3/cloud/sessions/{session_id}/files` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:199` | — | — | called |  |
-| GET | `/api/v3/cloud/sessions/{session_id}/files/content` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:161` | — | — | called |  |
-| POST | `/api/v3/cloud/sessions/{session_id}/files/undo` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:223` | — | — | called |  |
+| GET | `/api/v3/cloud/sessions/{session_id}/files` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:221` | — | — | called |  |
+| GET | `/api/v3/cloud/sessions/{session_id}/files/content` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:180` | — | — | called |  |
+| POST | `/api/v3/cloud/sessions/{session_id}/files/undo` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:252` | — | — | called |  |
 | POST | `/api/v3/complete` | `aura_client/lib/core/ai/inline_completion_client.dart:9`, `aura_client/lib/core/ai/inline_completion_client.dart:25` | — | — | called |  |
 | DELETE | `/api/v3/engineering/cloud-consent` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:3` | — | — | called |  |
 | GET | `/api/v3/engineering/cloud-consent` | `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:3`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:299` | — | — | called |  |
@@ -342,7 +342,7 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | PUT | `/api/v3/engineering/policy` | `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:2`, `aura_client/lib/features/engineering/data/engineer_preferences_repository.dart:69` | — | — | called |  |
 | GET | `/api/v3/engineering/runs` | `aura_client/lib/features/engineering/data/engineer_run_repository.dart:80` | — | — | called |  |
 | GET | `/api/v3/engineering/runs/{run_id}` | — | — | — | none | to wire: one run and its file/diff for the phone's file view (same contract, section 5); the phone Engineer tab is being built against it |
-| GET | `/api/v3/engineering/runs/{run_id}/file` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:150`, `aura_client/lib/features/engineering/data/engineer_run_repository.dart:168` | — | — | called |  |
+| GET | `/api/v3/engineering/runs/{run_id}/file` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:169`, `aura_client/lib/features/engineering/data/engineer_run_repository.dart:168` | — | — | called |  |
 | GET | `/api/v3/engineering/workspaces` | `aura_client/lib/core/ai/engineer/engineer_workspaces.dart:108`, `aura_client/lib/core/ai/engineer/engineer_workspaces.dart:132` (+1) | — | — | called |  |
 | POST | `/api/v3/engineering/workspaces` | `aura_client/lib/core/ai/engineer/engineer_workspaces.dart:108`, `aura_client/lib/core/ai/engineer/engineer_workspaces.dart:132` (+1) | — | — | called |  |
 | DELETE | `/api/v3/engineering/workspaces/{workspace_id}` | `aura_client/lib/core/ai/engineer/engineer_workspaces.dart:219` | — | — | called |  |
@@ -352,9 +352,9 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/engineering/workspaces/{workspace_id}/stop` | `aura_client/lib/core/ai/engineer/engineer_workspaces.dart:181` | — | — | called |  |
 | GET | `/api/v3/feedback` | — | — | — | none | to wire: the app only posts a rating; listing one's own ratings has no screen (GET /feedback) |
 | POST | `/api/v3/feedback` | `aura_client/lib/features/chat/data/feedback_repository.dart:40` | — | — | called |  |
-| GET | `/api/v3/files` | `aura_client/lib/core/ai/chat_files/chat_files.dart:136`, `aura_client/lib/features/engineering/data/engineer_file_repository.dart:199` (+8) | — | — | called |  |
+| GET | `/api/v3/files` | `aura_client/lib/core/ai/chat_files/chat_files.dart:136`, `aura_client/lib/features/engineering/data/engineer_file_repository.dart:221` (+8) | — | — | called |  |
 | DELETE | `/api/v3/files/{file_id}` | `aura_client/lib/core/ai/chat_files/chat_files.dart:149`, `aura_client/lib/features/generated_files/data/generated_files_repository.dart:67` (+1) | — | — | called |  |
-| GET | `/api/v3/files/{file_id}` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:161`, `aura_client/lib/features/engineering/data/engineer_file_repository.dart:184` (+2) | — | — | called |  |
+| GET | `/api/v3/files/{file_id}` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:180`, `aura_client/lib/features/engineering/data/engineer_file_repository.dart:204` (+2) | — | — | called |  |
 | GET | `/api/v3/files/{file_id}/preview` | `aura_client/lib/features/generated_files/data/generated_file.dart:51`, `aura_client/lib/features/generated_files/data/generated_files_repository.dart:59` (+1) | — | — | called |  |
 | POST | `/api/v3/files/{file_id}/report` | `aura_client/lib/features/generated_files/data/generated_files_repository.dart:74`, `aura_client/lib/features/generated_files/data/generated_files_repository.dart:80` | — | — | called |  |
 | WS | `/api/v3/host/agent` | — | — | `aura_hostd/lib/src/config.dart:70`, `aura_hostd/lib/src/config.dart:77` (+1) | called |  |
@@ -443,8 +443,8 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | GET | `/api/v3/remote/sessions/{session_id}` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:224` | — | — | called |  |
 | POST | `/api/v3/remote/sessions/{session_id}/commands` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:248` | — | — | called |  |
 | GET | `/api/v3/remote/sessions/{session_id}/events` | `aura_client/lib/features/engineering/data/remote_sessions_repository.dart:232` | — | — | called |  |
-| GET | `/api/v3/remote/sessions/{session_id}/files` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:212` | — | — | called |  |
-| GET | `/api/v3/remote/sessions/{session_id}/files/content` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:184` | — | — | called |  |
+| GET | `/api/v3/remote/sessions/{session_id}/files` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:241` | — | — | called |  |
+| GET | `/api/v3/remote/sessions/{session_id}/files/content` | `aura_client/lib/features/engineering/data/engineer_file_repository.dart:204` | — | — | called |  |
 | GET | `/api/v3/runtime/status` | `aura_client/lib/features/engineering/data/agent_task_repository.dart:42`, `aura_client/lib/features/engineering/data/agent_task_repository.dart:46` | — | — | called |  |
 | DELETE | `/api/v3/sessions/{session_id}` | `aura_client/lib/core/sync/remote_deletes.dart:96`, `aura_client/lib/features/engineering/data/cloud_sessions_repository.dart:225` | — | — | called |  |
 | GET | `/api/v3/sessions/{session_id}/checkpoint` | `aura_client/lib/features/chat/data/session_client.dart:3` | — | — | called |  |

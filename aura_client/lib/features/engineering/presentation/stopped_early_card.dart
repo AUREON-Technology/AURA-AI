@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/features/chat/data/turn_meta.dart';
+import 'package:aura_client/features/chat/presentation/widgets/files_changed_card.dart' show changedFiles;
 import 'package:aura_client/l10n/l10n.dart';
 
 /// Under a reply whose turn ended by itself with work left to do (`stopped_early`): how much, why, and,
@@ -27,7 +28,8 @@ class StoppedEarlyCard extends StatefulWidget {
 }
 
 class _StoppedEarlyCardState extends State<StoppedEarlyCard> {
-  static const _done = {'succeeded', 'done', 'skipped'};
+  // A search that found nothing did run (`degraded`): it is no work left to do.
+  static const _done = {'succeeded', 'done', 'skipped', 'degraded'};
 
   /// "Keep what's ready" was chosen: nothing is sent, because nothing runs and the files are there.
   bool _kept = false;
@@ -38,11 +40,17 @@ class _StoppedEarlyCardState extends State<StoppedEarlyCard> {
     final palette = AuraPalette.of(context);
     final l10n = context.l10n;
     final left = steps.where((s) => s.status != null && !_done.contains(s.status)).length;
+    final failed = steps.where((s) => s.status == 'failed').length;
+    // What the person asked for did not happen at all: said first, and asked for again with one press.
+    final nothingDone = failed > 0 &&
+        !const {'allowance', 'withheld', 'limit', 'task_limit', 'cut'}.contains(reason) &&
+        changedFiles(steps).isEmpty;
     final resets = resetsAt == null ? null : TimeOfDay.fromDateTime(resetsAt.toLocal()).format(context);
     final (button, message) = switch (reason) {
       'withheld' => (l10n.codeCarryOnWithout, l10n.codeCarryOnWithoutMessage),
       'cut' => (l10n.codeCarryOn, l10n.codeCarryOnMessage),
       'task_limit' => (l10n.codeFinishTheRest, l10n.codeFinishTheRestMessage),
+      _ when nothingDone => (l10n.codeTryAgain, l10n.codeTryAgainMessage),
       _ => (null, null),
     };
     return Container(
@@ -69,6 +77,7 @@ class _StoppedEarlyCardState extends State<StoppedEarlyCard> {
                     'allowance' => l10n.codeStoppedEarlyAllowance,
                     'cut' => l10n.codeStoppedEarlyCut,
                     'task_limit' => l10n.codeStoppedEarlyTask,
+                    _ when nothingDone => l10n.codeStoppedEarlyNotDone,
                     _ => l10n.codeStoppedEarlySteps(left),
                   },
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: palette.textPrimary),
@@ -90,6 +99,7 @@ class _StoppedEarlyCardState extends State<StoppedEarlyCard> {
               'withheld' => l10n.codeStoppedEarlyWithheld,
               'limit' => l10n.codeStoppedEarlyLimit,
               'task_limit' => _kept ? l10n.codeStoppedEarlyTaskKept : l10n.codeStoppedEarlyTaskText,
+              _ when nothingDone => l10n.codeStoppedEarlyNothingChanged(failed),
               _ => l10n.codeStoppedEarlyUnfinished,
             },
             style: TextStyle(fontSize: 13, color: palette.textSecondary),

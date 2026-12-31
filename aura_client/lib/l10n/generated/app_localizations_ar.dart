@@ -7309,10 +7309,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get engineerChangedFilesNone => 'الجلسة دي لسه ما غيّرتش أي ملفات.';
 
   @override
-  String get engineerChangedFilesAsleep =>
-      'مساحة العمل نايمة، فمش هينفع نعرض ملفاتها دلوقتي.';
-
-  @override
   String get engineerFileStateUncommitted => 'لسه ما اتعملهاش commit';
 
   @override
@@ -11799,4 +11795,101 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get hostdCodeFolderChanged =>
       'الفولدر اتغير من ساعة ما اتسألت، فمفيش commit ولا push اتعمل.';
+
+  @override
+  String get codeStatusWaking => 'بنصحّي مساحة العمل…';
+
+  @override
+  String get codeStatusQuestion => 'عندها سؤال';
+
+  @override
+  String get codeStepApproved => 'وافقت عليها';
+
+  @override
+  String get codeStepNotStarted => 'لسه ما بدأتش';
+
+  @override
+  String get codeStepDetails => 'التفاصيل';
+
+  @override
+  String get codeStepHideDetails => 'إخفاء التفاصيل';
+
+  @override
+  String get codeStepFailedTextMissing =>
+      'النص المطلوب تغييره مش موجود في الملف.';
+
+  @override
+  String get codeStepFailedTextTwice =>
+      'النص المطلوب تغييره موجود في الملف أكتر من مرة.';
+
+  @override
+  String get codeStepFailedNoFile => 'مفيش ملف بالاسم ده.';
+
+  @override
+  String get codeStepFailedNoSingleFile =>
+      'الخطوة اللي قبلها ملقتش ملف واحد تستخدمه.';
+
+  @override
+  String get codeStepFailedTime => 'الوقت خلص قبل ما تكمّل.';
+
+  @override
+  String get codeStepFailedCommand => 'الأمر انتهى بخطأ.';
+
+  @override
+  String get codeStepFailedOther => 'الخطوة دي ما نفعتش.';
+
+  @override
+  String get codeStoppedEarlyNotDone => 'التعديل لسه ماتعملش';
+
+  @override
+  String codeStoppedEarlyNothingChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count خطوة فشلت، ومفيش كود اتغير.',
+      few: '$count خطوات فشلت، ومفيش كود اتغير.',
+      two: 'خطوتين فشلوا، ومفيش كود اتغير.',
+      one: 'خطوة واحدة فشلت، ومفيش كود اتغير.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get codeTryAgain => 'جرّب تاني';
+
+  @override
+  String get codeTryAgainMessage =>
+      'جرّب التعديل تاني. اقرا الملفات الأول، واسألني لو في حاجة مش واضحة.';
+
+  @override
+  String engineerChangedFilesSaved(String time) {
+    return 'اتحفظت لما آخر رسالة خلصت، الساعة $time';
+  }
+
+  @override
+  String engineerChangedFilesKept(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'محفوظة $days يوم. افتح pull request عشان تفضل عندك.',
+      few: 'محفوظة $days أيام. افتح pull request عشان تفضل عندك.',
+      two: 'محفوظة يومين. افتح pull request عشان تفضل عندك.',
+      one: 'محفوظة يوم واحد. افتح pull request عشان تفضل عندك.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get engineerChangedFilesAsleepTitle => 'مساحة العمل نايمة';
+
+  @override
+  String get engineerChangedFilesAsleepText =>
+      'تعديلاتك محفوظة. تصحيتها بتاخد حوالي نص دقيقة وبتستهلك من وقت التشغيل.';
+
+  @override
+  String get engineerChangedFilesWake => 'صحّيها واعرض الملفات';
+
+  @override
+  String get engineerFileFullSaved =>
+      'التعديلات بس هي اللي بتفضل محفوظة ومساحة العمل نايمة. اطلب من AURA تفتح الملف عشان تشوفه كله.';
 }

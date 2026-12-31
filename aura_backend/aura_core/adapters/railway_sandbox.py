@@ -481,6 +481,11 @@ class RailwaySandboxRunner:
             if len(buffer) > _MAX_LINE_BYTES:
                 raise ValueError("an output line is longer than the broker may send")
 
+    async def workspace_awake(self, handle: SandboxHandle) -> bool:
+        """Whether a sandbox runs for the workspace, so that reading it starts none."""
+        record = await self._store.get(handle.task_id)
+        return record is not None and record.sandbox_id is not None
+
     async def wake_workspace(self, handle: SandboxHandle) -> None:
         """Start the workspace's sandbox when it is asleep, so a call that follows does not spend its own
         time on that. Returns at once when it is awake. A lost workspace is left for that call to tell."""

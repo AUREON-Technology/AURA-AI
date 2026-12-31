@@ -615,6 +615,12 @@ class Container:
         # After the runner, never before: the manager needs it, and a None runner is the signal
         # that this deployment has no workspaces at all.
         self.workspace_manager = self._build_workspace_manager()
+        if self.workspace_manager is not None and self.cloud_sessions is not None:
+            from .tools.saved_changes import SavedChangesKeeper
+
+            self.workspace_manager.before_sleep = SavedChangesKeeper(
+                self.cloud_sessions, self.clock.now, keep_for=timedelta(hours=settings.sandbox.workspace_ttl_hours),
+            ).keep
         self.cloud_janitor = self._build_cloud_janitor()
         self.cloud_orphans = self._build_cloud_orphan_monitor()
         self.approval_holds = self._build_approval_holds()

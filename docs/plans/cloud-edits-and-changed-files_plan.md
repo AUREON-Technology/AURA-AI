@@ -51,7 +51,7 @@ Merge it after draft 1. It needs a new phone app and a new Windows app. An app f
 ## Not covered
 
 * A repository looked at for a word finds names and text only; it does not understand what the code does.
-* Whether asking less often follows from these fixes was not measured (14 of 16 messages ended in a question that day).
+* Whether asking less often follows from these fixes was not measured.
 
 ## Test it (after both drafts, with a new phone app)
 

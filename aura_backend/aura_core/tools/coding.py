@@ -50,7 +50,7 @@ from pathlib import Path
 
 from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
 from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
-from ..domain.folder import copy_step_frame
+from ..domain.folder import copy_step_frame, waking_step_frame
 from ..domain.step_values import FOUND_PATHS_KEY
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
@@ -770,12 +770,12 @@ class _SandboxSessionCache:
         making = self._runner.create_task(
             user_id=context.user_id, session_id=metadata.get("session_id"), isolate=isolate, **extra,
         )
-        return await (_said_while_copying(making, context) if isolate else making)
+        return await (_said_while(making, context) if isolate else making)
 
 
-async def _said_while_copying(making: Any, context: ToolContext) -> Any:
+async def _said_while(making: Any, context: ToolContext, frame: Any = copy_step_frame) -> Any:
     """Wait for a chat's own copy of the project, and say so once it takes a moment: a big project takes
-    minutes, and until then the person saw nothing happen."""
+    minutes, and until then the person saw nothing happen. ``frame`` is the step that says it."""
     show = (context.metadata or {}).get("command_output")
     started = time.perf_counter()
 
@@ -783,8 +783,8 @@ async def _said_while_copying(making: Any, context: ToolContext) -> Any:
         if show is None:
             return
         try:
-            show(copy_step_frame(status, (context.metadata or {}).get("language"),
-                                 (time.perf_counter() - started) * 1000.0))
+            show(frame(status, (context.metadata or {}).get("language"),
+                       (time.perf_counter() - started) * 1000.0))
         except Exception:  # noqa: BLE001 -- progress is a courtesy
             logger.debug("could not show the copy step", exc_info=True)
 
@@ -1012,7 +1012,7 @@ class _SessionAdapter:
             return
         if await self._desktop_active(context):
             return
-        await wake(await self.handle(context))
+        await _said_while(wake(await self.handle(context)), context, waking_step_frame)
         self._awake.pop(turn, None)
         self._awake[turn] = now
         while len(self._awake) > 1_000:

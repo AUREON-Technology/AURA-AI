@@ -138,6 +138,9 @@ class WorkspaceManager:
         #: least-recently-used list for everybody) has no business there: it would let one
         #: person's request save or delete another's workspace while the platform has room.
         self._per_person = provider != "docker"
+        #: ``async (user_id, repo, runner, handle)``, set by the container: called each time before a
+        #: workspace is put to sleep, while its files can still be read. It never raises.
+        self.before_sleep: Any = None
         self._limits = limits
         self._max_workspaces_per_user = max_workspaces_per_user
         self._max_running_per_user = max_running_per_user
@@ -540,6 +543,8 @@ class WorkspaceManager:
 
     async def _pause(self, workspace: AgentWorkspace, now: datetime) -> None:
         handle = await self._runner.open_workspace(workspace.id.value)
+        if self.before_sleep is not None:
+            await self.before_sleep(workspace.user_id, workspace.repo, self._runner, handle)
         await self._runner.pause_workspace(handle)
         # Status moves, last_active_at does not: pausing is housekeeping, not use, and refreshing
         # the timestamp here would keep an abandoned workspace alive forever.

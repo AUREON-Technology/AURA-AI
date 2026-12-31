@@ -29,9 +29,14 @@ class StepLogPanel extends StatelessWidget {
     this.showCount = false,
     this.awaitingApproval = true,
     this.approved = false,
+    this.plain = false,
   });
 
   final List<TurnStep> steps;
+
+  /// The Code sessions: a failed step says why in one plain sentence, with the tool's own words behind
+  /// Details, and one the person approved says only that.
+  final bool plain;
 
   final StepViewMode mode;
 
@@ -93,7 +98,7 @@ class StepLogPanel extends StatelessWidget {
     final failed = steps.where((s) => s.status == 'failed').length;
     final held = counted.where(_isHeld).length;
     final heldWord = approved
-        ? l10n.chatStepApprovedBelow
+        ? (plain ? l10n.codeStepApproved : l10n.chatStepApprovedBelow)
         : awaitingApproval
             ? l10n.chatStepWaitingForOk
             : l10n.chatStepStatusNotFinished;
@@ -133,7 +138,7 @@ class StepLogPanel extends StatelessWidget {
             ),
           for (var i = 0; i < shown.length; i++) ...[
             if (i > 0 || mode == StepViewMode.summary || onModeChanged != null) const SizedBox(height: AuraSpacing.xs),
-            _StepRow(step: shown[i], palette: palette, live: live, detailed: mode == StepViewMode.detailed, heldWord: heldWord),
+            _StepRow(step: shown[i], palette: palette, live: live, detailed: mode == StepViewMode.detailed, heldWord: heldWord, held: _isHeld(shown[i]), approved: approved, plain: plain),
           ],
           if (mode == StepViewMode.detailed && steps.any((s) => s.elapsedMs != null)) ...[
             const SizedBox(height: AuraSpacing.xs),
@@ -179,16 +184,46 @@ String stepDetailText(AppLocalizations l10n, String detail) {
   return detail;
 }
 
+/// Why a tool's step failed, in one plain sentence; null for a step whose [TurnStep.detail] already is one
+/// (a workspace that did not wake, a folder that did not open).
+String? stepProblemText(AppLocalizations l10n, TurnStep step) {
+  if (step.status != 'failed' || step.tool == null) return null;
+  final detail = step.detail ?? '';
+  if (detail.contains('remote_terminal_disabled') || detail.contains('remote_control_disabled')) return null;
+  final found = RegExp(r'exactly one occurrence.*found (\d+)', dotAll: true).firstMatch(detail)?.group(1);
+  if (found != null) return found == '0' ? l10n.codeStepFailedTextMissing : l10n.codeStepFailedTextTwice;
+  if (step.errorKind == 'unresolved_argument') return l10n.codeStepFailedNoSingleFile;
+  if (step.errorKind == 'timeout' || detail.contains(' timed out after ')) return l10n.codeStepFailedTime;
+  // A command that ran and ended with an error has no error kind: the call itself worked.
+  if (step.errorKind == null && step.command != null) return l10n.codeStepFailedCommand;
+  if (RegExp('no such file|does not exist|not found', caseSensitive: false).hasMatch(detail)) {
+    return l10n.codeStepFailedNoFile;
+  }
+  return l10n.codeStepFailedOther;
+}
+
 /// Milliseconds as seconds with one decimal place, for the Detailed view.
 String _seconds(double ms) => (ms / 1000).toStringAsFixed(1);
 
 class _StepRow extends StatelessWidget {
-  const _StepRow({required this.step, required this.palette, required this.live, required this.heldWord, this.detailed = false});
+  const _StepRow({
+    required this.step,
+    required this.palette,
+    required this.live,
+    required this.heldWord,
+    this.held = false,
+    this.approved = false,
+    this.plain = false,
+    this.detailed = false,
+  });
 
   final TurnStep step;
   final AuraPalette palette;
   final bool live;
   final bool detailed;
+  final bool held;
+  final bool approved;
+  final bool plain;
 
   /// What a held step says: waiting, approved, or not done.
   final String heldWord;
@@ -240,7 +275,22 @@ class _StepRow extends StatelessWidget {
                     style: TextStyle(fontSize: 12, color: palette.textSecondary),
                   ),
                 ),
-              if ((step.status == 'failed' || step.status == 'blocked' || step.status == 'degraded' || detailed) &&
+              if (plain && !detailed && stepProblemText(context.l10n, step) != null)
+                _PlainProblem(
+                  key: Key('step-problem-${step.stepId ?? ''}'),
+                  text: stepProblemText(context.l10n, step)!,
+                  detail: step.detail ?? '',
+                  palette: palette,
+                )
+              else if (plain && step.status == 'blocked' && !held && (step.detail ?? '').contains('upstream_failed'))
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    context.l10n.codeStepNotStarted,
+                    style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                  ),
+                )
+              else if ((step.status == 'failed' || step.status == 'blocked' || step.status == 'degraded' || detailed) &&
                   step.detail != null &&
                   step.detail!.isNotEmpty)
                 Padding(
@@ -257,6 +307,7 @@ class _StepRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       color: switch (step.status) {
+                        'blocked' when held && approved && plain => palette.textSecondary,
                         'blocked' || 'degraded' => palette.warning,
                         'failed' when step.kind == 'agent' => palette.warning,
                         'failed' => palette.danger,
@@ -298,6 +349,10 @@ class _StepRow extends StatelessWidget {
         return Icon(Icons.error, size: 16, color: palette.danger);
       case 'skipped':
         return Icon(Icons.arrow_forward, size: 16, color: palette.textSecondary);
+      case 'blocked' when held && approved && plain:
+        return Icon(Icons.check_circle, size: 16, color: palette.success);
+      case 'blocked' when plain && !held && (step.detail ?? '').contains('upstream_failed'):
+        return Icon(Icons.circle_outlined, size: 16, color: palette.textSecondary);
       case 'blocked' when StepLogPanel._isHeld(step):
         return Icon(Icons.pending_actions_outlined, size: 16, color: palette.warning);
       case 'blocked':
@@ -305,5 +360,59 @@ class _StepRow extends StatelessWidget {
       default:
         return Icon(Icons.circle_outlined, size: 16, color: palette.textSecondary);
     }
+  }
+}
+
+/// One plain sentence, and the tool's own words once they are asked for.
+class _PlainProblem extends StatefulWidget {
+  const _PlainProblem({super.key, required this.text, required this.detail, required this.palette});
+
+  final String text;
+  final String detail;
+  final AuraPalette palette;
+
+  @override
+  State<_PlainProblem> createState() => _PlainProblemState();
+}
+
+class _PlainProblemState extends State<_PlainProblem> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = widget.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(widget.text, style: TextStyle(fontSize: 12, color: palette.danger)),
+        ),
+        if (widget.detail.isNotEmpty) ...[
+          InkWell(
+            key: const Key('step-problem-details'),
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
+              child: Text(
+                _open ? l10n.codeStepHideDetails : l10n.codeStepDetails,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.brandOnSurfaceText),
+              ),
+            ),
+          ),
+          if (_open)
+            // A tool's words and file names read left to right whatever the app language.
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: SelectableText(
+                widget.detail,
+                key: const Key('step-problem-output'),
+                style: AuraTypography.code(palette, fontSize: 12).copyWith(color: palette.textSecondary),
+              ),
+            ),
+        ],
+      ],
+    );
   }
 }
