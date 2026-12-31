@@ -1,22 +1,25 @@
-"""Feedback store: persist, owner isolation, and curator consumption (AURA-013)."""
+"""Feedback store: persist, owner isolation, and counts that read no chat (AURA-013)."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from aura_core.domain.identifiers import UserId
-from aura_core.learning import DatasetCurator, FeedbackRecord, InMemoryFeedbackStore
+from aura_core.learning import FeedbackRecord, InMemoryFeedbackStore
 
 
-def _record(*, owner: str, ident: str, prompt: str = "What is the leave policy exactly?") -> FeedbackRecord:
+def _record(
+    *, owner: str, ident: str, prompt: str = "What is the leave policy exactly?",
+    rating: int | None = 1, days_ago: int = 0,
+) -> FeedbackRecord:
     return FeedbackRecord(
         id=ident,
         prompt=prompt,
         response="I am not sure about that.",
-        rating=1,
+        rating=rating,
         correction="Annual leave is 21 days per year, plus public holidays.",
         user_ref=owner,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(timezone.utc) - timedelta(days=days_ago),
         metadata={"turn_id": f"t-{ident}", "comment": ""},
     )
 
@@ -41,20 +44,18 @@ class TestInMemoryFeedbackStore:
         assert [r.id for r in alice_rows] == ["a"]
         assert [r.id for r in bob_rows] == ["b"]
 
-    async def test_the_curator_can_curate_loaded_records(self) -> None:
+    async def test_rating_counts_are_good_bad_and_everything(self) -> None:
         store = InMemoryFeedbackStore()
-        await store.put(_record(owner="alice", ident="1"), owner_id=UserId("alice"))
-        rows = await store.list_for_owner(UserId("alice"))
-        examples, _stats = DatasetCurator().curate(rows)
-        assert len(examples) == 1
-        assert examples[0].was_corrected
-
-    async def test_list_for_curation_crosses_owners(self) -> None:
-        store = InMemoryFeedbackStore()
-        await store.put(_record(owner="alice", ident="a"), owner_id=UserId("alice"))
-        await store.put(_record(owner="bob", ident="b"), owner_id=UserId("bob"))
-        rows = await store.list_for_curation(limit=10)
-        assert {r.id for r in rows} == {"a", "b"}
+        for index, (rating, days) in enumerate(
+            [(5, 1), (4, 2), (3, 3), (2, 4), (1, 5), (None, 1), (5, 40)]
+        ):
+            owner = f"user-{index}"
+            await store.put(
+                _record(owner=owner, ident=str(index), rating=rating, days_ago=days),
+                owner_id=UserId(owner),
+            )
+        counts = await store.rating_counts(since=datetime.now(timezone.utc) - timedelta(days=30))
+        assert counts.as_dict() == {"good": 2, "bad": 2, "total": 5}
 
 
 class TestPostgresFeedbackSql:
@@ -88,21 +89,25 @@ class TestPostgresFeedbackSql:
         assert "alice" in inserts[0][2]
 
 
-class TestPostgresFeedbackCurationSql:
-    async def test_list_for_curation_has_no_owner_predicate(self) -> None:
+class TestPostgresRatingCountsSql:
+    async def test_counting_selects_no_chat_text(self) -> None:
         from aura_core.adapters.postgres_feedback import PostgresFeedbackStore
 
         conn = _FakePgConn()
-        conn.rows = []
+        conn.row = {"good": 3, "bad": 1, "total": 5}
         store = PostgresFeedbackStore("postgresql://u:p@h/db")
         store._pool = _FakePgPool(conn)
         store._schema_ready = True
+        since = datetime.now(timezone.utc)
 
-        await store.list_for_curation(limit=100)
-        fetches = [c for c in conn.calls if c[0] == "fetch"]
-        assert fetches
-        assert "owner_id =" not in fetches[0][1]
-        assert "ORDER BY created_at DESC" in fetches[0][1]
+        counts = await store.rating_counts(since=since)
+
+        assert counts.as_dict() == {"good": 3, "bad": 1, "total": 5}
+        ((_, sql, params),) = [c for c in conn.calls if c[0] == "fetchrow"]
+        assert "created_at >= $1" in sql
+        assert params == (since, 4, 2)
+        for column in ("prompt", "response", "correction", "owner_id", "metadata"):
+            assert column not in sql
 
 
 class _FakeTransaction:

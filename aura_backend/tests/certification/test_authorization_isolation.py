@@ -52,12 +52,11 @@ _ADMIN_SAFE_WITH_FAKE_TARGET: dict[str, tuple[str, str]] = {
     "/api/v3/admin/local-models": ("GET", ""),
     "/api/v3/admin/sources": ("GET", ""),
     "/api/v3/admin/learning/jobs": ("GET", ""),
-    "/api/v3/admin/learning/recommendation": ("GET", ""),
+    "/api/v3/admin/learning/ratings": ("GET", ""),
     "/api/v3/admin/refresh/latest": ("GET", ""),
     # Reads keyed by an id that cannot exist.
     "/api/v3/admin/jobs/{task_id}": ("GET", f"{SYNTHETIC_PREFIX}-no-such-task"),
     "/api/v3/admin/learning/jobs/{job_id}": ("GET", f"{SYNTHETIC_PREFIX}-no-such-job"),
-    "/api/v3/admin/learning/datasets/{digest}": ("GET", f"{SYNTHETIC_PREFIX}-no-such-digest"),
     # Track AP (ADR-018..028) and service keys (ADR-029): reads only. The route table these are
     # checked against is the local app's since 2026-11-08, which is what surfaced them.
     "/api/v3/admin/blueprints": ("GET", ""),
@@ -83,7 +82,6 @@ _ADMIN_UNSAFE_TO_PROBE: dict[str, str] = {
     "/api/v3/admin/local-models/pull": "would pull a model onto the inference host",
     "/api/v3/admin/local-models/{name:path}": "DELETE would remove a model from the inference host",
     "/api/v3/admin/learning/jobs": "POST would launch a training job",
-    "/api/v3/admin/learning/request-approval": "would create a real approval request",
     "/api/v3/admin/approvals/{approval_id}/decide": "would decide a real pending approval",
     "/api/v3/admin/models/{model_id}/transition": "would change a model's lifecycle stage",
     "/api/v3/admin/models/{model_id}/rollback": "would roll a served model back",

@@ -88,21 +88,21 @@ testing, not by reasoning.
 
 ### 1. Curate
 
-`DatasetCurator` turns feedback into training examples. What it enforces:
+`DatasetCurator` checks the examples the team wrote (`TeamExample`). What it enforces:
 
-- **Corrections outrank ratings.** A user rewriting an answer is a supervised label; a thumbs-up
-  is a weak signal.
+- **People's chats are never training data.** A rated chat (`FeedbackRecord`) is refused, and the
+  feedback store answers across people in counts only (`docs/plans/own-egyptian-model_plan.md`).
 - **PII is redacted before the example is stored**, not before training. A dataset is copied,
   shared, and outlives the pipeline that made it.
-- **Every example carries provenance**, so a dataset can be reduced when a user asks to be
-  removed from it.
+- **Every example names its author and licence**, so an author's examples can be taken out again.
+  One without either is left out, and the dataset stores refuse a dataset that has one.
 - **The dataset digest is content-addressed**, which is what binds an approval to specific data.
 
 ```python
-examples, stats = curator.curate(feedback_records)
+examples, stats = curator.curate(team_examples)
 print(stats.as_dict())
-# {"total_candidates": 1840, "accepted": 212, "acceptance_rate": 0.115,
-#  "distinct_users": 34, "corrected_fraction": 0.61, …}
+# {"total_candidates": 5000, "accepted": 4710, "acceptance_rate": 0.942,
+#  "distinct_authors": 3, …}
 ```
 
 ### 2. Ask whether to train at all
@@ -116,8 +116,8 @@ recommendation = curator.recommend(examples, stats, base_model="qwen2.5:7b-instr
 | Condition | Why it blocks |
 | --- | --- |
 | Fewer than `min_examples` | The model memorises instead of generalising |
-| Fewer than `min_users` distinct users | The fine-tune encodes one person's preferences as general behaviour |
-| Acceptance rate < 5% over 100+ candidates | Feedback quality is the problem; training on the survivors bakes it in |
+| Fewer than `min_distinct_authors` authors | The fine-tune teaches one person's way of writing as general behaviour |
+| Acceptance rate < 5% over 100+ candidates | The examples are the problem; training on the survivors bakes it in |
 | All examples from one agent persona | A warning, not a block — specialising may be intended |
 
 `estimated_tokens` and `estimated_cost_usd` are reported so the decision is made with the bill
@@ -131,7 +131,7 @@ approval = await approvals.request(
     subject="qwen2.5-7b-aura-v3",
     artefact_digest=recommendation.dataset_digest,
     requested_by="ops@example.com",
-    rationale="212 examples, 61% human-corrected, 34 users",
+    rationale="4,710 examples by 3 authors",
 )
 ```
 

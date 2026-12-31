@@ -2,7 +2,8 @@
 """Dev-only Loop B console seed (ADR-008).
 
 Wipes Loop B tables (feedback, approvals, jobs, models, experiments) while keeping
-knowledge sources and documents, inserts curated feedback, then runs the full pipeline:
+knowledge sources and documents, inserts sample ratings, then runs the full pipeline on a few
+questions and answers written for this script (ratings and chats are never training data):
 recommend -> FINETUNE approval -> real PEFT LoRA job on worker-training (Celery `training`
 queue) -> CANDIDATE -> SHADOW -> CANARY -> pending MODEL_PROMOTION approval.
 
@@ -188,11 +189,26 @@ async def _wait_for_job(container: object, job_id: str, *, timeout_s: float = 90
     raise TimeoutError(f"fine-tune job {job_id} did not finish within {timeout_s:.0f}s")
 
 
+def _training_examples() -> list[object]:
+    """The scenarios' written answers, as the two people who would have written them."""
+    from aura_core.learning.curation import TeamExample
+
+    return [
+        TeamExample(
+            id=f"seed-example-{index + 1}", prompt=prompt, completion=answer,
+            author=f"dev-seed-{index % 2 + 1}", licence="dev-only",
+        )
+        for index, (prompt, _, answer) in enumerate(_SCENARIOS)
+    ]
+
+
 async def _run_pipeline(container: object) -> dict[str, str]:
     from aura_core.learning.approval import ApprovalKind
     from aura_core.mlops.model_registry import ModelStage
 
-    approval, recommendation = await container.finetune.request_approval()  # type: ignore[attr-defined]
+    approval, recommendation = await container.finetune.request_approval(  # type: ignore[attr-defined]
+        _training_examples()
+    )
     await container.approvals.decide(  # type: ignore[attr-defined]
         approval.id, approved=True, by=_SEED_OPERATOR, note="dev seed"
     )
@@ -231,7 +247,7 @@ async def _run_pipeline(container: object) -> dict[str, str]:
     )
 
     return {
-        "feedback_rows": str(recommendation.estimated_examples),
+        "training_examples": str(recommendation.estimated_examples),
         "dataset_digest": recommendation.dataset_digest,
         "finetune_approval": approval.id,
         "job_id": job.id,

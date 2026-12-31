@@ -16,7 +16,7 @@ from aura_core.context.tokenizer import HeuristicTokenizer
 from aura_core.domain.safety import GuardAction, GuardStage
 from aura_core.knowledge.chunking import split_sentences
 from aura_core.knowledge.retrieval import BM25Index, tokenize
-from aura_core.learning.curation import DatasetCurator, FeedbackRecord
+from aura_core.learning.curation import DatasetCurator, TeamExample
 from aura_core.llm.complexity import assess_complexity
 from aura_core.rag.adaptive import QueryClass, classify_query
 from aura_core.rag.verification import _terms
@@ -183,8 +183,9 @@ class TestCuration:
         "بصفتي نموذج ذكاء اصطناعي، لا يمكنني تكوين آراء شخصية حول هذا.",
     ])
     def test_arabic_refusals_are_not_training_data(self, reply: str) -> None:
-        record = FeedbackRecord(id="r", prompt="ممكن تساعدني في حاجة؟", response=reply, rating=5)
-        examples, stats = DatasetCurator().curate([record])
+        example = TeamExample(id="r", prompt="ممكن تساعدني في حاجة؟", completion=reply,
+                              author="mona", licence="team")
+        examples, stats = DatasetCurator().curate([example])
         assert examples == []
         assert stats.rejected_degenerate == 1
 

@@ -14,6 +14,7 @@ from typing import Any, Mapping, Sequence
 from ..domain.errors import DependencyUnavailableError
 from ..domain.identifiers import UserId
 from ..learning.curation import FeedbackRecord
+from ..learning.feedback import BAD_UP_TO, ERASED_OWNER, GOOD_FROM, RatingCounts
 from .postgres_store import PostgresPool
 
 logger = logging.getLogger(__name__)
@@ -96,8 +97,6 @@ class PostgresFeedbackStore:
     async def deidentify_owner(self, owner_id: UserId) -> int:
         """Erasure (D-3, ST-003): keep rating and created_at; blank the text, the turn link and the
         owner (``ERASED_OWNER`` for everyone). One statement, so a row is never half-cleared."""
-        from ..learning.feedback import ERASED_OWNER
-
         pool = await self._pool._get_pool()
         try:
             async with pool.acquire() as conn:
@@ -118,40 +117,25 @@ class PostgresFeedbackStore:
         except ValueError:
             return 0
 
-    async def list_for_curation(
-        self, *, since: datetime | None = None, limit: int = 10_000
-    ) -> Sequence[FeedbackRecord]:
-        """Cross-tenant feed for Loop B. Admin/curator paths only."""
+    async def rating_counts(self, *, since: datetime) -> RatingCounts:
         pool = await self._pool._get_pool()
         try:
             async with pool.acquire() as conn:
-                if since is not None:
-                    rows = await conn.fetch(
-                        """
-                        SELECT id, owner_id, turn_id, rating, correction, comment,
-                               prompt, response, created_at
-                        FROM aura_feedback
-                        WHERE created_at >= $1
-                        ORDER BY created_at DESC
-                        LIMIT $2
-                        """,
-                        since,
-                        limit,
-                    )
-                else:
-                    rows = await conn.fetch(
-                        """
-                        SELECT id, owner_id, turn_id, rating, correction, comment,
-                               prompt, response, created_at
-                        FROM aura_feedback
-                        ORDER BY created_at DESC
-                        LIMIT $1
-                        """,
-                        limit,
-                    )
+                row = await conn.fetchrow(
+                    """
+                    SELECT COUNT(*) FILTER (WHERE rating >= $2) AS good,
+                           COUNT(*) FILTER (WHERE rating <= $3) AS bad,
+                           COUNT(rating) AS total
+                    FROM aura_feedback
+                    WHERE created_at >= $1
+                    """,
+                    since,
+                    GOOD_FROM,
+                    BAD_UP_TO,
+                )
         except Exception as exc:
-            raise _unavailable(f"could not list feedback for curation: {exc}") from exc
-        return [self._record(row) for row in rows]
+            raise _unavailable(f"could not count ratings: {exc}") from exc
+        return RatingCounts(good=int(row["good"]), bad=int(row["bad"]), total=int(row["total"]))
 
     @staticmethod
     def _record(row: Mapping[str, Any]) -> FeedbackRecord:

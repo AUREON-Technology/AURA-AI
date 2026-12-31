@@ -42,9 +42,15 @@ page); any P0 safety verdict.
 
 `aura_core/learning/curation.py` + `finetune.py` + `approval.py`.
 
-The system may, without approval: collect feedback and traces, curate and de-identify datasets,
+> **Amended 2026-12-31: people's chats are never training data.** This loop used to turn rated chats
+> into a dataset, which the live privacy page rules out ("we do not use your content to train AI
+> models"). The only input is now a question and answer written for training, naming its author and
+> licence. Ratings are read as counts. The approval gate below is unchanged. Decision and plan:
+> [`own-egyptian-model_plan.md`](../plans/own-egyptian-model_plan.md).
+
+The system may, without approval: count ratings, check and de-identify the team's examples,
 compute dataset quality statistics, run evaluations, and **recommend** a fine-tuning job when
-thresholds are met (≥ N high-quality examples, ≥ M distinct users, task-category coverage, measurable
+thresholds are met (≥ N high-quality examples, ≥ M authors, task-category coverage, measurable
 gap against the current model on the eval set).
 
 The system may **not**, without a recorded human approval: launch a training job, register a model

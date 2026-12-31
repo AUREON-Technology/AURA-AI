@@ -12,24 +12,21 @@ success, and the trainer no longer manufactures one.
 from __future__ import annotations
 
 import importlib.util
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from aura_core.domain.identifiers import UserId
 from aura_core.learning import (
     ApprovalService,
     DatasetCurator,
-    FeedbackRecord,
     FineTuneJobEngine,
     FineTuneJobStatus,
     FineTuneService,
     InMemoryApprovalStore,
     InMemoryDatasetStore,
-    InMemoryFeedbackStore,
     InMemoryJobStore,
     ScriptedTrainer,
+    TeamExample,
 )
 from aura_core.mlops import InMemoryModelStore, ModelRegistry
 from aura_core.mlops.experiments import ExperimentTracker, InMemoryExperimentStore
@@ -53,31 +50,16 @@ class _RaisingTrainer:
         raise RuntimeError("CUDA out of memory")
 
 
-def _record(owner: str, ident: str, prompt: str, correction: str) -> FeedbackRecord:
-    return FeedbackRecord(
-        id=ident,
-        prompt=prompt,
-        response="I am not sure.",
-        rating=5,
-        correction=correction,
-        user_ref=owner,
-        created_at=datetime.now(timezone.utc),
-        metadata={"turn_id": f"t-{ident}"},
-    )
-
-
 async def _approved_job(trainer, *, base_model: str = "echo-1", allow_cpu: bool = False):
-    feedback = InMemoryFeedbackStore()
     datasets = InMemoryDatasetStore()
     approvals = ApprovalService(store=InMemoryApprovalStore())
     models = ModelRegistry(store=InMemoryModelStore(), approvals=approvals)
     experiment_store = InMemoryExperimentStore()
     experiments = ExperimentTracker(store=experiment_store)
     service = FineTuneService(
-        feedback=feedback,
         datasets=datasets,
         approvals=approvals,
-        curator=DatasetCurator(min_examples=2, min_distinct_users=2),
+        curator=DatasetCurator(min_examples=2, min_distinct_authors=2),
         base_model=base_model,
     )
     engine = FineTuneJobEngine(
@@ -90,15 +72,13 @@ async def _approved_job(trainer, *, base_model: str = "echo-1", allow_cpu: bool 
         model_id="aura-ft",
         allow_cpu=allow_cpu,
     )
-    await feedback.put(
-        _record("alice", "1", "What is the leave policy?", "Annual leave is 21 days."),
-        owner_id=UserId("alice"),
-    )
-    await feedback.put(
-        _record("bob", "2", "How many sick days?", "Sick leave is 10 days per year."),
-        owner_id=UserId("bob"),
-    )
-    approval, _ = await service.request_approval()
+    examples = [
+        TeamExample(id="1", prompt="What is the leave policy?", completion="Annual leave is 21 days.",
+                    author="alice", licence="team"),
+        TeamExample(id="2", prompt="How many sick days?", completion="Sick leave is 10 days per year.",
+                    author="bob", licence="team"),
+    ]
+    approval, _ = await service.request_approval(examples)
     await approvals.decide(approval.id, approved=True, by="admin@example.com")
     job = await engine.enqueue(approval_id=approval.id)
     return engine, models, experiment_store, job

@@ -966,21 +966,7 @@ const AUDIT_EVENTS = [
   { action: "knowledge.delete", actor: "ops@example.com", actor_role: "Admin", resource: "source/handbook", outcome: "success", correlation_id: "c-2", at: "2026-12-05T10:02:00+00:00" },
   { action: "user.plan", actor: "root@example.com", actor_role: "SuperAdmin", resource: "ws-mona", outcome: "success", correlation_id: "c-1", at: "2026-12-05T10:01:00+00:00" },
 ];
-const LEARNING_RECOMMENDATION = {
-  recommended: true,
-  reasons: ["Enough accepted examples", "Acceptance rate is above the floor"],
-  dataset_digest: "sha256:0123456789abcdef0123456789abcdef",
-  estimated_examples: 420,
-  estimated_tokens: 183000,
-  estimated_train_hours_cpu: 6.5,
-  statistics: { total_candidates: 900, accepted: 420, acceptance_rate: 0.47, distinct_users: 12, corrected_fraction: 0.18 },
-};
-const LEARNING_JOBS = [
-  { id: "job-1", status: "succeeded", dataset_digest: "sha256:aaaa1111", artefact_uri: "s3://models/job-1" },
-  { id: "job-2", status: "failed", dataset_digest: "sha256:bbbb2222", error: "out of memory" },
-  { id: "job-3", status: "running", dataset_digest: "sha256:cccc3333" },
-  { id: "job-4", status: "queued", dataset_digest: "sha256:dddd4444" },
-];
+const LEARNING_RATINGS = { good: 128, bad: 17, total: 160 };
 
 function auraError(response, status, error, message, retryable = false, details = {}) {
   const body = { error, message, retryable, details };
@@ -3391,31 +3377,10 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
-  // -- learning (api/admin.py `/admin/learning/*`): a curated-dataset recommendation, the
-  // fine-tune jobs, a one-click approval request and the ChatML export.
-  if (method === "GET" && path === "/api/v3/admin/learning/recommendation") {
+  // -- learning (api/admin.py `/admin/learning/ratings`): counts, never a chat.
+  if (method === "GET" && path === "/api/v3/admin/learning/ratings") {
     if (!coreGate(response, who, "Admin")) return;
-    json(response, 200, { recommendation: LEARNING_RECOMMENDATION });
-    return;
-  }
-  if (method === "GET" && path === "/api/v3/admin/learning/jobs") {
-    if (!coreGate(response, who, "Admin")) return;
-    json(response, 200, { jobs: LEARNING_JOBS });
-    return;
-  }
-  if (method === "POST" && path === "/api/v3/admin/learning/request-approval") {
-    if (!coreGate(response, who, "SuperAdmin")) return;
-    json(response, 200, { approval: { id: "apr-learning-1" } });
-    return;
-  }
-  const learningDataset = path.match(/^\/api\/v3\/admin\/learning\/datasets\/([^/]+)$/);
-  if (method === "GET" && learningDataset) {
-    if (!coreGate(response, who, "Admin")) return;
-    json(response, 200, {
-      digest: learningDataset[1],
-      format: "chatml",
-      jsonl: '{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"}]}\n',
-    });
+    json(response, 200, { days: Number(url.searchParams.get("days") || "30"), ...LEARNING_RATINGS });
     return;
   }
 

@@ -17,6 +17,11 @@ The learning pipeline writes under two directories (`aura_backend/aura_core/conf
 On Railway the container filesystem is replaced at every deploy, so both are empty after each one
 unless a volume is mounted over them.
 
+Since 2026-12-31 the server also deletes, each time it starts, any training file in
+`AURA_LEARNING_DATASET_DIR` that was made from people's rated chats: files with the store's own name
+(32 hex characters, then `.jsonl` or `.meta.json`) whose metadata does not say `"source": "team"`.
+Nothing else there is touched (`docs/plans/own-egyptian-model_plan.md`).
+
 ## 1. Create and attach (owner, Railway dashboard)
 
 1. Service `gateway` (and any worker that writes datasets) -> **Volumes** -> *New Volume*.
