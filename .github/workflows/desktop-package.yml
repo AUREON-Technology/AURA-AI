@@ -84,6 +84,7 @@ jobs:
 
       # A build for a name that is not live would replace a working one with a dead one.
       - name: The addresses this build uses are live
+        if: github.event_name != 'pull_request' # that build is only a test, and goes to nobody
         shell: bash
         run: scripts/check-live-addresses.sh "$BACKEND_URL"
 
@@ -214,6 +215,7 @@ jobs:
 
       # A build for a name that is not live would replace a working one with a dead one.
       - name: The addresses this build uses are live
+        if: github.event_name != 'pull_request' # that build is only a test, and goes to nobody
         run: scripts/check-live-addresses.sh "$BACKEND_URL"
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
