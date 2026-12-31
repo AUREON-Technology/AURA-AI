@@ -25,7 +25,7 @@ from .identifiers import StepId
 
 __all__ = [
     "MAX_PARTS", "MAX_PARTS_AT_ONCE", "PART_OWN_TOOLS", "PART_READ_TOOLS",
-    "PART_WRITE_TOOLS", "Difficulty", "PartFailed", "PartModels", "PartSpec",
+    "PART_WRITE_TOOLS", "Alone", "Difficulty", "PartFailed", "PartModels", "PartSpec",
     "arrange", "can_overlap", "clean_path", "may_write", "written_paths",
 ]
 
@@ -58,6 +58,48 @@ class PartFailed(ExecutionError):
     def __init__(self, message: str, *, reason: str = "part_failed") -> None:
         super().__init__(message)
         self.reason = reason
+
+
+class Alone(str, enum.Enum):
+    """Why one agent does all of a task that could have been divided. The planner picks one of these words
+    and the person reads AURA's own sentence for it, never the model's: the planner has read the project,
+    and what a project says is not to be repeated as AURA's."""
+
+    #: One file, or one small change.
+    SMALL = "small"
+    #: The pieces need to write the same files.
+    SAME_FILES = "same_files"
+    #: Each piece needs the one before it.
+    IN_ORDER = "in_order"
+    #: The planner gave no reason, or its division could not be used.
+    NOT_SEPARATE = "not_separate"
+
+    def __str__(self) -> str:
+        return self.value
+
+    @classmethod
+    def of(cls, value: Any) -> "Alone":
+        try:
+            return cls(str(value or "").strip().lower())
+        except ValueError:
+            return cls.NOT_SEPARATE
+
+    def line(self, language: str | None) -> str:
+        """The sentence at the end of the answer, in the language of the answer."""
+        english, arabic = _ALONE[self]
+        return arabic if language == "ar" else english
+
+
+_ALONE = {
+    Alone.SMALL: ("One agent did this, because it is a small change.",
+                  "وكيل واحد نفّذ الطلب ده لأنه تعديل صغير."),
+    Alone.SAME_FILES: ("One agent did this, because its pieces change the same files.",
+                       "وكيل واحد نفّذ الطلب ده لأن أجزاءه بتعدّل نفس الملفات."),
+    Alone.IN_ORDER: ("One agent did this, because each piece needs the one before it.",
+                     "وكيل واحد نفّذ الطلب ده لأن كل جزء محتاج اللي قبله."),
+    Alone.NOT_SEPARATE: ("One agent did this, because it could not be split into separate pieces.",
+                         "وكيل واحد نفّذ الطلب ده لأنه ماينفعش يتقسم لأجزاء منفصلة."),
+}
 
 
 class Difficulty(str, enum.Enum):

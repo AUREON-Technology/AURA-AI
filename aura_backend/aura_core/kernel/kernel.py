@@ -1377,6 +1377,9 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         )
         if caveat:
             answer = f"{answer}\n\n{caveat}"
+        if answer.strip() and (alone := self._alone_line(
+                request, request.message, exec_outcome, needs_confirmation)):
+            answer = f"{answer}\n\n{alone}"
 
         # 8c. No sentence credits another company with AURA ----------------------------
         identity = None if request.response_schema is not None else self._identity_filter(request)
@@ -2079,6 +2082,11 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     collected.append(caveat_text)
                     answer += caveat_text
                     yield {"type": "token", "text": caveat_text}
+                if alone := self._alone_line(request, message, outcome, needs_confirmation):
+                    alone_text = f"\n\n{alone}"
+                    collected.append(alone_text)
+                    answer += alone_text
+                    yield {"type": "token", "text": alone_text}
                 guards_complete = False
                 if deps.safety is not None:
                     stage_start = time.perf_counter()
@@ -4631,6 +4639,8 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         held = {"origin": request.origin} if _accepts(self._confirmations.issue, "origin") else {}
         if _accepts(self._confirmations.issue, "place"):
             held["place"] = self.place_of(request)
+        if _accepts(self._confirmations.issue, "spent_usd"):
+            held["spent_usd"] = self._task_spent_usd()
         return held
 
     def _hold_task(self, request: TurnRequest) -> dict[str, Any]:
@@ -4815,7 +4825,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         handlers = await self._with_part_handler(
             self._authoring_handlers(request, message, plan, caller_context),
-            request, message, plan, context, loop, turn_id, caller_context)
+            request, message, plan, context, loop, turn_id, caller_context, confirmations)
         extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         if sink is not None:
             extra["on_event"] = sink
@@ -5009,7 +5019,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         loop = self._loop_arguments(request, message, tools, tainted, turn_id, correlation)
         handlers = await self._with_part_handler(
             self._authoring_handlers(request, message, plan, caller_context),
-            request, message, plan, context, loop, turn_id, caller_context)
+            request, message, plan, context, loop, turn_id, caller_context, confirmations)
         extra: dict[str, Any] = {"handlers": handlers} if handlers else {}
         if loop is not None:
             async for item in deps.agentic_executor.stream(
@@ -5223,6 +5233,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         if holds is not None:
             await holds.resumed(request.approval_ids, user_id=request.user_id.value, session_id=session_id)
         resume = replace(resume, custom_agent=custom_agent)
+        self._carry_task_spent(resume)
         if request.remember:
             await self._remember_approvals(request, resume, session_id)
         logger.info(

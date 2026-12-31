@@ -220,6 +220,8 @@ class Plan:
     #: The planner may give parts to helper agents (ADR-090). Carried so a replan may still do so, as long
     #: as no part has failed.
     dividing: bool = False
+    #: Why one agent does all of it although it could have been divided (:class:`~.parts.Alone`), or ``""``.
+    alone: str = ""
     #: The highest step number this plan has used so far. New steps are numbered after it: an approval, and a
     #: row on the person's screen, belong to one step for good.
     ids_used: int = 0

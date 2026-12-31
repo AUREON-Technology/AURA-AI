@@ -21,7 +21,7 @@ from aura_core.domain.parts import PART_OWN_TOOLS, PART_READ_TOOLS, PART_WRITE_T
 from aura_core.domain.planning import Goal, Plan, PlanStep, StepKind, StepStatus
 from aura_core.domain.workbench import Workbench
 from aura_core.execution.agentic_loop import RunBudgetGate
-from aura_core.kernel.parts import HOLD_TOKENS, PartRunner, part_tools
+from aura_core.kernel.parts import HOLD_TOKENS, PartRunner, TaskLimit, part_tools
 from aura_core.llm.providers.echo import ScriptedTurn
 from aura_core.llm.router import TurnBudget, turn_budget_scope
 from aura_core.llm.sensitivity import data_scope
@@ -78,7 +78,8 @@ class World:
             prompts=c.prompts, turns=c.kernel.active_turns, models=TABLE, context=self.context,
             gate=self.gate, budget=self.budget, hint=WorkloadHint(workload=WorkloadClass.ENGINEER),
             tools=tools, capabilities=CAPS, turn_id=TURN,
-            message="Add an orders export", task_limit_usd=1.0, label=str.upper)
+            message="Add an orders export", limit=TaskLimit(1.0, self.budget), label=str.upper)
+        self.gate.over_task_limit = given["limit"].reached
         return PartRunner(**{**given, **kw})
 
     async def run(self, runner: PartRunner, *parts: dict[str, Any]) -> Any:
@@ -321,13 +322,24 @@ class TestLimits:
         assert world.gate.tokens_apart() == world.budget.usage.charged_tokens > 0
         assert world.budget.usage.charged_tokens > 0
 
-    async def test_the_limit_counts_only_once_the_task_is_divided(self, world: World) -> None:
-        world.budget.cost_used_usd = 5.0
-        assert world.gate.admit_generation(None) is None  # type: ignore[arg-type]
-        runner = world.runner()
-        with turn_budget_scope(world.budget):
-            await runner._divide()
-        assert world.gate.admit_generation(None) == "task_limit_reached"  # type: ignore[arg-type]
+    def test_the_limit_counts_what_the_task_cost_before_an_ok(self) -> None:
+        budget = TurnBudget()
+        limit = TaskLimit(1.0, budget, before_usd=0.75)
+        assert not limit.reached() and limit.percent() == 75
+        budget.cost_used_usd = 0.25
+        assert limit.reached() and limit.percent() == 100
+        assert not TaskLimit(0.0, budget).reached() and TaskLimit(0.0, budget).percent() == 0
+
+    def test_an_approved_call_still_runs_at_the_limit(self) -> None:
+        gate = RunBudgetGate(AgentBudget(max_iterations=0))
+        gate.over_task_limit = lambda: True
+        left = {"step_s1"}
+        gate.approved_calls = lambda: left
+        steps = [PlanStep(id=StepId(i), kind=StepKind.TOOL, description="x", tool="run_command") for i in ("s1", "s2")]
+        assert gate.admit(steps[0], None) is None
+        assert gate.admit(steps[1], None) == "task_limit_reached"
+        left.clear()
+        assert gate.admit(steps[0], None) == "task_limit_reached"
 
     async def test_a_part_that_spends_the_rest_ends_the_run_with_what_is_ready(self, world: World) -> None:
         def plan(models: tuple[str, ...]) -> Any:

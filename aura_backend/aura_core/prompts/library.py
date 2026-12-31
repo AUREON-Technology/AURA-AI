@@ -424,7 +424,7 @@ Write the updated summary as compact prose. No preamble.""",
     ),
     PromptTemplate(
         id="task.plan_decomposition",
-        version="1.8.0",
+        version="1.9.0",
         description="Decompose a goal into a dependency-ordered step list.",
         tags=("task", "planning"),
         variables=variables(
@@ -487,9 +487,16 @@ Rules:
   answer in text, use a respond step (or just answer), never a generate step with no path.
 {{/authoring}}{{#dividing}}- You lead helper agents. "delegate" is also a valid kind on this turn: it gives one part of the goal
   to a helper. Up to three helpers work at the same time, and this plan may have {{dividing}} parts at most.
-  Delegate only when at least two sizeable parts need nothing from each other and share no file.
-  Otherwise delegate nothing: a small goal, one file, or work where each piece builds on the last is
-  done sooner and better by you alone.
+  First count the pieces of the goal that have files of their own: an endpoint, a page, a module, a
+  document, the tests for one of them. With two or more such pieces, delegate them, one part each. That is
+  the normal way to do such a goal, even when you could write every file yourself. Two pieces that only
+  have to agree on names or data shapes are still separate: fix those names in both jobs. Do not keep a
+  piece because you have not read its files yet: its helper reads them. A goal that changes only a few
+  lines in all is one piece, however many files they are in.
+  Keep all of the work only when there is one such piece, when its pieces must change the same files, or
+  when each piece needs the finished result of the one before. Then add "alone" next to "steps", with
+  exactly one of these words as the reason: small, same_files, in_order. If the goal asks for several
+  agents or for work in parallel, do as it asks whenever two such pieces exist.
   A delegate step's arguments are {"job": "<what to do>", "files": ["<path>"], "difficulty": "<rating>",
   "why": "<the reason for the rating, in a few words, in the language of the goal>"}.
   "job": everything the helper needs, because it sees neither this conversation nor the other parts:
@@ -502,6 +509,11 @@ Rules:
   Plan in this order: your own steps for what the parts share, such as common names or a file that two of
   them would need; the delegate steps; then your own steps that join the parts and run the tests. Helpers
   cannot run commands, commit or push, so never ask them to.
+  Two parts look like this, with your own values:
+  {"id": "s1", "kind": "delegate", "description": "The export endpoint", "arguments": {"job": "<...>",
+   "files": ["<path>"], "difficulty": "medium", "why": "<...>"}, "depends_on": []},
+  {"id": "s2", "kind": "delegate", "description": "The export page", "arguments": {"job": "<...>",
+   "files": ["<path>", "<path>"], "difficulty": "simple", "why": "<...>"}, "depends_on": []}
 {{/dividing}}
 Respond with JSON only. This example shows the shape for one tool step -- substitute your own
 id/kind/description/tool/arguments/depends_on for each step in your actual plan, do not copy

@@ -37,9 +37,11 @@ AURA_PARALLEL_AGENTS_SIMPLE=haiku,hosted1
 AURA_PARALLEL_AGENTS_READING=haiku,sonnet
 AURA_PARALLEL_AGENTS_MEDIUM=sonnet,hosted1
 AURA_PARALLEL_AGENTS_HARD=claude1,sonnet
+AURA_PROVIDER_HAIKU_MAX_OUTPUT_TOKENS=16000
+AURA_PROVIDER_SONNET_MAX_OUTPUT_TOKENS=16000
 ```
 
-Afterwards, for everybody: `AURA_PARALLEL_AGENTS_ENABLED=true`. The names are the ones of `AURA_LLM_PROVIDERS` and `AURA_PICKER_MODELS`; one that does not exist is left out, with a warning at start. To go back, remove `ENABLED` and `TEST_ACCOUNTS`.
+Afterwards, for everybody: `AURA_PARALLEL_AGENTS_ENABLED=true`. The names are the ones of `AURA_LLM_PROVIDERS` and `AURA_PICKER_MODELS`; one that does not exist is left out, with a warning at start. To go back, remove `ENABLED` and `TEST_ACCOUNTS`. The last two let a helper write a whole file: without them those models stop at 2,048 tokens.
 
 `aura_agent_parts_total{difficulty,outcome}` counts the parts. The log line `a part of a divided task ended` has each part's model, tries, tokens, time and cost.
 
@@ -47,13 +49,24 @@ Afterwards, for everybody: `AURA_PARALLEL_AGENTS_ENABLED=true`. The names are th
 
 `tests/unit/test_parts.py`, `test_parallel_agent_steps.py`, `test_part_runner.py`, `test_part_reading_tools.py`, `test_parallel_agents_wiring.py` and `test_divided_turns.py` (whole turns with scripted models). In the app: `test/features/engineering/agents_card_test.dart` and `cloud_session_conversation_test.dart`.
 
+## First live test, 2026-12-31, and the fix
+
+Two cloud sessions on a listed account. No helper ran: the planner had them on offer and kept the work each time. One session cost about 4 dollars with no stop. Owner, same day: "Build the agents fix" (server only, no setting, still only for the test accounts).
+
+| Now | Where |
+|---|---|
+| Pieces with their own files are divided as the normal case; "use several agents" is followed | prompt `task.plan_decomposition` 1.9.0 |
+| The folders the first look found also reach each helper | `kernel/parts.py`, `kernel/divided_turns.py` |
+| Why one agent did it: last line of the answer, and `parts` and `alone` on the `plan created` log line | `domain/parts.py` (`Alone`), `planning/engine.py` |
+| The 1 dollar count goes on after an OK, and holds for one agent alone. An approved call still runs at the limit | `kernel/parts.py` (`TaskLimit`), `execution/confirmations.py` |
+
 ## Owner's test, in a cloud session, with a new app build (about 2 dollars)
 
 1. Ask for something with separate pieces, like "Add a CSV export: an endpoint, a page with a button, and tests for each". Expect an agents card with two or more parts, each with its model.
 2. Tap a part. Expect why that model, its files, its work so far and Stop this part.
 3. Stop one part. Expect the others to go on, and the answer to say that it is not done.
 4. Wait for the end. Expect one answer, one list of changed files and a test run after the parts.
-5. Ask for a small change in one file. Expect no agents card.
+5. Ask for a small change in one file. Expect no agents card, and a last line that says why one agent did it.
 6. Turn Plan mode on and ask for step 1 again. Expect the parts in the plan, and nothing running before your approval.
 7. Press Stop while two parts run. Expect all to stop, and the files already written to stay.
 8. Do step 1 in Arabic. Expect the card and the reasons in Arabic.
@@ -61,4 +74,4 @@ Afterwards, for everybody: `AURA_PARALLEL_AGENTS_ENABLED=true`. The names are th
 
 ## Not checked
 
-No real model was called. So how well the models divide work, the real cost, the speed and three agents in one real sandbox are unmeasured.
+No real model has run a part yet, and the new instructions were tested with scripted models only. So how well the models divide work, the real cost, the speed and three agents in one real sandbox are unmeasured.

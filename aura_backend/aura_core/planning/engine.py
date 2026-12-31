@@ -33,7 +33,7 @@ from ..domain.errors import AllProvidersFailedError, PlanningError, UserQuotaExh
 from ..domain.identifiers import PlanId, StepId
 from ..domain.llm import CompletionRequest, SamplingParams
 from ..domain.messages import Conversation, Message, Role
-from ..domain.parts import MAX_PARTS, arrange, can_overlap
+from ..domain.parts import MAX_PARTS, PART_WRITE_TOOLS, Alone, arrange, can_overlap
 from ..domain.planning import Goal, Plan, PlanStep, Priority, StepKind, StepStatus
 from ..domain.step_values import command_ending
 from ..observability.logging import get_logger
@@ -671,8 +671,9 @@ class PlanningEngine:
         """Decompose a goal into a step DAG.
 
         ``dividing`` (ADR-090) lets the planner give parts of the goal to helper agents. It costs nothing
-        when the goal is one piece of work. A division in which no two parts could run at the same time is
-        only overhead, so it is planned again as one agent's work.
+        when the goal is one piece of work, and the plan then says why one agent does it (``Plan.alone``). A
+        division in which no two parts could run at the same time is only overhead, so it is planned again as
+        one agent's work.
 
         ``skip_model`` is for a goal that carries ``research`` and a turn that asked for the fast
         path (``plan_mode=fast``): the plan is the one search and the answer, built here with no
@@ -689,6 +690,7 @@ class PlanningEngine:
         # one planning call still writes at most `limit`.
         budget = min(_HARD_MAX_STEPS, max(limit, total_steps or self._max_steps))
         generation_tokens = 0
+        alone = ""
         fallback_reason: str | None = None
         fallback_details: Mapping[str, Any] = {}
 
@@ -761,16 +763,23 @@ class PlanningEngine:
                     again.text, available_tools={t.get("name") for t in available_tools},
                     authoring=authoring, dividing=dividing,
                 )
+                response = again
             if any(step.kind is StepKind.DELEGATE for step in steps):
-                steps = self._divided(steps[:limit], parts_left)
+                steps, why = self._divided(steps[:limit], parts_left)
                 if not steps:
-                    logger.info("a divided plan could not run in parallel; planning it as one agent's work")
+                    logger.info("a divided plan could not run in parallel; planning it as one agent's work",
+                                extra={"alone": why})
                     whole = await self.plan(
                         goal, available_tools=available_tools, max_steps=max_steps,
                         prompt_max_chars=prompt_max_chars, agentic=agentic, total_steps=total_steps,
                         authoring=authoring,
                     )
-                    return replace(whole, generation_tokens=whole.generation_tokens + generation_tokens)
+                    return replace(
+                        whole, generation_tokens=whole.generation_tokens + generation_tokens, alone=why)
+            elif dividing and any(
+                step.kind is StepKind.GENERATE or step.tool in PART_WRITE_TOOLS for step in steps
+            ):
+                alone = Alone.of(_parse_json_object(response.text).get("alone")).value
             if not steps:
                 # The router call succeeded -- this is not the except-block's "provider is
                 # down" case -- but the response still produced nothing usable. Without this,
@@ -842,7 +851,7 @@ class PlanningEngine:
 
         plan = Plan(
             id=PlanId.new(), goal=goal, steps=tuple(steps[:limit]), max_steps=budget,
-            authoring=authoring, dividing=dividing,
+            authoring=authoring, dividing=dividing, alone=alone,
             generation_tokens=generation_tokens, fallback_reason=fallback_reason,
             fallback_details=fallback_details,
         )
@@ -851,7 +860,11 @@ class PlanningEngine:
             self._metrics.plan_steps.observe(len(plan.steps))
         logger.info(
             "plan created",
-            extra={"steps": len(plan.steps), "ms": round((time.perf_counter() - started) * 1000, 1)},
+            extra={"steps": len(plan.steps), "ms": round((time.perf_counter() - started) * 1000, 1),
+                   # Whether helpers were on offer, and what became of it: nothing else in the log says why
+                   # a task was not divided (ADR-090).
+                   **({"parts": sum(s.kind is StepKind.DELEGATE for s in plan.steps), "alone": alone}
+                      if dividing else {})},
         )
         return plan
 
@@ -869,15 +882,17 @@ class PlanningEngine:
         return await self._router.complete(request)
 
     @staticmethod
-    def _divided(steps: list[PlanStep], most: int) -> list[PlanStep]:
+    def _divided(steps: list[PlanStep], most: int) -> tuple[list[PlanStep], str]:
         """``steps`` in an order in which no two agents hold one file and nobody works beside a half-written
-        tree (:func:`~aura_core.domain.parts.arrange`), or ``[]`` when dividing them gains nothing."""
+        tree (:func:`~aura_core.domain.parts.arrange`), or ``[]`` and why when dividing them gains nothing."""
         try:
             arranged = arrange(steps, most=most)
         except PlanningError as exc:
             logger.info("a divided plan was refused", extra={"reason": exc.message})
-            return []
-        return arranged if can_overlap(arranged) else []
+            return [], Alone.NOT_SEPARATE.value
+        if can_overlap(arranged):
+            return arranged, ""
+        return [], (Alone.SAME_FILES if can_overlap(steps) else Alone.IN_ORDER).value
 
     def _count_web_fallback(self, reason: str) -> None:
         if self._metrics is None:
@@ -1172,6 +1187,8 @@ class PlanningEngine:
         )
         return replace(
             revised, dividing=fresh.dividing, ids_used=offset + len(renumbered),
+            alone="" if any(s.kind is StepKind.DELEGATE for s in (*parts, *fresh.steps))
+            else fresh.alone or plan.alone,
             # The rest of the work could not be planned: the loop says so instead of "finished".
             fallback_reason=fresh.fallback_reason,
         )

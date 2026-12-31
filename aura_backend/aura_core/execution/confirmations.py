@@ -180,6 +180,8 @@ class ResumedTurn:
     #: Where the held turn worked (``TurnRequest.place``), pinned like the workspace root: an approved
     #: command runs in the place it was proposed for.
     place: str | None = None
+    #: What the task had cost when it was held (ADR-090), so an OK does not start its limit again.
+    spent_usd: float = 0.0
     #: That agent as the kernel reloaded it, owner-scoped, just before the claim; ``None`` for a
     #: built-in persona. Set by the kernel, never read from the stored record.
     custom_agent: Any = None
@@ -201,6 +203,7 @@ class HeldTurn:
     custom_agent_id: str | None = None
     origin: str | None = None
     place: str | None = None
+    spent_usd: float = 0.0
 
 
 class PendingConfirmationStore:
@@ -247,6 +250,7 @@ class PendingConfirmationStore:
         origin: str | None = None,
         task_id: str | None = None,
         place: str | None = None,
+        spent_usd: float = 0.0,
     ) -> dict[str, str]:
         """Store the pending turn; return ``{call_id: approval_id}`` for each held call.
 
@@ -284,6 +288,7 @@ class PendingConfirmationStore:
             "custom_agent_id": custom_agent_id,
             "origin": origin,
             "place": place,
+            "spent_usd": spent_usd,
             # How long this record lives, so its claim key can be made to outlive it (ENG-B09).
             "ttl_s": hold_ttl_s,
             "plan": _plan_to_dict(plan),
@@ -397,6 +402,7 @@ class PendingConfirmationStore:
             custom_agent_id=record.get("custom_agent_id") or None,
             origin=record.get("origin") or None,
             place=record.get("place") or None,
+            spent_usd=float(record.get("spent_usd") or 0.0),
         )
 
     async def describe(
@@ -489,6 +495,7 @@ class PendingConfirmationStore:
             custom_agent_id=record.get("custom_agent_id") or None,
             origin=record.get("origin") or None,
             place=record.get("place") or None,
+            spent_usd=float(record.get("spent_usd") or 0.0),
         )
 
     # -- reject --------------------------------------------------------------------------
@@ -670,6 +677,7 @@ def _plan_to_dict(plan: Plan) -> dict[str, Any]:
         "max_steps": plan.max_steps,
         "generation_tokens": plan.generation_tokens,
         "dividing": plan.dividing,
+        "alone": plan.alone,
         "ids_used": plan.ids_used,
     }
 
@@ -711,6 +719,7 @@ def _plan_from_dict(data: Mapping[str, Any]) -> Plan:
     if created is not None:
         kwargs["created_at"] = created
     kwargs["ids_used"] = int(data.get("ids_used") or 0)
+    kwargs["alone"] = str(data.get("alone") or "")
     if data.get("dividing"):
         # Only an agent that writes files divides its task (ADR-090), so the one says the other.
         kwargs.update(dividing=True, authoring=True)
