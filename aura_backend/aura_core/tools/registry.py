@@ -73,6 +73,8 @@ PREVIEW_TIMEOUT_S = 15.0
 #: The most a tool's ``prepare`` hook may take, also before the person is asked. Unlike a preview it has
 #: to finish: the call it returns is the one the person approves.
 PREPARE_TIMEOUT_S = 75.0
+#: The most a tool's ``warm_up`` may take. A cloud sandbox starts in about half a minute, a slow day in two.
+WARM_UP_TIMEOUT_S = 180.0
 
 __all__ = ["ToolRegistry", "ToolExecutionReport"]
 
@@ -338,6 +340,14 @@ class ToolRegistry:
         if host_routed:
             timeout += self.host_approval_window_s
         return timeout
+
+    @staticmethod
+    async def _warm_up(spec: ToolSpec, context: ToolContext) -> None:
+        """``spec.warm_up``, bounded. The tool reports what is wrong better than this can."""
+        try:
+            await asyncio.wait_for(spec.warm_up(context), timeout=WARM_UP_TIMEOUT_S)
+        except Exception:  # noqa: BLE001
+            logger.warning("a tool's workspace did not get ready", extra={"tool": spec.name}, exc_info=True)
 
     # -- discovery ---------------------------------------------------------------------
 
@@ -696,6 +706,8 @@ class ToolRegistry:
                                    decision=decision, target=target, effect="pending")
         confirmed_token = TOOL_CALL_CONFIRMED.set(bool(confirmed))
         try:
+            if spec.warm_up is not None and not on_desktop:
+                await self._warm_up(spec, context)
             if on_desktop or NESTED_DISPATCH_TAG in spec.tags:
                 # The work happens on the user's own machine, and most of the wait is a human
                 # deciding. Holding one of this process's few sandbox slots for that would let a

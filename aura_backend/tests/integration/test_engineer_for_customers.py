@@ -10,6 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from aura_core.api import Principal, build_app
 from aura_core.domain.folder import LOOK_TOOL
+from aura_core.domain.repository_look import LOOK_REPOSITORY_TOOL
 from aura_core.domain.identifiers import UserId
 from aura_core.domain.tenancy import WorkspaceRole
 
@@ -216,10 +217,12 @@ async def test_tools_lists_the_engineer_tools_for_a_pro_customer_only(container,
         s.name for s in container.tools.available(capabilities=())
     }
     assert engineer_tools, "the registry should have tools that need engineer_agent"
-    # The kernel runs its first look at a folder itself; it is nobody's tool to use, so nobody's list has it.
-    engineer_tools -= {LOOK_TOOL}
+    # The kernel runs its first look at a folder or a repository itself; neither is anybody's tool to use,
+    # so nobody's list has them.
+    looks = {LOOK_TOOL, LOOK_REPOSITORY_TOOL}
+    engineer_tools -= looks
     listed = _tool_names(_get(container, "oli", "/api/v3/tools"))
-    assert engineer_tools <= listed and LOOK_TOOL not in listed
+    assert engineer_tools <= listed and not looks & listed
     assert not engineer_tools & _tool_names(_get(container, "pam", "/api/v3/tools"))  # Free
     switch(False)
     assert not engineer_tools & _tool_names(_get(container, "oli", "/api/v3/tools"))

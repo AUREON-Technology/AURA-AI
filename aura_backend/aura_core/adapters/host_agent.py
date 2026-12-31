@@ -897,6 +897,12 @@ class CompositeSandboxRunner:
     async def workspace_path(self, handle: SandboxHandle) -> str:
         return await self._runner_for(handle).workspace_path(handle)
 
+    async def wake_workspace(self, handle: SandboxHandle) -> None:
+        """Start ``handle``'s sandbox if it sleeps; nothing to do for a runner whose workspaces do not."""
+        wake = getattr(self._runner_for(handle), "wake_workspace", None)
+        if wake is not None:
+            await wake(handle)
+
     def transfer_for(self, handle: SandboxHandle) -> RepositoryTransferRunner | None:
         """The runner serving ``handle`` when its files are moved rather than worked on in place
         (a cloud sandbox). A capability of one runner, not of this router, so it is answered per

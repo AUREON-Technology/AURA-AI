@@ -85,6 +85,7 @@ from ..domain.turn_runs import stopped_early_reason
 from ..domain.workspace_text import ScreenText, restore_markers
 from ..domain.delivery import PLACE_KEY, SERVER_PLACES, TARGETS, chat_repo_note, delivery_note
 from ..domain.folder import FolderLook
+from ..domain.repository_look import RepositoryLook, repository_step_frame
 from ..execution.progress import progress_sink
 from ..domain.identifiers import PlanId, StepId
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
@@ -166,6 +167,7 @@ from .research_handoff import lacking_steps
 from .turn_scope import current_turn_lookups, take_unshown_generated_files, turn_lookup_scope
 from .divided_turns import DividedTurnsMixin
 from .folder_turns import FolderTurnsMixin, folder_step_frame
+from .repository_turns import RepositoryTurnsMixin, stand_in_step_frame
 from .workbench import _CONVERSATION_ROOM, WorkbenchMixin
 
 __all__ = ["AIKernel", "TurnRequest", "TurnResult", "KernelDependencies"]
@@ -262,6 +264,9 @@ class TurnRequest:
     #: What the first look at ``workspace_root`` brought back (``kernel/folder_turns.py``). Set by the
     #: kernel alone, before planning; ``None`` for a turn that works in no folder.
     folder_look: FolderLook | None = None
+    #: What the first look at a cloud turn's repository brought back (``kernel/repository_turns.py``), set
+    #: the same way.
+    repository_look: RepositoryLook | None = None
     #: ADR-085: what the person asked to remember with this approval -- ``{"approval_id", "scope",
     #: "pattern"}`` each -- saved as rules once the claim succeeds. Only with ``approval_ids``.
     remember: tuple[Mapping[str, Any], ...] = ()
@@ -931,7 +936,7 @@ class _ResearchPlan:
     helper: RouteHelper | None = None
 
 
-class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
+class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTurnsMixin):
     """Runs one turn through the pipeline."""
 
     def __init__(self, deps: KernelDependencies) -> None:
@@ -1208,6 +1213,9 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
             look = await self._look_in_folder(request, tainted)
             request, caller_context, tainted = self._after_look(request, look, caller_context, tainted)
             execution_notes.extend(self._folder_notes(look))
+        elif resume is None and plan_decision.plan and self._repository_of(request) is not None:
+            request, caller_context, tainted = self._after_repository_look(
+                request, await self._look_in_repository(request, tainted), caller_context, tainted)
         if request.folder_look is not None:  # what it found decides which reading tools are offered
             tool_declarations = await self._tool_declarations(request)
         held: _ReviewHold | None = None
@@ -1775,6 +1783,13 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                     request, caller_context, tainted = self._after_look(
                         request, look, caller_context, tainted)
                     execution_notes.extend(self._folder_notes(look))
+                elif resume is None and plan_decision.plan and self._repository_of(request) is not None:
+                    looking, language = time.perf_counter(), reply_language(message, request.preferred_language)
+                    yield repository_step_frame(None, language)
+                    found = await self._look_in_repository(request, tainted)
+                    yield repository_step_frame(found, language, (time.perf_counter() - looking) * 1000.0)
+                    request, caller_context, tainted = self._after_repository_look(
+                        request, found, caller_context, tainted)
                 if request.folder_look is not None:  # what it found decides which reading tools are offered
                     tool_declarations = await self._tool_declarations(request)
                 held: _ReviewHold | None = None
@@ -1786,6 +1801,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                                 request, planner_message, tool_declarations, tainted, turn_id, correlation
                             )
                         if held is None or not (held.held or held.plan is None):
+                            told = not self._codes(request)
                             with generation_purpose("planner"):
                                 async for item in self._iter_execution(
                                     request, planner_message, tool_declarations, tainted,
@@ -1793,6 +1809,12 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                                     precomposed=held.plan if held is not None else None,
                                     caller_context=caller_context,
                                 ):
+                                    if not told and (stand_in := stand_in_step_frame(
+                                        getattr(current_turn_budget(), "stand_in", None),
+                                        reply_language(message, request.preferred_language), request.timezone,
+                                    )) is not None:
+                                        told = True
+                                        yield stand_in
                                     if isinstance(item, StepEvent):
                                         step_frame = {"type": "step", **item.as_dict()}
                                         if item.outcome not in (None, "running"):
@@ -2225,7 +2247,8 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                     # Whether that left work undone, in a word a client can show (`turn_runs`).
                     "stopped_early": stopped_early_reason(
                         (loop_summary or {}).get("stop_reason"), waiting=bool(needs_confirmation),
-                        unplanned=planning_failed and coding, cut=end.cut),
+                        unplanned=coding and (planning_failed or bool((loop_summary or {}).get("undone"))),
+                        cut=end.cut),
                     # ADR-090: how much of its limit a task divided between agents used; null for others.
                     "parts": self._parts_summary(),
                     "plan_mode": plan_decision.as_dict(
@@ -3628,6 +3651,16 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
                 "Execution note (system): the run was stopped because it was repeating itself. "
                 "Do not say the task succeeded; say what was tried and what could not be done."
             )
+        if loop.undone == "change_failed":
+            notes.append(
+                "Execution note (system): a change you tried did not work, and nothing after it made the "
+                "change. Do not say it is done; say plainly what was not changed and why."
+            )
+        elif loop.undone == "not_planned":
+            notes.append(
+                "Execution note (system): the rest of the work could not be planned, so it was not done. "
+                "Do not say the task is finished; say what was done and what is left."
+            )
         for finding in loop.findings:
             if finding.get("code") == "unresolved_tests_failed":
                 notes.append(
@@ -4527,7 +4560,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin):
             goal = deps.planner.goal_from_message(message, criteria=request.success_criteria)
         if request.planner_background:
             goal = replace(goal, conversation=request.planner_background)
-        if folder := self._folder_for_plan(request):
+        if folder := self._folder_for_plan(request) or self._repository_for_plan(request):
             goal = replace(goal, folder=folder)
         if any(t.get("name") in DATED_TOOLS for t in tools):
             clock = deps.clock

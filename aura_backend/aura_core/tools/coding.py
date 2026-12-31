@@ -51,6 +51,7 @@ from pathlib import Path
 from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
 from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.folder import copy_step_frame
+from ..domain.step_values import FOUND_PATHS_KEY
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import PLACE_KEY, REPO_PATTERN, SERVER_PLACES, build_workspace_zip
@@ -69,7 +70,7 @@ from ..ports.coding import (
     StreamingSandboxRunner,
 )
 from ..ports.runtime import Tool, ToolContext
-from .base import param, tool
+from .base import FunctionTool, param, tool
 from .desktop_ops import build_desktop_ops_tools
 from .devtools import build_devtools
 from .open._input import MAX_PDF_BYTES, SourceReadError, read_source_bytes
@@ -229,6 +230,17 @@ def _find_checkout_dir(root: Path, slug: str) -> Path | None:
     if len(named) == 1:
         return named[0]
     return found[0] if len(found) == 1 else None
+
+
+def _refuse_missing_find(paths: Sequence[str], context: ToolContext, tool_name: str) -> None:
+    """``paths`` are not there (or cannot be read). One whose name came from an earlier step's output was
+    meant to be an existing file, so writing it would make a new file under a name nobody chose."""
+    found = (context.metadata or {}).get(FOUND_PATHS_KEY) or ()
+    for path in paths:
+        if path in found:
+            raise ToolExecutionError(
+                f"there is no text file {path!r} in the workspace; its name came from an earlier step's output, "
+                "so nothing was written", tool=tool_name)
 
 
 def _is_binary_path(path: str) -> bool:
@@ -941,6 +953,10 @@ class _SessionAdapter:
         #: reach the *server-side* sandbox (a customer). Called on every path that does; the
         #: caller's own paired desktop is their own machine and is never gated.
         self._server_gate = server_gate
+        #: Turns whose workspace was seen awake, and when.
+        self._awake: dict[str, float] = {}
+
+    _AWAKE_FOR_S = 30.0
 
     async def _guard_server(self, context: ToolContext) -> None:
         if chosen_place(context) == "github":
@@ -984,6 +1000,23 @@ class _SessionAdapter:
         if self._resolver is not None:
             return await self._resolver.handle(context, repo)
         return await self._cache.get(context)
+
+    async def wake(self, context: ToolContext, runner: Any) -> None:
+        """Have the caller's cloud workspace awake (``ToolSpec.warm_up``). Asked again only after a while:
+        within a turn it stays awake."""
+        wake = getattr(runner, "wake_workspace", None)
+        if wake is None or self._resolver is None:
+            return
+        now, turn = time.monotonic(), context.correlation_id
+        if now - self._awake.get(turn, float("-inf")) < self._AWAKE_FOR_S:
+            return
+        if await self._desktop_active(context):
+            return
+        await wake(await self.handle(context))
+        self._awake.pop(turn, None)
+        self._awake[turn] = now
+        while len(self._awake) > 1_000:
+            self._awake.pop(next(iter(self._awake)))
 
     async def live_handle(self, context: ToolContext) -> Any:
         """The folder the person opened on their computer, itself and not this chat's copy of it."""
@@ -1234,6 +1267,7 @@ def build_sandbox_tools(
                 counts = count_suffix(*diff_counts(before, content))
             except Exception:  # noqa: BLE001
                 counts = ""
+                _refuse_missing_find([path], context, "write_file")
             await sandbox_runner.write_file(handle, path, content)
             if read_ledger is not None:
                 _ledger_wrote(path, content, context)
@@ -1470,6 +1504,12 @@ def build_sandbox_tools(
         async with contextlib.AsyncExitStack() as stack:
             for lock_key in sorted({_norm_path(op.path) for op in ops}):
                 await stack.enter_async_context(_file_lock(handle, lock_key))
+            for op in ops:
+                if op.path in ((context.metadata or {}).get(FOUND_PATHS_KEY) or ()):
+                    try:
+                        await sandbox_runner.read_file(handle, op.path)
+                    except Exception:  # noqa: BLE001
+                        _refuse_missing_find([op.path], context, "write_files")
             try:
                 await sandbox_runner.write_files(handle, ops)
             except ToolExecutionError:
@@ -3048,11 +3088,22 @@ def build_sandbox_tools(
         from .part_reading import build_part_reading_tools
 
         from .folder_commit import build_folder_commit_tools
+        from .repository_look import build_repository_look_tool
 
         tools += build_part_reading_tools(sandbox_runner, sessions)
+        tools.append(build_repository_look_tool(sandbox_runner, sessions, _checkout_args))
         tools += build_folder_commit_tools(sandbox_runner, sessions, write_message=commit_message_writer)
     if desktop_ops and host_agent_registry is not None:
         tools += build_desktop_ops_tools(sandbox_runner, sessions, host_agent_registry)
+
+    async def awake(context: ToolContext) -> None:
+        await sessions.wake(context, sandbox_runner)
+
+    # Every tool above that works in the workspace; the ones that only manage workspaces wake nothing.
+    managing = {"open_workspace", "list_workspaces", "destroy_workspace"}
+    tools = [
+        t.warmed_by(awake) if isinstance(t, FunctionTool) and t.spec.name not in managing else t for t in tools
+    ]
     if code_host_resolver is None:
         return tools
 

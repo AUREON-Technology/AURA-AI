@@ -240,6 +240,13 @@ class ToolSpec:
     ``ToolExecutionError`` nobody is asked and the step fails with its message. Typed ``Any`` for the same
     layering reason as ``preview``."""
 
+    warm_up: Any = None
+    """An optional ``async (context) -> None`` that gets the place the tool works in ready: a cloud
+    workspace that is asleep takes about half a minute to start, which was longer than most of these tools
+    may take. It runs before the tool's own time starts and before the call takes a sandbox slot. When it
+    fails, the tool runs anyway and says what is wrong. Typed ``Any`` for the same layering reason as
+    ``preview``."""
+
     server_filled: tuple[str, ...] = ()
     """The optional parameters ``prepare`` fills in. A model never writes them: they are left out of the
     schema it is given."""

@@ -33,6 +33,9 @@ from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.parts import PartFailed
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
+from ..domain.step_values import (
+    FOUND_PATHS_KEY, NoValue, command_ending, ending_words, fill_command, one_file, one_line, own_text, value_kind,
+)
 from ..domain.telemetry import tool_outcome
 from ..domain.tools import may_taint
 from ..llm.deadline import paused_generation_budget
@@ -114,9 +117,10 @@ def _within_agent_limit(
 
 
 def _resolve_output_tokens(
-    arguments: Mapping[str, Any], plan: Plan
+    arguments: Mapping[str, Any], plan: Plan, tool: str | None = None, *,
+    problems: list[str] | None = None, paths: set[str] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Replace every ``${step_id.output}`` token in ``arguments`` with that step's actual result.
+    """Replace every ``${step_id.output}`` token in ``arguments`` with what that step produced.
 
     This is what stops a dependent step from ever calling its tool with LLM-fabricated content
     standing in for "whatever the earlier step produced": a token that names a step which never
@@ -126,34 +130,73 @@ def _resolve_output_tokens(
     ``github_commit_files.files``) -- because a reference there is just as much a placeholder and
     would otherwise be written into the file verbatim. Numbers, booleans and dictionary keys pass
     through unchanged.
+
+    What a token becomes depends on the argument (``domain/step_values.py``): a path or a branch gets one
+    checked name, a command gets it as one quoted word, and neither ever gets raw output. When the earlier
+    step has no such value the token stays unresolved and ``problems`` says why. ``paths`` collects the file
+    names that came from an earlier step, so a tool can insist that the file is there.
     """
     unresolved: list[str] = []
     by_id = {s.id.value: s for s in plan.steps}
 
-    def repl(match: "re.Match[str]") -> str:
-        ref = match.group(1)
+    def done(ref: str) -> PlanStep | None:
         dep = by_id.get(ref)
-        if dep is None or dep.status is not StepStatus.SUCCEEDED or dep.result is None:
-            unresolved.append(ref)
-            return match.group(0)
-        return dep.result
+        return dep if dep is not None and dep.status is StepStatus.SUCCEEDED and dep.result is not None else None
 
-    def resolve(value: Any, depth: int = 0) -> Any:
+    def source_arguments(dep: PlanStep, seen: frozenset[str]) -> Mapping[str, Any]:
+        """The arguments ``dep`` ran with, for the ones that say which file it was about."""
+        path = (dep.arguments or {}).get("path")
+        if not isinstance(path, str) or not _OUTPUT_TOKEN.search(path):
+            return dep.arguments or {}
+        return {**dep.arguments, "path": _OUTPUT_TOKEN.sub(
+            lambda m: single(m.group(1), one_file, seen | {dep.id.value}), path)}
+
+    def single(ref: str, pick: Callable[..., str], seen: frozenset[str] = frozenset()) -> str:
+        dep = done(ref)
+        if dep is None or ref in seen:
+            raise NoValue(f"step {ref} has no result")
+        return pick(ref, dep.tool, source_arguments(dep, seen), dep.result)
+
+    def fill(value: str, argument: str) -> str:
+        if not _OUTPUT_TOKEN.search(value):
+            return value
+        missing = [ref for ref in _OUTPUT_TOKEN.findall(value) if done(ref) is None]
+        kind = value_kind(tool, argument)
+        if kind == "whole" or missing:
+            unresolved.extend(missing)
+            return _OUTPUT_TOKEN.sub(
+                lambda m: m.group(0) if (dep := done(m.group(1))) is None else dep.result, value)
+        try:
+            if kind == "command":
+                return fill_command(value, _OUTPUT_TOKEN, lambda ref: single(ref, one_line))
+            if kind == "text":
+                return _OUTPUT_TOKEN.sub(lambda m: own_text(done(m.group(1)).tool, done(m.group(1)).result), value)
+            filled = _OUTPUT_TOKEN.sub(lambda m: single(m.group(1), one_file if kind == "path" else one_line), value)
+        except NoValue as exc:
+            unresolved.extend(_OUTPUT_TOKEN.findall(value))
+            if problems is not None:
+                problems.append(str(exc))
+            return value
+        if kind == "path" and paths is not None:
+            paths.add(filled)
+        return filled
+
+    def resolve(value: Any, argument: str, depth: int = 0) -> Any:
         if isinstance(value, str):
-            return _OUTPUT_TOKEN.sub(repl, value)
+            return fill(value, argument)
         # Past the cap a value is left as it is; the schema check scans iteratively and refuses a
         # reference that survives there, so deep nesting cannot smuggle a placeholder through.
         if depth >= _MAX_RESOLVE_DEPTH:
             return value
         if isinstance(value, Mapping):
-            return {key: resolve(item, depth + 1) for key, item in value.items()}
+            return {key: resolve(item, str(key), depth + 1) for key, item in value.items()}
         if isinstance(value, list):
-            return [resolve(item, depth + 1) for item in value]
+            return [resolve(item, argument, depth + 1) for item in value]
         if isinstance(value, tuple):
-            return tuple(resolve(item, depth + 1) for item in value)
+            return tuple(resolve(item, argument, depth + 1) for item in value)
         return value
 
-    resolved = {key: resolve(value) for key, value in arguments.items()}
+    resolved = {key: resolve(value, str(key)) for key, value in arguments.items()}
     return resolved, unresolved
 
 
@@ -221,6 +264,24 @@ def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict
     # A held call is waiting for the person, not broken: it carries no error kind.
     return {"tool": tool, "outcome": outcome,
             "error_kind": kind if outcome in ("failed", "refused") else None}
+
+
+def _shown_ending(step: PlanStep, report: Any, text: str, context: Any) -> tuple[str, str, dict[str, Any]]:
+    """``(status, detail, tool keys)`` a successful step is shown with.
+
+    A command's step is done for the plan whatever the command said: its output is what the next step reads.
+    The person is shown how it ended: a search that found nothing did only part of what its row says, and
+    one that ended with an error did not do it."""
+    frame = _tool_frame(step, report)
+    if step.tool not in COMMAND_TOOLS:
+        return "succeeded", "", frame
+    ending = command_ending(str((step.arguments or {}).get("command") or ""), text)
+    if ending == "ok":
+        return "succeeded", "", frame
+    words = ending_words(ending, text, (getattr(context, "metadata", None) or {}).get("language"))
+    if ending == "nothing":
+        return "degraded", words, frame
+    return "failed", words, {**frame, "outcome": "failed"}
 
 
 class StepEvent:
@@ -469,6 +530,7 @@ class ExecutionEngine:
                 # dependency that failed; `error_kind="unresolved_reference"` is what item 5's
                 # richer replan context and any test asserting "no false success" key off of.
                 updated.append(step.failed(FailureKind.UNRESOLVED_REFERENCE, elapsed))
+                failure_messages[step.id.value] = text[:400]
                 await self._emit(
                     on_event,
                     StepEvent(
@@ -514,7 +576,7 @@ class ExecutionEngine:
                 updated.append(step.blocked(NEEDS_CONFIRMATION))
                 # What the user will be asked to approve, exactly as it would be dispatched:
                 # the same resolution `_run_step` just did, against the same plan state.
-                resolved, _ = _resolve_output_tokens(step.arguments, current)
+                resolved, _ = _resolve_output_tokens(step.arguments, current, step.tool)
                 pending_calls.append(PendingCall(
                     step_id=step.id.value, call_id=getattr(report, "call_id", None)
                     or f"step_{step.id.value}",
@@ -534,13 +596,14 @@ class ExecutionEngine:
             if ok:
                 results[step.id.value] = text
                 updated.append(step.succeeded(text, elapsed))
+                shown, words, frame = _shown_ending(step, report, text, context)
                 await self._emit(
                     on_event,
                     StepEvent(
-                        step_id=step.id.value, kind=str(step.kind), status="succeeded",
-                        description=step.description, elapsed_ms=elapsed,
+                        step_id=step.id.value, kind=str(step.kind), status=shown,
+                        description=step.description, detail=words, elapsed_ms=elapsed,
                         output=progress.get(step.id.value) or _step_output(step, report, text),
-                        **_tool_frame(step, report),
+                        **frame,
                     ),
                 )
             else:
@@ -858,15 +921,21 @@ class ExecutionEngine:
         started = time.perf_counter()
 
         if step.kind is StepKind.TOOL and step.tool:
-            arguments, unresolved = _resolve_output_tokens(step.arguments, plan)
+            problems: list[str] = []
+            found: set[str] = set()
+            arguments, unresolved = _resolve_output_tokens(
+                step.arguments, plan, step.tool, problems=problems, paths=found)
             if unresolved:
                 return (
+                    "; ".join(dict.fromkeys(problems)) or
                     f"could not resolve reference(s) to an earlier step's output: "
                     f"{', '.join(sorted(set(unresolved)))}",
                     False,
                     (time.perf_counter() - started) * 1000.0,
                     _UNRESOLVED_REFERENCE,
                 )
+            if found:
+                context.metadata[FOUND_PATHS_KEY] = {*context.metadata.get(FOUND_PATHS_KEY, ()), *found}
             call_id = f"step_{step.id.value}"
             call = ToolCall(
                 id=ToolCallId(call_id),

@@ -173,7 +173,9 @@ async def test_only_a_tagged_tool_gets_the_line_by_line_treatment() -> None:
     assert not result.ok and result.error_kind == "output_withheld"
 
 
-_ALLOWED = {"run_command", "git_diff", "git_status"}
+# look_in_repository (Dec 31): file names, grep hits and the project's notes from the same workspace, what
+# `ls`, `grep` and `cat` through run_command return there, as plain lines and just as tainted.
+_ALLOWED = {"run_command", "git_diff", "git_status", "look_in_repository"}
 
 
 def test_the_tag_is_pinned_to_plain_text_workspace_tools() -> None:

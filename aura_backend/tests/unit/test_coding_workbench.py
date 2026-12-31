@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -419,7 +420,8 @@ class TestCodingTurn:
         writer = next(r for r in seen if r.conversation.messages[-1].content.startswith("Write the complete"))
         assert len(writer.conversation) == 1
         text = writer.conversation.messages[0].content
-        assert "output of step s1" in text and "value_7 = 7" in text and len(text) < 20_000
+        # The step's own number: a plan made again counts on from the numbers already used.
+        assert re.search(r"output of step s\d+", text) and "value_7 = 7" in text and len(text) < 20_000
         for request in seen:
             if request is not writer and not _is_plan(request):
                 assert c.router.prompt_tokens(request, "echo") <= 6_000

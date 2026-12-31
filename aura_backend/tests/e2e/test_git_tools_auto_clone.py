@@ -50,6 +50,13 @@ async def test_every_git_tool_triggers_it(durable) -> None:
         assert (fresh.root / "widgets" / ".git").is_dir(), tool
 
 
+def _account(durable_rig):
+    async def account(_user):
+        return durable_rig.rest
+
+    return account
+
+
 async def _fresh(durable_rig):
     """Remove the checkout so the next git tool has to clone again."""
     import shutil
@@ -127,3 +134,18 @@ async def test_without_a_connected_account_it_says_so_instead_of_failing_obscure
     result, _ = await durable.call("git_status")
     assert not result.ok and "not connected" in result.content and "cloned" in result.content
     assert not (durable.root / "widgets").exists()
+
+
+async def test_the_first_look_clones_it_too_and_names_its_files_from_the_top(durable) -> None:
+    """Before a cloud turn is planned (Dec 31): the picked repository, copied in without a question."""
+    for tool in build_sandbox_tools(
+        durable.runner, code_host_resolver=_account(durable), workspace_manager=durable.manager,
+        host_git=durable.host_git, token_resolver=None, part_reading=True,
+    ):
+        durable.registry.register(tool, overwrite=True)
+    await _open(durable)
+    look, _ = await durable.call("look_in_repository", words=["app"])
+    assert look.ok, look.content
+    assert look.content.startswith("Repository folder: widgets\n")
+    assert "widgets/src/ (1)" in look.content and "# Widgets" in look.content
+    assert '- "app": in the names widgets/src/app.py' in look.content

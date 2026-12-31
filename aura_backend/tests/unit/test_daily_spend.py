@@ -240,3 +240,37 @@ def test_the_setting(monkeypatch) -> None:
     assert ProviderConfig.from_env("coder").daily_usd == 0.0
     monkeypatch.setenv("AURA_PROVIDER_CODER_DAILY_USD", "3")
     assert ProviderConfig.from_env("coder").daily_usd == 3.0
+
+
+class TestAModelThatStandsIn:
+    """A coding turn is told when another model does the work only because the usual one is at its limit
+    (Dec 31): the person can then wait for the usual one."""
+
+    async def _served(self, bed, *, stream: bool) -> TurnBudget:
+        budget = TurnBudget()
+        with workload_scope(CODING):
+            if stream:
+                async for _ in bed.router.stream(_request(), budget=budget):
+                    pass
+            else:
+                await bed.router.complete(_request(), budget=budget)
+        return budget
+
+    @pytest.mark.parametrize("stream", [False, True])
+    async def test_it_is_said_with_the_time_the_usual_one_is_free(self, stream) -> None:
+        bed = _bed(0.0001, _provider("small", quality_tier=1))
+        bed.router._quota._wall = lambda: bed.clock.now().timestamp()
+        budget = await self._served(bed, stream=stream)
+        assert budget.served_by == "small"
+        assert budget.stand_in["reason"] == "daily_budget"
+        assert budget.stand_in["retry_at"].endswith("T00:00:00+00:00")
+
+    @pytest.mark.parametrize("stream", [False, True])
+    async def test_nothing_is_said_while_the_usual_one_answers(self, stream) -> None:
+        budget = await self._served(_bed(3.0, _provider("small", quality_tier=1)), stream=stream)
+        assert budget.served_by == "coder" and budget.stand_in is None
+
+    async def test_a_limit_of_a_weaker_model_is_not_the_reason(self) -> None:
+        bed = _bed(0.0001, _provider("better", quality_tier=3, cost_per_1k_input_usd=0.0))
+        budget = await self._served(bed, stream=False)
+        assert budget.served_by == "better" and budget.stand_in is None

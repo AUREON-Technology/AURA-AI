@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
 import pytest
 
 from aura_core.adapters.coding_fakes import InMemoryGitHubClient
-from aura_core.domain.errors import BudgetExceededError, PlanningError
+from aura_core.domain.errors import AllProvidersFailedError, BudgetExceededError, PlanningError
 from aura_core.domain.identifiers import PlanId, StepId
 from aura_core.domain.planning import Goal, Plan, PlanStep, Priority, StepKind, StepStatus
 from aura_core.execution import ExecutionEngine
@@ -412,7 +413,13 @@ class TestPlanningFallback:
         )
         assert len(plan.steps) == 1
         assert plan.steps[0].kind is StepKind.RESPOND
-        assert plan.steps[0].description == "the original goal"
+        # The person sees this line. It names the step and never repeats the goal, which can carry the
+        # server's own notes (Dec 31).
+        assert plan.steps[0].description == "Write the answer"
+
+    async def test_the_fallback_step_is_named_in_the_goals_own_language(self) -> None:
+        plan = await _engine("no plan here").plan(Goal(description="صلح الملف ده"), available_tools=TOOLS)
+        assert plan.steps[0].description == "كتابة الإجابة"
 
     async def test_a_router_failure_falls_back_rather_than_raising(self) -> None:
         plan = await _engine(RuntimeError("provider down")).plan(
@@ -451,6 +458,71 @@ class TestPlanningFallback:
         assert not any(
             "planning produced no usable steps" in record.message for record in caplog.records
         )
+
+
+class TestASecondTryAtThePlan:
+    """One failed call ended a coding turn half way, with "Write the answer" as all that was left (Dec 31)."""
+
+    PLAN = '{"steps": [{"id": "s1", "kind": "tool", "tool": "calculator", "arguments": {"expression": "1+1"}, "description": "Count"}]}'
+
+    @staticmethod
+    def _router(*replies):
+        class Router(_StubRouter):
+            requests: list = []
+
+            async def complete(self, request):
+                self._body = replies[min(self.calls, len(replies) - 1)]
+                self.requests = [*self.requests, request]
+                return await super().complete(request)
+
+        return Router(replies[0])
+
+    @staticmethod
+    def _failed(error: str = "provider_error", **details) -> AllProvidersFailedError:
+        return AllProvidersFailedError(
+            "all failed", attempts=[{"provider": "a", "error": error, "status": 503}], details=details)
+
+    async def _plan(self, router, *, agentic: bool = True):
+        waits: list[float] = []
+
+        async def sleeper(seconds: float) -> None:
+            waits.append(seconds)
+
+        engine = PlanningEngine(router=router, prompts=build_default_registry(), sleeper=sleeper)
+        plan = await engine.plan(Goal(description="count it"), available_tools=TOOLS, agentic=agentic)
+        return plan, waits
+
+    async def test_a_coding_plan_is_asked_for_once_more(self, caplog) -> None:
+        router = self._router(self._failed(), self.PLAN)
+        with caplog.at_level(logging.WARNING):
+            plan, waits = await self._plan(router)
+        assert plan.steps[0].tool == "calculator" and plan.fallback_reason is None
+        assert router.calls == 2 and len(waits) == 1
+        assert any(getattr(r, "attempts", None) == ["a:provider_error:503"] for r in caplog.records)
+
+    @pytest.mark.parametrize("error, details", [
+        ("timeout", {}), ("turn_deadline", {}), ("daily_budget", {"reason": "limit_reached"}),
+    ])
+    async def test_not_after_a_wait_or_a_limit(self, error, details) -> None:
+        router = self._router(self._failed(error, **details))
+        plan, _ = await self._plan(router)
+        assert router.calls == 1 and plan.fallback_reason == "planner_error"
+
+    async def test_other_turns_answer_at_once_as_before(self) -> None:
+        router = self._router(self._failed())
+        await self._plan(router, agentic=False)
+        assert router.calls == 1
+
+    async def test_a_reply_with_no_plan_in_it_is_asked_again(self) -> None:
+        router = self._router("I would start by looking around.", self.PLAN)
+        plan, _ = await self._plan(router)
+        assert plan.steps[0].tool == "calculator"
+        assert router.requests[1].conversation.last_user_message.content.startswith("That reply holds no plan")
+
+    async def test_a_plan_with_no_steps_is_an_answer_and_not_asked_again(self) -> None:
+        router = self._router('{"steps": []}')
+        await self._plan(router)
+        assert router.calls == 1
 
 
 class TestPlanningTimeout:
@@ -643,10 +715,12 @@ class TestReplanning:
         engine = _engine(body)
         revised = await engine.replan(plan, reason="step_failed", available_tools=TOOLS)
 
-        assert [s.id.value for s in revised.steps] == ["s1", "s2", "s3"]
+        # s2 was used by the step that failed, so no later step may take it: an OK or a result kept
+        # under that number would otherwise land on other work (Dec 31).
+        assert [s.id.value for s in revised.steps] == ["s1", "s3", "s4"]
         assert revised.steps[0].status is StepStatus.SUCCEEDED
         # The renumbered dependency must still point at the new first step, not the preserved one.
-        assert revised.steps[2].depends_on == (StepId("s2"),)
+        assert revised.steps[2].depends_on == (StepId("s3"),)
         assert revised.revisions[-1].reason == "step_failed"
 
     async def test_new_steps_never_collide_with_a_preserved_step_after_a_gap(self) -> None:
