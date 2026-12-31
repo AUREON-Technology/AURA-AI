@@ -10,11 +10,12 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 from ..domain.delivery import is_repo_name
-from ..domain.parts import PART_OWN_TOOLS, PART_WRITE_TOOLS, Difficulty, PartModels
-from ..domain.planning import StepKind
+from ..domain.parts import PART_OWN_TOOLS, PART_WRITE_TOOLS, Alone, Difficulty, PartModels
+from ..domain.planning import StepKind, StepStatus
 from ..domain.workbench import Workbench
 from ..llm.router import current_turn_budget
 from ..observability.logging import get_logger
+from ..prompts.language import reply_language
 from .parts import PartRunner, TaskLimit
 from .turn_scope import current_turn_lookups
 from .workbench import _PLAN_TOKENS
@@ -137,6 +138,7 @@ class DividedTurnsMixin:
             reference=tuple((c.source or "context", c.content()) for c in caller_context if c.content()),
             tokens_left=request.coding_tokens_left, metrics=self._metrics,
             repository=request.chat_repo if is_repo_name(request.chat_repo) else "",
+            folders=request.repository_look.text if request.repository_look is not None else "",
         )
         lookups = current_turn_lookups()
         if lookups is not None:
@@ -161,6 +163,19 @@ class DividedTurnsMixin:
         lookups = current_turn_lookups()
         if lookups is not None:
             lookups.spent_before_usd = resume.spent_usd
+
+    @staticmethod
+    def _alone_line(request: Any, message: str, outcome: Any, waiting: Any) -> str:
+        """Why one agent did the whole task, for the end of its answer; ``""`` for a turn that helpers were not
+        on offer for, that changed no file, or that is not finished."""
+        plan, loop = getattr(outcome, "plan", None), getattr(outcome, "loop", None)
+        if (
+            plan is None or not plan.alone or waiting or request.response_schema is not None
+            or loop is None or loop.stop_reason != "completed" or loop.undone
+            or not any(s.tool in PART_WRITE_TOOLS and s.status is StepStatus.SUCCEEDED for s in plan.steps)
+        ):
+            return ""
+        return Alone.of(plan.alone).line(reply_language(message, request.preferred_language))
 
     def _parts_summary(self) -> dict[str, Any] | None:
         """For the ``done`` frame: how a divided task ended, or ``None`` for any other turn."""

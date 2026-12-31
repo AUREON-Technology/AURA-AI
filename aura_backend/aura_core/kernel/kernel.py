@@ -1377,6 +1377,9 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
         )
         if caveat:
             answer = f"{answer}\n\n{caveat}"
+        if answer.strip() and (alone := self._alone_line(
+                request, request.message, exec_outcome, needs_confirmation)):
+            answer = f"{answer}\n\n{alone}"
 
         # 8c. No sentence credits another company with AURA ----------------------------
         identity = None if request.response_schema is not None else self._identity_filter(request)
@@ -2079,6 +2082,11 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
                     collected.append(caveat_text)
                     answer += caveat_text
                     yield {"type": "token", "text": caveat_text}
+                if alone := self._alone_line(request, message, outcome, needs_confirmation):
+                    alone_text = f"\n\n{alone}"
+                    collected.append(alone_text)
+                    answer += alone_text
+                    yield {"type": "token", "text": alone_text}
                 guards_complete = False
                 if deps.safety is not None:
                     stage_start = time.perf_counter()
