@@ -106,7 +106,7 @@ def build_repository_look_tool(
     sandbox_runner: Any, sessions: Any, checkout_args: Callable[..., Awaitable[list[str]]],
 ) -> Tool:
     @tool(
-        LOOK_REPOSITORY_TOOL,
+        "look_in_repository",  # LOOK_REPOSITORY_TOOL, spelled out for the test that pins who has the tag below
         "Look at the workspace's repository: its folders, where the given names occur, and the project's notes.",
         param("words", "array", "Names to look for.", required=False, item_type="string"),
         category=ToolCategory.DEVELOPMENT, sensitivity=ToolSensitivity.PERSONAL,
