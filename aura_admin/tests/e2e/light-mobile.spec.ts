@@ -9,12 +9,13 @@ test.use({ colorScheme: "light", viewport: { width: 390, height: 844 } });
 test("light theme at 390 px: pills use the AA text tokens and nothing scrolls sideways", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
+  // Sign-in lands on Overview by a redirect in the page: reading the page or navigating before it
+  // finishes fails.
+  await expect(page).not.toHaveURL(/\/login/);
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
 
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
 
-  // Sign-in lands on Overview by a client-side redirect; navigating before it finishes aborts it.
-  await expect(page).not.toHaveURL(/\/login/);
   for (const path of ["/", "/history", "/ai/learning", "/people"]) {
     if (new URL(page.url()).pathname !== path) await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
