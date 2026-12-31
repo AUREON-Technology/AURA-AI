@@ -80,12 +80,17 @@ class CloudSessionPayload:
     #: Clone state (WP-10, ``domain/cloud_clone.py::CloneStatus.as_dict``); empty until a clone starts.
     #: Lives in the sealed payload, so no migration is needed and older rows read as "no clone yet".
     clone: Mapping[str, Any] = field(default_factory=dict)
+    #: The changed files as the last message left them (``domain/saved_changes.py``); empty until one ended.
+    #: In the sealed payload for the same reasons as ``clone``.
+    changes: Mapping[str, Any] = field(default_factory=dict)
 
     def as_mapping(self) -> dict[str, Any]:
         out: dict[str, Any] = {"title": self.title, "text": self.text, "output": self.output,
                                "events": [dict(e) for e in self.events]}
         if self.clone:
             out["clone"] = dict(self.clone)
+        if self.changes:
+            out["changes"] = dict(self.changes)
         return out
 
     @classmethod
@@ -96,6 +101,7 @@ class CloudSessionPayload:
             output=str(value.get("output") or ""),
             events=tuple(dict(e) for e in (value.get("events") or ()) if isinstance(e, Mapping)),
             clone=dict(value["clone"]) if isinstance(value.get("clone"), Mapping) else {},
+            changes=dict(value["changes"]) if isinstance(value.get("changes"), Mapping) else {},
         )
 
     def validated(self) -> "CloudSessionPayload":

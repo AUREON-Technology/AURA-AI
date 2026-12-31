@@ -676,3 +676,113 @@ async def test_output_the_runner_itself_cut_is_reported_not_shown_as_a_short_lis
 
     found = await list_changes(Cutting(), object(), ".")
     assert found.truncated is True and found.files == ()
+
+
+# -- the list a message leaves behind (Dec 31) ----------------------------------------------------
+
+
+async def _asleep(world, user: str = ALICE) -> None:
+    """The person's message ends: the workspace is put to sleep the way a turn's end does it."""
+    from datetime import timedelta
+
+    from aura_core.tools.saved_changes import SavedChangesKeeper
+
+    world.manager.before_sleep = SavedChangesKeeper(
+        world.container.cloud_sessions, world.container.clock.now, keep_for=timedelta(hours=72)).keep
+    await world.manager.pause((await world.manager.list_for_user(UserId(user)))[0].id)
+
+
+async def test_the_list_and_the_diffs_are_there_while_the_workspace_sleeps(world) -> None:
+    await world.checkout(ALICE)
+    await world.work(ALICE)
+    with TestClient(world.app()) as client:
+        sid = world.session(client, ALICE)
+        awake = client.get(f"{API}/{sid}/files", headers=hdr(ALICE)).json()
+        await _asleep(world)
+        body = client.get(f"{API}/{sid}/files", headers=hdr(ALICE)).json()
+        assert body["workspace"]["state"] == "asleep" and "saved" not in awake
+        assert body["files"] == awake["files"]
+        assert body["saved"]["at"] < body["saved"]["kept_until"]
+        shown = client.get(f"{API}/{sid}/files/content?path=app.py", headers=hdr(ALICE)).json()
+        assert "-two" in shown["file"]["diff"] and "+TWO" in shown["file"]["diff"]
+        assert shown["file"]["diff"].startswith("--- a/app.py")
+        assert shown["file"]["content"] is None and shown["saved"] == body["saved"]
+        new = client.get(f"{API}/{sid}/files/content?path=new.py", headers=hdr(ALICE)).json()["file"]
+        assert "+new" in new["diff"] and new["status"] == "added"
+        assert client.get(f"{API}/{sid}/files/content?path=keep.txt", headers=hdr(ALICE)).status_code == 404
+    assert (await world.manager.get(UserId(ALICE), REPO)).status != "hot"
+
+
+async def test_what_a_secret_file_holds_is_never_saved(world) -> None:
+    await world.checkout(ALICE)
+    await world.work(ALICE)
+    await world.sh(ALICE, "printf 'key = \"ghp_%s\"\\n' abcdefghijklmnopqrstuvwxyz0123456789 > config.py")
+    with TestClient(world.app()) as client:
+        sid = world.session(client, ALICE)
+        await _asleep(world)
+        assert files_of(client.get(f"{API}/{sid}/files", headers=hdr(ALICE)))[".env"]["secret"] is True
+        assert client.get(f"{API}/{sid}/files/content?path=.env", headers=hdr(ALICE)).status_code == 403
+    stored = str((await world.container.cloud_sessions.get(ALICE, sid)).payload.changes)
+    assert "TOKEN=abc" not in stored and "ghp_abcdefghijklmnop" not in stored and "config.py" in stored
+
+
+async def test_a_saved_list_is_not_shown_once_its_workspace_is_gone_or_its_time_is_up(world) -> None:
+    from datetime import timedelta
+
+    await world.checkout(ALICE)
+    await world.work(ALICE)
+    with TestClient(world.app()) as client:
+        sid = world.session(client, ALICE)
+        await _asleep(world)
+        store = world.container.cloud_sessions
+        payload = (await store.get(ALICE, sid)).payload
+        old = {**payload.changes, "kept_until": (world.container.clock.now() - timedelta(minutes=1)).isoformat()}
+        await store.update(ALICE, sid, at=world.container.clock.now(), payload=replace(payload, changes=old))
+        assert files_of(client.get(f"{API}/{sid}/files", headers=hdr(ALICE))) == {}
+        await store.update(ALICE, sid, at=world.container.clock.now(), payload=payload)
+        await world.manager.destroy((await world.manager.list_for_user(UserId(ALICE)))[0])
+        gone = client.get(f"{API}/{sid}/files", headers=hdr(ALICE)).json()
+        assert gone["workspace"]["state"] == "no_workspace" and gone["files"] == []
+
+
+async def test_a_workspace_that_is_slow_to_start_shows_the_saved_list_meanwhile(world, monkeypatch) -> None:
+    import asyncio
+
+    from aura_core.api import cloud_session_files
+    from aura_core.tools import workspace_changes
+
+    await world.checkout(ALICE)
+    await world.work(ALICE)
+    with TestClient(world.app()) as client:
+        sid = world.session(client, ALICE)
+        await _asleep(world)
+        await world.sh(ALICE, "true")  # awake again
+
+        async def slow(*_args):
+            await asyncio.sleep(5)
+
+        monkeypatch.setattr(cloud_session_files, "LIVE_WAIT_S", 0.05)
+        monkeypatch.setattr(workspace_changes, "locate_checkout", slow)
+        body = client.get(f"{API}/{sid}/files", headers=hdr(ALICE)).json()
+    assert body["workspace"]["state"] == "ready" and "app.py" in {f["path"] for f in body["files"]} and body["saved"]
+
+
+def test_the_smallest_diffs_are_kept_when_there_is_not_room_for_all() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    from aura_core.domain.saved_changes import MAX_FILE_DIFF_CHARS, MAX_SAVED_CHARS, SavedChanges
+
+    many = MAX_SAVED_CHARS // MAX_FILE_DIFF_CHARS + 2
+    rows = [{"path": f"big{i}", "diff": "x" * MAX_FILE_DIFF_CHARS} for i in range(many)] + [
+        {"path": "small", "diff": "y"}, {"path": "huge", "diff": "z" * (MAX_FILE_DIFF_CHARS + 1)}]
+    saved = SavedChanges.of(rows, at=datetime.now(timezone.utc), keep=timedelta(hours=72))
+    assert saved.find("small")["diff"] == "y" and saved.find("huge")["withheld"] == "too_large"
+    assert sum(len(f["diff"] or "") for f in saved.files) <= MAX_SAVED_CHARS
+    again = SavedChanges.from_mapping(saved.as_mapping())
+    assert again == saved and "diff" not in again.rows()[0]
+
+
+def test_a_stored_list_this_code_cannot_read_is_no_list() -> None:
+    from aura_core.domain.saved_changes import SavedChanges
+
+    assert SavedChanges.from_mapping({"files": []}) is None and SavedChanges.from_mapping({}) is None

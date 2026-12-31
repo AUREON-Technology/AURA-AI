@@ -18,7 +18,7 @@ from .folder_commit import COMMIT_TOOL
 
 __all__ = [
     "LOOK_TIMEOUT_S", "LOOK_TOOL", "NAMED_ONLY", "PROJECT_FILES", "FolderLook", "copy_step_frame", "folder_block", "folder_note", "found_line",
-    "is_secret_file", "look_from", "look_of_held_plan", "shown_folder",
+    "is_secret_file", "look_from", "look_of_held_plan", "shown_folder", "waking_step_frame",
 ]
 
 #: The files that describe a project, in the order they are read: what the person wrote for an assistant,
@@ -187,6 +187,21 @@ def copy_step_frame(status: str, language: str | None, elapsed_ms: float = 0.0) 
     words = {"running": running, "succeeded": done}.get(status, failed)
     return {"type": "step", "step_id": "folder_copy", "kind": "folder", "status": status, "description": words,
             "detail": "", "elapsed_ms": round(elapsed_ms, 2)}
+
+
+_WAKING_WORDS = {
+    "en": ("Waking the workspace", "The workspace is awake", "Could not wake the workspace",
+           "It takes about half a minute."),
+    "ar": ("بيصحّي مساحة العمل", "مساحة العمل صحيت", "مقدرش يصحّي مساحة العمل", "بتاخد حوالي نص دقيقة."),
+}
+
+
+def waking_step_frame(status: str, language: str | None, elapsed_ms: float = 0.0) -> dict[str, Any]:
+    """The live step while a cloud workspace starts: ``running``, ``succeeded``, ``failed``."""
+    running, done, failed, takes = _WAKING_WORDS.get(language or "en", _WAKING_WORDS["en"])
+    words = {"running": running, "succeeded": done}.get(status, failed)
+    return {"type": "step", "step_id": "waking", "kind": "workspace", "status": status, "description": words,
+            "detail": takes if status == "running" else "", "elapsed_ms": round(elapsed_ms, 2)}
 
 
 def look_of_held_plan(block: str) -> FolderLook | None:

@@ -15,9 +15,10 @@ checkout the person put there, so these routes may read it -- and only like this
   directory and opened.
 * **Secret paths refused** (``domain/workspace_changes.py``): listed and marked, never shown, never
   restored. Size caps everywhere; a cut is reported.
-* **Reading never starts a workspace.** An asleep workspace (released, checkpointed) answers
-  ``workspace.state = "asleep"`` with the id, and the client can start it with the existing
-  ``POST /engineering/workspaces/{id}/start``. No hours accrue for a look.
+* **Reading never starts a workspace.** For an asleep one (released, checkpointed) the answer is the list
+  as the last message left it (``domain/saved_changes.py``), with ``saved.at`` and ``saved.kept_until``. A
+  session from before that was kept answers ``workspace.state = "asleep"`` and no files; the client can
+  start it with the existing ``POST /engineering/workspaces/{id}/start``. No hours accrue for a look.
 * **Undo is a tool call, not a file-write route.** It runs ``undo_file_change`` through the same
   ``ToolRegistry.execute`` every turn uses -- capability check, policy, the audit row written before the
   call -- and is recorded in run history with who asked. It is user-initiated, confined to the session's
@@ -31,6 +32,7 @@ Off with the rest of the cloud routes: while ``AURA_CLOUD_SESSIONS_ENABLED`` is 
 these answers 404. No ``from __future__ import annotations`` (FastAPI reads the annotations).
 """
 
+import asyncio
 import re
 import uuid
 from typing import Any, Callable
@@ -42,12 +44,15 @@ from ..domain.errors import (
 )
 from ..domain.identifiers import EngineerRunId, ToolCallId
 from ..domain.messages import ToolCall
+from ..domain.saved_changes import SavedChanges
 from ..domain.workspace_changes import is_secret_workspace_path, normalize_changed_path
 from ..ports.runtime import ToolContext
 
 __all__ = ["register_cloud_session_file_ops", "UNDO_TOOL"]
 
 UNDO_TOOL = "undo_file_change"
+#: How long an awake workspace may take before the saved list is shown instead.
+LIVE_WAIT_S = 8.0
 _REFUSED = re.compile(r"undo_refused:(\w+):")
 #: Undo's refusals and the status each answers with. 403 is for what the person may never do here.
 _UNDO_STATUS = {"secret_file": 403, "already_pushed": 409, "not_changed": 409, "invalid_path": 422,
@@ -117,29 +122,60 @@ def register_cloud_session_file_ops(
             return "asleep", found, None
         return "ready", found, await manager().open(caller.user_id, session.repo)
 
+    def saved_of(session: Any, state: str) -> SavedChanges | None:
+        """The list as the last message left it, while its workspace is kept. Not for a session whose
+        workspace is gone: what it changed is gone too."""
+        saved = SavedChanges.from_mapping(session.payload.changes) if state != "no_workspace" else None
+        return saved if saved is not None and saved.is_kept(container.clock.now()) else None
+
+    def when(saved: SavedChanges) -> dict[str, str]:
+        return {"at": saved.at.isoformat(), "kept_until": saved.kept_until.isoformat()}
+
+    async def sooner(read: Callable, saved: SavedChanges | None) -> Any:
+        """What the workspace says now, or ``None`` where the saved list is to be shown: a workspace that is
+        still starting, or busy, takes longer than a person waits for a page."""
+        if saved is None:
+            return await read()
+        try:
+            return await asyncio.wait_for(read(), LIVE_WAIT_S)
+        except NotFoundError:
+            raise
+        except Exception:  # noqa: BLE001 -- not ready, busy or just gone: the saved list is still true
+            return None
+
     @router.get("/cloud/sessions/{session_id}/files")
     async def list_changed_files(request: Request, session_id: str, caller: Any = Depends(principal)) -> Any:
         """The files this session changed: path, status, line counts, how far each change has travelled
         (``uncommitted`` | ``committed`` | ``pushed``) and whether Undo can take it back. Capped; ``truncated``
-        and ``omitted`` say so. ``workspace.state`` is ``ready``, ``asleep`` or ``no_workspace`` -- the last
-        two return no files."""
+        and ``omitted`` say so. ``workspace.state`` is ``ready``, ``asleep`` or ``no_workspace``. ``saved``
+        is there when the list is the one kept from the last message and not read just now."""
         await enforce_rate_limit(request, caller, "read")
         session = await own_session(caller, session_id)
         await eligible(caller)
         state, record, opened = await open_if_awake(caller, session)
         body = view_of(session, state, record)
-        if opened is None:
+        saved = saved_of(session, state)
+        if opened is None and saved is None:
             return JSONResponse(content={**body, "files": [], "truncated": False, "omitted": 0, "pushed": None})
         from ..tools.workspace_changes import list_changes, locate_checkout
 
-        runner = manager().runner
-        try:
+        async def now() -> tuple[str, Any]:
+            runner = manager().runner
             checkout = await locate_checkout(runner, opened.handle, session.repo)
+            return checkout, await list_changes(runner, opened.handle, checkout)
+
+        try:
+            live = await sooner(now, saved) if opened is not None else None
         except NotFoundError:
             # Awake but nothing cloned yet: honest and empty, not an error.
             return JSONResponse(content={**body, "files": [], "truncated": False, "omitted": 0, "pushed": None,
                                          "checkout": None})
-        found = await list_changes(runner, opened.handle, checkout)
+        if live is None:
+            return JSONResponse(content={
+                **body, "files": saved.rows(), "truncated": saved.truncated, "omitted": saved.omitted,
+                "pushed": saved.pushed, "checkout": saved.checkout, "saved": when(saved),
+            })
+        checkout, found = live
         return JSONResponse(content={
             **body, "files": [f.as_dict() for f in found.files], "truncated": found.truncated,
             "omitted": found.omitted, "pushed": found.pushed, "checkout": checkout,
@@ -160,14 +196,29 @@ def register_cloud_session_file_ops(
             raise AuthorizationError("this file is not shown", details={"reason": "secret_file"})
         await eligible(caller)
         state, record, opened = await open_if_awake(caller, session)
-        if opened is None:
+        saved = saved_of(session, state)
+        if opened is None and saved is None:
             return JSONResponse(content={**view_of(session, state, record), "file": None})
         from ..tools.workspace_changes import list_changes, locate_checkout, view_file
 
-        runner = manager().runner
-        checkout = await locate_checkout(runner, opened.handle, session.repo)
-        changes = await list_changes(runner, opened.handle, checkout)
-        shown = await view_file(runner, opened.handle, changes, clean)
+        async def now() -> Any:
+            runner = manager().runner
+            checkout = await locate_checkout(runner, opened.handle, session.repo)
+            changes = await list_changes(runner, opened.handle, checkout)
+            return await view_file(runner, opened.handle, changes, clean)
+
+        shown = await sooner(now, saved) if opened is not None else None
+        if shown is None:
+            row = saved.find(clean)
+            if row is None:
+                raise NotFoundError("this file was not changed in the session", details={"path": clean})
+            return JSONResponse(content={**view_of(session, state, record), "saved": when(saved), "file": {
+                "path": clean, "status": row.get("status"), "state": row.get("state"), "added": row.get("added"),
+                "removed": row.get("removed"), "diff": row.get("diff"),
+                # The whole file is not kept, only what changed in it.
+                "content": None, "truncated": False, "withheld": row.get("withheld"),
+                "undoable": bool(row.get("undoable")),
+            }})
         return JSONResponse(content={**view_of(session, state, record), "file": {
             "path": shown.path, "status": shown.status, "state": shown.state, "added": shown.added,
             "removed": shown.removed, "diff": shown.diff, "content": shown.content,
