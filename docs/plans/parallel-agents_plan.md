@@ -37,9 +37,11 @@ AURA_PARALLEL_AGENTS_SIMPLE=haiku,hosted1
 AURA_PARALLEL_AGENTS_READING=haiku,sonnet
 AURA_PARALLEL_AGENTS_MEDIUM=sonnet,hosted1
 AURA_PARALLEL_AGENTS_HARD=claude1,sonnet
+AURA_PROVIDER_HAIKU_MAX_OUTPUT_TOKENS=16000
+AURA_PROVIDER_SONNET_MAX_OUTPUT_TOKENS=16000
 ```
 
-Afterwards, for everybody: `AURA_PARALLEL_AGENTS_ENABLED=true`. The names are the ones of `AURA_LLM_PROVIDERS` and `AURA_PICKER_MODELS`; one that does not exist is left out, with a warning at start. To go back, remove `ENABLED` and `TEST_ACCOUNTS`.
+Afterwards, for everybody: `AURA_PARALLEL_AGENTS_ENABLED=true`. The names are the ones of `AURA_LLM_PROVIDERS` and `AURA_PICKER_MODELS`; one that does not exist is left out, with a warning at start. To go back, remove `ENABLED` and `TEST_ACCOUNTS`. The last two let a helper write a whole file: without them those models stop at 2,048 tokens.
 
 `aura_agent_parts_total{difficulty,outcome}` counts the parts. The log line `a part of a divided task ended` has each part's model, tries, tokens, time and cost.
 
