@@ -51,6 +51,7 @@ from pathlib import Path
 from ..domain.cloud_clone import DEFAULT_LIMITS, PushRefused, check_push_branch, human_bytes, scrub_secrets
 from ..domain.errors import NotFoundError, ToolExecutionError, ToolUpstreamError, ValidationError
 from ..domain.folder import copy_step_frame
+from ..domain.step_values import FOUND_PATHS_KEY
 from ..domain.output_schema import check_output_schema
 from ..domain.engineer_output import count_suffix, diff_counts
 from ..domain.delivery import PLACE_KEY, REPO_PATTERN, SERVER_PLACES, build_workspace_zip
@@ -229,6 +230,17 @@ def _find_checkout_dir(root: Path, slug: str) -> Path | None:
     if len(named) == 1:
         return named[0]
     return found[0] if len(found) == 1 else None
+
+
+def _refuse_missing_find(paths: Sequence[str], context: ToolContext, tool_name: str) -> None:
+    """``paths`` are not there (or cannot be read). One whose name came from an earlier step's output was
+    meant to be an existing file, so writing it would make a new file under a name nobody chose."""
+    found = (context.metadata or {}).get(FOUND_PATHS_KEY) or ()
+    for path in paths:
+        if path in found:
+            raise ToolExecutionError(
+                f"there is no text file {path!r} in the workspace; its name came from an earlier step's output, "
+                "so nothing was written", tool=tool_name)
 
 
 def _is_binary_path(path: str) -> bool:
@@ -1234,6 +1246,7 @@ def build_sandbox_tools(
                 counts = count_suffix(*diff_counts(before, content))
             except Exception:  # noqa: BLE001
                 counts = ""
+                _refuse_missing_find([path], context, "write_file")
             await sandbox_runner.write_file(handle, path, content)
             if read_ledger is not None:
                 _ledger_wrote(path, content, context)
@@ -1470,6 +1483,12 @@ def build_sandbox_tools(
         async with contextlib.AsyncExitStack() as stack:
             for lock_key in sorted({_norm_path(op.path) for op in ops}):
                 await stack.enter_async_context(_file_lock(handle, lock_key))
+            for op in ops:
+                if op.path in ((context.metadata or {}).get(FOUND_PATHS_KEY) or ()):
+                    try:
+                        await sandbox_runner.read_file(handle, op.path)
+                    except Exception:  # noqa: BLE001
+                        _refuse_missing_find([op.path], context, "write_files")
             try:
                 await sandbox_runner.write_files(handle, ops)
             except ToolExecutionError:
