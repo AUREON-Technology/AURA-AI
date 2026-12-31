@@ -13,6 +13,9 @@ PASS = "PASS"
 PASS_WITH_WAIVERS = "PASS_WITH_WAIVERS"
 BLOCK = "BLOCK"
 
+#: Profiles whose report can authorise a release. No suite is ever excused from these.
+RELEASE_PROFILES = frozenset({"release", "full"})
+
 _WAIVER_FIELDS = ("id", "suite", "reviewer", "justification", "expires")
 
 
@@ -56,8 +59,10 @@ def _waiver_problem(waiver: dict[str, Any], policy: dict[str, Any], today: dt.da
 
 
 def evaluate(results: list[SuiteResult], policy: dict[str, Any], waivers: list[dict[str, Any]],
-             today: dt.date | None = None) -> Decision:
+             today: dt.date | None = None, *, profile: str = "") -> Decision:
     today = today or dt.date.today()
+    not_set_up = (set() if profile in RELEASE_PROFILES
+                  else set(policy.get("not_set_up", {}).get(profile, [])))
     blocking = set(policy.get("block", {}).get("severities", ["critical", "high"]))
     never = set(policy.get("waivers", {}).get("not_waivable_suites", []))
     blockers: list[Issue] = []
@@ -78,7 +83,10 @@ def evaluate(results: list[SuiteResult], policy: dict[str, Any], waivers: list[d
         if result.status is Status.FLAKY:
             (blockers if result.severity == "critical" else warnings).append(issue)
         elif result.status in (Status.SKIPPED, Status.NOT_RUN, Status.INCOMPLETE):
-            if result.required and severe:
+            if result.status is Status.NOT_RUN and result.missing and result.id in not_set_up:
+                issue.reason = "not set up yet, " + issue.reason
+                warnings.append(issue)
+            elif result.required and severe:
                 issue.reason = "no evidence, " + issue.reason
                 blockers.append(issue)
             else:

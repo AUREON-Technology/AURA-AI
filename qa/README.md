@@ -35,7 +35,9 @@ ZAP alerts and generated attacks are **suspected**. Suggested causes are labelle
 
 `qa/config/gate.toml`. Blocks on any critical or high failure, and equally on a required suite of
 that severity that did not run, skipped everything or collected nothing. A pass on retry is
-`flaky`, which blocks when critical. `./scripts/verify-release.sh <report.json> <sha> [digest]`
+`flaky`, which blocks when critical. The one exception is `[not_set_up]` in `gate.toml`: suites
+nothing can run yet, which the `nightly` profile reports as warnings while their prerequisite is
+missing. `release` and `full` ignore that list, so a release still needs every one of them. `./scripts/verify-release.sh <report.json> <sha> [digest]`
 authorises a deployment only for an unfiltered `release`/`full` run of exactly that commit and
 image, on a clean tree.
 

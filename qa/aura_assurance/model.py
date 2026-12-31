@@ -63,6 +63,9 @@ class SuiteResult:
     required: bool
     status: Status = Status.NOT_RUN
     reason: str = ""
+    #: Prerequisites this host lacks, when that is why the suite did not run. A suite that ran and
+    #: collected nothing is also ``not_run`` but has none, so the gate can tell the two apart.
+    missing: list[str] = field(default_factory=list)
     counts: Counts = field(default_factory=Counts)
     duration_s: float = 0.0
     started_at: str = ""
