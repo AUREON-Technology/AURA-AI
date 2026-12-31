@@ -12,6 +12,9 @@ schema is missing. `docs/guides/provisioning-runbook.md` section 6 claimed the g
 start cleanly against an unmigrated database", which was not true; this makes it true rather than
 merely documented.
 
+A database *ahead* of the image is not that failure and does not gate: it is what every deploy with
+a migration looks like from the old server until the new one takes over.
+
 Registered from `aura_service.create_app` and only when Postgres is the configured backend, so
 in-memory deployments (tests, the CLI) are unaffected.
 """
@@ -56,6 +59,17 @@ def expected_head(alembic_dir: Path | None = None) -> str | None:
         return None
 
 
+def _is_newer(stamped: str | None, head: str) -> bool:
+    """Whether the database was migrated by a later build than this one.
+
+    A deploy migrates before the new server takes over, so the server still answering meets a
+    revision its own image does not carry. Revisions are numbered in sequence (``0073``); anything
+    else, or a number at or below the head, is not taken as newer.
+    """
+    return bool(stamped and stamped.isdecimal() and head.isdecimal()
+                and len(stamped) == len(head) and int(stamped) > int(head))
+
+
 async def current_revision(pool: Any) -> str | None:
     """The revision stamped in the database, or None when the table is absent.
 
@@ -90,6 +104,13 @@ def build_schema_check(pool: Any) -> Any:
 
         if stamped == head:
             return {"healthy": True, "revision": stamped}
+
+        if _is_newer(stamped, head):
+            # The mid-deploy case. Answering 503 here failed readiness on a server that was serving
+            # normally: for the minutes between migration and take-over on each such deploy, and for
+            # over an hour on 2026-12-20, when the next server started long after the migration.
+            return {"healthy": True, "expected": head, "revision": stamped,
+                    "detail": "database is ahead of the code in this image (a newer build migrated it)"}
 
         detail = (
             "database has never been migrated; run 'alembic upgrade head'"
