@@ -506,3 +506,28 @@ def test_a_file_named_only_in_an_attachment_is_not_flagged_unverified() -> None:
     assert any(f.code == "unsupported_reference" for f in critique_answer(answer, plan))
     attached = ["Page 3: app/config.py must contain the required settings."]
     assert not critique_answer(answer, plan, extra_evidence=attached)
+
+
+class TestNamesThatClaimNothing:
+    """An answer that asks which file is meant, or gives a name as an example, was marked "Unverified"
+    for the names in it (Dec 31)."""
+
+    @pytest.mark.parametrize("answer", [
+        "Which file do you mean, `ShippingService.cs` or `shipping_card.dart`?",
+        "أي ملف تقصد، `ShippingService.cs`؟",
+        "Tell me the path, for example `src/booking/service.py`.",
+        "Tell me the path (e.g. src/booking/service.py).",
+        "ابعت المسار، مثلا src/booking/service.py",
+        "Which of these did you mean?\n\n- `src/booking/service.py`\n- `src/rooms/service.py`",
+    ])
+    def test_a_question_or_an_example_is_not_a_claim(self, answer: str) -> None:
+        assert critique_answer(answer, plan_of(step("s1", "read_file"))) == []
+
+    @pytest.mark.parametrize("answer", [
+        "I updated `src/booking/service.py`. Should I run the tests?",
+        "I changed these:\n- `src/booking/service.py`",
+        "The bug is in service.py, near the top.",
+    ])
+    def test_a_claim_is_still_checked(self, answer: str) -> None:
+        found = critique_answer(answer, plan_of(step("s1", "read_file")))
+        assert [f.code for f in found] == ["unsupported_reference"]

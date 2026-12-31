@@ -58,6 +58,7 @@ from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ..domain.agent_runs import AgentBudget, BudgetKind, risk_cost
 from ..domain.cooperative_stop import current_stop
+from ..domain.engineer_output import COMMAND_TOOLS
 from ..domain.instruction import Instruction
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..observability.logging import get_logger
@@ -504,6 +505,23 @@ class AgenticExecutor:
         spec = self._spec_for(step.tool)
         return bool(getattr(spec, "side_effecting", True)) if spec is not None else True
 
+    def _undone_changes(self, before: Plan, after: Plan, undone: bool) -> bool:
+        """Whether a change this run tried is still not made after this pass (``undone``: before it).
+
+        A revised plan drops the steps that failed, so its last pass can be one that only reads and
+        answers, and the run then looked finished with nothing changed (Dec 31). A command is not counted:
+        most only look, and what it did is in its output. Any change made later settles it, because a
+        second try rarely repeats the first one word for word."""
+        pending = {s.id.value for s in before.steps if s.status is StepStatus.PENDING}
+        changes = [
+            s for s in after.steps
+            if s.id.value in pending and s.kind is StepKind.TOOL and s.tool not in COMMAND_TOOLS
+            and self._spec_for(s.tool) is not None and self._side_effecting(s)
+        ]
+        if any(s.status is StepStatus.SUCCEEDED for s in changes):
+            return any(s.status is StepStatus.FAILED for s in changes)
+        return undone or any(s.status in (StepStatus.FAILED, StepStatus.BLOCKED) for s in changes)
+
     def _recovery_signals(
         self, outcome: ExecutionOutcome, replans_by_kind: Mapping[str, int],
     ) -> tuple[str | None, str | None, str | None, list[str], list[str]]:
@@ -643,6 +661,7 @@ class AgenticExecutor:
         redirect_passes = 0
         verdict_stuck: StuckVerdict | None = None
         unresolved: list[tuple[str, Any]] = []
+        change_failed = False
 
         def go(event: str) -> LoopState:
             nonlocal state
@@ -785,6 +804,7 @@ class AgenticExecutor:
                     stop_reason = "no_outcome"
                     break
                 tools_ms += float(getattr(outcome, "duration_ms", 0.0) or 0.0)
+                change_failed = self._undone_changes(before, outcome.plan, change_failed)
                 if outcome.blocked_reason == "redirected" and redirect_passes < MAX_REDIRECT_PASSES:
                     # The person sent an instruction mid-pass (ADR-059): keep what already ran, and
                     # let the checkpoint at the top replan with their words. Not a failure, so the
@@ -985,6 +1005,11 @@ class AgenticExecutor:
             report.observations = [o.as_dict() | {"step_id": sid} for sid, o in observe_plan(outcome.plan)]
             if verdict_stuck is not None and stop_reason == "stuck":
                 report.stuck = verdict_stuck.as_dict()
+            if stop_reason == "completed" and looping:
+                report.undone = (
+                    "not_planned" if outcome.plan.fallback_reason
+                    else "change_failed" if change_failed else None
+                )
             report.escalation = self._escalation(stop_reason, verdict_stuck, unresolved, outcome)
             outcome.loop = report
             if stop_reason == "stuck":

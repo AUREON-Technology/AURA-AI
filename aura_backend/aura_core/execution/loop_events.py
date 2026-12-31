@@ -58,6 +58,9 @@ class LoopReport:
     #: Set by the kernel when it answered that pressure by folding the session's older history
     #: into its summary (``EpisodicMemory.compact``).
     history_compacted: bool = False
+    #: Why a run that ended by itself did not do its work: ``change_failed`` (a change it tried did not
+    #: work and none after it did) or ``not_planned`` (no model could plan what was left). ``None``: done.
+    undone: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -66,4 +69,5 @@ class LoopReport:
             "findings": list(self.findings), "observations": list(self.observations),
             "budget": self.budget, "critic_active": self.critic_active,
             "pressure": self.pressure, "history_compacted": self.history_compacted,
+            "undone": self.undone,
         }

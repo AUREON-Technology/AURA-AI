@@ -33,7 +33,9 @@ from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.parts import PartFailed
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
-from ..domain.step_values import FOUND_PATHS_KEY, NoValue, fill_command, one_file, one_line, own_text, value_kind
+from ..domain.step_values import (
+    FOUND_PATHS_KEY, NoValue, command_ending, ending_words, fill_command, one_file, one_line, own_text, value_kind,
+)
 from ..domain.telemetry import tool_outcome
 from ..domain.tools import may_taint
 from ..llm.deadline import paused_generation_budget
@@ -262,6 +264,24 @@ def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict
     # A held call is waiting for the person, not broken: it carries no error kind.
     return {"tool": tool, "outcome": outcome,
             "error_kind": kind if outcome in ("failed", "refused") else None}
+
+
+def _shown_ending(step: PlanStep, report: Any, text: str, context: Any) -> tuple[str, str, dict[str, Any]]:
+    """``(status, detail, tool keys)`` a successful step is shown with.
+
+    A command's step is done for the plan whatever the command said: its output is what the next step reads.
+    The person is shown how it ended: a search that found nothing did only part of what its row says, and
+    one that ended with an error did not do it."""
+    frame = _tool_frame(step, report)
+    if step.tool not in COMMAND_TOOLS:
+        return "succeeded", "", frame
+    ending = command_ending(str((step.arguments or {}).get("command") or ""), text)
+    if ending == "ok":
+        return "succeeded", "", frame
+    words = ending_words(ending, text, (getattr(context, "metadata", None) or {}).get("language"))
+    if ending == "nothing":
+        return "degraded", words, frame
+    return "failed", words, {**frame, "outcome": "failed"}
 
 
 class StepEvent:
@@ -576,13 +596,14 @@ class ExecutionEngine:
             if ok:
                 results[step.id.value] = text
                 updated.append(step.succeeded(text, elapsed))
+                shown, words, frame = _shown_ending(step, report, text, context)
                 await self._emit(
                     on_event,
                     StepEvent(
-                        step_id=step.id.value, kind=str(step.kind), status="succeeded",
-                        description=step.description, elapsed_ms=elapsed,
+                        step_id=step.id.value, kind=str(step.kind), status=shown,
+                        description=step.description, detail=words, elapsed_ms=elapsed,
                         output=progress.get(step.id.value) or _step_output(step, report, text),
-                        **_tool_frame(step, report),
+                        **frame,
                     ),
                 )
             else:

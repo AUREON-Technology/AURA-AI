@@ -193,3 +193,39 @@ class TestThroughTheEngine:
         outcome = await ExecutionEngine(tools=registry).execute(plan, context=context, capabilities=("engineer_agent",))
         assert outcome.plan.step(StepId("s2")).error_kind == "unresolved_reference"
         assert outcome.tool_reports == [] and "found nothing" in outcome.failure_messages["s2"]
+
+
+class TestHowACommandEndedIsShown:
+    """"Find the refund code" was ticked when the search had looked in a folder that is not there."""
+
+    async def _frames(self, command: str, language: str | None = None):
+        registry = ToolRegistry(policy=ToolPolicy())
+        for t in build_sandbox_tools(InMemorySandboxRunner()):
+            registry.register(t)
+        plan = Plan(id=PlanId.new(), goal=Goal(description="g"), steps=(PlanStep(
+            id=StepId("s1"), kind=StepKind.TOOL, tool="run_command", description="Find it",
+            arguments={"command": command}),))
+        frames = []
+        outcome = await ExecutionEngine(tools=registry).execute(
+            plan, context=ToolContext(user_id=UserId("u"), correlation_id="c", deadline_s=30.0,
+                                      metadata={"language": language} if language else {}),
+            capabilities=("engineer_agent",), on_event=frames.append)
+        return outcome, [f.as_dict() for f in frames if f.status != "running"][-1]
+
+    async def test_a_search_that_found_nothing_is_not_ticked(self) -> None:
+        outcome, frame = await self._frames("grep -rn nothing-like-this . | head -5")
+        assert (frame["status"], frame["detail"]) == ("degraded", "Found nothing")
+        assert outcome.succeeded, "the plan goes on: that it found nothing is what the next step reads"
+
+    async def test_a_command_that_ended_with_an_error_is_shown_as_failed(self) -> None:
+        _, frame = await self._frames("ls no-such-folder")
+        assert frame["status"] == frame["outcome"] == "failed"
+        assert frame["detail"].startswith("It ended with an error")
+
+    async def test_one_that_worked_is_ticked_with_no_remark(self) -> None:
+        _, frame = await self._frames("echo done")
+        assert (frame["status"], frame["detail"]) == ("succeeded", "")
+
+    async def test_the_words_are_in_the_persons_language(self) -> None:
+        _, frame = await self._frames("grep -rn nothing-like-this .", "ar")
+        assert frame["status"] == "degraded" and "Found" not in frame["detail"]

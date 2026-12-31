@@ -19,6 +19,7 @@ from ..domain.folder_commit import COMMIT_TOOL
 from ..domain.identifiers import ToolCallId
 from ..domain.messages import ToolCall
 from ..domain.parts import PART_OWN_TOOLS
+from ..domain.repository_look import LOOK_REPOSITORY_TOOL
 from ..observability.logging import get_logger
 
 __all__ = ["FolderTurnsMixin", "folder_step_frame"]
@@ -79,11 +80,16 @@ class FolderTurnsMixin:
 
     async def _folder_tools_kept_back(self, request: Any) -> frozenset[str]:
         """The reading tools this turn's own agent is not offered. ``search_code`` only where the look found
-        that the computer searches by itself: with an older AURA there it would run a command."""
+        that the computer searches by itself: with an older AURA there it would run a command. A cloud turn
+        on a repository reads and searches with them: what they return names files plainly, which a command's
+        output does not."""
+        if self._repository_of(request) is not None:
+            return frozenset({_LOOK, LOOK_REPOSITORY_TOOL, COMMIT_TOOL})
         if self._folder_of(request) is None or not await self._desktop_active(request.user_id):
-            return PART_OWN_TOOLS | {_LOOK, COMMIT_TOOL}
+            return PART_OWN_TOOLS | {_LOOK, LOOK_REPOSITORY_TOOL, COMMIT_TOOL}
         can_search = request.folder_look is not None and request.folder_look.can_search
-        return frozenset({_LOOK}) if can_search else frozenset({_LOOK, "search_code"})
+        mine = frozenset({_LOOK, LOOK_REPOSITORY_TOOL})
+        return mine if can_search else mine | {"search_code"}
 
     async def _look_in_folder(self, request: Any, tainted: bool) -> FolderLook:
         """Open the folder and read the files that say what the project is. Never raises: a folder that

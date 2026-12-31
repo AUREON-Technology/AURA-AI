@@ -424,7 +424,7 @@ Write the updated summary as compact prose. No preamble.""",
     ),
     PromptTemplate(
         id="task.plan_decomposition",
-        version="1.7.0",
+        version="1.8.0",
         description="Decompose a goal into a dependency-ordered step list.",
         tags=("task", "planning"),
         variables=variables(
@@ -469,6 +469,8 @@ Rules:
   summarising content a previous step read), write that argument's value as exactly "${sN.output}"
   -- never author the content yourself as if you already knew it. A step that uses "${sN.output}"
   MUST also list "sN" in its "depends_on", so it never runs before sN has actually succeeded.
+  As a path it stands for the one file sN found, and inside a command for that file's name, already
+  quoted; sN must then find exactly one file, or the step does not run. Never write a path you suppose.
 - Use a tool step only for a tool that is listed, and only with the argument names shown for it --
   "arguments" must be an object using exactly those names, every required (*) one present.
 - "kind" must be exactly one of these two words: tool, respond. Use "tool" for every action

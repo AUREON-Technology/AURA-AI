@@ -10,6 +10,7 @@ correct tool selection.
 from __future__ import annotations
 
 import inspect
+from dataclasses import replace
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 
 from ..domain.errors import ToolExecutionError, ToolUpstreamError
@@ -72,6 +73,10 @@ class FunctionTool:
     @property
     def spec(self) -> ToolSpec:
         return self._spec
+
+    def warmed_by(self, warm_up: Callable[[ToolContext], Awaitable[None]]) -> "FunctionTool":
+        """This tool with ``ToolSpec.warm_up`` set."""
+        return FunctionTool(replace(self._spec, warm_up=warm_up), self._handler)
 
     async def execute(self, arguments: Mapping[str, Any], context: ToolContext) -> str:
         kwargs = dict(arguments)

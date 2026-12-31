@@ -27,7 +27,7 @@ from .engineer_output import COMMAND_TOOLS, parse_command_result
 from .parts import clean_path
 
 __all__ = [
-    "FOUND_PATHS_KEY", "NoValue", "command_ending", "file_names", "fill_command", "is_search", "one_file", "one_line", "own_text",
+    "FOUND_PATHS_KEY", "NoValue", "command_ending", "ending_words", "file_names", "fill_command", "is_search", "one_file", "one_line", "own_text",
     "value_kind",
 ]
 
@@ -99,6 +99,24 @@ def command_ending(command: str, result: str) -> str:
             return "failed"
         return "nothing"
     return "ok" if code == 0 else "failed"
+
+
+_ENDING_WORDS = {
+    "en": ("Found nothing", "It ended with an error", "exit code {code}"),
+    "ar": ("ملقاش حاجة", "انتهى بخطأ", "كود الخروج {code}"),
+}
+
+
+def ending_words(ending: str, result: str, language: str | None = None) -> str:
+    """One line for the person about a command that found nothing or failed; empty when it went well."""
+    nothing, failed, exit_code = _ENDING_WORDS.get(language or "en", _ENDING_WORDS["en"])
+    if ending == "nothing":
+        return nothing
+    if ending != "failed":
+        return ""
+    code, _, stderr = parse_command_result(result)
+    said = next((line.strip() for line in stderr.splitlines() if line.strip()), "")
+    return f"{failed}: {said[:160]}" if said else f"{failed} ({exit_code.format(code=code)})"
 
 
 def _in_workspace(name: str) -> str | None:

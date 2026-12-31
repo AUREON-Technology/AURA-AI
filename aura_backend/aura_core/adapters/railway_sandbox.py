@@ -481,6 +481,20 @@ class RailwaySandboxRunner:
             if len(buffer) > _MAX_LINE_BYTES:
                 raise ValueError("an output line is longer than the broker may send")
 
+    async def wake_workspace(self, handle: SandboxHandle) -> None:
+        """Start the workspace's sandbox when it is asleep, so a call that follows does not spend its own
+        time on that. Returns at once when it is awake. A lost workspace is left for that call to tell."""
+        deadline = time.monotonic() + self._save_wait_s
+        while (record := await self._store.get(handle.task_id)) is not None and not record.lost:
+            saving = record.saving_until is not None and record.saving_until > self._now()
+            if not saving:
+                if record.sandbox_id is None:
+                    await self._boot(handle.task_id)
+                return
+            if time.monotonic() > deadline:
+                return
+            await asyncio.sleep(self._poll_s)
+
     async def _command_failed(self, key: str, sandbox_id: str, code: str) -> tuple[str, str]:
         """An ``error`` line: raise when the command certainly did not run, else "unknown"."""
         if code == "fence_missing":

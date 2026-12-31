@@ -619,3 +619,30 @@ class TestTheBrokerSecret:
         """The token and the user's code travel to the broker and nowhere else."""
         client = await runner._http()
         assert client.trust_env is False and client.follow_redirects is False
+
+
+class TestWakingBeforeACall:
+    """A tool's own seconds are for its work, not for starting a sandbox that sleeps (Dec 31)."""
+
+    async def test_it_starts_a_sleeping_workspace_from_its_save(self, runner, broker) -> None:
+        handle = await _ready(runner)
+        await runner.pause_workspace(handle)
+        await runner.wake_workspace(handle)
+        assert len(broker.sandboxes) == 1 and broker.count("create") == 2
+        assert await runner.read_file(handle, "work.txt") == "v1"
+        assert broker.count("create") == 2
+
+    async def test_an_awake_one_costs_nothing(self, runner, broker) -> None:
+        handle = await _ready(runner)
+        before = len(broker.requests)
+        await runner.wake_workspace(handle)
+        assert len(broker.requests) == before
+
+    async def test_a_lost_workspace_is_still_told_to_the_call(self, runner, broker, store) -> None:
+        handle = await _ready(runner)
+        record = await store.get("ws1")
+        await store.detach("ws1", record.sandbox_id, lost=True)
+        await runner.wake_workspace(handle)
+        with pytest.raises(Exception) as told:
+            await runner.read_file(handle, "work.txt")
+        assert "lost" in str(told.value).lower() or "no longer" in str(told.value).lower()

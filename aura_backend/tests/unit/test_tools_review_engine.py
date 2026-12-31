@@ -22,6 +22,7 @@ from aura_core.agents.registry import build_default_agent_registry
 from aura_core.domain import ToolCall, ToolCallId, UserId
 from aura_core.domain.errors import ValidationError
 from aura_core.domain.folder import LOOK_TOOL
+from aura_core.domain.repository_look import LOOK_REPOSITORY_TOOL
 from aura_core.domain.tools import (
     NESTED_DISPATCH_TAG,
     ParameterSpec,
@@ -636,7 +637,7 @@ _ORCHESTRATOR_ONLY_REGISTERED_TOOLS = frozenset({
     "get_weather",
 })
 #: Run by the kernel itself before it plans, never offered to a model (kernel/folder_turns.py).
-_KERNEL_ONLY_TOOLS = frozenset({LOOK_TOOL})
+_KERNEL_ONLY_TOOLS = frozenset({LOOK_TOOL, LOOK_REPOSITORY_TOOL})
 
 
 class TestPersonaGrantsAgainstTheRealToolSet:

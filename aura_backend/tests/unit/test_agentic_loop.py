@@ -10,10 +10,12 @@ guard cannot reject a revision its caller already allowed.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from aura_core.domain.identifiers import PlanId, StepId, UserId
-from aura_core.domain.planning import Goal, Plan, PlanStep, StepKind
+from aura_core.domain.planning import Goal, Plan, PlanStep, StepKind, StepStatus
 from aura_core.execution.agentic_loop import AgenticExecutor
 from aura_core.execution.engine import ExecutionOutcome, StepEvent
 from aura_core.ports.runtime import ToolContext
@@ -253,3 +255,69 @@ class TestStream:
         assert len(step_events) == 2  # one per execute pass
         assert len(outcomes) == 1  # only the final outcome, not every intermediate one
         assert outcomes[0].succeeded
+
+
+class TestWorkThatWasNotDone:
+    """A revised plan drops the step that failed. When its last pass only answers, the run ended as
+    "completed" and read as finished with nothing changed (Dec 31)."""
+
+    class _Spec:
+        def __init__(self, side_effecting: bool) -> None:
+            self.side_effecting = side_effecting
+
+    def _executor(self, passes: list[dict[str, bool | None]]):
+        specs = {"edit_file": self._Spec(True), "run_command": self._Spec(True), "read_code": self._Spec(False)}
+
+        class Executor:
+            calls = 0
+
+            def spec_for(self, name):
+                return specs[name]
+
+            async def execute(self, plan, *, context, capabilities=(), confirmations=None, on_event=None):
+                ends = passes[min(self.calls, len(passes) - 1)]
+                type(self).calls += 1
+                steps = tuple(
+                    s if s.id.value not in ends or s.status is not StepStatus.PENDING
+                    else s.succeeded("ok", 1.0) if ends[s.id.value]
+                    else s.failed("tool_error", 1.0) for s in plan.steps)
+                ok = all(s.status is not StepStatus.FAILED for s in steps)
+                return ExecutionOutcome(plan=plan.with_steps(steps), results={}, succeeded=ok,
+                                        blocked_reason=None if ok else "step_failed")
+
+        return Executor()
+
+    @staticmethod
+    def _step(sid: str, tool: str) -> PlanStep:
+        return PlanStep(id=StepId(sid), kind=StepKind.TOOL, tool=tool, description=sid)
+
+    async def _run(self, ctx, first, then, passes, **replanned):
+        class Planner(_FakePlanner):
+            async def replan(self, plan, *, reason, available_tools=(), limit=None):
+                kept = [s for s in plan.steps if s.status is StepStatus.SUCCEEDED]
+                return replace(plan.revised(steps=[*kept, *then], reason=reason), **replanned)
+
+        plan = Plan(id=PlanId.new(), goal=Goal(description="change it"), steps=tuple(first))
+        return await AgenticExecutor(planner=Planner(), executor=self._executor(passes)).run(
+            plan, context=ctx, max_iterations=3, deadline_s=10.0)
+
+    async def test_a_change_that_failed_and_was_given_up_is_undone(self, ctx) -> None:
+        outcome = await self._run(
+            ctx, [self._step("s1", "edit_file")], [self._step("s2", "run_command")], [{"s1": False}, {"s2": True}])
+        assert outcome.loop.stop_reason == "completed" and outcome.loop.undone == "change_failed"
+
+    async def test_a_change_made_on_the_second_try_is_done(self, ctx) -> None:
+        outcome = await self._run(
+            ctx, [self._step("s1", "edit_file")], [self._step("s2", "edit_file")], [{"s1": False}, {"s2": True}])
+        assert outcome.loop.undone is None
+
+    async def test_a_read_that_failed_changes_nothing(self, ctx) -> None:
+        outcome = await self._run(
+            ctx, [self._step("s1", "read_code")], [self._step("s2", "read_code")], [{"s1": False}, {"s2": True}])
+        assert outcome.loop.undone is None
+
+    async def test_work_no_model_could_plan_is_undone(self, ctx) -> None:
+        outcome = await self._run(
+            ctx, [self._step("s1", "read_code")], [self._step("s2", "read_code")], [{"s1": False}, {"s2": True}],
+            fallback_reason="planner_error")
+        assert outcome.loop.undone == "not_planned"

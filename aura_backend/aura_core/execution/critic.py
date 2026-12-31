@@ -308,6 +308,31 @@ def _evidence(plan: Plan, user_message: str, extra: Iterable[str]) -> str:
     return "\n".join(parts).lower()
 
 
+#: A name in a question ("is it `billing.py`?") or given as an example claims nothing about the files.
+_SENTENCE = re.compile(r"[^\n?؟!.]*(?:\.(?=\S)[^\n?؟!.]*)*(?P<end>[?؟!.]|\n|\Z)")
+_EXAMPLE = re.compile(
+    r"\b(?:for example|for instance|such as|e,g,|something like)(?!\w)|مثلا|مثال|على سبيل|(?<!\w)(?:زي|مثل)(?!\w)",
+    re.I,
+)
+_LIST_LINE = re.compile(r"[ \t]*(?:[-*•]|\d+[.)])[ \t]")
+
+
+def _only_asked_or_example(answer: str, at: int) -> bool:
+    """Whether the name at ``at`` stands in a question, or after words that make it an example. A list
+    belongs to the line above it."""
+    text = re.sub(r"\b(e)\.(g)\.", r"\1,\2,", answer, flags=re.I)
+    line = text.rfind("\n", 0, at) + 1
+    if _LIST_LINE.match(text, line):
+        above = [ln for ln in text[:line].splitlines() if ln.strip() and not _LIST_LINE.match(ln)]
+        lead = above[-1].rstrip() if above else ""
+        if lead.endswith(("?", "؟")) or (lead.endswith(":") and _EXAMPLE.search(lead)):
+            return True
+    for sentence in _SENTENCE.finditer(text, line):
+        if sentence.start() <= at < sentence.end():
+            return sentence["end"] in ("?", "؟") or bool(_EXAMPLE.search(text, sentence.start(), at))
+    return False
+
+
 def critique_answer(
     answer: str,
     plan: Plan | None,
@@ -343,7 +368,7 @@ def critique_answer(
         token = match.group(0)
         probe = token.lower()
         base = probe.rsplit("/", 1)[-1]
-        if probe in evidence or base in evidence:
+        if probe in evidence or base in evidence or _only_asked_or_example(answer, match.start()):
             continue
         if token not in missing:
             missing.append(token)

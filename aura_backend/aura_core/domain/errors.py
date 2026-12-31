@@ -342,6 +342,20 @@ class ProviderError(AuraError):
         self.model = model
 
 
+def attempt_label(attempt: Mapping[str, Any]) -> str:
+    """``provider:error``, then the HTTP status and the provider's own short error code when the
+    failure carried them: ``hosted1:provider_error:400:tool_use_failed``. Never message text."""
+    parts = [
+        str(attempt.get("provider") or "?"),
+        str(attempt.get("error") or attempt.get("reason") or "unknown"),
+    ]
+    if attempt.get("status"):
+        parts.append(str(attempt["status"]))
+    if attempt.get("code"):
+        parts.append(str(attempt["code"]))
+    return ":".join(parts)
+
+
 class AllProvidersFailedError(AuraError):
     """Every candidate provider failed or was unhealthy.
 
@@ -359,6 +373,11 @@ class AllProvidersFailedError(AuraError):
         details.setdefault("attempts", attempts or [])
         super().__init__(message, details=details, **kwargs)
         self.attempts = attempts or []
+
+    @property
+    def reasons(self) -> list[str]:
+        """Each attempt in a few words for a log, never message text (:func:`attempt_label`)."""
+        return [attempt_label(a) for a in self.attempts if isinstance(a, Mapping)][:8]
 
 
 class CapabilityUnavailableError(AllProvidersFailedError):

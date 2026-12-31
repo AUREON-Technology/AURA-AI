@@ -70,7 +70,7 @@ from ..ports.coding import (
     StreamingSandboxRunner,
 )
 from ..ports.runtime import Tool, ToolContext
-from .base import param, tool
+from .base import FunctionTool, param, tool
 from .desktop_ops import build_desktop_ops_tools
 from .devtools import build_devtools
 from .open._input import MAX_PDF_BYTES, SourceReadError, read_source_bytes
@@ -953,6 +953,10 @@ class _SessionAdapter:
         #: reach the *server-side* sandbox (a customer). Called on every path that does; the
         #: caller's own paired desktop is their own machine and is never gated.
         self._server_gate = server_gate
+        #: Turns whose workspace was seen awake, and when.
+        self._awake: dict[str, float] = {}
+
+    _AWAKE_FOR_S = 30.0
 
     async def _guard_server(self, context: ToolContext) -> None:
         if chosen_place(context) == "github":
@@ -996,6 +1000,23 @@ class _SessionAdapter:
         if self._resolver is not None:
             return await self._resolver.handle(context, repo)
         return await self._cache.get(context)
+
+    async def wake(self, context: ToolContext, runner: Any) -> None:
+        """Have the caller's cloud workspace awake (``ToolSpec.warm_up``). Asked again only after a while:
+        within a turn it stays awake."""
+        wake = getattr(runner, "wake_workspace", None)
+        if wake is None or self._resolver is None:
+            return
+        now, turn = time.monotonic(), context.correlation_id
+        if now - self._awake.get(turn, float("-inf")) < self._AWAKE_FOR_S:
+            return
+        if await self._desktop_active(context):
+            return
+        await wake(await self.handle(context))
+        self._awake.pop(turn, None)
+        self._awake[turn] = now
+        while len(self._awake) > 1_000:
+            self._awake.pop(next(iter(self._awake)))
 
     async def live_handle(self, context: ToolContext) -> Any:
         """The folder the person opened on their computer, itself and not this chat's copy of it."""
@@ -3067,11 +3088,22 @@ def build_sandbox_tools(
         from .part_reading import build_part_reading_tools
 
         from .folder_commit import build_folder_commit_tools
+        from .repository_look import build_repository_look_tool
 
         tools += build_part_reading_tools(sandbox_runner, sessions)
+        tools.append(build_repository_look_tool(sandbox_runner, sessions, _checkout_args))
         tools += build_folder_commit_tools(sandbox_runner, sessions, write_message=commit_message_writer)
     if desktop_ops and host_agent_registry is not None:
         tools += build_desktop_ops_tools(sandbox_runner, sessions, host_agent_registry)
+
+    async def awake(context: ToolContext) -> None:
+        await sessions.wake(context, sandbox_runner)
+
+    # Every tool above that works in the workspace; the ones that only manage workspaces wake nothing.
+    managing = {"open_workspace", "list_workspaces", "destroy_workspace"}
+    tools = [
+        t.warmed_by(awake) if isinstance(t, FunctionTool) and t.spec.name not in managing else t for t in tools
+    ]
     if code_host_resolver is None:
         return tools
 

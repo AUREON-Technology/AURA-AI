@@ -73,6 +73,7 @@ from ..domain.errors import (
     ProviderError,
     UserQuotaExhaustedError,
     ValidationError,
+    attempt_label,
 )
 from ..domain.events import ProviderFailedOver, ProviderHealthChanged
 from ..domain.llm import (
@@ -267,20 +268,6 @@ def _quota_user(hint: WorkloadHint) -> str | None:
     return None if hint.user_quota_exempt else hint.user_key
 
 
-def attempt_label(attempt: Mapping[str, Any]) -> str:
-    """``provider:error``, then the HTTP status and the provider's own short error code when the
-    failure carried them: ``hosted1:provider_error:400:tool_use_failed``. Never message text."""
-    parts = [
-        str(attempt.get("provider") or "?"),
-        str(attempt.get("error") or attempt.get("reason") or "unknown"),
-    ]
-    if attempt.get("status"):
-        parts.append(str(attempt["status"]))
-    if attempt.get("code"):
-        parts.append(str(attempt["code"]))
-    return ":".join(parts)
-
-
 def _failed_attempt(name: str, exc: BaseException, kind: str) -> dict[str, Any]:
     """One failed attempt's record, with the status and error code a :class:`ProviderError`
     carries (``details``), so a turn that failed says how, not only that it did."""
@@ -459,6 +446,9 @@ class TurnBudget:
     fallbacks: int = 0
     #: The kind of chat backup that wrote this turn's answer (``backups.PAID``/``OWN``), or ``""``.
     backup: str = ""
+    #: Set when a model did this turn's work only because a better one is at its limit for now:
+    #: ``{"reason": ..., "retry_at": ISO time}``. ``None`` while the usual model answers.
+    stand_in: Mapping[str, Any] | None = None
     #: The provider that wrote this turn's latest generation, or ``""``: what a helper agent is shown to
     #: run on is the model that answered, not the one first asked (ADR-090).
     served_by: str = ""
@@ -1228,6 +1218,34 @@ class ProviderRouter:
             request, model=None, timeout_s=self._backups.timeout_s(name) or request.timeout_s
         )
 
+    def _stands_in(
+        self, request: CompletionRequest, decision: RoutingDecision, attempts: Sequence[Mapping[str, Any]],
+        served: str,
+    ) -> dict[str, Any] | None:
+        """Why ``served`` did this instead of a better provider that is only at its limit, and when that one
+        is free again; ``None`` when it was the better one's turn to answer or no limit was involved."""
+        wanted = effective_workload(request).pool
+
+        def rank(name: str) -> tuple[int, int, int]:
+            caps = self._providers[name].capabilities
+            return (int(name not in decision.backups), int(wanted is not None and wanted in caps.pools), caps.quality_tier)
+
+        reasons = {**decision.excluded, **{str(a.get("provider")): str(a.get("error") or "") for a in attempts}}
+        waits: list[tuple[float, str]] = []
+        for name, reason in reasons.items():
+            if name == served or name not in self._providers or rank(name) <= rank(served):
+                continue
+            # A person's own allowance starts again with the day, as the money does.
+            wait = (self._spend.wait_s() if reason in ("daily_budget", "user_quota_tpd")
+                    else self._quota.wait_s(name, reason))
+            if wait is not None:
+                waits.append((wait, reason))
+        if not waits:
+            return None
+        wait, reason = min(waits)
+        at = datetime.fromtimestamp(math.ceil(self._quota.now() + wait), tz=timezone.utc)
+        return {"reason": reason, "retry_at": at.isoformat()}
+
     def _limit_details(
         self, decision: RoutingDecision, attempts: Sequence[Mapping[str, Any]]
     ) -> dict[str, Any] | None:
@@ -1626,6 +1644,7 @@ class ProviderRouter:
                 self._record_success(name, latency_ms=elapsed, ttft_ms=None, response=response)
                 if budget is not None:
                     budget.served_by = name
+                    budget.stand_in = self._stands_in(request, decision, attempts, name)
                     budget.consume(
                         cost_usd=response.cost_usd,
                         generation=explicit,
@@ -1933,6 +1952,7 @@ class ProviderRouter:
                         else charged.cost_usd(caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd)
                     )
                     budget.served_by = name
+                    budget.stand_in = self._stands_in(request, decision, attempts, name)
                     budget.consume(
                         cost_usd=cost, generation=explicit, usage=charged, purpose=purpose
                     )

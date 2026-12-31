@@ -52,6 +52,7 @@ from ..domain.cloud_sandbox import (
 from ..domain.delivery import REPO_PATTERN
 from ..domain.engineering import ENGINEER_CONSENT_NOTICE_VERSION
 from ..domain.folder import LOOK_TOOL
+from ..domain.repository_look import LOOK_REPOSITORY_TOOL
 from ..domain.folder_commit import MAX_MESSAGE
 from ..domain.repository_identity import RepositoryIdentity
 from ..domain.llm import RoutingPolicy, WorkloadClass
@@ -2200,7 +2201,8 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
                         "available": s.name not in hidden,
                         "parameters": s.json_schema(),
                     }
-                    for s in specs if s.name != LOOK_TOOL  # the kernel's own first look, no one's to use
+                    # The kernel's own first looks are no one's to use.
+                    for s in specs if s.name not in (LOOK_TOOL, LOOK_REPOSITORY_TOOL)
                 ]
             }
         )
