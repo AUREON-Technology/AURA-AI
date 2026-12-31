@@ -47,7 +47,7 @@ from ..safety.guards import redact_secrets
 from .active_turns import MAX_PAUSE_S
 from .turn_scope import turn_lookup_scope
 
-__all__ = ["PartRunner", "part_tools"]
+__all__ = ["PartRunner", "TaskLimit", "part_tools"]
 
 logger = logging.getLogger("aura_core.kernel.parts")
 
@@ -153,6 +153,27 @@ class _Progress:
                 counts[1] += int(block.get("removed") or 0)
 
 
+@dataclass(frozen=True, slots=True)
+class TaskLimit:
+    """What one task may cost before the person is asked, helpers or not. A task is one request and every
+    turn that an OK of theirs resumed it in; a new message, "finish the rest" included, is a new one."""
+
+    #: 0 for no limit.
+    usd: float
+    budget: TurnBudget
+    #: What the task had cost before the person's OK resumed it.
+    before_usd: float = 0.0
+
+    def reached(self) -> bool:
+        return self.usd > 0 and self.before_usd + self.budget.cost_used_usd >= self.usd
+
+    def percent(self) -> int:
+        """How much of it is used: what a person sees instead of a price."""
+        if self.usd <= 0:
+            return 0
+        return min(100, round(100 * (self.before_usd + self.budget.cost_used_usd) / self.usd))
+
+
 @dataclass
 class PartRunner:
     """Runs the parts of one turn. Built by the kernel for a turn whose task may be divided."""
@@ -176,8 +197,8 @@ class PartRunner:
     turn_id: str
     #: The person's request, as guarded.
     message: str
-    #: What one divided task may cost before the person is asked.
-    task_limit_usd: float
+    #: What the task may cost before the person is asked, and what it has cost.
+    limit: "TaskLimit"
     #: A provider's name as the person knows the model.
     label: Callable[[str], str] = str
     #: A workbench for a helper on these providers, or ``None`` when coding turns have none.
@@ -211,12 +232,11 @@ class PartRunner:
     # -- the task as a whole --------------------------------------------------------------------
 
     async def _divide(self) -> None:
-        """Once per turn: from here on the task has its limit."""
+        """Once per turn, before the first part starts."""
         # Parts start in the same moment, and the answer takes a moment: the others wait for it.
         async with self._asking:
             if self._divided:
                 return
-            self.gate.over_task_limit = self.over_limit
             self.gate.tokens_apart = lambda: sum(c.usage.charged_tokens for c in self._ceilings)
             if self.tokens_left is not None:
                 self._used_before = self.budget.usage.charged_tokens
@@ -226,20 +246,11 @@ class PartRunner:
                     logger.warning("the person's allowance could not be read", exc_info=True)
             self._divided = True
 
-    def over_limit(self) -> bool:
-        return self.task_limit_usd > 0 and self.budget.cost_used_usd >= self.task_limit_usd
-
-    def limit_percent(self) -> int:
-        """How much of the task's limit is used: what a person sees instead of a price."""
-        if self.task_limit_usd <= 0:
-            return 0
-        return min(100, round(100 * self.budget.cost_used_usd / self.task_limit_usd))
-
     def summary(self) -> dict[str, Any] | None:
         """How the divided task ended, for the person: ``None`` when no part was started."""
         if not self._divided:
             return None
-        return {"limit_percent": self.limit_percent(), "limit_reached": self.over_limit(), **self._ended}
+        return {"limit_percent": self.limit.percent(), "limit_reached": self.limit.reached(), **self._ended}
 
     def _record(self, spec: PartSpec, shown: _Progress, ended: str, seconds: float, ceiling: TurnBudget) -> None:
         """One line and one count per part. Prices stay with the operator."""
@@ -278,9 +289,9 @@ class PartRunner:
             raise PartFailed("not started: too little of the person's token allowance is left for another "
                              "agent. Do what is most important of it yourself, and say what is left.")
         self._started.add(step.id.value)
-        shown = _Progress(progress, spec, self.limit_percent, lambda: self._waiting(plan), named=named)
+        shown = _Progress(progress, spec, self.limit.percent, lambda: self._waiting(plan), named=named)
         ceiling = TurnBudget(
-            max_cost_usd=self.task_limit_usd * _LIMIT_SHARE, max_generations=4, parent=self.budget,
+            max_cost_usd=self.limit.usd * _LIMIT_SHARE, max_generations=4, parent=self.budget,
         )
         self._ceilings.append(ceiling)
         self._holds += HOLD_TOKENS

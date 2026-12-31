@@ -184,6 +184,56 @@ async def test_the_limit_ends_the_turn_with_what_is_ready_and_a_word_for_it(divi
     assert not [f for f in frames_of(frames, "step") if f.get("tool") == "run_command"]
 
 
+#: What the main agent's own model costs in the tests of a task's limit: any one call is over 0.05.
+PRICED = {f"PROVIDER_{n}_COST_{k}": "0.03" for n in ("ECHO", "BIG") for k in ("INPUT", "OUTPUT")}
+ALONE = [
+    {"id": "s1", "kind": "generate", "description": "Write a.py", "depends_on": [],
+     "arguments": {"path": "a.py", "instructions": "A = 1"}},
+    tool_step("s2", "write_file", "Save a.py", {"path": "a.py", "content": "${s1.output}"}, ["s1"]),
+    # Without a check at the end the loop plans again before the first step, which costs too.
+    tool_step("s3", "run_command", "Run", {"command": PYTEST + " --version"}, ["s2"]),
+]
+
+
+async def test_a_task_one_agent_does_alone_has_the_same_limit(divided: Any) -> None:
+    container = await divided(Models([ALONE], {}), PARALLEL_AGENTS_TASK_LIMIT_USD="0.05", **PRICED)
+    done = frames_of(await collect_stream(container, engineer_turn("Add a.py")), "done")[0]
+    assert done["stopped_early"] == "task_limit" and done["parts"] is None
+
+
+async def test_nobody_elses_task_has_a_limit(divided: Any) -> None:
+    container = await divided(Models([ALONE], {}), PARALLEL_AGENTS_TASK_LIMIT_USD="0.05",
+                              PARALLEL_AGENTS_TEST_ACCOUNTS="someone-else", **PRICED)
+    done = frames_of(await collect_stream(container, engineer_turn("Add a.py")), "done")[0]
+    assert done["stopped_early"] is None
+
+
+@pytest.mark.parametrize(("limit", "ended"), [("0.05", "task_limit"), ("20", None)])
+async def test_an_ok_does_not_start_the_limit_again(divided: Any, limit: str, ended: str | None) -> None:
+    container = await divided(Models([ALONE], {}), PARALLEL_AGENTS_TASK_LIMIT_USD=limit, **PRICED)
+    turn = engineer_turn("Add a.py", plan_mode="review")
+    held = frames_of(await collect_stream(container, turn), "done")[0]["pending_tool_calls"]
+    # The resumed turn makes no plan, so nothing of its own has been spent when the file is to be written.
+    frames = await collect_stream(container, replace(
+        turn, message="go", plan_mode=None, approval_ids=tuple(c["approval_id"] for c in held)))
+    assert last_of(frames, "s1")["status"] == ("blocked" if ended else "succeeded")
+    assert frames_of(frames, "done")[0]["stopped_early"] == ended
+
+
+async def test_a_call_the_person_approved_runs_even_at_the_limit(divided: Any) -> None:
+    models = Models([[
+        write_step("s1", "a.py", "A = 1\n"), ALONE[0] | {"id": "s2", "depends_on": ["s1"]},
+        ALONE[2] | {"id": "s3", "depends_on": ["s2"]}]], {})
+    container = await divided(models, PARALLEL_AGENTS_TASK_LIMIT_USD="0.05", **PRICED)
+    turn = engineer_turn("Add a.py", plan_mode="review")
+    held = frames_of(await collect_stream(container, turn), "done")[0]["pending_tool_calls"]
+    frames = await collect_stream(container, replace(
+        turn, message="go", plan_mode=None, approval_ids=tuple(c["approval_id"] for c in held)))
+    assert last_of(frames, "s1")["status"] == "succeeded"
+    assert last_of(frames, "s2")["status"] == "blocked"
+    assert frames_of(frames, "done")[0]["stopped_early"] == "task_limit"
+
+
 async def test_plan_mode_shows_the_parts_and_waits(divided: Any) -> None:
     models = Models([TWO], PARTS)
     container = await divided(models)

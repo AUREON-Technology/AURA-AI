@@ -54,7 +54,7 @@ from __future__ import annotations
 import inspect
 import time
 from dataclasses import dataclass
-from typing import Any, AsyncIterator, Callable, Mapping, Sequence
+from typing import Any, AsyncIterator, Callable, Container, Mapping, Sequence
 
 from ..domain.agent_runs import AgentBudget, BudgetKind, risk_cost
 from ..domain.cooperative_stop import current_stop
@@ -191,10 +191,13 @@ class RunBudgetGate:
         #: dispatch and every generate step: once it is at or over ``token_budget``, nothing
         #: further is admitted (KAN-194).
         self.tokens_spent: Callable[[], int] | None = None
-        #: Set for a task divided between agents (ADR-090) to whether it has used what it may cost
-        #: before the person is asked. Consulted like the token budget, along the whole chain, so a
+        #: Set for a task that may be divided between agents (ADR-090) to whether it has used what it
+        #: may cost before the person is asked. Consulted like the token budget, along the whole chain, so a
         #: helper stops when the task as a whole is at its limit.
         self.over_task_limit: Callable[[], bool] | None = None
+        #: The call ids the person approved and that have not run yet. Their OK stands when the task is at
+        #: its limit: the call itself costs nothing, and refusing it would throw the approval away.
+        self.approved_calls: Callable[[], Container[str]] | None = None
         #: The tokens helpers of a divided task have used (ADR-090). They have limits of their own, so
         #: they are not taken from what the agent that joins their work may use.
         self.tokens_apart: Callable[[], int] | None = None
@@ -245,9 +248,11 @@ class RunBudgetGate:
         cost = risk_cost(sensitivity, side_effecting=side_effecting) if spec is not None else 0
         reason: str | None = None
         chain = self._chain()
+        call_id = f"step_{step.id.value}"
+        approved = self.approved_calls is not None and call_id in self.approved_calls()
         if self._stop_asked():
             reason = "run_cancelled"
-        elif self._task_limit_reached():
+        elif self._task_limit_reached() and not approved:
             reason = "task_limit_reached"
         elif self._tokens_exhausted():
             reason = "token_budget_exhausted"
@@ -262,7 +267,6 @@ class RunBudgetGate:
                 ):
                     reason = "risk_budget_exceeded"
                     break
-        call_id = f"step_{step.id.value}"
         if reason is not None:
             self._refusals.append(BudgetRefusal(
                 step_id=step.id.value, call_id=call_id, tool=step.tool or "", reason=reason,

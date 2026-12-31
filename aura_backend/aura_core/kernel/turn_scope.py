@@ -75,6 +75,8 @@ class TurnLookups:
     finished_steps: tuple[Any, ...] = ()
     #: ADR-090: the ``PartRunner`` of a turn that divided its task, for the ``done`` frame.
     parts: Any = None
+    #: ADR-090: what this task had cost before the person's OK resumed it, in dollars.
+    spent_before_usd: float = 0.0
 
 
 def record_generated_file(ref: dict[str, Any]) -> None:
