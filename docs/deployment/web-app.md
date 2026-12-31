@@ -57,6 +57,12 @@ node scripts/web-app-smoke.js http://127.0.0.1:8080        # see "Smoke test"
 
 With no build in `aura_web/app-build/`, `/app/` answers a plain "not built yet" page instead of a 404.
 
+**`/android`** sends a visitor to the newest Android release on GitHub (see
+[`app-updates.md`](../guides/app-updates.md)). It is the one route that calls out: nginx asks GitHub with a
+`HEAD` whether the file is there, through public DNS (1.1.1.1, 8.8.8.8). If that fails, the visitor is sent to
+the file anyway. Check after a deploy: `curl -sI https://web.aureon-ai.tech/android` answers `302` with the
+`channel-stable/aura-android.apk` address.
+
 ## How it is published
 
 - `.github/workflows/web-app-main-channel.yml`: on a push to `main` touching `aura_client/`,

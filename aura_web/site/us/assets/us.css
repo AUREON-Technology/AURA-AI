@@ -5,6 +5,13 @@
 .us-hero .lede { margin-bottom: 8px; }
 .updated { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
 
+/* The Android app: /android sends people here when there is no file to download
+   (nginx/default.conf.template). The note is `hidden` until the address names it, so it needs no
+   script. */
+.us-hero .cta { margin: 20px 0 12px; }
+.android-hint { margin: 0 0 8px; font-size: 15px; max-width: 56ch; }
+#android-unavailable:target { display: block; margin-top: 20px; }
+
 .toc { padding: 20px 0 8px; border-top: 0; }
 .toc ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; columns: 2; column-gap: 32px; }
 .toc li { break-inside: avoid; }

@@ -24,6 +24,13 @@ map $http_referer $aura_referer_path {
 log_format aura_noquery '$remote_addr - [$time_local] "$request_method $uri $server_protocol" '
                         '$status $body_bytes_sent "$aura_referer_path" "$http_user_agent"';
 
+# The Android app's newest released APK. Every phone release puts it on the `channel-stable` GitHub
+# release under this one name (scripts/deploy_app.ps1, docs/guides/app-updates.md), so the address
+# never changes and a new release needs no change here.
+map "" $aura_android_apk {
+    default "https://github.com/AUREON-Technology/AURA-AI/releases/download/channel-stable/aura-android.apk";
+}
+
 server {
     listen ${PORT};
     listen [::]:${PORT};
@@ -130,6 +137,45 @@ server {
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "public, max-age=3600" always;
         try_files $uri =404;
+    }
+
+    # ---- The Android app (/android): the one address the web app and /us link to. ----
+    # It sends the visitor to the newest APK on GitHub ($aura_android_apk above), after asking GitHub
+    # whether the file is there: GitHub answers a published file with a redirect and a missing one
+    # with 404. Only that 404 stops the download, and the visitor lands on /us, which says so instead
+    # of GitHub's error page. When GitHub cannot be asked (no DNS, a timeout, a rate limit, an
+    # error), the visitor is sent to the file anyway, so a failed check never blocks an install.
+    #
+    # The question carries nothing about the visitor (no headers, no body), and nothing of GitHub's
+    # answer is passed on but which way to go (so its certificate is not checked here: the visitor's
+    # browser checks it for the download itself). The address is a variable, so nginx looks the name up
+    # when asked, not at start-up: this service still starts with no DNS.
+    location = /android/ { return 301 /android; }
+    location = /android {
+        resolver 1.1.1.1 8.8.8.8 valid=300s ipv6=off;
+        resolver_timeout 3s;
+        proxy_connect_timeout 3s;
+        proxy_send_timeout 3s;
+        proxy_read_timeout 3s;
+        proxy_method HEAD;
+        proxy_pass_request_headers off;
+        proxy_pass_request_body off;
+        proxy_set_header User-Agent "aura-web";
+        proxy_ssl_server_name on;
+        proxy_intercept_errors on;
+        error_page 404 410 = @android_missing;
+        error_page 301 302 303 307 308 400 401 403 405 408 429 500 502 503 504 = @android_download;
+        proxy_pass $aura_android_apk;
+    }
+    location @android_download {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        return 302 $aura_android_apk;
+    }
+    location @android_missing {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        return 302 /us#android-unavailable;
     }
 
     # ---- Plans and prices (/plans): each plan, its monthly price (VAT included) and its limits. The

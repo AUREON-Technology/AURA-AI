@@ -4852,6 +4852,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get webGetDesktopApp => 'Get the desktop app';
 
   @override
+  String get webInstallAndroidApp => 'Install the Android app';
+
+  @override
   String get webManageDevices => 'Manage paired devices';
 
   @override

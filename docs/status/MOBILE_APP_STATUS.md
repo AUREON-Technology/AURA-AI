@@ -10,6 +10,16 @@ iOS:
 
 Evidence scale and refresh steps: [README.md](README.md). **Last updated 2026-12-31** (Changed files while the workspace sleeps, and clearer steps in a Code session; the commit card; sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
 
+## Update 2026-12-31 (Android install link on the website, branch `anas/android-install-link-ijvzxt`, draft PR)
+
+The web app (under the sign-in card, and Settings › Help; not on an iPhone) and `https://web.aureon-ai.tech/us` offer
+**Install the Android app**. Both open `/android` on the web service, which sends the visitor to the newest released APK on
+GitHub, or to a note on `/us` when there is none ([`app-updates.md`](../guides/app-updates.md)). BUILT, checked by CI, not
+seen live or on a phone.
+
+Tests: `test/auth/android_app_link_test.dart`, `login_page_test.dart`, `test/ux/settings_page_test.dart`,
+`aura_backend/tests/unit/test_web_android_link.py`.
+
 ## Update 2026-12-31 (Changed files and clearer steps in a Code session, branch `claude/changed-files-saved`, draft PR)
 
 Plan [`cloud-edits-and-changed-files_plan.md`](../plans/cloud-edits-and-changed-files_plan.md), draft 2. BUILT, TESTED locally with widget tests in English and Arabic, not run on a phone. It needs the server
