@@ -10,6 +10,7 @@ import 'package:aura_client/core/design_system/design_system.dart';
 import 'package:aura_client/core/update/presentation/app_updates_card.dart';
 import 'package:aura_client/core/workspaces/active_workspace.dart';
 import 'package:aura_client/features/account/presentation/account_sections.dart';
+import 'package:aura_client/features/auth/presentation/android_app_link.dart';
 import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
@@ -450,6 +451,17 @@ void main() {
     expect(find.widgetWithText(AuraListTile, _en.legalPrivacy), findsOneWidget);
     expect(find.widgetWithText(AuraListTile, _en.legalRefund), findsOneWidget);
     expect(find.text(_en.legalLinkOpenFailed), findsNothing);
+  });
+
+  testWidgets('Help offers the Android app where this build does: in a browser', (tester) async {
+    await _pump(tester, _router(const [], initialLocation: SettingsGroup.help.path));
+    expect(find.byKey(const Key('settings-android-app')), findsNothing, reason: 'the installed app');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(tester, _router(const [], initialLocation: SettingsGroup.help.path), overrides: [
+      androidAppUrlProvider.overrideWithValue(Uri.parse('https://web.aureon-ai.tech/android')),
+    ]);
+    expect(find.widgetWithText(AuraListTile, _en.webInstallAndroidApp), findsOneWidget);
   });
 
   testWidgets('a legal page the browser cannot open says so', (tester) async {

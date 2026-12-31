@@ -8,6 +8,7 @@ import 'package:aura_client/core/auth/identity_service.dart';
 import 'package:aura_client/core/config/config.dart';
 import 'package:aura_client/core/config/firebase_startup.dart';
 import 'package:aura_client/core/design_system/design_system.dart';
+import 'package:aura_client/features/auth/presentation/android_app_link.dart';
 import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/auth_provider.dart';
 import 'package:aura_client/features/auth/presentation/email_sign_in_form.dart';
@@ -102,7 +103,7 @@ SecondFactorRequired _challenge() => SecondFactorRequired(
           code == '123456' ? _ann : throw const IdentityError(IdentityErrorKind.wrongCode, 'no'),
     );
 
-Future<_RecordingAuth> _open(WidgetTester tester, {FirebaseStartup firebase = FirebaseStartup.ready}) async {
+Future<_RecordingAuth> _open(WidgetTester tester, {FirebaseStartup firebase = FirebaseStartup.ready, Uri? androidApp}) async {
   final auth = _RecordingAuth();
   await tester.pumpWidget(
     ProviderScope(
@@ -110,6 +111,7 @@ Future<_RecordingAuth> _open(WidgetTester tester, {FirebaseStartup firebase = Fi
         authProvider.overrideWith(() => auth),
         localAuthenticationProvider.overrideWithValue(_NoBiometrics()),
         firebaseStartupProvider.overrideWithValue(firebase),
+        if (androidApp != null) androidAppUrlProvider.overrideWithValue(androidApp),
       ],
       child: MaterialApp(
         theme: AuraThemeV2.light,
@@ -161,6 +163,19 @@ void main() {
     expect(find.text('AURA AI IDE'), findsNothing);
   }, variant: const TargetPlatformVariant(
       {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}));
+
+  testWidgets('in a browser the Android app is offered under the sign-in card', (tester) async {
+    await _open(tester);
+    expect(find.text('Install the Android app'), findsNothing, reason: 'an installed app');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _open(tester, androidApp: Uri.parse('https://web.aureon-ai.tech/android'));
+    expect(find.text('Install the Android app'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Install the Android app')).dy,
+      greaterThan(tester.getBottomLeft(find.byType(AuraCard)).dy),
+    );
+  });
 
   group('appleSignInOffered', () {
     test('iOS and macOS offer Apple, whatever the web flag says', () {

@@ -55,6 +55,12 @@ given to the build.
 - **Releases.** `build-<N>` holds the files of one release. `channel-stable` holds the signed manifests the
   apps read, and the newest files under fixed names for first installs: `aura-android.apk` and
   `aura-desktop-setup.exe`. Never delete `channel-stable`.
+- **The website's Android link.** `https://web.aureon-ai.tech/android` sends a visitor to `channel-stable`'s
+  `aura-android.apk`, so every phone release reaches it with no change to the site. The web app (under the
+  sign-in card, and Settings › Help) and the policies page (`/us`) link to it. With no file there, the visitor
+  lands on `/us` with a note instead of GitHub's error page (`aura_web/nginx/default.conf.template`).
+  *Release Promote* moves only the manifests, not the fixed-name files: after it, this link still gives the
+  last `deploy_app` release.
 
 ## Rolling back
 

@@ -6141,6 +6141,10 @@
   "@webGetDesktopApp": {
     "description": "Web only: button that opens the desktop installer page"
   },
+  "webInstallAndroidApp": "Install the Android app",
+  "@webInstallAndroidApp": {
+    "description": "Web only: link that downloads the newest Android app (APK), under the sign-in card and in Settings, Help"
+  },
   "webManageDevices": "Manage paired devices",
   "@webManageDevices": {
     "description": "Web only: button that opens the paired desktop devices list"

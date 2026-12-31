@@ -7812,6 +7812,12 @@ abstract class AppLocalizations {
   /// **'Get the desktop app'**
   String get webGetDesktopApp;
 
+  /// Web only: link that downloads the newest Android app (APK), under the sign-in card and in Settings, Help
+  ///
+  /// In en, this message translates to:
+  /// **'Install the Android app'**
+  String get webInstallAndroidApp;
+
   /// Web only: button that opens the paired desktop devices list
   ///
   /// In en, this message translates to:

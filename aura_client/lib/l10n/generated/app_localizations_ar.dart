@@ -4899,6 +4899,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get webGetDesktopApp => 'نزّل تطبيق سطح المكتب';
 
   @override
+  String get webInstallAndroidApp => 'نزّل تطبيق أندرويد';
+
+  @override
   String get webManageDevices => 'إدارة الأجهزة المربوطة';
 
   @override

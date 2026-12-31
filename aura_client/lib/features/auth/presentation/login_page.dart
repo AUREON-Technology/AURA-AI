@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aura_client/features/auth/presentation/android_app_link.dart';
 import 'package:aura_client/features/auth/presentation/legal_links_text.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
@@ -590,6 +591,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                         ),
                       ),
+                      // In a browser only: the Android app's newest release.
+                      const AndroidAppLink(),
                     ].indexed)
                       AuraEntrance(
                         delay: AuraEntrance.stagger(

@@ -11,6 +11,7 @@ import 'package:aura_client/core/routing/router.dart' show ShellLayout;
 import 'package:aura_client/core/update/app_build_info.dart';
 import 'package:aura_client/core/update/presentation/app_updates_card.dart';
 import 'package:aura_client/features/account/presentation/account_sections.dart';
+import 'package:aura_client/features/auth/presentation/android_app_link.dart';
 import 'package:aura_client/features/auth/presentation/app_lock.dart';
 import 'package:aura_client/features/auth/presentation/delete_account_confirmation.dart';
 import 'package:aura_client/features/auth/presentation/verify_email_banner.dart';
@@ -122,11 +123,17 @@ class SettingsGroupPage extends ConsumerWidget {
           ]),
         ];
       case SettingsGroup.help:
+        final androidApp = ref.watch(androidAppUrlProvider);
         return [
           // How to reach us, then the terms, privacy and refund policies (the stores and Fawry ask
           // for them in the app). Each opens in the browser.
           settingsCard(settingsLegalRows(context, ref, contact: true)),
           const SizedBox(height: AuraSpacing.xl),
+          // In a browser only: the Android app's newest release.
+          if (androidApp != null) ...[
+            settingsCard([AndroidAppRow(url: androidApp)]),
+            const SizedBox(height: AuraSpacing.xl),
+          ],
           // "Later" on an update says it waits in Settings: this is the place. An iPhone and the web,
           // which update elsewhere, show the version alone.
           AuraSectionLabel(showsAppUpdates ? l10n.updatesTitle : l10n.updatesVersionLabel),
