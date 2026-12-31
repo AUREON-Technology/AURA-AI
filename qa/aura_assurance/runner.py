@@ -282,6 +282,7 @@ class Runner:
         missing = missing_requirements(suite, self.env)
         if missing:
             result.status, result.reason = Status.NOT_RUN, "needs " + ", ".join(missing)
+            result.missing = missing
             return
         for name in suite.targets:
             value = self.env.get(name) or suite.env.get(name, "")

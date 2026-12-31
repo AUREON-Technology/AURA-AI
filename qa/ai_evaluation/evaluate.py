@@ -124,7 +124,7 @@ def local_judge():
 
         def generate(self, prompt: str, schema=None):
             payload = {"model": JUDGE_MODEL, "prompt": prompt, "stream": False,
-                       "options": {"temperature": 0, "seed": 7, "num_ctx": 4096}}
+                       "options": {"temperature": 0, "seed": 7, "num_ctx": 8192}}
             if schema is not None:
                 payload["format"] = schema.model_json_schema()
             response = httpx.post(f"{OLLAMA}/api/generate", json=payload, timeout=600)

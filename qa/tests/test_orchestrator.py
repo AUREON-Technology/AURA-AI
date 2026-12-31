@@ -54,6 +54,42 @@ class GateTests(unittest.TestCase):
             decision = self.decide([case])
             self.assertEqual((decision.outcome, len(decision.warnings)), (gate.PASS, 1))
 
+    def excused(self, case, profile="nightly"):
+        policy = {**POLICY, "not_set_up": {"nightly": ["s"], "release": ["s"], "full": ["s"]}}
+        return gate.evaluate([case], policy, [], TODAY, profile=profile)
+
+    def test_a_listed_suite_that_cannot_run_yet_only_warns_in_nightly(self):
+        case = result(Status.NOT_RUN)
+        case.missing = ["an implementation"]
+        decision = self.excused(case)
+        self.assertEqual((decision.outcome, len(decision.warnings)), (gate.PASS, 1))
+        self.assertIn("not set up yet", decision.warnings[0].reason)
+
+    def test_no_release_profile_excuses_a_suite_even_if_listed(self):
+        case = result(Status.NOT_RUN)
+        case.missing = ["an implementation"]
+        for profile in ("release", "full", ""):
+            with self.subTest(profile=profile):
+                self.assertEqual(self.excused(case, profile).outcome, gate.BLOCK)
+
+    def test_a_listed_suite_that_ran_badly_or_collected_nothing_still_blocks(self):
+        for status in (Status.FAILED, Status.ERROR, Status.SKIPPED, Status.INCOMPLETE, Status.NOT_RUN):
+            with self.subTest(status=status):
+                self.assertEqual(self.excused(result(status)).outcome, gate.BLOCK)
+
+    def test_an_unlisted_suite_that_cannot_run_still_blocks_nightly(self):
+        case = result(Status.NOT_RUN, suite="other")
+        case.missing = ["a running Docker daemon"]
+        self.assertEqual(self.excused(case).outcome, gate.BLOCK)
+
+    def test_shipped_policy_excuses_only_real_suites_and_only_in_nightly(self):
+        excused = load_gate_policy()["not_set_up"]
+        self.assertEqual(set(excused), {"nightly"})
+        suites = load_registry().suites
+        for name in excused["nightly"]:
+            with self.subTest(suite=name):
+                self.assertTrue(any(r.startswith(("unavailable:", "env:")) for r in suites[name].requires))
+
     def test_flaky_critical_blocks_and_flaky_high_warns(self):
         self.assertEqual(self.decide([result(Status.FLAKY)]).outcome, gate.BLOCK)
         self.assertEqual(self.decide([result(Status.FLAKY, severity="high")]).outcome, gate.PASS)
@@ -179,9 +215,11 @@ class RunnerTests(unittest.TestCase):
         got = self.run_one("pass", requires=("tool:definitely-not-installed",))
         self.assertEqual(got.status, Status.NOT_RUN)
         self.assertIn("definitely-not-installed", got.reason)
+        self.assertEqual(got.missing, ["`definitely-not-installed` on PATH"])
 
     def test_zero_collected_tests_is_not_run(self):
-        self.assertEqual(self.run_one("pass", parser="junit").status, Status.NOT_RUN)
+        got = self.run_one("pass", parser="junit")
+        self.assertEqual((got.status, got.missing), (Status.NOT_RUN, []))
 
     def test_timeout_is_an_error(self):
         got = self.run_one("import time; time.sleep(30)", timeout_s=1)

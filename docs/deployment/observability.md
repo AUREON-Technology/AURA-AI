@@ -176,7 +176,11 @@ Testing & synthetics → Synthetics → add two **HTTP** checks, from at least t
 | Liveness | `https://api.aureon-ai.tech/health/live` | 1 min | status 200 |
 | Readiness | `https://api.aureon-ai.tech/health/ready` | 5 min | status 200 and body matches `"healthy":\s*true` |
 
-Alert on each with "fails from 2 locations for 3 runs".
+Alert on each with "fails from 2 locations for 3 runs". With per-check alerts, which count failed
+runs over all locations, that is **3 failures in 15 minutes**. Timeout 10 s.
+
+`/health/ready` stays 200 while a deploy's migration is ahead of the server still answering
+(`checks.schema.detail` says "ahead"); a database *behind* the code is still a 503.
 
 These alerts are Grafana-managed, so they go to the built-in Alertmanager's contact point (email
 here), **not** to Pushover (§2). On 2026-12-03 the one in place, `ProbeFailedExecutionsTooHigh`,

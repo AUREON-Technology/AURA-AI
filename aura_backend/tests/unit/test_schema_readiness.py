@@ -93,6 +93,20 @@ class TestSchemaCheck:
         assert result["revision"] == "0001"
         assert result["expected"] == expected_head()
 
+    def test_schema_ahead_of_the_image_is_ready_and_says_so(self) -> None:
+        """A deploy migrates before it takes over; the server still answering is fine."""
+        ahead = f"{int(_newest_migration_on_disk()) + 1:04d}"
+        result = _run(build_schema_check(_Pool(values=["alembic_version", ahead])))
+
+        assert result["healthy"] is True
+        assert result["revision"] == ahead
+        assert result["expected"] == expected_head()
+        assert "ahead" in result["detail"]
+
+    @pytest.mark.parametrize("stamped", ["", "abc123", "99999", "0000"])
+    def test_a_revision_that_is_not_clearly_newer_is_not_ready(self, stamped: str) -> None:
+        assert _run(build_schema_check(_Pool(values=["alembic_version", stamped])))["healthy"] is False
+
     def test_schema_at_head_is_ready(self) -> None:
         head = _newest_migration_on_disk()
         result = _run(build_schema_check(_Pool(values=["alembic_version", head])))

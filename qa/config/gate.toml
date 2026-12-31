@@ -4,6 +4,13 @@
 # A failing test, or missing evidence from a required suite, at these severities blocks.
 severities = ["critical", "high"]
 
+[not_set_up]
+# Required suites that nothing can run yet, per profile: reported as a warning while their
+# prerequisite is missing, so the nightly run can go red for a real failure. Once the prerequisite
+# exists the suite counts like any other. Any suite not listed still blocks when it cannot run, and
+# `release` and `full` ignore this table (gate.py). Remove a suite here when it can run.
+nightly = ["mobile-journeys", "desktop-journeys", "deployment-staging", "engineer-workspaces-vps"]
+
 [waivers]
 # GitHub logins allowed to waive. Empty on purpose: nothing can be waived until the repository
 # owner adds a reviewer here, in a reviewed change (that change is the audit trail).

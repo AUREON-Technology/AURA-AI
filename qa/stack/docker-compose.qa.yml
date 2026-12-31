@@ -191,6 +191,10 @@ services:
       OLLAMA_KEEP_ALIVE: 30m
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "2"
+      # What gateway-ai assumes for this provider (AURA_PROVIDER_LOCAL_CONTEXT_WINDOW, default 8192).
+      # Unset, Ollama picks a smaller window and cuts the start of a longer prompt without an error.
+      # evaluate.py's judge asks for the same size, so the model is not reloaded between the two.
+      OLLAMA_CONTEXT_LENGTH: "8192"
     healthcheck:
       test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
       interval: 5s
@@ -220,6 +224,10 @@ services:
       AURA_PROVIDER_LOCAL_TIMEOUT_S: "240"
       AURA_PROVIDER_LOCAL_MAX_CONCURRENCY: "1"
       AURA_LLM_TIMEOUT_S: "240"
+      # The default cap (400 tokens) is for prefill on a slow CPU. It dropped the earlier turns and
+      # the retrieved document before the model saw them, so ai-golden failed on answers the model
+      # was never given (tests/unit/test_qa_ai_stack_prompt_cap.py).
+      AURA_LLM_MAX_PROMPT_TOKENS: "3000"
       AURA_EMBEDDING_PROVIDER: local
       AURA_EMBEDDING_MODEL: ${AURA_QA_EMBED_MODEL:-nomic-embed-text}
       AURA_EMBEDDING_DIMENSION: "768"

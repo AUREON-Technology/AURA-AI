@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     clock = time.monotonic()
     results = runner.run(suites, jobs=args.jobs)
-    decision = gate.evaluate(results, policy, waivers)
+    decision = gate.evaluate(results, policy, waivers, profile=args.profile)
     meta = {
         "run_id": run_id,
         "profile": args.profile,
