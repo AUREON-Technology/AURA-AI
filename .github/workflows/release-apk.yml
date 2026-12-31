@@ -20,7 +20,7 @@ on:
       backend_url:
         description: "Backend URL to bake into the build"
         required: false
-        default: "https://api.aureon-ai.tech"
+        default: "https://aura-api.aureon-ai.tech"
 
 permissions:
   contents: read
@@ -38,6 +38,12 @@ jobs:
         working-directory: aura_client
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://aura-api.aureon-ai.tech' }}
+        run: scripts/check-live-addresses.sh "$BACKEND_URL"
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -62,7 +68,7 @@ jobs:
         # Android versionCode / iOS CFBundleVersion; pubspec's `3.0.1` has no `+N`, so every
         # build was versionCode 1 and Play refuses a second upload with the same one.
         env:
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://api.aureon-ai.tech' }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://aura-api.aureon-ai.tech' }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: flutter build apk --release --build-number="$BUILD_NUMBER" --dart-define=BACKEND_URL="$BACKEND_URL"
 
@@ -80,6 +86,12 @@ jobs:
         working-directory: aura_client
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://aura-api.aureon-ai.tech' }}
+        run: scripts/check-live-addresses.sh "$BACKEND_URL"
 
       - name: Detect signing secrets
         id: signing
@@ -132,7 +144,7 @@ jobs:
           AURA_RELEASE_KEY_ALIAS: ${{ secrets.AURA_RELEASE_KEY_ALIAS }}
           # A store bundle must be signed with the upload key: fail rather than fall back to debug.
           AURA_REQUIRE_RELEASE_SIGNING: "true"
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://api.aureon-ai.tech' }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://aura-api.aureon-ai.tech' }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: flutter build appbundle --release --build-number="$BUILD_NUMBER" --dart-define=BACKEND_URL="$BACKEND_URL"
 

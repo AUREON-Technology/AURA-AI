@@ -78,5 +78,5 @@ def test_card_image_is_small_enough_for_whatsapp(image: Path) -> None:
 def test_invite_links_do_not_leak_their_token_into_the_card() -> None:
     # /app/invite?token=... serves the same index.html, so og:url must be the static app address.
     html = SURFACES["web app"][0].read_text(encoding="utf-8")
-    assert _meta(html, "property", "og:url") == "https://web.aureon-ai.tech/app/"
+    assert _meta(html, "property", "og:url") == "https://aura.aureon-ai.tech/web/"
     assert "token" not in (_meta(html, "property", "og:url") or "")

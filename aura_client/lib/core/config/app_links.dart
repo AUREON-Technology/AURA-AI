@@ -18,7 +18,7 @@ String appBaseUrl() {
 }
 
 /// Where a web build is served from: its origin plus the path in its `<base href>`, without a
-/// trailing slash. The app lives at `https://web.aureon-ai.tech/app/`, so a link built from the
+/// trailing slash. The app lives at `https://aura.aureon-ai.tech/web/`, so a link built from the
 /// bare origin would point outside it (and 404 at the host).
 @visibleForTesting
 String webAppBaseUrl(String origin, String basePath) {

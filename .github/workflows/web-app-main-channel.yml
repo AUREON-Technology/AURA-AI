@@ -1,7 +1,7 @@
 name: Web App Main Channel
 
 # Every push to main that touches the client (or the web host) builds the Flutter web app and
-# publishes it at https://web.aureon-ai.tech/app/, the same service that serves the desktop install
+# publishes it at https://aura.aureon-ai.tech/web/, the same service that serves the desktop install
 # page. Plan and decisions: docs/plans/client-web-app_plan.md; runbook: docs/deployment/web-app.md.
 #
 #   build       (Linux)  flutter analyze + flutter test as a gate, then scripts/build-web-app.sh
@@ -46,14 +46,14 @@ on:
       backend_url:
         description: "Backend URL to bake into the build"
         required: false
-        default: "https://api.aureon-ai.tech"
+        default: "https://aura-api.aureon-ai.tech"
 
 permissions:
   contents: read
 
 env:
-  BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://api.aureon-ai.tech' }}
-  SITE_URL: https://web.aureon-ai.tech
+  BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://aura-api.aureon-ai.tech' }}
+  SITE_URL: https://aura.aureon-ai.tech
   FIREBASE_WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
   FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
   FIREBASE_WEB_PROJECT_ID: ${{ vars.FIREBASE_WEB_PROJECT_ID }}
@@ -67,6 +67,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        run: scripts/check-live-addresses.sh "$BACKEND_URL" "$SITE_URL"
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -187,12 +191,12 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 30); do
-            live="$(curl -fsS "${SITE_URL}/app/app-version.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['commit'])" || true)"
+            live="$(curl -fsS "${SITE_URL}/web/app-version.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['commit'])" || true)"
             if [ "$live" = "$GITHUB_SHA" ]; then
               root="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "${SITE_URL}/")"
               install="$(curl -sS -o /dev/null -w '%{http_code}' "${SITE_URL}/desktop-ide/install")"
               echo "Live site serves commit ${GITHUB_SHA}; / -> ${root}; installer page ${install}."
-              case "$root" in "302 ${SITE_URL}/app/"*) ;; *) echo "::error::/ does not redirect to /app/ (${root})"; exit 1 ;; esac
+              case "$root" in "302 ${SITE_URL}/web/"*|"302 https://aureon-ai.tech/"*) ;; *) echo "::error::/ leads neither to /web/ nor to the company site (${root})"; exit 1 ;; esac
               [ "$install" = "200" ] || { echo "::error::the installer page answered ${install}"; exit 1; }
               exit 0
             fi

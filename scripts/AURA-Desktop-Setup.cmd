@@ -4,7 +4,7 @@ rem AURA Desktop IDE -- setup.  One file: double-click it, or run it from a term
 rem
 rem Every run installs the NEWEST build of the AURA Desktop IDE that was published from the `main`
 rem branch.  Nothing here is a snapshot: the build is looked up and downloaded when this file runs
-rem (from https://web.aureon-ai.tech/desktop-ide/download/), so a copy of this file that is a year
+rem (from https://aura.aureon-ai.tech/desktop-ide/download/), so a copy of this file that is a year
 rem old still installs today's app.  Running it again later updates an existing install.  No GitHub
 rem account or repository access is needed.
 rem
@@ -27,7 +27,7 @@ echo "%cmdcmdline%" | find /i "%~nx0" >nul && pause
 exit /b %AURA_RC%
 ##POWERSHELL##
 param(
-    [string]$BaseUrl = 'https://web.aureon-ai.tech/desktop-ide/download',
+    [string]$BaseUrl = 'https://aura.aureon-ai.tech/desktop-ide/download',
     [switch]$Silent,
     [switch]$Force,
     [switch]$DownloadOnly

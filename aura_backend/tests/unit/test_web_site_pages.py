@@ -141,7 +141,7 @@ def test_the_script_quiets_the_download_off_windows_and_with_no_build() -> None:
 
 def test_the_404_page_is_generic_and_links_to_the_main_pages() -> None:
     page = _parse(SITE / "404.html")
-    for href in ("/", "/app/", "/plans", "/desktop-ide/install"):
+    for href in ("/", "/web/", "/plans", "/desktop-ide/install"):
         assert href in page.hrefs, href
     text = (SITE / "404.html").read_text(encoding="utf-8")
     assert "Page not found" in text

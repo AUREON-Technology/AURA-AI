@@ -904,6 +904,14 @@
   "@languageSystemSubtitle": {
     "description": "Subtitle under the System language option"
   },
+  "movedAddressBanner": "AURA is moving to aura.aureon-ai.tech. Sign in there once, and your chats come with you.",
+  "@movedAddressBanner": {
+    "description": "Banner above every screen of the web app at its old address, web.aureon-ai.tech"
+  },
+  "movedAddressOpen": "Open it",
+  "@movedAddressOpen": {
+    "description": "Button on that banner: opens the web app at its new address"
+  },
   "deviceUnverifiedBanner": "AURA can't verify this phone yet, so new chats, sync and alerts are off.",
   "@deviceUnverifiedBanner": {
     "description": "Persistent banner after device attestation was rejected"

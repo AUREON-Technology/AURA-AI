@@ -119,7 +119,7 @@
 
     // The page's call to action: the site's button (.btn, install.css), not a small tag (WEB-2).
     var cta = el("a", "btn plan-cta", paid ? "Get " + planName(plan.id) + " in the app" : "Start free in the app");
-    cta.href = "/app/";
+    cta.href = "/web/";
     article.appendChild(cta);
     return article;
   }
@@ -137,7 +137,7 @@
     status.textContent = "";
     status.appendChild(document.createTextNode("We couldn't load the current prices just now. Please try again later. Every plan and its price is also shown in the "));
     var link = el("a", null, "AURA app");
-    link.href = "/app/";
+    link.href = "/web/";
     status.appendChild(link);
     status.appendChild(document.createTextNode(", on the Plan and usage page, before you pay."));
   }

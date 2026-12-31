@@ -9,7 +9,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Empty serves the console from the root of its own host (Railway: console.aureon-ai.tech). The
+# Empty serves the console from the root of its own host (Railway: aura-console.aureon-ai.tech). The
 # VPS compose files pass /console, where nginx shares one host. Both values are baked in at build
 # time: Next inlines NEXT_PUBLIC_* and the standalone server embeds basePath.
 ARG NEXT_BASE_PATH=

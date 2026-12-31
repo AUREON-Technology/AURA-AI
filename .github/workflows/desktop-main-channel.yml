@@ -4,7 +4,7 @@ name: Desktop Main Channel
 # this no longer runs on every push to main: deploy_app.ps1 (and release-promote.yml) call it with the
 # build that just became stable, so the install page and the stable update channel offer the same build. (A push
 # trigger here also made Railway's "Wait for CI" hold every backend deploy for the Windows build.)
-# The page is https://web.aureon-ai.tech/desktop-ide/install,
+# The page is https://aura.aureon-ai.tech/desktop-ide/install,
 # so a person can install the newest build from the website WITHOUT any access to the repository.
 #
 #   build       (Windows runner)  Flutter Windows release + aura_hostd + Inno Setup installer, then
@@ -49,7 +49,7 @@ on:
       backend_url:
         description: "Backend URL to bake into the build"
         required: false
-        default: "https://api.aureon-ai.tech"
+        default: "https://aura-api.aureon-ai.tech"
       build:
         description: "Serve this release-train build's installer instead of building one"
         required: false
@@ -65,11 +65,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://api.aureon-ai.tech' }}
+  BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://aura-api.aureon-ai.tech' }}
   APP_BASE_URL: ${{ vars.APP_BASE_URL || '' }}
   UPDATE_MANIFEST_URL: https://github.com/${{ github.repository }}/releases/latest/download/desktop-update.json
   INSTALLER_BASENAME: aura-desktop-windows-x64-setup
-  SITE_URL: https://web.aureon-ai.tech
+  SITE_URL: https://aura.aureon-ai.tech
 
 jobs:
   # A promoted build: fetch its installer from the build-N release instead of building again, so
@@ -130,6 +130,11 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        shell: bash
+        run: scripts/check-live-addresses.sh "$BACKEND_URL" "$SITE_URL"
 
       # subosito/flutter-action unpacks the Windows SDK with `unzip` from Git Bash, and the
       # windows-2025-vs2026 runner image no longer has it ("unzip: command not found", exit 127,
@@ -288,6 +293,10 @@ jobs:
       APPLE_SIGN_IN_WEB: ${{ vars.APPLE_SIGN_IN_WEB }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        run: scripts/check-live-addresses.sh "$BACKEND_URL" "$SITE_URL"
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:

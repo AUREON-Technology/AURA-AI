@@ -14,7 +14,7 @@ Four independent apps in one repo:
 - **`aura_client/`** — Flutter app (Android/iOS/macOS/web/desktop) that talks to the backend's
   `/api/v3/*` routes.
 - **`aura_admin/`** — Next.js operator console. On Railway it is its own host,
-  `https://console.aureon-ai.tech/`, served from the root (the image's default base path; old
+  `https://aura-console.aureon-ai.tech/`, served from the root (the image's default base path; old
   `/console/...` links 308 to the same page without the prefix). The VPS stacks still serve it
   under `/console` via nginx, because the compose files pass that base path explicitly. Plan and
   decisions: `docs/plans/console-subdomain-plan.md`. (35 pages: 33 under `app/(console)`, plus `/login` and `/step-up/callback`, counted 2026-12-23; seven sidebar sections with tabs, old page addresses redirect via `src/lib/redirects.ts`, plan `docs/plans/simpler-admin-web-layout_plan.md`; `npm run
@@ -23,7 +23,7 @@ Four independent apps in one repo:
   reachable on any live target as of 2026-11-07. Admin CI ran for the first time on 2026-11-07
   (run #3, dispatched: typecheck, build and Playwright e2e all green).
 - **The web app** — `aura_client/` built for the browser (`scripts/build-web-app.sh`,
-  `--base-href /app/`), served by `aura_web/` at `https://web.aureon-ai.tech/app/` (the same service
+  `--base-href /app/`), served by `aura_web/` at `https://aura.aureon-ai.tech/web/` (the same service
   as the desktop install page, which stays at `/desktop-ide/install`). Same code as the mobile app;
   it differs only where a browser cannot (no mic, live voice, biometrics, local daemon) and on wide
   windows, where You and Engineer open a page beside their list (web only, `AuraMasterDetail`).

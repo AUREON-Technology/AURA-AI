@@ -8,15 +8,50 @@
 # ones, so each location includes the snippet it wants.
 #
 # nginx-unprivileged renders this file through envsubst at start-up (docker-entrypoint), which
-# substitutes only variables that exist in the environment: ${PORT} comes from Railway; nginx's
-# own $uri etc. are left alone. Locally: `docker run -e PORT=8080 -p 8080:8080 <image>`.
+# substitutes only variables that exist in the environment: ${PORT} comes from Railway, and the two of
+# the move are empty unless set there (Dockerfile); nginx's own $uri etc. are left alone. Locally: `docker run -e PORT=8080 -p 8080:8080 <image>`.
 
-# What "/" opens. AURA is moving to its own address (docs/plans/aura-new-addresses_plan.md): there the
-# app lives at /web/, and every other address keeps going to /app/. A later stage sends the new
-# address's "/" to AURA's page on the company site.
+# What "/" opens. On AURA's own address it is AURA's page on the company site, once that site is open
+# (AURA_PAGE_URL, empty until then: the app). Every other address goes straight to the app.
 map $host $aura_front_door {
     default /app/;
-    aura.aureon-ai.tech /web/;
+    aura.aureon-ai.tech "${AURA_PAGE_URL}";
+}
+map $aura_front_door $aura_front_door_or_app {
+    default $aura_front_door;
+    "" /web/;
+}
+
+# ---- The move from web.aureon-ai.tech (docs/plans/aura-new-addresses_plan.md) ----
+# AURA_FORWARD_TO holds the new address (https://aura.aureon-ai.tech). Empty, the default, nothing is
+# forwarded: turning the move on or off is this one setting, with no build. The redirect is a 302, so
+# browsers do not remember it and turning it off works at once.
+#
+# Only pages people open are forwarded, each to its new place and with its query (an invite, a
+# sign-in from the desktop app). A file is not: an app that is already open still loads its own files
+# from here, and copies of the setup file saved years ago still find their installer here.
+map $host $aura_forward_to {
+    default "";
+    web.aureon-ai.tech "${AURA_FORWARD_TO}";
+}
+map $uri $aura_new_place {
+    default "";
+    / /web/;
+    ~^/app/?$ /web/;
+    /app/index.html /web/;
+    ~^/web/?$ /web/;
+    /app/invite /web/invite;
+    /web/invite /web/invite;
+    /app/desktop-sign-in /web/desktop-sign-in;
+    /web/desktop-sign-in /web/desktop-sign-in;
+    ~^/plans/?$ /plans;
+    ~^/us/?$ /us;
+    ~^/android/?$ /android;
+    ~^/desktop-ide(/|/install/?)?$ /desktop-ide/install;
+}
+map "$aura_forward_to $aura_new_place" $aura_moved_to {
+    default "";
+    ~^(?<aura_to>https://\S+)\s(?<aura_place>/\S*)$ $aura_to$aura_place;
 }
 
 # What the access log records (audit W-19). The default `main` format writes `$request`, which
@@ -58,8 +93,10 @@ server {
 
     include /etc/nginx/snippets/security-headers.conf;
 
+    if ($aura_moved_to) { return 302 $aura_moved_to$is_args$args; }
+
     # The web app is the front door; the installer stays one link away.
-    location = / { return 302 $aura_front_door; }
+    location = / { return 302 $aura_front_door_or_app; }
     location = /desktop-ide { return 302 /desktop-ide/install; }
     location = /desktop-ide/ { return 302 /desktop-ide/install; }
     location = /desktop-ide/install/ { return 301 /desktop-ide/install; }

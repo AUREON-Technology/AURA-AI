@@ -9,7 +9,7 @@ name: Release Promote
 #   build=1037, rollback=true  the same, marked "rollback": installed newer builds go back to 1037
 #
 # Then the website installer (desktop-main-channel.yml) is redeployed from that build, so a new
-# install from https://web.aureon-ai.tech/desktop-ide/install gets the stable desktop app too.
+# install from https://aura.aureon-ai.tech/desktop-ide/install gets the stable desktop app too.
 
 on:
   workflow_dispatch:

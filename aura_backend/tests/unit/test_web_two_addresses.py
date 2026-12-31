@@ -34,12 +34,6 @@ def test_both_paths_have_the_same_rules() -> None:
     assert web == app
 
 
-def test_front_door_is_app_everywhere_but_auras_own_address() -> None:
-    body = re.search(r"map \$host \$aura_front_door \{(.*?)\}", TEMPLATE, re.S).group(1)
-    entries = dict(line.strip().rstrip(";").split() for line in body.strip().splitlines())
-    assert entries == {"default": "/app/", "aura.aureon-ai.tech": "/web/"}
-
-
 @pytest.mark.parametrize("name,schemes", [("app", ("https", "wss")), ("plans", ("https",))])
 def test_policies_allow_both_names_of_the_api(name: str, schemes: tuple[str, ...]) -> None:
     text = (NGINX / f"security-headers-{name}.conf").read_text(encoding="utf-8")

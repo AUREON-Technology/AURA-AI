@@ -5,7 +5,7 @@
     GET /plans               every plan and what it allows
     GET /public/plans        the same list without a session, for the public plans page
 
-``/public/plans`` is the website's plans and prices page (web.aureon-ai.tech/plans): the same body
+``/public/plans`` is the website's plans and prices page (aura.aureon-ai.tech/plans): the same body
 as ``/plans``, which holds no one's data -- only the catalogue, what a new checkout pays and any
 running sale -- so it answers without a session, limited per address. It reads the same pricing
 service a checkout does, so the page can never show a price billing would not charge.

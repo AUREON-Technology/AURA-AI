@@ -19,7 +19,7 @@ Four independent apps in one repo:
   reachable on any live target as of 2026-11-07. Admin CI ran for the first time on 2026-11-07
   (run #3, dispatched: typecheck, build and Playwright e2e all green).
 - **The web app** — `aura_client/` built for the browser (`scripts/build-web-app.sh`,
-  `--base-href /app/`), served by `aura_web/` at `https://web.aureon-ai.tech/app/` (the same service
+  `--base-href /app/`), served by `aura_web/` at `https://aura.aureon-ai.tech/web/` (the same service
   as the desktop install page, which stays at `/desktop-ide/install`). Same code as the mobile app;
   it differs only where a browser cannot (no mic, live voice, biometrics, local daemon) and on wide
   windows, where You and Engineer open a page beside their list (web only, `AuraMasterDetail`).

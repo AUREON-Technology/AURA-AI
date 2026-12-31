@@ -15,7 +15,7 @@ access to the repository. Built and published by `.github/workflows/desktop-main
 
 ```
 push to main --> Windows runner builds the installer --> railway up (AURA-Web service)
-                                                    --> https://web.aureon-ai.tech/desktop-ide/install
+                                                    --> https://aura.aureon-ai.tech/desktop-ide/install
 ```
 
 - **What people do:** open the install page, download `AURA-Desktop-Setup.cmd` (or the `.exe`
@@ -33,7 +33,7 @@ push to main --> Windows runner builds the installer --> railway up (AURA-Web se
   `desktop-package.yml`: `aura_hostd` bundled, Inno Setup installer); Railway only hosts the result.
   `scripts/deploy_client_desktop.ps1` alone produces a bare app folder, not an installer.
 - **The web service:** Railway service `AURA-Web` (nginx, `aura_web/`), custom domain
-  `web.aureon-ai.tech`. It serves exactly three downloads under `/desktop-ide/download/`:
+  `aura.aureon-ai.tech` (and `web.aureon-ai.tech` before it). It serves exactly three downloads under `/desktop-ide/download/`:
   `latest.json` (commit, version, build time, installer name/size/SHA-256),
   `aura-desktop-windows-x64-setup.exe` and `AURA-Desktop-Setup.cmd`. Before the first build has
   been deployed the page says no build is published and the setup file stops with the same message.

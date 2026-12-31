@@ -1,4 +1,4 @@
-"""The public plans and prices page, web.aureon-ai.tech/plans (aura_web/site/plans/).
+"""The public plans and prices page, aura.aureon-ai.tech/plans (aura_web/site/plans/).
 
 The page lists each plan, its monthly price and its limits. The numbers are not written into the
 page: plans.js reads them from ``GET /api/v3/public/plans`` (tests/unit/test_usage_api.py), which
@@ -97,8 +97,8 @@ def test_the_page_needs_only_its_own_script_and_the_api(page: _Page) -> None:
     assert page.script_srcs == ["/plans/assets/plans.js"]
     for url in page.hrefs:
         if url.startswith(("http://", "https://")):
-            assert url.startswith("https://web.aureon-ai.tech/"), url
-    assert page.api == "https://api.aureon-ai.tech"
+            assert url.startswith("https://aura.aureon-ai.tech/"), url
+    assert page.api == "https://aura-api.aureon-ai.tech"
 
 
 def test_local_assets_exist(page: _Page) -> None:
@@ -114,7 +114,7 @@ def test_the_policy_is_the_strict_one_plus_the_api_the_page_names(page: _Page) -
         if directive != "connect-src":
             assert plans[directive] == value, directive
     # The API the page names, and that server's new name (docs/plans/aura-new-addresses_plan.md).
-    assert plans["connect-src"] == f"'self' {page.api} https://aura-api.aureon-ai.tech"
+    assert plans["connect-src"] == f"'self' https://api.aureon-ai.tech {page.api}"
     # The other headers are the strict snippet's, line for line.
     headers = lambda name: sorted(  # noqa: E731
         line for line in (NGINX / name).read_text(encoding="utf-8").splitlines()

@@ -1,4 +1,4 @@
-"""The public policies and contact page, web.aureon-ai.tech/us (aura_web/site/us/).
+"""The public policies and contact page, aura.aureon-ai.tech/us (aura_web/site/us/).
 
 The page is what payment providers, the app stores and Egypt's Law 151/2020 expect to find: terms,
 privacy, billing, refund and cancellation, acceptable use and cookies, plus the company's contact
@@ -98,7 +98,7 @@ def test_the_page_needs_nothing_the_strict_policy_forbids(page: _Page) -> None:
     for url in page.hrefs + page.srcs:
         if url.startswith(("http://", "https://")):
             # Only <link rel=canonical>-style self references are absolute.
-            assert url.startswith("https://web.aureon-ai.tech/"), url
+            assert url.startswith("https://aura.aureon-ai.tech/"), url
 
 
 def test_local_assets_exist(page: _Page) -> None:

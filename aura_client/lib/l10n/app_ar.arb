@@ -23,6 +23,8 @@
   "languageSectionTitle": "اللغة",
   "languageSystem": "لغة الجهاز",
   "languageSystemSubtitle": "استخدم نفس لغة جهازك",
+  "movedAddressBanner": "AURA بينتقل لـ aura.aureon-ai.tech. سجّل دخولك هناك مرة واحدة، وهتلاقي محادثاتك معاك.",
+  "movedAddressOpen": "افتحه",
   "deviceUnverifiedBanner": "AURA لسه مش قادر يتأكد من الموبايل ده، فالمحادثات الجديدة والمزامنة والتنبيهات واقفة.",
   "deviceUnverifiedTryAgain": "جرّب تاني",
   "deviceUnverifiedChecking": "بنتأكد…",
