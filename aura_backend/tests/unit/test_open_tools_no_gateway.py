@@ -116,6 +116,8 @@ GATEWAY_URLS = [
     "http://aura-gateway.railway.internal:8080/",
     "https://aureon-ai.tech/api/v3/chat",
     "https://console.aureon-ai.tech/",
+    "https://aura-api.aureon-ai.tech/health",
+    "https://aura-console.aureon-ai.tech/",
     "https://dev.aureon-ai.tech/health",
     "https://example.com/api/v3/chat",
     "https://example.com/%2e%2e/api/v3/chat",

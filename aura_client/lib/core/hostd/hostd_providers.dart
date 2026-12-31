@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/backend_url_policy.dart';
 import '../security/aura_secure_storage.dart';
 import 'hostd_bundled_path.dart';
 import 'hostd_control_client.dart';
@@ -143,8 +144,10 @@ class HostdStatusSnapshot {
 }
 
 /// Whether two backend base URLs name the same server: same scheme, host and port, ignoring case,
-/// a trailing slash and an explicit default port. Anything that does not parse as a URL falls back
-/// to a trimmed, case-insensitive comparison rather than reporting a difference it cannot prove.
+/// a trailing slash and an explicit default port. The production server's two names count as one
+/// ([BackendUrlPolicy.productionApiHosts]), so a computer paired under either stays paired.
+/// Anything that does not parse as a URL falls back to a trimmed, case-insensitive comparison
+/// rather than reporting a difference it cannot prove.
 bool sameBackendServer(String a, String b) {
   final left = Uri.tryParse(a.trim());
   final right = Uri.tryParse(b.trim());
@@ -152,9 +155,12 @@ bool sameBackendServer(String a, String b) {
     String bare(String value) => value.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
     return bare(a) == bare(b);
   }
-  return left.scheme.toLowerCase() == right.scheme.toLowerCase() &&
-      left.host.toLowerCase() == right.host.toLowerCase() &&
-      left.port == right.port;
+  if (left.scheme.toLowerCase() != right.scheme.toLowerCase() || left.port != right.port) return false;
+  final hosts = {left.host.toLowerCase(), right.host.toLowerCase()};
+  if (hosts.length == 1) return true;
+  return left.isScheme('https') &&
+      left.port == 443 &&
+      BackendUrlPolicy.productionApiHosts.containsAll(hosts);
 }
 
 final hostdControlClientProvider = Provider<HostdControlClient>((ref) {

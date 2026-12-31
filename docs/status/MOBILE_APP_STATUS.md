@@ -25,6 +25,18 @@ workspace's id.
 
 Tests: `test/features/engineering/engineer_file_page_test.dart`, `cloud_session_conversation_test.dart`.
 
+## Update 2026-12-31 (AURA's new addresses, stage 1, branch `claude/aura-both-addresses`, draft PR)
+
+Plan [`aura-new-addresses_plan.md`](../plans/aura-new-addresses_plan.md). BUILT, TESTED locally with a real web build behind
+nginx, not deployed; the new addresses do not exist yet. Nothing uses them by default.
+
+- The web app also answers at `/web/`, with the same rules as `/app/`.
+- The app accepts `aura-api.aureon-ai.tech` beside `api.aureon-ai.tech` and treats the two as one server, so a paired computer
+  is not told to pair again.
+
+Tests: `test/core/hostd/hostd_paired_server_test.dart`, `test/backend_url_policy_test.dart`,
+`test/core/platform/web_base_path_test.dart`, `aura_backend/tests/unit/test_web_two_addresses.py`.
+
 ## Update 2026-12-30 (simpler app screens, step 7: real reminders, branch `claude/simpler-app-7-reminders`, draft PR)
 
 Plan and phone checklist: [`simpler-app-screens_plan.md`](../plans/simpler-app-screens_plan.md), "Step 7, built". BUILT,

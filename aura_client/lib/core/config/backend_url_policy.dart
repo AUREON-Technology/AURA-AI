@@ -11,9 +11,16 @@ class BackendUrlPolicy {
 
   static const String localDevUrl = 'http://localhost:8000';
 
+  /// The two names of the one production server: `aura-api` is its new name, and `api` stays
+  /// because installed apps have it built in (docs/plans/aura-new-addresses_plan.md).
+  static const Set<String> productionApiHosts = {
+    'api.aureon-ai.tech',
+    'aura-api.aureon-ai.tech',
+  };
+
   /// Known AURA gateway hosts users may switch between in release builds.
   static const Set<String> runtimeAllowlistedHosts = {
-    'api.aureon-ai.tech',
+    ...productionApiHosts,
     'aureon-ai.tech',
     'dev.aureon-ai.tech',
     'aura-ai-production-03a4.up.railway.app',

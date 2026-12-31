@@ -113,7 +113,8 @@ def test_the_policy_is_the_strict_one_plus_the_api_the_page_names(page: _Page) -
     for directive, value in strict.items():
         if directive != "connect-src":
             assert plans[directive] == value, directive
-    assert plans["connect-src"] == f"'self' {page.api}"
+    # The API the page names, and that server's new name (docs/plans/aura-new-addresses_plan.md).
+    assert plans["connect-src"] == f"'self' {page.api} https://aura-api.aureon-ai.tech"
     # The other headers are the strict snippet's, line for line.
     headers = lambda name: sorted(  # noqa: E731
         line for line in (NGINX / name).read_text(encoding="utf-8").splitlines()

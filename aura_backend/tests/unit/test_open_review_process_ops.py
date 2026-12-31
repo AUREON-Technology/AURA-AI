@@ -1441,7 +1441,8 @@ _FORBIDDEN_URLS = [
     "http://db.svc.cluster.local/", "http://2130706433/", "http://0x7f.0.0.1/", "http://127.1/",
     # the platform's own hosts, subdomains included
     "https://aureon-ai.tech/", "https://aureon-ai.tech/api/v3/chat", "https://console.aureon-ai.tech/",
-    "https://api.aureon-ai.tech/", "https://deep.sub.aureon-ai.tech/x", "https://AUREON-AI.TECH./",
+    "https://api.aureon-ai.tech/", "https://aura-api.aureon-ai.tech/", "https://aura-console.aureon-ai.tech/",
+    "https://deep.sub.aureon-ai.tech/x", "https://AUREON-AI.TECH./",
     # the gateway's API and health paths on ANY host, however spelled
     "https://example.com/api/v3/chat", "https://example.com/api/v3", "https://example.com/health",
     "https://example.com/health/ready", "https://example.com/healthz", "https://example.com/x/../api/v3/chat",

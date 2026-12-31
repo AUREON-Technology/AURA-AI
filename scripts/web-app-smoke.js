@@ -5,6 +5,7 @@
 //   - read-aloud audio (a data: URL) blocked by the CSP,
 //   - a Content-Security-Policy violation, a failed request, a >=400 response, or a console error,
 //   - an invite link that leaves its single-use token in the address bar.
+// It does so at both addresses of the app, /app/ and /web/.
 //
 //   node scripts/web-app-smoke.js <base-url> [screenshot-dir]
 //   node scripts/web-app-smoke.js https://web.aureon-ai.tech
@@ -69,11 +70,19 @@ async function visit(browser, name, viewport, url, wait) {
 (async () => {
   const browser = await chromium.launch();
   const results = [];
-  results.push(await visit(browser, 'desktop-1280', { width: 1280, height: 800 }, `${base}/app/`));
-  results.push(await visit(browser, 'phone-390', { width: 390, height: 800 }, `${base}/app/`));
-  const invite = await visit(browser, 'invite-link', { width: 1280, height: 800 }, `${base}/app/invite?token=SMOKE-TOKEN`);
-  if (invite.finalUrl.includes('SMOKE-TOKEN')) invite.problems.push('the single-use invite token is still in the address bar');
-  results.push(invite);
+  // The one build answers at both paths (docs/plans/aura-new-addresses_plan.md).
+  for (const app of ['app', 'web']) {
+    const home = `${base}/${app}/`;
+    results.push(await visit(browser, `${app}-desktop-1280`, { width: 1280, height: 800 }, home));
+    results.push(await visit(browser, `${app}-phone-390`, { width: 390, height: 800 }, home));
+    const invite = await visit(browser, `${app}-invite-link`, { width: 1280, height: 800 }, `${home}invite?token=SMOKE-TOKEN`);
+    if (invite.finalUrl.includes('SMOKE-TOKEN')) invite.problems.push('the single-use invite token is still in the address bar');
+    results.push(invite);
+  }
+  for (const r of results) {
+    const app = `/${r.name.split('-')[0]}/`;
+    if (!new URL(r.finalUrl).pathname.startsWith(app)) r.problems.push(`the page left ${app}`);
+  }
   await browser.close();
 
   let failed = false;

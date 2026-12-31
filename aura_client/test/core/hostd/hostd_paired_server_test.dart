@@ -80,6 +80,32 @@ void main() {
       expect(sameBackendServer('https://api.aureon-ai.tech:8443', _liveHost), isFalse);
     });
 
+    // The API has two names for one server while AURA moves to its new addresses
+    // (docs/plans/aura-new-addresses_plan.md): a computer paired under either must not be told to pair again.
+    test('the two names of the production server are one server', () {
+      expect(sameBackendServer('https://aura-api.aureon-ai.tech', _liveHost), isTrue);
+      expect(sameBackendServer(_liveHost, 'https://AURA-API.aureon-ai.tech:443/'), isTrue);
+      expect(_status(backendUrl: _liveHost).pairedToDifferentServer('https://aura-api.aureon-ai.tech'), isFalse);
+    });
+
+    test('nothing else counts as that server', () {
+      for (final other in [
+        'http://aura-api.aureon-ai.tech',
+        'https://aura-api.aureon-ai.tech:8443',
+        'https://aura.aureon-ai.tech',
+        'https://web.aureon-ai.tech',
+        'https://dev.aureon-ai.tech',
+        'https://aura-api.aureon-ai.tech.evil.example',
+        _oldHost,
+      ]) {
+        expect(sameBackendServer(other, _liveHost), isFalse, reason: other);
+        expect(sameBackendServer(_liveHost, other), isFalse, reason: other);
+      }
+      // Both off the live address in the same way: still two hosts, not one server.
+      expect(sameBackendServer('https://aura-api.aureon-ai.tech:8443', 'https://api.aureon-ai.tech:8443'), isFalse);
+      expect(sameBackendServer('http://aura-api.aureon-ai.tech:443', 'http://api.aureon-ai.tech:443'), isFalse);
+    });
+
     test('a value that is not a URL compares as text instead of guessing a difference', () {
       expect(sameBackendServer('not a url', 'Not A Url/'), isTrue);
       expect(sameBackendServer('not a url', _liveHost), isFalse);

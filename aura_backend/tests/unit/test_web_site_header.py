@@ -84,8 +84,9 @@ def test_the_shared_stylesheet_is_served_by_the_assets_location() -> None:
 
 
 def test_every_header_link_is_a_page_nginx_serves() -> None:
-    # "/" is the front door (a redirect to /app/); the others are the pages themselves.
-    assert "location = / { return 302 /app/; }" in TEMPLATE
+    # "/" is the front door (a redirect to /app/, or to /web/ on AURA's own address: see
+    # test_web_two_addresses.py); the others are the pages themselves.
+    assert "location = / { return 302 $aura_front_door; }" in TEMPLATE
     for link in LINKS:
         if link == "/app/":
             assert "location /app/ {" in TEMPLATE
