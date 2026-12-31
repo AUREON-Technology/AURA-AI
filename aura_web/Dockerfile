@@ -3,7 +3,8 @@
 #
 # The web app is part of the image like the installer is: .github/workflows/web-app-main-channel.yml
 # builds Flutter web and drops it into aura_web/app-build/ (empty in git, only .gitkeep) before
-# deploying. With no build there, /app/ shows a plain "not built yet" page.
+# deploying. With no build there, /app/ shows a plain "not built yet" page. The same build also
+# answers at /web/ (nginx/make-web-path.sh, docs/plans/aura-new-addresses_plan.md).
 #
 # BUILD CONTEXT IS THE REPOSITORY ROOT, not this directory, because the page serves the very file
 # scripts/AURA-Desktop-Setup.cmd (one source of truth, no copy to keep in sync):
@@ -35,6 +36,7 @@ COPY aura_web/nginx/security-headers.conf /etc/nginx/snippets/security-headers.c
 COPY aura_web/nginx/security-headers-app.conf /etc/nginx/snippets/security-headers-app.conf
 COPY aura_web/nginx/security-headers-plans.conf /etc/nginx/snippets/security-headers-plans.conf
 COPY aura_web/nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY aura_web/nginx/make-web-path.sh /tmp/make-web-path.sh
 
 # Put the served file's SHA-256 on the page, so the number can never disagree with the download.
 # Then prove the config is valid at BUILD time: a typo fails the build instead of a deploy.
@@ -50,7 +52,8 @@ RUN set -eu; \
       mkdir -p /usr/share/nginx/html/app; \
       cp /tmp/app-missing.html /usr/share/nginx/html/app/index.html; \
     fi; \
-    rm -f /tmp/app-missing.html; \
+    sh /tmp/make-web-path.sh /usr/share/nginx/html; \
+    rm -f /tmp/app-missing.html /tmp/make-web-path.sh; \
     chmod -R a+rX /usr/share/nginx/html /etc/nginx/snippets; \
     PORT=8080 envsubst '${PORT}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf; \
     nginx -t; \

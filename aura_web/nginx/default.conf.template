@@ -1,4 +1,4 @@
-# AURA web service: the AURA web app (/app/, the Flutter web build of the mobile app) and the
+# AURA web service: the AURA web app (/app/ and /web/, the Flutter web build of the mobile app) and the
 # public install page for the Desktop IDE (/desktop-ide/).
 #
 # The two have different security policies on purpose. The install page ships its own CSS and JS
@@ -10,6 +10,14 @@
 # nginx-unprivileged renders this file through envsubst at start-up (docker-entrypoint), which
 # substitutes only variables that exist in the environment: ${PORT} comes from Railway; nginx's
 # own $uri etc. are left alone. Locally: `docker run -e PORT=8080 -p 8080:8080 <image>`.
+
+# What "/" opens. AURA is moving to its own address (docs/plans/aura-new-addresses_plan.md): there the
+# app lives at /web/, and every other address keeps going to /app/. A later stage sends the new
+# address's "/" to AURA's page on the company site.
+map $host $aura_front_door {
+    default /app/;
+    aura.aureon-ai.tech /web/;
+}
 
 # What the access log records (audit W-19). The default `main` format writes `$request`, which
 # carries the query string, so `GET /app/invite?token=...` put a single-use invite token into the
@@ -44,7 +52,7 @@ server {
     include /etc/nginx/snippets/security-headers.conf;
 
     # The web app is the front door; the installer stays one link away.
-    location = / { return 302 /app/; }
+    location = / { return 302 $aura_front_door; }
     location = /desktop-ide { return 302 /desktop-ide/install; }
     location = /desktop-ide/ { return 302 /desktop-ide/install; }
     location = /desktop-ide/install/ { return 301 /desktop-ide/install; }
@@ -89,6 +97,33 @@ server {
     # The shell, the loader, the compiled app and the version stamp: always revalidated, so a new
     # deploy is picked up on the next load and never mixes with an old main.dart.js.
     location /app/ {
+        include /etc/nginx/snippets/security-headers-app.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/index.html =404;
+    }
+
+    # The same build at /web/, its address on aura.aureon-ai.tech (nginx/make-web-path.sh). The rules are
+    # the ones above for /app/, for the same reasons; tests/unit/test_web_two_addresses.py keeps
+    # them the same.
+    location = /web { return 301 /web/; }
+
+    location = /web/invite {
+        include /etc/nginx/snippets/security-headers-app.conf;
+        add_header Cache-Control "no-store" always;
+        try_files /web/index.html =404;
+    }
+    location = /web/desktop-sign-in {
+        include /etc/nginx/snippets/security-headers-app.conf;
+        add_header Cache-Control "no-store" always;
+        try_files /web/index.html =404;
+    }
+    location ~ ^/web/\. { return 404; }
+    location ~ ^/web/(canvaskit|assets|icons)/ {
+        include /etc/nginx/snippets/security-headers-app.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
+    location /web/ {
         include /etc/nginx/snippets/security-headers-app.conf;
         add_header Cache-Control "no-cache" always;
         try_files $uri $uri/index.html =404;

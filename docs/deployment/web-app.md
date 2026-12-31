@@ -16,6 +16,11 @@ Status of what is proven, and what is not, is at the end.
 | API | `https://api.aureon-ai.tech` (`BACKEND_URL`), through the browser, so CORS applies |
 | Sign-in | Firebase (Google, Apple, email) -> `POST /api/v3/auth/consumer/token`, no device attestation, role `User` |
 
+**A second address, being prepared.** The same build also answers at `/web/`, for `https://aura.aureon-ai.tech/web/`
+([`aura-new-addresses_plan.md`](../plans/aura-new-addresses_plan.md)). `aura_web/nginx/make-web-path.sh` makes that path
+when the image is built; its nginx rules must stay those of `/app/` (`test_web_two_addresses.py`). `/` goes to `/web/` on
+`aura.aureon-ai.tech` and to `/app/` on every other host. `/web/` works only next to `/app/`.
+
 ## How it differs from the mobile app
 
 - **Wide windows** (content 840 px or wider after the navigation rail): **You** keeps its menu on one
@@ -241,7 +246,7 @@ proven).
 node scripts/web-app-smoke.js https://web.aureon-ai.tech ./shots
 ```
 
-Loads the app in headless Chromium at 1280 and 390 px and with an invite link; fails on a splash
+Loads the app, at `/app/` and at `/web/`, in headless Chromium at 1280 and 390 px and with an invite link; fails on a splash
 that never leaves, a CSP violation, a failed or >= 400 request, a console error, or an invite
 token left in the address bar.
 

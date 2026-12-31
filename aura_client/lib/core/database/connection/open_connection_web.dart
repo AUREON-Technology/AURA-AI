@@ -3,6 +3,8 @@ import 'package:drift/wasm.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqlite3/wasm.dart';
 
+import '../../platform/browser_address.dart';
+import 'drift_worker_address.dart';
 import 'local_storage_status.dart';
 
 /// Opens Drift on the web via sqlite3.wasm + drift_worker.js in `web/`.
@@ -18,7 +20,7 @@ QueryExecutor openConnection() {
       final result = await WasmDatabase.open(
         databaseName: 'aura_db',
         sqlite3Uri: Uri.parse('sqlite3.wasm'),
-        driftWorkerUri: Uri.parse('drift_worker.js'),
+        driftWorkerUri: driftWorkerAddress(browserBasePath()),
       );
       localStorageStatusSource.value =
           LocalStorageStatus.fromImplementationName(result.chosenImplementation.name);

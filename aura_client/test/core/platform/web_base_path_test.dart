@@ -1,4 +1,5 @@
 import 'package:aura_client/core/config/app_links.dart';
+import 'package:aura_client/core/database/connection/drift_worker_address.dart';
 import 'package:aura_client/core/routing/router.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,6 +44,34 @@ void main() {
       );
       expect(webDeepLinkLocation(Uri.parse('https://app.example.test/invite?token=abc'), basePath: '/'),
           '/invite?token=abc');
+    });
+  });
+
+  // The same build also answers at /web/, its place on aura.aureon-ai.tech (docs/plans/aura-new-addresses_plan.md).
+  group('under /web/, AURA\'s new address', () {
+    const base = '/web/';
+
+    test('invites and the desktop sign-in keep their query', () {
+      expect(webDeepLinkLocation(Uri.parse('https://aura.aureon-ai.tech/web/invite?token=abc'), basePath: base),
+          '/invite?token=abc');
+      expect(webDeepLinkLocation(Uri.parse('https://aura.aureon-ai.tech/web/desktop-sign-in?state=s'), basePath: base),
+          '/desktop-sign-in?state=s');
+    });
+
+    test('its root, and the other path, are not deep links', () {
+      expect(webDeepLinkLocation(Uri.parse('https://aura.aureon-ai.tech/web/'), basePath: base), isNull);
+      expect(webDeepLinkLocation(Uri.parse('https://aura.aureon-ai.tech/app/invite?token=abc'), basePath: base), isNull);
+    });
+
+    test('both paths share one database worker, so two tabs never write past each other', () {
+      Uri worker(String base) => Uri.parse('https://aura.aureon-ai.tech$base').resolveUri(driftWorkerAddress(base));
+      expect(worker('/web/'), worker('/app/'));
+      expect(worker('/app/').path, '/app/drift_worker.js');
+      expect(worker('/').path, '/drift_worker.js');
+    });
+
+    test('links made there point there', () {
+      expect(webAppBaseUrl('https://aura.aureon-ai.tech', '/web/'), 'https://aura.aureon-ai.tech/web');
     });
   });
 

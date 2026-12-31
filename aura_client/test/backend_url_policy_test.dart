@@ -68,6 +68,15 @@ void main() {
       );
     });
 
+    test('runtime allowlist accepts both names of the production server', () {
+      expect(BackendUrlPolicy.isRuntimeAllowed('https://api.aureon-ai.tech'), isTrue);
+      expect(BackendUrlPolicy.isRuntimeAllowed('https://aura-api.aureon-ai.tech'), isTrue);
+      expect(BackendUrlPolicy.isRuntimeAllowed('http://aura-api.aureon-ai.tech'), isFalse);
+      expect(BackendUrlPolicy.isRuntimeAllowed('https://aura-api.aureon-ai.tech.evil.example'), isFalse);
+      // The new name is only accepted for now; nothing uses it by default yet.
+      expect(BackendUrlSettings.productionUrl, 'https://api.aureon-ai.tech');
+    });
+
     test('runtime allowlist rejects unknown hosts even when https', () {
       expect(
         BackendUrlPolicy.runtimeRejectionReason('https://evil.example.org'),
