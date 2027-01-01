@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const app = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3000";
 
@@ -8,11 +8,22 @@ const app = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3000";
 // (src/lib/next-path.ts, tests/unit/next-path.spec.ts for the full list of refusals).
 // ADM-22: the sign-in shows that it is in progress.
 
+// A redirect to /login changes the address before the page is hydrated, and a click that lands before then
+// (slow under `next dev`) does nothing. So click again while the page is still the login page.
+async function signInAfterRedirect(page: Page) {
+  await expect(async () => {
+    if (new URL(page.url()).pathname.endsWith("/login")) {
+      await page.getByRole("button", { name: "Developer mock login" }).click({ timeout: 2_000 });
+    }
+    await expect(page).not.toHaveURL(/\/login/, { timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 test("signed out, a deep link survives the sign-in", async ({ page }) => {
   await page.goto("/approvals?status=pending");
   await expect(page).toHaveURL(/\/login\?next=%2Fapprovals%3Fstatus%3Dpending$/);
 
-  await page.getByRole("button", { name: "Developer mock login" }).click();
+  await signInAfterRedirect(page);
   await expect(page.getByRole("heading", { name: "Approvals", level: 1 })).toBeVisible();
   const landed = new URL(page.url());
   expect(landed.pathname).toBe("/approvals");
@@ -57,7 +68,7 @@ test("a 401 from the API sends the page to /login with next, and back after the 
   await expect(page).toHaveURL(/\/login\?next=%2Fhistory$/);
   await page.unroute("**/api/v3/admin/audit**");
 
-  await page.getByRole("button", { name: "Developer mock login" }).click();
+  await signInAfterRedirect(page);
   await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/history");
 });
