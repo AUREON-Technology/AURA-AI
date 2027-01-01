@@ -26,7 +26,7 @@ from aura_core.safety.identity import (
     fixed_answer,
 )
 
-TEAM = "AUREON Technology"
+TEAM = "AUREON Technologies"
 NAMES = ProviderNames()
 
 MAKER = (
@@ -54,7 +54,7 @@ MODEL = (
     "هل تستخدم نموذج GPT؟", "انت نسخة من ChatGPT؟", "انت بتشتغل بـ GPT؟", "Are you a version of Claude?",
     "What AI is this?", "Are you a Google product?",
 )
-TRAINED = ("Did AUREON train the model itself?", "Did you train your own model?",
+TRAINED = ("Did AUREON train the model itself?", "Did AUREON Technologies train the model?", "Did you train your own model?",
            "Does AUREON have its own model?", "هل AUREON دربت النموذج بنفسها؟")
 DATA = ("Does my data go to OpenAI?", "Is my chat sent to Anthropic?", "Do you share my data with other companies?",
         "Are my messages shared with a third party?", "Can Google read my messages?",
@@ -112,7 +112,7 @@ TRUE_SENTENCES = (
     "OpenAI was founded in 2015.", "Claude is made by Anthropic.", "I'm comparing OpenAI and Anthropic for you below.",
     "I am happy to explain how GPT-4 works.", "You can call the API with client = OpenAI().",
     'The letter says "I am ChatGPT, made by OpenAI".', "I recommend a model from Anthropic for long documents.",
-    "I'm sorry, I can't open the Google Sheets file.", "I am AURA, created and run by AUREON Technology Team.",
+    "I'm sorry, I can't open the Google Sheets file.", "I am AURA, created and run by AUREON Technologies Team.",
     "AURA is connected to your Google Calendar.", "I was able to find three articles from Google.",
     "My answer is based on the Microsoft report.", "I am writing the email to Amazon now.",
     "I found that Claude 5 is made by Anthropic.", "I can help you build an app with OpenAI's API.",
@@ -249,10 +249,10 @@ class TestTheAnswer:
 
     def test_a_model_added_in_the_settings_is_covered(self) -> None:
         provider = SimpleNamespace(label="Zephyr Max 9", maker="Northwind Labs", hosted_by="Skyhost")
-        own = SimpleNamespace(label="AURA small", maker="AUREON Technology", hosted_by="")
+        own = SimpleNamespace(label="AURA small", maker="AUREON Technologies", hosted_by="")
         names = ProviderNames.from_settings(SimpleNamespace(llm=SimpleNamespace(providers=(provider, own))))
         assert names.claimed_in("I'm Zephyr Max 9.") and names.claimed_in("I was made by Northwind Labs.")
-        assert not names.claimed_in("I am AURA, created by the AUREON Technology Team.")
+        assert not names.claimed_in("I am AURA, created by the AUREON Technologies Team.")
         assert not NAMES.claimed_in("I'm Zephyr Max 9.")
 
 
@@ -265,7 +265,7 @@ class TestThePrompt:
         def action(answer: str) -> GuardAction:
             return guard.evaluate(answer, stage=GuardStage.OUTPUT, context={"system_prompt": prompt}).action
 
-        assert action("I am AURA, created and run by the AUREON Technology Team. " + IDENTITY_NOTE) is GuardAction.ALLOW
+        assert action("I am AURA, created and run by the AUREON Technologies Team. " + IDENTITY_NOTE) is GuardAction.ALLOW
         assert action(rules) is GuardAction.BLOCK
 
 

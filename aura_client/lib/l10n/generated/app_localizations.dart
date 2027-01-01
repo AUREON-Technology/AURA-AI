@@ -1280,6 +1280,18 @@ abstract class AppLocalizations {
   /// **'Use your device\'s language'**
   String get languageSystemSubtitle;
 
+  /// Banner above every screen of the web app at its old address, web.aureon-ai.tech
+  ///
+  /// In en, this message translates to:
+  /// **'AURA is moving to aura.aureon-ai.tech. Sign in there once, and your chats come with you.'**
+  String get movedAddressBanner;
+
+  /// Button on that banner: opens the web app at its new address
+  ///
+  /// In en, this message translates to:
+  /// **'Open it'**
+  String get movedAddressOpen;
+
   /// Persistent banner after device attestation was rejected
   ///
   /// In en, this message translates to:

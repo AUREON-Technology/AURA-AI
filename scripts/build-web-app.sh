@@ -9,8 +9,8 @@
 # too). Needs Flutter on PATH (CI pins 3.44.6).
 #
 # Environment (all optional):
-#   BACKEND_URL        API the app talks to.            default https://api.aureon-ai.tech
-#   APP_BASE_URL       where the app is served from.    default https://web.aureon-ai.tech/app
+#   BACKEND_URL        API the app talks to.            default https://aura-api.aureon-ai.tech
+#   APP_BASE_URL       where the app is served from.    default https://aura.aureon-ai.tech/web
 #   FIREBASE_WEB_API_KEY, FIREBASE_WEB_APP_ID, FIREBASE_WEB_PROJECT_ID,
 #   FIREBASE_WEB_AUTH_DOMAIN, FIREBASE_WEB_MESSAGING_SENDER_ID
 #                      the Firebase web app (public identifiers). Without the first three the
@@ -33,8 +33,8 @@ OUT_DIR="${1:-${REPO_ROOT}/aura_web/app-build}"
 mkdir -p "${OUT_DIR}"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
-BACKEND_URL="${BACKEND_URL:-https://api.aureon-ai.tech}"
-APP_BASE_URL="${APP_BASE_URL:-https://web.aureon-ai.tech/app}"
+BACKEND_URL="${BACKEND_URL:-https://aura-api.aureon-ai.tech}"
+APP_BASE_URL="${APP_BASE_URL:-https://aura.aureon-ai.tech/web}"
 COMMIT="${BUILD_COMMIT:-${GITHUB_SHA:-$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo unknown)}}"
 
 case "${BACKEND_URL}" in

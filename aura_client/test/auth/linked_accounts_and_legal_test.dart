@@ -126,14 +126,14 @@ void main() {
 
   test('with no --dart-define, every build links the live policy page', () {
     final links = LegalLinks.fromEnvironment();
-    expect(links.terms, Uri.parse('https://web.aureon-ai.tech/us#terms'));
-    expect(links.privacy, Uri.parse('https://web.aureon-ai.tech/us#privacy'));
-    expect(links.refund, Uri.parse('https://web.aureon-ai.tech/us#refund'));
+    expect(links.terms, Uri.parse('https://aura.aureon-ai.tech/us#terms'));
+    expect(links.privacy, Uri.parse('https://aura.aureon-ai.tech/us#privacy'));
+    expect(links.refund, Uri.parse('https://aura.aureon-ai.tech/us#refund'));
   });
 
   test('LegalLinks refuses anything but https, and an empty address leaves the link out', () {
     final links = LegalLinks.fromStrings(
-      terms: 'http://web.aureon-ai.tech/us#terms',
+      terms: 'http://aura.aureon-ai.tech/us#terms',
       privacy: '',
       refund: 'https:///no-host',
     );
@@ -153,7 +153,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Refund Policy'));
     await tester.pumpAndSettle();
-    expect(opened, [Uri.parse('https://web.aureon-ai.tech/us#refund')]);
+    expect(opened, [Uri.parse('https://aura.aureon-ai.tech/us#refund')]);
   });
 
   test('a 409 owns_team_workspaces is AccountDeletionBlocked naming the teams', () async {

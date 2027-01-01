@@ -1,6 +1,6 @@
 name: Web Service Guard
 
-# Fails when https://web.aureon-ai.tech is not serving a built web app.
+# Fails when https://aura.aureon-ai.tech is not serving a built web app.
 #
 # Why it exists: `AURA-Web` is published only by web-app-main-channel.yml and
 # desktop-main-channel.yml (`railway up` of a staged tree that carries the Flutter build and the
@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 env:
-  SITE_URL: https://web.aureon-ai.tech
+  SITE_URL: https://aura.aureon-ai.tech
 
 jobs:
   guard:
@@ -37,13 +37,13 @@ jobs:
           set -euo pipefail
           status=000
           for attempt in 1 2 3; do
-            status="$(curl -sS -o app-version.json -w '%{http_code}' "${SITE_URL}/app/app-version.json" || echo 000)"
+            status="$(curl -sS -o app-version.json -w '%{http_code}' "${SITE_URL}/web/app-version.json" || echo 000)"
             [ "$status" = "200" ] && break
-            echo "attempt ${attempt}: /app/app-version.json answered ${status}"
+            echo "attempt ${attempt}: /web/app-version.json answered ${status}"
             sleep 15
           done
           if [ "$status" != "200" ]; then
-            echo "::error::${SITE_URL}/app/app-version.json answered ${status}: the live web service has no built web app. Likely cause: Railway's GitHub deployment trigger on AURA-Web is connected again and rebuilt the service from git. Delete the trigger, then run 'Web App Main Channel' (docs/deployment/web-app.md)."
+            echo "::error::${SITE_URL}/web/app-version.json answered ${status}: the live web service has no built web app. Likely cause: Railway's GitHub deployment trigger on AURA-Web is connected again and rebuilt the service from git. Delete the trigger, then run 'Web App Main Channel' (docs/deployment/web-app.md)."
             exit 1
           fi
           python3 - <<'PY'
@@ -74,7 +74,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      API_URL: https://api.aureon-ai.tech
+      API_URL: https://aura-api.aureon-ai.tech
     steps:
       - name: The API allows the web origin
         run: |

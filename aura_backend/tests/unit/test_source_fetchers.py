@@ -537,7 +537,7 @@ class TestRefreshFailures:
         assert _fetch_error(ValidationError("https://x.example/?api_key=secret")) == "ValidationError"
 
     def test_wikipedia_names_a_contact(self) -> None:
-        assert "(https://web.aureon-ai.tech)" in contact_user_agent("")
+        assert "(https://aura.aureon-ai.tech)" in contact_user_agent("")
         assert "(ops@example.org)" in contact_user_agent("  ops@example.org ")
         assert WikipediaFetcher(contact="ops@example.org").user_agent == contact_user_agent("ops@example.org")
 

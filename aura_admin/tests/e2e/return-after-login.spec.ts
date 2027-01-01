@@ -56,6 +56,8 @@ test("a 401 from the API sends the page to /login with next, and back after the 
   await page.getByRole("link", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/login\?next=%2Fhistory$/);
   await page.unroute("**/api/v3/admin/audit**");
+  // The address changes before the login page's scripts have run, and a click before that is lost.
+  await page.waitForLoadState("load");
 
   await page.getByRole("button", { name: "Developer mock login" }).click();
   await expect(page.getByRole("heading", { name: "History", level: 1 })).toBeVisible();

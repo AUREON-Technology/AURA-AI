@@ -1,12 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { accessExpired } from "@/lib/access-expiry";
+import { endSession, movedConsoleUrl } from "@/lib/moved-console";
 import { CONSOLE_PATH_HEADER, consolePathOf, loginPathFor } from "@/lib/next-path";
 import { type RotatedTokens, refreshAtGateway, singleFlightRefresh } from "@/lib/refresh";
 import { frameAncestorsFor, pageContentSecurityPolicy } from "@/lib/security-headers";
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies, setSessionCookies } from "@/lib/session";
 
-// Two jobs for every page render:
+// Once the console has moved, the old address only signs out and forwards (src/lib/moved-console.ts).
+// Otherwise, two jobs for every page render:
 //
 // 1. The page's Content-Security-Policy, with a fresh nonce (audit F50, src/lib/security-headers.ts).
 //    Next reads the nonce from the forwarded request's CSP header and stamps it on its scripts.
@@ -70,6 +72,19 @@ async function sessionGate(request: NextRequest): Promise<Gate> {
 }
 
 export async function middleware(request: NextRequest) {
+  // First, so that nothing at the old address reads or renews a session once the console has moved.
+  const moved = movedConsoleUrl(
+    request.headers.get("x-forwarded-host") ?? request.headers.get("host"),
+    consolePathOf(request.nextUrl),
+  );
+  if (moved) {
+    await endSession(request.cookies);
+    const response = NextResponse.redirect(moved, 302);
+    clearSessionCookies(response.cookies);
+    response.headers.set("cache-control", "no-store");
+    return response;
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = pageContentSecurityPolicy({
     nonce,

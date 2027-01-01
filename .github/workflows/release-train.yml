@@ -46,7 +46,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BACKEND_URL: https://api.aureon-ai.tech
+  BACKEND_URL: https://aura-api.aureon-ai.tech
   APP_BASE_URL: ${{ vars.APP_BASE_URL || '' }}
   FEED_BASE: https://github.com/${{ github.repository }}/releases/download
   UPDATE_PUBLIC_KEY: ${{ vars.DESKTOP_UPDATE_PUBLIC_KEY || '' }}
@@ -69,6 +69,10 @@ jobs:
       android: ${{ steps.decide.outputs.android }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        run: scripts/check-live-addresses.sh "$BACKEND_URL"
 
       - name: Decide
         id: decide

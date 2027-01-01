@@ -3899,7 +3899,7 @@ class ControlSettings:
     step_up_ttl_s: int = 300
     writes_per_hour: int = 30
     rollback_watch_s: int = 300
-    #: The gateway's public URL (``https://api.aureon-ai.tech``), for the scrape job and uptime
+    #: The gateway's public URL (``https://aura-api.aureon-ai.tech``), for the scrape job and uptime
     #: checks the Monitoring tab tells you to create. Empty: the URL the request came in on.
     public_api_url: str = ""
     #: How long a GPU Space change may take to come back RUNNING before it is undone. Longer

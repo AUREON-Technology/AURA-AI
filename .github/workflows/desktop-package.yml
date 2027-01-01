@@ -35,7 +35,7 @@ on:
       backend_url:
         description: "Backend URL to bake into the build"
         required: false
-        default: "https://api.aureon-ai.tech"
+        default: "https://aura-api.aureon-ai.tech"
       app_base_url:
         description: "Web app URL for 'Continue in your browser' sign-in (empty hides the button)"
         required: false
@@ -63,7 +63,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://api.aureon-ai.tech' }}
+  BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://aura-api.aureon-ai.tech' }}
   # WP12: where the desktop app sends people to sign in with Apple or email. Empty (no input and
   # no APP_BASE_URL repository variable) hides that button; Google sign-in works either way.
   APP_BASE_URL: ${{ github.event.inputs.app_base_url || vars.APP_BASE_URL || '' }}
@@ -81,6 +81,12 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        if: github.event_name != 'pull_request' # that build is only a test, and goes to nobody
+        shell: bash
+        run: scripts/check-live-addresses.sh "$BACKEND_URL"
 
       # subosito/flutter-action unpacks the Windows SDK with `unzip` from Git Bash, and the
       # windows-2025-vs2026 runner image no longer has it ("unzip: command not found", exit 127,
@@ -206,6 +212,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # A build for a name that is not live would replace a working one with a dead one.
+      - name: The addresses this build uses are live
+        if: github.event_name != 'pull_request' # that build is only a test, and goes to nobody
+        run: scripts/check-live-addresses.sh "$BACKEND_URL"
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:

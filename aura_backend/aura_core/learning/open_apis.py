@@ -322,7 +322,7 @@ def wikipedia_target(source: KnowledgeSource) -> tuple[str, str]:
 
 #: Who to reach about AURA's reads, put in the User-Agent where an API asks for one (Wikimedia's
 #: User-Agent policy: a client without a way to contact its operator is throttled or blocked).
-DEFAULT_SOURCE_CONTACT = "https://web.aureon-ai.tech"
+DEFAULT_SOURCE_CONTACT = "https://aura.aureon-ai.tech"
 
 
 def contact_user_agent(contact: str) -> str:

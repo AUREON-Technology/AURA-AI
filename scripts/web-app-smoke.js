@@ -8,7 +8,7 @@
 // It does so at both addresses of the app, /app/ and /web/.
 //
 //   node scripts/web-app-smoke.js <base-url> [screenshot-dir]
-//   node scripts/web-app-smoke.js https://web.aureon-ai.tech
+//   node scripts/web-app-smoke.js https://aura.aureon-ai.tech
 //   node scripts/web-app-smoke.js http://127.0.0.1:8080          (docker run of aura_web)
 //
 // Needs the `playwright` package and a Chromium (preinstalled in the cloud session image;

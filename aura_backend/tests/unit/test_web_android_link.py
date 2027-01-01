@@ -94,7 +94,7 @@ def _site(tmp_path: Path, apk: str) -> Iterator[int]:
     (tmp_path / "logs").mkdir()
     shutil.copytree(ROOT / "aura_web" / "site", tmp_path / "html")
     rendered = (
-        TEMPLATE.replace("${PORT}", f"127.0.0.1:{port}")
+        TEMPLATE.replace("${PORT}", f"127.0.0.1:{port}").replace("${AURA_FORWARD_TO}", "").replace("${AURA_PAGE_URL}", "")
         .replace(APK, apk)
         .replace("/etc/nginx/snippets", str(tmp_path / "snippets"))
         .replace("/var/log/nginx/access.log", str(tmp_path / "logs" / "access.log"))

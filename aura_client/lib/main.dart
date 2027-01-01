@@ -18,6 +18,7 @@ import 'core/network/async_shown.dart' show retryProviderAfter;
 import 'core/notifications/foreground_alerts.dart';
 import 'core/platform/aura_platform.dart';
 import 'core/platform/document_language.dart';
+import 'core/platform/moved_address_notice.dart';
 import 'core/theme/theme_mode_controller.dart';
 import 'core/routing/router.dart';
 import 'core/security/encryption_service.dart';
@@ -183,8 +184,10 @@ class AuraApp extends ConsumerWidget {
         setDocumentLanguage(languageCode);
         setCurrentL10n(AppLocalizations.of(context));
         // The server's minimum build and the phone's update sheet sit above every screen.
-        final content = DeviceUnverifiedNotice(
-          child: AppUpdateGate(child: ForegroundAlerts(child: child)),
+        final content = MovedAddressNotice(
+          child: DeviceUnverifiedNotice(
+            child: AppUpdateGate(child: ForegroundAlerts(child: child)),
+          ),
         );
         if (!isDesktopIde) return content;
         // Above the router, so a hidden system title bar never leaves a screen (sign-in included)

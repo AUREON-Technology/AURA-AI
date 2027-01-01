@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 import { MOVED_PAGES } from "./src/lib/redirects";
 import { API_CONTENT_SECURITY_POLICY, staticSecurityHeaders } from "./src/lib/security-headers";
 
-// Empty on Railway, where the console has its own host (console.aureon-ai.tech) and serves from
+// Empty on Railway, where the console has its own host (aura-console.aureon-ai.tech) and serves from
 // the root. The VPS compose files pass "/console", because there nginx shares one host between
 // the console, the gateway and Grafana.
 const basePath = process.env.NEXT_BASE_PATH || "";

@@ -22,7 +22,7 @@ class BackendUrlSettings {
   /// project and the apex is still bound to the old one, so it answers 404. A saved
   /// "production" choice resolves to this constant on every launch, so a build-time
   /// `BACKEND_URL` alone cannot move installed apps -- this value has to.
-  static const String productionUrl = 'https://api.aureon-ai.tech';
+  static const String productionUrl = 'https://aura-api.aureon-ai.tech';
   static const String developmentUrl = 'https://dev.aureon-ai.tech';
 
   static const Map<BackendEnvironment, String> presetUrls = {

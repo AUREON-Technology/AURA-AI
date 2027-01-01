@@ -11,7 +11,7 @@ Collects the evidence for these items in spec §6.1 (`docs/superpowers/specs/202
 Run it from anywhere that reaches the gateway, the Space and huggingface.co. It needs only the
 standard library:
 
-    AURA_VERIFY_GATEWAY=https://api.aureon-ai.tech AURA_VERIFY_TOKEN=<operator or Pro user token> \\
+    AURA_VERIFY_GATEWAY=https://aura-api.aureon-ai.tech AURA_VERIFY_TOKEN=<operator or Pro user token> \\
     AURA_VERIFY_ADMIN_TOKEN=<Admin token> \\
     AURA_VERIFY_SPACE_URL=https://<owner>-<space>.hf.space AURA_VERIFY_SPACE_KEY=<VLLM_API_KEY> \\
     AURA_VERIFY_HF_TOKEN=<HF read token> AURA_VERIFY_SPACE_ID=<owner>/<space> \\

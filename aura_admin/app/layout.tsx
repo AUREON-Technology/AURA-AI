@@ -36,7 +36,7 @@ const cairo = localFont({
 // icons live in public/ and need the base path spelled out: the VPS stack serves the console under
 // /console, Railway at the root. Override the origin with NEXT_PUBLIC_SITE_URL.
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || process.env.NEXT_BASE_PATH || "";
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://console.aureon-ai.tech").replace(/\/+$/, "");
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://aura-console.aureon-ai.tech").replace(/\/+$/, "");
 const previewTitle = "AURA Console";
 const previewDescription = "Operator console for the AURA AI gateway: providers, customers and usage.";
 

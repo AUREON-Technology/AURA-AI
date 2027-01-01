@@ -1,5 +1,5 @@
-# AURA web service (web.aureon-ai.tech): the AURA web app at /app/ (the Flutter web build of the
-# mobile app) and the public Desktop IDE install page at /desktop-ide/. "/" goes to /app/.
+# AURA web service (aura.aureon-ai.tech, and web.aureon-ai.tech before it): the AURA web app at /web/ and
+# /app/ (the Flutter web build of the mobile app) and the public Desktop IDE install page at /desktop-ide/.
 #
 # The web app is part of the image like the installer is: .github/workflows/web-app-main-channel.yml
 # builds Flutter web and drops it into aura_web/app-build/ (empty in git, only .gitkeep) before
@@ -55,7 +55,8 @@ RUN set -eu; \
     sh /tmp/make-web-path.sh /usr/share/nginx/html; \
     rm -f /tmp/app-missing.html /tmp/make-web-path.sh; \
     chmod -R a+rX /usr/share/nginx/html /etc/nginx/snippets; \
-    PORT=8080 envsubst '${PORT}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf; \
+    PORT=8080 AURA_FORWARD_TO=https://aura.aureon-ai.tech AURA_PAGE_URL=https://aureon-ai.tech/projects/aura \
+      envsubst '${PORT} ${AURA_FORWARD_TO} ${AURA_PAGE_URL}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf; \
     nginx -t; \
     rm /etc/nginx/conf.d/default.conf; \
     rm -rf /tmp/nginx.pid /tmp/*_temp
@@ -64,4 +65,6 @@ USER 101
 
 # Railway injects PORT at run time; the entrypoint renders the template with it.
 ENV PORT=8080
+# The move to aura.aureon-ai.tech (docs/plans/aura-new-addresses_plan.md): both empty until it is switched on.
+ENV AURA_FORWARD_TO= AURA_PAGE_URL=
 EXPOSE 8080

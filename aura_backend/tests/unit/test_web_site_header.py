@@ -20,12 +20,12 @@ TEMPLATE = (ROOT / "aura_web" / "nginx" / "default.conf.template").read_text(enc
 # Every HTML page the image serves, with the link its header marks as the current page.
 PAGES = {
     "404.html": None,
-    "app-missing.html": "/app/",
+    "app-missing.html": "/web/",
     "us/index.html": "/us",
     "plans/index.html": "/plans",
     "desktop-ide/install.html": "/desktop-ide/install",
 }
-LINKS = ["/app/", "/plans", "/desktop-ide/install", "/us"]
+LINKS = ["/web/", "/plans", "/desktop-ide/install", "/us"]
 STYLESHEET = '<link rel="stylesheet" href="/desktop-ide/assets/site-header.css">'
 CURRENT = ' aria-current="page"'
 
@@ -84,11 +84,11 @@ def test_the_shared_stylesheet_is_served_by_the_assets_location() -> None:
 
 
 def test_every_header_link_is_a_page_nginx_serves() -> None:
-    # "/" is the front door (a redirect to /app/, or to /web/ on AURA's own address: see
-    # test_web_two_addresses.py); the others are the pages themselves.
-    assert "location = / { return 302 $aura_front_door; }" in TEMPLATE
+    # "/" is the front door (a redirect: see
+    # test_web_move_forwarding.py); the others are the pages themselves.
+    assert "location = / { return 302 $aura_front_door_or_app; }" in TEMPLATE
     for link in LINKS:
-        if link == "/app/":
-            assert "location /app/ {" in TEMPLATE
+        if link == "/web/":
+            assert "location /web/ {" in TEMPLATE
         else:
             assert f"location = {link} {{" in TEMPLATE, link

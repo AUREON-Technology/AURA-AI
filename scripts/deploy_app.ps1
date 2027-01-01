@@ -52,7 +52,7 @@ param(
   [switch]$AnyFlutter,
   [string]$FlutterDir = '',
   [string]$AppBaseUrl = '',
-  [string]$BackendUrl = 'https://api.aureon-ai.tech',
+  [string]$BackendUrl = 'https://aura-api.aureon-ai.tech',
   [int]$MinFreeGb = 8
 )
 

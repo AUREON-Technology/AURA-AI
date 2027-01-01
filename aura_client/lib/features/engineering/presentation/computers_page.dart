@@ -428,7 +428,7 @@ class _AddComputer extends StatelessWidget {
   });
 
   /// The live page to install the desktop app from, for a build that was not told where it is served.
-  static const _liveInstaller = 'https://web.aureon-ai.tech/desktop-ide/install';
+  static const _liveInstaller = 'https://aura.aureon-ai.tech/desktop-ide/install';
 
   final bool showingKey;
   final Duration pollInterval;

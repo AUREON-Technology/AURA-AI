@@ -1,4 +1,4 @@
-# The AURA web app (`https://web.aureon-ai.tech/app/`)
+# The AURA web app (`https://aura.aureon-ai.tech/web/`)
 
 The Flutter client (`aura_client/`) built for the browser. Same code as the mobile app, so the
 same screens, languages and fixes; the browser build differs only where a browser cannot do what a
@@ -10,16 +10,17 @@ Status of what is proven, and what is not, is at the end.
 
 | | |
 |---|---|
-| URL | `https://web.aureon-ai.tech/app/` (`/` redirects there; the desktop installer stays at `/desktop-ide/install`) |
+| URL | `https://aura.aureon-ai.tech/web/` (the desktop installer is at `/desktop-ide/install`). Before the move: `https://web.aureon-ai.tech/app/`, which still answers and then forwards |
 | Host | the existing `AURA-Web` Railway service: static nginx from `aura_web/` (`aura_web/Dockerfile`) |
 | Build | `scripts/build-web-app.sh` -> `aura_web/app-build/` (git-ignored) -> copied to `/app/` in the image |
-| API | `https://api.aureon-ai.tech` (`BACKEND_URL`), through the browser, so CORS applies |
+| API | `https://aura-api.aureon-ai.tech` (`BACKEND_URL`; the same server as `api.aureon-ai.tech`), through the browser, so CORS applies |
 | Sign-in | Firebase (Google, Apple, email) -> `POST /api/v3/auth/consumer/token`, no device attestation, role `User` |
 
-**A second address, being prepared.** The same build also answers at `/web/`, for `https://aura.aureon-ai.tech/web/`
-([`aura-new-addresses_plan.md`](../plans/aura-new-addresses_plan.md)). `aura_web/nginx/make-web-path.sh` makes that path
+**Two addresses.** The same build answers at `/app/` and `/web/`. The move, its switches (`AURA_FORWARD_TO`,
+`AURA_PAGE_URL`) and the order of the live changes are in
+[`aura-new-addresses_plan.md`](../plans/aura-new-addresses_plan.md). `aura_web/nginx/make-web-path.sh` makes that path
 when the image is built; its nginx rules must stay those of `/app/` (`test_web_two_addresses.py`). `/` goes to `/web/` on
-`aura.aureon-ai.tech` and to `/app/` on every other host. `/web/` works only next to `/app/`.
+`aura.aureon-ai.tech` (to AURA's page on the company site once `AURA_PAGE_URL` is set) and to `/app/` on every other host. `/web/` works only next to `/app/`.
 
 ## How it differs from the mobile app
 
@@ -44,7 +45,7 @@ scripts/build-web-app.sh                 # -> aura_web/app-build/
 scripts/build-web-app.sh /tmp/web-app    # -> elsewhere
 ```
 
-Environment: `BACKEND_URL`, `APP_BASE_URL` (default `https://web.aureon-ai.tech/app`), the Firebase
+Environment: `BACKEND_URL`, `APP_BASE_URL` (default `https://aura.aureon-ai.tech/web`), the Firebase
 web config (`FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID`, `FIREBASE_WEB_PROJECT_ID`, optional
 `FIREBASE_WEB_AUTH_DOMAIN`, `FIREBASE_WEB_MESSAGING_SENDER_ID`). The script builds with
 `--base-href /app/ --no-source-maps --no-web-resources-cdn`, stamps `app-version.json`

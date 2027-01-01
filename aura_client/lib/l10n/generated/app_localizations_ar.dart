@@ -681,6 +681,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get languageSystemSubtitle => 'استخدم نفس لغة جهازك';
 
   @override
+  String get movedAddressBanner =>
+      'AURA بينتقل لـ aura.aureon-ai.tech. سجّل دخولك هناك مرة واحدة، وهتلاقي محادثاتك معاك.';
+
+  @override
+  String get movedAddressOpen => 'افتحه';
+
+  @override
   String get deviceUnverifiedBanner =>
       'AURA لسه مش قادر يتأكد من الموبايل ده، فالمحادثات الجديدة والمزامنة والتنبيهات واقفة.';
 

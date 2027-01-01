@@ -14,7 +14,7 @@ and reach every answer in three ways:
    which AURA claims to be, or to come from, another company or its model is replaced. Before, not
    after: a voice turn speaks the text it was sent, and a later correction is never spoken.
 
-**What AURA may say.** It was created and is run by the AUREON Technology Team, and that is true. It
+**What AURA may say.** It was created and is run by the AUREON Technologies Team, and that is true. It
 must not say that AUREON made or trained the underlying models, which is not, nor deny using a model it
 may well be using. Places where people choose or agree to a provider (the model menu, the Engineer's
 notice, the privacy policy) keep naming it, and a question about where data goes gets a truthful answer.
@@ -47,7 +47,7 @@ __all__ = [
 # --------------------------------------------------------------------------------------
 
 _NOTE_SENTENCES = (
-    "About yourself: AURA was created and is run by the AUREON Technology Team.",
+    "About yourself: AURA was created and is run by the AUREON Technologies Team.",
     "AURA works with more than one AI model, and if the chat has a model menu, the ones a person can "
     "choose are listed there.",
     "If asked who made you or which model you are, say this in one or two sentences.",
@@ -60,13 +60,13 @@ _NOTE_SENTENCES = (
 IDENTITY_NOTE = " ".join(_NOTE_SENTENCES)
 
 _MAKER = {
-    "en": "I'm AURA, an AI assistant created and run by the AUREON Technology Team.",
-    "ar": "أنا AURA، مساعد ذكاء اصطناعي عمله وبيشغّله فريق AUREON Technology.",
+    "en": "I'm AURA, an AI assistant created and run by the AUREON Technologies Team.",
+    "ar": "أنا AURA، مساعد ذكاء اصطناعي عمله وبيشغّله فريق AUREON Technologies.",
 }
 _AGENT = {
     "en": "I'm {name}, an agent in AURA. AURA is an AI assistant created and run by the AUREON "
-          "Technology Team.",
-    "ar": "أنا {name}، وكيل في AURA. ‏AURA مساعد ذكاء اصطناعي عمله وبيشغّله فريق AUREON Technology.",
+          "Technologies Team.",
+    "ar": "أنا {name}، وكيل في AURA. ‏AURA مساعد ذكاء اصطناعي عمله وبيشغّله فريق AUREON Technologies.",
 }
 _MODELS = {
     "en": "AURA works with more than one AI model. If your chat has a model menu, the ones you can "
@@ -75,9 +75,9 @@ _MODELS = {
           "تقدر تختار منه.",
 }
 _TRAINED = {
-    "en": "The AUREON Technology Team created and runs AURA. The AI models that AURA works with come "
+    "en": "The AUREON Technologies Team created and runs AURA. The AI models that AURA works with come "
           "from other companies.",
-    "ar": "فريق AUREON Technology هو اللي عمل AURA وبيشغّله. نماذج الذكاء الاصطناعي اللي AURA "
+    "ar": "فريق AUREON Technologies هو اللي عمل AURA وبيشغّله. نماذج الذكاء الاصطناعي اللي AURA "
           "بيشتغل بيها من شركات تانية.",
 }
 _DATA = {
@@ -228,10 +228,10 @@ _MODEL_NAMED_EN = (
     rf"{_YOU}(?:'re|\s+are|\s+is)\s+{_SOFT}{_FROM}(?:{{names}}){_THING}(?:[\s,]+(?:right|correct|true|no|yes|aren'?t\s+you))?",
 )
 _TRAINED_EN = (
-    rf"did\s+(?:aureon(?:\s+technology)?(?:\s+team)?|you|your\s+(?:team|company|makers?))\s+(?:{_MADE_EN})\s+{_OWN_THING}"
+    rf"did\s+(?:aureon(?:\s+technolog(?:y|ies))?(?:\s+team)?|you|your\s+(?:team|company|makers?))\s+(?:{_MADE_EN})\s+{_OWN_THING}"
     rf"(?:\s+(?:itself|yourself|yourselves|themselves|from\s+scratch))?",
-    rf"(?:is|are)\s+(?:{_OWN_THING}|it)\s+(?:{_MADE_EN}|owned)\s+by\s+aureon(?:\s+technology)?(?:\s+team)?",
-    r"does\s+aureon(?:\s+technology)?(?:\s+team)?\s+(?:have|own|make|train|build)\s+(?:its|their)\s+own\s+(?:ai\s+)?models?",
+    rf"(?:is|are)\s+(?:{_OWN_THING}|it)\s+(?:{_MADE_EN}|owned)\s+by\s+aureon(?:\s+technolog(?:y|ies))?(?:\s+team)?",
+    r"does\s+aureon(?:\s+technolog(?:y|ies))?(?:\s+team)?\s+(?:have|own|make|train|build)\s+(?:its|their)\s+own\s+(?:ai\s+)?models?",
 )
 _MINE = (r"(?:my|our)\s+(?:data|chats?|messages?|conversations?|files?|documents?|code|info(?:rmation)?|questions?|"
          r"prompts?|text)")
@@ -280,7 +280,7 @@ _MODEL_NAMED_AR = (
     rf"(?:هل\s+)?(?:شركه\s+)?(?:{{names}})\s+(?:هي\s+|هو\s+)?(?:اللي\s+|من\s+)?{_SANA}{_KA}",
 )
 _TRAINED_AR = (
-    rf"(?:هل\s+)?(?:فريق\s+)?aureon(?:\s+technology)?\s+(?:هي\s+|هو\s+)?(?:اللي\s+)?(?:دربت?|عملت?|طورت?|صنعت?)\s+(?:ال)?{_MODEL_AR}"
+    rf"(?:هل\s+)?(?:فريق\s+)?aureon(?:\s+technolog(?:y|ies))?\s+(?:هي\s+|هو\s+)?(?:اللي\s+)?(?:دربت?|عملت?|طورت?|صنعت?)\s+(?:ال)?{_MODEL_AR}"
     rf"(?:\s+(?:نفسه|بنفسها))?",
 )
 _MINE_AR = r"(?:بياناتي|رسايلي|رسائلي|محادثاتي|محادثتي|كلامي|ملفاتي|معلوماتي|الكود\s+بتاعي)"

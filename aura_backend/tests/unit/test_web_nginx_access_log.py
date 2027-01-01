@@ -62,6 +62,8 @@ def test_nginx_accepts_the_rendered_config(tmp_path: Path) -> None:
     rendered = (
         _text()
         .replace("${PORT}", "8089")
+        .replace("${AURA_FORWARD_TO}", "")
+        .replace("${AURA_PAGE_URL}", "")
         .replace("/etc/nginx/snippets", str(tmp_path / "snippets"))
         .replace("/var/log/nginx/access.log", str(tmp_path / "logs" / "access.log"))
         .replace("/usr/share/nginx/html", str(tmp_path / "html"))

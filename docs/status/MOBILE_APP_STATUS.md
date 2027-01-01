@@ -35,7 +35,20 @@ workspace's id.
 
 Tests: `test/features/engineering/engineer_file_page_test.dart`, `cloud_session_conversation_test.dart`.
 
-## Update 2026-12-31 (AURA's new addresses, stage 1, branch `claude/aura-both-addresses`, draft PR)
+## Update 2027-01-01 (AURA's new addresses, stage 4, branch `claude/aura-new-addresses-main`, draft PR)
+
+Plan and the ordered list of live changes: [`aura-new-addresses_plan.md`](../plans/aura-new-addresses_plan.md). BUILT, TESTED
+locally, not deployed. **Merge only after stage 3**; merged earlier, the publishing workflows stop and nothing live changes.
+
+- New builds use `aura-api.aureon-ai.tech` and link to `aura.aureon-ai.tech`.
+- The web app at `web.aureon-ai.tech` shows a notice with the new address, in English and Arabic.
+- `web.` and `console.` can forward to the new names; both switches are off.
+- AURA's answers, plans page and policies say AUREON Technologies.
+
+Tests: `test/core/platform/moved_address_notice_test.dart`, `aura_backend/tests/unit/test_web_move_forwarding.py`,
+`test_live_addresses_check.py`, `aura_admin/tests/unit/moved-console.spec.ts`.
+
+## Update 2026-12-31 (AURA's new addresses, stage 1, #701, merged)
 
 Plan [`aura-new-addresses_plan.md`](../plans/aura-new-addresses_plan.md). BUILT, TESTED locally with a real web build behind
 nginx, not deployed; the new addresses do not exist yet. Nothing uses them by default.

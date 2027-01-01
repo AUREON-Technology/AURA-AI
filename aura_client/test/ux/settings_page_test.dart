@@ -442,10 +442,10 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(opened, [
-      Uri.parse('https://web.aureon-ai.tech/us#contact'),
-      Uri.parse('https://web.aureon-ai.tech/us#terms'),
-      Uri.parse('https://web.aureon-ai.tech/us#privacy'),
-      Uri.parse('https://web.aureon-ai.tech/us#refund'),
+      Uri.parse('https://aura.aureon-ai.tech/us#contact'),
+      Uri.parse('https://aura.aureon-ai.tech/us#terms'),
+      Uri.parse('https://aura.aureon-ai.tech/us#privacy'),
+      Uri.parse('https://aura.aureon-ai.tech/us#refund'),
     ]);
     expect(find.widgetWithText(AuraListTile, _en.legalTerms), findsOneWidget);
     expect(find.widgetWithText(AuraListTile, _en.legalPrivacy), findsOneWidget);
