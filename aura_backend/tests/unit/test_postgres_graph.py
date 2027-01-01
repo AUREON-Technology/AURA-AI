@@ -44,6 +44,18 @@ class TestPostgresGraphStore:
         assert lookups
         assert "owner_id = $1" in lookups[0][1]
 
+    async def test_every_write_takes_its_turn_before_it_touches_a_row(self) -> None:
+        for write in (
+            lambda s: s.apply(GraphDelta(entities=(_entity(),)), owner_id=UserId("alice")),
+            lambda s: s.retire_document("doc", owner_id=UserId("alice")),
+            lambda s: s.purge_document("doc", owner_id=UserId("alice")),
+            lambda s: s.revert("doc@v1", owner_id=UserId("alice")),
+        ):
+            conn = _FakePgConn()
+            await write(_store(conn))
+            first = next(c for c in conn.calls if len(c) == 3)
+            assert "pg_advisory_xact_lock" in first[1] and first[2] == ("alice",)
+
     async def test_get_entity_predicates_on_owner(self) -> None:
         conn = _FakePgConn()
         store = _store(conn)

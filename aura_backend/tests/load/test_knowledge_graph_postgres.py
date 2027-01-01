@@ -23,8 +23,10 @@ real ``KnowledgeEngine`` leaves the tables in the state the port promises, per o
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import random
 import subprocess
 import sys
 import uuid
@@ -276,6 +278,61 @@ class TestKnowledgeEngineOnPostgres:
         # And Bob deleting Alice's (now gone) id, or Alice deleting Bob's, does nothing.
         assert await engine.delete_document(DocumentId("bob-org"), owner_id=ALICE) == 0
         assert len(await store.list_relations(owner_id=BOB)) == 3
+
+
+# -- many writers at once --------------------------------------------------------------------
+
+
+def _crowded(documents: int, topics: int = 80, each: int = 30) -> list[GraphDelta]:
+    """Documents that name the same few topics, each in an order of its own."""
+    rng = random.Random(7)
+    deltas = []
+    for n in range(documents):
+        keys, source = rng.sample(range(topics), each), f"crowd-{n}@v1"
+        deltas.append(GraphDelta(
+            entities=tuple(_entity(f"concept:t{k}", f"Topic {k}", "concept", source, aliases=(f"t{k} in {n}",))
+                           for k in keys),
+            relations=tuple(_relation(f"concept:t{a}", "related_to", f"concept:t{b}", source)
+                            for a, b in zip(keys, keys[1:])),
+            source=source))
+    return deltas
+
+
+class TestManyWritersAtOnce:
+    """The nightly refresh ingests three sources at once (``learning/knowledge_refresh.py``)."""
+
+    async def test_sixty_documents_three_at_a_time_lose_nothing(self, store) -> None:
+        deltas, three = _crowded(60), asyncio.Semaphore(3)
+
+        async def write(delta: GraphDelta) -> None:
+            async with three:
+                await store.apply(delta, owner_id=ALICE)
+
+        await asyncio.gather(*(write(d) for d in deltas))  # raised "deadlock detected" for most of them
+
+        entities = await store.find_entities(owner_id=ALICE, limit=500)
+        assert sum(e.mention_count for e in entities) == 60 * 30
+        wanted = {(e.key, a) for d in deltas for e in d.entities for a in e.aliases}
+        assert wanted <= {(e.key, a) for e in entities for a in e.aliases}
+        assert len(await store.live_documents(owner_id=ALICE)) == 60
+
+    async def test_writing_retiring_and_deleting_together_end_cleanly(self, store) -> None:
+        deltas = _crowded(24)
+        for delta in deltas[:12]:
+            await store.apply(delta, owner_id=ALICE)
+        await asyncio.gather(
+            *(store.apply(d, owner_id=ALICE) for d in deltas[12:]),
+            *(store.purge_document(f"crowd-{n}", owner_id=ALICE) for n in range(6)),
+            *(store.retire_document(f"crowd-{n}", owner_id=ALICE) for n in range(6, 12)),
+        )
+        live = await store.live_documents(owner_id=ALICE)
+        assert live == {f"crowd-{n}": frozenset({1}) for n in range(12, 24)}
+
+    async def test_another_owner_does_not_wait(self, store, raw) -> None:
+        async with raw.transaction():
+            await store._take_turn(raw, ALICE.value)
+            await asyncio.wait_for(store.apply(_crowded(1)[0], owner_id=BOB), 10)
+        assert await store.live_documents(owner_id=BOB) == {"crowd-0": frozenset({1})}
 
 
 # -- legacy rows and Alembic ---------------------------------------------------------------

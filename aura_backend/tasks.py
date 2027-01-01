@@ -593,7 +593,8 @@ def purge_audit_and_telemetry_task() -> dict:
 
 @celery_app.task(name="tasks.reconcile_vectors_task", queue="learning")
 def reconcile_vectors_task() -> dict:
-    """Compare memory and knowledge in Postgres with their Qdrant points and repair the drift (KAN-231).
+    """Compare memory and knowledge in Postgres with their Qdrant points and repair the drift (KAN-231),
+    then read again the documents the knowledge graph is missing (``knowledge/graph_catch_up.py``).
 
     Sets ``aura_vector_drift_ratio`` (what the ``AuraVectorDrift`` alert reads). Where no beat runs
     (Railway today) use ``scripts/reconcile_vectors.py`` from a cron instead.
@@ -602,7 +603,15 @@ def reconcile_vectors_task() -> dict:
 
     async def run() -> dict:
         container = await _ensure_worker_container()
-        return await container.reconcile_vectors(repair=True)
+        stores = await container.reconcile_vectors(repair=True)
+        try:
+            catch_up = container.knowledge.graph_catch_up()
+            if catch_up is not None:
+                stores["knowledge_graph"] = (await catch_up.run()).as_dict()
+        except Exception as exc:  # noqa: BLE001 - reported like a store that raises; the vectors are done
+            logger.error("Knowledge graph catch-up failed: %s", type(exc).__name__)
+            stores["knowledge_graph"] = {"store": "knowledge_graph", "error": type(exc).__name__}
+        return stores
 
     try:
         return {"status": "ok", "stores": _run_async(run())}

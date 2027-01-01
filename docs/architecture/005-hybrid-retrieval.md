@@ -118,6 +118,17 @@ the graph never keeps answering from a document the user has replaced.
 text retrieval rather than replacing it. Owner-scoped `GET /api/v3/knowledge/graph` and
 `/api/v3/knowledge/graph/entities/{entity_key}` expose a user's graph (route-auth and IDOR tested).
 
+**Writers take turns (2027-01-01).** One document touches many shared rows, and two documents that name the same
+things in another order made Postgres stop one of them ("deadlock detected"). The ingestion went on with a warning
+and that document's facts were lost until it changed again. Each write to the graph now takes a per-owner advisory
+lock for its own transaction, first thing. Only writes of the same owner wait, and reads never do. Sorting the rows
+instead was tried and still lost names, because an entity's key can depend on what the other writer just merged.
+
+**What is lost is read again.** `knowledge/graph_catch_up.py` runs each night after the vector reconciler. It compares
+the active document versions with the ones the graph's current facts rest on, reads the missing ones again from their
+stored chunks through the same pipeline, and retires what an older version still says. It uses the configured
+extractor, which is the rule-based one by default, so it calls no model. A run reads at most 500 documents.
+
 **Proven so far:** the pipeline, lifecycle and cross-user isolation on the in-memory substrate,
 and store, lifecycle and migration round-trip on a real Postgres 16 (opt-in
 `tests/load/test_knowledge_graph_postgres.py`). **Not proven:** extraction quality on real

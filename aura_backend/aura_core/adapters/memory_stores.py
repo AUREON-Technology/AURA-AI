@@ -1108,6 +1108,19 @@ class InMemoryGraphStore:
                         str(relation.attributes.get("extractor", "")), now)
                 self._refresh_relation(key, now)
 
+    async def live_documents(self, *, owner_id: UserId | None) -> dict[str, frozenset[int]]:
+        owner = owner_id.value if owner_id else None
+        found: dict[str, set[int]] = {}
+        async with self._lock:
+            for table in (self._entity_prov, self._relation_prov):
+                for key, records in table.items():
+                    if key[0] != owner:
+                        continue
+                    for record in records.values():
+                        if record.is_live and record.document_id and record.document_version is not None:
+                            found.setdefault(record.document_id, set()).add(record.document_version)
+        return {document: frozenset(versions) for document, versions in found.items()}
+
     async def retire_document(
         self, document_id: str, *, owner_id: UserId | None, keep_version: int | None = None,
         at: datetime | None = None,
