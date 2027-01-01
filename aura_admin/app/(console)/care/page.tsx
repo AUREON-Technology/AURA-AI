@@ -69,11 +69,13 @@ export default function CareRunsPage() {
   }, []);
 
   const waiting = Boolean(view?.current);
+  // The two answers can come from either side of a run's end, so the history counts too.
+  const following = waiting || Boolean(runs?.some((r) => r.state === "queued" || r.state === "running"));
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), waiting ? 5_000 : 60_000);
+    const timer = setInterval(() => void load(), following ? 5_000 : 60_000);
     return () => clearInterval(timer);
-  }, [load, waiting]);
+  }, [load, following]);
 
   async function act(action: () => Promise<unknown>) {
     setBusy(true);

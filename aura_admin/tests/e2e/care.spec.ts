@@ -46,7 +46,7 @@ test("the schedule is edited by the week and by a custom gap, with the next runs
   await page.getByRole("button", { name: "Edit schedule" }).click();
   await expect(editor.getByRole("button", { name: "Week", exact: true })).toHaveAttribute("aria-pressed", "true");
   await editor.getByRole("button", { name: "Custom", exact: true }).click();
-  await editor.getByLabel("Run", { exact: true }).selectOption("every");
+  await editor.getByRole("combobox").selectOption("every");
   await editor.getByLabel("Every", { exact: true }).fill("0");
   await expect(editor.getByRole("button", { name: "Save schedule" })).toBeDisabled();
   await editor.getByLabel("Every", { exact: true }).fill("3");

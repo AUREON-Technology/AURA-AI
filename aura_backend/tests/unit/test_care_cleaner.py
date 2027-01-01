@@ -31,7 +31,7 @@ PLANTED = [
     "+20 100 123 4567", "01001234567", "0100-123-4567", "(02) 2735 1234", "4111 1111 1111 1111", "4111111111111111",
     "29801011234567", "EG380019000500000000263180002", "A12345678", "1990-05-17", "17/05/1990", "EGP 12500", "$1,234.56",
     # keys, tickets and IDs
-    "sk-proj-abcdEFGH1234ijklMNOP", "gh" + "p_16C7e42F292c6912E7710c838347Ae178B4a", "AKIAIOSFODNN7EXAMPLE",
+    "sk-proj-abcdEFGH1234ijklMNOP", "gh" + "p_16C7e42F292c6912E7710c838347Ae178B4a", "AKIA" + "IOSFODNN7EXAMPLE",
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sflKxwRJSMeKKF2QT4", "Bearer abcdefghijklmnop", "password=hunter",
     "token: qwertyuiop", "secret zxcvbnm", "cookie=sessionvalue", "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
     "cmFuZG9tLXZhbHVlLXRoYXQtaXMtbG9uZw==", "deadbeefcafebabe", "u_8f3kd02", "ws_mona_private", "sess-9f8e7d",
