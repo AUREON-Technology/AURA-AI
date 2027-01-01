@@ -282,6 +282,9 @@ class GenerationTiming:
     purpose: str = "engine"
     #: The token counts are AURA's estimate, not the provider's report (KAN-106).
     usage_estimated: bool = False
+    #: What this attempt cost in USD at the declared prices, or as the provider billed it. Zero when a
+    #: cut-off attempt's cost is not known.
+    cost_usd: float = 0.0
 
     @property
     def total_ms(self) -> float:

@@ -47,7 +47,7 @@ _SENSITIVE_KEYS = frozenset(
 # Reserved LogRecord attributes; anything else on the record is a caller-supplied ``extra``.
 _RESERVED = frozenset(
     logging.LogRecord("", 0, "", 0, "", (), None).__dict__.keys()
-) | {"message", "asctime", "taskName"}
+) | {"message", "asctime", "taskName", "color_message"}  # the last is uvicorn's coloured copy
 
 _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(sk|pk|rk)-[A-Za-z0-9_\-]{16,}\b"), "[redacted:api-key]"),
@@ -98,6 +98,11 @@ def current_context() -> Mapping[str, Any]:
     return dict(_context_var.get())
 
 
+#: What may stay of the ``data`` Celery attaches to its own records. The rest is a task's arguments
+#: and return value: a document being ingested, for one.
+_CELERY_DATA_KEPT = ("id", "name", "runtime")
+
+
 def _redact_value(value: Any) -> Any:
     if isinstance(value, str):
         for pattern, replacement in _SECRET_PATTERNS:
@@ -121,7 +126,13 @@ class ContentRedactingFilter(logging.Filter):
         for key in list(record.__dict__):
             if key in _RESERVED:
                 continue
-            if key.lower() in _SENSITIVE_KEYS:
+            if key == "data" and record.name.partition(".")[0] == "celery":
+                data = record.__dict__[key]
+                record.__dict__[key] = (
+                    {k: data[k] for k in _CELERY_DATA_KEPT if k in data}
+                    if isinstance(data, Mapping) else "[redacted]"
+                )
+            elif key.lower() in _SENSITIVE_KEYS:
                 record.__dict__[key] = "[redacted]"
             else:
                 record.__dict__[key] = _redact_value(record.__dict__[key])

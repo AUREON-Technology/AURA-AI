@@ -27,6 +27,11 @@ FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafb
 
 USER root
 
+# nginx writes its log to stderr, which the platform labels "error". Warnings and worse only: the "start worker
+# process" notices of every start are not errors. The grep fails the build if the base's file changes.
+RUN sed -i 's#^error_log .*#error_log /var/log/nginx/error.log warn;#' /etc/nginx/nginx.conf; \
+    grep -q '^error_log /var/log/nginx/error.log warn;$' /etc/nginx/nginx.conf
+
 COPY aura_web/site/ /usr/share/nginx/html/
 COPY scripts/AURA-Desktop-Setup.cmd /usr/share/nginx/html/desktop-ide/download/AURA-Desktop-Setup.cmd
 COPY aura_web/build-assets/ /usr/share/nginx/html/desktop-ide/download/

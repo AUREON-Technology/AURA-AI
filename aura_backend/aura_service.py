@@ -12,6 +12,7 @@ Run with::
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import HTTPException
@@ -32,6 +33,10 @@ from infrastructure.http_limits import PayloadSizeLimitMiddleware
 from infrastructure.secret_hydration import hydrate_secrets_from_files
 
 logger = get_logger("service")
+
+# A library's warning is a warning line in the app's own log, not bare text on stderr (which the
+# platform labels "error").
+logging.captureWarnings(True)
 
 
 #: Names the workspace a request acts in (ADR-034). Absent: the caller's personal scope.
