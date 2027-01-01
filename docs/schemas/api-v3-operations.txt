@@ -64,6 +64,10 @@ GET /api/v3/admin/blueprints  query=limit  body=-  ok=200=BlueprintListReply
 GET /api/v3/admin/blueprints/active  query=-  body=-  ok=200=ActiveBlueprintReply
 GET /api/v3/admin/blueprints/{version}  query=-  body=-  ok=200=BlueprintDetailReply
 GET /api/v3/admin/blueprints/{version}/evaluation  query=-  body=-  ok=200=EvaluationReportReply
+GET /api/v3/admin/care  query=-  body=-  ok=200=CareOverviewReply
+GET /api/v3/admin/care/faults  query=limit,state  body=-  ok=200=CareFaultsReply
+GET /api/v3/admin/care/map  query=-  body=-  ok=200=CareMapReply
+GET /api/v3/admin/care/runs  query=limit  body=-  ok=200=CareRunsReply
 GET /api/v3/admin/client/update-policy  query=-  body=-  ok=200=ClientUpdatePolicyView
 GET /api/v3/admin/cloud-retention  query=-  body=-  ok=200=object
 GET /api/v3/admin/companies  query=-  body=-  ok=200=CompaniesReply
@@ -259,6 +263,10 @@ POST /api/v3/admin/blueprints/{version}/approve  query=-  body=BlueprintApproveR
 POST /api/v3/admin/blueprints/{version}/deploy  query=-  body=-  ok=200=ActivePointerReply
 POST /api/v3/admin/blueprints/{version}/evaluate  query=-  body=-  ok=200=EvaluateReply
 POST /api/v3/admin/blueprints/{version}/request-approval  query=-  body=-  ok=201=ApprovalReply
+POST /api/v3/admin/care/faults/{fault_id}/reopen  query=-  body=-  ok=200=CareFaultReply
+POST /api/v3/admin/care/faults/{fault_id}/set-aside  query=-  body=CareSetAsideRequest  ok=200=CareFaultReply
+POST /api/v3/admin/care/runs  query=-  body=CareRunRequest  ok=200=CareRunStartedReply
+POST /api/v3/admin/care/schedule/preview  query=-  body=CareRuleRequest  ok=200=CareScheduleTimesReply
 POST /api/v3/admin/cloud-retention/run  query=-  body=RunRequest  ok=200=object
 POST /api/v3/admin/companies  query=-  body=CreateCompany  ok=201=CompanyReply
 POST /api/v3/admin/connectors  query=-  body=-  ok=201=ConnectorRegisteredReply
@@ -406,6 +414,9 @@ POST /api/v3/workspaces/{workspace_id}/billing/store-token  query=-  body=-  ok=
 POST /api/v3/workspaces/{workspace_id}/invites  query=-  body=InviteRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/shared-conversations  query=-  body=ShareRequest  ok=200=untyped
 POST /api/v3/workspaces/{workspace_id}/transfer  query=-  body=TransferRequest  ok=200=untyped
+PUT /api/v3/admin/care/alerts  query=-  body=CareAlertsRequest  ok=200=CareAlertsReply
+PUT /api/v3/admin/care/paused  query=-  body=CarePausedRequest  ok=200=CareScheduleReply
+PUT /api/v3/admin/care/schedule  query=-  body=CareScheduleRequest  ok=200=CareScheduleReply
 PUT /api/v3/admin/client/update-policy  query=-  body=ClientUpdatePolicyRequest  ok=200=ClientUpdatePolicyView
 PUT /api/v3/admin/companies/{slug}/members/{email}  query=-  body=-  ok=200=MemberAddedReply
 PUT /api/v3/admin/model-choices  query=-  body=ModelChoicesRequest  ok=200=ModelChoicesView

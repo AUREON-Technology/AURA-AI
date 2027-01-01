@@ -3751,9 +3751,9 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         audit_admin=audit_admin,
         idempotent=idempotent,
         Depends=Depends,
-        JSONResponse=JSONResponse,
         Query=Query,
         Request=Request,
+        Response=Response,
     )
 
     from .client_updates import register_client_update_ops

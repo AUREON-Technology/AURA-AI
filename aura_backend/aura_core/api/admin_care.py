@@ -15,8 +15,8 @@
 A run only looks. Nothing here reaches a model, a tool or the code.
 """
 
-# No `from __future__ import annotations`: the request models are defined inside the register
-# function, and FastAPI must resolve their annotations at decoration time (as in v3.py).
+# No `from __future__ import annotations`: the models are defined inside the register function, and
+# FastAPI must resolve the handlers' annotations at decoration time (as in v3.py).
 from datetime import datetime
 from typing import Any, Callable
 
@@ -28,11 +28,11 @@ __all__ = ["register_care_ops"]
 
 def register_care_ops(
     router: Any, container: Any, *, principal: Callable, require_super_admin: Callable, audit_admin: Callable,
-    idempotent: list, Depends: Any, JSONResponse: Any, Query: Any, Request: Any,
+    idempotent: list, Depends: Any, Query: Any, Request: Any, Response: Any,
 ) -> None:
     from pydantic import BaseModel, ConfigDict, Field
 
-    class RuleRequest(BaseModel):
+    class CareRuleRequest(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
         #: Either this, or ``times`` and ``weekdays``. One hour is the least.
@@ -48,104 +48,204 @@ def register_care_ops(
             return ScheduleRule(interval_minutes=self.interval_minutes, times=tuple(self.times),
                                 weekdays=tuple(self.weekdays))
 
-    class ScheduleRequest(RuleRequest):
+    class CareScheduleRequest(CareRuleRequest):
         job: str = Field(default=CareJob.ANALYSIS, max_length=32)
         #: The ``updated_at`` the editor was opened with.
         expected_updated_at: datetime | None = None
 
-    class PausedRequest(BaseModel):
+    class CarePausedRequest(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
         job: str = Field(default=CareJob.ANALYSIS, max_length=32)
         paused: bool
 
-    class RunRequest(BaseModel):
+    class CareRunRequest(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
         job: str = Field(default=CareJob.ANALYSIS, max_length=32)
 
-    class SetAsideRequest(BaseModel):
+    class CareSetAsideRequest(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
         reason: str | None = Field(default=None, max_length=300)
 
-    class AlertsRequest(BaseModel):
+    class CareAlertsRequest(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
         on: bool
 
+    class CareScheduleReply(BaseModel):
+        job: str
+        interval_minutes: int | None
+        times: list[str]
+        weekdays: list[int]
+        timezone: str
+        paused: bool
+        next_runs: list[str]
+        updated_at: str
+        updated_by: str | None
+
+    class CareScheduleTimesReply(BaseModel):
+        next_runs: list[str]
+
+    class CareRunReply(BaseModel):
+        id: str
+        job: str
+        trigger: str
+        state: str
+        requested_at: str
+        requested_by: str | None
+        started_at: str | None
+        finished_at: str | None
+        #: Counts and source names only.
+        summary: dict[str, Any]
+        reason: str | None
+
+    class CareRunStartedReply(BaseModel):
+        run: CareRunReply
+        #: False when this run was already waiting or running.
+        created: bool
+
+    class CareRunsReply(BaseModel):
+        runs: list[CareRunReply]
+
+    class CareFaultReply(BaseModel):
+        id: str
+        kind: str
+        service: str
+        title: str
+        severity: str
+        state: str
+        count: int
+        first_seen_at: str
+        last_seen_at: str
+        samples: list[str]
+        part: str | None
+        days: dict[str, int]
+        came_back: bool
+        reason: str | None
+        decided_by: str | None
+        decided_at: str | None
+
+    class CareFaultsReply(BaseModel):
+        faults: list[CareFaultReply]
+
+    class CareRunnerReply(BaseModel):
+        state: str
+        last_seen_at: str | None
+        sources: list[str]
+
+    class CareOverviewReply(BaseModel):
+        runner: CareRunnerReply
+        schedule: CareScheduleReply
+        current: CareRunReply | None
+        last: CareRunReply | None
+        #: Open faults by seriousness.
+        open: dict[str, int]
+        alerts_on: bool
+
+    class CareAlertsReply(BaseModel):
+        alerts_on: bool
+
+    class CareNameReply(BaseModel):
+        en: str
+        ar: str
+
+    class CarePartReply(BaseModel):
+        key: str
+        name: CareNameReply
+        files: int | None
+        changed_at: str | None
+        checked_at: str | None
+        open_faults: int
+
+    class CareModuleReply(BaseModel):
+        key: str
+        name: CareNameReply
+        parts: list[CarePartReply]
+
+    class CareMapReply(BaseModel):
+        commit: str | None
+        read_at: str | None
+        unplaced: list[str]
+        unplaced_count: int
+        modules: list[CareModuleReply]
+
     care = container.care
 
-    @router.get("/admin/care")
-    async def care_overview(caller=Depends(principal)) -> JSONResponse:
+    @router.get("/admin/care", response_model=CareOverviewReply)
+    async def care_overview(caller=Depends(principal)) -> dict:
         require_super_admin(caller)
-        return JSONResponse(content=await care.overview(caller.user_id.value))
+        return await care.overview(caller.user_id.value)
 
-    @router.put("/admin/care/schedule", dependencies=idempotent)
-    async def set_care_schedule(payload: ScheduleRequest, request: Request, caller=Depends(principal)) -> JSONResponse:
+    @router.put("/admin/care/schedule", dependencies=idempotent, response_model=CareScheduleReply)
+    async def set_care_schedule(payload: CareScheduleRequest, request: Request, caller=Depends(principal)) -> dict:
         require_super_admin(caller)
         saved = await care.set_schedule(payload.job, payload.rule(), payload.timezone, by=caller.user_id.value,
                                         expected=payload.expected_updated_at)
         await audit_admin(request, caller, "care.schedule", payload.job, "ok",
                           {k: saved[k] for k in ("interval_minutes", "times", "weekdays", "timezone")})
-        return JSONResponse(content=saved)
+        return saved
 
-    @router.post("/admin/care/schedule/preview")
-    async def preview_care_schedule(payload: RuleRequest, caller=Depends(principal)) -> JSONResponse:
+    @router.post("/admin/care/schedule/preview", response_model=CareScheduleTimesReply)
+    async def preview_care_schedule(payload: CareRuleRequest, caller=Depends(principal)) -> dict:
         require_super_admin(caller)
-        return JSONResponse(content={"next_runs": care.preview(payload.rule(), payload.timezone)})
+        return {"next_runs": care.preview(payload.rule(), payload.timezone)}
 
-    @router.put("/admin/care/paused", dependencies=idempotent)
-    async def pause_care(payload: PausedRequest, request: Request, caller=Depends(principal)) -> JSONResponse:
+    @router.put("/admin/care/paused", dependencies=idempotent, response_model=CareScheduleReply)
+    async def pause_care(payload: CarePausedRequest, request: Request, caller=Depends(principal)) -> dict:
         require_super_admin(caller)
         saved = await care.set_paused(payload.job, payload.paused, by=caller.user_id.value)
         await audit_admin(request, caller, "care.pause" if payload.paused else "care.resume", payload.job, "ok")
-        return JSONResponse(content=saved)
+        return saved
 
-    @router.post("/admin/care/runs", dependencies=idempotent)
-    async def start_care_run(payload: RunRequest, request: Request, caller=Depends(principal)) -> JSONResponse:
+    @router.post("/admin/care/runs", dependencies=idempotent, response_model=CareRunStartedReply)
+    async def start_care_run(
+        payload: CareRunRequest, request: Request, response: Response, caller=Depends(principal),
+    ) -> dict:
         """202 with the new run, or 200 with the one already waiting or running."""
         require_super_admin(caller)
         run, created = await care.start(payload.job, by=caller.user_id.value)
         if created:
             await audit_admin(request, caller, "care.run", run["id"], "ok", {"job": payload.job})
-        return JSONResponse(status_code=202 if created else 200, content={"run": run, "created": created})
+        response.status_code = 202 if created else 200
+        return {"run": run, "created": created}
 
-    @router.get("/admin/care/runs")
-    async def care_runs(limit: int = Query(default=30, ge=1, le=200), caller=Depends(principal)) -> JSONResponse:
+    @router.get("/admin/care/runs", response_model=CareRunsReply)
+    async def care_runs(limit: int = Query(default=30, ge=1, le=200), caller=Depends(principal)) -> dict:
         require_super_admin(caller)
-        return JSONResponse(content={"runs": await care.runs(limit)})
+        return {"runs": await care.runs(limit)}
 
-    @router.get("/admin/care/faults")
+    @router.get("/admin/care/faults", response_model=CareFaultsReply)
     async def care_faults(
         state: str | None = Query(default=None, max_length=16), limit: int = Query(default=200, ge=1, le=500),
         caller=Depends(principal),
-    ) -> JSONResponse:
+    ) -> dict:
         require_super_admin(caller)
-        return JSONResponse(content={"faults": await care.faults(state, limit)})
+        return {"faults": await care.faults(state, limit)}
 
-    @router.post("/admin/care/faults/{fault_id}/set-aside", dependencies=idempotent)
+    @router.post("/admin/care/faults/{fault_id}/set-aside", dependencies=idempotent, response_model=CareFaultReply)
     async def set_care_fault_aside(
-        fault_id: str, payload: SetAsideRequest, request: Request, caller=Depends(principal),
-    ) -> JSONResponse:
+        fault_id: str, payload: CareSetAsideRequest, request: Request, caller=Depends(principal),
+    ) -> dict:
         require_super_admin(caller)
         fault = await care.decide(fault_id, aside=True, by=caller.user_id.value, reason=payload.reason)
         await audit_admin(request, caller, "care.fault_aside", fault["id"], "ok")
-        return JSONResponse(content=fault)
+        return fault
 
-    @router.post("/admin/care/faults/{fault_id}/reopen", dependencies=idempotent)
-    async def reopen_care_fault(fault_id: str, request: Request, caller=Depends(principal)) -> JSONResponse:
+    @router.post("/admin/care/faults/{fault_id}/reopen", dependencies=idempotent, response_model=CareFaultReply)
+    async def reopen_care_fault(fault_id: str, request: Request, caller=Depends(principal)) -> dict:
         require_super_admin(caller)
         fault = await care.decide(fault_id, aside=False, by=caller.user_id.value, reason=None)
         await audit_admin(request, caller, "care.fault_reopen", fault["id"], "ok")
-        return JSONResponse(content=fault)
+        return fault
 
-    @router.get("/admin/care/map")
-    async def care_map(caller=Depends(principal)) -> JSONResponse:
+    @router.get("/admin/care/map", response_model=CareMapReply)
+    async def care_map(caller=Depends(principal)) -> dict:
         require_super_admin(caller)
-        return JSONResponse(content=await care.map())
+        return await care.map()
 
-    @router.put("/admin/care/alerts", dependencies=idempotent)
-    async def set_care_alerts(payload: AlertsRequest, caller=Depends(principal)) -> JSONResponse:
+    @router.put("/admin/care/alerts", dependencies=idempotent, response_model=CareAlertsReply)
+    async def set_care_alerts(payload: CareAlertsRequest, caller=Depends(principal)) -> dict:
         require_super_admin(caller)
-        return JSONResponse(content={"alerts_on": await care.set_alerts(caller.user_id.value, payload.on)})
+        return {"alerts_on": await care.set_alerts(caller.user_id.value, payload.on)}
