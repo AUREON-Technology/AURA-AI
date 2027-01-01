@@ -84,7 +84,7 @@ learning.exams | Exams | الاختبارات | C/evaluation/* B/evaluation/* C/
 learning.check | Model check | مراقبة الموديلات | C/learning/model_monitor.py S/components/model-monitor-card.tsx S/components/scorecard-card.tsx P/(health)/health/model-monitor/*
 learning.own | Own Arabic model | موديل عربي خاص | deploy/finetune/* C/learning/finetune.py C/learning/datasets.py C/learning/domain_dataset.py C/adapters/local_lora_trainer.py C/adapters/ml/* deploy/spaces/* deploy/chat-backup-model/*
 # factory | Project Factory | مصنع المشاريع
-factory.companies | Companies | الشركات | C/*companies.py P/adaptation/companies/* S/components/company-*.tsx
+factory.companies | Companies | الشركات | C/*companies.py C/api/admin_teams.py P/adaptation/companies/* S/components/company-*.tsx
 factory.sources | Data sources | مصادر البيانات | C/adaptation/* C/adapters/connectors/* C/*connectors.py C/domain/adaptation_ops.py P/adaptation/* S/lib/adaptation.ts deploy/velvet-link/*
 factory.blueprints | Blueprints | المخططات | C/adaptation/compiler.py C/adaptation/planner.py C/adaptation/factories/* C/adaptation/capabilities/* C/domain/blueprint.py C/domain/compilation.py C/domain/capabilities.py P/adaptation/blueprints/* C/*adaptation.py
 factory.drift | Drift watch | متابعة التغير | C/adaptation/drift.py C/adaptation/discovery.py C/domain/discovery.py C/domain/twin.py C/adaptation/twin.py P/adaptation/drift/*

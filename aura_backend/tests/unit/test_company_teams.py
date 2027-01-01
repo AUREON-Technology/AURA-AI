@@ -143,6 +143,7 @@ class TestWhoGetsIn:
         velvet.client.portal.call(velvet.container.tenancy.delete_team, "olga", velvet.team)
         listed = {c["slug"]: c for c in velvet.call("root", "get", "/api/v3/admin/companies").json()["companies"]}
         assert listed["velvet"]["state"] == "disabled" and listed["velvet"]["workspace_id"] == velvet.team
+        assert listed["velvet"]["team_name"] is None  # an id with no name: the team is gone
         assert not any(_opens(velvet, who) for who in ("olga", "adam", "ann", "root"))
         # switched on again it still opens to nobody: the old email list does not come back by itself
         velvet.call("root", "patch", "/api/v3/admin/companies/velvet", json={"enabled": True})
@@ -262,6 +263,10 @@ class TestChangingIt:
         velvet.call("root", "patch", "/api/v3/admin/companies/velvet", json={"name": "VELVET Group", "enabled": False})
         back = velvet.call("root", "patch", "/api/v3/admin/companies/velvet", json={"enabled": True}).json()["company"]
         assert (back["workspace_id"], back["team_access"]) == (velvet.team, "everyone")
+        shown = velvet.call("root", "get", "/api/v3/admin/companies/velvet").json()["company"]
+        assert (shown["team_name"], shown["email_list"]) == ("VELVET", 2)
+        listed = {c["slug"]: c for c in velvet.call("root", "get", "/api/v3/admin/companies").json()["companies"]}
+        assert (listed["acme"]["team_name"], listed["acme"]["email_list"]) == (None, 1)
 
     async def test_every_change_is_in_the_audit_log_with_counts_and_no_addresses(self, velvet) -> None:
         _attach(velvet, velvet.team)
@@ -312,6 +317,7 @@ class TestTheTeamsList:
         after = velvet.call("root", "get", f"/api/v3/admin/teams/{velvet.team}").json()
         assert {m["user_id"]: m["may_use_system"] for m in after["members"]} == {"olga": True, "adam": True, "mia": False}
         assert {"free", "team"} <= {p["id"] for p in after["plans"]}
+        assert all("team" in p["workspace_kinds"] for p in after["plans"])
         personal = velvet.client.portal.call(velvet.container.tenancy.ensure_personal, "olga")
         assert velvet.call("root", "get", f"/api/v3/admin/teams/{personal.id}").status_code == 404
 

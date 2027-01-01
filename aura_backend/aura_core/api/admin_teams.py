@@ -89,9 +89,11 @@ def register_team_ops(
 
     class TeamPlan(BaseModel):
         id: str
-        name: str
+        workspace_kinds: list[str]
         min_seats: int
         max_seats: int
+        #: Each person's monthly tokens; 0 for no limit.
+        tokens_per_user_per_month: int
 
     class TeamReply(BaseModel):
         team: TeamRow
@@ -192,7 +194,9 @@ def register_team_ops(
             ],
             "seats": usage["seats"],
             "storage_used": usage["storage_used"], "storage_allowed": usage["storage_allowed"],
-            "plans": [{"id": p.id, "name": p.id.capitalize(), "min_seats": p.min_seats, "max_seats": p.max_seats}
+            "plans": [{"id": p.id, "workspace_kinds": sorted(k.value for k in p.workspace_kinds),
+                       "min_seats": p.min_seats, "max_seats": p.max_seats,
+                       "tokens_per_user_per_month": p.tokens_per_user_per_month}
                       for p in container.plans.catalogue.values() if WorkspaceKind.TEAM in p.workspace_kinds],
         })
 
