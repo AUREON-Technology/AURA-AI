@@ -65,13 +65,11 @@ export default function CareFaultsPage() {
       .catch(() => undefined);
   }, [lang]);
 
-  async function decide(fault: CareFault, action: "set-aside" | "reopen", body?: object) {
+  async function decide(send: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {
-      await withIdempotency(crypto.randomUUID(), () => api(`/admin/care/faults/${encodeURIComponent(fault.id)}/${action}`, {
-        method: "POST", ...(body ? { body: JSON.stringify(body) } : {}),
-      }));
+      await withIdempotency(crypto.randomUUID(), send);
       setAside(null);
       setReason("");
       await load(state);
@@ -81,6 +79,13 @@ export default function CareFaultsPage() {
       setBusy(false);
     }
   }
+
+  const leave = (fault: CareFault) => decide(() => api(`/admin/care/faults/${encodeURIComponent(fault.id)}/set-aside`, {
+    method: "POST", body: JSON.stringify({ reason: reason.trim() || null }),
+  }));
+  const reopen = (fault: CareFault) => decide(() => api(`/admin/care/faults/${encodeURIComponent(fault.id)}/reopen`, {
+    method: "POST",
+  }));
 
   return (
     <div className="flex flex-col gap-3">
@@ -121,7 +126,7 @@ export default function CareFaultsPage() {
               </Button>
             ) : null}
             {fault.state === "set_aside" ? (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void decide(fault, "reopen")}>{t("care.reopen")}</Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void reopen(fault)}>{t("care.reopen")}</Button>
             ) : null}
           </div>
           <details className="mt-2 text-[13px]">
@@ -140,7 +145,7 @@ export default function CareFaultsPage() {
 
       <Dialog open={aside !== null} onOpenChange={(open) => { if (!open) setAside(null); }}>
         <DialogContent>
-          <form onSubmit={(event) => { event.preventDefault(); if (aside) void decide(aside, "set-aside", { reason: reason.trim() || null }); }}>
+          <form onSubmit={(event) => { event.preventDefault(); if (aside) void leave(aside); }}>
             <DialogTitle>{t("care.asideTitle")}</DialogTitle>
             <DialogDescription>{t("care.asideSub")}</DialogDescription>
             <Field className="mt-4">
