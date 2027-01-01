@@ -11,7 +11,7 @@ export const COMPANY_STORAGE_KEY = "aura.console.company";
 export type CompanyScope = {
   /** Every company the gateway lists, or null until the first answer. */
   companies: Company[] | null;
-  /** The slug every Project Factory call is made for, or null while nothing is chosen. */
+  /** The slug every Sources, Blueprints and Drift call is made for, or null while nothing is chosen. */
   company: string | null;
   /** A refusal or outage when listing the companies. */
   error: unknown;
@@ -36,7 +36,7 @@ export function useCompanies(): CompanyScope {
 }
 
 /**
- * The company a Project Factory page works on. Those pages render only once the layout has
+ * The connected system a Sources, Blueprints or Drift page works on. Those pages render only once the layout has
  * resolved a company (`CompanyGate`), so the slug is always there; a page outside that gate gets
  * an empty string, which no route accepts, rather than a call to the wrong company.
  */

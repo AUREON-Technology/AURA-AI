@@ -27,8 +27,8 @@ async function openCustomers(page: Page) {
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
   await page.getByRole("link", { name: "People and billing" }).click();
-  await page.getByRole("link", { name: "Workspaces", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Workspaces", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Subscriptions", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Subscriptions", level: 1 })).toBeVisible();
 }
 
 async function confirm(page: Page, word: string) {

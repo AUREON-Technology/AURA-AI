@@ -21,6 +21,10 @@ export const MOVED_PAGES: readonly MovedPage[] = [
   { from: "/models", to: "/ai/models", permanent: true },
   { from: "/prompts", to: "/ai/prompts", permanent: true },
   { from: "/learning", to: "/ai/learning", permanent: true },
+  // Companies (2027-01-01): one list in place of Project Factory's Companies and Members tabs. Not
+  // permanent: an email list now opens from its own system's row.
+  { from: "/adaptation/companies", to: "/companies", permanent: false },
+  { from: "/adaptation/members", to: "/companies", permanent: false },
   // People and billing
   { from: "/users", to: "/people", permanent: true },
   { from: "/access", to: "/people", permanent: false },

@@ -125,5 +125,5 @@ test("an Admin sees operators and roles but not the directory, and no billing ta
   await expect(page.getByText("Only a SuperAdmin can change people's roles, plans and token limits.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Operators and roles", level: 2 })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "People and billing tabs" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Workspaces", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Subscriptions", exact: true })).toHaveCount(0);
 });

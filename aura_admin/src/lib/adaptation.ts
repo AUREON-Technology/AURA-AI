@@ -1,4 +1,4 @@
-// The Project Factory (adaptation upgrade, tier 3): types for the adaptation, connectors, twin,
+// Connected systems (adaptation upgrade, tier 3): types for the adaptation, connectors, twin,
 // blueprints and approvals routes (aura_backend/aura_core/api/admin_adaptation.py), and the
 // one polling helper the three pages share. Since the companies plan (2026-12-22,
 // docs/plans/blueprint-companies_plan.md) every one of those routes is served per company, under
@@ -12,7 +12,10 @@ import { api } from "@/lib/api";
 /** `legacy` is the company that existed before companies did (`p0`): live, and named like any other. */
 export type CompanyState = "active" | "disabled" | "legacy";
 
-/** One company: a blueprint project with its own data, connectors, blueprints and member list. */
+/**
+ * One connected system: a blueprint project with its own data, connectors and blueprints. It belongs to
+ * a team (ADR-094), whose people may then use it, or to none, and then its own email list decides.
+ */
 export type Company = {
   slug: string;
   name: string;
@@ -21,7 +24,17 @@ export type Company = {
   tag?: string;
   created_by?: string;
   created_at?: string;
+  /** The team it belongs to, or null while it keeps its own email list. */
+  workspace_id?: string | null;
+  team_access?: TeamAccess | null;
+  /** The team's name; null beside a `workspace_id` means that the team was deleted. */
+  team_name?: string | null;
+  /** How many addresses its own list holds. */
+  email_list?: number | null;
 };
+
+/** Who in the team may use its connected system. */
+export type TeamAccess = "admins" | "everyone";
 
 /** One person who may use a company's agents and tools, matched by verified Google email. */
 export type CompanyMember = {

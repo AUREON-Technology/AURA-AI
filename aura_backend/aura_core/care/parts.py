@@ -83,12 +83,12 @@ learning.lessons | Lessons | الدروس | C/learning/lessons.py C/learning/mod
 learning.exams | Exams | الاختبارات | C/evaluation/* B/evaluation/* C/learning/approval.py C/mlops/* C/ports/mlops.py C/adapters/postgres_experiments.py C/adapters/postgres_models.py
 learning.check | Model check | مراقبة الموديلات | C/learning/model_monitor.py S/components/model-monitor-card.tsx S/components/scorecard-card.tsx P/(health)/health/model-monitor/*
 learning.own | Own Arabic model | موديل عربي خاص | deploy/finetune/* C/learning/finetune.py C/learning/datasets.py C/learning/domain_dataset.py C/adapters/local_lora_trainer.py C/adapters/ml/* deploy/spaces/* deploy/chat-backup-model/*
-# factory | Project Factory | مصنع المشاريع
-factory.companies | Companies | الشركات | C/*companies.py C/api/admin_teams.py P/adaptation/companies/* S/components/company-*.tsx
+# factory | Connected systems | الأنظمة المتوصّلة
+factory.companies | Companies | الشركات | C/*companies.py C/api/admin_teams.py P/companies/* S/components/companies/* S/components/company-*.tsx S/lib/teams.ts
 factory.sources | Data sources | مصادر البيانات | C/adaptation/* C/adapters/connectors/* C/*connectors.py C/domain/adaptation_ops.py P/adaptation/* S/lib/adaptation.ts deploy/velvet-link/*
 factory.blueprints | Blueprints | المخططات | C/adaptation/compiler.py C/adaptation/planner.py C/adaptation/factories/* C/adaptation/capabilities/* C/domain/blueprint.py C/domain/compilation.py C/domain/capabilities.py P/adaptation/blueprints/* C/*adaptation.py
 factory.drift | Drift watch | متابعة التغير | C/adaptation/drift.py C/adaptation/discovery.py C/domain/discovery.py C/domain/twin.py C/adaptation/twin.py P/adaptation/drift/*
-factory.members | Members | الأعضاء | C/adaptation/access.py P/adaptation/members/*
+factory.members | Members | الأعضاء | C/adaptation/access.py P/companies/lists/*
 # accounts | Accounts, plans and payments | الحسابات والباقات والدفع
 accounts.signin | Sign-in | تسجيل الدخول | B/api/v2/auth.py B/services/jwt_auth.py B/services/rbac.py B/services/attestation/* C/security/authenticator.py C/adapters/platform_verify.py C/adapters/identity_reverify.py C/api/ws_auth.py K/auth/* F/auth/* B/infrastructure/db/user_repo.py C/adapters/postgres_app_users.py B/services/deterministic_id.py C/*email.py
 accounts.teams | Teams | الفرق | C/tenancy/* C/*tenancy.py C/api/workspaces.py C/adapters/postgres_workspaces.py F/workspaces/* K/workspaces/*

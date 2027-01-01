@@ -1,4 +1,4 @@
-import { Boxes, Factory, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Boxes, Building2, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, Wrench, type LucideIcon } from "lucide-react";
 
 import type { MessageKey } from "@/lib/i18n";
 
@@ -66,20 +66,19 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   { href: "/knowledge", label: "nav.knowledge", icon: Library, paths: ["/knowledge", "/knowledge/"] },
   {
-    // Track AP, adaptation upgrade tier 3: every /admin/blueprint/{company}/... and
-    // /admin/companies route needs Super Admin.
-    href: "/adaptation",
-    label: "nav.projectFactory",
-    icon: Factory,
+    // One company in AURA (ADR-094): a team and the system attached to it. It took Project Factory's
+    // place on 2027-01-01. Every route behind it needs Super Admin. The last three tabs work on the
+    // connected system chosen in the sidebar.
+    href: "/companies",
+    label: "nav.companies",
+    icon: Building2,
     superAdminOnly: true,
-    paths: ["/adaptation", "/adaptation/"],
+    paths: ["/companies", "/companies/", "/adaptation", "/adaptation/"],
     tabs: [
+      { href: "/companies", label: "nav.companies" },
       { href: "/adaptation", label: "nav.factorySources", exact: true },
       { href: "/adaptation/blueprints", label: "nav.factoryBlueprints" },
       { href: "/adaptation/drift", label: "nav.factoryDrift" },
-      // Companies plan, 2026-12-22: the chosen company's member list, and the list of companies.
-      { href: "/adaptation/members", label: "nav.factoryMembers" },
-      { href: "/adaptation/companies", label: "nav.factoryCompanies" },
     ],
   },
   {
@@ -91,6 +90,7 @@ export const NAV_SECTIONS: NavSection[] = [
       // Operators and roles for an Admin; a SuperAdmin also gets the people directory on it.
       { href: "/people", label: "nav.people", exact: true },
       // Audit A10, WP-11, WP-17: every customers, payments and pricing route needs Super Admin.
+      // Named Subscriptions since 2027-01-01: a company's people and plan are on Companies.
       { href: "/people/workspaces", label: "nav.workspaces", superAdminOnly: true },
       { href: "/people/held", label: "customers.heldLink", superAdminOnly: true },
       { href: "/people/payments", label: "nav.payments", superAdminOnly: true },

@@ -584,10 +584,44 @@ function connectorApproval() {
   };
 }
 
-// Companies (blueprint companies plan, 2026-12-22; aura_core/api/admin_companies.py): two of them,
-// the live `velvet` and the pre-companies project `p0` (state "legacy"). Members are per company.
+// Connected systems (blueprint companies plan, 2026-12-22; aura_core/api/admin_companies.py): two of them,
+// the live `velvet` and the pre-companies project `p0` (state "legacy"). Members are per system. And the
+// teams they may belong to (ADR-094, aura_core/api/admin_teams.py): VELVET on the Team plan, Company B
+// with more people than seats, and Company C on Free.
 // Only tests/e2e/companies.spec.ts changes them (reset by /__test/reset-companies); the
 // company-scoped Sources routes below answer from the same list so a switch is visible on a page.
+function team(workspace_id, name, plan, seats, used, people) {
+  return { workspace_id, name, plan, seats, used, created_at: "2027-01-01T09:00:00Z",
+    people: people.map(([email, role]) => ({ user_id: `u-${email.split("@")[0]}`, email, role, joined_at: "2027-01-01T09:00:00Z" })) };
+}
+/** One system as the gateway answers it: with its team's name and the length of its own email list. */
+function systemView(book, row) {
+  return { ...row, workspace_id: row.workspace_id ?? null, team_access: row.workspace_id ? row.team_access : null,
+    team_name: book.teams.find((t) => t.workspace_id === row.workspace_id)?.name ?? null, email_list: (book.members[row.slug] ?? []).length };
+}
+function teamRow(book, t) {
+  const system = book.companies.find((row) => row.workspace_id === t.workspace_id);
+  const pooled = t.plan === "team";
+  return { workspace_id: t.workspace_id, name: t.name, created_at: t.created_at, owner_email: t.people[0]?.email ?? null, plan: t.plan,
+    members: t.people.length, seat_limit: t.seats, over_seats: t.people.length > t.seats, messages_used: pooled ? t.used : null,
+    messages_allowed: pooled ? 3000 * t.seats : null, subscription: null,
+    system: system ? { slug: system.slug, name: system.name, state: system.state, access: system.team_access } : null };
+}
+/** Who may use a system: its team's people whose role the choice allows, or its own email list. */
+function systemPeople(book, slug, workspaceId, access) {
+  if (!workspaceId) return (book.members[slug] ?? []).map((row) => ({ email: row.email, role: null }));
+  const found = book.teams.find((t) => t.workspace_id === workspaceId);
+  return (found?.people ?? []).filter((p) => access === "everyone" || p.role !== "member").map(({ email, role }) => ({ email, role }));
+}
+function accessChange(book, row, workspaceId, access) {
+  const before = systemPeople(book, row.slug, row.workspace_id, row.team_access);
+  const after = systemPeople(book, row.slug, workspaceId, access);
+  const has = (list, person) => list.some((other) => other.email === person.email);
+  const change = { company: row.slug, workspace_id: workspaceId, access,
+    keeps: after.filter((p) => has(before, p)), loses: before.filter((p) => !has(after, p)), gains: after.filter((p) => !has(before, p)),
+    you_before: !row.workspace_id, you_after: !workspaceId };
+  return { ...change, seen: Buffer.from(JSON.stringify(change)).toString("base64").slice(-60) + String(JSON.stringify(change).length) };
+}
 const COMPANY_SLUG = /^[a-z][a-z0-9_-]{0,31}$/;
 function freshCompanies() {
   return {
@@ -599,6 +633,11 @@ function freshCompanies() {
       velvet: [{ email: "buyer@example.com", added_by: "root@aura.ai", added_at: "2026-12-22T10:00:00Z" }],
       p0: [],
     },
+    teams: [
+      team("ws-velvet", "VELVET", "team", 5, 310, [["mona@example.com", "owner"], ["amir@example.com", "admin"], ["dina@example.com", "member"]]),
+      team("ws-b", "Company B", "team", 2, 2905, [["bassem@example.com", "owner"], ["amir@example.com", "member"], ["dina@example.com", "member"]]),
+      team("ws-c", "Company C", "free", 3, 12, [["dina@example.com", "owner"]]),
+    ],
     // Every write the console made: "PUT velvet/members/x@y.z", "POST companies/acme", ...
     writes: [],
   };
@@ -1270,6 +1309,21 @@ const server = http.createServer(async (request, response) => {
   // customers.spec.ts or offline-payments.spec.ts running in another worker.
   if (method === "POST" && path === "/__test/reset-companies") {
     state.companies = freshCompanies();
+    json(response, 200, { ok: true });
+    return;
+  }
+  // Someone else makes a member an Admin while a dialog is open.
+  if (method === "POST" && path === "/__test/promote") {
+    const found = state.companies.teams.find((t) => t.workspace_id === url.searchParams.get("team"));
+    found.people.find((p) => p.email === url.searchParams.get("email")).role = "admin";
+    json(response, 200, { ok: true });
+    return;
+  }
+  // The Owner deletes the team in the app: its system goes off and keeps the team's id.
+  if (method === "POST" && path === "/__test/delete-team") {
+    const gone = url.searchParams.get("team");
+    state.companies.teams = state.companies.teams.filter((t) => t.workspace_id !== gone);
+    for (const row of state.companies.companies) if (row.workspace_id === gone) row.state = "disabled";
     json(response, 200, { ok: true });
     return;
   }
@@ -2268,7 +2322,7 @@ const server = http.createServer(async (request, response) => {
     const book = state.companies;
     const parts = path.slice("/api/v3/admin/companies".length).split("/").filter(Boolean);
     if (parts.length === 0 && method === "GET") {
-      json(response, 200, { companies: book.companies });
+      json(response, 200, { companies: book.companies.map((row) => systemView(book, row)) });
       return;
     }
     if (parts.length === 0 && method === "POST") {
@@ -2285,7 +2339,7 @@ const server = http.createServer(async (request, response) => {
       book.companies.push(company);
       book.members[company.slug] = [];
       book.writes.push(`POST companies/${company.slug}`);
-      json(response, 201, { company });
+      json(response, 201, { company: systemView(book, company) });
       return;
     }
     const company = book.companies.find((row) => row.slug === parts[0]);
@@ -2302,7 +2356,33 @@ const server = http.createServer(async (request, response) => {
       if (typeof body.state === "string") company.state = body.state;
       if (typeof body.name === "string" && body.name.trim()) company.name = body.name.trim();
       book.writes.push(`PATCH companies/${company.slug} ${JSON.stringify(body)}`);
-      json(response, 200, { company });
+      json(response, 200, { company: systemView(book, company) });
+      return;
+    }
+    // ADR-094: who a change would let in and shut out, and the change itself, which carries `seen` back.
+    if (parts[1] === "team") {
+      const body = method === "PUT" ? await readBody(request) : {};
+      const workspaceId = (method === "GET" ? url.searchParams.get("workspace_id") : body.workspace_id) || null;
+      const access = (method === "GET" ? url.searchParams.get("access") : body.access) || "admins";
+      if (workspaceId && !book.teams.some((t) => t.workspace_id === workspaceId)) {
+        auraError(response, 404, "not_found", "team not found");
+        return;
+      }
+      const change = accessChange(book, company, workspaceId, access);
+      if (parts[2] === "preview" && method === "GET") {
+        json(response, 200, change);
+        return;
+      }
+      const seen = method === "DELETE" ? url.searchParams.get("seen") : body.seen;
+      if (seen !== change.seen) {
+        json(response, 409, { error: "conflict", message: "who can use this company changed since you looked; look again",
+          retryable: false, details: { reason: "people_changed", company: company.slug } });
+        return;
+      }
+      company.workspace_id = workspaceId;
+      company.team_access = access;
+      book.writes.push(workspaceId ? `PUT ${company.slug}/team ${workspaceId} ${access}` : `DELETE ${company.slug}/team`);
+      json(response, 200, { company: company.slug, workspace_id: workspaceId, access });
       return;
     }
     if (parts[1] === "members") {
@@ -2312,6 +2392,10 @@ const server = http.createServer(async (request, response) => {
         return;
       }
       const email = parts[2] ? parts[2].toLowerCase() : "";
+      if (parts.length === 3 && method === "PUT" && company.workspace_id) {
+        auraError(response, 409, "conflict", "this company's people are its team's; invite them to the team");
+        return;
+      }
       if (parts.length === 3 && method === "PUT") {
         let member = list.find((row) => row.email === email);
         if (!member) {
@@ -2332,7 +2416,43 @@ const server = http.createServer(async (request, response) => {
     }
   }
 
-  // The Sources tab of the Project Factory, per company (/admin/blueprint/{company}/...).
+  // aura_core/api/admin_teams.py (ADR-094), and POST in api/admin_platform.py, which finds the Owner.
+  if (path === "/api/v3/admin/teams" || path.startsWith("/api/v3/admin/teams/")) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const book = state.companies;
+    const id = decodeURIComponent(path.slice("/api/v3/admin/teams/".length));
+    if (method === "POST" && !id) {
+      const body = await readBody(request);
+      const email = String(body.owner_email || "").trim().toLowerCase();
+      if (!state.users.people.some((row) => row.email === email)) {
+        json(response, 404, { detail: "no user with that email -- they must sign in once first" });
+        return;
+      }
+      const made = team(`ws-new${book.teams.length}`, body.name.trim(), "free", 3, 0, [[email, "owner"]]);
+      book.teams.unshift(made);
+      book.writes.push(`POST teams ${made.name} ${email}`);
+      json(response, 201, { workspace_id: made.workspace_id, name: made.name, owner_email: email });
+      return;
+    }
+    if (method === "GET" && !id) {
+      const wanted = (url.searchParams.get("search") || "").toLowerCase();
+      const rows = book.teams.map((t) => teamRow(book, t)).filter((row) => `${row.name} ${row.owner_email}`.toLowerCase().includes(wanted));
+      json(response, 200, { teams: rows, next: null });
+      return;
+    }
+    const found = book.teams.find((t) => t.workspace_id === id);
+    if (method === "GET" && found) {
+      const row = teamRow(book, found);
+      json(response, 200, { team: row, seats: found.seats, storage_used: 44040192, storage_allowed: 5368709120,
+        plans: PLAN_CATALOGUE.filter((p) => p.workspace_kinds.includes("team")),
+        members: found.people.map((p) => ({ ...p, may_use_system: row.system ? row.system.access === "everyone" || p.role !== "member" : null })) });
+      return;
+    }
+    auraError(response, 404, "not_found", "team not found");
+    return;
+  }
+
+  // The Sources tab of Companies, per connected system (/admin/blueprint/{company}/...).
   const scoped = path.match(/^\/api\/v3\/admin\/blueprint\/([^/]+)\/(.+)$/);
   if (method === "GET" && scoped) {
     if (!coreGate(response, who, "SuperAdmin")) return;
@@ -3443,6 +3563,14 @@ const server = http.createServer(async (request, response) => {
     const workspaceId = decodeURIComponent(wsPlanMatch[1]);
     const body = await readBody(request);
     const plan = PLAN_CATALOGUE.find((p) => p.id === body.plan);
+    const company = state.companies.teams.find((t) => t.workspace_id === workspaceId);
+    if (company && plan && body.seats >= plan.min_seats && body.seats <= plan.max_seats) {
+      company.plan = plan.id;
+      company.seats = body.seats;
+      state.companies.writes.push(`PUT ${workspaceId}/plan ${plan.id} ${body.seats}`);
+      json(response, 200, { workspace_id: workspaceId, entitlement: { plan: plan.id, seats: body.seats, source: "manual" } });
+      return;
+    }
     const row = Object.values(state.users.workspaces).flat().find((w) => w.workspace_id === workspaceId);
     if (!row || !plan || !plan.workspace_kinds.includes(row.kind)) {
       json(response, 422, { error: "validation_error", message: `plan '${body.plan}' is not for a ${row ? row.kind : "missing"} workspace`, retryable: false });

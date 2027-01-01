@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // WP-11 (FR-052): a SuperAdmin reads one workspace's payment history and the payments held for a
-// person, from People and billing (the Workspaces and Held payments tabs). Both routes are read-only and SuperAdmin-only
+// person, from People and billing (the Subscriptions and Held payments tabs). Both routes are read-only and SuperAdmin-only
 // (aura_core/api/billing.py) and answer 503 while billing is off (WP-12). The mock pages both at
 // 2 rows, and has its own state and reset, so this file never disturbs customers.spec.ts.
 
@@ -19,8 +19,8 @@ async function openCustomersAsSuper(page: Page) {
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
   await page.getByRole("link", { name: "People and billing" }).click();
-  await page.getByRole("link", { name: "Workspaces", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Workspaces", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Subscriptions", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Subscriptions", level: 1 })).toBeVisible();
 }
 
 test("a SuperAdmin opens a customer's payment history, newest first, and pages back", async ({ page }) => {
@@ -55,8 +55,8 @@ test("a SuperAdmin opens a customer's payment history, newest first, and pages b
   await expect(offline).toContainText("VC-778812");
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Back to workspaces" }).click();
-  await expect(page.getByRole("heading", { name: "Workspaces", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Back to subscriptions" }).click();
+  await expect(page.getByRole("heading", { name: "Subscriptions", level: 1 })).toBeVisible();
 });
 
 test("a workspace with no payments says so", async ({ page }) => {

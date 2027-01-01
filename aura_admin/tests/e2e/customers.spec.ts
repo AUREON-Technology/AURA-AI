@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-// SaaS P1-F3: the Customers page (People and billing > Workspaces since 2026-12-13) and its one write, "Extend grace" (spec §5.4 "Owner tooling";
+// SaaS P1-F3: the Customers page (People and billing > Subscriptions (named Workspaces until 2027-01-01)) and its one write, "Extend grace" (spec §5.4 "Owner tooling";
 // aura_core/api/billing.py, both routes SuperAdmin-only). The mock pages at 3 rows, so its four
 // customers take two pages.
 
@@ -22,8 +22,8 @@ async function openAsSuper(page: Page) {
   await page.getByRole("button", { name: "SuperAdmin mock login" }).click();
   await expect(page.getByText("SuperAdmin").first()).toBeVisible();
   await page.getByRole("link", { name: "People and billing" }).click();
-  await page.getByRole("link", { name: "Workspaces", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Workspaces", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Subscriptions", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Subscriptions", level: 1 })).toBeVisible();
 }
 
 async function extend(page: Page, workspace: string, days: string) {

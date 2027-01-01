@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Fragment } from "react";
 
 import { useCompanies } from "@/components/company-context";
@@ -11,12 +10,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
 
-/** The page that lists and creates companies: it works with or without one chosen. */
-export const COMPANIES_PATH = "/adaptation/companies";
+/** The page that lists companies and connected systems, and where the first system is made. */
+export const COMPANIES_PATH = "/companies";
 
 /**
- * The company switcher in the shell's sidebar (Super Admin only; the shell decides). The choice is
- * the `<company>` in every Project Factory call (`/admin/blueprint/{company}/...`).
+ * The connected-system switcher in the shell's sidebar (Super Admin only; the shell decides). The choice
+ * is the `<company>` in every Sources, Blueprints and Drift call (`/admin/blueprint/{company}/...`).
  */
 export function CompanySwitcher() {
   const { t } = useI18n();
@@ -56,17 +55,12 @@ export function CompanySwitcher() {
 }
 
 /**
- * Renders a Project Factory page only once a company is chosen, and again from scratch whenever the
- * choice changes, so no page keeps one company's rows while showing another's name. The companies
- * page is outside the gate: it is where the first company is made.
+ * Renders a Sources, Blueprints or Drift page only once a system is chosen, and again from scratch
+ * whenever the choice changes, so no page keeps one system's rows while showing another's name.
  */
 export function CompanyGate({ children }: { children: React.ReactNode }) {
   const { t, errorText } = useI18n();
-  const pathname = usePathname();
   const { companies, company, error } = useCompanies();
-  if (pathname === COMPANIES_PATH) {
-    return <>{children}</>;
-  }
   if (!companies) {
     return <Skeleton className="h-40 w-full" />;
   }
