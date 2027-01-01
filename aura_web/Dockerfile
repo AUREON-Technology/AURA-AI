@@ -39,6 +39,8 @@ COPY aura_web/nginx/default.conf.template /etc/nginx/templates/default.conf.temp
 COPY aura_web/nginx/make-web-path.sh /tmp/make-web-path.sh
 
 # Put the served file's SHA-256 on the page, so the number can never disagree with the download.
+# nginx writes its log to stderr, which the platform labels "error", so only warnings and worse go there:
+# the "start worker process" notices of every start are not errors.
 # Then prove the config is valid at BUILD time: a typo fails the build instead of a deploy.
 # `nginx -t` runs as root and leaves a root-owned /tmp/nginx.pid (and *_temp dirs) behind, which
 # the unprivileged runtime user could not overwrite: nginx then dies at boot with "Permission
@@ -56,6 +58,8 @@ RUN set -eu; \
     rm -f /tmp/app-missing.html /tmp/make-web-path.sh; \
     chmod -R a+rX /usr/share/nginx/html /etc/nginx/snippets; \
     PORT=8080 envsubst '${PORT}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf; \
+    sed -i 's#^error_log .*#error_log /var/log/nginx/error.log warn;#' /etc/nginx/nginx.conf; \
+    grep -q '^error_log /var/log/nginx/error.log warn;$' /etc/nginx/nginx.conf; \
     nginx -t; \
     rm /etc/nginx/conf.d/default.conf; \
     rm -rf /tmp/nginx.pid /tmp/*_temp

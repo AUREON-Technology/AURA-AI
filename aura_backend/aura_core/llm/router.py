@@ -1486,6 +1486,7 @@ class ProviderRouter:
             completion_tokens=usage.completion_tokens if usage else 0,
             purpose=purpose,
             usage_estimated=bool(usage.estimated) if usage else False,
+            cost_usd=self._billed_usd(name, usage, True) or 0.0,
         )
 
     def _record_success(self, name: str, *, latency_ms: float, ttft_ms: float | None,
@@ -1876,6 +1877,7 @@ class ProviderRouter:
             emitted = False
             outcome = "error"
             usage: TokenUsage | None = None
+            observed: TokenUsage | None = None
             #: The streamed text, kept only to estimate completion tokens when the provider
             #: reports no usage (KAN-106).
             deltas: list[str] = []
@@ -1944,9 +1946,12 @@ class ProviderRouter:
                     self._metrics.llm_requests_total.labels(
                         provider=name, model=provider.capabilities.model_id, outcome="success"
                     ).inc()
+                # What the series count when the provider reported nothing: the same marked estimate the
+                # turn is charged. ``usage`` stays as reported, which is what the daily cap settles on.
+                charged = self._settled_usage(request, name, usage, "".join(deltas))
+                observed = charged
                 if budget is not None:
                     caps = provider.capabilities
-                    charged = self._settled_usage(request, name, usage, "".join(deltas))
                     cost = (
                         charged.billed_usd if charged.billed_usd is not None
                         else charged.cost_usd(caps.cost_per_1k_input_usd, caps.cost_per_1k_output_usd)
@@ -2033,7 +2038,7 @@ class ProviderRouter:
                             if first_chunk_at is not None and last_chunk_at is not None
                             else None
                         ),
-                        usage=usage,
+                        usage=observed or usage,
                     )
                 )
                 # Last, after every slot is given back: see `complete`.

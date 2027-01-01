@@ -1,9 +1,12 @@
+import logging
 import os
 from collections.abc import Mapping
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import setup_logging
 
+from aura_core.observability.logging import configure_logging
 from infrastructure.secret_hydration import hydrate_secrets_from_files
 
 
@@ -68,6 +71,24 @@ celery_app = Celery(
     broker=_redis_url,
     backend=_redis_url,
 )
+
+
+@setup_logging.connect
+def _log_with_real_levels(loglevel: int | str | None = None, **_: object) -> None:
+    """The worker's and beat's own lines in the gateway's format, on stdout.
+
+    Celery writes them to stderr, and the platform labels everything there "error": every
+    "Task ... received" looked like a failure (system care plan, 2027-01-01). Connecting
+    this signal replaces Celery's logging setup, so nothing is logged twice. The worker's container
+    configures logging again with the same settings when a task first needs it.
+    """
+    level = loglevel if isinstance(loglevel, str) else logging.getLevelName(loglevel or logging.INFO)
+    configure_logging(
+        level=os.environ.get("AURA_LOG_LEVEL") or level,
+        fmt=(os.environ.get("AURA_LOG_FORMAT") or "json").lower(),
+    )
+    logging.captureWarnings(True)
+
 
 def _seconds(name: str, default: int) -> int:
     raw = os.environ.get(name)

@@ -416,7 +416,7 @@ class Metrics:
             "llm_prompt_tokens", "Prompt size distribution.", ("route",), _TOKEN_BUCKETS
         )
         self.llm_cost_usd_total = self._counter(
-            "llm_cost_usd_total", "Estimated spend.", ("provider", "model")
+            "llm_cost_usd_total", "Estimated spend, per generation and under its own model.", ("provider", "model")
         )
         self.llm_fallbacks_total = self._counter(
             "llm_fallbacks_total", "Failovers between providers.", ("from_provider", "reason")
@@ -1027,10 +1027,9 @@ class Metrics:
 
         if telemetry.provider and telemetry.model:
             labels = {"provider": telemetry.provider, "model": telemetry.model}
-            self.llm_tokens_total.labels(**labels, direction="input").inc(telemetry.prompt_tokens)
-            self.llm_tokens_total.labels(**labels, direction="output").inc(telemetry.completion_tokens)
-            if telemetry.cost_usd:
-                self.llm_cost_usd_total.labels(**labels).inc(telemetry.cost_usd)
+            # Tokens and cost are NOT counted here. A turn's totals cover every generation it made, and
+            # booking them under the model that wrote the answer charged Claude's planning to Groq
+            # (system care plan, 2027-01-01). ``observe_generation`` counts each under its own model.
             if telemetry.ttft_ms is not None:
                 self.llm_ttft.labels(**labels).observe(telemetry.ttft_ms / 1000.0)
         # The assembled prompt's size: ``prompt_tokens`` is turn-wide since KAN-106 (every
@@ -1099,6 +1098,16 @@ class Metrics:
         self.llm_generation_total.labels(
             **labels, outcome=timing.outcome, purpose=purpose
         ).observe(timing.total_ms / 1000.0)
+        # Money and tokens, under the model that used them and whatever the outcome: a stream its reader
+        # left was still paid for. The only place either total is counted.
+        owner = {"provider": timing.provider, "model": timing.model}
+        if timing.prompt_tokens:
+            self.llm_tokens_total.labels(**owner, direction="input").inc(timing.prompt_tokens)
+        if timing.completion_tokens:
+            self.llm_tokens_total.labels(**owner, direction="output").inc(timing.completion_tokens)
+        cost = getattr(timing, "cost_usd", 0.0) or 0.0
+        if cost > 0:
+            self.llm_cost_usd_total.labels(**owner).inc(cost)
         if timing.outcome != "success":
             return
         if timing.ttft_ms is not None:

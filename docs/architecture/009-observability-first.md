@@ -40,7 +40,7 @@ Postgres (full record, retention-bounded) for offline analysis and drift computa
 | --- | --- |
 | Latency | `aura_turn_duration_seconds`, `aura_llm_ttft_seconds`, `aura_stage_duration_seconds{stage}` |
 | Token usage | `aura_llm_tokens_total{direction,provider,model}` |
-| Cost | `aura_llm_cost_usd_total{provider,model}` |
+| Cost (per generation, under the model that made it) | `aura_llm_cost_usd_total{provider,model}` |
 | CPU / memory / GPU | `aura_process_*` + node-exporter; GPU via `aura_gpu_*` when a probe is available |
 | Hallucination rate | `aura_ungrounded_claims_total`, `aura_groundedness_score` |
 | Accuracy | `aura_eval_score{suite,metric}` from scheduled eval runs |
