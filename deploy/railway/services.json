@@ -68,6 +68,24 @@
         "AURA_BEAT_QUEUES": "realtime,learning"
       },
       "_comment": "Exactly one replica: two beats send every task twice (the ADR-074 lock makes the second exit). The schedule file is under /var/lib/aura, not /app as in compose: the image runs as the unprivileged aura user, which cannot write /app (compose runs these as root)."
+    },
+    "aura-care": {
+      "role": "care",
+      "created": false,
+      "rootDirectory": "aura_backend",
+      "builder": "DOCKERFILE",
+      "dockerfilePath": "Dockerfile",
+      "startCommand": "python care_service.py",
+      "healthcheckPath": null,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 5,
+      "preDeployCommand": null,
+      "drainingSeconds": 30,
+      "replicas": 1,
+      "variables": {
+        "AURA_CARE_ENABLED": "true"
+      },
+      "_comment": "NOT CREATED YET: the owner creates it when system care is switched on (ADR-093). Variables of its own: AURA_CARE_RAILWAY_TOKEN (a project token, on this service only), AURA_CARE_GITHUB_REPO, AURA_CARE_GATEWAY_URL. As references: AURA_DATABASE_URL, AURA_DOCUMENT_BACKEND, AURA_ENVIRONMENT. The gateway needs AURA_CARE_ENABLED too. No model key belongs here."
     }
   }
 }

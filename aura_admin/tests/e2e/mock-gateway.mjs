@@ -608,12 +608,43 @@ const COMPANY_CONNECTORS = {
   p0: [{ id: "legacy-db", kind: "postgres", display_name: "Legacy database", endpoint: "", state: "active", identity_mode: "service_account", has_credential: true, registered_at: "", activated_at: "", approval_id: null }],
 };
 
+const CARE_NOW = "2027-01-02T08:00:00+00:00";
+
+function careState() {
+  const fault = (id, severity, title, extra = {}) => ({
+    id, kind: "log", service: "AURA-AI", title, severity, state: "open", count: 20, first_seen_at: "2026-12-30T08:00:00+00:00",
+    last_seen_at: CARE_NOW, samples: [`aura.llm | ${title} | aura_core/llm/router.py in complete`], part: "models.routing",
+    days: { "2026-12-30": 15, "2027-01-02": 5 }, came_back: false, reason: null, decided_by: null, decided_at: null, ...extra,
+  });
+  return {
+    runner: "ok", alerts: false, saves: 0, runs: [],
+    schedule: { job: "analysis_fix", interval_minutes: null, times: ["00:30"], weekdays: [0, 1, 2, 3, 4, 5, 6], timezone: "Africa/Cairo",
+      paused: false, next_runs: ["2027-01-02T22:30:00+00:00"], updated_at: CARE_NOW, updated_by: null },
+    faults: [
+      fault("flt_1", "high", "TimeoutError: the turn failed"),
+      fault("flt_2", "medium", "POST /api/v3/chat answers 500", { kind: "request", part: null, samples: [], came_back: true }),
+    ],
+  };
+}
+
+const CARE_MAP = {
+  commit: "abcdef1", read_at: CARE_NOW, unplaced: ["aura_backend/aura_core/new_thing.py"], unplaced_count: 1,
+  modules: [{
+    key: "models", name: { en: "AI models and cost", ar: "الموديلات والتكلفة" },
+    parts: [
+      { key: "models.routing", name: { en: "Choosing a model", ar: "اختيار الموديل" }, files: 8, changed_at: CARE_NOW, checked_at: null, open_faults: 1 },
+      { key: "models.cache", name: { en: "Saved answers", ar: "الردود المحفوظة" }, files: 5, changed_at: null, checked_at: null, open_faults: 0 },
+    ],
+  }],
+};
+
 const state = {
   toolCaps: {},
   planLimits: {},
   // 2026-12-24: the model picker's price line and hidden models; null follows the server's own settings.
   modelChoices: { input: null, output: null, hidden: [], by: null },
   planLimitWrites: [],
+  care: null,
   clientMinBuilds: {},
   clientMinBuildWrites: [],
   toolCapWrites: [],
@@ -1244,6 +1275,11 @@ const server = http.createServer(async (request, response) => {
   }
   if (method === "GET" && path === "/__test/company-writes") {
     json(response, 200, { writes: state.companies.writes });
+    return;
+  }
+  if (method === "POST" && path === "/__test/reset-care") {
+    state.care = careState();
+    json(response, 200, { ok: true });
     return;
   }
   if (method === "POST" && path === "/__test/reset-approvals") {
@@ -3280,6 +3316,86 @@ const server = http.createServer(async (request, response) => {
     }
     json(response, 200, clientPolicyView());
     return;
+  }
+
+  // System care (ADR-093, aura_core/api/admin_care.py). Runs end on the next read after they start.
+  if (path === "/api/v3/admin/care" || path.startsWith("/api/v3/admin/care/")) {
+    if (!coreGate(response, who, "SuperAdmin")) return;
+    const care = (state.care ??= careState());
+    const where = path.slice("/api/v3/admin/care".length);
+    if (method === "GET" && where === "") {
+      if (care.runs[0]?.state === "queued") {
+        care.runs[0] = { ...care.runs[0], state: "running", started_at: CARE_NOW };
+      } else if (care.runs[0]?.state === "running") {
+        care.runs[0] = { ...care.runs[0], state: "succeeded", finished_at: CARE_NOW,
+          summary: { read: ["logs", "checks", "health"], unread: ["requests"], partial: [], opened: 1, came_back: 0 } };
+      }
+      const open = { critical: 0, high: 0, medium: 0, low: 0 };
+      for (const f of care.faults) if (f.state === "open") open[f.severity] += 1;
+      const current = care.runs.find((r) => r.state === "queued" || r.state === "running") ?? null;
+      json(response, 200, {
+        runner: { state: care.runner, last_seen_at: care.runner === "never" ? null : CARE_NOW, sources: ["logs", "requests", "checks", "health"] },
+        schedule: care.schedule, current, last: care.runs.find((r) => r.finished_at) ?? null, open, alerts_on: care.alerts,
+      });
+      return;
+    }
+    if (method === "GET" && where === "/runs") { json(response, 200, { runs: care.runs }); return; }
+    if (method === "POST" && where === "/runs") {
+      const run = { id: `care_${care.runs.length + 1}`, job: "analysis_fix", trigger: "button", state: "queued", requested_at: CARE_NOW,
+        requested_by: "u-root", started_at: null, finished_at: null, summary: {}, reason: null };
+      care.runs.unshift(run);
+      json(response, 202, { run, created: true });
+      return;
+    }
+    if (where === "/schedule/preview" || where === "/schedule") {
+      const body = await readBody(request);
+      const interval = body.interval_minutes ?? null;
+      const times = body.times ?? [];
+      const weekdays = body.weekdays ?? [];
+      if (!body.timezone || (interval === null ? !times.length || !weekdays.length : interval < 60 || times.length || weekdays.length)) {
+        json(response, 422, { error: "validation_error", message: "a schedule has an interval or a calendar rule, not both" });
+        return;
+      }
+      // Not the gateway's arithmetic: three fixed times, different for an interval, so a test sees the answer change.
+      const next_runs = interval === null
+        ? ["2027-01-03T22:30:00+00:00", "2027-01-04T22:30:00+00:00", "2027-01-05T22:30:00+00:00"]
+        : ["2027-01-02T10:00:00+00:00", "2027-01-05T10:00:00+00:00", "2027-01-08T10:00:00+00:00"];
+      if (where === "/schedule/preview") { json(response, 200, { next_runs }); return; }
+      if (body.expected_updated_at !== care.schedule.updated_at) {
+        json(response, 409, { error: "conflict", message: "the schedule changed meanwhile", details: { reason: "stale" } });
+        return;
+      }
+      care.saves += 1;
+      care.schedule = { ...care.schedule, interval_minutes: interval, times, weekdays, next_runs, updated_by: "u-root",
+        updated_at: `2027-01-02T08:0${care.saves}:00+00:00` };
+      json(response, 200, care.schedule);
+      return;
+    }
+    if (method === "PUT" && where === "/paused") {
+      care.schedule = { ...care.schedule, paused: (await readBody(request)).paused };
+      json(response, 200, care.schedule);
+      return;
+    }
+    if (method === "PUT" && where === "/alerts") {
+      care.alerts = (await readBody(request)).on;
+      json(response, 200, { alerts_on: care.alerts });
+      return;
+    }
+    if (method === "GET" && where === "/faults") {
+      const wanted = new URL(request.url, "http://mock").searchParams.get("state");
+      json(response, 200, { faults: care.faults.filter((f) => !wanted || f.state === wanted) });
+      return;
+    }
+    const decided = where.match(/^\/faults\/([^/]+)\/(set-aside|reopen)$/);
+    if (method === "POST" && decided) {
+      const fault = care.faults.find((f) => f.id === decided[1]);
+      if (!fault) { json(response, 404, { error: "not_found", message: "no such fault" }); return; }
+      const body = decided[2] === "set-aside" ? await readBody(request) : {};
+      Object.assign(fault, { state: decided[2] === "set-aside" ? "set_aside" : "open", reason: body.reason ?? null, decided_at: CARE_NOW });
+      json(response, 200, fault);
+      return;
+    }
+    if (method === "GET" && where === "/map") { json(response, 200, CARE_MAP); return; }
   }
 
   if (method === "GET" && path === "/api/v3/admin/plans/tool-caps") {

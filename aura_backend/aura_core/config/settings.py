@@ -4235,6 +4235,42 @@ class ParallelAgentsSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CareSettings:
+    """System care: AURA looks at its own logs, failed requests, checks and health (ADR-093).
+
+    **Off by default.** ``enabled`` is set on the gateway and on the runner (``care_service.py``), which is a
+    service of its own. The other three are the runner's alone: without one of them it goes on without that source,
+    and the console says which it reads.
+    """
+
+    enabled: bool = False
+    #: A Railway project token. It can also change the project, because Railway has no read-only one; the runner
+    #: sends queries only. Set it on the runner and nowhere else.
+    railway_token: str = field(default="", repr=False)
+    #: ``owner/name`` of the public repository, for the checks on main and the map. No key is used.
+    github_repo: str = ""
+    #: AURA's own public address, for the health look, such as ``https://api.example.com``.
+    gateway_url: str = ""
+
+    def problems(self) -> list[str]:
+        found: list[str] = []
+        if self.github_repo and not re.fullmatch(r"[\w.\-]+/[\w.\-]+", self.github_repo):
+            found.append("AURA_CARE_GITHUB_REPO must be owner/name")
+        if self.gateway_url and not self.gateway_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+            found.append("AURA_CARE_GATEWAY_URL must start with https://")
+        return found
+
+    @classmethod
+    def from_env(cls) -> "CareSettings":
+        return cls(
+            enabled=_bool("CARE_ENABLED", False),
+            railway_token=(_env("CARE_RAILWAY_TOKEN", "") or "").strip(),
+            github_repo=(_env("CARE_GITHUB_REPO", "") or "").strip(),
+            gateway_url=(_env("CARE_GATEWAY_URL", "") or "").strip().rstrip("/"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AuraSettings:
     environment: Environment = Environment.LOCAL
     debug: bool = False
@@ -4280,6 +4316,7 @@ class AuraSettings:
     server_run_turns: ServerRunTurnSettings = field(default_factory=ServerRunTurnSettings)
     approval_hold: ApprovalHoldSettings = field(default_factory=ApprovalHoldSettings)
     parallel_agents: ParallelAgentsSettings = field(default_factory=ParallelAgentsSettings)
+    care: CareSettings = field(default_factory=CareSettings)
 
     @classmethod
     def from_env(cls) -> "AuraSettings":
@@ -4340,6 +4377,7 @@ class AuraSettings:
             server_run_turns=ServerRunTurnSettings.from_env(),
             approval_hold=ApprovalHoldSettings.from_env(),
             parallel_agents=ParallelAgentsSettings.from_env(),
+            care=CareSettings.from_env(),
         )
 
     # -- validation --------------------------------------------------------------------
@@ -4471,6 +4509,7 @@ class AuraSettings:
         problems.extend(self.sandbox.broker_problems())
         problems.extend(self.sandbox.test_account_problems())
         problems.extend(self.parallel_agents.problems())
+        problems.extend(self.care.problems())
         for host in self.tools.http_allowed_hosts:
             if host.strip() == "*":
                 continue  # any public host (ADR-042, amendment 1); the only wildcard there is
