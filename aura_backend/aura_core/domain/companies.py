@@ -4,8 +4,9 @@ A company is a blueprint project with a URL name. Everything Track AP keeps per 
 connectors, twin, blueprints, drift findings, jobs and approvals -- is keyed by the company's
 ``id``, which is also the name in ``/api/v3/blueprint/<company>/...``.
 
-Access is a member list, not a platform role: a person is a member when their *verified* email is
-on it. Membership grants the company's capability (:func:`company_capability`) on that company's
+Access is a member list, not a platform role. A company attached to a team workspace (ADR-094) takes
+that team's people and roles as the list; one that is not attached keeps its own list of *verified*
+emails. Either way membership grants the company's capability (:func:`company_capability`) on that company's
 routes only; nothing else grants it, so a member of one company reaches no other (and a customer
 signed in on the web, whose platform role is capped at ``User``, can still be a member).
 
@@ -23,12 +24,16 @@ from typing import Final
 
 from .ausm import PROJECT_ID_PATTERN
 from .errors import ValidationError
+from .tenancy import WorkspaceRole, is_workspace_id
 
 __all__ = [
     "LEGACY_PROJECT_ID",
+    "AccessChange",
+    "AccessPerson",
     "Company",
     "CompanyMember",
     "CompanyState",
+    "TeamAccess",
     "normalize_email",
     "company_tag",
     "company_capability",
@@ -61,6 +66,21 @@ class CompanyState(str, enum.Enum):
     @property
     def serves(self) -> bool:
         return self is not CompanyState.DISABLED
+
+
+class TeamAccess(str, enum.Enum):
+    """Who in the attached team may use the company's agents and tools (ADR-094)."""
+
+    #: The team's Owner and Admins. What a company is attached with unless the operator says otherwise.
+    ADMINS = "admins"
+    #: Every member of the team.
+    EVERYONE = "everyone"
+
+    def __str__(self) -> str:
+        return self.value
+
+    def allows(self, role: WorkspaceRole) -> bool:
+        return self is TeamAccess.EVERYONE or role in (WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
 
 
 def validate_company_id(company_id: str) -> str:
@@ -128,10 +148,19 @@ class Company:
     state: CompanyState
     created_by: str
     created_at: str  # ISO-8601 UTC
+    #: The team workspace this company belongs to (ADR-094), or ``None`` while it keeps its own
+    #: email list. An id whose team is gone opens the company to nobody: it never falls back to the list.
+    workspace_id: str | None = None
+    team_access: TeamAccess = TeamAccess.ADMINS
 
     def __post_init__(self) -> None:
         if self.id != LEGACY_PROJECT_ID:
             validate_company_id(self.id)
+        if self.workspace_id is not None:
+            if self.id == LEGACY_PROJECT_ID:
+                raise ValidationError("the original connected system cannot belong to a team")
+            if not is_workspace_id(self.workspace_id):
+                raise ValidationError("a workspace id is 32 lowercase hex characters", details={"field": "workspace_id"})
         if not self.name.strip() or len(self.name) > 120:
             raise ValidationError("a company name is 1-120 characters", details={"field": "name"})
         if not self.created_by.strip() or len(self.created_by) > 256:
@@ -160,3 +189,37 @@ class CompanyMember:
     def __post_init__(self) -> None:
         if self.email != normalize_email(self.email):
             raise ValidationError("a member's email is stored lower-cased", details={"field": "email"})
+
+
+@dataclass(frozen=True, slots=True)
+class AccessPerson:
+    """One person in an :class:`AccessChange`. ``email`` is ``None`` for a team member who joined
+    before memberships recorded one; ``role`` is ``None`` for someone who is only on the email list."""
+
+    email: str | None
+    role: WorkspaceRole | None = None
+    user_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AccessChange:
+    """Who keeps, loses and gains a company when its team (or who in it may use it) changes.
+
+    An operator is shown this before the change, and the change carries :attr:`digest` back: when the
+    people moved in between, the digests differ and nothing is changed, so nobody gains or loses access
+    without an operator having seen it."""
+
+    company_id: str
+    workspace_id: str | None
+    access: TeamAccess
+    keeps: tuple[AccessPerson, ...] = ()
+    loses: tuple[AccessPerson, ...] = ()
+    gains: tuple[AccessPerson, ...] = ()
+
+    @property
+    def digest(self) -> str:
+        lines = [self.company_id, self.workspace_id or "-", str(self.access)]
+        for name, people in (("keeps", self.keeps), ("loses", self.loses), ("gains", self.gains)):
+            lines.extend(sorted(f"{name} {p.email or '-'} {p.user_id or '-'} {p.role.value if p.role else '-'}"
+                                for p in people))
+        return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()

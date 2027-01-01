@@ -142,10 +142,12 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_connectors", ERASE_RETAINED,
        "project-scoped (project_id), platform data; registered_by is an operator subject"),
     _t("aura_adaptation_companies", ERASE_RETAINED,
-       "platform data: a named blueprint project; created_by is an operator subject"),
+       "platform data: a named blueprint project, and the id of the team it belongs to (ADR-094); "
+       "created_by is an operator subject"),
     _t("aura_adaptation_company_members", ERASE_RETAINED,
        "operator-managed access list: the email is one a Super Admin typed, not tied to the person's "
-       "account, and is removed by a Super Admin; added_by is an operator subject"),
+       "account, and is removed by a Super Admin; kept but unused while the company belongs to a team "
+       "(ADR-094); added_by is an operator subject"),
     _t("aura_prompt_pins", ERASE_RETAINED, "operator prompt rollback pins; pinned_by is an operator"),
     _t("aura_approvals", ERASE_RETAINED, "operator approval ledger; decided_by is an operator"),
     _t("aura_control_changes", ERASE_RETAINED, "control-plane change log; actor is an operator"),

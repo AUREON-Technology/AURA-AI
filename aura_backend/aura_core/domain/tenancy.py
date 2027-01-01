@@ -36,6 +36,7 @@ __all__ = [
     "Membership",
     "Invite",
     "WorkspaceContext",
+    "TeamSummary",
     "INVITE_TTL",
     "MAX_WORKSPACE_NAME",
     "INVITE_TOKEN_PREFIX",
@@ -112,6 +113,15 @@ class WorkspaceContext:
     workspace_id: str
     kind: WorkspaceKind
     role: WorkspaceRole
+
+
+@dataclass(frozen=True, slots=True)
+class TeamSummary:
+    """One team in the operator's list: who owns it and how many people are in it, never what it holds."""
+
+    workspace: Workspace
+    owner_email: str | None
+    members: int
 
 
 def new_workspace_id() -> str:

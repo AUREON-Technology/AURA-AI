@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Sequence
 
 from ..domain.errors import ConflictError, NotFoundError
-from ..domain.tenancy import Invite, Membership, Workspace, WorkspaceKind, WorkspaceRole
+from ..domain.tenancy import Invite, Membership, TeamSummary, Workspace, WorkspaceKind, WorkspaceRole
 
 __all__ = ["InMemoryTenancyStore"]
 
@@ -45,6 +45,25 @@ class InMemoryTenancyStore:
 
     async def personal_workspace(self, user_id: str) -> Workspace | None:
         return self._personal(user_id)
+
+    async def list_teams(self, limit: int, after: str | None = None, search: str = "") -> list[TeamSummary]:
+        rows = []
+        for ws in self._workspaces.values():
+            if ws.kind is not WorkspaceKind.TEAM:
+                continue
+            members = [m for (ws_id, _), m in self._members.items() if ws_id == ws.id]
+            owner = next((m.email for m in members if m.role is WorkspaceRole.OWNER), None)
+            rows.append(TeamSummary(ws, owner, len(members)))
+        rows.sort(key=lambda row: (row.workspace.created_at, row.workspace.id), reverse=True)
+        if after is not None:
+            last = self._workspaces.get(after)
+            if last is None:
+                return []
+            rows = [r for r in rows if (r.workspace.created_at, r.workspace.id) < (last.created_at, last.id)]
+        wanted = search.strip().lower()
+        if wanted:
+            rows = [r for r in rows if wanted in r.workspace.name.lower() or wanted in (r.owner_email or "").lower()]
+        return rows[:limit]
 
     async def delete_workspace(self, workspace_id: str) -> None:
         async with self._lock:

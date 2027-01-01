@@ -1284,7 +1284,10 @@ class Container:
             from .adapters.memory_companies import InMemoryCompanyStore
 
             self.company_store = InMemoryCompanyStore()
-        self.companies = CompanyRegistry(store=self.company_store, clock=self.clock, audit=self.audit)
+        self.companies = CompanyRegistry(store=self.company_store, clock=self.clock, audit=self.audit,
+                                         teams=self.tenancy.store)
+        # ADR-094: deleting a team switches its connected system off first.
+        self.tenancy.releasing = self.companies.team_deleting
         self.runtimes = ProjectRuntimes(
             build=self._build_project_runtime, companies=self.companies,
             default_company=lambda: self.settings.adaptation.default_company,

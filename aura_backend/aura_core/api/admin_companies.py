@@ -4,7 +4,9 @@ A company is a named blueprint project. These routes create and switch off compa
 may use each one; the company's own connectors, twin and blueprints are managed under
 ``/api/v3/admin/blueprint/<company>/...`` (``admin_adaptation.py``).
 
-Every route needs the Super Admin role. A member is a verified email: adding one grants nothing by
+Every route needs the Super Admin role. A company attached to a team (ADR-094, ``admin_teams.py``)
+takes its people from the team, and its member list here is kept but counts for nothing until it is
+detached. For any other company a member is a verified email: adding one grants nothing by
 itself -- the person must sign in, and the company routes then match their *verified* address
 (``CompanyRegistry.access``).
 """
@@ -28,6 +30,9 @@ def _company(company: Company, blueprint: dict[str, Any] | None = None) -> dict[
         "capability": company_capability(company.id),
         "created_by": company.created_by,
         "created_at": company.created_at,
+        # The team it belongs to and who in it may use it (ADR-094); ``None`` while it keeps its own list.
+        "workspace_id": company.workspace_id,
+        "team_access": str(company.team_access) if company.workspace_id is not None else None,
         # What this process serves for the company: ``state`` (active, core_only, degraded,
         # disabled), and ``version`` and ``digest`` when active. ``None`` until it is first used.
         "blueprint": blueprint,
@@ -77,6 +82,8 @@ def register_company_ops(
         capability: str
         created_by: str
         created_at: str
+        workspace_id: str | None = None
+        team_access: str | None = None
         blueprint: dict[str, Any] | None = None
 
     class CompanyReply(BaseModel):
@@ -167,7 +174,8 @@ def register_company_ops(
 
     @router.put("/admin/companies/{slug}/members/{email}", dependencies=list(idempotent), response_model=MemberAddedReply)
     async def add_member(slug: str, email: str, caller=Depends(principal)) -> JSONResponse:
-        """Add a member by email. Idempotent: adding someone who already is one answers 200."""
+        """Add a member by email. Idempotent: adding someone who already is one answers 200. 409 for a
+        company attached to a team: its people are the team's, and are invited there."""
         require_super_admin(caller)
         member, added = await companies().add_member(slug, email, by=actor(caller))
         return JSONResponse(status_code=201 if added else 200, content={"member": _member(member), "added": added})

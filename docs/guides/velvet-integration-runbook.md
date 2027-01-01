@@ -411,6 +411,20 @@ curl -H "$ADMIN" "$C/connectors"
 
 ### 10.2 Members: who may ask
 
+**A company attached to a team (ADR-094) does not use the list below.** Its people are the team's: the Owner and Admins, or
+everyone, as chosen when it was attached. Add and remove people in the team. `PUT .../members/<email>` then answers `409`, and a
+Super Admin gets in only as a member of the team. To attach it, read who keeps, loses and gains access, then send back `seen`:
+
+```bash
+curl -H "$ADMIN" "$AURA/admin/teams?search=velvet"                           # the team's workspace_id
+curl -H "$ADMIN" "$AURA/admin/companies/velvet/team/preview?workspace_id=$WS&access=admins"
+curl -X PUT "$AURA/admin/companies/velvet/team" -H "$ADMIN" -H "Content-Type: application/json" \
+  -d "{\"workspace_id\": \"$WS\", \"access\": \"admins\", \"seen\": \"$SEEN\"}"
+```
+
+To go back, read the preview without `workspace_id` and send `DELETE .../team?seen=$SEEN`. Everything below is for a company
+that belongs to no team.
+
 Membership, not a platform role, decides who may use a company's agents and tools. Add a person by the
 email of their verified Google account (lower-cased; matched the way the email role lists are, never by
 user id). They do not need a platform role beyond `User`.

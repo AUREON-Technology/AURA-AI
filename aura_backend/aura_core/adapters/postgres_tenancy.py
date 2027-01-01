@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from ..domain.errors import ConflictError, NotFoundError
-from ..domain.tenancy import Invite, Membership, Workspace, WorkspaceKind, WorkspaceRole
+from ..domain.tenancy import Invite, Membership, TeamSummary, Workspace, WorkspaceKind, WorkspaceRole
 from .postgres_app_users import ensure_user_id
 from .postgres_store import PostgresPool
 
@@ -100,6 +100,25 @@ class PostgresTenancyStore:
                 f"SELECT {_WS} FROM aura_workspaces WHERE personal_owner = $1", user_id
             )
         return _workspace(row) if row else None
+
+    async def list_teams(self, limit: int, after: str | None = None, search: str = "") -> list[TeamSummary]:
+        # A literal part of the name or address: what LIKE would read as a wildcard is escaped.
+        wanted = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pool = await self._conn()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT w.id, w.kind, w.name, w.created_by, w.created_at, o.email AS owner_email, "
+                "(SELECT count(*) FROM aura_workspace_members m WHERE m.workspace_id = w.id) AS members "
+                "FROM aura_workspaces w "
+                "LEFT JOIN aura_workspace_members o ON o.workspace_id = w.id AND o.role = 'owner' "
+                "WHERE w.kind = 'team' "
+                "AND ($2::text IS NULL OR (w.created_at, w.id) < "
+                "(SELECT l.created_at, l.id FROM aura_workspaces l WHERE l.id = $2)) "
+                "AND ($3 = '' OR w.name ILIKE '%' || $3 || '%' OR o.email ILIKE '%' || $3 || '%') "
+                "ORDER BY w.created_at DESC, w.id DESC LIMIT $1",
+                limit, after, wanted,
+            )
+        return [TeamSummary(_workspace(r), r["owner_email"], r["members"]) for r in rows]
 
     async def delete_workspace(self, workspace_id: str) -> None:
         pool = await self._conn()

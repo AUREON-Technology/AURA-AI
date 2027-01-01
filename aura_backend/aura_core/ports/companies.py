@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol, Sequence, runtime_checkable
 
-from ..domain.companies import Company, CompanyMember
+from ..domain.companies import Company, CompanyMember, TeamAccess
 
 __all__ = ["CompanyStore"]
 
@@ -18,7 +18,17 @@ class CompanyStore(Protocol):
     """Companies and who may use them. Holds no secrets."""
 
     async def put(self, company: Company) -> None:
-        """Create or update (by ``id``). Members are untouched."""
+        """Create or update (by ``id``). Members are untouched, and on an update so is the team the
+        company belongs to: only :meth:`set_team` changes that, so a rename never undoes an attach."""
+        ...
+
+    async def set_team(self, company_id: str, workspace_id: str | None, access: TeamAccess) -> None:
+        """Attach the company to a team, change who in it may use the company, or (``None``) detach it.
+        ``NotFoundError`` for an unknown company; ``ConflictError`` when the team already has another."""
+        ...
+
+    async def for_workspace(self, workspace_id: str) -> Company | None:
+        """The company attached to a team. A team has at most one."""
         ...
 
     async def get(self, company_id: str) -> Company | None: ...

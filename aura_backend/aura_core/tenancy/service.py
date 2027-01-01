@@ -88,6 +88,10 @@ class TenancyService:
     #: still exists, so a live store subscription's warning can be emailed (FR-031). Returns detail for
     #: the delete's audit record. A failure stops the delete. Unset: no billing.
     deleting: Any = None
+    #: ``async (workspace_id, actor) -> None``: told first when a team is being deleted, so its
+    #: connected system is switched off (``CompanyRegistry.team_deleting``, ADR-094). A failure stops
+    #: the delete with nothing erased yet. Unset: no adaptation layer.
+    releasing: Any = None
 
     async def _tell_member_removed(self, workspace_id: str, user_id: str) -> None:
         if self.member_removed is None:
@@ -304,6 +308,8 @@ class TenancyService:
     async def delete_team(self, actor: str, workspace_id: str) -> None:
         _ws, mine = await self._team(actor, workspace_id)
         self._require(mine.role, "delete")
+        if self.releasing is not None:
+            await self.releasing(workspace_id, actor)
         if self.erase_knowledge is not None:
             # Before the row goes: once the team is gone nobody can reach -- or delete -- what was
             # shared under its scope. A failure stops the delete, so a retry can finish (F10).

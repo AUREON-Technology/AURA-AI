@@ -234,10 +234,15 @@ class Principal:
         # membership was checked, and only on a copy (:meth:`for_company`); ``None`` everywhere else.
         self.project_id: str | None = None
 
-    def for_company(self, project_id: str, capability: str) -> "Principal":
+    def for_company(self, project_id: str, capability: str, workspace: WorkspaceContext | None = None) -> "Principal":
         """A copy of this caller acting for one company, holding that company's capability. The
-        original is untouched, so nothing the company route grants outlives the request."""
+        original is untouched, so nothing the company route grants outlives the request.
+
+        ``workspace`` is the team the company belongs to (ADR-094). The copy then acts in that team,
+        whatever workspace the request named: the team's documents and plan, no private memory."""
         scoped = copy.copy(self)
+        if workspace is not None:
+            scoped.workspace = workspace
         scoped.capabilities = (*self.capabilities, capability)
         scoped.project_id = project_id
         return scoped
@@ -1506,10 +1511,10 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         registry = getattr(container, "companies", None)
         if registry is None or caller.is_service:
             raise NotFoundError("company not found")
-        found = await registry.access(company, email=caller.email, email_verified=caller.email_verified,
-                                      super_admin=caller.is_super_admin)
-        runtime = await container.runtimes.get(found.id)
-        return caller.for_company(found.id, found.capability), runtime
+        found = await registry.access(company, user_id=caller.user_id.value, email=caller.email,
+                                      email_verified=caller.email_verified, super_admin=caller.is_super_admin)
+        runtime = await container.runtimes.get(found.company.id)
+        return caller.for_company(found.company.id, found.company.capability, found.workspace), runtime
 
     def company_agent(runtime: Any, requested: str | None) -> str:
         """The registered id of one of the company's agents. The short name (``project``) works;
@@ -3654,6 +3659,19 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
     from .admin_companies import register_company_ops
 
     register_company_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        JSONResponse=JSONResponse,
+        Query=Query,
+    )
+
+    from .admin_teams import register_team_ops
+
+    register_team_ops(
         router,
         container,
         principal=principal,
