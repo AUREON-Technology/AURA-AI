@@ -18,7 +18,7 @@ function sidebar(page: Page) {
   return page.getByRole("navigation", { name: "Sections" });
 }
 
-test("a Super Admin's sidebar has the eight sections, in order", async ({ page }) => {
+test("a Super Admin's sidebar has the nine sections, in order", async ({ page }) => {
   await signIn(page, "SuperAdmin mock login");
   const names = await sidebar(page).getByRole("link").allTextContents();
   expect(names.map((name) => name.replace(/\d.*$/, "").trim())).toEqual([
@@ -28,13 +28,14 @@ test("a Super Admin's sidebar has the eight sections, in order", async ({ page }
     "Project Factory",
     "People and billing",
     "Approvals",
+    "System care",
     "History",
     "Platform",
   ]);
   await expect(sidebar(page).getByRole("link", { name: "Health" })).toHaveAttribute("aria-current", "page");
 });
 
-test("an Admin has every section but Platform, and only the tabs they may open", async ({ page }) => {
+test("an Admin has every section but System care and Platform, and only the tabs they may open", async ({ page }) => {
   await signIn(page, "Developer mock login");
   await expect(sidebar(page).getByRole("link")).toHaveCount(6);
   await expect(sidebar(page).getByRole("link", { name: "Platform" })).toHaveCount(0);

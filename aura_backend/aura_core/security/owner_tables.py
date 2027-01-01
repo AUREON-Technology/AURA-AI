@@ -161,6 +161,8 @@ OWNER_TABLES: dict[str, OwnerTable] = {t.table: t for t in (
     _t("aura_plan_limits", ERASE_RETAINED, _OPERATOR),
     _t("aura_client_min_builds", ERASE_RETAINED, _OPERATOR),
     _t("aura_model_choice_policy", ERASE_RETAINED, _OPERATOR),
+    _t("aura_care_schedules", ERASE_RETAINED, _OPERATOR),
+    _t("aura_care_faults", ERASE_RETAINED, _OPERATOR),
     _t("aura_corpus_revisions", ERASE_RETAINED,
        "one integer revision counter per owner key, read by workers to refresh their lexical "
        "shards; it holds no content, and erasing documents advances it so every worker drops the index"),
@@ -241,6 +243,7 @@ _EXPORT.update({
         "aura_control_step_up", "aura_price_versions", "aura_sales", "aura_service_keys",
         "aura_store_bindings", "aura_workspace_discounts", "aura_billing_contacts",
         "aura_workspace_entitlements", "aura_plan_tool_caps", "aura_plan_limits", "aura_client_min_builds",
+        "aura_care_schedules", "aura_care_faults",
         "aura_model_choice_policy", "aura_corpus_revisions",
     )
 })

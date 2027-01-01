@@ -39,6 +39,10 @@ _COPY: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("AURA", "You have a reminder. Open Tasks to see it."),
         "ar": ("AURA", "عندك تذكير. افتح المهام عشان تشوفه."),
     },
+    "care_critical": {
+        "en": ("AURA", "System care found a critical fault. Open the console to see it."),
+        "ar": ("AURA", "العناية بالنظام لقت عطل خطير. افتح لوحة التحكم عشان تشوفه."),
+    },
     "chat_reply": {
         "en": ("AURA", "You have a new reply."),
         "ar": ("AURA", "عندك رد جديد."),

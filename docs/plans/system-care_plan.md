@@ -72,6 +72,54 @@ Recorded 2027-01-01.
   because the numbers before it were booked differently. The hourly model check
   (`AURA_MODEL_MONITOR_ENABLED`) is a live setting and stays the owner's.
 
+## Stage 2: watch only
+
+Decisions and reasons: [ADR-093](../architecture/093-system-care-looks-only.md).
+
+### Backend
+
+- `aura_core/care/`: `words` and `cleaner` (what a stored line may hold), `findings` (grouping and seriousness),
+  `parts` (the map), `service` (the console's side, phone alerts), `runner` (the look, the schedule, the alarm).
+- `aura_core/ports/care.py`, `adapters/care_store.py`, `adapters/postgres_care_store.py`, `adapters/care_sources.py`
+  (Railway's logs and failed requests, GitHub's checks and file list, `/health/ready`).
+- `care_service.py`: the process. `api/admin_care.py`: the routes.
+- Migration 0074: `aura_care_schedules`, `aura_care_runs`, `aura_care_faults`, `aura_care_state`. Additive.
+
+### Settings (all empty or off)
+
+| Setting | On | What it is |
+| --- | --- | --- |
+| `AURA_CARE_ENABLED` | gateway and runner | switches it on |
+| `AURA_CARE_RAILWAY_TOKEN` | runner only | a project token, for the logs and the failed requests |
+| `AURA_CARE_GITHUB_REPO` | runner | `owner/name`, for the checks and the map |
+| `AURA_CARE_GATEWAY_URL` | runner | AURA's public address, for the health look and the alarm |
+
+### Contract (`/api/v3/admin/care`, SuperAdmin only, new routes only)
+
+`GET ""`, `PUT /schedule`, `POST /schedule/preview`, `PUT /paused`, `GET|POST /runs`, `GET /faults`,
+`POST /faults/{id}/set-aside`, `POST /faults/{id}/reopen`, `GET /map`, `PUT /alerts`. A schedule is
+`interval_minutes`, or `times` and `weekdays` (0 is Monday), in `timezone`. Editing one that changed meanwhile
+answers 409.
+
+### Console
+
+System care, for a SuperAdmin: Runs (button, schedule, history, phone alerts), Faults, Map. English and Egyptian
+Arabic. The Upgrade & Improve card says that it comes later.
+
+### Switching it on (the owner's, after both drafts are live)
+
+1. Create the service `aura-care` as `deploy/railway/services.json` records it, and set its variables.
+2. Set `AURA_CARE_ENABLED=true` on the gateway.
+3. Console, System care: the line about the service goes away. Press **Analysis & Fix now**.
+4. Expect: the run ends as Finished and names what it could not read, if anything. Faults lists what is failing, and
+   no line of it holds a name, an address or a number.
+5. Edit schedule: Hour, Day, Week and Custom each show their next runs. Save one and see it on the card.
+6. Press **Leave it** on one fault, find it under Set aside, and open it again.
+7. Switch the console to Arabic and repeat step 5.
+8. Sign in as an Admin: System care is not in the menu, and its address shows one line.
+
+To stop it: pause the schedule, or remove the service. Nothing else depends on it.
+
 ## Rollout
 
 1. Draft 1 (stage 1), then draft 2 (stage 2). Each deploys by itself when the owner merges it.
@@ -82,5 +130,8 @@ Recorded 2027-01-01.
 
 - `pytest` in `aura_backend`, the legacy suite, `tests/architecture`.
 - Stage 1: `tests/unit/test_model_money_by_model.py`, `tests/unit/test_log_levels.py`.
+- Stage 2: `tests/unit/test_care_*.py`, `tests/architecture/test_care_stays_apart.py`,
+  `tests/load/test_care_postgres.py` (a real Postgres), and in `aura_admin` `tests/unit/care-schedule.spec.ts` and
+  `tests/e2e/care.spec.ts`.
 - After stage 1 is live: the day's per-model cost in `/metrics` against each provider's own bill, and the count
   of lines labelled error per service before and after.

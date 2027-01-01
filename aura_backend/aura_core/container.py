@@ -40,6 +40,7 @@ from .adapters.runtime import (
     SystemClock,
 )
 from .cag import CagEngine
+from .care.service import CareAlerts, CareService
 from .config.settings import (
     vector_payload_content_enabled,
     DATA_ENCRYPTION_KEYS_ENV,
@@ -367,6 +368,10 @@ class Container:
         self.advisory_store = self._build_advisory_store()
         self.push_notifier = self._build_push_notifier()
         self.task_reminders = self._build_task_reminders()
+        #: System care (ADR-093): the console's side. What looks is a process of its own (care_service.py).
+        self.care_store = self._build_care_store()
+        self.care = CareService(self.care_store, self.clock, enabled=settings.care.enabled)
+        self.care_alerts = CareAlerts(self.care_store, self.push_notifier, self.clock) if settings.care.enabled else None
         #: Alerts being sent, held so none is collected mid-flight.
         self._alert_tasks: set[asyncio.Task] = set()
         self.prompt_pins = self._build_prompt_pins()
@@ -2727,6 +2732,16 @@ class Container:
 
         store = PostgresTaskReminderStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
         return TaskReminders(store, self.inbox, self.push_notifier, self.clock)
+
+    def _build_care_store(self) -> Any:
+        """Postgres where the deployment has one (migration 0074), else in memory."""
+        if self.settings.infrastructure.document_backend == "postgres":
+            from .adapters.postgres_care_store import PostgresCareStore
+
+            return PostgresCareStore(self.settings.infrastructure.database_url, pool=self._postgres_pool())
+        from .adapters.care_store import InMemoryCareStore
+
+        return InMemoryCareStore()
 
     def _build_push_notifier(self) -> Any:
         """Push notifications (ADR-060). Tokens are stored whenever the app registers one; a sender

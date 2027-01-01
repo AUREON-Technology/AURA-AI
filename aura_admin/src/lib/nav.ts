@@ -1,4 +1,4 @@
-import { Boxes, Factory, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Boxes, Factory, HeartPulse, Library, ScrollText, Settings, ShieldCheck, Users, Wrench, type LucideIcon } from "lucide-react";
 
 import type { MessageKey } from "@/lib/i18n";
 
@@ -105,6 +105,19 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: ShieldCheck,
     paths: ["/approvals", "/approvals/"],
     badge: "pendingApprovals",
+  },
+  {
+    // System care (ADR-093): every /admin/care route needs Super Admin.
+    href: "/care",
+    label: "nav.care",
+    icon: Wrench,
+    superAdminOnly: true,
+    paths: ["/care", "/care/"],
+    tabs: [
+      { href: "/care", label: "nav.careRuns", exact: true },
+      { href: "/care/faults", label: "nav.careFaults" },
+      { href: "/care/map", label: "nav.careMap" },
+    ],
   },
   { href: "/history", label: "nav.history", icon: ScrollText, paths: ["/history", "/history/"] },
   {

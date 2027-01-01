@@ -694,3 +694,89 @@ export type UserPlans = {
   workspaces: UserWorkspacePlan[];
   plans: PlanSummary[];
 };
+
+// System care (aura_core/api/admin_care.py, ADR-093): Super Admin only.
+
+export type CareSeverity = "critical" | "high" | "medium" | "low";
+
+export type CareSchedule = {
+  job: string;
+  /** Minutes between runs, or null when it runs at `times` on `weekdays`. */
+  interval_minutes: number | null;
+  times: string[];
+  /** 0 is Monday. */
+  weekdays: number[];
+  timezone: string;
+  paused: boolean;
+  next_runs: string[];
+  updated_at: string;
+  updated_by: string | null;
+};
+
+export type CareRun = {
+  id: string;
+  job: string;
+  trigger: "schedule" | "button";
+  state: "queued" | "running" | "succeeded" | "failed";
+  requested_at: string;
+  requested_by: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  summary: {
+    read?: string[];
+    unread?: string[];
+    partial?: string[];
+    opened?: number;
+    came_back?: number;
+    gone?: number;
+    open?: Record<CareSeverity, number>;
+  };
+  reason: string | null;
+};
+
+export type CareOverview = {
+  runner: { state: "off" | "never" | "quiet" | "ok"; last_seen_at: string | null; sources: string[] };
+  schedule: CareSchedule;
+  current: CareRun | null;
+  last: CareRun | null;
+  open: Record<CareSeverity, number>;
+  alerts_on: boolean;
+};
+
+export type CareFault = {
+  id: string;
+  kind: "log" | "request" | "check" | "health";
+  service: string;
+  title: string;
+  severity: CareSeverity;
+  state: "open" | "set_aside" | "gone";
+  count: number;
+  first_seen_at: string;
+  last_seen_at: string;
+  samples: string[];
+  part: string | null;
+  days: Record<string, number>;
+  came_back: boolean;
+  reason: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+};
+
+export type CareMap = {
+  commit: string | null;
+  read_at: string | null;
+  unplaced: string[];
+  unplaced_count: number;
+  modules: {
+    key: string;
+    name: { en: string; ar: string };
+    parts: {
+      key: string;
+      name: { en: string; ar: string };
+      files: number | null;
+      changed_at: string | null;
+      checked_at: string | null;
+      open_faults: number;
+    }[];
+  }[];
+};

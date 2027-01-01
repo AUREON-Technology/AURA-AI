@@ -3741,6 +3741,21 @@ def build_router(container: Any, *, authenticator: Any, rate_limiter: Any = None
         JSONResponse=JSONResponse,
     )
 
+    from .admin_care import register_care_ops
+
+    register_care_ops(
+        router,
+        container,
+        principal=principal,
+        require_super_admin=require_super_admin,
+        audit_admin=audit_admin,
+        idempotent=idempotent,
+        Depends=Depends,
+        Query=Query,
+        Request=Request,
+        Response=Response,
+    )
+
     from .client_updates import register_client_update_ops
 
     # 2026-12-21: the lowest installed app build served per platform (public read, console edit).
@@ -4120,10 +4135,14 @@ def build_app(
         reminders = getattr(container, "task_reminders", None)
         if reminders is not None:
             app.state.reminder_ticker = asyncio.create_task(reminders.run(), name="task-reminders")
+        # System care's phone alerts (ADR-093) go out from the gateway: it holds the key that sends them.
+        care_alerts = getattr(container, "care_alerts", None)
+        if care_alerts is not None:
+            app.state.care_alert_ticker = asyncio.create_task(care_alerts.run(), name="care-alerts")
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
-        for name in ("schedule_ticker", "reminder_ticker"):
+        for name in ("schedule_ticker", "reminder_ticker", "care_alert_ticker"):
             ticker = getattr(app.state, name, None)
             if ticker is not None:
                 ticker.cancel()

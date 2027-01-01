@@ -275,6 +275,19 @@ class PushNotifier:
         except Exception:  # noqa: BLE001
             return 0
 
+    async def notify_care_critical(self, user_id: str, *, fault_id: str, language: str | None = None) -> int:
+        """Push to a SuperAdmin who asked for it that system care found a critical fault (ADR-093). Generic words:
+        the fault is in the console. It has no notification kind of its own, so quiet hours do not hold it back:
+        the person switched on exactly this in the console. Never raises."""
+        if self._sender is None:
+            return 0
+        try:
+            title, body = push_text("care_critical", await self._language_for(user_id, language))
+            return await self._deliver(user_id, PushMessage(
+                title=title, body=body, collapse_key=f"care-{fault_id}", data={"type": "care_critical"}))
+        except Exception:  # noqa: BLE001
+            return 0
+
     async def notify_chat_reply(self, user_id: str, *, session_id: str, link_id: str = "",
                                 language: str | None = None) -> int:
         """Push that the assistant answered in a phone-linked IDE session -- generic words only, at most
