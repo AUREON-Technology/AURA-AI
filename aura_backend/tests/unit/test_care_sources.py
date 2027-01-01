@@ -143,12 +143,14 @@ def github(answer) -> httpx.MockTransport:
 class TestGitHub:
     async def test_the_newest_run_of_each_check_decides(self) -> None:
         def run(name: str, conclusion: str) -> dict:
-            return {"path": f".github/workflows/{name}.yml", "conclusion": conclusion, "display_title": "Mona's fix"}
+            return {"path": f".github/workflows/{name}.yml", "conclusion": conclusion, "display_title": "Mona's fix",
+                    "run_started_at": "2027-01-01T02:10:00Z"}
 
         runs = [run("backend-ci", "failure"), run("client-ci", "success"), run("client-ci", "failure"),
                 run("admin-ci", "cancelled"), run("backend-ci", "success")]
         found = (await GitHubChecks("o/r", transport=github({"workflow_runs": runs})).read(SINCE, END)).observations
-        assert [(o.text, o.at) for o in found] == [("the check backend-ci fails on main", END)]
+        assert [(o.text, o.at, o.ran_at) for o in found] == [
+            ("the check backend-ci fails on main", END, datetime(2027, 1, 1, 2, 10, tzinfo=timezone.utc))]
 
     async def test_the_files_of_a_commit(self) -> None:
         tree = {"tree": [{"path": "a.py", "type": "blob", "sha": "1"}, {"path": "b", "type": "tree", "sha": "2"}]}

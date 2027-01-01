@@ -162,3 +162,23 @@ class CareStoreCases:
         assert [r.id for r in await store.runs(limit=5)] == [waiting.id]
         (fault,) = await store.faults(state=None, limit=5)
         assert (fault.samples, fault.title) == ((), "it failed")
+
+    async def test_a_fault_that_comes_on_three_days_rises_one_step(self, store) -> None:
+        async def on(day: int, severity: str, print_: str) -> str:
+            at = NOW + timedelta(days=day)
+            await store.record_faults([a_fault(print_, at=at, severity=severity)], at)
+            return next(f.severity for f in await store.faults(state=None, limit=9) if f.fingerprint == print_)
+
+        assert [await on(d, Severity.LOW, "a") for d in (0, 0, 1, 2, 3, 4)] == ["low"] * 3 + ["medium"] * 3
+        assert [await on(d, Severity.MEDIUM, "b") for d in (0, 1, 2, 3)] == ["medium"] * 2 + ["high"] * 2
+        assert [await on(d, Severity.HIGH, "c") for d in (0, 1, 2, 3)] == ["high"] * 4
+
+    async def test_rows_of_old_rules_go_and_decisions_stay(self, store) -> None:
+        await store.record_faults([a_fault("old"), a_fault("kept"), a_fault("aside")], NOW)
+        aside = next(f for f in await store.faults(state=None, limit=9) if f.fingerprint == "aside")
+        await store.decide_fault(aside.id, state=FaultState.SET_ASIDE, by="root", reason=None, now=NOW)
+        assert await store.retire_others(FaultKind.REQUEST, [], NOW) == 0
+        assert await store.retire_others(FaultKind.LOG, ["kept"], NOW) == 1
+        assert {f.fingerprint: f.state for f in await store.faults(state=None, limit=9)} == {
+            "old": "gone", "kept": "open", "aside": "set_aside"}
+        assert await store.retire_others(FaultKind.LOG, [], NOW) == 1

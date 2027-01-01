@@ -623,7 +623,15 @@ function careState() {
     faults: [
       fault("flt_1", "high", "TimeoutError: the turn failed"),
       fault("flt_2", "medium", "POST /api/v3/chat answers 500", { kind: "request", part: null, samples: [], came_back: true }),
+      fault("flt_3", "medium", "the check assurance-nightly fails on main", { kind: "check", service: "GitHub", part: null, samples: [],
+        ran_at: CARE_NOW, name: { en: "GitHub check fails: assurance-nightly", ar: "اختبار على GitHub بيفشل: assurance-nightly" },
+        meaning: { en: "Its AI answers come from a small test model, not from your live ones.", ar: "إجاباته بتيجي من موديل تجربة صغير، مش من الموديلات الشغّالة عندك." } }),
     ],
+    notes: [["page-closed", "AURA-Admin", 10], ["page-closed", "AURA-Web", 3], ["relay-off", "aura-worker", 287]].map(([key, service, count]) => ({
+      key, service, count, name: { en: key === "relay-off" ? "The link to paired computers is off in a background job" : "A browser closed a page early",
+        ar: key === "relay-off" ? "الربط بالكمبيوترات مقفول في خدمة خلفية" : "متصفح قفل صفحة قبل ما تخلص" },
+      reason: { en: "Nobody lost anything.", ar: "محدش خسر حاجة." },
+    })),
   };
 }
 
@@ -3383,7 +3391,7 @@ const server = http.createServer(async (request, response) => {
     }
     if (method === "GET" && where === "/faults") {
       const wanted = new URL(request.url, "http://mock").searchParams.get("state");
-      json(response, 200, { faults: care.faults.filter((f) => !wanted || f.state === wanted) });
+      json(response, 200, { faults: care.faults.filter((f) => !wanted || f.state === wanted), notes: care.notes, notes_at: CARE_NOW });
       return;
     }
     const decided = where.match(/^\/faults\/([^/]+)\/(set-aside|reopen)$/);

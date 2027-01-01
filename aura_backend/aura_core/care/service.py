@@ -12,18 +12,21 @@ from typing import Any, Mapping
 
 from ..domain.agent_schedules import ScheduleRule
 from ..domain.care import (
-    MAX_REASON_CHARS, CareFault, CareJob, CareRun, CareSchedule, FaultState, RunState, RunTrigger, Severity,
+    MAX_REASON_CHARS, CareFault, CareJob, CareRun, CareSchedule, FaultKind, FaultState, RunState, RunTrigger, Severity,
     default_schedule, new_run_id, upcoming,
 )
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..ports.care import CareStore
+from .findings import RAN
+from .known import describe, note_words
 from .parts import MODULES
 
-__all__ = ["ALERT_TICK_S", "CareAlerts", "CareService", "RUNNER_QUIET_AFTER", "RUNNER_KEY", "MAP_KEY", "WATCHERS_KEY"]
+__all__ = ["ALERT_TICK_S", "CareAlerts", "CareService", "RUNNER_QUIET_AFTER", "RUNNER_KEY", "MAP_KEY",
+           "RULES_KEY", "WATCHERS_KEY"]
 
 logger = logging.getLogger("aura.care")
 
-RUNNER_KEY, MAP_KEY, WATCHERS_KEY = "runner", "map", "watchers"
+RUNNER_KEY, MAP_KEY, WATCHERS_KEY, RULES_KEY = "runner", "map", "watchers", "rules"
 #: A runner that has not reported for this long is not running.
 RUNNER_QUIET_AFTER = timedelta(minutes=5)
 ALERT_TICK_S = 60.0
@@ -118,6 +121,17 @@ class CareService:
         if state is not None and state not in FaultState.ALL:
             raise ValidationError("unknown state", details={"field": "state"})
         return [fault_payload(f) for f in await self._store.faults(state=state, limit=limit)]
+
+    async def notes(self) -> dict[str, Any]:
+        """The lines the last finished look took for harmless, with the written reason of each."""
+        last = next((r for r in await self._store.runs(limit=20) if r.state == RunState.SUCCEEDED), None)
+        found = []
+        for note in (last.summary.get("notes") or []) if last else []:
+            words = note_words(str(note.get("key")))
+            if words is not None:  # an entry taken out of the code since then has nothing left to say
+                found.append({"key": note["key"], "service": note["service"], "count": note["count"],
+                              "name": dict(words[0]), "reason": dict(words[1])})
+        return {"notes": found, "notes_at": _iso(last.finished_at) if last else None}
 
     async def decide(self, fault_id: str, *, aside: bool, by: str, reason: str | None) -> dict[str, Any]:
         reason = (reason or "").strip() or None
@@ -227,9 +241,13 @@ def run_payload(r: CareRun) -> dict[str, Any]:
 
 
 def fault_payload(f: CareFault) -> dict[str, Any]:
+    known = describe(f)
+    ran = next((s[len(RAN):] for s in f.samples if s.startswith(RAN)), None) if f.kind == FaultKind.CHECK else None
     return {
+        "name": dict(known[0]) if known else None, "meaning": dict(known[1]) if known and known[1] else None,
+        "ran_at": ran,
         "id": f.id, "kind": f.kind, "service": f.service, "title": f.title, "severity": f.severity, "state": f.state,
         "count": f.count, "first_seen_at": f.first_seen_at.isoformat(), "last_seen_at": f.last_seen_at.isoformat(),
-        "samples": list(f.samples), "part": f.part, "days": dict(f.days), "came_back": f.came_back,
+        "samples": [] if f.kind == FaultKind.CHECK else list(f.samples), "part": f.part, "days": dict(f.days), "came_back": f.came_back,
         "reason": f.reason, "decided_by": f.decided_by, "decided_at": _iso(f.decided_at),
     }

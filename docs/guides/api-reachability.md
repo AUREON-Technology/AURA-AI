@@ -68,10 +68,10 @@ Every route the production gateway (`aura_service.app`) mounts, and where the Fl
 | POST | `/api/v3/admin/blueprints/{version}/request-approval` | — | — | — | none | not needed by the console: it calls the same route per company, /admin/blueprint/{company}/...; this path is the default company's alias, kept for scripts and for a console older than companies (ADR-086) |
 | GET | `/api/v3/admin/care` | — | `aura_admin/app/(console)/care/page.tsx:61` | — | called |  |
 | PUT | `/api/v3/admin/care/alerts` | — | `aura_admin/app/(console)/care/page.tsx:203` | — | called |  |
-| GET | `/api/v3/admin/care/faults` | — | `aura_admin/app/(console)/care/faults/page.tsx:49`, `aura_admin/app/(console)/care/page.tsx:199` | — | called |  |
-| POST | `/api/v3/admin/care/faults/{fault_id}/reopen` | — | `aura_admin/app/(console)/care/faults/page.tsx:86` | — | called |  |
-| POST | `/api/v3/admin/care/faults/{fault_id}/set-aside` | — | `aura_admin/app/(console)/care/faults/page.tsx:83` | — | called |  |
-| GET | `/api/v3/admin/care/map` | — | `aura_admin/app/(console)/care/faults/page.tsx:62`, `aura_admin/app/(console)/care/map/page.tsx:24` | — | called |  |
+| GET | `/api/v3/admin/care/faults` | — | `aura_admin/app/(console)/care/faults/page.tsx:53`, `aura_admin/app/(console)/care/page.tsx:199` | — | called |  |
+| POST | `/api/v3/admin/care/faults/{fault_id}/reopen` | — | `aura_admin/app/(console)/care/faults/page.tsx:91` | — | called |  |
+| POST | `/api/v3/admin/care/faults/{fault_id}/set-aside` | — | `aura_admin/app/(console)/care/faults/page.tsx:88` | — | called |  |
+| GET | `/api/v3/admin/care/map` | — | `aura_admin/app/(console)/care/faults/page.tsx:67`, `aura_admin/app/(console)/care/map/page.tsx:24` | — | called |  |
 | PUT | `/api/v3/admin/care/paused` | — | `aura_admin/app/(console)/care/page.tsx:168` | — | called |  |
 | GET | `/api/v3/admin/care/runs` | — | `aura_admin/app/(console)/care/page.tsx:61` | — | called |  |
 | POST | `/api/v3/admin/care/runs` | — | `aura_admin/app/(console)/care/page.tsx:94` | — | called |  |

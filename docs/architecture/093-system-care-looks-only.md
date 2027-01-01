@@ -35,6 +35,21 @@ anything a person typed, and later a model that can write code will read this li
 10. **The map of parts is in the code** (`care/parts.py`): 16 modules, 92 parts, and the files of each. A file no part names is
     shown as not placed yet.
 
+### Amended 2027-01-01, after the first look
+
+11. **AURA keeps a list of lines it already understands** (`care/known.py`), changed only in code review. A known fault has a
+    fixed seriousness, a name and a meaning in both languages, and one row per service whatever words the line used. A
+    **note** looks like a problem and is none; its entry must say why.
+12. **Hiding is the risk, so it is narrow.** A note matches the whole line, never a part of it, never one with a traceback or a
+    critical level. Every line no entry matches is judged by the old rules. The run counts the notes, and the console shows them.
+13. **The start of a line is taken off before it is compared** (date, level, process, program), so the same message is the same
+    fault whichever program wrote it, and the title is the message.
+14. **Coming back counts.** On the third different day a fault goes one step up, never to critical.
+15. **The rules have a number** (`findings.RULES`). The first look with a new number reads the last day of logs again, adds to a
+    row it keeps only what that row had not counted, and moves log rows the new rules no longer make to gone. Whoever changes
+    `known.py` so that lines already on the list get another row raises the number.
+16. **No migration.** A known fault's name is read from the code when it is shown, and a check's last run is kept as its sample.
+
 ## Consequences
 
 * Off until the owner sets `AURA_CARE_ENABLED` and creates the service. Until then the console says so.

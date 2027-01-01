@@ -169,6 +169,11 @@ class PostgresCareStore:
             "UPDATE aura_care_faults SET state = 'gone', updated_at = $2 WHERE state = 'open' AND last_seen_at < $1",
             last_seen_before, now)
 
+    async def retire_others(self, kind: str, keep: Sequence[str], now: datetime) -> int:
+        return await self._execute(
+            "UPDATE aura_care_faults SET state = 'gone', updated_at = $3 WHERE state = 'open' AND kind = $1 "
+            "AND fingerprint <> ALL($2::text[])", kind, list(keep), now)
+
     async def faults(self, *, state: str | None, limit: int) -> list[CareFault]:
         rows = await self._fetch(
             f"SELECT {_FAULT} FROM aura_care_faults WHERE ($1::text IS NULL OR state = $1) "

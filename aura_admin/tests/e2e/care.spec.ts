@@ -64,7 +64,7 @@ test("a fault is set aside with a reason and opened again", async ({ page }) => 
   await signInAs(page, "SuperAdmin mock login");
   await page.goto("/care/faults");
   const faults = page.getByTestId("care-fault");
-  await expect(faults).toHaveCount(2);
+  await expect(faults).toHaveCount(3);
   const first = faults.filter({ hasText: "TimeoutError" });
   await expect(first).toContainText("High");
   await expect(first).toContainText("AI models and cost / Choosing a model");
@@ -74,12 +74,28 @@ test("a fault is set aside with a reason and opened again", async ({ page }) => 
   await first.getByRole("button", { name: "Leave it" }).click();
   await page.getByLabel("Why (optional)").fill("known, waiting for a release");
   await page.getByRole("dialog").getByRole("button", { name: "Leave it" }).click();
-  await expect(faults).toHaveCount(1);
+  await expect(faults).toHaveCount(2);
 
   await page.getByRole("button", { name: "Set aside", exact: true }).click();
   await expect(faults).toContainText("You said: known, waiting for a release");
   await faults.getByRole("button", { name: "Open again" }).click();
   await expect(page.getByText("You have not set any fault aside.")).toBeVisible();
+});
+
+test("a known fault reads in plain words, and harmless notes are counted beside the list", async ({ page }) => {
+  await signInAs(page, "SuperAdmin mock login");
+  await page.goto("/care/faults");
+  const check = page.getByTestId("care-fault").filter({ hasText: "GitHub check fails: assurance-nightly" });
+  await expect(check).toContainText("Its AI answers come from a small test model");
+  await expect(check).toContainText("Last ran on");
+  await expect(check).not.toContainText("Seen 20 times");
+  await expect(page.getByTestId("care-notes-line")).toContainText("that are not in this list: 2. They came 300 times");
+  await page.getByRole("button", { name: "See them" }).click();
+  await expect(page.getByTestId("care-note")).toHaveCount(2);
+  await expect(page.getByTestId("care-note").first()).toContainText("287");
+  await expect(page.getByTestId("care-note").last()).toContainText("AURA-Admin, AURA-Web");
+  await page.getByRole("button", { name: "Back to the faults" }).click();
+  await expect(page.getByTestId("care-fault")).toHaveCount(3);
 });
 
 test("the map shows each part and what has no place yet", async ({ page }) => {
@@ -106,6 +122,8 @@ test("the pages read in Egyptian Arabic, right to left", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "العناية بالنظام", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "ابدأ التحليل والإصلاح دلوقتي" })).toBeVisible();
+  await page.goto("/care/faults");
+  await expect(page.getByTestId("care-fault").last()).toContainText("اختبار على GitHub بيفشل: assurance-nightly");
   await page.goto("/care/map");
   await expect(page.getByTestId("care-module")).toContainText("اختيار الموديل");
 });

@@ -120,6 +120,29 @@ Arabic. The Upgrade & Improve card says that it comes later.
 
 To stop it: pause the schedule, or remove the service. Nothing else depends on it.
 
+## After the first look (2027-01-01)
+
+The first look worked and showed two things to fix. The owner saw the plan and the new screens, and said "Build all of them".
+
+1. **The knowledge graph lost updates every night** (branch `claude/knowledge-map-turns`): ADR-005, "Writers take turns".
+2. **The Faults list hid what matters** (branch `claude/system-care-clear-faults`): 16 rows by our count, of which 5 were
+   worth the owner's time. ADR-093, "Amended 2027-01-01".
+
+Decisions (do not re-ask):
+
+- Known faults have a fixed seriousness and a plain name and meaning, in English and Egyptian Arabic.
+- A fault that comes on 3 different days goes one step up, to High at most. Critical stays for AURA being down, sign-in and
+  payments, and only that alerts a phone.
+- One cause is one row. A check on GitHub says when it last ran.
+- Harmless notes are counted beside the list and can be opened. A note needs a written reason in the code. A line AURA does
+  not know is always shown.
+- The first look with new rules moves the old rows to Gone. What the owner set aside stays aside where the fault is the same.
+- Web search identifies itself with AURA's public GitHub page (`SEARXNG_CONTACT_URL` on the search service), not with the
+  contact page, which shows personal details.
+
+Trying it, in the console, after the merge: press **Analysis & Fix now**, open Faults, and expect plain names, the old rows
+under Gone, and the line about harmless notes with **See them**. Switch to Arabic and look again.
+
 ## Rollout
 
 1. Draft 1 (stage 1), then draft 2 (stage 2). Each deploys by itself when the owner merges it.

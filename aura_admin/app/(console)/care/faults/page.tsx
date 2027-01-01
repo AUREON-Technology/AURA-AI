@@ -14,11 +14,12 @@ import { api, withIdempotency } from "@/lib/api";
 import { formatMoment } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n/context";
 import type { MessageKey } from "@/lib/i18n";
-import type { CareFault, CareMap } from "@/lib/types";
+import type { CareFault, CareMap, CareNote } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // What system care found. The words of a fault come from AURA's own code only: the gateway removes names, numbers
-// and anything a person typed before it stores a line, and they are shown here as plain text.
+// and anything a person typed before it stores a line, and they are shown here as plain text. A fault AURA knows has
+// a name and a meaning in both languages (aura_core/care/known.py); its own line is then under Details.
 
 const STATES: { state: CareFault["state"]; label: MessageKey; empty: MessageKey }[] = [
   { state: "open", label: "care.stateOpen", empty: "care.emptyOpen" },
@@ -37,6 +38,8 @@ export default function CareFaultsPage() {
   const [state, setState] = useState<CareFault["state"]>("open");
   const [faults, setFaults] = useState<CareFault[] | null>(null);
   const [parts, setParts] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<{ rows: CareNote[]; at: string | null }>({ rows: [], at: null });
+  const [showNotes, setShowNotes] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [aside, setAside] = useState<CareFault | null>(null);
   const [reason, setReason] = useState("");
@@ -46,10 +49,12 @@ export default function CareFaultsPage() {
   const load = useCallback(async (wanted: CareFault["state"]) => {
     latest.current = wanted;
     try {
-      const body = await api<{ faults: CareFault[] }>(`/admin/care/faults?state=${wanted}`);
+      const body = await api<{ faults: CareFault[]; notes?: CareNote[]; notes_at?: string | null }>(
+        `/admin/care/faults?state=${wanted}`);
       // A slow answer for the tab before must not land in this one.
       if (latest.current !== wanted) return;
       setFaults(body.faults);
+      setNotes({ rows: body.notes ?? [], at: body.notes_at ?? null });
       setError(null);
     } catch (err) {
       if (latest.current === wanted) setError(err);
@@ -87,6 +92,8 @@ export default function CareFaultsPage() {
     method: "POST",
   }));
 
+  if (showNotes) return <Notes notes={notes.rows} at={notes.at} onBack={() => setShowNotes(false)} />;
+
   return (
     <div className="flex flex-col gap-3">
       <div role="group" aria-label={t("care.statesAria")} className="flex flex-wrap gap-2">
@@ -111,9 +118,16 @@ export default function CareFaultsPage() {
                 {fault.came_back ? <Badge tone="warn">{t("care.cameBack")}</Badge> : null}
                 <span className="text-[12.5px] text-muted">{t(KIND[fault.kind])}</span>
               </div>
-              <p dir="ltr" className="mt-2 text-start font-medium [overflow-wrap:anywhere]">{fault.title}</p>
+              {fault.name ? (
+                <p className="mt-2 font-medium [overflow-wrap:anywhere]">{fault.name[lang]}</p>
+              ) : (
+                <p dir="ltr" className="mt-2 text-start font-medium [overflow-wrap:anywhere]">{fault.title}</p>
+              )}
+              {fault.meaning ? <p className="mt-1 text-[13.5px]">{fault.meaning[lang]}</p> : null}
               <p className="mt-1 text-[12.5px] text-muted">
-                {t("care.seen", { count: fault.count, service: fault.service, when: formatMoment(fault.last_seen_at, lang) })}
+                {fault.ran_at
+                  ? t("care.checkRan", { when: formatMoment(fault.ran_at, lang) })
+                  : t("care.seen", { count: fault.count, service: fault.service, when: formatMoment(fault.last_seen_at, lang) })}
                 {fault.part && parts[fault.part] ? ` ${parts[fault.part]}` : ""}
               </p>
               {fault.state === "set_aside" && fault.reason ? (
@@ -138,10 +152,20 @@ export default function CareFaultsPage() {
                 {sample}
               </code>
             ))}
-            {fault.samples.length === 0 ? <p className="text-muted">{t("care.noSamples")}</p> : null}
+            {fault.samples.length === 0 && !fault.ran_at ? <p className="text-muted">{t("care.noSamples")}</p> : null}
           </details>
         </Card>
       ))}
+
+      {state === "open" && notes.rows.length > 0 ? (
+        <Card className="p-4" data-testid="care-notes-line">
+          <p className="text-[13.5px]">
+            {t("care.notesKinds", { kinds: new Set(notes.rows.map((n) => n.key)).size })}{" "}
+            {t("care.notesTimes", { count: notes.rows.reduce((sum, n) => sum + n.count, 0) })}
+          </p>
+          <Button size="sm" variant="outline" className="mt-2" onClick={() => setShowNotes(true)}>{t("care.notesSee")}</Button>
+        </Card>
+      ) : null}
 
       <Dialog open={aside !== null} onOpenChange={(open) => { if (!open) setAside(null); }}>
         <DialogContent>
@@ -160,6 +184,42 @@ export default function CareFaultsPage() {
           </form>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** The harmless lines of the last look, one row for each kind, with why it is harmless. */
+function Notes({ notes, at, onBack }: { notes: CareNote[]; at: string | null; onBack: () => void }) {
+  const { t, lang } = useI18n();
+  const kinds = new Map<string, { note: CareNote; count: number; services: string[] }>();
+  for (const note of notes) {
+    const held = kinds.get(note.key) ?? { note, count: 0, services: [] };
+    kinds.set(note.key, { note, count: held.count + note.count, services: [...held.services, note.service] });
+  }
+  const rows = [...kinds.values()].sort((a, b) => b.count - a.count);
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <Button autoFocus size="sm" variant="outline" onClick={onBack}>{t("care.notesBack")}</Button>
+        <h2 className="mt-3 text-[17px] font-semibold">{t("care.notesTitle")}</h2>
+        {at ? <p className="mt-1 text-[13px] text-muted">{t("care.notesSub", { when: formatMoment(at, lang) })}</p> : null}
+      </div>
+      <ul className="flex flex-col gap-2">
+        {rows.map(({ note, count, services }) => (
+          <li key={note.key}>
+            <Card className="flex items-start justify-between gap-3 p-4" data-testid="care-note">
+              <div className="min-w-0">
+                <p className="font-medium">{note.name[lang]}</p>
+                <p className="mt-1 text-[13.5px]">{note.reason[lang]}</p>
+                <p className="mt-1 text-[12.5px] text-muted" dir="ltr">
+                  <span className="[overflow-wrap:anywhere]">{services.join(", ")}</span>
+                </p>
+              </div>
+              <Badge>{count}</Badge>
+            </Card>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
