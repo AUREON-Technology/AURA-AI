@@ -50,7 +50,7 @@ test("no old address is still a page, and each is listed once", () => {
 
 test("only one-to-one moves are permanent", () => {
   const temporary = MOVED_PAGES.filter((row) => !row.permanent).map((row) => row.from);
-  expect(temporary.sort()).toEqual(["/access", "/ai", "/health", "/settings/changes", "/settings/service-keys"]);
+  expect(temporary.sort()).toEqual(["/access", "/adaptation/companies", "/adaptation/members", "/ai", "/health", "/settings/changes", "/settings/service-keys"]);
 });
 
 test("every sidebar section and tab links to a page that exists", () => {
@@ -58,7 +58,7 @@ test("every sidebar section and tab links to a page that exists", () => {
     "nav.health",
     "nav.aiStack",
     "nav.knowledge",
-    "nav.projectFactory",
+    "nav.companies",
     "nav.peopleBilling",
     "nav.approvals",
     "nav.care",

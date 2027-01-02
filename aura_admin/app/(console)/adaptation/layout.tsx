@@ -2,12 +2,12 @@ import { CompanyGate } from "@/components/company-switcher";
 import { SectionFrame } from "@/components/section-tabs";
 
 /**
- * Project Factory: sources, blueprints, the drift inbox, members and companies, as tabs. Every tab
- * but Companies works on the company chosen in the sidebar (`CompanyGate`).
+ * A connected system's sources, blueprints and drift inbox: tabs of Companies. Each works on the
+ * system chosen in the sidebar (`CompanyGate`).
  */
-export default function ProjectFactoryLayout({ children }: { children: React.ReactNode }) {
+export default function ConnectedSystemLayout({ children }: { children: React.ReactNode }) {
   return (
-    <SectionFrame section="/adaptation">
+    <SectionFrame section="/companies">
       <CompanyGate>{children}</CompanyGate>
     </SectionFrame>
   );

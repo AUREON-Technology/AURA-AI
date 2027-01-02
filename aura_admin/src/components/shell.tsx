@@ -82,7 +82,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
       >
         <Brand title={t("brand.console")} className="mb-2.5 w-full desk:mx-2 desk:mb-5.5 desk:w-auto" />
 
-        {/* Every Project Factory call is for the company chosen here (companies plan, 2026-12-22). */}
+        {/* Every Sources, Blueprints and Drift call is for the connected system chosen here. */}
         {me.is_super_admin ? <CompanySwitcher /> : null}
 
         {/* The sliding active highlight (desktop only; the collapsed bar marks the link itself). */}

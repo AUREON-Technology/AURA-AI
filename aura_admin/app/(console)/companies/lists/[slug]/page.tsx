@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { useCompanies } from "@/components/company-context";
@@ -15,14 +17,17 @@ import { formatMoment } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n/context";
 
 /**
- * The chosen company's member list: the people who may use its agents and tools, matched by
- * verified Google email (companies plan, 2026-12-22). A Super Admin needs no entry.
+ * The email list of a connected system that belongs to no company: the people who may use its agents and
+ * tools, matched by verified Google email. A Super Admin needs no entry. Once the system has a company
+ * its people decide (ADR-094), and this page says so in place of the form.
  */
-export default function ProjectFactoryMembers() {
+export default function EmailListPage() {
   const { t, errorText, lang } = useI18n();
-  const { companies, company } = useCompanies();
-  const slug = company ?? "";
-  const name = companies?.find((c) => c.slug === slug)?.name ?? slug;
+  const { companies: systems, reload } = useCompanies();
+  const slug = decodeURIComponent(useParams<{ slug: string }>().slug);
+  const system = systems?.find((row) => row.slug === slug);
+  const name = system?.name ?? slug;
+  const attached = system?.workspace_id ?? null;
   const [members, setMembers] = useState<CompanyMember[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [email, setEmail] = useState("");
@@ -55,6 +60,7 @@ export default function ProjectFactoryMembers() {
       setEmail("");
       setNotice(t("members.added", { email: address }));
       load();
+      void reload();
     } catch (err) {
       setError(err);
     } finally {
@@ -66,11 +72,26 @@ export default function ProjectFactoryMembers() {
     await api(`/admin/companies/${encodeURIComponent(slug)}/members/${encodeURIComponent(address)}`, { method: "DELETE" });
     setNotice(t("members.removed", { email: address }));
     load();
+    void reload();
   }
 
   return (
     <>
-      <PageHeader title={t("members.title")}>{t("members.sub", { name })}</PageHeader>
+      <Link href="/companies" className="mb-3 inline-block text-[13px] text-accent underline-offset-4 hover:underline">
+        {t("teams.back")}
+      </Link>
+      <PageHeader title={t("members.title", { name })}>{t("members.sub", { name })}</PageHeader>
+      {attached ? (
+        <p className="mb-5 rounded-sm border border-line bg-surface-variant px-3.5 py-2.5 text-[13.5px]" data-testid="list-unused">
+          {system?.team_name ? t("members.unused", { company: system.team_name }) : t("systems.teamGone")}{" "}
+          {system?.team_name ? (
+            <Link href={`/companies/${encodeURIComponent(attached)}`} className="text-accent underline-offset-4 hover:underline">
+              {t("members.openCompany")}
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
+      {attached ? null : (
       <form className="mb-5 flex flex-wrap items-end gap-2" onSubmit={add}>
         <label className="flex min-w-64 flex-1 flex-col gap-1.5 text-[12.5px] font-medium text-muted">
           {t("members.fieldEmail")}
@@ -88,6 +109,7 @@ export default function ProjectFactoryMembers() {
           {t("members.addSubmit")}
         </Button>
       </form>
+      )}
       {error ? <Alert>{errorText(error)}</Alert> : null}
       {notice ? (
         <p role="status" className="mb-4 text-[13.5px] text-ok" data-testid="factory-notice">

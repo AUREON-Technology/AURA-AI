@@ -338,7 +338,7 @@ curl -X POST "$AURA/admin/blueprints/$BP/deploy" -H "$ADMIN"
 - The `sensitive_columns` suite must pass: it fails any template that reads a secret column.
 - Roll back with `POST /admin/blueprints/rollback`, naming `expected_active_version`.
 
-The console's Project Factory (`/adaptation`, Super Admin only) walks the same steps if it is
+The console's Companies section (Sources, Blueprints and Drift inbox, Super Admin only) walks the same steps if it is
 deployed on this install.
 
 ## 8. Evidence to commit
@@ -422,7 +422,8 @@ curl -X PUT "$AURA/admin/companies/velvet/team" -H "$ADMIN" -H "Content-Type: ap
   -d "{\"workspace_id\": \"$WS\", \"access\": \"admins\", \"seen\": \"$SEEN\"}"
 ```
 
-To go back, read the preview without `workspace_id` and send `DELETE .../team?seen=$SEEN`. Everything below is for a company
+The console does the same: Companies, then *Give it a company*. To go back, press *Disconnect* there, or read the preview
+without `workspace_id` and send `DELETE .../team?seen=$SEEN`. Everything below is for a company
 that belongs to no team.
 
 Membership, not a platform role, decides who may use a company's agents and tools. Add a person by the

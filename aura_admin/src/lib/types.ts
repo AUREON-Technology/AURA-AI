@@ -687,6 +687,59 @@ export type UserWorkspacePlan = {
   tokens_allowed_source: string;
 };
 
+/** One row of GET /admin/teams (aura_core/api/admin_teams.py, ADR-094): counts and states, never content. */
+export type TeamRow = {
+  workspace_id: string;
+  name: string;
+  created_at: string;
+  owner_email: string | null;
+  plan: string;
+  members: number;
+  seat_limit: number;
+  over_seats: boolean;
+  /** Null on a plan that does not pool messages over the team (Free): each person's own allowance pays. */
+  messages_used: number | null;
+  messages_allowed: number | null;
+  subscription: string | null;
+  system: { slug: string; name: string; state: "active" | "disabled" | "legacy"; access: "admins" | "everyone" } | null;
+};
+
+export type TeamsPage = { teams: TeamRow[]; next: string | null };
+
+/** GET /admin/teams/{id}. */
+export type TeamDetail = {
+  team: TeamRow;
+  members: {
+    user_id: string;
+    email: string | null;
+    role: string;
+    joined_at: string;
+    /** Null while the team has no connected system. */
+    may_use_system: boolean | null;
+  }[];
+  seats: number;
+  storage_used: number;
+  storage_allowed: number;
+  plans: Pick<PlanSummary, "id" | "workspace_kinds" | "min_seats" | "max_seats" | "tokens_per_user_per_month">[];
+};
+
+export type AccessPerson = { email: string | null; role: string | null };
+
+/** GET /admin/companies/{slug}/team/preview: who a change would let in and shut out. */
+export type AccessChange = {
+  company: string;
+  workspace_id: string | null;
+  access: "admins" | "everyone";
+  keeps: AccessPerson[];
+  loses: AccessPerson[];
+  gains: AccessPerson[];
+  /** Whether the operator asking may use the system now, and after the change. */
+  you_before: boolean;
+  you_after: boolean;
+  /** Sent back with the change, so a list that moved meanwhile is refused. */
+  seen: string;
+};
+
 /** GET /admin/users/{id}/plans and PUT /admin/users/{id}/token-limit. */
 export type UserPlans = {
   user_id: string;
