@@ -7,6 +7,7 @@ import 'package:aura_client/features/chat/data/agent_part.dart';
 import 'package:aura_client/features/chat/data/context_snapshot.dart';
 import 'package:aura_client/features/chat/data/plan_notice.dart';
 import 'package:aura_client/features/chat/data/answer_sources.dart';
+import 'package:aura_client/features/chat/data/web_look.dart';
 
 /// Persisted extras from a streamed v3 turn (`done` + `step` + `revision`).
 class TurnMeta {
@@ -115,6 +116,9 @@ class TurnMeta {
   // How long the person waited for the whole reply (`done.elapsed_ms`, 2026-12-24): the steps' own
   // times leave out searching, planning and writing. Null from an older backend.
   final double? elapsedMs;
+  // What the turn searched and opened on the web (`done.web`, 2027-01-02). Null when it did not look
+  // there, or from an older backend.
+  final WebLook? web;
 
   const TurnMeta({
     this.turnId,
@@ -160,7 +164,31 @@ class TurnMeta {
     this.chatFiles = const [],
     this.sources = const [],
     this.elapsedMs,
+    this.web,
   });
+
+  /// The ids of the page reads that failed, which [web] already tells in its own words. Empty without
+  /// [web]: an answer saved before it keeps its look.
+  Set<String> get _webFailures => web == null
+      ? const {}
+      : {
+          for (final s in steps)
+            if (s.tool == 'fetch_url' && s.status == 'failed') ?s.stepId,
+        };
+
+  /// The plan without the failed page reads that [web] tells.
+  List<PlanStep> get planToExplain {
+    final told = _webFailures;
+    return told.isEmpty ? plan : [for (final s in plan) if (!told.contains(s.id)) s];
+  }
+
+  /// [degradedReasons] without a tool failure that was only pages that would not open.
+  List<String> get reasonsToExplain {
+    final told = _webFailures;
+    final onlyPages = told.isNotEmpty &&
+        steps.every((s) => s.tool == null || s.status != 'failed' || told.contains(s.stepId));
+    return onlyPages ? [for (final r in degradedReasons) if (r != 'tool_failure') r] : degradedReasons;
+  }
 
   /// The files to draw under the answer: the done frame's list, or -- while the turn still runs,
   /// or when it was cut off before `done` -- the files its finished steps reported so far.
@@ -264,6 +292,7 @@ class TurnMeta {
       chatFiles: chatFiles,
       sources: sources,
       elapsedMs: elapsedMs,
+      web: web,
     );
   }
 
@@ -310,6 +339,7 @@ class TurnMeta {
         if (chatFiles.isNotEmpty) 'chat_files': chatFiles.map((f) => f.toJson()).toList(),
         if (sources.isNotEmpty) 'sources': [for (final s in sources) s.toJson()],
         'elapsed_ms': ?elapsedMs,
+        if (web != null) 'web': web!.toJson(),
       };
 
   String encode() => jsonEncode(toJson());
@@ -401,6 +431,7 @@ class TurnMeta {
           : const [],
       sources: TurnSource.listFrom(json['sources']),
       elapsedMs: _asDouble(json['elapsed_ms']),
+      web: WebLook.from(json['web']),
     );
   }
 

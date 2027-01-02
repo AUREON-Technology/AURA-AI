@@ -51,7 +51,7 @@ bool planHasGaps(List<PlanStep> plan) => plan.any((s) => !planStepSettled(s));
 /// the person is pending, not unfinished (UX-04). Nor once the person approved those calls and the
 /// turn carried on in the reply below: its plan continued there.
 bool showIncompletePlanNotice(TurnMeta meta, {required bool isStreaming}) =>
-    !isStreaming && !meta.continuedBelow && meta.pendingToolCalls.isEmpty && planHasGaps(meta.plan);
+    !isStreaming && !meta.continuedBelow && meta.pendingToolCalls.isEmpty && planHasGaps(meta.planToExplain);
 
 class IncompletePlanNotice extends StatelessWidget {
   const IncompletePlanNotice({super.key, required this.plan});

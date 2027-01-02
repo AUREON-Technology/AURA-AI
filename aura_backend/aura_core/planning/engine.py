@@ -247,6 +247,22 @@ def _normalise_output_references(arguments: Mapping[str, Any], step_ids: set[str
     }
 
 
+#: Which search result a loose reference named: ``${s1.output.results[1].url}``, ``${s1.output[1]}``.
+_RESULT_INDEX = re.compile(
+    r"\s*\$?\{\{?\s*[A-Za-z0-9_\-]+\.output(?:\.[A-Za-z_]+)?\[(\d{1,2})\][^{}\s]*\s*\}\}?\s*"
+)
+
+
+def _with_result_number(tool: str | None, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """Keep *which* search result a page read named before its reference is made plain. Without it every
+    read of one search opened the first result: a plan that read the top two pages read one page twice."""
+    url = arguments.get("url")
+    named = _RESULT_INDEX.fullmatch(url) if tool == "fetch_url" and isinstance(url, str) else None
+    if named is None or arguments.get("result") is not None or int(named.group(1)) > 9:
+        return dict(arguments)
+    return {**arguments, "result": int(named.group(1)) + 1}
+
+
 #: Deepest nesting `_canonicalise_output_tokens` walks, matching the executor's resolver cap.
 _MAX_REFERENCE_DEPTH = 32
 
@@ -986,6 +1002,7 @@ class PlanningEngine:
                 continue
 
             declared_ids = set(declared.values())
+            arguments = _with_result_number(tool, arguments)
             arguments = _normalise_output_references(arguments, set(declared) | declared_ids)
             # A token may name the model's own raw step id or the canonical "sN" id directly (a
             # model that already numbers its steps "s1", "s2", ... produces canonical tokens).

@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import functools
 import hashlib
 import json
 import re
@@ -419,6 +420,44 @@ class ToolRegistry:
 
     # -- execution ---------------------------------------------------------------------
 
+    async def _take_daily_use(
+        self, name: str, context: ToolContext,
+    ) -> tuple[int | None, datetime | None, bool]:
+        """``(cap, when, admitted)``: count one use of ``name`` against the person's day. ``cap`` is
+        ``None`` when this tool has no daily limit for them, and then nothing was counted."""
+        cap = self._daily_caps.get(name)
+        if self._plan_daily_cap is not None and name in self._plan_capped_tools:
+            try:
+                plan_cap = await self._plan_daily_cap(context, name)
+            except Exception:  # noqa: BLE001
+                logger.warning("plan daily cap lookup failed; using the operator-wide cap",
+                               extra={"tool": name}, exc_info=True)
+                plan_cap = None
+            if plan_cap is not None:
+                # 0 from a plan (console or catalogue) is "no cap on this plan": it lifts the operator-wide one.
+                cap = plan_cap if plan_cap >= 1 else None
+        if cap is None or self._usage is None:
+            return None, None, True
+        now = self._clock()
+        try:
+            admitted, _used = await self._usage.admit(context.user_id.value, name, usage_day(now), cap)
+        except Exception:  # noqa: BLE001
+            # A counter outage must not take a tool away from everyone in an interactive turn:
+            # fail open, loudly (the call runs uncounted). An unattended run has nobody to see a
+            # runaway, so it fails closed (WP-TL-08 recommendation): the call is refused as a cap.
+            unattended = context.unattended is True
+            logger.warning("tool usage counter unavailable; %s the call", "refusing" if unattended else "admitting uncounted",
+                           extra={"tool": name}, exc_info=True)
+            admitted = not unattended
+        return cap, now, admitted
+
+    async def _take_one_more(self, context: ToolContext, name: str) -> bool:
+        """``ToolContext.take_use``: a tool about to do one more call's work inside its own call."""
+        _, _, admitted = await self._take_daily_use(name, context)
+        if not admitted:
+            self._observe(name, outcome="daily_cap")
+        return admitted
+
     async def execute(
         self,
         call: ToolCall,
@@ -653,47 +692,25 @@ class ToolRegistry:
         # 3b. The day's allowance (FR-TL-02). After the policy and the confirmation (a call that is
         # refused or held used nothing) and before the tool runs. Counting and deciding are one step
         # in the counter, so two racing calls cannot both take the last unit.
-        cap = self._daily_caps.get(name)
-        if self._plan_daily_cap is not None and name in self._plan_capped_tools:
-            try:
-                plan_cap = await self._plan_daily_cap(context, name)
-            except Exception:  # noqa: BLE001
-                logger.warning("plan daily cap lookup failed; using the operator-wide cap",
-                               extra={"tool": name}, exc_info=True)
-                plan_cap = None
-            if plan_cap is not None:
-                # 0 from a plan (console or catalogue) is "no cap on this plan": it lifts the operator-wide one.
-                cap = plan_cap if plan_cap >= 1 else None
-        if cap is not None and self._usage is not None:
-            now = self._clock()
-            try:
-                admitted, _used = await self._usage.admit(
-                    context.user_id.value, name, usage_day(now), cap)
-            except Exception:  # noqa: BLE001
-                # A counter outage must not take a tool away from everyone in an interactive turn:
-                # fail open, loudly (the call runs uncounted). An unattended run has nobody to see a
-                # runaway, so it fails closed (WP-TL-08 recommendation): the call is refused as a cap.
-                unattended = context.unattended is True
-                logger.warning("tool usage counter unavailable; %s the call", "refusing" if unattended else "admitting uncounted",
-                               extra={"tool": name}, exc_info=True)
-                admitted = not unattended
-            if not admitted:
-                self._observe(name, outcome="daily_cap")
-                await self._audit_call(name, context, "denied", arguments_digest, DAILY_CAP_KIND)
-                await self._publish(name, context, allowed=False, ok=False, duration_ms=0.0,
-                                    error_kind=DAILY_CAP_KIND)
-                reset = next_reset(now)
-                return finish(
-                    ok=False,
-                    content=(f"The daily limit for '{name}' ({cap} calls per person per day) has been "
-                             f"reached. It resets at {reset.strftime('%H:%M')} UTC. Tell the person "
-                             "plainly that the limit is reached and answer without this tool."),
-                    error_kind=DAILY_CAP_KIND,
-                    allowed=False,
-                    policy_reason=DAILY_CAP_KIND,
-                )
+        cap, now, admitted = await self._take_daily_use(name, context)
+        if cap is not None and now is not None and not admitted:
+            self._observe(name, outcome="daily_cap")
+            await self._audit_call(name, context, "denied", arguments_digest, DAILY_CAP_KIND)
+            await self._publish(name, context, allowed=False, ok=False, duration_ms=0.0,
+                                error_kind=DAILY_CAP_KIND)
+            reset = next_reset(now)
+            return finish(
+                ok=False,
+                content=(f"The daily limit for '{name}' ({cap} calls per person per day) has been "
+                         f"reached. It resets at {reset.strftime('%H:%M')} UTC. Tell the person "
+                         "plainly that the limit is reached and answer without this tool."),
+                error_kind=DAILY_CAP_KIND,
+                allowed=False,
+                policy_reason=DAILY_CAP_KIND,
+            )
 
         # 4. Sandboxed execution
+        context.take_use = functools.partial(self._take_one_more, context)
         timeout = self.call_timeout(spec, context, host_routed=on_desktop)
         target = audit_target_of(spec, arguments) if spec.side_effecting else None
         if spec.side_effecting:

@@ -20,6 +20,7 @@ from ..domain.events import DomainEvent
 from ..domain.identifiers import UserId
 from ..domain.telemetry import TurnTelemetry
 from ..domain.tools import ToolSensitivity, ToolSpec, tool_grant_permits
+from ..domain.web_reads import WebReads
 
 __all__ = [
     "Tool",
@@ -59,7 +60,7 @@ class ToolContext:
         "agent_id", "allowed_tools", "allowed_tool_prefixes", "max_sensitivity", "memory_scope",
         "capabilities", "delegation_depth", "knowledge_owner", "session_id", "autonomy", "cancel_event",
         "withheld_capabilities", "journal", "unattended", "taint_sources", "search_result_urls",
-        "write_paths",
+        "write_paths", "web_reads", "take_use",
     )
 
     def __init__(
@@ -146,6 +147,13 @@ class ToolContext:
         #: ``ToolPolicy`` refuses a side effect that does not name only these. ``None`` for every turn
         #: that is not one part of a divided task.
         self.write_paths: frozenset[str] | None = None if write_paths is None else frozenset(write_paths)
+        #: What this turn found and opened on the web. The kernel puts the turn's own record here; a
+        #: context built without one (a test, a direct call) has an empty one.
+        self.web_reads: WebReads = WebReads()
+        #: Set by the registry: ``await take_use(tool_name)`` counts one more use of a tool toward the
+        #: person's daily limit and says whether it is allowed. For a tool that does more than one
+        #: call's work in a call (``fetch_url`` moving on to another page). ``None``: nothing is counted.
+        self.take_use: Any = None
 
     def for_part(
         self, *, tools: frozenset[str], write_paths: frozenset[str], deadline_s: float,
@@ -172,6 +180,7 @@ class ToolContext:
         child.journal = self.journal
         child.taint_sources = list(self.taint_sources)
         child.search_result_urls = set(self.search_result_urls)
+        child.web_reads = self.web_reads.for_helper()
         return child
 
     def permits_tool(self, name: str) -> bool:

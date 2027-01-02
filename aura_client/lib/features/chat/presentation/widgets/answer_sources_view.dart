@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/ai/chat_files/chat_files.dart' show ChatFileMode;
 import '../../../../core/design_system/design_system.dart';
+import '../../../../core/markdown/gated_markdown_link.dart';
 import 'package:aura_client/l10n/l10n.dart';
 import '../../data/answer_sources.dart';
 import '../../data/turn_meta.dart';
@@ -105,6 +106,12 @@ class _AnswerSourcesViewState extends State<AnswerSourcesView> {
         subtitle: source.detail.isEmpty ? l10n.chatSourcePublicLibrary : '${l10n.chatSourcePublicLibrary} · ${source.detail}',
         icon: Icons.public,
       );
+    case 'web' when source.site.isNotEmpty:
+      return (
+        title: source.title.isEmpty ? source.site : source.title,
+        subtitle: '${source.site} · ${source.opened ?? false ? l10n.chatWebPageOpened : l10n.chatWebPageSeenOnly}',
+        icon: Icons.language,
+      );
     case 'web':
       return (
         title: source.title.isEmpty ? l10n.chatSourceWeb : source.title,
@@ -127,10 +134,17 @@ class AnswerSourceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AuraPalette.of(context);
     final words = describeSource(context.l10n, source, chatFiles: chatFiles);
+    // A web page opens the way a link in an answer does: the address is shown first.
+    final open = source.url.isEmpty ? null : () => openGatedMarkdownLink(context, words.title, source.url);
     return Semantics(
       label: '${source.n}. ${words.title}, ${words.subtitle}',
+      button: open != null,
+      onTap: open,
       excludeSemantics: true,
-      child: Container(
+      child: InkWell(
+        onTap: open,
+        borderRadius: BorderRadius.circular(AuraRadius.sm),
+        child: Container(
         key: ValueKey('answer-source-${source.n}'),
         constraints: const BoxConstraints(maxWidth: 420),
         padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm, vertical: AuraSpacing.xs + 2),
@@ -185,8 +199,13 @@ class AnswerSourceCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (open != null) ...[
+              const SizedBox(width: AuraSpacing.xs),
+              Icon(Icons.open_in_new, size: 14, color: palette.textSecondary),
+            ],
           ],
         ),
+      ),
       ),
     );
   }

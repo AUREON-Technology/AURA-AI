@@ -12297,4 +12297,110 @@ class AppLocalizationsAr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String chatWebSearchedAndRead(int count, String seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'بحث على الويب وقرا $count صفحة · $seconds ث',
+      few: 'بحث على الويب وقرا $count صفحات · $seconds ث',
+      two: 'بحث على الويب وقرا صفحتين · $seconds ث',
+      one: 'بحث على الويب وقرا صفحة · $seconds ث',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatWebSearchedNoPage(String seconds) {
+    return 'بحث على الويب · مفيش صفحة اتفتحت · $seconds ث';
+  }
+
+  @override
+  String chatWebSearched(String seconds) {
+    return 'بحث على الويب · $seconds ث';
+  }
+
+  @override
+  String chatWebReadPages(int count, String seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'قرا $count صفحة · $seconds ث',
+      few: 'قرا $count صفحات · $seconds ث',
+      two: 'قرا صفحتين · $seconds ث',
+      one: 'قرا صفحة · $seconds ث',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatWebNoPage(String seconds) {
+    return 'مفيش صفحة اتفتحت · $seconds ث';
+  }
+
+  @override
+  String get chatWebNoneOpenedTitle => 'AURA ماقدرش يفتح أي صفحة من دول';
+
+  @override
+  String get chatWebNoneOpenedBody =>
+      'الإجابة دي من نتايج البحث بس، فراجع الصفحات بنفسك.';
+
+  @override
+  String get chatWebPageNotOpenedTitle => 'AURA ماقدرش يفتح الصفحة';
+
+  @override
+  String get chatWebPageNotOpenedBody => 'مفيش حاجة في الإجابة دي جاية منها.';
+
+  @override
+  String get chatWebPageOpened => 'اتفتحت';
+
+  @override
+  String chatWebPageOpenedIn(String seconds) {
+    return 'اتفتحت · $seconds ث';
+  }
+
+  @override
+  String get chatWebPageSeenOnly => 'ظهرت في البحث بس';
+
+  @override
+  String get chatWebPageRefused => 'ماسمحش';
+
+  @override
+  String get chatWebPageMissing => 'الصفحة مش موجودة';
+
+  @override
+  String get chatWebPageTimeout => 'اتأخر في الرد';
+
+  @override
+  String get chatWebPageFailed => 'مااتفتحش';
+
+  @override
+  String chatWebSitesRefused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count موقع ماسمحوش لـ AURA يفتح صفحاتهم',
+      few: '$count مواقع ماسمحوش لـ AURA يفتح صفحاتهم',
+      two: 'موقعين ماسمحوش لـ AURA يفتح صفحاتهم',
+      one: 'موقع واحد ماسمحش لـ AURA يفتح صفحته',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatWebPagesNotOpened(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count صفحة مااتفتحتش',
+      few: '$count صفحات مااتفتحتش',
+      two: 'صفحتين مااتفتحوش',
+      one: 'صفحة واحدة مااتفتحتش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatWebPagesTitle => 'الصفحات اللي AURA جرّب يفتحها';
 }

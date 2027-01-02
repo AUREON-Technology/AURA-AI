@@ -18,16 +18,19 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextlib
+import html
 import ipaddress
 import json
 import math
 import operator
 import re
 import socket
+import time
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Collection, Sequence
+from typing import Any, AsyncIterator, Callable, Collection, Sequence
 from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 
@@ -39,6 +42,7 @@ from ..domain.knowledge import is_third_party
 from ..domain.tools import (
     MAY_TAINT_TAG, NETWORK_TAG, PERSONAL_DATA_TAG, PUBLIC_WEB_OUTPUT_TAG, ToolCategory, ToolSensitivity,
 )
+from ..domain.web_reads import PageEnd, end_of, page_key
 from ..ports.runtime import Tool, ToolContext
 from .fact_grounding import check_fact_support
 from ..domain.safety import GuardAction, GuardStage
@@ -762,11 +766,11 @@ def _without_fragment(url: str) -> str:
     return url.split("#", 1)[0]
 
 
-def _first_result_url(value: str) -> str | None:
-    """The first result's address when ``value`` is a ``web_search`` result (``{"results": [...]}``)
+def _result_urls(value: str) -> list[str] | None:
+    """Every result's address, in order, when ``value`` is a ``web_search`` result (``{"results": [...]}``)
     or a JSON list of results or addresses, else ``None``.
 
-    A plan that reads "the top search result" hands fetch_url the search step's whole output
+    A plan that reads a search result hands fetch_url the search step's whole output
     (``${s1.output}``): the planner cannot know the address before the search has run.
     """
     text = value.strip()
@@ -779,11 +783,11 @@ def _first_result_url(value: str) -> str | None:
     items = data.get("results") if isinstance(data, dict) else data
     if not isinstance(items, list):
         return None
-    for item in items:
-        candidate = item.get("url") if isinstance(item, dict) else item
-        if isinstance(candidate, str) and candidate.strip():
-            return candidate.strip()
-    return None
+    found = [item.get("url") if isinstance(item, dict) else item for item in items]
+    return [url.strip() for url in found if isinstance(url, str) and url.strip()] or None
+
+
+_PAGE_TITLE = re.compile(r"<title[^<>]*>([^<]{1,300})", re.I)
 
 
 def _https_form(url: str) -> str:
@@ -863,6 +867,26 @@ def _strip_markup(text: str) -> str:
     return re.sub(r"\s+", " ", _MARKUP_TAG.sub(" ", "".join(parts))).strip()
 
 
+#: How long one call goes on starting new pages after the first one failed.
+_KEEP_TRYING_S = 30.0
+
+
+def _which_result(index: int, url: str) -> str:
+    which = "the first search result" if index == 0 else f"search result {index + 1}"
+    return f"Read {which}: {_without_fragment(url)}."
+
+
+@contextlib.asynccontextmanager
+async def _plain_failures(httpx: Any, timeout_s: float) -> AsyncIterator[None]:
+    """A site that is slow or unreachable is a page that could not be read, not a fault in the tool."""
+    try:
+        yield
+    except httpx.TimeoutException as exc:
+        raise ToolExecutionError(f"the site did not answer in time ({timeout_s:.0f}s)", tool="fetch_url") from exc
+    except httpx.HTTPError as exc:
+        raise ToolExecutionError(f"the site could not be reached ({type(exc).__name__})", tool="fetch_url") from exc
+
+
 def build_http_tool(
     *, allowed_hosts: Sequence[str], timeout_s: float = 15.0, max_body_bytes: int = 1_000_000,
     max_pdf_bytes: int = 25_000_000,
@@ -913,9 +937,11 @@ def build_http_tool(
         # Room for a whole web_search result (at most 12,000 characters), whose first result is
         # read: that is what a plan step's "${s1.output}" hands over.
         param("url", "string", "The URL to fetch (a plain http link is read over https), or a "
-              "web_search step's output, whose first result is read.", max_length=12_000),
+              "web_search step's output, to read one of its results.", max_length=12_000),
         param("offset", "integer", "Character offset to continue from when a result says it is not "
               "the whole text. Omit to start at the beginning.", required=False, minimum=0, default=0),
+        param("result", "integer", "With a web_search output: which result to read, 1 for the first. "
+              "If its site refuses, the next one is read.", required=False, minimum=1, maximum=10),
         category=ToolCategory.KNOWLEDGE,
         sensitivity=ToolSensitivity.PUBLIC,
         # The fetch itself is bounded by httpx's per-operation timeout; extracting a long PDF is not.
@@ -930,13 +956,77 @@ def build_http_tool(
         # SENSITIVE (ADR-030, amendment 2).
         tags=("untrusted_content", NETWORK_TAG, PUBLIC_WEB_OUTPUT_TAG),
     )
-    async def fetch_url(url: str, context: ToolContext, offset: int = 0) -> str:
-        notes: list[str] = []
-        picked = _first_result_url(url)
-        if picked is not None:
-            url = picked
-            notes.append(f"Read the first search result: {_without_fragment(url)}.")
-        listed = url.strip()
+    async def fetch_url(
+        url: str, context: ToolContext, offset: int = 0, result: int | None = None,
+    ) -> str:
+        reads = context.web_reads
+        listed = _result_urls(url)
+        if listed is None:
+            return await open_page(url.strip(), [], context, offset or 0)
+        wanted = None if result is None else result - 1
+        if offset:
+            # The next part of a page is that page's, never another result's.
+            def is_open(index: int) -> bool:
+                page = reads.pages.get(page_key(listed[index]))
+                return page is not None and page.opened
+
+            index = wanted if wanted is not None and wanted < len(listed) else next(
+                (i for i in range(len(listed)) if is_open(i)), 0)
+            return await open_page(listed[index], [_which_result(index, listed[index])], context, offset)
+
+        started = time.monotonic()
+        failure: ToolExecutionError | None = None
+        while reads.room() and (failure is None or time.monotonic() - started < _KEEP_TRYING_S):
+            index = reads.next_result(listed, wanted)
+            if index is None:
+                break
+            claimed = reads.begin(listed[index], from_results=True)
+            if failure is not None and context.take_use is not None and not await context.take_use("fetch_url"):
+                reads.let_go(claimed)  # the person's page reads for today are used up
+                break
+            try:
+                return await open_page(listed[index], [_which_result(index, listed[index])], context, 0)
+            except ToolExecutionError as exc:
+                if claimed.status == PageEnd.READING:  # refused by a rule here, before the site was asked
+                    reads.end(claimed, PageEnd.FAILED)
+                failure = exc
+        if failure is not None:
+            raise ToolExecutionError(f"{failure.message}; no other search result could be opened either",
+                                     tool="fetch_url") from failure
+        if not reads.opened and not any(p.status == PageEnd.READING for p in reads.pages.values()):
+            raise ToolExecutionError("none of these search results could be opened", tool="fetch_url")
+        # Another step has the pages this one would read. That is not a failure.
+        return "[No further page was opened: the pages this answer may read are open or being read already.]"
+
+    async def open_page(listed: str, notes: list[str], context: ToolContext, offset: int) -> str:
+        """Read one address and keep, in the turn's record, how that ended."""
+        reads = context.web_reads
+        known = reads.pages.get(page_key(listed))
+        if reads.refused(listed) and not (known is not None and known.opened):
+            raise ToolExecutionError(
+                "HTTP 403: this site already refused a page in this answer, so it was not asked again",
+                tool="fetch_url")
+        url = allowed_address(listed, notes, context)  # an address no rule allows is never on the record
+        page = reads.begin(listed)
+        started = time.monotonic()
+
+        def ended(how: str, text: str = "") -> None:
+            reads.end(page, how, elapsed_ms=(time.monotonic() - started) * 1000.0, text=text)
+
+        try:
+            text, title = await read_page(url, notes)
+        except ToolExecutionError as exc:
+            ended(end_of(exc.message))
+            raise
+        except BaseException:  # the tool's own deadline, or the turn was stopped
+            ended(PageEnd.TIMEOUT)
+            raise
+        page.title = page.title or title
+        ended(PageEnd.OPENED, text)
+        return _present(text, notes, offset, 18_000, "fetch_url", "fetch_url")
+
+    def allowed_address(listed: str, notes: list[str], context: ToolContext) -> str:
+        """The address to ask for, once the rules on which ones may be opened have passed."""
         url = _https_form(listed)
         if url != listed:
             notes.append("The link was plain http; the page was asked for over https.")
@@ -954,6 +1044,10 @@ def build_http_tool(
                     + "; search for the page first, or ask the user to send the link in a new message",
                     tool="fetch_url",
                 )
+        return url
+
+    async def read_page(url: str, notes: list[str]) -> tuple[str, str]:
+        """``(text, title)`` of one page; ``notes`` gains what the model must know about how it was read."""
         try:
             import httpx
         except ImportError as exc:  # pragma: no cover
@@ -965,7 +1059,7 @@ def build_http_tool(
             host = urlparse(current).hostname or ""
             addresses = await _assert_resolves_publicly(host, "fetch_url")
             location: str | None = None
-            async with httpx.AsyncClient(
+            async with _plain_failures(httpx, timeout_s), httpx.AsyncClient(
                 timeout=timeout_s, follow_redirects=False, headers={"User-Agent": "AURA/3.0"},
                 transport=_pinned_transport(host, addresses),
             ) as client:
@@ -1039,8 +1133,8 @@ def build_http_tool(
                 )
             except SourceReadError as exc:
                 raise ToolExecutionError(str(exc), tool="fetch_url") from exc
-            return _present(pdf.text, notes + _pdf_notes(name, pdf), offset or 0, 18_000, "fetch_url",
-                            "fetch_url")
+            notes.extend(_pdf_notes(name, pdf))
+            return pdf.text, name
         if cut:
             notes.append(
                 f"The page is larger than the {budget:,}-byte read budget; only its first part was read."
@@ -1051,7 +1145,8 @@ def build_http_tool(
             decoded = bytes(received).decode("utf-8", errors="replace")
         # Crude tag strip: this content is fenced as untrusted data downstream, so the goal is
         # readability, not sanitisation.
-        return _present(_strip_markup(decoded), notes, offset or 0, 18_000, "fetch_url", "fetch_url")
+        titled = _PAGE_TITLE.search(decoded, 0, 200_000)
+        return _strip_markup(decoded), html.unescape(titled.group(1)).strip() if titled else ""
 
     return [fetch_url]
 
