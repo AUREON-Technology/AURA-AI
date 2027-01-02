@@ -12,7 +12,8 @@ behave the same way on the same input:
   hands its engine over once with :func:`configure_ocr_engine` (or a caller passes ``ocr_engine=``),
   and only pages with no text layer are recognised. OCR text is approximate, so the result says which
   pages came from OCR; a page OCR could not read stays in ``unreadable_pages``.
-* A text file is decoded as UTF-8 (falling back to Latin-1, which cannot fail).
+* A text file is decoded in the alphabet it was written in (``knowledge/file_types.decode_text``):
+  UTF-8, UTF-16, or the Arabic, Cyrillic or Western Windows alphabet.
 * A binary file that is not a PDF is refused rather than fed to a parser that would crash on it
   (``ast.parse`` raises ``ValueError`` on NUL bytes before Python 3.12).
 * An oversized file is refused with a clear error. It is never *partially* read: a scanner that
@@ -153,15 +154,17 @@ def read_source_bytes(
     if office:
         return _read_office(data, name, office)
 
-    if b"\x00" in data[:8192]:
+    try:
+        from ...knowledge.file_types import decode_text
+    except ImportError as exc:  # pragma: no cover
+        raise SourceReadError("Text support is not installed.") from exc
+    decoded = decode_text(data)
+    if decoded is None:
         raise SourceReadError(
             f"{name} is a binary file (not text, a PDF or a .docx/.pptx/.xlsx document); "
             "refusing to parse it as source code."
         )
-    try:
-        return SourceRead(text=data.decode("utf-8-sig"), kind="text")
-    except UnicodeDecodeError:
-        return SourceRead(text=data.decode("latin-1"), kind="text")
+    return SourceRead(text=decoded.text, kind="text")
 
 
 def read_source_file(

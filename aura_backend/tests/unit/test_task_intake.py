@@ -2,7 +2,8 @@
 
 Everything the platform can already read (PDF, DOCX/PPTX/XLSX, any text) is read in full; a ZIP is
 opened one level deep within limits; everything else -- images, audio, other binaries -- is
-accepted and named, with its contents reported unreadable rather than guessed or dropped.
+accepted and named, with its contents reported unreadable rather than guessed or dropped. ADR-095
+opens an archive inside the ZIP once more; ``test_any_file_reading.py`` covers what it added.
 """
 
 from __future__ import annotations
@@ -55,13 +56,13 @@ def test_binaries_are_attached_but_unreadable() -> None:
         assert read.notes, f"{name}: the person and the analyst are told why"
 
 
-def test_zip_members_are_read_one_level_deep() -> None:
+def test_zip_members_are_read_and_an_archive_inside_is_opened_once() -> None:
     data = _zip({
         "spec/README.md": b"# Read me\n",
         "spec/requirements.docx": _docx(W_P.format("Support CSV export.")),
         "assets/logo.png": b"\x89PNG\r\n\x1a\n\x00\x00",
-        "inner.zip": _zip({"x.txt": b"hidden"}),
-        "renamed.dat": _zip({"y.txt": b"also hidden"}),
+        "inner.zip": _zip({"x.txt": b"one deeper", "deep.zip": _zip({"z.txt": b"too deep"})}),
+        "renamed.dat": _zip({"y.txt": b"also opened"}),
     })
     read = read_attachment("materials.zip", data)
     assert read.kind == "zip" and read.status == "partly_read"
@@ -69,11 +70,10 @@ def test_zip_members_are_read_one_level_deep() -> None:
     assert by_name["spec/README.md"].status == "read"
     assert by_name["spec/requirements.docx"].status == "read"
     assert by_name["assets/logo.png"].status == "unreadable"
-    assert by_name["inner.zip"].status == "unreadable", "a nested archive is listed, not opened"
-    assert by_name["renamed.dat"].status == "unreadable", "whatever its name"
-    assert "also hidden" not in read.text
+    assert by_name["inner.zip"].status == "partly_read", "opened once, and no deeper"
+    assert by_name["renamed.dat"].status == "read", "whatever its name"
+    assert "one deeper" in read.text and "also opened" in read.text and "too deep" not in read.text
     assert "Support CSV export." in read.text and "# Read me" in read.text
-    assert "hidden" not in read.text
     assert "== spec/README.md ==" in read.text, "each member is labelled in the text"
 
 

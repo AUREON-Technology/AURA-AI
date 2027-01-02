@@ -1,7 +1,7 @@
 """The knowledge routes: one corpus per person (or per team), its documents, CAG pins and graph.
 
     POST   /knowledge/documents                    ingest text
-    POST   /knowledge/documents/upload             ingest a PDF, Markdown, text or HTML file
+    POST   /knowledge/documents/upload             ingest a file of any type (ADR-095)
     POST   /knowledge/search                       retrieval over the caller's corpus
     DELETE /knowledge/documents/{id}               delete one document
     DELETE /knowledge/documents?confirm=true       delete every document, BULK_DELETE_LIMIT per call
@@ -25,12 +25,12 @@ the register function, and FastAPI resolves handler annotations at runtime.
 """
 
 import hashlib
-from typing import Any, Callable
+from dataclasses import replace
+from typing import Any, Callable, Mapping
 
 from ..domain.errors import (
     AuthorizationError,
     DependencyUnavailableError,
-    KnowledgeError,
     NotFoundError,
     ValidationError,
 )
@@ -40,7 +40,7 @@ from ..domain.tenancy import WorkspaceKind
 from ..domain.tenancy import can as can_in_workspace
 from ..observability.logging import get_logger
 
-__all__ = ["register_knowledge_ops", "upload_kind", "UPLOAD_TYPES", "BULK_DELETE_LIMIT"]
+__all__ = ["register_knowledge_ops", "library_file", "UPLOAD_TYPES", "BULK_DELETE_LIMIT"]
 
 #: The same logger name these routes had in v3.py, so log queries and alerts keep matching.
 logger = get_logger("api.v3")
@@ -48,20 +48,16 @@ logger = get_logger("api.v3")
 #: Most documents one ``DELETE /knowledge/documents?confirm=true`` removes: each removal touches the
 #: graph, the indexes and the plan, so a corpus of thousands is cleared by calling again.
 BULK_DELETE_LIMIT = 100
-#: What ``POST /knowledge/documents/upload`` accepts as a file, by extension (no extension means PDF,
-#: as before). Text formats must be UTF-8.
+#: What an app that only knows a short list may offer in its file picker. The upload route takes any
+#: type (ADR-095) and goes by a file's content, never by this.
 UPLOAD_TYPES = ("pdf", "md", "txt", "html")
 
 
-def upload_kind(filename: str | None) -> str | None:
-    """Which of :data:`UPLOAD_TYPES` an uploaded file is, by extension; ``None`` when it is none of
-    them. A name with no extension is a PDF, which is what every earlier client sent."""
-    name = (filename or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
-    if "." not in name:
-        return "pdf"
-    extension = name.rsplit(".", 1)[-1].lower()
-    return {"pdf": "pdf", "md": "md", "markdown": "md", "txt": "txt", "text": "txt",
-            "html": "html", "htm": "html"}.get(extension)
+def library_file(name: str, nbytes: int, status: str, details: Mapping[str, Any]) -> dict[str, Any]:
+    """What the Library remembers about the file a document came from: its name and size, what it
+    was and how much of it was read. Kept in the document's metadata, never in what is searched."""
+    return {"name": name, "bytes": int(nbytes), "status": status,
+            **{k: v for k, v in details.items() if k != "members"}}
 
 
 def register_knowledge_ops(
@@ -202,10 +198,16 @@ def register_knowledge_ops(
         request: Request,
         file: UploadFile = File(...),
         title: str = Form(..., min_length=1, max_length=500),
+        any_type: bool = Query(default=False, description="Keep a file that cannot be read by its name and details."),
         caller: Any = Depends(principal),
     ) -> JSONResponse:
-        """Accept a file upload: a PDF (text and scanned pages alike, Phase F1) or a Markdown, text or
-        HTML file, chosen by the file extension (none means PDF).
+        """Accept a file of any type (ADR-095), by what it is and not by its name: PDF (text and
+        scanned pages alike, Phase F1), Word, PowerPoint, Excel and OpenDocument, text and data files in
+        any alphabet, email, e-books, archives and, with an OCR engine, pictures.
+
+        A file with no text AURA can read is ``422`` with ``details.file`` saying why. With
+        ``any_type=true`` it is kept instead, by its name and details, so a question about it gets
+        "I have this file but cannot read it" rather than nothing.
 
         The one HTTP entry point that was missing to reach `knowledge/documents.py`'s
         page-aware extraction (`extract_pdf` already tells a text page from a scanned one and
@@ -220,17 +222,16 @@ def register_knowledge_ops(
         # Streamed: refused at the first byte past the limit, never held whole (KAN-234). 413, not 422.
         data = await read_upload(file, settings.knowledge.max_document_bytes, reason="document_too_large")
 
+        from ..domain.chat_files import ChatFile, file_card
         from ..knowledge.documents import (
-            apply_ocr, extract_document, extract_pdf_async, image_extraction_available,
+            DocumentExtraction, ExtractedBlock, apply_ocr, extract_pdf_async, image_extraction_available,
         )
+        from ..knowledge.file_types import detect_file_type
 
-        kind = upload_kind(file.filename)
-        if kind is None:
-            raise ValidationError(
-                "this file type is not supported; upload a PDF, Markdown, text or HTML file",
-                details={"filename": file.filename, "supported": list(UPLOAD_TYPES)},
-            )
-        if kind == "pdf":
+        name = (file.filename or title).replace("\\", "/").rsplit("/", 1)[-1][:200] or "file"
+        kind, _ = detect_file_type(name, data)
+        notes: tuple[str, ...] = ()
+        if kind.code == "pdf":
             # In a worker thread (F40): parsing a long PDF held this worker's event loop. A PDF over
             # the page cap raises DocumentTooLargeError, which answers 413 naming the limit.
             extraction = await extract_pdf_async(
@@ -238,15 +239,31 @@ def register_knowledge_ops(
             )
             if extraction.unreadable_pages and container.ocr_engine is not None:
                 extraction = await apply_ocr(extraction, container.ocr_engine)
+            unread = len(extraction.unreadable_pages)
+            about = library_file(name, len(data), "partly_read" if unread else "read", {
+                "type": kind.code, "label": kind.label, "family": kind.family, "pages": extraction.pages,
+                **({"unread_pages": unread, "reason": "pages"} if unread else {}),
+            })
         else:
-            # Text formats are read as UTF-8; anything else is refused with the reason
-            # (``KnowledgeError``), not stored as garbled text.
-            try:
-                extraction = extract_document(
-                    data, format={"md": "markdown", "txt": "text", "html": "html"}[kind], title=title,
-                )
-            except KnowledgeError as exc:
-                raise ValidationError(exc.message, details={**exc.details, "filename": file.filename}) from exc
+            read = await container.file_reading.read(name, data)
+            notes = read.notes
+            about = library_file(name, len(data), read.status, read.details)
+            blocks = tuple(replace(b, text=b.text.replace("\x00", "")) for b in read.as_blocks())
+            if not any(b.text.strip() for b in blocks):
+                if not any_type:
+                    raise ValidationError(
+                        "no text could be read from this file",
+                        details={"reason": "file_unreadable", "filename": file.filename, "notes": list(notes),
+                                 "file": about},
+                    )
+                # Searchable by its name and type, and it says itself that nothing else is known.
+                card = ChatFile(id="", owner_id="", session_id="", name=name, kind=read.kind, bytes=len(data),
+                                status=read.status, text="", details=read.details)
+                blocks = (ExtractedBlock(text=f"File in the library: {file_card(card)}"),)
+            extraction = DocumentExtraction(
+                blocks=blocks, pages=int(read.details.get("pages") or 0),
+                unreadable_pages=tuple(b.page for b in blocks if b.needs_ocr and b.page is not None),
+            )
 
         storage_ws = await storage_workspace(caller)
         joined = "\n\n".join(block.text for block in extraction.blocks if block.text)
@@ -261,6 +278,7 @@ def register_knowledge_ops(
         try:
             result = await container.knowledge.ingest(
                 title=title, owner_id=caller.knowledge_owner, segments=extraction.blocks,
+                metadata={"file": about},
             )
         finally:
             await settle_storage(storage_ws, reserved, result)
@@ -280,6 +298,8 @@ def register_knowledge_ops(
                 "unreadable_pages": list(extraction.unreadable_pages),
                 "blank_pages": list(extraction.blank_pages),
                 "ocr_used": container.ocr_engine.name if container.ocr_engine is not None else None,
+                "file": about,
+                "notes": list(notes),
                 "searchable": await _index_searchable(),
             }
         )
@@ -539,6 +559,9 @@ def register_knowledge_ops(
                         "status": str(d.status),
                         "cag_pinned": d.cag_pinned,
                         "created_at": d.created_at.isoformat(),
+                        # ADR-095: what the file was and how much of it was read; null for pasted
+                        # text and for documents added before this was kept.
+                        "file": d.metadata.get("file"),
                     }
                     for d in documents
                 ]

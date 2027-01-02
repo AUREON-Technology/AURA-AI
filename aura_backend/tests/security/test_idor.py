@@ -207,6 +207,8 @@ COVERED = {
         "TestChatFiles::test_bob_attaching_to_the_same_chat_key_never_reaches_alices_files",
     ("GET", "/api/v3/chats/{session_id}/files"):
         "TestChatFiles::test_bob_cannot_list_alices_chat_files",
+    ("GET", "/api/v3/chats/{session_id}/files/{file_id}"):
+        "TestChatFiles::test_bob_cannot_read_alices_chat_file",
     ("DELETE", "/api/v3/chats/{session_id}/files/{file_id}"):
         "TestChatFiles::test_bob_cannot_remove_alices_chat_file",
     ("POST", "/api/v3/chats/{session_id}/files/{file_id}/knowledge"):
@@ -1773,6 +1775,12 @@ class TestChatFiles:
     def test_bob_cannot_list_alices_chat_files(self, container, client) -> None:
         self._alice_file(container, client)
         assert client.get("/api/v3/chats/shared-key/files", headers=AUTH_B).json()["files"] == []
+
+    def test_bob_cannot_read_alices_chat_file(self, container, client) -> None:
+        file_id = self._alice_file(container, client)
+        response = client.get(f"/api/v3/chats/shared-key/files/{file_id}", headers=AUTH_B)
+        assert response.status_code == 404 and "PELICAN" not in response.text
+        assert "PELICAN" in client.get(f"/api/v3/chats/shared-key/files/{file_id}", headers=AUTH_A).json()["text"]
 
     def test_bob_cannot_remove_alices_chat_file(self, container, client) -> None:
         file_id = self._alice_file(container, client)

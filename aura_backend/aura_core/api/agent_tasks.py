@@ -755,7 +755,8 @@ def register_agent_task_ops(
                                 "text": f"The person attached {name} ({record.get('kind')}); {said}. {note}".strip()})
             meta.append({"id": attachment_id, "name": name, "kind": record.get("kind"), "status": status})
             # An archive's members under a folder named after it; any other file on its own.
-            folder = (name[:-4] if name.lower().endswith(".zip") else name) if record.get("kind") == "zip" else None
+            archive = (record.get("details") or {}).get("family") == "archive" or record.get("kind") == "zip"
+            folder = re.sub(r"(?i)\.(?:zip|tgz|tar(?:\.(?:gz|bz2|xz))?)$", "", name) or name if archive else None
             for pair in record.get("files") or ():
                 rel, body = str(pair[0]), str(pair[1])
                 path = f"attachments/{folder}/{rel}" if folder else f"attachments/{rel}"
@@ -797,13 +798,11 @@ def register_agent_task_ops(
         request: Request, file: UploadFile = File(...), caller: Any = Depends(principal),
     ) -> JSONResponse:
         """Attach a file of any type to a project (ADR-064, decision D-5): ``201`` with
-        ``{id, name, bytes, kind, status, chars, notes, members}``. ``status`` is ``read``,
+        ``{id, name, bytes, kind, status, chars, notes, members, details}``. ``status`` is ``read``,
         ``partly_read`` or ``unreadable`` -- an image or audio file is accepted and named, its
         contents reported unreadable unless the deployment has an OCR engine, which reads an
         image's text (ADR-066). Send the ``id`` in ``attachments`` when submitting the
         task. Kept ``AGENT_TASKS_ATTACHMENT_TTL_S`` (24 h) until then."""
-        from ..tasks.intake import is_image, ocr_image_attachment, read_attachment
-
         from .uploads import read_upload
 
         await enforce_rate_limit(request, caller, "ingest")
@@ -824,14 +823,15 @@ def register_agent_task_ops(
                 limit="attachment_storage", plan=plan_id, used=held, allowed=quota,
             )
         name = re.sub(r"[\\/\x00-\x1f]", "_", (file.filename or "attachment").rsplit("/", 1)[-1])[:200] or "attachment"
-        read = await asyncio.to_thread(read_attachment, name, data)
-        ocr = getattr(container, "ocr_engine", None)
-        if read.status == "unreadable" and ocr is not None and is_image(data):
-            read = await ocr_image_attachment(name, data, ocr)
+        # A project is built from what was sent, so a web page or notebook stays its own code, and a
+        # repository in a ZIP is not cut short.
+        read = await container.file_reading.read(name, data, keep_source=True, max_chars=None)
         record = {
             "name": name, "bytes": len(data), "kind": read.kind, "status": read.status,
             "chars": len(read.text), "notes": list(read.notes),
-            "members": [{"name": m.name, "status": m.status, "kind": m.kind} for m in read.members][:200],
+            "members": [{"name": m.name, "status": m.status, "kind": m.kind, "label": m.label}
+                        for m in read.members][:200],
+            "details": {k: v for k, v in read.details.items() if k != "members"},
             "text": read.text,
             "files": [[path, body] for path, body in read.files],
         }
