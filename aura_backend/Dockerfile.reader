@@ -35,5 +35,4 @@ COPY aura_file_reader ./aura_file_reader
 
 EXPOSE 8080
 ENTRYPOINT ["tini", "--"]
-# One worker: the files being read live in this process. Railway's private network is IPv6, hence "::".
-CMD ["sh", "-c", "exec uvicorn --factory aura_file_reader.app:create_app --host :: --port ${PORT:-8080} --workers 1 --no-access-log --timeout-graceful-shutdown 20"]
+CMD ["python", "-m", "aura_file_reader"]

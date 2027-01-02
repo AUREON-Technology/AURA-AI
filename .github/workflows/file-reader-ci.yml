@@ -72,6 +72,7 @@ jobs:
             fi
             sleep 1
           done
+          docker exec reader python -c "import urllib.request as u; u.urlopen('http://[::1]:8080/health')" || docker logs reader
           docker exec reader python -m tests.file_reader.make_samples /samples
           docker exec reader python -m aura_file_reader.selftest /samples
           docker logs reader
@@ -81,7 +82,7 @@ jobs:
           docker exec reader python - <<'PY'
           import pathlib, subprocess, sys
           server = [p.name for p in pathlib.Path("/proc").iterdir() if p.name.isdigit()
-                    and b"aura_file_reader.app" in (p / "cmdline").read_bytes()]
+                    and b"aura_file_reader" in (p / "cmdline").read_bytes()]
           assert server, "the service is not running"
           for pid in server:
               ran = subprocess.run([sys.executable, "-c", f"open('/proc/{pid}/environ').read()"],

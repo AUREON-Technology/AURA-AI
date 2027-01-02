@@ -368,3 +368,18 @@ def test_the_answer_is_whole_or_absent(tmp_path) -> None:
     _write(tmp_path / "answer.json", {"a": "ب"})
     assert json.loads((tmp_path / "answer.json").read_text(encoding="utf-8")) == {"a": "ب"}
     assert [p.name for p in tmp_path.iterdir()] == ["answer.json"]
+
+
+def test_it_listens_on_both_kinds_of_address() -> None:
+    import socket
+
+    from aura_file_reader.__main__ import listening
+
+    with listening(0) as door:
+        port = door.getsockname()[1]
+        for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+            if family == socket.AF_INET6 and door.family != socket.AF_INET6:
+                continue
+            with socket.socket(family) as caller:
+                caller.settimeout(5)
+                caller.connect((host, port))

@@ -44,7 +44,7 @@ with a long history of faults in how they open files, and the server that answer
 
 - The owner creates the service once (`deploy/railway/services.json`, `aura-file-reader`), about $3 a month while little used.
   Then `AURA_FILE_READER_URL` and `AURA_FILE_READER_SECRET` on AURA-AI switch it on, and removing the address switches it off.
-- One copy of the service. If it restarts, files being read are lost and say *Try again*. Nothing else notices.
+- It answers on IPv4 and IPv6 alike, as Railway's private network needs. One copy of the service. If it restarts, files being read are lost and say *Try again*. Nothing else notices.
 - The image carries the speech model at one commit, so building needs huggingface.co once and reading needs no network.
 - A photo with no words in it is still kept by name. Describing pictures is the plan's draft 4.
 - `file-reader-ci.yml` builds the image on every change to it and reads real files through the running service.
