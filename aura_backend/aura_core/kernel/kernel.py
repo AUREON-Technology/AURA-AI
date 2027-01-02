@@ -5810,7 +5810,7 @@ class AIKernel(WorkbenchMixin, DividedTurnsMixin, FolderTurnsMixin, RepositoryTu
             "correlation_id": telemetry.correlation_id.value, "provider": None, "model": None,
             "confidence": None, "degraded": False, "degraded_reasons": [],
             "searched_but_empty": False, "empty_generation_fallback": False, "tools": [],
-            "vision": None, "chat_files": self._chat_files_summary(request), "sources": [],
+            "vision": None, "chat_files": self._chat_files_summary(request), "sources": [], "web": None,
             "elapsed_ms": round(telemetry.total_ms, 2), "skill": None, "skill_proposal": None,
             "route": None, "context": None,
             "usage": {
