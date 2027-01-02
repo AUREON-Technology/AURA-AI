@@ -307,6 +307,14 @@ class TestRecordings:
         broken = read_attachment("a.m4a", b"\x00\x00\x00\x20ftypM4A " + b"\0" * 400, opener=_programs(tmp_path))
         assert broken.details["reason"] == "damaged"
 
+    def test_a_doubtful_language_is_one_that_people_here_speak(self) -> None:
+        from aura_file_reader.programs import spoken_language
+
+        assert spoken_language("la", 0.4, {"la": 0.4, "ar": 0.3, "en": 0.1}) == "ar"
+        assert spoken_language("cy", 0.5, {"cy": 0.5, "en": 0.2}) == "en"
+        assert spoken_language("fr", 0.97, {"fr": 0.97}) == "fr"
+        assert spoken_language("ar", 0.3, {"ar": 0.3}) == "ar"
+
     @needs("ffmpeg", "ffprobe", "tesseract")
     def test_a_film_gives_its_sound_and_the_words_in_its_pictures(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setenv("OMP_THREAD_LIMIT", "2")  # as the service sets it for each file's process

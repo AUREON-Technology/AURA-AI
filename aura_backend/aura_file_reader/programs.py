@@ -430,16 +430,33 @@ def _ocr() -> Any:
     return _engine
 
 
+#: What AURA's people mostly speak. A short or noisy recording in Arabic is easily taken for a language
+#: nobody here speaks, and then written out in its letters, so a doubtful answer goes to one of these.
+_EXPECTED = ("ar", "en")
+_SURE = 0.8
+
+
+def spoken_language(language: str, sure: float, odds: dict[str, float]) -> str:
+    if language in _EXPECTED or sure >= _SURE:
+        return language
+    return max(_EXPECTED, key=lambda code: odds.get(code, 0.0))
+
+
 def _whisper(wav: Path) -> tuple[Any, str]:
     """``(start, end, text)`` for each thing said, as it is made out, and the language."""
     import os
 
-    from faster_whisper import WhisperModel
+    from faster_whisper import WhisperModel, decode_audio
 
     model = WhisperModel(os.environ.get("READER_WHISPER_MODEL", "small"), device="cpu", compute_type="int8",
                          local_files_only=True)
-    segments, info = model.transcribe(str(wav), vad_filter=True, condition_on_previous_text=False, beam_size=1)
-    return ((s.start, s.end, s.text.strip()) for s in segments), str(getattr(info, "language", "") or "")
+    audio = decode_audio(str(wav))
+    # Up to two minutes of it: a recording often opens with a greeting, music or nothing.
+    found, sure, odds = model.detect_language(audio, vad_filter=True, language_detection_segments=4,
+                                              language_detection_threshold=_SURE)
+    language = spoken_language(found, sure, dict(odds))
+    segments, _ = model.transcribe(audio, language=language, vad_filter=True, condition_on_previous_text=False, beam_size=1)
+    return ((s.start, s.end, s.text.strip()) for s in segments), language
 
 
 def outlook_as_eml(data: bytes) -> bytes:

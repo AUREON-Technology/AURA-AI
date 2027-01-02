@@ -1,8 +1,8 @@
 """Real files for the image's own check (``aura_file_reader/selftest.py``).
 
 Run inside the image: ``python -m tests.file_reader.make_samples <folder>``. Speech comes from
-``espeak-ng``, which the workflow installs beside the image, as ``english.wav`` and ``arabic.wav``
-already in the folder.
+``espeak-ng``, which the workflow installs beside the image, as ``english.wav`` already in the folder.
+Its Arabic voice is too far from a person's to test with: ``speech_check.py`` uses real recordings.
 """
 
 from __future__ import annotations
@@ -36,16 +36,14 @@ def main(folder: Path) -> None:
     picture.save(out, "PNG")
     (folder / "bundle.rar").write_bytes(samples.rar({"sign.png": out.getvalue(), "old/Budget.xls": (folder / "sheet.xls").read_bytes()}))
     (folder / "offer.msg").write_bytes(samples.outlook("عرض", "Priya Shah", "priya@example.com", "Omar", "The price is 450.", {}))
-    for name, source in (("english.mp3", "english.wav"), ("arabic.ogg", "arabic.wav")):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(folder / source), str(folder / name)], check=True)
+    for name in ("english.mp3", "english.ogg"):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(folder / "english.wav"), str(folder / name)], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", "-", "-i", str(folder / "english.wav"), "-shortest",
                     "-pix_fmt", "yuv420p", str(folder / "film.mp4")], input=out.getvalue(), check=True)
     (folder / "expected.json").write_text(json.dumps({
         "sheet.xls": ["price: total 450"], "letter.doc": ["two months", "مرحبا"], "photo.heic": ["open until"],
         "scan.pdf": ["open until"], "bundle.rar": ["open until", "price: total 450"], "offer.msg": ["priya@example.com", "450"],
-        "english.mp3": ["supplier", "march"], "film.mp4": ["supplier", "open until"],
-        # A machine's Arabic voice is hard to make out: that words came back in Arabic is the check.
-        "arabic.ogg": ["ا", "ل"],
+        "english.mp3": ["supplier", "march"], "english.ogg": ["supplier"], "film.mp4": ["supplier", "open until"],
     }, ensure_ascii=False), encoding="utf-8")
 
 

@@ -63,7 +63,6 @@ jobs:
           mkdir -p /tmp/samples && chmod 777 /tmp/samples
           espeak-ng -v en-us -s 140 -w /tmp/samples/english.wav \
             "Good morning. Let us start with the budget. The supplier moved delivery to March."
-          espeak-ng -v ar -s 130 -w /tmp/samples/arabic.wav "صباح الخير. نبدأ بالميزانية. المورد أجل التسليم إلى شهر مارس."
           docker run -d --name reader --memory 4g -e READER_SECRET -v /tmp/samples:/samples \
             -v "$PWD/tests:/app/tests:ro" aura-file-reader:ci
           for _ in $(seq 30); do
@@ -76,6 +75,9 @@ jobs:
           docker exec reader python -m tests.file_reader.make_samples /samples
           docker exec reader python -m aura_file_reader.selftest /samples
           docker logs reader
+
+      - name: Write down real Egyptian Arabic
+        run: docker exec reader python -m tests.file_reader.speech_check
 
       - name: A worker sees neither the secret nor the service
         run: |
