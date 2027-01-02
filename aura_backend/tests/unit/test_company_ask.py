@@ -59,7 +59,11 @@ class TestScope:
         repeated = without_repeats(reads)
         assert "list_employees_by_manager_id" in repeated and "list_assets_by_assigned_to" in repeated
         assert not repeated & {"list_employees", "lookup_employees", "search_employees", "timeline_attendance",
-                               "status_counts_leave_requests_status"}
+                               "figures_leave_requests"}
+        # The figures of a table say all its single totals do; without them the totals stay.
+        assert "status_counts_leave_requests_status" in repeated
+        del reads["figures_leave_requests"]
+        assert "status_counts_leave_requests_status" not in without_repeats(reads)
 
     @pytest.mark.parametrize("changes", [
         {"person": "ann@velvet.example"}, {"person": "Ann Smith"}, {"person": ""},
@@ -113,6 +117,8 @@ class Shop:
         self.seen: list[Any] = []
         self.plan_tool = "list_employees"
         self.says = "There are 2 people."
+        self.rows = 2
+        self.plan_arguments: dict[str, Any] | None = None
         self.keys: dict[str, dict[str, str]] = {}
         container.router.get("echo")._next_turn = self._turn
 
@@ -124,7 +130,7 @@ class Shop:
             line = next((x for x in prompt.splitlines() if x.startswith("- ") and f"_{self.plan_tool}(" in x), None)
             if line and "Progress so far" not in prompt:
                 steps = [{"id": "s1", "kind": "tool", "description": "Read", "tool": line[2:].split("(")[0],
-                          "arguments": {"id": 1} if "(id*" in line else {}},
+                          "arguments": self.plan_arguments if self.plan_arguments else {"id": 1} if "(id*" in line else {}},
                          {"id": "s2", "kind": "respond", "description": "Answer", "depends_on": ["s1"]}]
             return ScriptedTurn(text=json.dumps({"steps": steps}))
         return ScriptedTurn(text=self.says)
@@ -200,11 +206,11 @@ def shop(enabled, monkeypatch):  # noqa: F811
             async def health(self) -> None:
                 return None
 
-            async def read(self, template, arguments, identity=None):
+            async def read(self, template, arguments, identity=None, *, timezone=None):
                 world.reads.append(template)
                 fields = SCHEMAS[template.id]["items"]["properties"]
                 return [{c.alias: 1 if "integer" in str(fields[c.alias]["type"]) else "x"
-                         for c in template.sql.columns} for _ in range(2)]
+                         for c in template.sql.columns} for _ in range(world.rows)]
 
             async def aclose(self) -> None:
                 return None
@@ -240,6 +246,25 @@ class TestAsking:
         for closed in ("search_departments", "employees", "assets", "attendance", "api_list", "project_knowledge"):
             assert closed not in prompt, closed
         assert "Africa/Cairo" in prompt
+
+    def test_a_list_made_for_aura_closes_the_tables_it_stands_in_for(self, shop) -> None:
+        shop.answer(can_read=["employees", "departments"], replaces={"departments": ["employees"]})
+        prompt = shop.planner_prompts()[0]
+        assert "lookup_departments" in prompt and "_list_employees" not in prompt
+        shop.answer(can_read=["employees"], replaces={"aura_people": ["employees"]})  # not live yet
+        assert "_list_employees" in shop.planner_prompts()[-1]
+        assert shop.ask(replaces={"aura_people": ["a b"]}).status_code == 422
+
+    def test_what_the_reads_covered_is_told_to_the_answering_model(self, shop) -> None:
+        def told() -> str:
+            shop.seen.clear()
+            shop.answer()
+            return "\n".join(str(m.content) for r in shop.seen for m in r.conversation.messages)
+
+        said = told()
+        assert "the read of employees" in said and "2 records, all of them" in said
+        shop.plan_tool = "no_such_tool"
+        assert "Never say there is no data" in told()
 
     def test_the_answering_prompt_names_the_company_and_areas_and_no_tool(self, shop) -> None:
         shop.answer(areas=["People", "Stock"])
@@ -387,6 +412,14 @@ class TestLimitsAndRecords:
         assert (found["status"], found["reason"], found["answer"]) == ("failed", "error", None)
         assert found["left_today"] == 20
         assert shop.client.get("/api/v3/admin/companies/velvet/ask", headers=ADMIN).json()["used"] == 0
+
+    def test_an_answer_about_a_name_nothing_has_is_given_back(self, shop) -> None:
+        assert shop.answer()["counted"] is True
+        shop.plan_tool, shop.rows, shop.says = "search_employees", 0, "Nobody has that name."
+        shop.plan_arguments = {"query": "Zed"}
+        found = shop.answer()
+        assert (found["status"], found["counted"], found["left_today"]) == ("answered", False, 19)
+        assert shop.client.get("/api/v3/admin/companies/velvet/ask", headers=ADMIN).json()["used"] == 1
 
     def test_an_answer_that_takes_too_long_says_so(self, shop, monkeypatch) -> None:
         import asyncio

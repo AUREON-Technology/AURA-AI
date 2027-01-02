@@ -18,8 +18,11 @@ from ...domain.capabilities import PlannedCapability
 from ...domain.connectors import ConnectorKind
 from ...domain.blueprint import BlueprintTool
 from ...domain.templates import (
+    GROUP_ALIAS,
     AggregateFunction,
     FilterOp,
+    GroupChoice,
+    GroupUnit,
     HttpGet,
     ReadTemplate,
     SqlAggregate,
@@ -31,7 +34,7 @@ from ...domain.templates import (
 )
 from ...domain.tools import ParameterSpec, ToolSensitivity
 from ...domain.untrusted import UntrustedText
-from ..normalize import MAX_OPTIONAL_QUERY
+from ..normalize import MAX_OPTIONAL_QUERY, name_tokens
 from .common import MAX_COLUMNS, TwinView, is_textual, json_type, param_type, slug, unique_slug
 
 __all__ = ["CompiledTool", "build_tool", "DEFAULT_MAX_ROWS"]
@@ -39,6 +42,9 @@ __all__ = ["CompiledTool", "build_tool", "DEFAULT_MAX_ROWS"]
 DEFAULT_MAX_ROWS = 50
 _MAX_FILTERS = 5
 _FILTERABLE = ("status", "category", "flag", "reference")
+#: What one totals tool may add up and be split by: enough for a shop's orders, small enough for a prompt.
+_MAX_MEASURES, _MAX_CHOICES, _MAX_GROUPS = 8, 16, 50
+_COUNT = "count"
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,22 +205,22 @@ def _search(selection, entity, view: TwinView, taken):
                      entity.source_id, template, _rows_schema(props), params, "search", entity.id)
 
 
-def _list(selection, entity, view: TwinView, taken):
-    if view.kind_of(entity) is ConnectorKind.OPENAPI:
-        raise _Drop("api_entity_uses_operation_read")
-    schema, table = _sql_parts(entity, view)
-    attributes = view.attributes(entity.id)
+def _narrowing(attributes: list[AusmElement], view: TwinView, used: set[str]):
+    """The optional filters a list or a totals read of an entity takes, and the column its dates are of:
+    what state it is in first, then its kind, its flags and what it belongs to."""
     filters: list[SqlFilter] = []
     params: list[ParameterSpec] = []
-    used: set[str] = {"limit"}
-    for attribute in attributes:
+    by_use = sorted((a for a in attributes if a.properties.get("semantic_type") in _FILTERABLE),
+                    key=lambda a: _FILTERABLE.index(a.properties["semantic_type"]))
+    for attribute in by_use:
         if len(filters) >= _MAX_FILTERS:
             break
         semantic = attribute.properties.get("semantic_type")
         column = view.identifier(attribute)
         if semantic in _FILTERABLE:
             name = unique_slug(slug(column), used)
-            filters.append(SqlFilter(column, FilterOp.EQ, name, optional=True))
+            worded = semantic in ("status", "category") and is_textual(attribute)
+            filters.append(SqlFilter(column, FilterOp.SAME_WORD if worded else FilterOp.EQ, name, optional=True))
             values = [str(s.properties.get("value")) for s in view.states(attribute.id)]
             hint = f" One of: {', '.join(values)}." if values else ""
             params.append(_value_param(name, attribute, f"Only records whose {column} equals this.{hint}"[:400],
@@ -227,17 +233,78 @@ def _list(selection, entity, view: TwinView, taken):
             filters.append(SqlFilter(column, op, name, optional=True, cast=ValueCast.TIMESTAMPTZ))
             params.append(ParameterSpec(name, "string", f"Only records with {column} {word} this ISO date.",
                                         required=False, max_length=40))
+    return filters, params, dated
+
+
+def _list(selection, entity, view: TwinView, taken):
+    if view.kind_of(entity) is ConnectorKind.OPENAPI:
+        raise _Drop("api_entity_uses_operation_read")
+    schema, table = _sql_parts(entity, view)
+    attributes = view.attributes(entity.id)
+    filters, params, dated = _narrowing(attributes, view, {"limit"})
     if not filters:
         raise _Drop("no_filterable_columns")
+    # The newest first: a list is cut, and what people ask for is the end of it.
+    newest = [*([view.identifier(dated)] if dated is not None else []),
+              *(view.identifier(a) for a in view.primary_key(entity.id))]
     columns, props = _projection(attributes, view)
     name = unique_slug(slug("list", table), taken)
     template = ReadTemplate(name, entity.source_id, TemplateKind.SQL, sql=SqlSelect(
         schema, table, columns=columns, filters=tuple(filters),
-        order_by=tuple(view.identifier(a) for a in view.primary_key(entity.id)), max_rows=DEFAULT_MAX_ROWS,
+        order_by=tuple(dict.fromkeys(newest)), descending=True, max_rows=DEFAULT_MAX_ROWS,
     ))
     params.append(_limit_param(DEFAULT_MAX_ROWS))
     return _compiled(selection, name, f"List {entity.label.raw()} records, optionally filtered.",
                      entity.source_id, template, _rows_schema(props), tuple(params), "entity_list", entity.id)
+
+
+def _figures(selection, entity, view: TwinView, taken):
+    """Count an entity's records and add up its numbers, between two dates, split one way at a time."""
+    if view.kind_of(entity) is ConnectorKind.OPENAPI:
+        raise _Drop("no_aggregate_operation")
+    schema, table = _sql_parts(entity, view)
+    attributes = view.attributes(entity.id)
+    filters, params, dated = _narrowing(attributes, view, {"limit", "split_by", "rank_by"})
+    if not filters:
+        raise _Drop("no_filterable_columns")
+    aggregates, props = [SqlAggregate(AggregateFunction.COUNT, _COUNT)], {_COUNT: {"type": "integer"}}
+    named: set[str] = {_COUNT, GROUP_ALIAS}
+    number = {"type": ["number", "null"]}
+    sums: list[str] = []
+    for attribute in [a for a in attributes if a.properties.get("semantic_type") == "measure"][:_MAX_MEASURES]:
+        column = view.identifier(attribute)
+        for function, word in ((AggregateFunction.SUM, "sum"), (AggregateFunction.AVG, "avg")):
+            alias = unique_slug(slug(word, column, limit=64), named, limit=64)
+            aggregates.append(SqlAggregate(function, alias, column))
+            props[alias] = number
+            if function is AggregateFunction.SUM:
+                sums.append(alias)
+    values: set[str] = set()
+    choices: list[GroupChoice] = []
+    if dated is not None:
+        column = view.identifier(dated)
+        choices += [GroupChoice(unique_slug(str(unit), values), column, unit) for unit in GroupUnit]
+    for attribute in attributes:
+        column = view.identifier(attribute)
+        semantic = attribute.properties.get("semantic_type")
+        if len(choices) < _MAX_CHOICES and (semantic in _FILTERABLE
+                                            or (semantic == "text" and "name" in name_tokens(column))):
+            choices.append(GroupChoice(unique_slug(slug(column), values), column))
+    name = unique_slug(slug("figures", table), taken)
+    template = ReadTemplate(name, entity.source_id, TemplateKind.SQL, sql=SqlSelect(
+        schema, table, filters=tuple(filters), aggregates=tuple(aggregates), choices=tuple(choices),
+        choice_param="split_by", rank_param="rank_by", max_rows=_MAX_GROUPS, limit_param=None,
+    ))
+    params += [
+        ParameterSpec("split_by", "string", "One figure for each of these. Leave it out for one total.",
+                      required=False, enum=tuple(c.value for c in choices)),
+        ParameterSpec("rank_by", "string", "What the largest group is judged by.", required=False,
+                      enum=(_COUNT, *sums)),
+    ]
+    props = {GROUP_ALIAS: {"type": ["string", "null"]}, **props}
+    return _compiled(selection, name, f"Count {entity.label.raw()} records and add up their numbers, between dates.",
+                     entity.source_id, template, _rows_schema(props, max_items=_MAX_GROUPS), tuple(params),
+                     "metric_card", entity.id)
 
 
 def _traverse(selection, relation, view: TwinView, taken):
@@ -455,6 +522,7 @@ _BUILDERS: dict[str, Callable[..., CompiledTool]] = {
     "entity.search": _search,
     "entity.list_filtered": _list,
     "relation.traverse": _traverse,
+    "entity.figures": _figures,
     "metric.aggregate": _aggregate,
     "state.timeline": _timeline,
     "workflow.status": _status,

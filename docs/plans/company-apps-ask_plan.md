@@ -25,7 +25,8 @@ Recorded 2027-01-02.
   `GET /api/v3/admin/companies/{slug}/ask`.
 - `domain/service_keys.py`: the new grant, alone on its key. No migration.
 - Settings, all with a default: `AURA_COMPANY_ASK_PERSON_DAILY` (20), `_COMPANY_DAILY` (100), `_TIMEOUT_S` (90),
-  `_TIMEZONE` (Africa/Cairo).
+  `_TIMEZONE` (Africa/Cairo), `_WEEK_START` (saturday).
+- Since ADR-098: figures reads, lists made for AURA, the company's dates, `replaces` and `counted`.
 
 ## Console (`aura_admin/`)
 

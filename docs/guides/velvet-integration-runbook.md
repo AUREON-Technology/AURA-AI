@@ -535,11 +535,16 @@ curl -H "$KEY" "$ASK/<id>?person=staff-12"        # every 2 seconds until status
 
 - `person` is a number or a code; an email is refused. `can_read` holds table names as the database has them (`table` or
   `schema.table`), `hide` column names, `areas` what the shop calls those areas. What is not listed is closed.
+- `replaces` (ADR-098) names the lists the shop made for AURA and the tables each stands in for, for example
+  `{"aura_orders": ["Orders_order"]}`. Keep the tables in `can_read` too: they are used until a version with the list is live.
+  A list is a database view whose name begins with `aura_`, with an `id`, that the read-only account may `SELECT`.
 - The answer: `status` (`working`, `answered`, `failed`), `answer`, `read` (the tables used), `conversation` (send it with a
-  follow-up), `left_today`, `resets_at`, and on a failure `reason` (`error`, `busy`, `too_long`, `interrupted`).
+  follow-up), `counted` (`false` when the question was given back), `left_today`, `resets_at`, and on a failure `reason` (`error`, `busy`, `too_long`, `interrupted`).
 - Refusals: `401` a stopped or wrong key; `403` `no_open_areas`, or another route or company; `404` the company is off or the
   question is not this person's; `409` nothing is live yet; `429` `daily_limit` (`scope`: `person` or `company`) or too many a
   minute; `503` questions cannot be counted.
-- Limits: `AURA_COMPANY_ASK_PERSON_DAILY` (20) and `AURA_COMPANY_ASK_COMPANY_DAILY` (100).
+- Limits: `AURA_COMPANY_ASK_PERSON_DAILY` (20) and `AURA_COMPANY_ASK_COMPANY_DAILY` (100). Days are `AURA_COMPANY_ASK_TIMEZONE`
+  days (Africa/Cairo) and a week starts on `AURA_COMPANY_ASK_WEEK_START` (`saturday`).
+- A wrong figure: AURA's log line `company question` has, for each read, the table, the dates and how many rows it gave.
 - To stop it: *Stop* beside the key, or `POST $AURA/admin/service-keys/<key_id>/revoke`. It counts from the next request. Before
   going back to an AURA older than ADR-097, stop these keys.

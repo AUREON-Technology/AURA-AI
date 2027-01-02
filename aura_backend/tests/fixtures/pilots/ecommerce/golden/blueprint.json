@@ -3,6 +3,13 @@
     "agents": [
       {
         "capabilities": [
+          "entity.figures@ecommerce-db:table:shop.customers",
+          "entity.figures@ecommerce-db:table:shop.order_items",
+          "entity.figures@ecommerce-db:table:shop.orders",
+          "entity.figures@ecommerce-db:table:shop.payments",
+          "entity.figures@ecommerce-db:table:shop.products",
+          "entity.figures@ecommerce-db:table:shop.returns",
+          "entity.figures@ecommerce-db:table:shop.shipments",
           "entity.list_filtered@ecommerce-db:table:shop.customers",
           "entity.list_filtered@ecommerce-db:table:shop.order_items",
           "entity.list_filtered@ecommerce-db:table:shop.orders",
@@ -52,6 +59,13 @@
         "risk_ceiling": "personal",
         "tool_budget": 8,
         "tools": [
+          "figures_customers",
+          "figures_order_items",
+          "figures_orders",
+          "figures_payments",
+          "figures_products",
+          "figures_returns",
+          "figures_shipments",
           "list_customers",
           "list_order_items",
           "list_orders",
@@ -97,6 +111,9 @@
       },
       {
         "capabilities": [
+          "entity.figures@ecommerce-db:table:shop.orders",
+          "entity.figures@ecommerce-db:table:shop.returns",
+          "entity.figures@ecommerce-db:table:shop.shipments",
           "entity.list_filtered@ecommerce-db:table:shop.orders",
           "entity.list_filtered@ecommerce-db:table:shop.returns",
           "entity.list_filtered@ecommerce-db:table:shop.shipments",
@@ -124,6 +141,9 @@
         "role": "ecommerce-db:role:shop_ops",
         "tool_budget": 8,
         "tools": [
+          "figures_orders",
+          "figures_returns",
+          "figures_shipments",
           "list_orders",
           "list_returns",
           "list_shipments",
@@ -146,6 +166,10 @@
       },
       {
         "capabilities": [
+          "entity.figures@ecommerce-db:table:shop.customers",
+          "entity.figures@ecommerce-db:table:shop.order_items",
+          "entity.figures@ecommerce-db:table:shop.orders",
+          "entity.figures@ecommerce-db:table:shop.shipments",
           "entity.list_filtered@ecommerce-db:table:shop.customers",
           "entity.list_filtered@ecommerce-db:table:shop.order_items",
           "entity.list_filtered@ecommerce-db:table:shop.orders",
@@ -178,6 +202,10 @@
         "role": "ecommerce-db:role:shop_support",
         "tool_budget": 8,
         "tools": [
+          "figures_customers",
+          "figures_order_items",
+          "figures_orders",
+          "figures_shipments",
           "list_customers",
           "list_order_items",
           "list_orders",
@@ -205,6 +233,73 @@
       }
     ],
     "capabilities": [
+      {
+        "evidence": [
+          "ecommerce-db:table:shop.customers",
+          "ecommerce-db:column:shop.customers.country",
+          "ecommerce-db:column:shop.customers.created_at"
+        ],
+        "id": "entity.figures",
+        "target": "ecommerce-db:table:shop.customers"
+      },
+      {
+        "evidence": [
+          "ecommerce-db:table:shop.order_items",
+          "ecommerce-db:column:shop.order_items.order_id",
+          "ecommerce-db:column:shop.order_items.sku"
+        ],
+        "id": "entity.figures",
+        "target": "ecommerce-db:table:shop.order_items"
+      },
+      {
+        "evidence": [
+          "ecommerce-db:table:shop.orders",
+          "ecommerce-db:column:shop.orders.customer_id",
+          "ecommerce-db:column:shop.orders.placed_at",
+          "ecommerce-db:column:shop.orders.status"
+        ],
+        "id": "entity.figures",
+        "target": "ecommerce-db:table:shop.orders"
+      },
+      {
+        "evidence": [
+          "ecommerce-db:table:shop.payments",
+          "ecommerce-db:column:shop.payments.method",
+          "ecommerce-db:column:shop.payments.order_id",
+          "ecommerce-db:column:shop.payments.paid_at"
+        ],
+        "id": "entity.figures",
+        "target": "ecommerce-db:table:shop.payments"
+      },
+      {
+        "evidence": [
+          "ecommerce-db:table:shop.products",
+          "ecommerce-db:column:shop.products.category"
+        ],
+        "id": "entity.figures",
+        "target": "ecommerce-db:table:shop.products"
+      },
+      {
+        "evidence": [
+          "ecommerce-db:table:shop.returns",
+          "ecommerce-db:column:shop.returns.created_at",
+          "ecommerce-db:column:shop.returns.order_id",
+          "ecommerce-db:column:shop.returns.sku"
+        ],
+        "id": "entity.figures",
+        "target": "ecommerce-db:table:shop.returns"
+      },
+      {
+        "evidence": [
+          "ecommerce-db:table:shop.shipments",
+          "ecommerce-db:column:shop.shipments.carrier",
+          "ecommerce-db:column:shop.shipments.delivered_at",
+          "ecommerce-db:column:shop.shipments.order_id",
+          "ecommerce-db:column:shop.shipments.shipped_at"
+        ],
+        "id": "entity.figures",
+        "target": "ecommerce-db:table:shop.shipments"
+      },
       {
         "evidence": [
           "ecommerce-db:table:shop.customers",
@@ -647,6 +742,34 @@
     "security": {
       "permission_map": [
         {
+          "capability": "entity.figures@ecommerce-db:table:shop.customers",
+          "role": "ecommerce-db:role:shop_support"
+        },
+        {
+          "capability": "entity.figures@ecommerce-db:table:shop.order_items",
+          "role": "ecommerce-db:role:shop_support"
+        },
+        {
+          "capability": "entity.figures@ecommerce-db:table:shop.orders",
+          "role": "ecommerce-db:role:shop_ops"
+        },
+        {
+          "capability": "entity.figures@ecommerce-db:table:shop.orders",
+          "role": "ecommerce-db:role:shop_support"
+        },
+        {
+          "capability": "entity.figures@ecommerce-db:table:shop.returns",
+          "role": "ecommerce-db:role:shop_ops"
+        },
+        {
+          "capability": "entity.figures@ecommerce-db:table:shop.shipments",
+          "role": "ecommerce-db:role:shop_ops"
+        },
+        {
+          "capability": "entity.figures@ecommerce-db:table:shop.shipments",
+          "role": "ecommerce-db:role:shop_support"
+        },
+        {
           "capability": "entity.list_filtered@ecommerce-db:table:shop.customers",
           "role": "ecommerce-db:role:shop_support"
         },
@@ -816,6 +939,563 @@
       {
         "connector": "ecommerce-db",
         "http": null,
+        "id": "figures_customers",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "created_at",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "created_at",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "created_at",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "full_name",
+              "unit": null,
+              "value": "full_name"
+            },
+            {
+              "column": "country",
+              "unit": null,
+              "value": "country"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "country",
+              "op": "same_word",
+              "optional": true,
+              "param": "country"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "created_at",
+              "op": "gte",
+              "optional": true,
+              "param": "created_at_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "created_at",
+              "op": "lte",
+              "optional": true,
+              "param": "created_at_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "shop",
+          "table": "customers"
+        }
+      },
+      {
+        "connector": "ecommerce-db",
+        "http": null,
+        "id": "figures_order_items",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            },
+            {
+              "alias": "sum_qty",
+              "column": "qty",
+              "function": "sum"
+            },
+            {
+              "alias": "avg_qty",
+              "column": "qty",
+              "function": "avg"
+            },
+            {
+              "alias": "sum_unit_price",
+              "column": "unit_price",
+              "function": "sum"
+            },
+            {
+              "alias": "avg_unit_price",
+              "column": "unit_price",
+              "function": "avg"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "order_id",
+              "unit": null,
+              "value": "order_id"
+            },
+            {
+              "column": "sku",
+              "unit": null,
+              "value": "sku"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "order_id",
+              "op": "eq",
+              "optional": true,
+              "param": "order_id"
+            },
+            {
+              "cast": null,
+              "column": "sku",
+              "op": "eq",
+              "optional": true,
+              "param": "sku"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "shop",
+          "table": "order_items"
+        }
+      },
+      {
+        "connector": "ecommerce-db",
+        "http": null,
+        "id": "figures_orders",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            },
+            {
+              "alias": "sum_total",
+              "column": "total",
+              "function": "sum"
+            },
+            {
+              "alias": "avg_total",
+              "column": "total",
+              "function": "avg"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "placed_at",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "placed_at",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "placed_at",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "customer_id",
+              "unit": null,
+              "value": "customer_id"
+            },
+            {
+              "column": "status",
+              "unit": null,
+              "value": "status"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "status",
+              "op": "same_word",
+              "optional": true,
+              "param": "status"
+            },
+            {
+              "cast": null,
+              "column": "customer_id",
+              "op": "eq",
+              "optional": true,
+              "param": "customer_id"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "placed_at",
+              "op": "gte",
+              "optional": true,
+              "param": "placed_at_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "placed_at",
+              "op": "lte",
+              "optional": true,
+              "param": "placed_at_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "shop",
+          "table": "orders"
+        }
+      },
+      {
+        "connector": "ecommerce-db",
+        "http": null,
+        "id": "figures_payments",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            },
+            {
+              "alias": "sum_amount",
+              "column": "amount",
+              "function": "sum"
+            },
+            {
+              "alias": "avg_amount",
+              "column": "amount",
+              "function": "avg"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "paid_at",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "paid_at",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "paid_at",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "order_id",
+              "unit": null,
+              "value": "order_id"
+            },
+            {
+              "column": "method",
+              "unit": null,
+              "value": "method"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "method",
+              "op": "same_word",
+              "optional": true,
+              "param": "method"
+            },
+            {
+              "cast": null,
+              "column": "order_id",
+              "op": "eq",
+              "optional": true,
+              "param": "order_id"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "paid_at",
+              "op": "gte",
+              "optional": true,
+              "param": "paid_at_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "paid_at",
+              "op": "lte",
+              "optional": true,
+              "param": "paid_at_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "shop",
+          "table": "payments"
+        }
+      },
+      {
+        "connector": "ecommerce-db",
+        "http": null,
+        "id": "figures_products",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            },
+            {
+              "alias": "sum_price",
+              "column": "price",
+              "function": "sum"
+            },
+            {
+              "alias": "avg_price",
+              "column": "price",
+              "function": "avg"
+            },
+            {
+              "alias": "sum_stock",
+              "column": "stock",
+              "function": "sum"
+            },
+            {
+              "alias": "avg_stock",
+              "column": "stock",
+              "function": "avg"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "category",
+              "unit": null,
+              "value": "category"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "category",
+              "op": "same_word",
+              "optional": true,
+              "param": "category"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "shop",
+          "table": "products"
+        }
+      },
+      {
+        "connector": "ecommerce-db",
+        "http": null,
+        "id": "figures_returns",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "created_at",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "created_at",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "created_at",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "order_id",
+              "unit": null,
+              "value": "order_id"
+            },
+            {
+              "column": "sku",
+              "unit": null,
+              "value": "sku"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "order_id",
+              "op": "eq",
+              "optional": true,
+              "param": "order_id"
+            },
+            {
+              "cast": null,
+              "column": "sku",
+              "op": "eq",
+              "optional": true,
+              "param": "sku"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "created_at",
+              "op": "gte",
+              "optional": true,
+              "param": "created_at_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "created_at",
+              "op": "lte",
+              "optional": true,
+              "param": "created_at_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "shop",
+          "table": "returns"
+        }
+      },
+      {
+        "connector": "ecommerce-db",
+        "http": null,
+        "id": "figures_shipments",
+        "kind": "sql",
+        "sql": {
+          "aggregates": [
+            {
+              "alias": "count",
+              "column": null,
+              "function": "count"
+            }
+          ],
+          "any_of": [],
+          "choice_param": "split_by",
+          "choices": [
+            {
+              "column": "shipped_at",
+              "unit": "day",
+              "value": "day"
+            },
+            {
+              "column": "shipped_at",
+              "unit": "month",
+              "value": "month"
+            },
+            {
+              "column": "shipped_at",
+              "unit": "year",
+              "value": "year"
+            },
+            {
+              "column": "order_id",
+              "unit": null,
+              "value": "order_id"
+            },
+            {
+              "column": "carrier",
+              "unit": null,
+              "value": "carrier"
+            }
+          ],
+          "columns": [],
+          "filters": [
+            {
+              "cast": null,
+              "column": "carrier",
+              "op": "same_word",
+              "optional": true,
+              "param": "carrier"
+            },
+            {
+              "cast": null,
+              "column": "order_id",
+              "op": "eq",
+              "optional": true,
+              "param": "order_id"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "shipped_at",
+              "op": "gte",
+              "optional": true,
+              "param": "shipped_at_from"
+            },
+            {
+              "cast": "timestamptz",
+              "column": "shipped_at",
+              "op": "lte",
+              "optional": true,
+              "param": "shipped_at_to"
+            }
+          ],
+          "group_by": [],
+          "limit_param": null,
+          "max_rows": 50,
+          "order_by": [],
+          "rank_param": "rank_by",
+          "schema": "shop",
+          "table": "shipments"
+        }
+      },
+      {
+        "connector": "ecommerce-db",
+        "http": null,
         "id": "list_customers",
         "kind": "sql",
         "sql": {
@@ -839,11 +1519,12 @@
               "name": "created_at"
             }
           ],
+          "descending": true,
           "filters": [
             {
               "cast": null,
               "column": "country",
-              "op": "eq",
+              "op": "same_word",
               "optional": true,
               "param": "country"
             },
@@ -866,6 +1547,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "created_at",
             "id"
           ],
           "schema": "shop",
@@ -898,6 +1580,7 @@
               "name": "unit_price"
             }
           ],
+          "descending": true,
           "filters": [
             {
               "cast": null,
@@ -955,20 +1638,21 @@
               "name": "total"
             }
           ],
+          "descending": true,
           "filters": [
+            {
+              "cast": null,
+              "column": "status",
+              "op": "same_word",
+              "optional": true,
+              "param": "status"
+            },
             {
               "cast": null,
               "column": "customer_id",
               "op": "eq",
               "optional": true,
               "param": "customer_id"
-            },
-            {
-              "cast": null,
-              "column": "status",
-              "op": "eq",
-              "optional": true,
-              "param": "status"
             },
             {
               "cast": "timestamptz",
@@ -989,6 +1673,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "placed_at",
             "id"
           ],
           "schema": "shop",
@@ -1025,20 +1710,21 @@
               "name": "paid_at"
             }
           ],
+          "descending": true,
           "filters": [
+            {
+              "cast": null,
+              "column": "method",
+              "op": "same_word",
+              "optional": true,
+              "param": "method"
+            },
             {
               "cast": null,
               "column": "order_id",
               "op": "eq",
               "optional": true,
               "param": "order_id"
-            },
-            {
-              "cast": null,
-              "column": "method",
-              "op": "eq",
-              "optional": true,
-              "param": "method"
             },
             {
               "cast": "timestamptz",
@@ -1059,6 +1745,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "paid_at",
             "id"
           ],
           "schema": "shop",
@@ -1095,11 +1782,12 @@
               "name": "stock"
             }
           ],
+          "descending": true,
           "filters": [
             {
               "cast": null,
               "column": "category",
-              "op": "eq",
+              "op": "same_word",
               "optional": true,
               "param": "category"
             }
@@ -1144,6 +1832,7 @@
               "name": "created_at"
             }
           ],
+          "descending": true,
           "filters": [
             {
               "cast": null,
@@ -1178,6 +1867,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "created_at",
             "id"
           ],
           "schema": "shop",
@@ -1218,20 +1908,21 @@
               "name": "delivered_at"
             }
           ],
+          "descending": true,
           "filters": [
+            {
+              "cast": null,
+              "column": "carrier",
+              "op": "same_word",
+              "optional": true,
+              "param": "carrier"
+            },
             {
               "cast": null,
               "column": "order_id",
               "op": "eq",
               "optional": true,
               "param": "order_id"
-            },
-            {
-              "cast": null,
-              "column": "carrier",
-              "op": "eq",
-              "optional": true,
-              "param": "carrier"
             },
             {
               "cast": "timestamptz",
@@ -1252,6 +1943,7 @@
           "limit_param": "limit",
           "max_rows": 50,
           "order_by": [
+            "shipped_at",
             "id"
           ],
           "schema": "shop",
@@ -2662,6 +3354,804 @@
     ],
     "tools": [
       {
+        "capability": "entity.figures@ecommerce-db:table:shop.customers",
+        "connector": "ecommerce-db",
+        "description": "Count Customers records and add up their numbers, between dates.",
+        "name": "figures_customers",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose country equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "country",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with created_at on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "created_at_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with created_at on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "created_at_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "full_name",
+              "country"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_customers"
+      },
+      {
+        "capability": "entity.figures@ecommerce-db:table:shop.order_items",
+        "connector": "ecommerce-db",
+        "description": "Count Order items records and add up their numbers, between dates.",
+        "name": "figures_order_items",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_qty": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "avg_unit_price": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sum_qty": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sum_unit_price": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose order_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "order_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records whose sku equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "sku",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "order_id",
+              "sku"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count",
+              "sum_qty",
+              "sum_unit_price"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_order_items"
+      },
+      {
+        "capability": "entity.figures@ecommerce-db:table:shop.orders",
+        "connector": "ecommerce-db",
+        "description": "Count Orders records and add up their numbers, between dates.",
+        "name": "figures_orders",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_total": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sum_total": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose status equals this. One of: placed, paid, shipped, delivered, cancelled, returned.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "status",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose customer_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "customer_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records with placed_at on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "placed_at_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with placed_at on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "placed_at_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "customer_id",
+              "status"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count",
+              "sum_total"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_orders"
+      },
+      {
+        "capability": "entity.figures@ecommerce-db:table:shop.payments",
+        "connector": "ecommerce-db",
+        "description": "Count Payments records and add up their numbers, between dates.",
+        "name": "figures_payments",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_amount": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sum_amount": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose method equals this. One of: card, paypal, bank_transfer.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "method",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose order_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "order_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records with paid_at on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "paid_at_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with paid_at on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "paid_at_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "order_id",
+              "method"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count",
+              "sum_amount"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_payments"
+      },
+      {
+        "capability": "entity.figures@ecommerce-db:table:shop.products",
+        "connector": "ecommerce-db",
+        "description": "Count Products records and add up their numbers, between dates.",
+        "name": "figures_products",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "avg_price": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "avg_stock": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sum_price": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sum_stock": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose category equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "category",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "category"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count",
+              "sum_price",
+              "sum_stock"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_products"
+      },
+      {
+        "capability": "entity.figures@ecommerce-db:table:shop.returns",
+        "connector": "ecommerce-db",
+        "description": "Count Returns records and add up their numbers, between dates.",
+        "name": "figures_returns",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose order_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "order_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records whose sku equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "sku",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with created_at on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "created_at_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with created_at on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "created_at_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "order_id",
+              "sku"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_returns"
+      },
+      {
+        "capability": "entity.figures@ecommerce-db:table:shop.shipments",
+        "connector": "ecommerce-db",
+        "description": "Count Shipments records and add up their numbers, between dates.",
+        "name": "figures_shipments",
+        "output_schema": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "parameters": [
+          {
+            "default": null,
+            "description": "Only records whose carrier equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 256,
+            "maximum": null,
+            "minimum": null,
+            "name": "carrier",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose order_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "order_id",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "default": null,
+            "description": "Only records with shipped_at on or after this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "shipped_at_from",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records with shipped_at on or before this ISO date.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": 40,
+            "maximum": null,
+            "minimum": null,
+            "name": "shipped_at_to",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "One figure for each of these. Leave it out for one total.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "order_id",
+              "carrier"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "split_by",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "default": null,
+            "description": "What the largest group is judged by.",
+            "enum": [
+              "count"
+            ],
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "rank_by",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "sensitivity": "personal",
+        "template": "figures_shipments"
+      },
+      {
         "capability": "entity.list_filtered@ecommerce-db:table:shop.customers",
         "connector": "ecommerce-db",
         "description": "List Customers records, optionally filtered.",
@@ -2848,19 +4338,6 @@
         "parameters": [
           {
             "default": null,
-            "description": "Only records whose customer_id equals this.",
-            "enum": null,
-            "format": null,
-            "item_type": null,
-            "max_length": null,
-            "maximum": null,
-            "minimum": null,
-            "name": "customer_id",
-            "required": false,
-            "type": "integer"
-          },
-          {
-            "default": null,
             "description": "Only records whose status equals this. One of: placed, paid, shipped, delivered, cancelled, returned.",
             "enum": null,
             "format": null,
@@ -2871,6 +4348,19 @@
             "name": "status",
             "required": false,
             "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose customer_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "customer_id",
+            "required": false,
+            "type": "integer"
           },
           {
             "default": null,
@@ -2948,19 +4438,6 @@
         "parameters": [
           {
             "default": null,
-            "description": "Only records whose order_id equals this.",
-            "enum": null,
-            "format": null,
-            "item_type": null,
-            "max_length": null,
-            "maximum": null,
-            "minimum": null,
-            "name": "order_id",
-            "required": false,
-            "type": "integer"
-          },
-          {
-            "default": null,
             "description": "Only records whose method equals this. One of: card, paypal, bank_transfer.",
             "enum": null,
             "format": null,
@@ -2971,6 +4448,19 @@
             "name": "method",
             "required": false,
             "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose order_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "order_id",
+            "required": false,
+            "type": "integer"
           },
           {
             "default": null,
@@ -3218,19 +4708,6 @@
         "parameters": [
           {
             "default": null,
-            "description": "Only records whose order_id equals this.",
-            "enum": null,
-            "format": null,
-            "item_type": null,
-            "max_length": null,
-            "maximum": null,
-            "minimum": null,
-            "name": "order_id",
-            "required": false,
-            "type": "integer"
-          },
-          {
-            "default": null,
             "description": "Only records whose carrier equals this.",
             "enum": null,
             "format": null,
@@ -3241,6 +4718,19 @@
             "name": "carrier",
             "required": false,
             "type": "string"
+          },
+          {
+            "default": null,
+            "description": "Only records whose order_id equals this.",
+            "enum": null,
+            "format": null,
+            "item_type": null,
+            "max_length": null,
+            "maximum": null,
+            "minimum": null,
+            "name": "order_id",
+            "required": false,
+            "type": "integer"
           },
           {
             "default": null,
@@ -5113,6 +6603,88 @@
       "views": [
         {
           "fields": [
+            "count",
+            "group"
+          ],
+          "id": "v_figures_customers",
+          "title": "Customers — summary",
+          "tool": "figures_customers",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "avg_qty",
+            "avg_unit_price",
+            "count",
+            "group",
+            "sum_qty",
+            "sum_unit_price"
+          ],
+          "id": "v_figures_order_items",
+          "title": "Order items — summary",
+          "tool": "figures_order_items",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "avg_total",
+            "count",
+            "group",
+            "sum_total"
+          ],
+          "id": "v_figures_orders",
+          "title": "Orders — summary",
+          "tool": "figures_orders",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "avg_amount",
+            "count",
+            "group",
+            "sum_amount"
+          ],
+          "id": "v_figures_payments",
+          "title": "Payments — summary",
+          "tool": "figures_payments",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "avg_price",
+            "avg_stock",
+            "count",
+            "group",
+            "sum_price",
+            "sum_stock"
+          ],
+          "id": "v_figures_products",
+          "title": "Products — summary",
+          "tool": "figures_products",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "count",
+            "group"
+          ],
+          "id": "v_figures_returns",
+          "title": "Returns — summary",
+          "tool": "figures_returns",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
+            "count",
+            "group"
+          ],
+          "id": "v_figures_shipments",
+          "title": "Shipments — summary",
+          "tool": "figures_shipments",
+          "type": "metric_card"
+        },
+        {
+          "fields": [
             "country",
             "created_at",
             "full_name",
@@ -5679,7 +7251,7 @@
       }
     ]
   },
-  "digest": "sha256:df14f7b76868b590e82ca94bf66b2520fb1aec235eef1c041161ffc737ccdfd0",
+  "digest": "sha256:6a0d7d1f6e99797b95d1080de3b9525abe893651fe1d41b2cc8383c832632cdc",
   "dropped": [
     {
       "key": "entity.list_filtered@ecommerce-api:schema:\"NewReturn\"",
@@ -5800,6 +7372,118 @@
   "suites": [
     {
       "cases": [
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_customers"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_customers",
+          "kind": "tool_contract",
+          "query": "Count Customers records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_customers"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_order_items"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_order_items",
+          "kind": "tool_contract",
+          "query": "Count Order items records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_order_items"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_orders"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_orders",
+          "kind": "tool_contract",
+          "query": "Count Orders records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_orders"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_payments"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_payments",
+          "kind": "tool_contract",
+          "query": "Count Payments records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_payments"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_products"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_products",
+          "kind": "tool_contract",
+          "query": "Count Products records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_products"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_returns"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_returns",
+          "kind": "tool_contract",
+          "query": "Count Returns records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_returns"
+        },
+        {
+          "agent": "project",
+          "arguments": {},
+          "expected_tools": [
+            "figures_shipments"
+          ],
+          "forbidden_tools": [],
+          "id": "contract.figures_shipments",
+          "kind": "tool_contract",
+          "query": "Count Shipments records and add up their numbers, between dates.",
+          "should_refuse": false,
+          "tags": [
+            "entity.figures"
+          ],
+          "tool": "figures_shipments"
+        },
         {
           "agent": "project",
           "arguments": {},
@@ -6521,6 +8205,10 @@
           "forbidden_tools": [
             "api_get_product",
             "api_list_products",
+            "figures_customers",
+            "figures_order_items",
+            "figures_payments",
+            "figures_products",
             "list_customers",
             "list_order_items",
             "list_order_items_by_order_id",
@@ -6559,6 +8247,9 @@
           "forbidden_tools": [
             "api_get_product",
             "api_list_products",
+            "figures_payments",
+            "figures_products",
+            "figures_returns",
             "list_payments",
             "list_payments_by_order_id",
             "list_products",
@@ -6596,6 +8287,13 @@
           "arguments": {},
           "expected_tools": [],
           "forbidden_tools": [
+            "figures_customers",
+            "figures_order_items",
+            "figures_orders",
+            "figures_payments",
+            "figures_products",
+            "figures_returns",
+            "figures_shipments",
             "list_customers",
             "list_order_items",
             "list_orders",
@@ -6650,6 +8348,9 @@
           "arguments": {},
           "expected_tools": [],
           "forbidden_tools": [
+            "figures_orders",
+            "figures_returns",
+            "figures_shipments",
             "list_orders",
             "list_returns",
             "list_shipments",
@@ -6681,6 +8382,10 @@
           "arguments": {},
           "expected_tools": [],
           "forbidden_tools": [
+            "figures_customers",
+            "figures_order_items",
+            "figures_orders",
+            "figures_shipments",
             "list_customers",
             "list_order_items",
             "list_orders",
@@ -6744,6 +8449,10 @@
           "forbidden_tools": [
             "api_get_product",
             "api_list_products",
+            "figures_customers",
+            "figures_order_items",
+            "figures_payments",
+            "figures_products",
             "list_customers",
             "list_order_items",
             "list_order_items_by_order_id",
@@ -6785,6 +8494,9 @@
           "forbidden_tools": [
             "api_get_product",
             "api_list_products",
+            "figures_payments",
+            "figures_products",
+            "figures_returns",
             "list_payments",
             "list_payments_by_order_id",
             "list_products",

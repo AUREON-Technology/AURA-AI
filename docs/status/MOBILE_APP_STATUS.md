@@ -8,7 +8,18 @@ iOS:
 
 **Re-read against commit:** `b2e14c4` (2026-11-08) for every row dated 2026-11-07 or later (their live checks came first; the re-read confirmed that tree holds what they describe); older rows carry the commit they were checked at. Refresh this line whenever a row is re-verified (audit FSA-120).
 
-Evidence scale and refresh steps: [README.md](README.md). **Last updated 2027-01-02** (any file type in chat, the Library and builds; Changed files while the workspace sleeps, and clearer steps in a Code session; the commit card; sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+Evidence scale and refresh steps: [README.md](README.md). **Last updated 2027-01-02** (what a reply read on the web; any file type in chat, the Library and builds; Changed files while the workspace sleeps, and clearer steps in a Code session; the commit card; sessions on the computer keep going when the connection drops, and say what they wait for; one status for your computer; simpler app screens, steps 1 to 6; the profile page and the notice for a phone that cannot be verified; the agents of a divided coding task; updates that install themselves; phone alerts; plan limits: warning, limit card, uploads paused; approve in a cloud session, the cloud notice; maths formulas; a new chat on every opening; chat sources that were used; model list; chat limit card; before that, chat design polish; see the 2026-12-16 entries below).
+
+## Update 2027-01-02 (what a reply read on the web, branch `claude/web-answer-screens`, draft PR)
+
+Plan: [`web-answer-evidence_plan.md`](../plans/web-answer-evidence_plan.md). TESTED with widget tests, English and
+Arabic; not tried on a phone. Needs the server of `claude/web-answer-evidence`; without it replies look as before.
+
+- A reply whose pages did not open shows one notice above the answer. The "1 step needs a look" card, the plan
+  notice and "A tool AURA used failed" no longer repeat it.
+- The folded line says "Searched the web and read 2 pages · 11 s"; opened, it names each page and how it ended.
+- When some pages opened, a quiet line under the sources says which sites did not let AURA in.
+- A web page's source card says "opened" or "seen in search only" and opens the page, after showing its address.
 
 ## Update 2027-01-02 (any file type, branch `claude/all-file-types-app`, draft PR)
 

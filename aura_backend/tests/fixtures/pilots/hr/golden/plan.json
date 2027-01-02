@@ -2,6 +2,10 @@
   "agents": [
     {
       "capabilities": [
+        "entity.figures@hr-db:table:public.assets",
+        "entity.figures@hr-db:table:public.attendance",
+        "entity.figures@hr-db:table:public.employees",
+        "entity.figures@hr-db:table:public.leave_requests",
         "entity.list_filtered@hr-api:schema:\"Employee\"",
         "entity.list_filtered@hr-api:schema:\"LeaveRequest\"",
         "entity.list_filtered@hr-api:schema:\"NewEmployee\"",
@@ -68,6 +72,8 @@
     },
     {
       "capabilities": [
+        "entity.figures@hr-db:table:public.employees",
+        "entity.figures@hr-db:table:public.leave_requests",
         "entity.list_filtered@hr-api:schema:\"Employee\"",
         "entity.list_filtered@hr-api:schema:\"LeaveRequest\"",
         "entity.list_filtered@hr-db:table:public.employees",
@@ -122,6 +128,10 @@
     },
     {
       "capabilities": [
+        "entity.figures@hr-db:table:public.assets",
+        "entity.figures@hr-db:table:public.attendance",
+        "entity.figures@hr-db:table:public.employees",
+        "entity.figures@hr-db:table:public.leave_requests",
         "entity.list_filtered@hr-api:schema:\"Employee\"",
         "entity.list_filtered@hr-api:schema:\"LeaveRequest\"",
         "entity.list_filtered@hr-db:table:public.assets",
@@ -188,10 +198,10 @@
       "role": "hr-db:role:hr_viewer"
     }
   ],
-  "digest": "sha256:a9feafdb42c74c07b68fccebaeabaeba705191c283e90d55ff4cf1edb5b1dead",
+  "digest": "sha256:73492fd30dd4ebc4cbfda6e355e29d2e11c3599db7ab83f296860cf4a0665fdd",
   "project_id": "p0",
   "reason": null,
-  "registry_digest": "sha256:77d92ccc08814cb1c4b50c0f3aae684cc643de2f78d58ca19abd293b752bc5d1",
+  "registry_digest": "sha256:38a3380163fd561083fab2a28e11a5a28ca6d9227547670bdfd359b89c0b7595",
   "rejected": [
     {
       "capability": "document.qa",
@@ -199,6 +209,13 @@
         "no_candidates"
       ],
       "target": ""
+    },
+    {
+      "capability": "entity.figures",
+      "reasons": [
+        "unmet:filterable"
+      ],
+      "target": "hr-db:table:public.departments"
     },
     {
       "capability": "entity.list_filtered",
@@ -408,6 +425,81 @@
     }
   ],
   "selected": [
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "hr-db:table:public.assets",
+        "hr-db:column:public.assets.assigned_to",
+        "hr-db:column:public.assets.kind"
+      ],
+      "risk": "personal",
+      "roles": [
+        "hr-db:role:hr_viewer"
+      ],
+      "score": 0.8,
+      "target": "hr-db:table:public.assets"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "hr-db:table:public.attendance",
+        "hr-db:column:public.attendance.check_in",
+        "hr-db:column:public.attendance.check_out",
+        "hr-db:column:public.attendance.employee_id",
+        "hr-db:column:public.attendance.work_date"
+      ],
+      "risk": "personal",
+      "roles": [
+        "hr-db:role:hr_viewer"
+      ],
+      "score": 0.8,
+      "target": "hr-db:table:public.attendance"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "hr-db:table:public.employees",
+        "hr-db:column:public.employees.department_id",
+        "hr-db:column:public.employees.hired_on",
+        "hr-db:column:public.employees.manager_id",
+        "hr-db:column:public.employees.status"
+      ],
+      "risk": "personal",
+      "roles": [
+        "hr-db:role:hr_manager",
+        "hr-db:role:hr_viewer"
+      ],
+      "score": 0.8,
+      "target": "hr-db:table:public.employees"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "hr-db:table:public.leave_requests",
+        "hr-db:column:public.leave_requests.approved_by",
+        "hr-db:column:public.leave_requests.employee_id",
+        "hr-db:column:public.leave_requests.ends_on",
+        "hr-db:column:public.leave_requests.leave_type",
+        "hr-db:column:public.leave_requests.requested_at",
+        "hr-db:column:public.leave_requests.starts_on",
+        "hr-db:column:public.leave_requests.status"
+      ],
+      "risk": "personal",
+      "roles": [
+        "hr-db:role:hr_manager",
+        "hr-db:role:hr_viewer"
+      ],
+      "score": 0.8,
+      "target": "hr-db:table:public.leave_requests"
+    },
     {
       "capability": "entity.list_filtered",
       "confidence": 1.0,
@@ -1118,6 +1210,7 @@
   "summary": {
     "agents": 3,
     "by_capability": {
+      "entity.figures": 4,
       "entity.list_filtered": 8,
       "entity.lookup": 8,
       "entity.search": 9,
@@ -1127,10 +1220,10 @@
       "state.timeline": 2,
       "workflow.status": 2
     },
-    "evidence_mean": 3.29,
+    "evidence_mean": 3.46,
     "evidence_min": 2,
-    "rejected": 30,
-    "selected": 42
+    "rejected": 31,
+    "selected": 46
   },
   "twin_digest": "sha256:c3f1e6256780b7f7d4bd4318b58b8623edc91a1938bfbe4113fd829a53b82746",
   "twin_version": 1

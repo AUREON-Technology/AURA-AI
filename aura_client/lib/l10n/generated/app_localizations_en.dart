@@ -12211,4 +12211,103 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String chatWebSearchedAndRead(int count, String seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Searched the web and read $count pages · $seconds s',
+      one: 'Searched the web and read 1 page · $seconds s',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatWebSearchedNoPage(String seconds) {
+    return 'Searched the web · no page opened · $seconds s';
+  }
+
+  @override
+  String chatWebSearched(String seconds) {
+    return 'Searched the web · $seconds s';
+  }
+
+  @override
+  String chatWebReadPages(int count, String seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Read $count pages · $seconds s',
+      one: 'Read 1 page · $seconds s',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatWebNoPage(String seconds) {
+    return 'No page opened · $seconds s';
+  }
+
+  @override
+  String get chatWebNoneOpenedTitle => 'AURA couldn\'t open any of these pages';
+
+  @override
+  String get chatWebNoneOpenedBody =>
+      'This answer uses search results only, so check the pages yourself.';
+
+  @override
+  String get chatWebPageNotOpenedTitle => 'AURA couldn\'t open the page';
+
+  @override
+  String get chatWebPageNotOpenedBody =>
+      'Nothing in this answer comes from it.';
+
+  @override
+  String get chatWebPageOpened => 'opened';
+
+  @override
+  String chatWebPageOpenedIn(String seconds) {
+    return 'opened · $seconds s';
+  }
+
+  @override
+  String get chatWebPageSeenOnly => 'seen in search only';
+
+  @override
+  String get chatWebPageRefused => 'didn\'t allow it';
+
+  @override
+  String get chatWebPageMissing => 'page not found';
+
+  @override
+  String get chatWebPageTimeout => 'took too long';
+
+  @override
+  String get chatWebPageFailed => 'couldn\'t be opened';
+
+  @override
+  String chatWebSitesRefused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sites didn\'t let AURA open their pages',
+      one: '1 site didn\'t let AURA open its page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatWebPagesNotOpened(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages couldn\'t be opened',
+      one: '1 page couldn\'t be opened',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatWebPagesTitle => 'Pages AURA tried';
 }

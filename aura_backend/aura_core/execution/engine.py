@@ -34,10 +34,12 @@ from ..domain.messages import ToolCall
 from ..domain.parts import PartFailed
 from ..domain.planning import Plan, PlanStep, StepKind, StepStatus
 from ..domain.step_values import (
-    FOUND_PATHS_KEY, NoValue, command_ending, ending_words, fill_command, one_file, one_line, own_text, value_kind,
+    FOUND_PATHS_KEY, NoValue, command_ending, ending_words, fill_command, one_file, one_line, one_record_value,
+    own_text, value_kind,
 )
 from ..domain.telemetry import tool_outcome
 from ..domain.tools import may_taint
+from ..domain.web_reads import failure_words
 from ..llm.deadline import paused_generation_budget
 from ..observability.logging import get_logger
 from ..ports.runtime import ToolContext
@@ -171,6 +173,8 @@ def _resolve_output_tokens(
                 return fill_command(value, _OUTPUT_TOKEN, lambda ref: single(ref, one_line))
             if kind == "text":
                 return _OUTPUT_TOKEN.sub(lambda m: own_text(done(m.group(1)).tool, done(m.group(1)).result), value)
+            if kind == "record":
+                return _OUTPUT_TOKEN.sub(lambda m: one_record_value(argument, m.group(1), done(m.group(1)).result), value)
             filled = _OUTPUT_TOKEN.sub(lambda m: single(m.group(1), one_file if kind == "path" else one_line), value)
         except NoValue as exc:
             unresolved.extend(_OUTPUT_TOKEN.findall(value))
@@ -264,6 +268,14 @@ def _tool_frame(step: Any, report: Any = None, *, running: bool = False) -> dict
     # A held call is waiting for the person, not broken: it carries no error kind.
     return {"tool": tool, "outcome": outcome,
             "error_kind": kind if outcome in ("failed", "refused") else None}
+
+
+def _failure_detail(step: PlanStep, text: str, context: Any) -> str:
+    """What a failed step's row says. A page that could not be read says so in words: the registry's own
+    line ("The 'fetch_url' tool failed: HTTP 403") is for the model."""
+    if step.tool == "fetch_url" and "' tool failed: " in text:
+        return failure_words(text, (getattr(context, "metadata", None) or {}).get("language"))
+    return text[:200]
 
 
 def _shown_ending(step: PlanStep, report: Any, text: str, context: Any) -> tuple[str, str, dict[str, Any]]:
@@ -645,8 +657,8 @@ class ExecutionEngine:
                     on_event,
                     StepEvent(
                         step_id=step.id.value, kind=str(step.kind), status="failed",
-                        description=step.description, detail=text[:200], elapsed_ms=elapsed,
-                        output=progress.get(step.id.value),
+                        description=step.description, detail=_failure_detail(step, text, context),
+                        elapsed_ms=elapsed, output=progress.get(step.id.value),
                         **_tool_frame(step, report),
                     ),
                 )

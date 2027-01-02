@@ -76,6 +76,9 @@ CODE_CONFIDENCE = 0.8
 _DESCRIPTIVE_SOURCES = frozenset({"git"})
 #: Attribute names (as tokens) that hold a lifecycle state. Generic, not domain nouns.
 STATUS_NAMES = frozenset({"status", "state", "stage", "phase", "lifecycle"})
+#: A view whose name starts like this was made for AURA to read (ADR-098): the company's own totals and
+#: names, one row per thing. It is read like a table. Every other view restates its tables and stays out.
+READING_VIEW_PREFIX = "aura_"
 
 _MAX_PROPERTY = 256
 #: Optional query parameters carried per API action (AR-2): each becomes an optional tool
@@ -227,7 +230,7 @@ class _SourceMapper:
         self._source()
         kinds = {kind: [a for a in report.artifacts if a.kind is kind] for kind in ArtifactKind}
         for artifact in kinds[ArtifactKind.TABLE] + kinds[ArtifactKind.VIEW]:
-            self._entity(artifact, source_type=str(artifact.kind))
+            self._entity(artifact, source_type="table" if self._is_reading_view(artifact) else str(artifact.kind))
         for artifact in kinds[ArtifactKind.SCHEMA_OBJECT]:
             self._entity(artifact, source_type="schema")
         for artifact in kinds[ArtifactKind.COLUMN] + kinds[ArtifactKind.SCHEMA_PROPERTY]:
@@ -299,6 +302,11 @@ class _SourceMapper:
         ))
 
     # -- entities and attributes ----------------------------------------------------------
+
+    @staticmethod
+    def _is_reading_view(artifact: RawArtifact | None) -> bool:
+        return (artifact is not None and artifact.kind is ArtifactKind.VIEW
+                and artifact.name.raw().startswith(READING_VIEW_PREFIX))
 
     def _entity(self, artifact: RawArtifact, *, source_type: str) -> None:
         attrs = artifact.attributes
@@ -429,7 +437,11 @@ class _SourceMapper:
             values = slot["values"]
             if values is not None:
                 props["value_set"] = values[0]
-            props["semantic_type"] = _semantic_type(artifact, props, has_values=bool(values and values[1]))
+            made_for_reading = self._is_reading_view(self.by_locator.get(artifact.parent or ""))
+            if made_for_reading and name_tokens(artifact.name.raw()) == ("id",):
+                props["primary_key"] = True  # a view declares no keys; this name is the promise of one
+            props["semantic_type"] = _semantic_type(artifact, props, has_values=bool(values and values[1]),
+                                                    by_name=made_for_reading)
             self._add(AusmElement(
                 self.src, locator, ElementKind.ATTRIBUTE, _label(artifact.name.raw()), tuple(slot["prov"]),
                 description=artifact.description, parent=self._id(artifact.parent),
@@ -689,8 +701,12 @@ def _check_values(definition: str) -> tuple[str, ...]:
     return tuple(v.replace("''", "'") for v in _QUOTED.findall(body))
 
 
-def _semantic_type(artifact: RawArtifact, props: Mapping[str, Any], *, has_values: bool) -> str:
-    """A coarse, domain-agnostic role for an attribute -- what later stages plan from."""
+def _semantic_type(artifact: RawArtifact, props: Mapping[str, Any], *, has_values: bool,
+                   by_name: bool = False) -> str:
+    """A coarse, domain-agnostic role for an attribute -- what later stages plan from.
+
+    ``by_name``: the column is of a view made for AURA, which has no constraints to tell a reference or
+    a status by, so their names do."""
     name = artifact.name.raw()
     tokens = name_tokens(name)
     data_type = (props.get("data_type") or "").lower()
@@ -703,6 +719,12 @@ def _semantic_type(artifact: RawArtifact, props: Mapping[str, Any], *, has_value
         return "reference"
     if artifact.kind is ArtifactKind.SCHEMA_PROPERTY and len(tokens) > 1 and tokens[-1] == "id":
         return "reference"
+    if by_name and len(tokens) > 1 and tokens[-1] == "id":
+        return "reference"
+    if by_name and tokens and tokens[-1] in STATUS_NAMES:
+        return "status"
+    if by_name and tokens and tokens[-1] in ("type", "kind"):
+        return "category"
     if _TIMESTAMP_TYPES.match(data_type) or fmt == "date-time":
         return "timestamp"
     if data_type == "date" or fmt == "date":

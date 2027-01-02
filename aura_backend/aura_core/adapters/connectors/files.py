@@ -514,7 +514,7 @@ class FilesConnector:
         return SourceDocument(name, DOCUMENT_SUFFIXES[suffix], data, hashlib.sha256(data).hexdigest())
 
     async def read(self, template: ReadTemplate, arguments: Mapping[str, Any],
-                   identity: CallerIdentity | None = None) -> list[dict[str, Any]]:
+                   identity: CallerIdentity | None = None, *, timezone: str | None = None) -> list[dict[str, Any]]:
         if template.connector != self.descriptor.id:
             raise ToolExecutionError("this template does not belong to this connector", tool=template.id)
         try:
@@ -524,7 +524,7 @@ class FilesConnector:
         replica = InMemoryReadConnector(
             self.descriptor.id, {(FILES_SCHEMA, t.name): t.rows for t in tables}, row_cap=self.descriptor.row_cap,
         )
-        return await replica.read(template, arguments)
+        return await replica.read(template, arguments, timezone=timezone)
 
     async def aclose(self) -> None:
         return None

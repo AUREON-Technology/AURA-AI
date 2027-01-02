@@ -50,6 +50,6 @@ tool that changes anything.
 ## Consequences
 
 - An AURA older than this refuses such a key's route when it lists keys. Stop the company's keys before going back.
-- The planner is shown more of the tool list on these turns (30,000 characters). A shop's 120 or so tools do not fit the usual
+- The planner is shown more of the tool list on these turns (30,000 characters; 36,000 since [ADR-098](098-the-right-figure-for-a-companys-question.md)). A shop's 120 or so tools do not fit the usual
   8,000, and a question in Arabic shares no words with their English names, so the cut would be blind.
 - Customers asking is a separate decision: what a customer may see is rows, not tables, and this contract has no rows.

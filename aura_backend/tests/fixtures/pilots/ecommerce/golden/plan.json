@@ -2,6 +2,13 @@
   "agents": [
     {
       "capabilities": [
+        "entity.figures@ecommerce-db:table:shop.customers",
+        "entity.figures@ecommerce-db:table:shop.order_items",
+        "entity.figures@ecommerce-db:table:shop.orders",
+        "entity.figures@ecommerce-db:table:shop.payments",
+        "entity.figures@ecommerce-db:table:shop.products",
+        "entity.figures@ecommerce-db:table:shop.returns",
+        "entity.figures@ecommerce-db:table:shop.shipments",
         "entity.list_filtered@ecommerce-api:schema:\"NewReturn\"",
         "entity.list_filtered@ecommerce-api:schema:\"Order\"",
         "entity.list_filtered@ecommerce-api:schema:\"Return\"",
@@ -91,6 +98,9 @@
     },
     {
       "capabilities": [
+        "entity.figures@ecommerce-db:table:shop.orders",
+        "entity.figures@ecommerce-db:table:shop.returns",
+        "entity.figures@ecommerce-db:table:shop.shipments",
         "entity.list_filtered@ecommerce-api:schema:\"Order\"",
         "entity.list_filtered@ecommerce-api:schema:\"Return\"",
         "entity.list_filtered@ecommerce-db:table:shop.orders",
@@ -142,6 +152,10 @@
     },
     {
       "capabilities": [
+        "entity.figures@ecommerce-db:table:shop.customers",
+        "entity.figures@ecommerce-db:table:shop.order_items",
+        "entity.figures@ecommerce-db:table:shop.orders",
+        "entity.figures@ecommerce-db:table:shop.shipments",
         "entity.list_filtered@ecommerce-api:schema:\"Order\"",
         "entity.list_filtered@ecommerce-db:table:shop.customers",
         "entity.list_filtered@ecommerce-db:table:shop.order_items",
@@ -199,10 +213,10 @@
       "role": "ecommerce-db:role:shop_support"
     }
   ],
-  "digest": "sha256:8c23584e939fadd98affbab5d1442ed446082c528eb56d5b9c59543cfe0db368",
+  "digest": "sha256:0d0bb75d6ed42147e2c1c3722d47ab9f4980cc1bd6391c0a10bbbcc5d19793db",
   "project_id": "p0",
   "reason": null,
-  "registry_digest": "sha256:77d92ccc08814cb1c4b50c0f3aae684cc643de2f78d58ca19abd293b752bc5d1",
+  "registry_digest": "sha256:38a3380163fd561083fab2a28e11a5a28ca6d9227547670bdfd359b89c0b7595",
   "rejected": [
     {
       "capability": "document.qa",
@@ -210,6 +224,13 @@
         "no_candidates"
       ],
       "target": ""
+    },
+    {
+      "capability": "entity.figures",
+      "reasons": [
+        "unmet:filterable"
+      ],
+      "target": "ecommerce-db:table:shop.\"SupplierContacts\""
     },
     {
       "capability": "entity.list_filtered",
@@ -422,6 +443,120 @@
     }
   ],
   "selected": [
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "ecommerce-db:table:shop.customers",
+        "ecommerce-db:column:shop.customers.country",
+        "ecommerce-db:column:shop.customers.created_at"
+      ],
+      "risk": "personal",
+      "roles": [
+        "ecommerce-db:role:shop_support"
+      ],
+      "score": 0.8,
+      "target": "ecommerce-db:table:shop.customers"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "ecommerce-db:table:shop.order_items",
+        "ecommerce-db:column:shop.order_items.order_id",
+        "ecommerce-db:column:shop.order_items.sku"
+      ],
+      "risk": "personal",
+      "roles": [
+        "ecommerce-db:role:shop_support"
+      ],
+      "score": 0.8,
+      "target": "ecommerce-db:table:shop.order_items"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "ecommerce-db:table:shop.orders",
+        "ecommerce-db:column:shop.orders.customer_id",
+        "ecommerce-db:column:shop.orders.placed_at",
+        "ecommerce-db:column:shop.orders.status"
+      ],
+      "risk": "personal",
+      "roles": [
+        "ecommerce-db:role:shop_ops",
+        "ecommerce-db:role:shop_support"
+      ],
+      "score": 0.8,
+      "target": "ecommerce-db:table:shop.orders"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "ecommerce-db:table:shop.payments",
+        "ecommerce-db:column:shop.payments.method",
+        "ecommerce-db:column:shop.payments.order_id",
+        "ecommerce-db:column:shop.payments.paid_at"
+      ],
+      "risk": "personal",
+      "roles": [],
+      "score": 0.8,
+      "target": "ecommerce-db:table:shop.payments"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "ecommerce-db:table:shop.products",
+        "ecommerce-db:column:shop.products.category"
+      ],
+      "risk": "personal",
+      "roles": [],
+      "score": 0.8,
+      "target": "ecommerce-db:table:shop.products"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "ecommerce-db:table:shop.returns",
+        "ecommerce-db:column:shop.returns.created_at",
+        "ecommerce-db:column:shop.returns.order_id",
+        "ecommerce-db:column:shop.returns.sku"
+      ],
+      "risk": "personal",
+      "roles": [
+        "ecommerce-db:role:shop_ops"
+      ],
+      "score": 0.8,
+      "target": "ecommerce-db:table:shop.returns"
+    },
+    {
+      "capability": "entity.figures",
+      "confidence": 1.0,
+      "cost": 2,
+      "evidence": [
+        "ecommerce-db:table:shop.shipments",
+        "ecommerce-db:column:shop.shipments.carrier",
+        "ecommerce-db:column:shop.shipments.delivered_at",
+        "ecommerce-db:column:shop.shipments.order_id",
+        "ecommerce-db:column:shop.shipments.shipped_at"
+      ],
+      "risk": "personal",
+      "roles": [
+        "ecommerce-db:role:shop_ops",
+        "ecommerce-db:role:shop_support"
+      ],
+      "score": 0.8,
+      "target": "ecommerce-db:table:shop.shipments"
+    },
     {
       "capability": "entity.list_filtered",
       "confidence": 1.0,
@@ -1379,6 +1514,7 @@
   "summary": {
     "agents": 3,
     "by_capability": {
+      "entity.figures": 7,
       "entity.list_filtered": 10,
       "entity.lookup": 9,
       "entity.search": 12,
@@ -1389,10 +1525,10 @@
       "state.timeline": 6,
       "workflow.status": 2
     },
-    "evidence_mean": 2.68,
+    "evidence_mean": 2.77,
     "evidence_min": 2,
-    "rejected": 30,
-    "selected": 62
+    "rejected": 31,
+    "selected": 69
   },
   "twin_digest": "sha256:06d5d080708582593556bffae677b4dcf59cb3763221bee77baf5c3dce5d7381",
   "twin_version": 1

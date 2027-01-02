@@ -10,6 +10,7 @@ So a path, a branch and a command get one checked value or nothing:
 * **a path**: the one file the earlier step names, inside the workspace.
 * **a command**: that file, or the one line the step printed, always as a single quoted word.
 * **a file's text**: what the command printed, or what was read, without AURA's own headings.
+* **a connected system's read**: the one value its record holds for that argument, never the record.
 * **anything else**: the result as it is.
 
 When there is no such value, or more than one, the step does not run: :class:`NoValue` says why, in
@@ -18,6 +19,7 @@ words the next plan can act on. Standard library only.
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 from collections.abc import Callable, Mapping
@@ -27,7 +29,7 @@ from .engineer_output import COMMAND_TOOLS, parse_command_result
 from .parts import clean_path
 
 __all__ = [
-    "FOUND_PATHS_KEY", "NoValue", "command_ending", "ending_words", "file_names", "fill_command", "is_search", "one_file", "one_line", "own_text",
+    "FOUND_PATHS_KEY", "NoValue", "command_ending", "ending_words", "file_names", "fill_command", "is_search", "one_file", "one_line", "one_record_value", "own_text",
     "value_kind",
 ]
 
@@ -58,6 +60,9 @@ _READ_HEADER = re.compile(r"^.+, lines \d+ to \d+ of \d+\n")
 #: A name that means the same to a shell with or without quotes round it, wherever it stands.
 _PLAIN = re.compile(r"[A-Za-z0-9_@%+=:,./-]+")
 
+#: A tool compiled from a connected system (``blueprint.generated_tool_name``).
+_CONNECTED = re.compile(r"^bp(?:c_[a-z0-9]{1,8}_v)?\d+_")
+
 _SEARCH = re.compile(r"(?:^|[|;&(]\s*)(?:git\s+)?(?:grep|egrep|fgrep|rg|ag|find|fd|ls)\b")
 _GREP = re.compile(r"(?:^|[|;&(]\s*)(?:git\s+)?(?:grep|egrep|fgrep|rg|ag)\b")
 
@@ -67,7 +72,9 @@ class NoValue(Exception):
 
 
 def value_kind(tool: str | None, argument: str) -> str:
-    """``command``, ``path``, ``name``, ``text`` (a file's own text) or ``whole``."""
+    """``command``, ``path``, ``name``, ``text`` (a file's own text), ``record`` or ``whole``."""
+    if _CONNECTED.match(tool or ""):
+        return "record"
     if tool in COMMAND_TOOLS or tool == "start_background_command":
         return "command" if argument == "command" else "whole"
     if (tool or "").startswith("mcp_"):
@@ -77,6 +84,31 @@ def value_kind(tool: str | None, argument: str) -> str:
     if argument in _PATH_ARGUMENTS:
         return "path"
     return "name" if argument in _NAME_ARGUMENTS else "whole"
+
+
+def one_record_value(argument: str, ref: str, result: str) -> str:
+    """What the record an earlier read found holds for ``argument``: ``product_id`` takes its
+    ``product_id``, or its own ``id``. No record, or several that differ, is no value."""
+    try:
+        found = json.loads(result)
+    except ValueError:
+        raise NoValue(f"the output of step {ref} is not a record, so it has no {argument}") from None
+    if isinstance(found, dict) and isinstance(found.get("rows"), list):
+        found = found["rows"]
+    records = [r for r in (found if isinstance(found, list) else [found]) if isinstance(r, dict) and r]
+    if not records:
+        raise NoValue(f"step {ref} found no record, so there is no {argument}. Nothing there has that name; "
+                      "try one word of it, or say it was not found")
+    keys = (argument, "id") if argument.endswith("_id") else (argument,)
+    key = next((k for k in keys if k in records[0]), None)
+    if key is None:
+        raise NoValue(f"the record of step {ref} has no {argument}")
+    values = list(dict.fromkeys(str(r[key]) for r in records if isinstance(r.get(key), (str, int, float))))
+    if len(values) == 1 and len(values[0]) <= _MAX_NAME:
+        return values[0]
+    shown = ", ".join(v for v in values[:_SHOWN] if _PLAIN.fullmatch(v))
+    raise NoValue(f"step {ref} found {len(records)} records, so {argument} is not one value"
+                  + (f" ({shown}). Plan one step for each, with the value written out" if shown else ""))
 
 
 def is_search(command: str) -> bool:

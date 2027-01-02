@@ -41,6 +41,9 @@ registered and `research_topic` searches only the user's knowledge base (its rep
   `aureon-ai.tech` or its subdomains, and checks every DNS answer (no private addresses) for the
   first URL and for each of up to 5 redirects. Pages are capped at 1 MB, PDFs at 25 MB (read in full
   or refused).
+* Given a search's results, `fetch_url` moves on to another site when one refuses, is missing or is slow: at
+  most three pages and six tries in an answer, each try counted in the daily cap. A site that refused is not
+  asked again in that answer.
 * After a turn has read outside content, an open-web `fetch_url` opens only addresses `web_search`
   returned in that turn, so a page cannot send the next fetch somewhere of its own choosing.
 

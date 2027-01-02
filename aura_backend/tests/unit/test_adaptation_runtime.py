@@ -108,7 +108,7 @@ class FakeConnector:
     async def health(self) -> ConnectorHealth:
         return ConnectorHealth(HealthStatus.HEALTHY, write_capable=False)
 
-    async def read(self, template, arguments, identity=None):
+    async def read(self, template, arguments, identity=None, *, timezone=None):
         self.reads.append((template.id, dict(arguments)))
         if isinstance(self.behaviour, BaseException):
             raise self.behaviour
@@ -623,8 +623,8 @@ def test_the_lifecycle_through_the_api(monkeypatch) -> None:
             assert evaluated.json()["evaluation"]["passed"] is True
             assert evaluated.json()["summary"]["state"] == "evaluated"
             report = client.get(f"/api/v3/admin/blueprints/{version}/evaluation").json()
-            # 22: the salary total is not compiled any more (salary is a personal column).
-            assert report["summary"]["suites"]["tool_contract"]["ran"] == 22
+            # 26: the salary total is not compiled any more (salary is a personal column).
+            assert report["summary"]["suites"]["tool_contract"]["ran"] == 26
             approval = client.post(f"/api/v3/admin/blueprints/{version}/request-approval").json()["approval"]
             assert client.post(f"/api/v3/admin/approvals/{approval['id']}/decide",
                                json={"approved": True}).status_code == 200

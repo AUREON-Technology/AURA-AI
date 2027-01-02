@@ -366,10 +366,7 @@ class _Run:
             sql = template.sql
             if sql is None:
                 return "ok"
-            read = ([c.name for c in sql.columns] + [f.column for f in sql.filters]
-                    + [f.column for f in sql.any_of] + [a.column for a in sql.aggregates if a.column]
-                    + list(sql.group_by))
-            secret = sorted({name for name in read if classify(name) is Exposure.SECRET})
+            secret = sorted(name for name in sql.referenced_columns() if classify(name) is Exposure.SECRET)
             if secret:
                 raise _Failed("secret_column_read", f"{len(secret)} secret column(s) read by this tool")
             return "ok"
@@ -477,10 +474,14 @@ class _Run:
         if capability == "relation.traverse":
             return await self._probe_traverse(tool, target, required, limited)
         if capability == "entity.list_filtered":
-            total, rows = await self._oracle_rows(tool.connector, target)
+            # The same end of the table as the tool: a list starts with the newest record.
+            order = (template.sql.order_by, template.sql.descending) if template.sql is not None else None
+            total, rows = await self._oracle_rows(tool.connector, target, order=order)
             return _Probe(arguments=limited, expected_count=min(total, _PROBE_ROWS if limited else 50), rows=rows)
         if capability == "entity.search":
             return await self._probe_search(tool, target, limited)
+        if capability == "entity.figures":
+            return await self._probe_figures(tool, target)
         if capability == "metric.aggregate":
             return await self._probe_metric(tool, target)
         if capability == "workflow.status":
@@ -543,6 +544,16 @@ class _Run:
             SqlAggregate(AggregateFunction.COUNT, "n"), SqlAggregate(AggregateFunction.SUM, "s", measure)))
         return _Probe(arguments={}, values=(totals[0]["n"], totals[0]["s"]))
 
+    async def _probe_figures(self, tool, entity) -> _Probe:
+        template = self.templates[tool.template]
+        if template.sql is None:
+            raise _NotRun("needs_identifier")
+        measures = [a.column for a in template.sql.aggregates if a.function is AggregateFunction.SUM]
+        totals = await self._oracle(tool.connector, entity, columns=(), max_rows=1, aggregates=(
+            SqlAggregate(AggregateFunction.COUNT, "n"),
+            *(SqlAggregate(AggregateFunction.SUM, f"s{i}", column) for i, column in enumerate(measures))))
+        return _Probe(arguments={}, expected_count=1, values=tuple(totals[0].values()))
+
     async def _probe_status(self, tool, attribute) -> _Probe:
         entity = self.view.get(attribute.parent or "")
         if entity is None:
@@ -559,21 +570,22 @@ class _Run:
         return _Probe(arguments={}, expected_count=len(groups), rows=tuple(groups))
 
     async def _oracle_rows(self, connector_id: str, entity, *, filters: tuple[SqlFilter, ...] = (),
-                           arguments: Mapping[str, Any] | None = None) -> tuple[int, tuple[Mapping[str, Any], ...]]:
+                           arguments: Mapping[str, Any] | None = None,
+                           order: tuple[tuple[str, ...], bool] | None = None) -> tuple[int, tuple[Mapping[str, Any], ...]]:
         attributes = self.view.attributes(entity.id)
         if not attributes:
             raise _NotRun("needs_identifier")
         columns = tuple(SqlColumn(self.view.identifier(a), f"c{i}") for i, a in enumerate(attributes))
-        key = tuple(self.view.identifier(a) for a in self.view.primary_key(entity.id))
+        key, descending = order or (tuple(self.view.identifier(a) for a in self.view.primary_key(entity.id)), False)
         counted = await self._oracle(connector_id, entity, columns=(), filters=filters, arguments=arguments,
                                      aggregates=(SqlAggregate(AggregateFunction.COUNT, "n"),), max_rows=1)
         rows = await self._oracle(connector_id, entity, columns=columns, filters=filters, arguments=arguments,
-                                  order_by=key, max_rows=_ORACLE_ROWS)
+                                  order_by=key, descending=descending, max_rows=_ORACLE_ROWS)
         return int(counted[0]["n"]), tuple(rows)
 
     async def _oracle(self, connector_id: str, entity, *, columns: tuple[SqlColumn, ...],
                       filters: tuple[SqlFilter, ...] = (), aggregates: tuple[SqlAggregate, ...] = (),
-                      group_by: tuple[str, ...] = (), order_by: tuple[str, ...] = (), max_rows: int,
+                      group_by: tuple[str, ...] = (), order_by: tuple[str, ...] = (), descending: bool = False, max_rows: int,
                       arguments: Mapping[str, Any] | None = None) -> list[Mapping[str, Any]]:
         """A read composed from twin facts only, through the same connector port."""
         schema = entity.properties.get("schema")
@@ -581,7 +593,7 @@ class _Run:
             raise _NotRun("needs_identifier")
         template = ReadTemplate("gate_oracle", connector_id, TemplateKind.SQL, sql=SqlSelect(
             schema, self.view.identifier(entity), columns=columns, filters=filters, aggregates=aggregates,
-            group_by=group_by, order_by=order_by, max_rows=max_rows, limit_param=None,
+            group_by=group_by, order_by=order_by, descending=descending, max_rows=max_rows, limit_param=None,
         ))
         try:
             connector = await self.gate._open(connector_id)

@@ -41,6 +41,9 @@ def register_company_ask_ops(
         hide: list[str] = Field(default_factory=list, max_length=200)
         #: What the company's own app calls those areas, so a refusal can be worded.
         areas: list[str] = Field(default_factory=list, max_length=40)
+        #: Lists the company made for AURA, and the tables each stands in for. The tables stay in
+        #: ``can_read`` and are used until AURA's live version has the list.
+        replaces: dict[str, list[str]] = Field(default_factory=dict, max_length=40)
         language: Literal["en", "ar"] | None = None
         conversation: str | None = Field(default=None, pattern=r"^c_[0-9a-f]{24}$")
 
@@ -53,6 +56,8 @@ def register_company_ask_ops(
         answer: str | None
         read: list[str]
         reason: str | None
+        #: Whether it counts against today's questions: one that was not answered does not.
+        counted: bool
         left_today: int
         resets_at: str
 
@@ -84,7 +89,7 @@ def register_company_ask_ops(
         record = await asking.ask(
             company, key=caller.service_key, question=payload.question, person=payload.person,
             can_read=payload.can_read, hide=payload.hide, areas=payload.areas, language=payload.language,
-            conversation=payload.conversation, source_ip=client_ip(request),
+            conversation=payload.conversation, replaces=payload.replaces, source_ip=client_ip(request),
         )
         return JSONResponse(status_code=202, content=record, headers={"Cache-Control": "no-store"})
 

@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, tzinfo
 from typing import Any, Callable, Mapping
 
 from ..domain.caller_context import CallerContext
-from ..domain.company_ask import CompanyAskScope, without_repeats
+from ..domain.company_ask import CompanyAskScope, nothing_found, without_repeats
 from ..domain.errors import (
     AuraError,
     AuthorizationError,
@@ -58,13 +58,23 @@ _AGENT = "project"
 
 #: A generated tool's registered name (``generated_tool_name``), with the backticks a model puts round it.
 _TOOL_NAME = re.compile(r"`?\bbp(?:c_[a-z0-9]{1,8}_v)?\d+_[a-z0-9_]+`?")
+#: A field's own name, ``total_amount``: lower-case words joined by underscores.
+_FIELD_NAME = re.compile(r"[`'\"«]?\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b[`'\"»]?")
+#: Markdown a shop's page would show as signs: emphasis, code marks and headings. A list keeps its dashes.
+_EMPHASIS = re.compile(r"(\*{1,3}|_{2,3})(?=\S)(.+?)(?<=\S)\1", re.S)
 
 
 def _plain(answer: str) -> str:
-    """The answer without our tools' names, which mean nothing to a shop's staff. The prompt asks for
-    that; this is for the time the model forgets."""
-    said = "السجلات" if re.search(r"[\u0600-\u06ff]", answer) else "the records"
-    return _TOOL_NAME.sub(said, answer)
+    """The answer as plain words, without our tools' and the system's field names, which mean nothing to a
+    shop's staff. The prompt asks for that; this is for the time the model forgets."""
+    arabic = re.search(r"[\u0600-\u06ff]", answer) is not None
+    text = _TOOL_NAME.sub("السجلات" if arabic else "the records", answer)
+    text = _EMPHASIS.sub(r"\2", _EMPHASIS.sub(r"\2", text))
+    # In English the name is words already; in Arabic what it means is beside it, in brackets.
+    text = _FIELD_NAME.sub("" if arabic else lambda m: m.group(0).strip("`'\"«»").replace("_", " "), text)
+    text = re.sub(r"^#{1,6}\s+", "", text.replace("`", ""), flags=re.M)
+    text = re.sub(r"[ \t]{2,}", " ", re.sub(r"\(\s*\)", "", text))
+    return re.sub(r" +([.,،؛:])", r"\1", text).strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +110,8 @@ class CompanyAskService:
 
     async def ask(self, company_id: str, *, key: ServiceKey, question: str, person: str,
                   can_read: list[str], hide: list[str], areas: list[str], language: str | None,
-                  conversation: str | None, source_ip: str = "") -> dict[str, Any]:
+                  conversation: str | None, replaces: Mapping[str, list[str]] | None = None,
+                  source_ip: str = "") -> dict[str, Any]:
         """Take one question and start answering it. The record :meth:`read` returns, still working."""
         company = await self._companies.find(company_id)
         if company is None or not company.serves:
@@ -109,7 +120,9 @@ class CompanyAskService:
         if not text:
             raise ValidationError("the question is empty", details={"field": "question"})
         scope = CompanyAskScope(company=company.id, company_name=company.name, person=person,
-                                tables=frozenset(can_read), hidden=frozenset(hide), areas=tuple(areas))
+                                tables=frozenset(can_read), hidden=frozenset(hide), areas=tuple(areas),
+                                timezone=self._settings.timezone, week_start=self._settings.week_start,
+                                replaces=replaces or {})
         agent, tools, capabilities = await self._open_tools(company, scope)
         earlier = await self._earlier(scope, conversation)
         left = await self._count(scope)
@@ -175,6 +188,9 @@ class CompanyAskService:
             narrowed = scope.narrow(tool.template)
             if narrowed is not None:
                 reads[name] = narrowed.sql
+        old = scope.stood_in_for((s.schema, s.table) for s in reads.values())
+        reads = {n: s for n, s in reads.items() if not (s.schema == "public" and s.table in old
+                                                        or f"{s.schema}.{s.table}" in old)}
         open_names = frozenset(reads) - without_repeats(reads)
         if not open_names:
             raise AuthorizationError("none of the areas this person may open can be read here",
@@ -201,7 +217,7 @@ class CompanyAskService:
     async def _answer(self, record: dict[str, Any], scope: CompanyAskScope, question: str, *, agent: str,
                       tools: frozenset[str], capabilities: tuple[str, ...], language: str | None,
                       earlier: list[Mapping[str, str]], key: ServiceKey, source_ip: str) -> None:
-        outcome, reason, tables, turn_id = "failed", "error", [], ""
+        outcome, reason, tables, turn_id, counted = "failed", "error", [], "", False
         answer = ""
         try:
             turn = self._turn(
@@ -219,6 +235,8 @@ class CompanyAskService:
             tables = self._tables(t.name for t in result.telemetry.tools if t.ok)
             if result.telemetry.outcome.value in ("success", "degraded") and answer:
                 outcome, reason = "answered", ""
+                # An answer that could not say what was asked is shown, and costs the person nothing.
+                counted = result.telemetry.outcome.value == "success" and not nothing_found(scope.reads)
             else:
                 reason = "busy" if result.telemetry.outcome.value in ("rate_limited", "budget_exceeded") else "error"
         except asyncio.TimeoutError:
@@ -232,9 +250,11 @@ class CompanyAskService:
             done.update(answer=answer, read=tables)
             await self._remember(scope, record["conversation"], earlier, question, answer)
         else:
-            # Nobody was answered, so the question is not counted.
+            done.update(reason=reason)
+        done["counted"] = counted
+        if not counted:
             await self._give_back(scope)
-            done.update(reason=reason, left_today=record["left_today"] + 1)
+            done["left_today"] = record["left_today"] + 1
         try:
             await self._save(scope.company, done)
         except Exception:
@@ -250,6 +270,9 @@ class CompanyAskService:
 
     async def _record(self, key: ServiceKey, scope: CompanyAskScope, question_id: str, outcome: str,
                       tables: list[str], reason: str, turn_id: str, source_ip: str) -> None:
+        # The dates, the kinds and the row counts, so a wrong figure can be traced. Never a row's value.
+        logger.info("company question", extra={"company": scope.company, "question": question_id,
+                                               "outcome": outcome, "reads": scope.reads[:20]})
         if self._audit is None:
             return
         try:
@@ -359,6 +382,7 @@ class CompanyAskService:
             "id": record["id"], "status": record["status"], "conversation": record["conversation"],
             "asked_at": record["asked_at"], "answered_at": record.get("answered_at"),
             "answer": record.get("answer"), "read": list(record.get("read") or ()),
-            "reason": record.get("reason") or None, "left_today": max(0, int(record["left_today"])),
+            "reason": record.get("reason") or None, "counted": bool(record.get("counted", True)),
+            "left_today": max(0, int(record["left_today"])),
             "resets_at": self._resets_at().isoformat(),
         }

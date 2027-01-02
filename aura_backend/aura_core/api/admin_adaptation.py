@@ -754,6 +754,7 @@ def data_access(record: Any, twin: Any) -> list[dict[str, Any]]:
         entry = row(template.connector, sql.schema, sql.table)
         entry["shown"].update(c.name for c in sql.columns)
         entry["shown"].update(a.column for a in sql.aggregates if a.column)
+        entry["shown"].update(c.column for c in sql.choices)
     for dropped in record.dropped:
         if dropped.kind != "column":
             continue

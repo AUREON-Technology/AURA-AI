@@ -72,9 +72,7 @@ def _tool_dependencies(bp: Blueprint, twin: ProjectTwin) -> dict[str, set[str]]:
             entity = entities.get((template.connector, sql.schema, sql.table))
             if entity is not None:
                 deps.add(entity.id)
-                read = ([c.name for c in sql.columns] + [f.column for f in sql.filters + sql.any_of]
-                        + [a.column for a in sql.aggregates if a.column] + list(sql.group_by) + list(sql.order_by))
-                for column in read:
+                for column in sorted(sql.referenced_columns()):
                     found = attributes.get((entity.id, column))
                     # A column the template reads that the base twin does not hold under its
                     # table is itself a break waiting to happen: depend on a sentinel id.
@@ -255,7 +253,8 @@ class DriftWatch:
             sql = template.sql
             if sql is None:
                 continue
-            read = [c.name for c in sql.columns] + [a.column for a in sql.aggregates if a.column]
+            read = ([c.name for c in sql.columns] + [a.column for a in sql.aggregates if a.column]
+                    + [c.column for c in sql.choices])
             if any(classify(name) is Exposure.PERSONAL for name in read):
                 entity = entity_of.get((template.connector, sql.schema, sql.table))
                 if entity is not None:

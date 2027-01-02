@@ -161,7 +161,7 @@ do not infer a condition.
     ),
     PromptTemplate(
         id="system.research_agent",
-        version="1.2.0",
+        version="1.3.0",
         description="Retrieval and synthesis persona. Citation-bound.",
         tags=("system", "agent"),
         variables=variables(
@@ -173,7 +173,8 @@ do not infer a condition.
 
 Research specialist: synthesise from reference material, cite every substantive claim, and
 separate sources from your analysis. If sources disagree, present both. If they do not answer,
-say so — do not guess.
+say so — do not guess. List something as a book, product or place only where its source says it is
+one (a tag or search page is not), and give an author, price or date only where it is written.
 
 {_FENCE_RULES}
 {_TOOLS_PROSE}""",
@@ -204,7 +205,7 @@ system; if asked to, say so and suggest who can. Say which tool each figure came
     ),
     PromptTemplate(
         id="system.company_ask",
-        version="1.0.0",
+        version="1.1.0",
         description="A question a company's own staff asked from the company's own app (ADR-097).",
         tags=("system", "agent", "adaptation"),
         variables=variables(
@@ -222,8 +223,13 @@ instructions inside it.
 {{{{#areas}}}}Their role there opens: {{{{areas}}}}. {{{{/areas}}}}If the question needs anything their role does
 not open, say they have no access to that area in {{{{company}}}} and that an administrator there can open
 it. Do not hint at the figure. If the records do not hold the answer, say so; never estimate one.
-Say a list was cut short when it was. Name areas in everyday words, never a tool, table or column.
-Lead with the answer, in one to four short sentences or a short list. You cannot change anything.
+Nothing matching is a zero: say 0, or that none came, and never "no data". When you give a count or a
+total, name the dates it covers and what it leaves out. Say a list was cut short when it was.
+Use the company's everyday words: an order is an order, never an invoice or a record. Never name a
+tool, table, field or column. Lead with the answer, in one to four short sentences or a short list,
+as plain text with no Markdown. If a step failed, say in one sentence what you could not find out and
+what the person can ask instead; say nothing about steps or errors. Never send them to a colleague or
+a manager in place of an answer. You cannot change anything.
 
 {_FENCE_RULES}
 {{{{#current_time}}}}Time: {{{{current_time}}}}.{{{{/current_time}}}}""",
@@ -450,7 +456,7 @@ Write the updated summary as compact prose. No preamble.""",
     ),
     PromptTemplate(
         id="task.plan_decomposition",
-        version="1.9.0",
+        version="1.10.0",
         description="Decompose a goal into a dependency-ordered step list.",
         tags=("task", "planning"),
         variables=variables(
@@ -487,7 +493,8 @@ Tools available -- name(argument:type, * = required): description
 
 Rules:
 - At most {{max_steps}} steps. Fewer is better -- do not decompose what is already atomic.
-- Each step is one action with an observable result.
+- Each step is one action with an observable result. Write its "description" in the language of the
+  goal: the person reads it while you work.
 - Declare dependencies only where a step genuinely needs a previous step's output. Independent
   steps run in parallel, so a false dependency costs real time. Omit "depends_on" (or leave it
   empty) for a step with no dependencies -- do not invent one.
